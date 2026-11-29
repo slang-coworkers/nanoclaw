@@ -262,9 +262,17 @@ class _Cancellation:
             self.pending = signum
 
     def __enter__(self) -> Self:
-        if threading.current_thread() is threading.main_thread():
+        old = {
+            sig: signal.getsignal(sig) for sig in self.SIGNALS
+        }  # before changing any
+        try:
             for sig in self.SIGNALS:
-                self._old[sig] = signal.signal(sig, self._record)
+                signal.signal(sig, self._record)
+        except BaseException:
+            for sig, handler in old.items():
+                signal.signal(sig, handler)
+            raise
+        self._old = old
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -487,6 +495,17 @@ def run(args: argparse.Namespace) -> dict:
         )
     if args.resource:
         env[LEASE_HELD] = args.resource
+    if threading.current_thread() is not threading.main_thread():
+        return _record(
+            args,
+            repo,
+            evidence,
+            check_id,
+            log_path,
+            "infrastructure_error",
+            "not-main-thread",
+            "run_check must run on the main thread: only there can it hold off cancellation safely",
+        )
     if not (hasattr(os, "waitid") and hasattr(os, "WNOWAIT")):
         return _record(
             args,
@@ -538,31 +557,31 @@ def run(args: argparse.Namespace) -> dict:
             }
             _append(evidence, record)
             raise _Interrupted(cancel.pending or signal.SIGTERM)
-    timed_out = stopped == "timeout"
-    output = log_path.read_text(encoding="utf-8", errors="replace")
-    result, kind = classify(code, output, timed_out)
-    counts = test_counts(args.test_framework, output)
-    if result in {"passed", "failed"}:
-        result, test_kind = apply_test_rules(
-            result, counts, args.expect_test, output, args.test_framework
-        )
-        kind = test_kind or kind
-    record = _base(args, repo, check_id, log_path) | {
-        "gpu": gpu,
-        "startedAt": started,
-        "durationSeconds": round(time.monotonic() - t0 - waited, 2),
-        "leaseWaitSeconds": round(waited, 2),
-        "exitCode": code,
-        "result": result,
-        "failureKind": kind,
-        "testCounts": counts,
-    }
-    _append(evidence, record)
-    if cancel.pending is not None:
-        # The command finished (its real result is on record) but the wrapper
-        # was cancelled meanwhile: stop the caller too, after cleanup.
-        raise _Interrupted(cancel.pending)
-    return record
+        timed_out = stopped == "timeout"
+        output = log_path.read_text(encoding="utf-8", errors="replace")
+        result, kind = classify(code, output, timed_out)
+        counts = test_counts(args.test_framework, output)
+        if result in {"passed", "failed"}:
+            result, test_kind = apply_test_rules(
+                result, counts, args.expect_test, output, args.test_framework
+            )
+            kind = test_kind or kind
+        record = _base(args, repo, check_id, log_path) | {
+            "gpu": gpu,
+            "startedAt": started,
+            "durationSeconds": round(time.monotonic() - t0 - waited, 2),
+            "leaseWaitSeconds": round(waited, 2),
+            "exitCode": code,
+            "result": result,
+            "failureKind": kind,
+            "testCounts": counts,
+        }
+        _append(evidence, record)
+        if cancel.pending is not None:
+            # The command finished (its real result is on record) but the wrapper
+            # was cancelled meanwhile: stop the caller too, after cleanup.
+            raise _Interrupted(cancel.pending)
+        return record
 
 
 def _base(args, repo: Path, check_id: str, log_path: Path) -> dict:

@@ -497,6 +497,57 @@ class GpuProfile(unittest.TestCase):
         self.assertFalse(marker.exists(), "the queued command ran anyway")
         self.assertEqual(self.last_record()["failureKind"], "cancelled")
 
+    def test_worker_thread_calls_are_refused_before_anything_runs(self) -> None:
+        import threading
+
+        marker = self.tmp / "thread-ran"
+        out = {}
+        worker = threading.Thread(
+            target=lambda: out.update(
+                rec=run_check.run(self.args("touch", str(marker)))
+            )
+        )
+        worker.start()
+        worker.join(30)
+        self.assertEqual(out["rec"]["failureKind"], "not-main-thread")
+        self.assertFalse(marker.exists())
+
+    def test_interrupted_handler_installation_restores_every_handler(self) -> None:
+        import signal
+
+        before = {sig: signal.getsignal(sig) for sig in run_check._Cancellation.SIGNALS}
+        real = signal.signal
+        calls = []
+
+        def flaky(sig, handler):
+            calls.append(sig)
+            if len(calls) == 3:  # SIGINT arrives mid-installation
+                raise KeyboardInterrupt
+            return real(sig, handler)
+
+        with (
+            mock.patch.object(run_check.signal, "signal", flaky),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            run_check._Cancellation().__enter__()
+        self.assertEqual({sig: signal.getsignal(sig) for sig in before}, before)
+
+    def test_signal_during_classification_keeps_the_real_record(self) -> None:
+        import signal
+
+        real = run_check.classify
+
+        def signalled(*a, **k):
+            os.kill(os.getpid(), signal.SIGTERM)
+            return real(*a, **k)
+
+        with (
+            mock.patch.object(run_check, "classify", signalled),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            run_check.run(self.args(sys.executable, "-c", "print('done')"))
+        self.assertEqual(self.last_record()["result"], "passed")
+
     def test_cpu_check_keeps_a_background_service_it_started(self) -> None:
         marker = self.tmp / "service"
         rec = self.check(cmd=["bash", "-c", f"(sleep 2; touch {marker}) & exit 0"])
