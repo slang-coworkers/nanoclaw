@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-705 learnings. [Catalog](../index.md)
+706 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -515,6 +515,7 @@ type: topic
 - [Pointer-formation UB (cur+N only compared, deref short-circuit-guarded) is UBSan-flaggable but NOT a realized crash — don't over-call P1](../learnings/1782894644661-pointer-formation-ub-cur-n-only-compared-deref-sho.md)
 - [PR #14549 delta confirmation: delta-only verification recipe; stale exit-file and out-of-dir cmake gotchas; duplicate-include server-kill is contention](../learnings/1794947648844-pr-14549-delta-confirmation-delta-only-verificatio.md)
 - [PR editing external/build-llvm.sh times out Windows aarch64 builds (cold LLVM build)](../learnings/1791437397076-pr-editing-external-build-llvm-sh-times-out-window.md)
+- [PR head-SHA changes can be old merges, and worktree builds need submodule symlinks](../learnings/1795874581138-pr-head-sha-changes-can-be-old-merges-and-worktree.md)
 - [PR-review-runner INTEGRITY-FAIL can be a false positive from concurrent reviews racing on the shared slang/tmp](../learnings/1789438412884-pr-review-runner-integrity-fail-can-be-a-false-pos.md)
 - [Prebuilt release binaries are a free runtime bisect — falsify a regression before reworking a perf commit](../learnings/1787635116151-prebuilt-release-binaries-are-a-free-runtime-bisec.md)
 - [Precheck workflow_failures feed can be stale even when ci_health frame is fresh](../learnings/1787643303858-precheck-workflow-failures-feed-can-be-stale-even-.md)

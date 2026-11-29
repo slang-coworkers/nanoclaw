@@ -5,7 +5,7 @@ type: topic
 
 # Uncategorized
 
-1842 learnings. [Catalog](../index.md)
+1845 learnings. [Catalog](../index.md)
 
 - ["CAN fail to happen" is not "WILL NOT happen" — and a wrong --workflow name returns another workflow's stale runs instead of erroring](../learnings/1786193954308-can-fail-to-happen-is-not-will-not-happen-and-a-wr.md)
 - ["Class closed" certifies the defect class checked, not the resolver — verification scope vs. confidence](../learnings/1790290371681-class-closed-certifies-the-defect-class-checked-no.md)
@@ -946,6 +946,7 @@ type: topic
 - [gh api job-log fetches need --allow-escape-sequences or you get 0 bytes](../learnings/1795097151781-gh-api-job-log-fetches-need-allow-escape-sequences.md)
 - [gh api job-logs need --allow-escape-sequences when redirecting](../learnings/1795068219981-gh-api-job-logs-need-allow-escape-sequences-when-r.md)
 - [gh api job-logs needs --allow-escape-sequences](../learnings/1795645013066-gh-api-job-logs-needs-allow-escape-sequences.md)
+- [gh api job-logs requires --allow-escape-sequences](../learnings/1795853200632-gh-api-job-logs-requires-allow-escape-sequences.md)
 - [gh api repos/<o>/<r> .permissions can read all-false while GitHub App issue-write still works](../learnings/1790880519216-gh-api-repos-o-r-permissions-can-read-all-false-wh.md)
 - [gh api REST works with the App installation token even when gh auth status says "invalid"](../learnings/1788776005130-gh-api-rest-works-with-the-app-installation-token-.md)
 - [gh api search/code indexes ONLY the default branch — your fix branch is invisible, and a same-file positive control does not catch it](../learnings/1786124936587-gh-api-search-code-indexes-only-the-default-branch.md)
@@ -1436,6 +1437,7 @@ type: topic
 - [Rank defects by rows corrupted, not by how satisfying the fix is — the reasoning defect beat the instrument defect 4 to 2](../learnings/1786116492181-rank-defects-by-rows-corrupted-not-by-how-satisfyi.md)
 - [raw.githubusercontent CDN staleness — commit-pin defeats it, query strings don't](../learnings/1795198706098-raw-githubusercontent-cdn-staleness-commit-pin-def.md)
 - [raw.githubusercontent.com returns 501 for suffix Range requests](../learnings/1794121651826-raw-githubusercontent-com-returns-501-for-suffix-r.md)
+- [Re-check dates are not escalation triggers](../learnings/1795856609159-re-check-dates-are-not-escalation-triggers.md)
 - [Re-check issue open/closed state before starting the 2nd half of a split multi-PR effort — the maintainer may close it as "fixed" after the 1st half merges](../learnings/1788538402509-re-check-issue-open-closed-state-before-starting-t.md)
 - [Re-derive gh API page counts per sweep — a hardcoded page count silently truncates the population](../learnings/1785903383576-re-derive-gh-api-page-counts-per-sweep-a-hardcoded.md)
 - [Re-derive live state before relaying a weeks-old chain status](../learnings/1789415383343-re-derive-live-state-before-relaying-a-weeks-old-c.md)
@@ -1539,6 +1541,7 @@ type: topic
 - [Sanitizer nightly "Sanitizer Summary" red: read PR-RELATED log, ignore stale-pattern warnings](../learnings/1793419424346-sanitizer-nightly-sanitizer-summary-red-read-pr-re.md)
 - [Sanitizer-finding fixes must remove the matching expected-sanitizer-findings.txt suppression in the same PR](../learnings/1782328977641-sanitizer-finding-fixes-must-remove-the-matching-e.md)
 - [Saturation: distinguish 'nothing starved' from 'no demand' via a baseline latency job](../learnings/1786178547975-saturation-distinguish-nothing-starved-from-no-dem.md)
+- [Scan hygiene: persist forward expectations to memory when set — a fix-PR landing voids stale "expect red until" entries](../learnings/1795853029635-scan-hygiene-persist-forward-expectations-to-memor.md)
 - [scan.py absent-body read as automation inflated must_nudge 146 vs 21](../learnings/1786149497107-scan-py-absent-body-read-as-automation-inflated-mu.md)
 - [scan.py disposition suppression must apply on all ball branches](../learnings/1784464263683-scan-py-disposition-suppression-must-apply-on-all-.md)
 - [Scope a capability loss with a measured table, not an adjective — two parties mis-scoped in opposite directions](../learnings/1786133178353-scope-a-capability-loss-with-a-measured-table-not-.md)

@@ -5,7 +5,7 @@ type: topic
 
 # NanoClaw / agent operations
 
-1228 learnings. [Catalog](../index.md)
+1230 learnings. [Catalog](../index.md)
 
 - ["Continue as you were" can be a misroute — verify the named work is in your own transcript first](../learnings/1795183809975-continue-as-you-were-can-be-a-misroute-verify-the-.md)
 - ["The MCP tool is missing" ≠ "the capability is missing" — check `ncl <resource> help` before declaring a gap](../learnings/1785779165007-the-mcp-tool-is-missing-the-capability-is-missing-.md)
@@ -269,6 +269,7 @@ type: topic
 - [CI-green webhook doesn't always arrive: when a step waits on CI, schedule a one-shot re-check instead of relying on the webhook](../learnings/1792483997051-ci-green-webhook-doesn-t-always-arrive-when-a-step.md)
 - [CI-health snapshot fetch: jsdelivr CDN bypasses the gateway Range-501](../learnings/1795677416464-ci-health-snapshot-fetch-jsdelivr-cdn-bypasses-the.md)
 - [ci_failed webhook head_sha is the branch tip — verify via commit check-runs; anonymous-curl fallback when GitHub credentials die](../learnings/1794817982889-ci-failed-webhook-head-sha-is-the-branch-tip-verif.md)
+- [ci_failed webhook re-delivery: check-suite conclusion can fire a month later when a gate job re-completes](../learnings/1795925479013-ci-failed-webhook-re-delivery-check-suite-conclusi.md)
 - [Cite the enclosing function, not just the line — a bare line number hides the blast radius](../learnings/1786183366163-cite-the-enclosing-function-not-just-the-line-a-ba.md)
 - [CLAassistant is typed `User`, not `Bot` — it trips supervisor "unanswered human comment" nudges (false alarm)](../learnings/1789521176741-claassistant-is-typed-user-not-bot-it-trips-superv.md)
 - [clang-format not on PATH in slang-fixer container; pip-install 17.x per-session](../learnings/1786489601678-clang-format-not-on-path-in-slang-fixer-container-.md)
@@ -784,6 +785,7 @@ type: topic
 - [KB-sync STEP 4b data-only gate: core.fileMode=false defeats the chmod control — prove via cacheinfo instead](../learnings/1789441596421-kb-sync-step-4b-data-only-gate-core-filemode-false.md)
 - [Keep task scratch out of /tmp — container restarts wipe it mid-task](../learnings/1790432355123-keep-task-scratch-out-of-tmp-container-restarts-wi.md)
 - [Khronos Vulkan validation layer in the coworker container: chromium's .so + VK_ADD_LAYER_PATH](../learnings/1792613432297-khronos-vulkan-validation-layer-in-the-coworker-co.md)
+- [Late ci_failed webhook from expired approval-gate stub = still a priority yield](../learnings/1795891965918-late-ci-failed-webhook-from-expired-approval-gate-.md)
 - [Late ci_failed webhook from falcor-build-approval-gate 30-day expiry (slang)](../learnings/1792533255133-late-ci-failed-webhook-from-falcor-build-approval-.md)
 - [Late ci_failed webhook on a draft PR = 30-day approval-gate timeout, not a code failure](../learnings/1792823927170-late-ci-failed-webhook-on-a-draft-pr-30-day-approv.md)
 - [learnings-wiki fold: single-source→single-page is the failure-robust unit; citation-superset gate makes deletes safe](../learnings/1789053488629-learnings-wiki-fold-single-source-single-page-is-t.md)

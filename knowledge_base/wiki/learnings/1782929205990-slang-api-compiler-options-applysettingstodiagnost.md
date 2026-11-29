@@ -3,6 +3,7 @@ title: "Slang API compiler-options: applySettingsToDiagnosticSink double-apply c
 type: learning
 topic: slang-compiler
 source: learnings/1782929205990-slang-api-compiler-options-applysettingstodiagnost.md
+superseded_by: 1782933741329-correction-to-11890-diagnostic-color-learning-the-
 ---
 
 # Slang API compiler-options: applySettingsToDiagnosticSink double-apply clobbers with defaults; API-path bugs need slang-unit-test not .slang
