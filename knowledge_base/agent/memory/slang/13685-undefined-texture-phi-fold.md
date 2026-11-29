@@ -96,3 +96,16 @@ A re-check prompt for a parked decision names the exact question comment and ask
   updated its `memory/fix-14076.md` + active-work sentinel. NOTE: parent draft **#13700** is still open/unmerged —
   its spirv-val image-OpUndef merge-blocker is now resolved in-tree by #14342; pdeayton-nv's R2/R8 choice on #13700
   remains with them.
+
+**11-28 20:35Z — ToT re-merge: PR #13700 unblocked + refreshed @ `59078d121` (fixer [Report]; Main-verified live).**
+The triggering ci_failed webhook was the 10-29 priority-yield suite delivered **4 weeks late** — no
+code failure. The real finding: the "ToT breaks this PR's SPIR-V output" blocker is **stale since
+#14342** (merged 11-13) fixed the OpUndef-image problem. Merged current master (merge `cf19c53` →
+head `59078d121`; Main-checked: PR head matches, still draft) — **test expectations updated only**:
+the 6 previously-failing SPIR-V runs now pass with validation; gh-13685.slang now requires
+`OpUndef %image` absent; two warnings-only diag tests needed `exit-code=0` (#14422's new slang-test
+check). Full suite 16334/16350 @ 36e9997 (11 fp8 master-known + warped-sampling-1d race #14687
+master-known). CI re-triggered at the new head. Status cmt [7245380024](https://github.com/shader-slang/slang/pull/13700#issuecomment-7245380024)
+(20:34:02Z, verified) + explanation comment re-stamped for 59078d1 (cmt 6213827719, updated
+20:34:38Z, verified). Critique gates all approve (PLAN/CODE/OUTPUT_REVIEW). **Still awaiting
+pdeayton-nv's R8 decision (6227965371) + merge-vs-rebase preference — human-owned, webhook-driven.**

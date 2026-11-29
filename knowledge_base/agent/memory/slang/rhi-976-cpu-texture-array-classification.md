@@ -114,3 +114,17 @@ runner pool, not a one-off. No open slang-rhi issue mentions STL1000/Clang 22
 (bot files a small infra issue, or operator mentions it in their maintainer channel);
 awaiting their word — do not file unilaterally: intermittent runner-infra, not a
 deterministic master repro, so it sits outside the file-without-asking lane.
+
+**11-28 16:12Z supervisor tick: base refresh dispatched.** PR #977 went BEHIND
+(slang-rhi main moved 11-27 17:09Z, `2f97ff3ad` "Vulkan: align heap page device addresses"
+= PR #994; Main-verified mergeable_state `behind`, head/draft unchanged). Dispatched
+"merge main into fix/issue-976" (merge, not rebase — #12194 standing rule; incremental
+commit, no force-push) to slang-fixer on the canonical thread; CI re-dispatches on the
+clean base. Draft continues awaiting maintainer review (jhelferty-nv / shepherd
+kaizhangNV); ready-flip stays on the weekly list. **Resolved 16:32Z: main merged as
+932fd59 (clean, no conflicts — main's 76 changed files are Vulkan heap/allocator work,
+nothing in src/cpu/; incremental, no force-push; Main-verified head + mergeStateStatus
+`blocked` = review-only). CI fully green on 932fd59 (pre-commit/REUSE/full matrix);
+STL1000 flake did NOT reappear. Diff over the review-converged 4330c53 is exactly
+main's own commits. Chain parked: draft awaits maintainer review; resume on human
+review/comment or merge/close webhook.**

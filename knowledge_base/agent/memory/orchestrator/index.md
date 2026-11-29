@@ -32,7 +32,8 @@ the one mount detail the spine omits.
     - [Turns killed mid-flight](supervise-tick-blind-spots-dead-turns.md) — shapes 10, 11, 13, 14, 18 (restart, gateway 422/429/5xx, overflow).
     - [GitHub state scan can't see](supervise-tick-blind-spots-github-state.md) — shapes 7, 8, 9, 15, 16.
   - [Pipeline pitfalls](supervise-tick-pull-pitfalls.md) — router; pull/cache, state, CI-cell, GitHub-API and worktree-GC traps split by stage into [tick-pitfalls/](tick-pitfalls/index.md).
-  - [Helper history](supervise-tick-helper-history.md) — per-tick helper changes + dispositions (ticks ~300–401); new per-tick notes land here, never in the runbook's step 2 (2026-11-20 split; trimmed 11-25 — durable gotchas go to tick-pitfalls/ stage files).
+  - [Helper history](supervise-tick-helper-history.md) — per-tick helper changes + dispositions (tick 405+); new per-tick notes land here, never in the runbook's step 2 (2026-11-20 split; trimmed 11-25; 11-28 split → [tick-history archive](supervise-tick-history-archive.md), ticks ~300–401; durable gotchas go to tick-pitfalls/ stage files).
+  - [Tick-history archive](supervise-tick-history-archive.md) — frozen verbatim notes for ticks ~300–401, moved out of the live log 11-28; audit only, never appended to.
   - [Degraded ticks](supervise-tick-degraded.md) — probe first; credential-401 and `ncl`-congestion procedures.
   - [Scheduler: gated-series stall (closed tick 282)](scheduler-gated-series-stall.md) — false-gate stall cleared after the 10-14 06:06Z restart; the 11 per-issue i1xxxx gates were deleted (R10 cleanup, nanoclaw PR #1948) — never re-create them.
 - [Self-modification: packages & MCP servers](self-modification.md) —

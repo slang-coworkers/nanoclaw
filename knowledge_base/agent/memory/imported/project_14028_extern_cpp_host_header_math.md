@@ -91,3 +91,10 @@ a maintainer decision. It gave two facts: `-embed-prelude` is checked in `main.c
 registered in `slang-options.cpp`, and `setLanguagePrelude` exists in the API. It suggested a
 separate issue. PR #14043 is still a draft at 1d14af7db, with 0 human reviews after 8 days. Main set
 `disposition: ready-flip pending` in supervisor-state.json so weekly-undraft-list-4573 picks it up.
+**11-28 21:49Z, fixer [Report] on PR #14043 CI-failure webhook: stale priority-yield, not a code failure.**
+The webhook replayed the 10-29 run 40960591422: `wait-for-human-priority` yielded behind busier bot CI
+("priority-gate-yielded … ci-retry-yielded-bot will rerun"), `falcor-build-approval-gate` failed as its
+companion, `check-ci` only aggregates; every build/test job was `skipped`. The promised retry-yielded-bot
+rerun never fired in a month, so head 1d14af7db never got a real CI pass. The fixer dispatched a fresh
+`ci.yml` run (46193491087) on `fix/issue-14028`, queued behind 4 bot runs. Any future `github.ci_failed`
+webhook on this PR repeating run 40960591422 is the same stale yield — re-classify, don't re-investigate.
