@@ -5,6 +5,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -404,6 +405,23 @@ class InventoryTests(unittest.TestCase):
                     p.chmod(0o755 if p.is_dir() else 0o644)
                 except OSError:
                     pass
+
+
+class GpuLockProvisioning(unittest.TestCase):
+    def test_lock_failure_never_fails_a_fetch(self) -> None:
+        tmp = Path(tempfile.mkdtemp(prefix="khr-lock-"))
+        try:
+            env = {"KHR_GPU_LEASE": str(tmp / ".khr-gpu.lock")}
+            failing = mock.patch.object(
+                fetch_deps.os, "open", side_effect=OSError(28, "No space left")
+            )
+            with mock.patch.dict(os.environ, env), failing:
+                fetch_deps.ensure_gpu_lock()  # warns, doesn't raise
+            with mock.patch.dict(os.environ, env):
+                fetch_deps.ensure_gpu_lock()
+            self.assertTrue((tmp / ".khr-gpu.lock").is_file())
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 class HardenedGitEnv(unittest.TestCase):

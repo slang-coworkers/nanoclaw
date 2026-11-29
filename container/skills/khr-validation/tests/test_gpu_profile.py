@@ -344,6 +344,61 @@ class GpuProfile(unittest.TestCase):
         time.sleep(3)
         self.assertFalse(marker.exists())
 
+    def test_failed_build_stops_its_background_work(self) -> None:
+        marker = self.tmp / "ninja"
+        with mock.patch.dict(
+            os.environ, {"KHR_BUILD_LEASE": str(self.tmp / "build.lock")}
+        ):
+            rec = self.check(
+                "--resource",
+                "build",
+                cmd=["bash", "-c", f"(sleep 2; touch {marker}) & exit 1"],
+            )
+        self.assertEqual(rec["result"], "failed")
+        time.sleep(3)
+        self.assertFalse(
+            marker.exists(), "a failed build left work running after its lease"
+        )
+
+    def test_second_signal_during_cleanup_cannot_orphan_the_command(self) -> None:
+        import signal
+        import subprocess as sp
+
+        self.probe(L40S)
+        marker = self.tmp / "stubborn"
+        script = HERE.parent / "scripts" / "run_check.py"
+        argv = [
+            sys.executable,
+            str(script),
+            "--job",
+            str(self.job),
+            "--kind",
+            "validation",
+            "--name",
+            "gpu-stubborn",
+            "--repository",
+            str(self.job / "repos" / "r"),
+            "--resource",
+            "gpu",
+            "--",
+            "bash",
+            "-c",
+            f"trap '' TERM; sleep 14; touch {marker}",
+        ]
+        start = time.monotonic()
+        wrapper = sp.Popen(
+            argv, env={**os.environ}, stdout=sp.DEVNULL, stderr=sp.DEVNULL
+        )
+        time.sleep(1)
+        # The command ignores TERM, so cleanup waits its grace period, then KILLs.
+        wrapper.send_signal(signal.SIGTERM)
+        time.sleep(1)
+        wrapper.send_signal(signal.SIGTERM)  # a second signal during that cleanup
+        wrapper.wait(timeout=60)
+        # An orphaned command would touch the marker at ~14 s: look past that.
+        time.sleep(max(0.0, 17 - (time.monotonic() - start)))
+        self.assertFalse(marker.exists(), "the command outlived its cancelled wrapper")
+
     def test_cpu_check_keeps_a_background_service_it_started(self) -> None:
         marker = self.tmp / "service"
         rec = self.check(cmd=["bash", "-c", f"(sleep 2; touch {marker}) & exit 0"])

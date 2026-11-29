@@ -225,8 +225,24 @@ class _Interrupted(KeyboardInterrupt):
     """SIGTERM/SIGHUP to the wrapper, handled like Ctrl-C: clean up, then stop."""
 
 
+class _Cancel:
+    """Cancellation, raised only where it can't orphan the command or cut its cleanup."""
+
+    deferring = False
+    pending: int | None = None
+
+
 def _raise_interrupted(signum, _frame):
+    if _Cancel.deferring:
+        _Cancel.pending = _Cancel.pending or signum  # delivered after spawn or cleanup
+        return
     raise _Interrupted(signum)
+
+
+def _deliver_pending() -> None:
+    if _Cancel.pending is not None:
+        signum, _Cancel.pending = _Cancel.pending, None
+        raise _Interrupted(signum)
 
 
 def _exit_code(info) -> int:
@@ -297,8 +313,9 @@ def _stop_group(proc: subprocess.Popen, grace: float = 10.0) -> None:
         while time.monotonic() < deadline:
             if linux:
                 done = _peek_exit(proc) is not None and not _members(pgid)
-            else:  # no /proc: reap, then probe the group
-                proc.poll()
+            else:  # no /proc: probe the group; reap only without waitid(WNOWAIT)
+                if not (hasattr(os, "waitid") and hasattr(os, "WNOWAIT")):
+                    proc.poll()
                 try:
                     os.killpg(pgid, 0)
                 except (ProcessLookupError, PermissionError):
@@ -314,6 +331,12 @@ def _stop_group(proc: subprocess.Popen, grace: float = 10.0) -> None:
 def _execute(
     command: list[str], repo: Path, env: dict, log, timeout: int, stop_descendants: bool
 ) -> tuple[int | None, bool]:
+    # A signal during the spawn or the cleanup is only recorded (the wrapper's
+    # handlers defer it): the command can't be orphaned between Popen and the
+    # try, and a second signal can't cut the group's cleanup short. It is raised
+    # once the group is gone and the leader reaped, still before the caller
+    # releases any lease. No signal mask changes, so the child inherits nothing.
+    _Cancel.deferring = True
     try:
         proc = subprocess.Popen(
             command,
@@ -325,20 +348,32 @@ def _execute(
         )
     except FileNotFoundError as exc:
         log.write(f"command not found: {exc}\n")
+        _Cancel.deferring = False
+        _deliver_pending()
         return 127, False
-    code, timed_out, clean = None, False, False
+    except BaseException:
+        _Cancel.deferring = False
+        raise
+    code, timed_out, ok = None, False, False
     try:
+        _Cancel.deferring = False
+        _deliver_pending()  # a signal during the spawn stops the command now
         code = _wait_exit(proc, timeout)
         timed_out = code is None
-        clean = not timed_out
+        ok = code == 0
     finally:
-        # Always on timeout or interruption; after a normal exit only for GPU
-        # checks, whose descendants must not keep the device once the lease
-        # goes. A CPU or build command may leave a service running on purpose.
-        if not clean or stop_descendants:
-            _stop_group(proc)
-        else:
-            proc.wait()
+        _Cancel.deferring = True
+        try:
+            # Stop the whole group after a timeout, a failure or a cancellation,
+            # and after any GPU check: none may outlive its lease. Only a
+            # successful setup/build command may leave a service running.
+            if not ok or stop_descendants:
+                _stop_group(proc)
+            else:
+                proc.wait()
+        finally:
+            _Cancel.deferring = False
+    _deliver_pending()
     return code, timed_out
 
 
@@ -549,7 +584,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     handlers = {
         sig: signal.signal(sig, _raise_interrupted)
-        for sig in (signal.SIGTERM, signal.SIGHUP)
+        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
     }
     try:
         record = run(args)
