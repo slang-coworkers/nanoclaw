@@ -47,10 +47,12 @@ import re
 import signal
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+from typing import Self
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -203,14 +205,26 @@ class Lease:
         self.fh = None
 
     def __enter__(self) -> float:
+        return self.acquire()
+
+    def acquire(self, cancel: _Cancellation | None = None) -> float:
+        """Take the lock; with ``cancel``, give up (return ``-1``) once cancelled."""
         if self.readonly:
             self.fh = self.path.open("r")  # flock works on a read-only descriptor
         else:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             self.fh = self.path.open("a+")
         start = time.monotonic()
-        fcntl.flock(self.fh, fcntl.LOCK_EX)
-        return time.monotonic() - start
+        while True:
+            try:
+                fcntl.flock(self.fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return time.monotonic() - start
+            except BlockingIOError:
+                if cancel is not None and cancel.pending is not None:
+                    self.fh.close()
+                    self.fh = None
+                    return -1.0
+                time.sleep(0.2)
 
     def __exit__(self, *exc: object) -> None:
         if self.fh:
@@ -222,27 +236,41 @@ BuildLease = Lease  # kept for callers of the old name
 
 
 class _Interrupted(KeyboardInterrupt):
-    """SIGTERM/SIGHUP to the wrapper, handled like Ctrl-C: clean up, then stop."""
+    """A cancelled check (TERM/HUP/INT to the wrapper), raised after cleanup."""
 
 
-class _Cancel:
-    """Cancellation, raised only where it can't orphan the command or cut its cleanup."""
+class _Cancellation:
+    """Cancellation for one invocation of ``run()``.
 
-    deferring = False
-    pending: int | None = None
+    While the wrapper owns a command, its TERM/HUP/INT handlers only record the
+    signal; nothing is raised asynchronously. The wait loop checks for it at
+    each poll, the command's group is then stopped and reaped (cleanup has no
+    cancellation point), and only after that, with the lease released and the
+    record written, is it raised. The handlers are installed and restored around
+    ``run()``, so importing callers are covered too, and nothing carries over to
+    the next invocation.
+    """
 
+    SIGNALS = (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
 
-def _raise_interrupted(signum, _frame):
-    if _Cancel.deferring:
-        _Cancel.pending = _Cancel.pending or signum  # delivered after spawn or cleanup
-        return
-    raise _Interrupted(signum)
+    def __init__(self) -> None:
+        self.pending: int | None = None
+        self._old: dict = {}
 
+    def _record(self, signum, _frame) -> None:
+        if self.pending is None:
+            self.pending = signum
 
-def _deliver_pending() -> None:
-    if _Cancel.pending is not None:
-        signum, _Cancel.pending = _Cancel.pending, None
-        raise _Interrupted(signum)
+    def __enter__(self) -> Self:
+        if threading.current_thread() is threading.main_thread():
+            for sig in self.SIGNALS:
+                self._old[sig] = signal.signal(sig, self._record)
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        for sig, old in self._old.items():
+            signal.signal(sig, old)
+        self._old.clear()
 
 
 def _exit_code(info) -> int:
@@ -252,24 +280,27 @@ def _exit_code(info) -> int:
 
 
 def _peek_exit(proc: subprocess.Popen):
-    """The leader's exit status without reaping it (its PGID can't be reused)."""
-    if hasattr(os, "waitid") and hasattr(os, "WNOWAIT"):
-        try:
-            return os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
-        except ChildProcessError:
-            return None
-    return None if proc.poll() is None else True
+    """The leader's exit status without reaping it, so its PGID can't be reused."""
+    try:
+        return os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+    except ChildProcessError:
+        return None
 
 
-def _wait_exit(proc: subprocess.Popen, timeout: float) -> int | None:
-    """Wait for the leader to exit, leaving it unreaped; ``None`` on timeout."""
+def _wait_exit(
+    proc: subprocess.Popen, timeout: float, cancel: _Cancellation
+) -> tuple[int | None, str | None]:
+    """Wait for the leader, leaving it unreaped. Returns (code, None), or
+    (None, "timeout"), or (None, "cancelled") when a signal was recorded."""
     deadline = time.monotonic() + timeout
     while True:
+        if cancel.pending is not None:  # the only cancellation point
+            return None, "cancelled"
         info = _peek_exit(proc)
         if info is not None:
-            return proc.returncode if info is True else _exit_code(info)
+            return _exit_code(info), None
         if time.monotonic() >= deadline:
-            return None
+            return None, "timeout"
         time.sleep(0.05)
 
 
@@ -289,54 +320,54 @@ def _members(pgid: int) -> list[int]:
     return out
 
 
+def _group_done(proc: subprocess.Popen, linux: bool) -> bool:
+    if _peek_exit(proc) is None:
+        return False
+    if linux:
+        return not _members(proc.pid)
+    try:  # no /proc: the leader is unreaped, so the probe is about this group
+        os.killpg(proc.pid, 0)
+    except (ProcessLookupError, PermissionError):
+        return True  # macOS: EPERM when only the exited leader remains
+    return False
+
+
 def _stop_group(proc: subprocess.Popen, grace: float = 10.0) -> None:
     """Stop every process in the command's group, then reap the leader.
 
     The leader stays unreaped until the end, so its PGID can't be reused by an
     unrelated process while the group is being signalled.
     """
-    pgid = proc.pid
     linux = Path("/proc/self/stat").exists()
     for sig in (signal.SIGTERM, signal.SIGKILL):
         try:
-            os.killpg(pgid, sig)
+            os.killpg(proc.pid, sig)
         except ProcessLookupError:
             break
         except PermissionError:
-            # macOS refuses to signal a group whose only member is the exited
-            # (unreaped) leader; nothing is left to stop.
-            if _peek_exit(proc) is not None and (not linux or not _members(pgid)):
+            if _group_done(proc, linux):
                 break
             raise
         deadline = time.monotonic() + grace
-        done = False
-        while time.monotonic() < deadline:
-            if linux:
-                done = _peek_exit(proc) is not None and not _members(pgid)
-            else:  # no /proc: probe the group; reap only without waitid(WNOWAIT)
-                if not (hasattr(os, "waitid") and hasattr(os, "WNOWAIT")):
-                    proc.poll()
-                try:
-                    os.killpg(pgid, 0)
-                except (ProcessLookupError, PermissionError):
-                    done = True
-            if done:
-                break
+        while time.monotonic() < deadline and not _group_done(proc, linux):
             time.sleep(0.05)
-        if done:
+        if _group_done(proc, linux):
             break
     proc.wait()
 
 
 def _execute(
-    command: list[str], repo: Path, env: dict, log, timeout: int, stop_descendants: bool
-) -> tuple[int | None, bool]:
-    # A signal during the spawn or the cleanup is only recorded (the wrapper's
-    # handlers defer it): the command can't be orphaned between Popen and the
-    # try, and a second signal can't cut the group's cleanup short. It is raised
-    # once the group is gone and the leader reaped, still before the caller
-    # releases any lease. No signal mask changes, so the child inherits nothing.
-    _Cancel.deferring = True
+    command: list[str],
+    repo: Path,
+    env: dict,
+    log,
+    timeout: int,
+    stop_descendants: bool,
+    cancel: _Cancellation,
+) -> tuple[int | None, str | None]:
+    """Run ``command`` in its own session. Returns (exit code, None | "timeout" |
+    "cancelled"). The command's group is always stopped before this returns,
+    except that a successful setup/build command may leave a service running."""
     try:
         proc = subprocess.Popen(
             command,
@@ -348,33 +379,17 @@ def _execute(
         )
     except FileNotFoundError as exc:
         log.write(f"command not found: {exc}\n")
-        _Cancel.deferring = False
-        _deliver_pending()
-        return 127, False
-    except BaseException:
-        _Cancel.deferring = False
-        raise
-    code, timed_out, ok = None, False, False
+        return 127, None
+    code, stopped = None, "cancelled"  # if anything unexpected escapes, clean up fully
     try:
-        _Cancel.deferring = False
-        _deliver_pending()  # a signal during the spawn stops the command now
-        code = _wait_exit(proc, timeout)
-        timed_out = code is None
-        ok = code == 0
+        code, stopped = _wait_exit(proc, timeout, cancel)
     finally:
-        _Cancel.deferring = True
-        try:
-            # Stop the whole group after a timeout, a failure or a cancellation,
-            # and after any GPU check: none may outlive its lease. Only a
-            # successful setup/build command may leave a service running.
-            if not ok or stop_descendants:
-                _stop_group(proc)
-            else:
-                proc.wait()
-        finally:
-            _Cancel.deferring = False
-    _deliver_pending()
-    return code, timed_out
+        # No cancellation point here: the handlers only record.
+        if stopped or code != 0 or stop_descendants:
+            _stop_group(proc)
+        else:
+            proc.wait()
+    return code, stopped
 
 
 def ensure_lock(lock: Path) -> None:
@@ -472,25 +487,58 @@ def run(args: argparse.Namespace) -> dict:
         )
     if args.resource:
         env[LEASE_HELD] = args.resource
+    if not (hasattr(os, "waitid") and hasattr(os, "WNOWAIT")):
+        return _record(
+            args,
+            repo,
+            evidence,
+            check_id,
+            log_path,
+            "infrastructure_error",
+            "unsupported-platform",
+            "this platform has no waitid(WNOWAIT); run_check needs it to stop a command's group safely",
+        )
     started = _now()
     t0 = time.monotonic()
-    timed_out, code = False, None
-    try:
-        if lease:
-            waited = lease.__enter__()
-        with log_path.open("w", encoding="utf-8") as log:
-            code, timed_out = _execute(
-                args.command,
-                repo,
-                env,
-                log,
-                args.timeout,
-                stop_descendants=args.resource == "gpu",
-            )
-    finally:
-        # Reached only after _execute has stopped the command's group.
-        if lease:
-            lease.__exit__(None, None, None)
+    code, stopped = None, None
+    with _Cancellation() as cancel:
+        try:
+            if lease:
+                waited = lease.acquire(cancel)
+            if waited >= 0 and cancel.pending is None:
+                with log_path.open("w", encoding="utf-8") as log:
+                    code, stopped = _execute(
+                        args.command,
+                        repo,
+                        env,
+                        log,
+                        args.timeout,
+                        stop_descendants=args.resource == "gpu",
+                        cancel=cancel,
+                    )
+            else:
+                stopped = "cancelled"
+                log_path.write_text(
+                    "cancelled before the command started\n", encoding="utf-8"
+                )
+        finally:
+            # Reached only after _execute has stopped the command's group.
+            if lease and waited >= 0:
+                lease.__exit__(None, None, None)
+        if stopped == "cancelled":
+            record = _base(args, repo, check_id, log_path) | {
+                "gpu": gpu,
+                "startedAt": started,
+                "durationSeconds": round(time.monotonic() - t0, 2),
+                "leaseWaitSeconds": round(max(waited, 0.0), 2),
+                "exitCode": code,
+                "result": "not_run",
+                "failureKind": "cancelled",
+                "testCounts": None,
+            }
+            _append(evidence, record)
+            raise _Interrupted(cancel.pending or signal.SIGTERM)
+    timed_out = stopped == "timeout"
     output = log_path.read_text(encoding="utf-8", errors="replace")
     result, kind = classify(code, output, timed_out)
     counts = test_counts(args.test_framework, output)
@@ -510,6 +558,10 @@ def run(args: argparse.Namespace) -> dict:
         "testCounts": counts,
     }
     _append(evidence, record)
+    if cancel.pending is not None:
+        # The command finished (its real result is on record) but the wrapper
+        # was cancelled meanwhile: stop the caller too, after cleanup.
+        raise _Interrupted(cancel.pending)
     return record
 
 
@@ -582,15 +634,16 @@ def main(argv: list[str] | None = None) -> int:
             "--name must be stable across retries (no final/fixed/retry/attempt suffix)"
         )
         return 2
-    handlers = {
-        sig: signal.signal(sig, _raise_interrupted)
-        for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT)
-    }
     try:
-        record = run(args)
-    finally:
-        for sig, old in handlers.items():
-            signal.signal(sig, old)
+        record = run(args)  # installs and restores its own cancellation handlers
+    except _Interrupted:
+        print(
+            "KHR_CHECK_RESULT="
+            + json.dumps(
+                {"name": args.name, "result": "not_run", "failureKind": "cancelled"}
+            )
+        )
+        return 130
     print(
         "KHR_CHECK_RESULT="
         + json.dumps(

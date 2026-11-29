@@ -399,6 +399,104 @@ class GpuProfile(unittest.TestCase):
         time.sleep(max(0.0, 17 - (time.monotonic() - start)))
         self.assertFalse(marker.exists(), "the command outlived its cancelled wrapper")
 
+    def args(self, *cmd: str, resource: str | None = None):
+        import argparse
+
+        return argparse.Namespace(
+            job=str(self.job),
+            kind="validation",
+            name="in-process",
+            repository=str(self.job / "repos" / "r"),
+            resource=resource,
+            gpu_layer_path=None,
+            profile=None,
+            test_framework=None,
+            expect_test=[],
+            timeout=60,
+            command=list(cmd),
+        )
+
+    def last_record(self) -> dict:
+        return json.loads(
+            (self.job / ".khr-validation" / "checks.jsonl").read_text().splitlines()[-1]
+        )
+
+    def test_signal_at_the_handoff_to_cleanup_still_cleans_up(self) -> None:
+        import signal
+
+        marker = self.tmp / "handoff"
+        real = run_check._wait_exit
+
+        def exited_then_signalled(proc, timeout, cancel):
+            got = real(proc, timeout, cancel)
+            os.kill(os.getpid(), signal.SIGTERM)  # lands right before cleanup
+            return got
+
+        cmd = ("bash", "-c", f"(sleep 2; touch {marker}) & exit 1")
+        patched = mock.patch.object(run_check, "_wait_exit", exited_then_signalled)
+        with patched, self.assertRaises(KeyboardInterrupt):
+            run_check.run(self.args(*cmd))
+        time.sleep(3)
+        self.assertFalse(marker.exists(), "cleanup was skipped")
+        self.assertEqual(self.last_record()["result"], "failed")  # its real result
+
+    def test_a_cancelled_run_leaves_nothing_pending_for_the_next(self) -> None:
+        import signal
+
+        def cancel_soon():
+            time.sleep(0.5)
+            os.kill(os.getpid(), signal.SIGTERM)
+
+        import threading
+
+        threading.Thread(target=cancel_soon, daemon=True).start()
+        with self.assertRaises(KeyboardInterrupt):
+            run_check.run(self.args("sleep", "10"))
+        rec = run_check.run(self.args(sys.executable, "-c", "print('ok')"))
+        self.assertEqual(rec["result"], "passed")
+
+    def test_waiting_for_a_held_lease_can_be_cancelled(self) -> None:
+        import fcntl
+        import signal
+        import subprocess as sp
+
+        self.probe(L40S)
+        marker = self.tmp / "ran"
+        holder = self.lock.open("r")
+        fcntl.flock(holder, fcntl.LOCK_EX)  # another job holds the GPU
+        try:
+            script = HERE.parent / "scripts" / "run_check.py"
+            argv = [
+                sys.executable,
+                str(script),
+                "--job",
+                str(self.job),
+                "--kind",
+                "validation",
+                "--name",
+                "gpu-queued",
+                "--repository",
+                str(self.job / "repos" / "r"),
+                "--resource",
+                "gpu",
+                "--",
+                "touch",
+                str(marker),
+            ]
+            wrapper = sp.Popen(
+                argv, env={**os.environ}, stdout=sp.PIPE, stderr=sp.DEVNULL, text=True
+            )
+            time.sleep(1.5)
+            wrapper.send_signal(signal.SIGTERM)
+            out, _ = wrapper.communicate(timeout=20)
+        finally:
+            fcntl.flock(holder, fcntl.LOCK_UN)
+            holder.close()
+        self.assertEqual(wrapper.returncode, 130)
+        self.assertIn('"cancelled"', out)
+        self.assertFalse(marker.exists(), "the queued command ran anyway")
+        self.assertEqual(self.last_record()["failureKind"], "cancelled")
+
     def test_cpu_check_keeps_a_background_service_it_started(self) -> None:
         marker = self.tmp / "service"
         rec = self.check(cmd=["bash", "-c", f"(sleep 2; touch {marker}) & exit 0"])
