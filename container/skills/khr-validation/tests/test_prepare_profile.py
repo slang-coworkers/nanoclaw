@@ -261,6 +261,21 @@ class PrepareProfile(unittest.TestCase):
         with self.assertRaisesRegex(pp.OfflineError, "commit SPIRV-Tools edits"):
             self.prepare("spirv-tools")
 
+    def test_staged_edit_restored_in_the_worktree_is_refused(self) -> None:
+        (self.tools / "source/a.cpp").write_text("int staged;\n")
+        sh(self.tools, "git", "add", "source/a.cpp")
+        sh(self.tools, "git", "restore", "--source=HEAD", "--worktree", "source/a.cpp")
+        self.assertEqual((self.tools / "source/a.cpp").read_text(), "int a;\n")
+        with self.assertRaisesRegex(pp.OfflineError, "staged changes"):
+            self.prepare("spirv-tools")
+
+    def test_sparse_checkout_is_refused_explicitly(self) -> None:
+        sh(self.tools, "git", "sparse-checkout", "set", "--no-cone", "/DEPS")
+        with self.assertRaisesRegex(
+            pp.OfflineError, "sparse checkouts are not supported"
+        ):
+            self.prepare("spirv-tools")
+
     # -- integration ---------------------------------------------------------
 
     def test_integration_uses_the_provider_job_head(self) -> None:
@@ -445,6 +460,52 @@ class PrepareProfile(unittest.TestCase):
         commit(self.headers, {"include/spirv.h": "v3 later\n"})
         self.assertEqual(sh(frozen, "git", "rev-parse", "HEAD"), self.headers_head)
         self.assertEqual((frozen / "include/spirv.h").read_text(), "v2 provider\n")
+
+    def test_provider_declared_twice_is_captured_once(self) -> None:
+        vvl = self.job / "repos" / "vulkan-validationlayers"
+        kg = {
+            "repos": [
+                {
+                    "name": "SPIRV-Headers",
+                    "url": HEADERS_URL,
+                    "sub_dir": "SPIRV-Headers",
+                    "commit": self.pin,
+                },
+                {
+                    "name": "SPIRV-Headers-again",
+                    "url": HEADERS_URL,
+                    "sub_dir": "again",
+                    "commit": self.pin,
+                },
+            ]
+        }
+        head = make_repo(vvl, {"scripts/known_good.json": json.dumps(kg)})
+        self.targets.append(
+            {"name": "vulkan-validationlayers", "path": str(vvl), "base": head}
+        )
+        self.inventory.append(
+            {
+                "name": "vulkan-validationlayers",
+                "profile": "known-good",
+                "declaration": "scripts/known_good.json",
+            }
+        )
+        self.write_job()
+        real = pp.offline_git.provider_head
+        calls = []
+
+        def advancing(khrdeps_mod, path, name):
+            got = real(khrdeps_mod, path, name)
+            if name == "SPIRV-Headers":
+                calls.append(got)
+                commit(self.headers, {"include/spirv.h": f"v{len(calls) + 2}\n"})
+            return got
+
+        with mock.patch.object(pp.offline_git, "provider_head", advancing):
+            r = self.prepare("vulkan-validationlayers", "integration")
+        self.assertEqual(len(calls), 1, "the provider HEAD is captured once")
+        shas = {s["sha"] for s in r["snapshots"] if s["role"] == "integration"}
+        self.assertEqual(shas, {self.headers_head})
 
     def test_vvl_header_port_reaches_the_adapter_as_a_provider(self) -> None:
         self.add_vvl()

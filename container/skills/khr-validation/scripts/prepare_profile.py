@@ -327,6 +327,9 @@ def prepare(
             }
         ]
         outcomes, used, missing, ports, placements = [], set(), [], [], []
+        frozen: dict[
+            str, tuple[Path, str]
+        ] = {}  # provider -> (snapshot, captured HEAD)
         for pin in declared:
             label = pin.get("subdir") or pin.get("name")
             if pin["kind"] == "unavailable":
@@ -377,11 +380,14 @@ def prepare(
                 and provider_name in targets
             ):
                 live = Path(targets[provider_name]["path"]).resolve()
-                sha = offline_git.provider_head(khrdeps, live, provider_name)
-                # Frozen now: a later commit in the provider can't change the build.
-                src = root / "providers" / provider_name
-                if not src.exists():
-                    offline_git.snapshot(khrdeps, live, src, sha)
+                if provider_name not in frozen:
+                    # Captured and frozen once: a later commit can't change the build,
+                    # and every declaration of this provider records the same commit.
+                    head_now = offline_git.provider_head(khrdeps, live, provider_name)
+                    snap = root / "providers" / provider_name
+                    offline_git.snapshot(khrdeps, live, snap, head_now)
+                    frozen[provider_name] = (snap, head_now)
+                src, sha = frozen[provider_name]
                 extra = {"jobPath": str(live)}
                 role = "integration"
                 used.add(provider_name)

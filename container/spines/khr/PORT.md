@@ -176,6 +176,8 @@ P4.3 (profiles): `khr-validation/scripts/prepare_profile.py` ports Eric's `offli
 
 `DEPS`/`.gitmodules`/glslang commits-form pins are placed in-tree. For VVL, VUL and CTS the profile records the adapter command and passes integration and header-port repositories as `--provider`, so materialization stays in one place. Missing pins are written to `pinRequest`. A failed profile is removed.
 
+Known limit (codex review of #2566): in-tree destinations are checked when they are placed (strictly inside `source/`, no symlinked component) but replaced by path, not through held directory descriptors. A concurrent process that swaps a parent for a symlink between that check and the write could redirect it. Only the job agent could run such a process, inside its own container, where it can already modify those repositories directly, so this gives it nothing new. Sparse checkouts are refused rather than evaluated; job repositories are never sparse.
+
 Still to come: the full toolchain image and the GPU validation profile.
 
 ## Coworkers and hand-offs

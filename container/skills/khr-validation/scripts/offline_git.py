@@ -236,6 +236,29 @@ def provider_head(khrdeps, source: Path, name: str) -> str:
     if r.returncode != 1:  # 1 = no such configuration; anything else fails closed
         raise OfflineError(f"{name}: provider git filters are unsupported")
     head = git(env, "-C", str(source), "rev-parse", "--verify", "HEAD^{commit}")
+    sparse = subprocess.run(
+        ["git", "-C", str(source), "config", "--bool", "core.sparseCheckout"],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    if sparse.stdout.strip() == "true":
+        raise OfflineError(f"{name}: sparse checkouts are not supported")
+    # The real index must match HEAD too: a staged edit restored in the work tree
+    # would otherwise pass the fresh-index check below.
+    if not git_ok(
+        env,
+        "-C",
+        str(source),
+        "diff-index",
+        "--cached",
+        "--quiet",
+        "--ignore-submodules=none",
+        head,
+        "--",
+    ):
+        raise OfflineError(f"commit {name} edits before integration (staged changes)")
     with tempfile.TemporaryDirectory(prefix="khr-index-") as tmp:
         ienv = khrdeps.with_config(
             {**env, "GIT_INDEX_FILE": str(Path(tmp) / "index")},
