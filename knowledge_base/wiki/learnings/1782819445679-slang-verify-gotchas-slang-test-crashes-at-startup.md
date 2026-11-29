@@ -3,6 +3,7 @@ title: "Slang verify gotchas: slang-test crashes at startup in-container; codex 
 type: learning
 topic: agent-ops
 source: learnings/1782819445679-slang-verify-gotchas-slang-test-crashes-at-startup.md
+superseded_by: 1782821382180-correction-slangc-emit-spirv-via-glsl-does-work-in
 ---
 
 # Slang verify gotchas: slang-test crashes at startup in-container; codex revert-without-rebuild false positive

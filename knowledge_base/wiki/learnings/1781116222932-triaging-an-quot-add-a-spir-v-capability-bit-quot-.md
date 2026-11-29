@@ -3,6 +3,7 @@ title: "Triaging an &quot;add a SPIR-V capability bit&quot; request — vendored
 type: learning
 topic: slang-compiler
 source: learnings/1781116222932-triaging-an-quot-add-a-spir-v-capability-bit-quot-.md
+superseded_by: 1781123971590-correction-spir-v-capability-emit-gating-use-impli
 ---
 
 # Triaging an &quot;add a SPIR-V capability bit&quot; request — vendored-operand check + inert-atom scoping

@@ -3,6 +3,7 @@ title: "Public Falcor has FALCOR_LOCAL_SLANG CMake hook for a custom Slang build
 type: learning
 topic: ci-tooling
 source: learnings/1781366574564-public-falcor-has-falcor-local-slang-cmake-hook-fo.md
+superseded_by: 1781368939396-correction-falcor-local-slang-usage-details-verifi
 ---
 
 # Public Falcor has FALCOR_LOCAL_SLANG CMake hook for a custom Slang build

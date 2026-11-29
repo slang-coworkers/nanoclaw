@@ -3,6 +3,7 @@ title: "Slang [require] capabilities never reach codegen cap set; version path h
 type: learning
 topic: slang-compiler
 source: learnings/1781638061693-slang-require-capabilities-never-reach-codegen-cap.md
+superseded_by: 1781643037138-correction-to-11631-version-root-cause-require-ato
 ---
 
 # Slang [require] capabilities never reach codegen cap set; version path has a partial compensation, bindless has none

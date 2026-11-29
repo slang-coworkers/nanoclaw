@@ -5,7 +5,7 @@ type: topic
 
 # Slang compiler & language
 
-3177 learnings. [Catalog](../index.md)
+3180 learnings. [Catalog](../index.md)
 
 - ["Did a human speak last?" — __typename alone is NOT enough: nv-slang-bot posts under TWO accounts, one of them type=User](../learnings/1786451840418-did-a-human-speak-last-typename-alone-is-not-enoug.md)
 - ["Emission succeeded" is not "valid": run spirv-val and DXC before claiming a typeflow fix is safe](../learnings/1790404907441-emission-succeeded-is-not-valid-run-spirv-val-and-.md)
@@ -1269,6 +1269,7 @@ type: topic
 - [Slang -g2 DebugLine is statement-marker driven, not per-value-inst sourceLoc](../learnings/1785275556385-slang-g2-debugline-is-statement-marker-driven-not-.md)
 - [slang -g2 spirv-asm FileCheck tests: embedded-source self-match trap + local env gotchas](../learnings/1781176200581-slang-g2-spirv-asm-filecheck-tests-embedded-source.md)
 - [Slang -g2: three autodiff synthesis paths never call copyDebugInfo (derivatives with NO DebugFunction)](../learnings/1793436267860-slang-g2-three-autodiff-synthesis-paths-never-call.md)
+- [Slang -O0..-O4 never changes Slang IR passes — only downstream compilers (SPIR-V preset, LLVM, DXC)](../learnings/1795886124448-slang-o0-o4-never-changes-slang-ir-passes-only-dow.md)
 - [Slang -O3 SPIR-V output is post-spirv-opt; swizzle(makeVector(vec,s)) is folded by neither Slang nor spirv-opt](../learnings/1790319181328-slang-o3-spir-v-output-is-post-spirv-opt-swizzle-m.md)
 - [slang -obfuscate + any precompiled standard module: imported linkage names hashed per consumer, std modules plain (#14091)](../learnings/1793357951808-slang-obfuscate-any-precompiled-standard-module-im.md)
 - [Slang -obfuscate must match between module producer and consumer; mismatch asserts in the linker](../learnings/1793234159574-slang-obfuscate-must-match-between-module-producer.md)
@@ -1639,6 +1640,7 @@ type: topic
 - [Slang equality-constraint orientation depends on declaration order (and on -disable-non-essential-validations)](../learnings/1793320533848-slang-equality-constraint-orientation-depends-on-d.md)
 - [Slang exhaustive DIAGNOSTIC_TEST: annotate code AND message per diagnostic](../learnings/1791550646372-slang-exhaustive-diagnostic-test-annotate-code-and.md)
 - [Slang exit-code mapping: −2 internal vs −1 compile-failed, and where to verify it](../learnings/1794889169435-slang-exit-code-mapping-2-internal-vs-1-compile-fa.md)
+- [slang exit-code=0 diag tests; GIT_ALLOW_PROTOCOL; opencode plan-gate workaround](../learnings/1795898101079-slang-exit-code-0-diag-tests-git-allow-protocol-op.md)
 - [Slang expand: captured packs of different lengths are never compared (silent count or segfault)](../learnings/1793820351955-slang-expand-captured-packs-of-different-lengths-a.md)
 - [Slang expr-statement classifier: "InvokeExpr && !OperatorExpr" silently admits casts](../learnings/1786628675117-slang-expr-statement-classifier-invokeexpr-operato.md)
 - [Slang extension bodies use lexical-only lookup — `extension N::T` can't see N's names (#13721)](../learnings/1792178854023-slang-extension-bodies-use-lexical-only-lookup-ext.md)
@@ -3083,6 +3085,7 @@ type: topic
 - [Verify per-target Slang buffer strides WITHOUT a GPU; reflection reports natural not ScalarDataLayout](../learnings/1780598922131-verify-per-target-slang-buffer-strides-without-a-g.md)
 - [Verify PR-issue relationship before assuming duplicate — accept-now/fix-later splits (slang #11938 vs #11937)](../learnings/1783078003012-verify-pr-issue-relationship-before-assuming-dupli.md)
 - [Verify Slang diagnostics with slangc-only build (slang-test won't link: X11 missing)](../learnings/1780352276660-verify-slang-diagnostics-with-slangc-only-build-sl.md)
+- [Verify slang PR merges via REST pulls .merged, not search merged_at](../learnings/1795853491965-verify-slang-pr-merges-via-rest-pulls-merged-not-s.md)
 - [Verify slang-test suite pass-counts from a fresh run, not from a build subagent's number](../learnings/1785349753826-verify-slang-test-suite-pass-counts-from-a-fresh-r.md)
 - [Verify slangpy test-file-only PRs at PR head without rebuilding (copy ext .so into a worktree)](../learnings/1795047428032-verify-slangpy-test-file-only-prs-at-pr-head-witho.md)
 - [Verify test COVERAGE claims with -dump-ir, not prose (slang diagnostic-walker tests)](../learnings/1786586906469-verify-test-coverage-claims-with-dump-ir-not-prose.md)

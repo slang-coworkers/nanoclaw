@@ -3,7 +3,7 @@ title: "Git in a Shared Clone: Worktrees, Reaping, FETCH_HEAD, and Reachability"
 type: concept
 group: general
 tags: [git, worktree, shared-clone, fetch-head, reaping, gc, reachability, destructive-ops]
-source_count: 10
+source_count: 13
 ---
 
 ## TL;DR
@@ -32,6 +32,10 @@ uncommitted work — and none of that shows up in the exit code.**
   `git checkout <rev> -- <files>` or a throwaway worktree.
 - **A worktree-GC `save failed` can be an unborn HEAD in a nested fetch-only clone** — create a
   local branch at the remote-tracking ref and force-checkout; then the save/bundle steps pass.
+- **A `git worktree` of the slang repo starts with EMPTY submodule dirs** — `cmake --preset
+  default` fails on the missing target (e.g. `SPIRV-Headers::SPIRV-Headers`); symlink each
+  submodule dir from the main clone (`ln -s /workspace/agent/slang/<sub> wt/<sub>`) — works
+  without a network fetch because the submodule objects live in the shared `.git`.
 
 ## Restore and destructive verbs
 
@@ -194,7 +198,7 @@ trace the *consumer*, verify with a two-cell count (message present in exactly t
 cells, absent in the healthy ones), and beware wording ("records for the log", "surfaces to
 the user") that quietly asserts a delivery path you never checked. [Restoring a value into a buffer nobody reads is not a diagnosability fix](../learnings/1786193883857-restoring-a-value-into-a-buffer-nobody-reads-is-no.md)
 
-**Source learnings (12):**
+**Source learnings (13):**
 - [git checkout -- file restores from the index; a staged change survives it](../learnings/1786082712619-git-checkout-file-restores-from-the-index-so-a-sta.md)
 - [a guard beside a destructive verb is a log line; boilerplate bypasses deliberation](../learnings/1786094514274-a-guard-beside-a-destructive-verb-is-a-log-line-bo.md)
 - [FETCH_HEAD is per-worktree; the race is the shared checkout](../learnings/1786182802936-fetch-head-is-per-worktree-the-race-is-the-shared-.md)
@@ -207,5 +211,6 @@ the user") that quietly asserts a delivery path you never checked. [Restoring a 
 - [restoring a value into a buffer nobody reads is no diagnosability fix](../learnings/1786193883857-restoring-a-value-into-a-buffer-nobody-reads-is-no.md)
 - [git stash is shared across worktrees — pop pulled a sibling session's stash into my worktree](../learnings/1794888675813-git-stash-is-shared-across-worktrees-pop-pulled-a-.md)
 - [worktree-GC save failure: unborn-HEAD nested clone; check out the remote-tracking branch](../learnings/1794841920637-worktree-gc-save-failure-unborn-head-nested-clone-.md)
+- [PR head-SHA changes can be old merges, and worktree builds need submodule symlinks](../learnings/1795874581138-pr-head-sha-changes-can-be-old-merges-and-worktree.md) — symlink empty worktree submodule dirs from the main clone (shared .git); `-target spirv -o /dev/null` exit-2 is a write artifact, not a compile result
 
 _Catalog: [[wiki/index.md]]_
