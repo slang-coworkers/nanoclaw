@@ -150,11 +150,24 @@ def test_counts(framework: str | None, output: str) -> dict[str, int] | None:
         }
     if framework == "ctest":
         m = re.search(r"(\d+)% tests passed, (\d+) tests failed out of (\d+)", output)
-        skipped = len(re.findall(r"\*\*\*Skipped|Not Run", output))
+        # Only real skips count: "Not Run" is CTest's word for a test that
+        # couldn't start (a missing executable), which is a failure.
+        skipped = len(
+            re.findall(
+                r"^\s*\d+/\d+ Test\s+#\d+: \S+ \.+\s*\*\*\*Skipped",
+                output,
+                re.MULTILINE,
+            )
+        )
         if not m:
-            return {"run": 0, "passed": 0, "skipped": skipped}
+            return {"run": 0, "passed": 0, "skipped": skipped, "failed": 0}
         total, failed = int(m.group(3)), int(m.group(2))
-        return {"run": total, "passed": total - failed - skipped, "skipped": skipped}
+        return {
+            "run": total,
+            "passed": total - failed - skipped,
+            "skipped": skipped,
+            "failed": failed,
+        }
     return None
 
 
@@ -187,11 +200,12 @@ def apply_test_rules(
             elif verdict not in DEQP_PASS:
                 return "failed", "expected-test-not-passed"
         return ("skipped", "expected-not-supported") if unsupported else (result, None)
+    passed_names = set(
+        re.findall(r"^\[\s+OK \]\s+(\S+)", output, re.MULTILINE)
+    )  # gtest
+    passed_names |= set(re.findall(r"Test\s+#\d+: (\S+) \.+\s+Passed", output))  # ctest
     for name in expected:
-        if not re.search(
-            rf"\[\s+OK \]\s+{re.escape(name)}\b|{re.escape(name)}\s+\.+\s+Passed",
-            output,
-        ):
+        if name not in passed_names:  # exact names, never a prefix or suffix
             return "failed", "expected-test-not-passed"
     return result, None
 
@@ -275,10 +289,14 @@ class _Cancellation:
         self._old = old
         return self
 
-    def __exit__(self, *exc: object) -> None:
+    def __exit__(self, exc_type, exc, tb) -> None:
         for sig, old in self._old.items():
             signal.signal(sig, old)
         self._old.clear()
+        # A signal recorded while the handlers were being restored would
+        # otherwise be lost: deliver it now, unless something else is raising.
+        if exc_type is None and self.pending is not None:
+            raise _Interrupted(self.pending)
 
 
 def _exit_code(info) -> int:

@@ -548,6 +548,85 @@ class GpuProfile(unittest.TestCase):
             run_check.run(self.args(sys.executable, "-c", "print('done')"))
         self.assertEqual(self.last_record()["result"], "passed")
 
+    def test_signal_recorded_while_restoring_handlers_is_delivered(self) -> None:
+        import signal
+
+        c = run_check._Cancellation().__enter__()
+        c._record(signal.SIGHUP, None)  # lands during restoration
+        with self.assertRaises(KeyboardInterrupt):
+            c.__exit__(None, None, None)
+
+    def run_output(
+        self, text: str, framework: str, *expect: str, code: int = 0
+    ) -> dict:
+        out = self.tmp / "out.txt"
+        out.write_text(text)
+        extra = ["--test-framework", framework]
+        for e in expect:
+            extra += ["--expect-test", e]
+        return self.check(
+            *extra,
+            cmd=[
+                sys.executable,
+                "-c",
+                f"import sys;print(open({str(out)!r}).read());sys.exit({code})",
+            ],
+        )
+
+    def test_ctest_not_run_is_a_failure_not_a_skip(self) -> None:
+        text = (
+            "    Start 1: foo\n1/1 Test #1: foo ..............***Not Run   0.00 sec\n\n"
+            "0% tests passed, 1 tests failed out of 1\n\nThe following tests FAILED:\n\t  1 - foo (Not Run)\n"
+        )
+        rec = self.run_output(text, "ctest", code=8)
+        self.assertEqual(
+            (rec["result"], rec["failureKind"]), ("failed", "test-failures")
+        )
+        self.assertEqual(rec["testCounts"]["skipped"], 0)
+
+    def test_ctest_real_skip_is_skipped(self) -> None:
+        text = "1/1 Test #1: foo ..............   ***Skipped   0.00 sec\n\n100% tests passed, 0 tests failed out of 1\n"
+        self.assertEqual(self.run_output(text, "ctest")["result"], "skipped")
+
+    def test_expected_test_names_match_exactly(self) -> None:
+        gtest = "[==========] 1 test from 1 test suite ran.\n[       OK ] Suite.NotWanted (0 ms)\n[  PASSED  ] 1 test.\n"
+        self.assertEqual(
+            self.run_output(gtest, "gtest", "Wanted")["failureKind"],
+            "expected-test-not-passed",
+        )
+        param = "[==========] 1 test from 1 test suite ran.\n[       OK ] Suite.Name/0 (0 ms)\n[  PASSED  ] 1 test.\n"
+        self.assertEqual(
+            self.run_output(param, "gtest", "Suite.Name")["failureKind"],
+            "expected-test-not-passed",
+        )
+        self.assertEqual(
+            self.run_output(param, "gtest", "Suite.Name/0")["result"], "passed"
+        )
+        ctest = "1/1 Test #1: NotWanted ........   Passed    0.01 sec\n\n100% tests passed, 0 tests failed out of 1\n"
+        self.assertEqual(
+            self.run_output(ctest, "ctest", "Wanted")["failureKind"],
+            "expected-test-not-passed",
+        )
+
+    def test_env_exports_are_shell_quoted(self) -> None:
+        import contextlib
+        import io
+
+        self.probe(L40S)
+        buf = io.StringIO()
+        with (
+            mock.patch.dict(os.environ, {"LD_LIBRARY_PATH": "$ORIGIN/../lib"}),
+            contextlib.redirect_stdout(buf),
+        ):
+            self.assertEqual(gp.main(["env", "--job", str(self.job)]), 0)
+        line = next(
+            x
+            for x in buf.getvalue().splitlines()
+            if x.startswith("export LD_LIBRARY_PATH=")
+        )
+        self.assertIn("'", line)
+        self.assertTrue(line.endswith(":$ORIGIN/../lib'"), line)
+
     def test_cpu_check_keeps_a_background_service_it_started(self) -> None:
         marker = self.tmp / "service"
         rec = self.check(cmd=["bash", "-c", f"(sleep 2; touch {marker}) & exit 0"])

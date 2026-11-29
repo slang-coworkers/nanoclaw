@@ -42,6 +42,7 @@ import argparse
 import hashlib
 import json
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -376,7 +377,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"unset {k}")
             for k in ("VK_DRIVER_FILES", "VK_LOADER_LAYERS_DISABLE", "LD_LIBRARY_PATH"):
                 if k in env:
-                    print(f"export {k}={json.dumps(env[k])}")
+                    print(f"export {k}={shlex.quote(env[k])}")
     except GpuError as exc:
         print(f"gpu_profile: {exc}", file=sys.stderr)
         return 2
