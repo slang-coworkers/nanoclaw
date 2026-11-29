@@ -271,6 +271,27 @@ def run(
     return results
 
 
+def ensure_gpu_lock() -> None:
+    """The shared GPU lease file (khr-validation run_check --resource gpu).
+
+    The fetcher is the coworker that can write /workspace/shared, so it makes
+    sure the lock exists for everyone. It is created once and never replaced.
+    """
+    lock = Path(os.environ.get("KHR_GPU_LEASE", "/workspace/shared/.khr-gpu.lock"))
+    try:
+        if (
+            lock.parent.is_dir()
+            and os.access(lock.parent, os.W_OK)
+            and not lock.exists()
+        ):
+            os.close(os.open(lock, os.O_CREAT | os.O_WRONLY, 0o644))
+    except OSError as exc:  # best effort: never fail a fetch over it
+        print(
+            f"fetch_deps: could not create the shared GPU lock {lock}: {exc}",
+            file=sys.stderr,
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -280,6 +301,7 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
     root = Path(args.root) if args.root else deps_root()
     root.mkdir(parents=True, exist_ok=True)
+    ensure_gpu_lock()
     request = json.loads(Path(args.request).read_text(encoding="utf-8"))
     results = run(request, root, load_allowlist())
     for r in results:

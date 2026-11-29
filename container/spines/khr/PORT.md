@@ -178,7 +178,28 @@ P4.3 (profiles): `khr-validation/scripts/prepare_profile.py` ports Eric's `offli
 
 Known limit (codex review of #2566): in-tree destinations are checked when they are placed (strictly inside `source/`, no symlinked component) but replaced by path, not through held directory descriptors. A concurrent process that swaps a parent for a symlink between that check and the write could redirect it. Only the job agent could run such a process, inside its own container, where it can already modify those repositories directly, so this gives it nothing new. Sparse checkouts are refused rather than evaluated; job repositories are never sparse.
 
-Still to come: the full toolchain image and the GPU validation profile.
+P4.4 (GPU profile): a deliberate extension beyond khrbotnv, which forbids GPU use and enforces it (`NVIDIA_VISIBLE_DEVICES=void`, cgroup device denial). By owner decision (11-29), every KHR coworker keeps GPU passthrough (`ENABLE_GPU=1` is install-wide; core has no per-group switch). So the boundary is behavioural, not OS-enforced:
+- CPU-only checks stay first and are the parity baseline;
+- GPU work is allowed only through `khr-validation/scripts/gpu_profile.py` and `run_check.py --resource gpu`, which pin the NVIDIA ICD alone (the image also ships Mesa lavapipe, Intel and Radeon ICDs), disable implicit layers, strip display variables, use a pinned 1.4 loader, take a GPU lease, and record the device and driver with each result;
+- `--test-framework deqp` treats deqp-vk's totals as authoritative. deqp-vk exits 0 even when cases fail, so failures, crashes and timeouts fail the check, and a run cut short before its totals is `failed`. An expected NotSupported case is `skipped`.
+- After codex review of #2569:
+  - the profile environment is an allowlist (every `VK_*`/`MESA_*`, `LD_PRELOAD`/`LD_AUDIT` and display variable stripped);
+  - the loader is frozen by hash and re-verified before each check;
+  - a failed probe invalidates the identity;
+  - nested leased checks are refused (no build/GPU lease deadlock);
+  - each command runs in its own process group, stopped before the lease is released;
+  - the GPU lease is one shared file, `/workspace/shared/.khr-gpu.lock`, locked through a read-only descriptor so non-admin coworkers can use it. The orchestrator's `fetch_deps.py` creates it, as does `run_check` wherever `/workspace/shared` is writable. It is never replaced, and a check fails closed while it is missing. An operator can create it with `touch data/shared/.khr-gpu.lock`.
+- Second codex pass on #2569:
+  - SIGTERM/SIGHUP/Ctrl-C to the wrapper stop the command's group before the lease is released;
+  - descendants are stopped after a normal exit only for GPU checks, so a setup or build command may leave a service running;
+  - on Linux the group leader stays unreaped while the group is signalled (no PGID reuse), and members are tracked through `/proc`;
+  - the frozen loader includes libraries it resolves from its own directory (`$ORIGIN`), all hash-verified;
+  - deqp totals count only when complete (Passed, Failed and Not supported with one denominator);
+  - a non-zero exit with zero tests is `failed`, not `not_run`.
+
+Scope: VVL tests on the NVIDIA ICD (incl. GPU-AV), focused deqp-vk case lists, and repositories' own headless targets. If OS isolation is wanted later, it needs a per-agent-group GPU setting in core (a generic nv-main change).
+
+Still to come: the full toolchain image.
 
 ## Coworkers and hand-offs
 

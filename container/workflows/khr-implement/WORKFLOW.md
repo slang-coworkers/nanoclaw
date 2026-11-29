@@ -39,7 +39,8 @@ produces:
    - prepared dependencies per repository (Prepared dependencies): `vvl_offline_deps.py` for Vulkan-ValidationLayers, `cts_offline_deps.py` for VK-GL-CTS, `npm ci --offline` for Vulkan-Docs;
    - if an adapter wrote `pin-request.json`, `send_message(to="khr-deps", text=<its exact contents>)` and end the turn, as in step 1; rerun the adapter when `khr-deps` replies;
    - build and test from a validation profile (`prepare_profile.py`, Validation profiles), never inside an editable job repository; report pinned-baseline and integration profiles separately;
-   - then the focused CPU-only checks and tests (Focused tests).
+   - then the focused CPU-only checks and tests (Focused tests);
+   - optionally, after those, GPU-profile checks (GPU profile): `gpu_profile.py probe` once, then each check with `--resource gpu`, reported separately from the CPU results.
 6. **Final check:** apply the completeness invariant against every deliverable and guide.
 7. **Commit:** every changed worktree with the preset identity, leaving trees clean.
 8. **Report and finish:** write `report.json`, then run the `/khr-job-prep` finish step and reply in the thread with the outcome summary.
