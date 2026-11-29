@@ -61,6 +61,12 @@ def git(env: dict[str, str], *args: str) -> str:
     return r.stdout.strip()
 
 
+def git_ok(env: dict[str, str], *args: str) -> bool:
+    """True when git exits 0 (for predicates such as ``merge-base --is-ancestor``)."""
+    r = subprocess.run(["git", *args], capture_output=True, env=env, check=False)
+    return r.returncode == 0
+
+
 def trust_for_children(path: Path) -> None:
     """Child CMake/version probes run git in the snapshot; trust that exact path only."""
     n = int(os.environ.get("GIT_CONFIG_COUNT", "0") or "0")

@@ -38,6 +38,7 @@ produces:
    - toolchain once per job: `setup_toolchain.py` (Toolchain);
    - prepared dependencies per repository (Prepared dependencies): `vvl_offline_deps.py` for Vulkan-ValidationLayers, `cts_offline_deps.py` for VK-GL-CTS, `npm ci --offline` for Vulkan-Docs;
    - if an adapter wrote `pin-request.json`, `send_message(to="khr-deps", text=<its exact contents>)` and end the turn, as in step 1; rerun the adapter when `khr-deps` replies;
+   - build and test from a validation profile (`prepare_profile.py`, Validation profiles), never inside an editable job repository; report pinned-baseline and integration profiles separately;
    - then the focused CPU-only checks and tests (Focused tests).
 6. **Final check:** apply the completeness invariant against every deliverable and guide.
 7. **Commit:** every changed worktree with the preset identity, leaving trees clean.

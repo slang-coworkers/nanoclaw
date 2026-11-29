@@ -184,15 +184,27 @@ def parse_known_good(
                 )
             )
             continue
-        out.append(
-            _git(
-                str(c.get("name", "")),
-                f"https://github.com/{c.get('subrepo', '')}.git",
-                str(c.get("commit", "")),
-                allow,
-            )
+        pin = _git(
+            str(c.get("name", "")),
+            f"https://github.com/{c.get('subrepo', '')}.git",
+            str(c.get("commit", "")),
+            allow,
         )
+        # The commits form (glslang) says where the source goes in the tree.
+        sub = c.get("subdir")
+        if pin["kind"] == "git" and isinstance(sub, str) and _safe_subdir(sub):
+            pin["subdir"] = sub
+        out.append(pin)
     return out
+
+
+def _safe_subdir(path: str) -> bool:
+    """A relative in-tree path: safe components only, no ``.``/``..``."""
+    parts = path.split("/")
+    return bool(path) and all(
+        re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", x) and x not in (".", "..")
+        for x in parts
+    )
 
 
 # CTS constructor -> positional argument count; extras that native uses and we
