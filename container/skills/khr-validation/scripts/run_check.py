@@ -1,7 +1,7 @@
 """Run one setup or validation command and record objective evidence for a khr job.
 
     python3 run_check.py --job <JOB_ROOT> --kind setup|validation --name <stable-name> \\
-        --repository <WORKTREE> [--resource build|gpu] [--profile ID] \\
+        --repository <WORKTREE> [--resource build|gpu] [--gpu-layer-path DIR] [--profile ID] \\
         [--test-framework gtest|ctest|deqp --expect-test NAME ...] [--timeout SECONDS] -- <command...>
 
 Each run gets a ``checkId`` and its own log, and appends one record to
@@ -13,19 +13,28 @@ Classification:
 - exit 0 is ``passed``; a non-zero exit is ``failed``, unless the output shows a
   setup or tool or network problem, which is ``infrastructure_error``;
 - the time limit gives ``timeout``;
-- gtest/ctest/deqp: zero tests is ``not_run``; all skipped (deqp: not supported)
-  is ``skipped``; an expected test that did not pass is ``failed``. deqp-vk exits
-  0 even when cases fail, so any failed, crashed or timed-out case is ``failed``.
+- gtest/ctest/deqp: zero tests is ``not_run``; all skipped (deqp: NotSupported)
+  is ``skipped``; an expected test that did not pass is ``failed``, or
+  ``skipped`` when deqp reports it NotSupported.
+- deqp-vk exits 0 even when cases fail: its "Test run totals" are authoritative,
+  and any failed, crashed or timed-out case is ``failed``. A run interrupted
+  before its totals (a crash) is ``failed``, never ``not_run``.
 
 ``--resource build`` takes the shared build lease, one heavy build at a time,
-and sets ``KHR_BUILD_JOBS`` and ``CMAKE_BUILD_PARALLEL_LEVEL``. Time spent
-waiting for the lease does not count against the command's timeout.
+and sets ``KHR_BUILD_JOBS`` and ``CMAKE_BUILD_PARALLEL_LEVEL``.
 
-``--resource gpu`` takes the GPU lease (one GPU check at a time across jobs) and
-runs under exactly the environment ``gpu_profile.py probe`` recorded: the
-NVIDIA ICD only, no implicit layers, headless, and the pinned loader if one was
-probed. Without a probed identity the check is an ``infrastructure_error``. The
-record carries the GPU identity.
+``--resource gpu`` takes the GPU lease, one GPU check at a time across every KHR
+coworker. The lock is ``/workspace/shared/.khr-gpu.lock``, which all of them
+mount, and the check fails closed without it. The command runs under exactly
+the probed GPU profile (``gpu_profile.py``): the NVIDIA ICD only, no implicit
+layers, headless, a hash-verified loader, and explicit layers only from
+``--gpu-layer-path`` inside the job. Without a probe it is an
+``infrastructure_error``. The record carries the GPU identity.
+
+Lease time doesn't count against the timeout. A leased check can't start
+another leased check (that could deadlock the two leases). Each command runs in
+its own process group, and the whole group is stopped before a lease is
+released.
 """
 
 from __future__ import annotations
@@ -35,12 +44,15 @@ import fcntl
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 INFRA_PATTERNS = [
     r"ModuleNotFoundError",
@@ -55,6 +67,12 @@ INFRA_PATTERNS = [
     r"Could NOT find",
 ]
 DEFAULT_BUILD_JOBS = int(os.environ.get("KHR_BUILD_JOBS_DEFAULT", "6"))
+DEFAULT_GPU_LEASE = "/workspace/shared/.khr-gpu.lock"
+LEASE_HELD = "KHR_LEASE_HELD"
+# deqp-vk per-case verdicts (tcu::TestResult) and how a check counts them.
+DEQP_PASS = {"Pass", "QualityWarning", "CompatibilityWarning", "Waiver"}
+DEQP_SKIP = {"NotSupported"}
+DEQP_FAIL = {"Fail", "Crash", "Timeout", "InternalError", "ResourceError"}
 
 
 def _now() -> str:
@@ -71,28 +89,41 @@ def classify(code: int | None, output: str, timed_out: bool) -> tuple[str, str |
     return "failed", "validation"
 
 
-_DEQP_TOTAL = r"^\s*{label}:\s+(\d+)/(\d+)"
+def deqp_cases(output: str) -> dict[str, str | None]:
+    """Case name -> verdict; ``None`` when a case started but never got one."""
+    cases: dict[str, str | None] = {}
+    for m in re.finditer(
+        r"^Test case '([^']+)'\.\.\s*\n(?:\s+(\w+)\b)?", output, re.MULTILINE
+    ):
+        cases[m.group(1)] = m.group(2) if m.group(2) else None
+    return cases
 
 
 def _deqp_counts(output: str) -> dict[str, int]:
-    def total(label: str) -> tuple[int, int]:
-        m = re.search(_DEQP_TOTAL.format(label=label), output, re.MULTILINE)
-        return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+    def total(label: str) -> tuple[int, int] | None:
+        m = re.search(rf"^\s*{label}:\s+(\d+)/(\d+)", output, re.MULTILINE)
+        return (int(m.group(1)), int(m.group(2))) if m else None
 
-    passed, run = total("Passed")
-    failed, _ = total("Failed")
-    not_supported, _ = total("Not supported")
-    # Crashes and timeouts end a case without a Pass/Fail verdict.
-    bad = len(
-        re.findall(
-            r"^\s+(Crash|Timeout|InternalError|ResourceError)\b", output, re.MULTILINE
-        )
-    )
+    cases = deqp_cases(output)
+    passed = total("Passed")
+    if passed is not None:  # complete totals are authoritative (no double counting)
+        failed = total("Failed") or (0, 0)
+        ns = total("Not supported") or (0, 0)
+        return {
+            "run": passed[1],
+            "passed": passed[0],
+            "skipped": ns[0],
+            "failed": failed[0],
+            "interrupted": 0,
+        }
+    verdicts = list(cases.values())
     return {
-        "run": run,
-        "passed": passed,
-        "skipped": not_supported,
-        "failed": failed + bad,
+        "run": len(verdicts),
+        "passed": sum(v in DEQP_PASS for v in verdicts),
+        "skipped": sum(v in DEQP_SKIP for v in verdicts),
+        "failed": sum(v in DEQP_FAIL for v in verdicts),
+        # No totals but cases started: the run was cut short (a crash or a kill).
+        "interrupted": int(bool(verdicts)),
     }
 
 
@@ -121,34 +152,55 @@ def test_counts(framework: str | None, output: str) -> dict[str, int] | None:
 
 
 def apply_test_rules(
-    result: str, counts: dict[str, int] | None, expected: list[str], output: str
+    result: str,
+    counts: dict[str, int] | None,
+    expected: list[str],
+    output: str,
+    framework: str | None = None,
 ) -> tuple[str, str | None]:
     if counts is None:
         return result, None
-    if counts["run"] == 0:
-        return "not_run", "no-tests"
     if counts.get("failed"):
         return "failed", "test-failures"
+    if counts.get("interrupted"):
+        return "failed", "interrupted"
+    if counts["run"] == 0:
+        return "not_run", "no-tests"
     if counts["skipped"] >= counts["run"]:
         return "skipped", "all-skipped"
+    if framework == "deqp":
+        cases = deqp_cases(output)
+        unsupported = False
+        for name in expected:
+            verdict = cases.get(name)
+            if verdict in DEQP_SKIP:
+                unsupported = True
+            elif verdict not in DEQP_PASS:
+                return "failed", "expected-test-not-passed"
+        return ("skipped", "expected-not-supported") if unsupported else (result, None)
     for name in expected:
         if not re.search(
-            rf"\[\s+OK \]\s+{re.escape(name)}\b|{re.escape(name)}\s+\.+\s+Passed"
-            rf"|Test case '{re.escape(name)}'\.\.\s*\n\s*Pass\b",
+            rf"\[\s+OK \]\s+{re.escape(name)}\b|{re.escape(name)}\s+\.+\s+Passed",
             output,
         ):
             return "failed", "expected-test-not-passed"
     return result, None
 
 
-class BuildLease:
-    def __init__(self, path: Path):
+class Lease:
+    """An exclusive ``flock`` on ``path``. ``readonly`` locks an existing file."""
+
+    def __init__(self, path: Path, readonly: bool = False):
         self.path = path
+        self.readonly = readonly
         self.fh = None
 
     def __enter__(self) -> float:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.fh = self.path.open("a+")
+        if self.readonly:
+            self.fh = self.path.open("r")  # flock works on a read-only descriptor
+        else:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.fh = self.path.open("a+")
         start = time.monotonic()
         fcntl.flock(self.fh, fcntl.LOCK_EX)
         return time.monotonic() - start
@@ -157,6 +209,99 @@ class BuildLease:
         if self.fh:
             fcntl.flock(self.fh, fcntl.LOCK_UN)
             self.fh.close()
+
+
+BuildLease = Lease  # kept for callers of the old name
+
+
+def _group_alive(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _stop_group(proc: subprocess.Popen, grace: float = 10.0) -> None:
+    """Stop every process in the command's group (it leads its own session).
+
+    Runs after a timeout, and after a normal exit too, so a descendant left
+    running can't keep using the GPU once the lease is released.
+    """
+    pgid = proc.pid
+    for sig in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.killpg(pgid, sig)
+        except ProcessLookupError:
+            pass
+        deadline = time.monotonic() + grace
+        while time.monotonic() < deadline:
+            proc.poll()  # reap the direct child so it doesn't linger as a zombie
+            if not _group_alive(pgid):
+                break
+            time.sleep(0.1)
+        if not _group_alive(pgid):
+            break
+    proc.poll()
+
+
+def _execute(
+    command: list[str], repo: Path, env: dict, log, timeout: int
+) -> tuple[int | None, bool]:
+    try:
+        proc = subprocess.Popen(
+            command,
+            cwd=repo,
+            env=env,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    except FileNotFoundError as exc:
+        log.write(f"command not found: {exc}\n")
+        return 127, False
+    try:
+        code = proc.wait(timeout=timeout)
+        timed_out = False
+    except subprocess.TimeoutExpired:
+        code, timed_out = None, True
+    _stop_group(proc)  # on timeout, and for descendants left behind after a normal exit
+    return code, timed_out
+
+
+def _gpu_setup(args, job: Path, env: dict) -> tuple[dict, dict, Lease]:
+    import gpu_profile
+
+    for a in args.command:
+        if a.startswith("--deqp-vk-library-path"):
+            raise gpu_profile.GpuError(
+                "--deqp-vk-library-path is not allowed: the GPU profile pins the loader"
+            )
+    layer = None
+    if args.gpu_layer_path:
+        layer = Path(args.gpu_layer_path).resolve()
+        if not layer.is_dir() or not layer.is_relative_to(job):
+            raise gpu_profile.GpuError(
+                "--gpu-layer-path must be a directory inside the job"
+            )
+    env = gpu_profile.env_for(job, env, layer_path=str(layer) if layer else None)
+    ident = gpu_profile.load_identity(job)
+    gpu = {
+        "devices": [d.get("deviceName") for d in ident.get("devices", [])],
+        "driver": [d.get("driver") for d in ident.get("devices", [])],
+        "loader": ident.get("loaderVersion"),
+        "loaderPath": ident.get("loader", {}).get("path"),
+        "loaderSha256": ident.get("loader", {}).get("sha256"),
+        "layerPath": str(layer) if layer else None,
+    }
+    lock = Path(os.environ.get("KHR_GPU_LEASE", DEFAULT_GPU_LEASE))
+    if not lock.is_file():
+        raise gpu_profile.GpuError(
+            f"no shared GPU lock at {lock}; GPU checks are serialised through it"
+        )
+    return env, gpu, Lease(lock, readonly=True)
 
 
 def run(args: argparse.Namespace) -> dict:
@@ -172,49 +317,46 @@ def run(args: argparse.Namespace) -> dict:
     waited = 0.0
     lease = None
     gpu = None
+    if args.resource and os.environ.get(LEASE_HELD):
+        return _record(
+            args,
+            repo,
+            evidence,
+            check_id,
+            log_path,
+            "infrastructure_error",
+            "nested-lease",
+            f"a {args.resource} check can't run inside a {os.environ[LEASE_HELD]} check; run them separately",
+        )
     if args.resource == "gpu":
         import gpu_profile
 
         try:
-            env = gpu_profile.env_for(job, env)
-            ident = gpu_profile.load_identity(job)
+            env, gpu, lease = _gpu_setup(args, job, env)
         except gpu_profile.GpuError as exc:
             return _record(
                 args,
-                job,
                 repo,
                 evidence,
                 check_id,
                 log_path,
-                None,
                 "infrastructure_error",
                 "gpu-profile",
                 str(exc),
             )
-        gpu = {
-            "devices": [d.get("deviceName") for d in ident.get("devices", [])],
-            "driver": [d.get("driver") for d in ident.get("devices", [])],
-            "loader": ident.get("loaderVersion"),
-            "loaderDir": (ident.get("loader") or {}).get("dir"),
-        }
-        lease = BuildLease(
-            Path(
-                os.environ.get(
-                    "KHR_GPU_LEASE", str(job.parent.parent / ".khr-gpu.lock")
-                )
-            )
-        )
     if args.resource == "build":
         env["KHR_BUILD_JOBS"] = env["CMAKE_BUILD_PARALLEL_LEVEL"] = str(
             DEFAULT_BUILD_JOBS
         )
-        lease = BuildLease(
+        lease = Lease(
             Path(
                 os.environ.get(
                     "KHR_BUILD_LEASE", str(job.parent.parent / ".khr-build.lock")
                 )
             )
         )
+    if args.resource:
+        env[LEASE_HELD] = args.resource
     started = _now()
     t0 = time.monotonic()
     timed_out, code = False, None
@@ -222,22 +364,7 @@ def run(args: argparse.Namespace) -> dict:
         if lease:
             waited = lease.__enter__()
         with log_path.open("w", encoding="utf-8") as log:
-            try:
-                proc = subprocess.run(
-                    args.command,
-                    cwd=repo,
-                    env=env,
-                    stdout=log,
-                    stderr=subprocess.STDOUT,
-                    timeout=args.timeout,
-                    check=False,
-                )
-                code = proc.returncode
-            except subprocess.TimeoutExpired:
-                timed_out = True
-            except FileNotFoundError as exc:
-                log.write(f"command not found: {exc}\n")
-                code = 127
+            code, timed_out = _execute(args.command, repo, env, log, args.timeout)
     finally:
         if lease:
             lease.__exit__(None, None, None)
@@ -245,17 +372,11 @@ def run(args: argparse.Namespace) -> dict:
     result, kind = classify(code, output, timed_out)
     counts = test_counts(args.test_framework, output)
     if result in {"passed", "failed"}:
-        result, test_kind = apply_test_rules(result, counts, args.expect_test, output)
+        result, test_kind = apply_test_rules(
+            result, counts, args.expect_test, output, args.test_framework
+        )
         kind = test_kind or kind
-    record = {
-        "schema": 1,
-        "checkId": check_id,
-        "kind": args.kind,
-        "name": args.name,
-        "repository": str(repo),
-        "command": args.command,
-        "resource": args.resource,
-        "profile": args.profile,
+    record = _base(args, repo, check_id, log_path) | {
         "gpu": gpu,
         "startedAt": started,
         "durationSeconds": round(time.monotonic() - t0 - waited, 2),
@@ -264,19 +385,13 @@ def run(args: argparse.Namespace) -> dict:
         "result": result,
         "failureKind": kind,
         "testCounts": counts,
-        "log": str(log_path),
     }
-    with (evidence / "checks.jsonl").open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(record, sort_keys=True) + "\n")
+    _append(evidence, record)
     return record
 
 
-def _record(
-    args, job, repo, evidence, check_id, log_path, code, result, kind, message
-) -> dict:
-    """A check that never started (for example, no GPU profile): still on the record."""
-    log_path.write_text(message + "\n", encoding="utf-8")
-    record = {
+def _base(args, repo: Path, check_id: str, log_path: Path) -> dict:
+    return {
         "schema": 1,
         "checkId": check_id,
         "kind": args.kind,
@@ -285,18 +400,29 @@ def _record(
         "command": args.command,
         "resource": args.resource,
         "profile": args.profile,
+        "log": str(log_path),
+    }
+
+
+def _append(evidence: Path, record: dict) -> None:
+    with (evidence / "checks.jsonl").open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record, sort_keys=True) + "\n")
+
+
+def _record(args, repo, evidence, check_id, log_path, result, kind, message) -> dict:
+    """A check that never started (no GPU profile, a nested lease): still on the record."""
+    log_path.write_text(message + "\n", encoding="utf-8")
+    record = _base(args, repo, check_id, log_path) | {
         "gpu": None,
         "startedAt": _now(),
         "durationSeconds": 0.0,
         "leaseWaitSeconds": 0.0,
-        "exitCode": code,
+        "exitCode": None,
         "result": result,
         "failureKind": kind,
         "testCounts": None,
-        "log": str(log_path),
     }
-    with (evidence / "checks.jsonl").open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(record, sort_keys=True) + "\n")
+    _append(evidence, record)
     return record
 
 
@@ -312,6 +438,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--name", required=True)
     ap.add_argument("--repository", required=True)
     ap.add_argument("--resource", choices=["build", "gpu"])
+    ap.add_argument(
+        "--gpu-layer-path",
+        help="explicit Vulkan layers for a GPU check (inside the job)",
+    )
     ap.add_argument("--profile")
     ap.add_argument("--test-framework", choices=["gtest", "ctest", "deqp"])
     ap.add_argument("--expect-test", action="append", default=[])
@@ -320,6 +450,9 @@ def main(argv: list[str] | None = None) -> int:
     args.command = argv[split + 1 :]
     if not args.command:
         print("no command given after --")
+        return 2
+    if args.gpu_layer_path and args.resource != "gpu":
+        print("--gpu-layer-path needs --resource gpu")
         return 2
     if re.search(r"-(final|fixed|retry\d*|attempt\d*)$", args.name):
         print(

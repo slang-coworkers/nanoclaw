@@ -5,6 +5,7 @@ import os
 import shutil
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -30,20 +31,29 @@ LAVAPIPE = {
     "deviceName": "llvmpipe (LLVM 15.0.6, 256 bits)",
 }
 
-DEQP_OUT = """Test case 'dEQP-VK.api.smoke.create_sampler'..
-  Pass (Creating sampler succeeded)
-Test case 'dEQP-VK.api.smoke.triangle'..
-  {verdict}
 
-DONE!
-
-Test run totals:
-  Passed:        {passed}/2 (50.0%)
-  Failed:        {failed}/2 (50.0%)
-  Not supported: {ns}/2 (0.0%)
-  Warnings:      0/2 (0.0%)
-  Waived:        0/2 (0.0%)
-"""
+def deqp_output(
+    cases: list[tuple[str, str | None]], totals: tuple[int, int, int, int] | None
+) -> str:
+    out = []
+    for name, verdict in cases:
+        out.append(f"Test case '{name}'..")
+        if verdict:
+            out.append(f"  {verdict} (detail)")
+    if totals:
+        passed, failed, ns, run = totals
+        out += [
+            "",
+            "DONE!",
+            "",
+            "Test run totals:",
+            f"  Passed:        {passed}/{run} (0.0%)",
+            f"  Failed:        {failed}/{run} (0.0%)",
+            f"  Not supported: {ns}/{run} (0.0%)",
+            f"  Warnings:      0/{run} (0.0%)",
+            f"  Waived:        0/{run} (0.0%)",
+        ]
+    return "\n".join(out) + "\n"
 
 
 class GpuProfile(unittest.TestCase):
@@ -51,85 +61,133 @@ class GpuProfile(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="khr-gpu-"))
         self.job = self.tmp / "agent" / "jobs" / "job-1"
         (self.job / "repos" / "r").mkdir(parents=True)
+        self.lock = self.tmp / "shared" / ".khr-gpu.lock"
+        self.lock.parent.mkdir()
+        self.lock.touch()
+        self.image_lib = self.tmp / "image" / "libvulkan.so.1"
+        self.image_lib.parent.mkdir()
+        self.image_lib.write_bytes(b"image loader 1.3.239")
         self.env = mock.patch.dict(
-            os.environ, {"KHR_DEPENDENCY_ROOT": str(self.job / ".deps")}
+            os.environ,
+            {
+                "KHR_DEPENDENCY_ROOT": str(self.job / ".deps"),
+                "KHR_GPU_LEASE": str(self.lock),
+            },
         )
         self.env.start()
+        self.addCleanup(self.env.stop)
 
     def tearDown(self) -> None:
-        self.env.stop()
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def fake(self, *devices, error=None):
         def query(env):
             self.seen_env = env
-            out = {
+            if error:
+                return {"error": error}
+            return {
                 "loaderVersion": (1 << 22) | (3 << 12) | 239,
                 "devices": list(devices),
             }
-            if error:
-                out = {"error": error}
-            return out
 
         return query
 
-    def test_profile_env_pins_the_nvidia_icd_headless(self) -> None:
+    def probe(self, *devices, loader=None, error=None):
+        return gp.probe(
+            self.job,
+            loader,
+            query=self.fake(*devices, error=error),
+            system_loader=lambda: self.image_lib,
+        )
+
+    # -- environment -----------------------------------------------------------
+
+    def test_profile_env_is_an_allowlist(self) -> None:
         base = {
             "VK_ICD_FILENAMES": "/x.json",
+            "VK_LOADER_LAYERS_ALLOW": "*",
+            "VK_ADD_LAYER_PATH": "/evil",
+            "VK_LOADER_DRIVERS_SELECT": "*lvp*",
+            "MESA_LOADER_DRIVER_OVERRIDE": "llvmpipe",
+            "LD_PRELOAD": "/evil.so",
+            "LD_AUDIT": "/audit.so",
             "DISPLAY": ":0",
-            "WAYLAND_DISPLAY": "w",
             "LD_LIBRARY_PATH": "/old",
             "PATH": "/bin",
         }
-        env = gp.profile_env(base, "/pinned/lib")
+        env = gp.profile_env(base, "/frozen", layer_path="/job/layers")
         self.assertEqual(env["VK_DRIVER_FILES"], gp.NVIDIA_ICD)
         self.assertEqual(env["VK_LOADER_LAYERS_DISABLE"], "~implicit~")
-        self.assertEqual(env["LD_LIBRARY_PATH"], "/pinned/lib:/old")
-        for k in ("VK_ICD_FILENAMES", "DISPLAY", "WAYLAND_DISPLAY"):
+        self.assertEqual(env["VK_LAYER_PATH"], "/job/layers")
+        self.assertEqual(env["LD_LIBRARY_PATH"], "/frozen:/old")
+        for k in (
+            "VK_ICD_FILENAMES",
+            "VK_LOADER_LAYERS_ALLOW",
+            "VK_ADD_LAYER_PATH",
+            "VK_LOADER_DRIVERS_SELECT",
+            "MESA_LOADER_DRIVER_OVERRIDE",
+            "LD_PRELOAD",
+            "LD_AUDIT",
+            "DISPLAY",
+        ):
             self.assertNotIn(k, env)
         self.assertEqual(env["PATH"], "/bin")
 
-    def test_probe_records_the_nvidia_device(self) -> None:
-        rec = gp.probe(self.job, query=self.fake(L40S))
+    # -- probe -----------------------------------------------------------------
+
+    def test_probe_records_the_nvidia_device_and_a_frozen_loader(self) -> None:
+        rec = self.probe(L40S)
         d = rec["devices"][0]
         self.assertEqual(
             (d["deviceName"], d["driver"], d["api"]),
             ("NVIDIA L40S", "595.91.7", "1.4.312"),
         )
-        self.assertEqual(rec["loaderVersion"], "1.3.239")
-        saved = json.loads(gp.identity_path(self.job).read_text())
-        self.assertEqual(saved["devices"][0]["deviceName"], "NVIDIA L40S")
-        self.assertEqual(self.seen_env["VK_DRIVER_FILES"], gp.NVIDIA_ICD)
+        self.assertEqual(rec["loader"]["kind"], "image")
+        frozen = Path(rec["loader"]["path"])
+        self.assertEqual(frozen.read_bytes(), b"image loader 1.3.239")
+        self.assertTrue(frozen.is_relative_to(gp.identity_path(self.job).parent))
+        self.assertEqual(self.seen_env["KHR_GPU_LOADER_FILE"], str(frozen))
+        self.assertTrue(
+            self.seen_env["LD_LIBRARY_PATH"].startswith(rec["loader"]["dir"])
+        )
 
     def test_probe_refuses_a_software_or_foreign_device(self) -> None:
         with self.assertRaisesRegex(
             gp.GpuError, "non-NVIDIA or non-discrete.*llvmpipe"
         ):
-            gp.probe(self.job, query=self.fake(L40S, LAVAPIPE))
+            self.probe(L40S, LAVAPIPE)
         self.assertFalse(gp.identity_path(self.job).exists())
 
     def test_probe_refuses_no_device_or_no_instance(self) -> None:
         with self.assertRaisesRegex(gp.GpuError, "no physical device"):
-            gp.probe(self.job, query=self.fake())
+            self.probe()
         with self.assertRaisesRegex(gp.GpuError, "no Vulkan instance"):
-            gp.probe(self.job, query=self.fake(error="vkCreateInstance returned -9"))
+            self.probe(error="vkCreateInstance returned -9")
 
-    def test_pinned_loader_is_hashed_and_required(self) -> None:
-        lib = self.tmp / "loader"
-        lib.mkdir()
+    def test_a_failed_reprobe_leaves_no_usable_identity(self) -> None:
+        self.probe(L40S)
+        self.assertTrue(gp.identity_path(self.job).exists())
+        with self.assertRaises(gp.GpuError):
+            self.probe()
+        with self.assertRaisesRegex(gp.GpuError, "probe first"):
+            gp.env_for(self.job, {})
+
+    def test_pinned_loader_is_frozen_and_verified(self) -> None:
+        pinned = self.tmp / "pinned"
+        pinned.mkdir()
         with self.assertRaisesRegex(gp.GpuError, "no libvulkan.so.1"):
-            gp.probe(self.job, str(lib), query=self.fake(L40S))
-        (lib / "libvulkan.so.1").write_bytes(b"loader")
-        rec = gp.probe(self.job, str(lib), query=self.fake(L40S))
-        self.assertEqual(rec["loader"]["dir"], str(lib.resolve()))
-        self.assertEqual(len(rec["loader"]["sha256"]), 64)
-        self.assertTrue(self.seen_env["LD_LIBRARY_PATH"].startswith(str(lib.resolve())))
+            self.probe(L40S, loader=str(pinned))
+        (pinned / "libvulkan.so.1").write_bytes(b"pinned 1.4.363")
+        rec = self.probe(L40S, loader=str(pinned))
+        self.assertEqual(rec["loader"]["kind"], "pinned")
+        (pinned / "libvulkan.so.1").unlink()  # the original going away changes nothing
         self.assertEqual(
-            gp.env_for(self.job, {})["LD_LIBRARY_PATH"], str(lib.resolve())
+            gp.env_for(self.job, {})["LD_LIBRARY_PATH"], rec["loader"]["dir"]
         )
-
-    def test_env_needs_a_probe(self) -> None:
-        with self.assertRaisesRegex(gp.GpuError, "run gpu_profile.py probe first"):
+        frozen = Path(rec["loader"]["path"])
+        frozen.chmod(0o644)
+        frozen.write_bytes(b"swapped")
+        with self.assertRaisesRegex(gp.GpuError, "changed or is missing"):
             gp.env_for(self.job, {})
 
     def test_driver_and_api_decoding(self) -> None:
@@ -138,7 +196,9 @@ class GpuProfile(unittest.TestCase):
 
     # -- run_check --resource gpu -------------------------------------------
 
-    def check(self, *extra: str, cmd: list[str] | None = None) -> dict:
+    def check(
+        self, *extra: str, cmd: list[str] | None = None, env: dict | None = None
+    ) -> dict:
         argv = [
             "--job",
             str(self.job),
@@ -154,12 +214,9 @@ class GpuProfile(unittest.TestCase):
         argv += cmd or [
             sys.executable,
             "-c",
-            "import os;print(os.environ.get('VK_DRIVER_FILES'), os.environ.get('DISPLAY'))",
+            "import os;print(os.environ.get('VK_DRIVER_FILES'), os.environ.get('LD_PRELOAD'), os.environ.get('VK_LAYER_PATH'))",
         ]
-        lease = self.tmp / "gpu.lock"
-        with mock.patch.dict(
-            os.environ, {"KHR_GPU_LEASE": str(lease), "DISPLAY": ":0"}
-        ):
+        with mock.patch.dict(os.environ, {"LD_PRELOAD": "/evil.so", **(env or {})}):
             self.assertEqual(run_check.main(argv), 0)
         line = (
             (self.job / ".khr-validation" / "checks.jsonl").read_text().splitlines()[-1]
@@ -174,86 +231,133 @@ class GpuProfile(unittest.TestCase):
         self.assertIn("probe first", Path(rec["log"]).read_text())
 
     def test_gpu_check_runs_under_the_probed_environment(self) -> None:
-        gp.probe(self.job, query=self.fake(L40S))
+        self.probe(L40S)
         rec = self.check("--resource", "gpu")
         self.assertEqual(rec["result"], "passed")
-        self.assertEqual(Path(rec["log"]).read_text().strip(), f"{gp.NVIDIA_ICD} None")
+        self.assertEqual(
+            Path(rec["log"]).read_text().strip(), f"{gp.NVIDIA_ICD} None None"
+        )
         self.assertEqual(rec["gpu"]["devices"], ["NVIDIA L40S"])
-        self.assertEqual(rec["gpu"]["driver"], ["595.91.7"])
-        self.assertTrue((self.tmp / "gpu.lock").exists())
+        self.assertEqual(rec["gpu"]["loaderSha256"], gp._sha256(self.image_lib))
+
+    def test_gpu_lock_must_exist(self) -> None:
+        self.probe(L40S)
+        self.lock.unlink()
+        rec = self.check("--resource", "gpu")
+        self.assertEqual(rec["failureKind"], "gpu-profile")
+        self.assertIn("no shared GPU lock", Path(rec["log"]).read_text())
+
+    def test_layer_path_must_be_inside_the_job(self) -> None:
+        self.probe(L40S)
+        rec = self.check("--resource", "gpu", "--gpu-layer-path", str(self.tmp))
+        self.assertEqual(rec["failureKind"], "gpu-profile")
+        layers = self.job / "build" / "layers"
+        layers.mkdir(parents=True)
+        rec = self.check("--resource", "gpu", "--gpu-layer-path", str(layers))
+        self.assertTrue(
+            Path(rec["log"]).read_text().strip().endswith(str(layers.resolve()))
+        )
+
+    def test_deqp_library_override_is_refused(self) -> None:
+        self.probe(L40S)
+        rec = self.check(
+            "--resource",
+            "gpu",
+            cmd=["./deqp-vk", "--deqp-vk-library-path=/other/libvulkan.so"],
+        )
+        self.assertEqual(rec["failureKind"], "gpu-profile")
+
+    def test_nested_leased_check_is_refused(self) -> None:
+        self.probe(L40S)
+        rec = self.check("--resource", "gpu", env={"KHR_LEASE_HELD": "build"})
+        self.assertEqual(
+            (rec["result"], rec["failureKind"]),
+            ("infrastructure_error", "nested-lease"),
+        )
+
+    def test_timeout_stops_the_whole_process_group(self) -> None:
+        marker = self.tmp / "survivor"
+        cmd = ["bash", "-c", f"(sleep 2; touch {marker}) & sleep 30"]
+        rec = self.check("--timeout", "1", cmd=cmd)
+        self.assertEqual(rec["result"], "timeout")
+        time.sleep(3)
+        self.assertFalse(marker.exists(), "a descendant outlived the check")
+
+    def test_descendant_left_after_a_normal_exit_is_stopped(self) -> None:
+        marker = self.tmp / "daemon"
+        rec = self.check(cmd=["bash", "-c", f"(sleep 2; touch {marker}) & exit 0"])
+        self.assertEqual(rec["result"], "passed")
+        time.sleep(3)
+        self.assertFalse(marker.exists())
 
     # -- deqp results ----------------------------------------------------------
 
-    def deqp(
-        self,
-        verdict: str,
-        passed: int,
-        failed: int,
-        ns: int = 0,
-        expect: list[str] | None = None,
-    ) -> dict:
-        gp.probe(self.job, query=self.fake(L40S))
+    def deqp(self, text: str, expect: list[str] | None = None, code: int = 0) -> dict:
+        self.probe(L40S)
         out = self.tmp / "deqp.txt"
-        out.write_text(
-            DEQP_OUT.format(verdict=verdict, passed=passed, failed=failed, ns=ns)
-        )
+        out.write_text(text)
         extra = ["--resource", "gpu", "--test-framework", "deqp"]
         for e in expect or []:
             extra += ["--expect-test", e]
         return self.check(
-            *extra, cmd=[sys.executable, "-c", f"print(open({str(out)!r}).read())"]
+            *extra,
+            cmd=[
+                sys.executable,
+                "-c",
+                f"import sys;print(open({str(out)!r}).read());sys.exit({code})",
+            ],
         )
 
     def test_deqp_failed_case_fails_the_check_even_on_exit_zero(self) -> None:
-        rec = self.deqp("Fail (Image comparison failed)", 1, 1)
+        rec = self.deqp(
+            deqp_output([("a.pass", "Pass"), ("a.fail", "Fail")], (1, 1, 0, 2))
+        )
         self.assertEqual(
             (rec["result"], rec["failureKind"]), ("failed", "test-failures")
         )
+        self.assertEqual(rec["testCounts"]["failed"], 1)
+
+    def test_deqp_totals_are_not_double_counted(self) -> None:
+        rec = self.deqp(deqp_output([("a.err", "InternalError")], (0, 1, 0, 1)))
         self.assertEqual(
-            rec["testCounts"], {"run": 2, "passed": 1, "skipped": 0, "failed": 1}
+            rec["testCounts"],
+            {"run": 1, "passed": 0, "skipped": 0, "failed": 1, "interrupted": 0},
         )
 
-    def test_deqp_crash_fails_the_check(self) -> None:
-        rec = self.deqp("Crash (Test process crashed)", 1, 0)
-        self.assertEqual(rec["result"], "failed")
+    def test_deqp_crash_without_totals_is_failed_not_not_run(self) -> None:
+        rec = self.deqp(
+            deqp_output([("a.pass", "Pass"), ("a.crash", None)], None), code=139
+        )
+        self.assertEqual((rec["result"], rec["failureKind"]), ("failed", "interrupted"))
 
     def test_deqp_all_passed_and_expected_case(self) -> None:
-        rec = self.deqp("Pass (Rendered)", 2, 0, expect=["dEQP-VK.api.smoke.triangle"])
+        rec = self.deqp(
+            deqp_output([("a.one", "Pass"), ("a.two", "QualityWarning")], (2, 0, 0, 2)),
+            expect=["a.two"],
+        )
         self.assertEqual(rec["result"], "passed")
 
-    def test_deqp_expected_case_must_pass(self) -> None:
+    def test_deqp_expected_not_supported_case_is_skipped(self) -> None:
         rec = self.deqp(
-            "NotSupported (no feature)",
-            1,
-            0,
-            ns=1,
-            expect=["dEQP-VK.api.smoke.triangle"],
+            deqp_output([("a.one", "Pass"), ("a.two", "NotSupported")], (1, 0, 1, 2)),
+            expect=["a.two"],
+        )
+        self.assertEqual(
+            (rec["result"], rec["failureKind"]), ("skipped", "expected-not-supported")
+        )
+
+    def test_deqp_expected_case_missing_fails(self) -> None:
+        rec = self.deqp(
+            deqp_output([("a.one", "Pass")], (1, 0, 0, 1)), expect=["a.absent"]
         )
         self.assertEqual(
             (rec["result"], rec["failureKind"]), ("failed", "expected-test-not-passed")
         )
 
     def test_deqp_all_not_supported_is_skipped_and_none_is_not_run(self) -> None:
-        gp.probe(self.job, query=self.fake(L40S))
-        out = self.tmp / "ns.txt"
-        out.write_text(
-            "Test run totals:\n  Passed:        0/3 (0.0%)\n  Failed:        0/3 (0.0%)\n  Not supported: 3/3 (100.0%)\n"
-        )
-        rec = self.check(
-            "--resource",
-            "gpu",
-            "--test-framework",
-            "deqp",
-            cmd=[sys.executable, "-c", f"print(open({str(out)!r}).read())"],
-        )
+        rec = self.deqp(deqp_output([("a.one", "NotSupported")], (0, 0, 1, 1)))
         self.assertEqual(rec["result"], "skipped")
-        rec = self.check(
-            "--resource",
-            "gpu",
-            "--test-framework",
-            "deqp",
-            cmd=[sys.executable, "-c", "print('no totals')"],
-        )
+        rec = self.deqp("no totals\n")
         self.assertEqual(rec["result"], "not_run")
 
 

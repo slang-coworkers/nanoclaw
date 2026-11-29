@@ -1,30 +1,36 @@
 #!/usr/bin/env python3
 """The GPU validation profile: headless Vulkan on the NVIDIA GPU, reproducibly.
 
-The GPU profile is opt-in and reported separately from the CPU-only checks.
-It pins the Vulkan environment so a check can't silently land on another
-driver. The image also carries Mesa's software and other-vendor ICDs (lavapipe,
-Intel, Radeon) and implicit layers.
+The GPU profile is opt-in and reported separately from the CPU-only checks. It
+pins the Vulkan environment so a check can't silently land on another driver.
+The image also carries Mesa's software and other-vendor ICDs (lavapipe, Intel,
+Radeon) and implicit layers.
 
+- every inherited ``VK_*`` and ``MESA_*`` variable, ``LD_PRELOAD``, ``LD_AUDIT``
+  and the display and vendor-selection variables are removed (headless; nothing
+  can re-enable a layer, filter drivers or interpose on the loader);
 - ``VK_DRIVER_FILES`` names only the NVIDIA ICD the container toolkit injects
   (``/etc/vulkan/icd.d/nvidia_icd.json``);
 - ``VK_LOADER_LAYERS_DISABLE=~implicit~`` turns off implicit layers (NVIDIA's,
-  Mesa ``device_select``);
-- ``VK_ICD_FILENAMES``, ``VK_ADD_DRIVER_FILES``, ``DISPLAY``,
-  ``WAYLAND_DISPLAY`` and ``XDG_RUNTIME_DIR`` are removed: headless only;
-- ``--loader DIR`` puts a pinned Vulkan loader build first on
-  ``LD_LIBRARY_PATH``. The image's loader (1.3.239) is older than 1.4 test pins.
+  Mesa ``device_select``); explicit layers come only from a check's
+  ``--gpu-layer-path`` (``VK_LAYER_PATH``);
+- the loader is one exact file: ``--loader DIR`` (a pinned build; the image's
+  loader 1.3.239 is older than 1.4 test pins) or the image's own. The probe
+  copies it, read-only and named by its hash, into the profile and loads that
+  copy. Checks put its directory first on ``LD_LIBRARY_PATH``, and its hash is
+  re-verified before every check.
 
 Commands::
 
     gpu_profile.py probe --job JOB_ROOT [--loader DIR]
     gpu_profile.py env   --job JOB_ROOT
 
-``probe`` creates a Vulkan instance under exactly that environment and lists
-the physical devices (``ctypes``; no ``vulkaninfo`` in the image). It requires
-at least one NVIDIA discrete GPU and nothing else, then writes
+``probe`` first invalidates any previous identity. It then creates a Vulkan
+instance under exactly that environment and lists the physical devices
+(``ctypes``; no ``vulkaninfo`` in the image). It requires at least one NVIDIA
+discrete GPU and nothing else, then writes
 ``$KHR_DEPENDENCY_ROOT/gpu/gpu-identity.json``: device, driver and API version,
-nvidia-smi view, loader path and hash, and the environment. ``run_check.py
+nvidia-smi view, the frozen loader and the environment. ``run_check.py
 --resource gpu`` refuses to run without it and applies that same environment.
 
 Standard library only.
@@ -45,20 +51,26 @@ from typing import Any
 NVIDIA_ICD = "/etc/vulkan/icd.d/nvidia_icd.json"
 NVIDIA_VENDOR = 0x10DE
 DISCRETE_GPU = 2
+IDENTITY = "gpu-identity.json"
+# Removed outright, besides every VK_* and MESA_* variable.
 REMOVED = (
-    "VK_ICD_FILENAMES",
-    "VK_ADD_DRIVER_FILES",
-    "VK_INSTANCE_LAYERS",
-    "VK_LOADER_LAYERS_ENABLE",
+    "LD_PRELOAD",
+    "LD_AUDIT",
     "DISPLAY",
     "WAYLAND_DISPLAY",
     "XDG_RUNTIME_DIR",
+    "__GLX_VENDOR_LIBRARY_NAME",
+    "__EGL_VENDOR_LIBRARY_FILENAMES",
+    "__EGL_VENDOR_LIBRARY_DIRS",
 )
-IDENTITY = "gpu-identity.json"
 
 
 class GpuError(RuntimeError):
     """The GPU profile is not available as required (an infrastructure_error)."""
+
+
+def _removed(key: str) -> bool:
+    return key.startswith(("VK_", "MESA_")) or key in REMOVED
 
 
 def dependency_root(job: Path) -> Path:
@@ -70,27 +82,31 @@ def identity_path(job: Path) -> Path:
 
 
 def profile_env(
-    base: dict[str, str], loader: str | None = None, icd: str = NVIDIA_ICD
+    base: dict[str, str],
+    loader_dir: str | None = None,
+    icd: str = NVIDIA_ICD,
+    layer_path: str | None = None,
 ) -> dict[str, str]:
-    """``base`` with the GPU profile's Vulkan environment applied."""
-    env = {k: v for k, v in base.items() if k not in REMOVED}
+    """``base`` with the GPU profile's Vulkan environment applied (an allowlist)."""
+    env = {k: v for k, v in base.items() if not _removed(k)}
     env["VK_DRIVER_FILES"] = icd
     env["VK_LOADER_LAYERS_DISABLE"] = "~implicit~"
+    if layer_path:
+        env["VK_LAYER_PATH"] = layer_path
     env["NVIDIA_DRIVER_CAPABILITIES"] = base.get(
         "NVIDIA_DRIVER_CAPABILITIES", "compute,utility,graphics"
     )
-    if loader:
-        env["LD_LIBRARY_PATH"] = loader + (
-            ":" + base["LD_LIBRARY_PATH"] if base.get("LD_LIBRARY_PATH") else ""
-        )
+    if loader_dir:
+        rest = base.get("LD_LIBRARY_PATH")
+        env["LD_LIBRARY_PATH"] = loader_dir + (":" + rest if rest else "")
     return env
 
 
-# Runs in a child process so LD_LIBRARY_PATH and the loader variables apply to
-# the loader it dlopens. Prints one JSON line.
+# Runs in a child process so the loader variables apply to the loader it loads,
+# which is the frozen copy by absolute path. Prints one JSON line.
 _QUERY = r"""
-import ctypes, json, sys
-vk = ctypes.CDLL("libvulkan.so.1")
+import ctypes, json, os, sys
+vk = ctypes.CDLL(os.environ["KHR_GPU_LOADER_FILE"])
 class AppInfo(ctypes.Structure):
     _fields_ = [("sType", ctypes.c_int), ("pNext", ctypes.c_void_p), ("pApplicationName", ctypes.c_char_p),
                 ("applicationVersion", ctypes.c_uint32), ("pEngineName", ctypes.c_char_p),
@@ -104,7 +120,7 @@ version = ctypes.c_uint32(0)
 try:
     vk.vkEnumerateInstanceVersion(ctypes.byref(version))
 except AttributeError:
-    version.value = 1 << 22
+    version.value = 1 << 22  # a 1.0 loader has no vkEnumerateInstanceVersion
 app = AppInfo(0, None, b"khr-gpu-probe", 1, b"khr", 1, version.value)
 info = CreateInfo(1, None, 0, ctypes.pointer(app), 0, None, 0, None)
 inst = ctypes.c_void_p()
@@ -175,23 +191,64 @@ def nvidia_smi() -> list[str]:
     )
 
 
-def probe(job: Path, loader: str | None = None, query=query_devices) -> dict[str, Any]:
+def image_loader() -> Path:
+    """The image's own ``libvulkan.so.1``, as the dynamic linker would find it."""
+    r = subprocess.run(["ldconfig", "-p"], capture_output=True, text=True, check=False)
+    for line in r.stdout.splitlines():
+        if line.strip().startswith("libvulkan.so.1 ") and "x86-64" in line:
+            return Path(line.rsplit("=>", 1)[1].strip()).resolve()
+    raise GpuError("the image has no libvulkan.so.1")
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _freeze_loader(job: Path, lib: Path) -> dict[str, str]:
+    """Copy the loader, read-only, to ``gpu/loader/<sha256>/libvulkan.so.1``."""
+    digest = _sha256(lib)
+    dest_dir = identity_path(job).parent / "loader" / digest
+    dest = dest_dir / "libvulkan.so.1"
+    if not dest.is_file() or _sha256(dest) != digest:
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        tmp = dest_dir / ".libvulkan.tmp"
+        tmp.unlink(missing_ok=True)
+        shutil.copyfile(lib, tmp)
+        tmp.chmod(0o444)
+        tmp.replace(dest)
+    return {
+        "path": str(dest),
+        "dir": str(dest_dir),
+        "sha256": digest,
+        "source": str(lib),
+    }
+
+
+def probe(
+    job: Path,
+    loader: str | None = None,
+    query=query_devices,
+    system_loader=image_loader,
+) -> dict[str, Any]:
     job = job.resolve()
-    if not Path(NVIDIA_ICD).is_file() and query is query_devices:
+    out = identity_path(job)
+    out.unlink(missing_ok=True)  # a failed probe must leave no usable identity
+    if query is query_devices and not Path(NVIDIA_ICD).is_file():
         raise GpuError(
             f"no NVIDIA Vulkan ICD at {NVIDIA_ICD}: the container has no GPU passthrough"
         )
-    loader_info = None
     if loader:
         lib = Path(loader).resolve() / "libvulkan.so.1"
         if not lib.is_file():
             raise GpuError(f"--loader {loader} has no libvulkan.so.1")
-        loader_info = {
-            "dir": str(lib.parent),
-            "sha256": hashlib.sha256(lib.read_bytes()).hexdigest(),
-        }
-        loader = str(lib.parent)
-    env = profile_env(dict(os.environ), loader)
+    else:
+        lib = system_loader()
+    frozen = {
+        **_freeze_loader(job, lib.resolve()),
+        "kind": "pinned" if loader else "image",
+    }
+    env = profile_env(dict(os.environ), frozen["dir"])
+    env["KHR_GPU_LOADER_FILE"] = frozen["path"]
     got = query(env)
     if got.get("error"):
         raise GpuError(f"no Vulkan instance under the GPU profile: {got['error']}")
@@ -212,9 +269,9 @@ def probe(job: Path, loader: str | None = None, query=query_devices) -> dict[str
         d["api"] = vk_version(d["apiVersion"])
         d["driver"] = nvidia_driver(d["driverVersion"])
     record = {
-        "schema": 1,
+        "schema": 2,
         "icd": NVIDIA_ICD,
-        "loader": loader_info,
+        "loader": frozen,
         "loaderVersion": vk_version(got.get("loaderVersion", 0)),
         "devices": devices,
         "nvidiaSmi": nvidia_smi(),
@@ -224,7 +281,6 @@ def probe(job: Path, loader: str | None = None, query=query_devices) -> dict[str
             if k in env
         },
     }
-    out = identity_path(job)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
     tmp.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
@@ -236,14 +292,26 @@ def load_identity(job: Path) -> dict[str, Any]:
     path = identity_path(job.resolve())
     if not path.is_file():
         raise GpuError("no GPU identity: run gpu_profile.py probe first")
-    return json.loads(path.read_text(encoding="utf-8"))
+    ident = json.loads(path.read_text(encoding="utf-8"))
+    if ident.get("schema") != 2:
+        raise GpuError("the GPU identity is from an older profile: probe again")
+    return ident
 
 
-def env_for(job: Path, base: dict[str, str]) -> dict[str, str]:
-    """The environment a GPU check runs under: the probed one, never another."""
+def env_for(
+    job: Path, base: dict[str, str], layer_path: str | None = None
+) -> dict[str, str]:
+    """The environment a GPU check runs under: the probed one, never another.
+
+    The frozen loader is re-verified by hash first; a changed or missing loader
+    is an infrastructure error, never a silent fallback to another loader.
+    """
     ident = load_identity(job)
-    loader = (ident.get("loader") or {}).get("dir")
-    return profile_env(base, loader, ident.get("icd", NVIDIA_ICD))
+    loader = ident.get("loader") or {}
+    path = Path(loader.get("path", ""))
+    if not path.is_file() or _sha256(path) != loader.get("sha256"):
+        raise GpuError("the probed Vulkan loader changed or is missing: probe again")
+    return profile_env(base, loader["dir"], ident.get("icd", NVIDIA_ICD), layer_path)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -261,12 +329,12 @@ def main(argv: list[str] | None = None) -> int:
             for d in rec["devices"]:
                 print(f"GPU: {d['deviceName']} driver {d['driver']} Vulkan {d['api']}")
             print(
-                f"loader {rec['loaderVersion']} ({(rec['loader'] or {}).get('dir', 'image loader')})"
+                f"loader {rec['loaderVersion']} ({rec['loader']['kind']}: {rec['loader']['source']})"
             )
             print(f"identity: {identity_path(args.job.resolve())}")
         else:
             env = env_for(args.job, dict(os.environ))
-            for k in REMOVED:
+            for k in sorted(k for k in os.environ if _removed(k)):
                 print(f"unset {k}")
             for k in ("VK_DRIVER_FILES", "VK_LOADER_LAYERS_DISABLE", "LD_LIBRARY_PATH"):
                 if k in env:
