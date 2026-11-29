@@ -110,3 +110,18 @@ Read `dependency-inventory.json` for every configured repository. "Ready" means 
 - **A skipped requested test is `skipped`.** First make a reasonable attempt to adjust only unnecessary test prerequisites so it runs under the Test ICD. For example, enable the owning extension without requiring its feature, when the repository's test guidance and nearby tests support that. Never weaken production validation or use a system ICD to avoid a skip.
 - **SPIR-V offline anchor checks** report remote document URLs as `skipped`.
 - **Toolchain-only profiles** don't imply test coverage.
+
+## GPU profile
+
+The GPU profile runs Vulkan on this host's NVIDIA GPU, headless. It is optional, comes after the CPU checks, and is reported separately: a GPU result never replaces or relabels a CPU-only one.
+
+1. **Probe once per job:** `python3 -B /app/skills/khr-validation/scripts/gpu_profile.py probe --job /workspace/agent/jobs/<job> --loader <DIR>`.
+   - `--loader` is a directory with a pinned `libvulkan.so.1` built from the shared cache, for example `$KHR_DEPENDENCY_ROOT/vvl/Vulkan-Loader/build/install/lib`. The image's own loader is 1.3.239, older than the 1.4 pins.
+   - The probe creates a Vulkan instance with only the NVIDIA ICD (`VK_DRIVER_FILES=/etc/vulkan/icd.d/nvidia_icd.json`), implicit layers off, and no display variables. It requires an NVIDIA discrete GPU and nothing else, and writes `$KHR_DEPENDENCY_ROOT/gpu/gpu-identity.json`.
+   - If it fails, every GPU check is `infrastructure_error`: report that and keep the CPU results.
+2. **Run every GPU check through the wrapper with `--resource gpu`.** The wrapper applies exactly the probed environment, takes the GPU lease (one GPU check at a time across jobs; a waiting check doesn't use up its timeout) and records the device and driver with the result. Never set `VK_DRIVER_FILES`, `VK_ICD_FILENAMES` or layers yourself for a GPU check, and never use another ICD.
+3. **What may run:**
+   - **VVL tests on the NVIDIA driver:** the focused gtest filter, now including GPU-AV tests that cover the change, with `--test-framework gtest`. Build them from a validation profile, against the pinned loader.
+   - **VK-GL-CTS:** only focused case lists for the change (`--deqp-case=<pattern>` or `--deqp-caselist-file=<file>`) with `--test-framework deqp` and `--expect-test` for the cases that matter. Run from the build's `external/vulkancts/modules/vulkan` directory, writing the log with `--deqp-log-filename=<job evidence dir>/<name>.qpa`. Never the full suite, and never a conformance submission.
+   - **Samples and other headless checks:** only a repository's own headless or offscreen targets (no window, no swapchain), through the wrapper with `--resource gpu`.
+4. **Report** GPU checks under their own heading, with the device, driver and loader from the record. `NotSupported` for a feature the GPU lacks is `skipped`, not `failed`. A GPU failure that the CPU checks didn't show is a finding to explain, not to hide.

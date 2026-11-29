@@ -1,8 +1,8 @@
 """Run one setup or validation command and record objective evidence for a khr job.
 
     python3 run_check.py --job <JOB_ROOT> --kind setup|validation --name <stable-name> \\
-        --repository <WORKTREE> [--resource build] [--profile ID] \\
-        [--test-framework gtest|ctest --expect-test NAME ...] [--timeout SECONDS] -- <command...>
+        --repository <WORKTREE> [--resource build|gpu] [--profile ID] \\
+        [--test-framework gtest|ctest|deqp --expect-test NAME ...] [--timeout SECONDS] -- <command...>
 
 Each run gets a ``checkId`` and its own log, and appends one record to
 ``<JOB_ROOT>/.khr-validation/checks.jsonl``. It prints ``KHR_CHECK_RESULT={...}``.
@@ -13,12 +13,19 @@ Classification:
 - exit 0 is ``passed``; a non-zero exit is ``failed``, unless the output shows a
   setup or tool or network problem, which is ``infrastructure_error``;
 - the time limit gives ``timeout``;
-- gtest/ctest: zero tests is ``not_run``; all skipped is ``skipped``; an expected
-  test that did not pass is ``failed``.
+- gtest/ctest/deqp: zero tests is ``not_run``; all skipped (deqp: not supported)
+  is ``skipped``; an expected test that did not pass is ``failed``. deqp-vk exits
+  0 even when cases fail, so any failed, crashed or timed-out case is ``failed``.
 
 ``--resource build`` takes the shared build lease, one heavy build at a time,
 and sets ``KHR_BUILD_JOBS`` and ``CMAKE_BUILD_PARALLEL_LEVEL``. Time spent
 waiting for the lease does not count against the command's timeout.
+
+``--resource gpu`` takes the GPU lease (one GPU check at a time across jobs) and
+runs under exactly the environment ``gpu_profile.py probe`` recorded: the
+NVIDIA ICD only, no implicit layers, headless, and the pinned loader if one was
+probed. Without a probed identity the check is an ``infrastructure_error``. The
+record carries the GPU identity.
 """
 
 from __future__ import annotations
@@ -64,7 +71,34 @@ def classify(code: int | None, output: str, timed_out: bool) -> tuple[str, str |
     return "failed", "validation"
 
 
+_DEQP_TOTAL = r"^\s*{label}:\s+(\d+)/(\d+)"
+
+
+def _deqp_counts(output: str) -> dict[str, int]:
+    def total(label: str) -> tuple[int, int]:
+        m = re.search(_DEQP_TOTAL.format(label=label), output, re.MULTILINE)
+        return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+
+    passed, run = total("Passed")
+    failed, _ = total("Failed")
+    not_supported, _ = total("Not supported")
+    # Crashes and timeouts end a case without a Pass/Fail verdict.
+    bad = len(
+        re.findall(
+            r"^\s+(Crash|Timeout|InternalError|ResourceError)\b", output, re.MULTILINE
+        )
+    )
+    return {
+        "run": run,
+        "passed": passed,
+        "skipped": not_supported,
+        "failed": failed + bad,
+    }
+
+
 def test_counts(framework: str | None, output: str) -> dict[str, int] | None:
+    if framework == "deqp":
+        return _deqp_counts(output)
     if framework == "gtest":
         ran = re.search(
             r"\[=+\] (\d+) tests? from \d+ test (?:suites?|cases?) ran", output
@@ -93,11 +127,14 @@ def apply_test_rules(
         return result, None
     if counts["run"] == 0:
         return "not_run", "no-tests"
+    if counts.get("failed"):
+        return "failed", "test-failures"
     if counts["skipped"] >= counts["run"]:
         return "skipped", "all-skipped"
     for name in expected:
         if not re.search(
-            rf"\[\s+OK \]\s+{re.escape(name)}\b|{re.escape(name)}\s+\.+\s+Passed",
+            rf"\[\s+OK \]\s+{re.escape(name)}\b|{re.escape(name)}\s+\.+\s+Passed"
+            rf"|Test case '{re.escape(name)}'\.\.\s*\n\s*Pass\b",
             output,
         ):
             return "failed", "expected-test-not-passed"
@@ -134,6 +171,39 @@ def run(args: argparse.Namespace) -> dict:
     env = dict(os.environ)
     waited = 0.0
     lease = None
+    gpu = None
+    if args.resource == "gpu":
+        import gpu_profile
+
+        try:
+            env = gpu_profile.env_for(job, env)
+            ident = gpu_profile.load_identity(job)
+        except gpu_profile.GpuError as exc:
+            return _record(
+                args,
+                job,
+                repo,
+                evidence,
+                check_id,
+                log_path,
+                None,
+                "infrastructure_error",
+                "gpu-profile",
+                str(exc),
+            )
+        gpu = {
+            "devices": [d.get("deviceName") for d in ident.get("devices", [])],
+            "driver": [d.get("driver") for d in ident.get("devices", [])],
+            "loader": ident.get("loaderVersion"),
+            "loaderDir": (ident.get("loader") or {}).get("dir"),
+        }
+        lease = BuildLease(
+            Path(
+                os.environ.get(
+                    "KHR_GPU_LEASE", str(job.parent.parent / ".khr-gpu.lock")
+                )
+            )
+        )
     if args.resource == "build":
         env["KHR_BUILD_JOBS"] = env["CMAKE_BUILD_PARALLEL_LEVEL"] = str(
             DEFAULT_BUILD_JOBS
@@ -186,6 +256,7 @@ def run(args: argparse.Namespace) -> dict:
         "command": args.command,
         "resource": args.resource,
         "profile": args.profile,
+        "gpu": gpu,
         "startedAt": started,
         "durationSeconds": round(time.monotonic() - t0 - waited, 2),
         "leaseWaitSeconds": round(waited, 2),
@@ -193,6 +264,35 @@ def run(args: argparse.Namespace) -> dict:
         "result": result,
         "failureKind": kind,
         "testCounts": counts,
+        "log": str(log_path),
+    }
+    with (evidence / "checks.jsonl").open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(record, sort_keys=True) + "\n")
+    return record
+
+
+def _record(
+    args, job, repo, evidence, check_id, log_path, code, result, kind, message
+) -> dict:
+    """A check that never started (for example, no GPU profile): still on the record."""
+    log_path.write_text(message + "\n", encoding="utf-8")
+    record = {
+        "schema": 1,
+        "checkId": check_id,
+        "kind": args.kind,
+        "name": args.name,
+        "repository": str(repo),
+        "command": args.command,
+        "resource": args.resource,
+        "profile": args.profile,
+        "gpu": None,
+        "startedAt": _now(),
+        "durationSeconds": 0.0,
+        "leaseWaitSeconds": 0.0,
+        "exitCode": code,
+        "result": result,
+        "failureKind": kind,
+        "testCounts": None,
         "log": str(log_path),
     }
     with (evidence / "checks.jsonl").open("a", encoding="utf-8") as fh:
@@ -211,9 +311,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--kind", required=True, choices=["setup", "validation"])
     ap.add_argument("--name", required=True)
     ap.add_argument("--repository", required=True)
-    ap.add_argument("--resource", choices=["build"])
+    ap.add_argument("--resource", choices=["build", "gpu"])
     ap.add_argument("--profile")
-    ap.add_argument("--test-framework", choices=["gtest", "ctest"])
+    ap.add_argument("--test-framework", choices=["gtest", "ctest", "deqp"])
     ap.add_argument("--expect-test", action="append", default=[])
     ap.add_argument("--timeout", type=int, default=3600)
     args = ap.parse_args(argv[:split])

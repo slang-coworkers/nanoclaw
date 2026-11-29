@@ -258,7 +258,7 @@ def provider_head(khrdeps, source: Path, name: str) -> str:
         head,
         "--",
     ):
-        raise OfflineError(f"commit {name} edits before integration (staged changes)")
+        raise OfflineError(f"commit {name} edits first (staged changes)")
     with tempfile.TemporaryDirectory(prefix="khr-index-") as tmp:
         ienv = khrdeps.with_config(
             {**env, "GIT_INDEX_FILE": str(Path(tmp) / "index")},
@@ -274,5 +274,5 @@ def provider_head(khrdeps, source: Path, name: str) -> str:
             "--untracked-files=all",
             "--ignore-submodules=all",
         ):
-            raise OfflineError(f"commit {name} edits before integration")
+            raise OfflineError(f"commit {name} edits first")
     return head

@@ -1,12 +1,15 @@
-- **Execution is CPU-only** unless your job explicitly grants a GPU profile. Never load, enumerate, probe or exercise any of these:
+- **CPU-only checks come first, and they are the baseline.** Outside the GPU profile, never load, enumerate, probe or exercise any of these:
   - a physical GPU;
-  - a host or system Vulkan ICD;
+  - a host or system Vulkan ICD, including Mesa's software ICDs (lavapipe) and any other vendor's;
   - a display server or WSI environment;
   - a remote GPU host;
   - a GPU-AV test;
   - a conformance-test execution target.
 - **The VVL Test ICD is allowed.** It is the validation layers' bundled software ICD, also called MockICD or the null driver, and fake instances and devices created through it are CPU-only tests.
-- **Compile conformance tests (`deqp-vk`) only.** Never execute CTS binaries or conformance tests, even with a software or null driver.
+- **The GPU profile is the only way to use the GPU** (khr-validation › GPU profile). It runs on this host's NVIDIA GPU, headless, through the NVIDIA ICD alone. GPU checks run only through the wrapper's `--resource gpu`, after the CPU checks, and are reported separately as GPU-profile checks; they never replace or relabel a CPU result. Even in the GPU profile:
+  - no other ICD, display server, WSI or remote GPU;
+  - CTS runs only focused case lists, never the full suite, and a GPU result is a development signal, never a conformance claim.
+- **Outside the GPU profile, compile conformance tests (`deqp-vk`) only.** Never execute CTS binaries or conformance tests, even with a software or null driver.
 - **Validation is best-effort, but must be reproducible and accurately reported.** Use exactly one of these for each check:
   - `passed`: the command ran and succeeded.
   - `failed`: the command ran meaningfully and found a problem in the proposed change.

@@ -178,7 +178,14 @@ P4.3 (profiles): `khr-validation/scripts/prepare_profile.py` ports Eric's `offli
 
 Known limit (codex review of #2566): in-tree destinations are checked when they are placed (strictly inside `source/`, no symlinked component) but replaced by path, not through held directory descriptors. A concurrent process that swaps a parent for a symlink between that check and the write could redirect it. Only the job agent could run such a process, inside its own container, where it can already modify those repositories directly, so this gives it nothing new. Sparse checkouts are refused rather than evaluated; job repositories are never sparse.
 
-Still to come: the full toolchain image and the GPU validation profile.
+P4.4 (GPU profile): a deliberate extension beyond khrbotnv, which forbids GPU use and enforces it (`NVIDIA_VISIBLE_DEVICES=void`, cgroup device denial). By owner decision (11-29), every KHR coworker keeps GPU passthrough (`ENABLE_GPU=1` is install-wide; core has no per-group switch). So the boundary is behavioural, not OS-enforced:
+- CPU-only checks stay first and are the parity baseline;
+- GPU work is allowed only through `khr-validation/scripts/gpu_profile.py` and `run_check.py --resource gpu`, which pin the NVIDIA ICD alone (the image also ships Mesa lavapipe, Intel and Radeon ICDs), disable implicit layers, strip display variables, use a pinned 1.4 loader, take a GPU lease, and record the device and driver with each result;
+- `--test-framework deqp` parses deqp-vk totals; it exits 0 even when cases fail, so failures, crashes and timeouts fail the check.
+
+Scope: VVL tests on the NVIDIA ICD (incl. GPU-AV), focused deqp-vk case lists, and repositories' own headless targets. If OS isolation is wanted later, it needs a per-agent-group GPU setting in core (a generic nv-main change).
+
+Still to come: the full toolchain image.
 
 ## Coworkers and hand-offs
 
