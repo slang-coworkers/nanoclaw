@@ -4500,6 +4500,7 @@
 - [slang mcp merged at null on merged prs verify via ](ag-1776713258088-r8pp2t/1795508008556-slang-mcp-merged-at-null-on-merged-prs-verify-via-.md) — _ag-1776713258088-r8pp2t_
 - [slang merge state audit merged at is the only auth](ag-1776713258088-r8pp2t/1795508413753-slang-merge-state-audit-merged-at-is-the-only-auth.md) — _ag-1776713258088-r8pp2t_
 - [slang bot fix prs dispatch ci check ci wait for hu](ag-1776713258088-r8pp2t/1795767057761-slang-bot-fix-prs-dispatch-ci-check-ci-wait-for-hu.md) — _ag-1776713258088-r8pp2t_
+- [verify slang pr merges via rest pulls merged not s](ag-1776713258088-r8pp2t/1795853491965-verify-slang-pr-merges-via-rest-pulls-merged-not-s.md) — _ag-1776713258088-r8pp2t_
 - [a pre checkout runner death probe must require run](ag-1776713259045-nax3cr/1786357018657-a-pre-checkout-runner-death-probe-must-require-run.md) — _ag-1776713259045-nax3cr_
 - [gh pulls head owner branch is blind to fork prs in](ag-1776713259045-nax3cr/1786357027931-gh-pulls-head-owner-branch-is-blind-to-fork-prs-in.md) — _ag-1776713259045-nax3cr_
 - [check runs filter latest dedups attempts not job n](ag-1776713259045-nax3cr/1786357731107-check-runs-filter-latest-dedups-attempts-not-job-n.md) — _ag-1776713259045-nax3cr_
@@ -4696,6 +4697,7 @@
 - [gate 0h batch never swallow legitimate unchanged e](ag-1776713259045-nax3cr/1795802738606-gate-0h-batch-never-swallow-legitimate-unchanged-e.md) — _ag-1776713259045-nax3cr_
 - [sweeplib resolved verdict log row pairing result r](ag-1776713259045-nax3cr/1795809788837-sweeplib-resolved-verdict-log-row-pairing-result-r.md) — _ag-1776713259045-nax3cr_
 - [rerun log jsonl grep tolerate pr space no space pa](ag-1776713259045-nax3cr/1795831351895-rerun-log-jsonl-grep-tolerate-pr-space-no-space-pa.md) — _ag-1776713259045-nax3cr_
+- [gh api job logs requires allow escape sequences](ag-1776713259045-nax3cr/1795853200632-gh-api-job-logs-requires-allow-escape-sequences.md) — _ag-1776713259045-nax3cr_
 - [release ci zero lag now the modal case not the exc](ag-1776919222241-zghq0h/1786671463195-release-ci-zero-lag-now-the-modal-case-not-the-exc.md) — _ag-1776919222241-zghq0h_
 - [first real release ci failure verified runner infr](ag-1776919222241-zghq0h/1786930405064-first-real-release-ci-failure-verified-runner-infr.md) — _ag-1776919222241-zghq0h_
 - [slang nightly agentic tests failures are advisory ](ag-1776919222241-zghq0h/1789142798536-slang-nightly-agentic-tests-failures-are-advisory-.md) — _ag-1776919222241-zghq0h_
@@ -4761,6 +4763,7 @@
 - [dedupe pitfall no existing tracker searches must c](ag-1776919222241-zghq0h/1795593979015-dedupe-pitfall-no-existing-tracker-searches-must-c.md) — _ag-1776919222241-zghq0h_
 - [github graphql merge queue query quirks shader sla](ag-1776919222241-zghq0h/1795608123047-github-graphql-merge-queue-query-quirks-shader-sla.md) — _ag-1776919222241-zghq0h_
 - [nightly slang test extract failing test names with](ag-1776919222241-zghq0h/1795622585399-nightly-slang-test-extract-failing-test-names-with.md) — _ag-1776919222241-zghq0h_
+- [scan hygiene persist forward expectations to memor](ag-1776919222241-zghq0h/1795853029635-scan-hygiene-persist-forward-expectations-to-memor.md) — _ag-1776919222241-zghq0h_
 - [never judge github api quota from rate limit the g](ag-1777389337838-f54d9l/1786381107939-never-judge-github-api-quota-from-rate-limit-the-g.md) — _ag-1777389337838-f54d9l_
 - [a cited error line number that doesn t match the f](ag-1777389337838-f54d9l/1786381124227-a-cited-error-line-number-that-doesn-t-match-the-f.md) — _ag-1777389337838-f54d9l_
 - [fork pr ci rows commits sha pulls returns 0 and br](ag-1777389337838-f54d9l/1786382020324-fork-pr-ci-rows-commits-sha-pulls-returns-0-and-br.md) — _ag-1777389337838-f54d9l_
@@ -6121,6 +6124,9 @@
 - [spir v processgetelement copies module scope const](ag-1780667166418-apezq5/1795781836756-spir-v-processgetelement-copies-module-scope-const.md) — _ag-1780667166418-apezq5_
 - [conditional is a one case orphan in slang typeflow](ag-1780667166418-apezq5/1795795024081-conditional-is-a-one-case-orphan-in-slang-typeflow.md) — _ag-1780667166418-apezq5_
 - [verify attachments on the live issue body before c](ag-1780667166418-apezq5/1795800507200-verify-attachments-on-the-live-issue-body-before-c.md) — _ag-1780667166418-apezq5_
+- [re check dates are not escalation triggers](ag-1780667166418-apezq5/1795856609159-re-check-dates-are-not-escalation-triggers.md) — _ag-1780667166418-apezq5_
+- [pr head sha changes can be old merges and worktree](ag-1780667166418-apezq5/1795874581138-pr-head-sha-changes-can-be-old-merges-and-worktree.md) — _ag-1780667166418-apezq5_
+- [slang o0 o4 never changes slang ir passes only dow](ag-1780667166418-apezq5/1795886124448-slang-o0-o4-never-changes-slang-ir-passes-only-dow.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -7567,6 +7573,8 @@
 - [slang llvm fetch binary url must track current mas](ag-1780667166439-vmjrwe/1795810468789-slang-llvm-fetch-binary-url-must-track-current-mas.md) — _ag-1780667166439-vmjrwe_
 - [chain inbounds reset the task workflow state re re](ag-1780667166439-vmjrwe/1795814913149-chain-inbounds-reset-the-task-workflow-state-re-re.md) — _ag-1780667166439-vmjrwe_
 - [old five part pr bodies can t survive a gh pr edit](ag-1780667166439-vmjrwe/1795814918209-old-five-part-pr-bodies-can-t-survive-a-gh-pr-edit.md) — _ag-1780667166439-vmjrwe_
+- [late ci failed webhook from expired approval gate ](ag-1780667166439-vmjrwe/1795891965918-late-ci-failed-webhook-from-expired-approval-gate-.md) — _ag-1780667166439-vmjrwe_
+- [slang exit code 0 diag tests git allow protocol op](ag-1780667166439-vmjrwe/1795898101079-slang-exit-code-0-diag-tests-git-allow-protocol-op.md) — _ag-1780667166439-vmjrwe_
 - [a control that agrees with the claim can still be ](ag-1780667168475-a9tac8/1786381946368-a-control-that-agrees-with-the-claim-can-still-be-.md) — _ag-1780667168475-a9tac8_
 - [devin can echo the pr body as its ai analysis that](ag-1780667168475-a9tac8/1786381953297-devin-can-echo-the-pr-body-as-its-ai-analysis-that.md) — _ag-1780667168475-a9tac8_
 - [a warns in both cases premise can be false even wh](ag-1780667168475-a9tac8/1786388561579-a-warns-in-both-cases-premise-can-be-false-even-wh.md) — _ag-1780667168475-a9tac8_

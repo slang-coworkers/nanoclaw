@@ -6,6 +6,16 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang chains
 
+> **🆕 #14752 (TRIAGED + REPRODUCED, PARKED on maintainer direction, 11-28):** human-filed
+> (albertrodriguezclo) — SPIR-V -O1 registers SPIRV-Tools' exhaustive inline with no cost
+> limit (slang-glslang.cpp:370): output scales with product of fan-outs (repro 1,149 → 1,451,884
+> words, confirmed on ToT 247ed12a0), NVIDIA pipeline creation 7-8 s → 120-148 s on spec-const-
+> dead code; `-Xspirv-opt` additive-only so no opt-out short of -O0 (which is 5x slower at
+> runtime). Solution space A (costed Slang-IR inliner, changes default for all users) / B
+> (subtractive option, #12257 audit-sensitive) / C (= #5795 scope); staged B-now/A-later
+> recommended — **maintainer design call, no fixer chain**; 5-bullet on issue names decision
+> owner; one-shot re-check scheduled (triager scope). [record](14752-spv-o1-unbounded-inlining.md)
+
 > **🆕 #13200 → PR #13202 (UPDATE ROUND DONE, 11-27, long-running Aug chain):** maintainer
 > (skiminki-nv) reported a `-g` debug-info route to the same missing `OpTypeInt` case and asked
 > for it in #13202's tests — done: `tests/spirv/intptr-emit-debug.slang` 2/2, A/B vs v2026.23
@@ -198,7 +208,7 @@ decay and must be re-read, not remembered.
   do not blanket-delete). PARKED on jkwak-work's 3 open infra questions + cluster
   sequencing; re-check i14670-recheck-d359 (+7d). Readiness verdict = issuecomment-7047631095
   (an early 0-comment read on my side raced the triager's POST, not a false claim).
-- [slang#14684 — Reduce2x2 8x8 half coopmat shape fails Vulkan validation on SM 8.9](14684-reduce2x2-coopmat-shape-validation.md) — LIVE: draft PR #14685 @ `7c910beff` (test-infra gate only, L40S-verified; Fix Report COMPLETE, 0 bugs; ready-flip → weekly list, human review is the gate; operator: silent = proceed). Follow-up #14688 filed-only (self-echo; triager re-check 11-28). Register row added; history in the record.
+- [slang#14684 — Reduce2x2 8x8 half coopmat shape fails Vulkan validation on SM 8.9](14684-reduce2x2-coopmat-shape-validation.md) — LIVE: draft PR #14685 @ `7c910beff` (test-infra gate only, L40S-verified; Fix Report COMPLETE, 0 bugs; ready-flip → weekly list **carry-over added 11-28 — missed by the 11-23 list**, human review is the gate). Follow-up #14688 filed-only; 11-28 re-check no change (operator go/no-go NOT due until #14685 merges — corrected); parked on webhooks + register, no new timer.
 - [slang#12161 — NonUniform DescriptorHandle round-trip: non-SPIR-V test coverage (PR #14667)](12161-nonuniform-heap-test-coverage.md) — maintainer-directed (jhelferty-nv "small, targeted PR"). TERMINAL our side: draft PR #14667 @ `8ac38d6e9` — maintainer reviewed inline himself (5 findings, all applied); R2 APPROVE_WITH_NITS; CI pending. Ready-flip on weekly list; maintainer verdict awaited (shepherd engaged).
 - [slang#5667 — metal: re-enable Metal render tests (PR #14666)](5667-metal-render-tests.md) — maintainer-directed (jhelferty-nv). **LIVE: maintainer flipped PR ready; Metal rows pass except nointerpolation (genuinely fails, kept as expected-failure (mtl) row); CI re-running at head `2f634ea81`.** Webhook-driven; nointerpolation residual = follow-up candidate. Detail in the record.
 - [slang#14664 — Support [require] attributes on enum cases](14664-require-enum-cases-feature.md) — FIX COMPLETE 11-20 @ head 3166d2fa (PR #14665, repro 14/14, review clean); awaiting maintainer merge — re-approval is the one human action outstanding; merge-order watch with #14663 stands. Detail in the record.
@@ -480,7 +490,7 @@ decay and must be re-read, not remembered.
 - [slang#14057 — warn when an unsuffixed float literal is rounded to float then used as double](14057-unsuffixed-float-literal-double-warning.md) —
   human feature request 10-29, P3, reproduced. PARKED on 4 jkwak-work/skiminki-nv decisions (reporter's 11-06 answers are not a maintainer decision); webhook-only, no timer. Overlaps #14062 and stale bot draft #12932 (detail in the record).
 - [slang#13685 / draft PR #13700 — all-undefined Texture2D phi → E56004](13685-undefined-texture-phi-fold.md) —
-  R4 APPROVE_WITH_NITS; merge blocked on pdeayton-nv's R2/R8 choice; the spirv-val image-`OpUndef` blocker (**#14076**) is closed (merged #14342, 11-13) and the superseded draft #14081's delayed tangent-vector review was acknowledged 11-17 — chain terminal there; #13700 still open.
+  R4 APPROVE_WITH_NITS; the spirv-val image-`OpUndef` blocker (**#14076**) closed via #14342 (11-13), superseded draft #14081 acknowledged 11-17. **11-28: ToT re-merge @ `59078d121`** (the "ToT breaks SPIR-V" blocker was stale post-#14342; test-expectations-only merge, suite 16334/16350 known-fails, CI re-triggered, critique gates approve) — **awaiting pdeayton-nv's R8 + merge-vs-rebase** (human-owned, webhook-driven).
 - [slang#14056 — no diagnostic for a group barrier after a thread-dependent `return`](14056-group-barrier-after-divergent-return.md) —
   human feature request (albertrodriguezclo) 10-29, P2, reproduced. 11-02: assigned to jkwak-work; bot 5-bullet posted 21:56Z (6589464727). PARKED on the assignee picking A–D; no timer, parked register.
 - [slang#14039 — unused ByteAddressBuffer + `-preserve-params` ICE in spirv-emit](14039-bab-preserve-params-spirv-ice.md) —

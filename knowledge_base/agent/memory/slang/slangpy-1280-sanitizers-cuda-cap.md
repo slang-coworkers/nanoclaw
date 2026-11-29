@@ -51,3 +51,12 @@ sess-1794858848697-p0bkh3, dir=out) was never received — no Main session minte
 dropped-messages; the outcome was recovered from #1280 (system of record held). Operator decision unchanged and still open
 (rows 512878/512882); backstop `sanitizers-cap-perm-recheck` 11-18 19:30Z stands. Maintainer's 11-17 daily report asked for an
 owner — moot, the chain is owned; the ask is the operator unblock.
+
+**11-28 08:2xZ — state correction (verified live): the nightly is GREEN BY ENVIRONMENT DRIFT, not fixed.** sanitizers.yml is
+untouched since August (no SGL_MAX_CUDA_COMPUTE_CAPABILITY on main), yet the nightly has been green since ~11-19 (9th green
+night 11-27). Consistent with the reviewer's verified nuance (11-16): the `Target architecture invalid` failure tracked the
+runner pool's GPU/driver assignment nondeterministically (43675393432's windows leg passed even while red) — the pool now lands
+on driver/GPU combos where the untyped-pointer matrix path works. **The chain stays LATENT, not resolved:** the cap remains the
+deterministic fix, the git-apply-ready patch remains parked on slangpy#1280, the operator decision (grant the App Workflows
+permission / hand-apply) remains open at LOW urgency while green — and the red can return with the next runner/driver change.
+Read "sanitizers green" in sweep reports as environment state, never as this chain's closure.
