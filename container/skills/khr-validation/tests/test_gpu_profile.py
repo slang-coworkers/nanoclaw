@@ -190,6 +190,44 @@ class GpuProfile(unittest.TestCase):
         with self.assertRaisesRegex(gp.GpuError, "changed or is missing"):
             gp.env_for(self.job, {})
 
+    def test_colocated_loader_dependencies_are_frozen_too(self) -> None:
+        pinned = self.tmp / "pinned2"
+        pinned.mkdir()
+        (pinned / "libvulkan.so.1").write_bytes(b"pinned loader")
+        (pinned / "libvkhelper.so.2").write_bytes(b"private helper")
+        deps = {"libvkhelper.so.2": (pinned / "libvkhelper.so.2").resolve()}
+        with mock.patch.object(gp, "colocated_deps", return_value=deps):
+            rec = self.probe(L40S, loader=str(pinned))
+        frozen = Path(rec["loader"]["dir"])
+        self.assertEqual((frozen / "libvkhelper.so.2").read_bytes(), b"private helper")
+        self.assertEqual(
+            set(rec["loader"]["files"]), {"libvulkan.so.1", "libvkhelper.so.2"}
+        )
+        helper = frozen / "libvkhelper.so.2"
+        helper.chmod(0o644)
+        helper.write_bytes(b"swapped")
+        with self.assertRaisesRegex(gp.GpuError, "libvkhelper.so.2"):
+            gp.env_for(self.job, {})
+
+    def test_colocated_deps_reads_ldd(self) -> None:
+        lib = self.tmp / "l" / "libvulkan.so.1"
+        lib.parent.mkdir()
+        lib.write_bytes(b"x")
+        (lib.parent / "libvkhelper.so.2").write_bytes(b"y")
+        out = (
+            f"\tlinux-vdso.so.1 (0x00007ffd)\n\tlibvkhelper.so.2 => {lib.parent}/libvkhelper.so.2 (0x7f00)\n"
+            "\tlibc.so.6 => /lib/x86_64-linux-gnu/libc.so.6 (0x7f01)\n"
+        )
+        done = mock.Mock(stdout=out)
+        with (
+            mock.patch.object(gp.shutil, "which", return_value="/usr/bin/ldd"),
+            mock.patch.object(gp.subprocess, "run", return_value=done),
+        ):
+            self.assertEqual(
+                gp.colocated_deps(lib),
+                {"libvkhelper.so.2": (lib.parent / "libvkhelper.so.2").resolve()},
+            )
+
     def test_driver_and_api_decoding(self) -> None:
         self.assertEqual(gp.nvidia_driver(L40S["driverVersion"]), "595.91.7")
         self.assertEqual(gp.vk_version((1 << 22) | (4 << 12) | 7), "1.4.7")
@@ -240,10 +278,21 @@ class GpuProfile(unittest.TestCase):
         self.assertEqual(rec["gpu"]["devices"], ["NVIDIA L40S"])
         self.assertEqual(rec["gpu"]["loaderSha256"], gp._sha256(self.image_lib))
 
-    def test_gpu_lock_must_exist(self) -> None:
+    def test_gpu_lock_is_created_when_the_shared_dir_is_writable(self) -> None:
         self.probe(L40S)
         self.lock.unlink()
         rec = self.check("--resource", "gpu")
+        self.assertEqual(rec["result"], "passed")
+        self.assertTrue(self.lock.is_file())
+
+    def test_gpu_lock_missing_on_a_read_only_shared_dir_fails_closed(self) -> None:
+        self.probe(L40S)
+        self.lock.unlink()
+        self.lock.parent.chmod(0o555)
+        try:
+            rec = self.check("--resource", "gpu")
+        finally:
+            self.lock.parent.chmod(0o755)
         self.assertEqual(rec["failureKind"], "gpu-profile")
         self.assertIn("no shared GPU lock", Path(rec["log"]).read_text())
 
@@ -283,12 +332,62 @@ class GpuProfile(unittest.TestCase):
         time.sleep(3)
         self.assertFalse(marker.exists(), "a descendant outlived the check")
 
-    def test_descendant_left_after_a_normal_exit_is_stopped(self) -> None:
+    def test_gpu_check_stops_descendants_left_after_a_normal_exit(self) -> None:
+        self.probe(L40S)
         marker = self.tmp / "daemon"
-        rec = self.check(cmd=["bash", "-c", f"(sleep 2; touch {marker}) & exit 0"])
+        rec = self.check(
+            "--resource",
+            "gpu",
+            cmd=["bash", "-c", f"(sleep 2; touch {marker}) & exit 0"],
+        )
         self.assertEqual(rec["result"], "passed")
         time.sleep(3)
         self.assertFalse(marker.exists())
+
+    def test_cpu_check_keeps_a_background_service_it_started(self) -> None:
+        marker = self.tmp / "service"
+        rec = self.check(cmd=["bash", "-c", f"(sleep 2; touch {marker}) & exit 0"])
+        self.assertEqual(rec["result"], "passed")
+        time.sleep(3)
+        self.assertTrue(
+            marker.exists(), "a setup/build command may leave a service running"
+        )
+
+    def test_sigterm_to_the_wrapper_stops_the_command_before_the_lease_goes(
+        self,
+    ) -> None:
+        import signal
+        import subprocess as sp
+
+        self.probe(L40S)
+        marker = self.tmp / "orphan"
+        script = HERE.parent / "scripts" / "run_check.py"
+        argv = [
+            sys.executable,
+            str(script),
+            "--job",
+            str(self.job),
+            "--kind",
+            "validation",
+            "--name",
+            "gpu-cancel",
+            "--repository",
+            str(self.job / "repos" / "r"),
+            "--resource",
+            "gpu",
+            "--",
+            "bash",
+            "-c",
+            f"sleep 3; touch {marker}",
+        ]
+        wrapper = sp.Popen(
+            argv, env={**os.environ}, stdout=sp.DEVNULL, stderr=sp.DEVNULL
+        )
+        time.sleep(1)
+        wrapper.send_signal(signal.SIGTERM)
+        wrapper.wait(timeout=30)
+        time.sleep(3)
+        self.assertFalse(marker.exists(), "the command outlived its cancelled wrapper")
 
     # -- deqp results ----------------------------------------------------------
 
@@ -352,6 +451,35 @@ class GpuProfile(unittest.TestCase):
         )
         self.assertEqual(
             (rec["result"], rec["failureKind"]), ("failed", "expected-test-not-passed")
+        )
+
+    def test_deqp_partial_summary_keeps_observed_failures(self) -> None:
+        text = (
+            deqp_output([("a.err", "InternalError")], None)
+            + "Test run totals:\n  Passed:        0/1 (0.0%)\n"
+        )
+        rec = self.deqp(text)
+        self.assertEqual(rec["result"], "failed")
+        self.assertEqual(rec["testCounts"]["failed"], 1)
+
+    def test_deqp_summary_with_mismatched_denominators_is_not_trusted(self) -> None:
+        text = deqp_output([("a.err", "InternalError")], None) + (
+            "Test run totals:\n  Passed:        0/1 (0%)\n  Failed:        0/2 (0%)\n  Not supported: 0/1 (0%)\n"
+        )
+        rec = self.deqp(text)
+        self.assertEqual((rec["result"], rec["testCounts"]["failed"]), ("failed", 1))
+
+    def test_deqp_summary_without_a_failed_line_is_not_trusted(self) -> None:
+        text = deqp_output([("a.err", "InternalError")], None) + (
+            "Test run totals:\n  Passed:        0/1 (0%)\n  Not supported: 0/1 (0%)\n"
+        )
+        rec = self.deqp(text)
+        self.assertEqual((rec["result"], rec["testCounts"]["failed"]), ("failed", 1))
+
+    def test_deqp_crash_before_any_case_is_failed(self) -> None:
+        rec = self.deqp("", code=139)
+        self.assertEqual(
+            (rec["result"], rec["failureKind"]), ("failed", "no-tests-ran")
         )
 
     def test_deqp_all_not_supported_is_skipped_and_none_is_not_run(self) -> None:

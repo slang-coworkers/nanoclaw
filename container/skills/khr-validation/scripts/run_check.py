@@ -105,10 +105,15 @@ def _deqp_counts(output: str) -> dict[str, int]:
         return (int(m.group(1)), int(m.group(2))) if m else None
 
     cases = deqp_cases(output)
-    passed = total("Passed")
-    if passed is not None:  # complete totals are authoritative (no double counting)
-        failed = total("Failed") or (0, 0)
-        ns = total("Not supported") or (0, 0)
+    passed, failed, ns = total("Passed"), total("Failed"), total("Not supported")
+    complete = (
+        passed is not None
+        and failed is not None
+        and ns is not None
+        and passed[1] == failed[1] == ns[1]
+        and passed[0] + failed[0] + ns[0] <= passed[1]
+    )
+    if complete:  # a complete summary is authoritative (no double counting)
         return {
             "run": passed[1],
             "passed": passed[0],
@@ -122,7 +127,7 @@ def _deqp_counts(output: str) -> dict[str, int]:
         "passed": sum(v in DEQP_PASS for v in verdicts),
         "skipped": sum(v in DEQP_SKIP for v in verdicts),
         "failed": sum(v in DEQP_FAIL for v in verdicts),
-        # No totals but cases started: the run was cut short (a crash or a kill).
+        # No complete summary but cases started: the run was cut short.
         "interrupted": int(bool(verdicts)),
     }
 
@@ -164,6 +169,8 @@ def apply_test_rules(
         return "failed", "test-failures"
     if counts.get("interrupted"):
         return "failed", "interrupted"
+    if counts["run"] == 0 and result == "failed":
+        return "failed", "no-tests-ran"  # it exited non-zero before any test (a crash)
     if counts["run"] == 0:
         return "not_run", "no-tests"
     if counts["skipped"] >= counts["run"]:
@@ -214,41 +221,98 @@ class Lease:
 BuildLease = Lease  # kept for callers of the old name
 
 
-def _group_alive(pgid: int) -> bool:
-    try:
-        os.killpg(pgid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    return True
+class _Interrupted(KeyboardInterrupt):
+    """SIGTERM/SIGHUP to the wrapper, handled like Ctrl-C: clean up, then stop."""
+
+
+def _raise_interrupted(signum, _frame):
+    raise _Interrupted(signum)
+
+
+def _exit_code(info) -> int:
+    if info.si_code == os.CLD_EXITED:
+        return info.si_status
+    return -info.si_status
+
+
+def _peek_exit(proc: subprocess.Popen):
+    """The leader's exit status without reaping it (its PGID can't be reused)."""
+    if hasattr(os, "waitid") and hasattr(os, "WNOWAIT"):
+        try:
+            return os.waitid(os.P_PID, proc.pid, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        except ChildProcessError:
+            return None
+    return None if proc.poll() is None else True
+
+
+def _wait_exit(proc: subprocess.Popen, timeout: float) -> int | None:
+    """Wait for the leader to exit, leaving it unreaped; ``None`` on timeout."""
+    deadline = time.monotonic() + timeout
+    while True:
+        info = _peek_exit(proc)
+        if info is not None:
+            return proc.returncode if info is True else _exit_code(info)
+        if time.monotonic() >= deadline:
+            return None
+        time.sleep(0.05)
+
+
+def _members(pgid: int) -> list[int]:
+    """Live processes in group ``pgid`` other than its leader (Linux /proc)."""
+    out = []
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit() or int(entry.name) == pgid:
+            continue
+        try:
+            stat = (entry / "stat").read_text()
+        except OSError:
+            continue
+        fields = stat[stat.rindex(")") + 2 :].split()
+        if fields and fields[0] != "Z" and int(fields[2]) == pgid:
+            out.append(int(entry.name))
+    return out
 
 
 def _stop_group(proc: subprocess.Popen, grace: float = 10.0) -> None:
-    """Stop every process in the command's group (it leads its own session).
+    """Stop every process in the command's group, then reap the leader.
 
-    Runs after a timeout, and after a normal exit too, so a descendant left
-    running can't keep using the GPU once the lease is released.
+    The leader stays unreaped until the end, so its PGID can't be reused by an
+    unrelated process while the group is being signalled.
     """
     pgid = proc.pid
+    linux = Path("/proc/self/stat").exists()
     for sig in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(pgid, sig)
         except ProcessLookupError:
-            pass
-        deadline = time.monotonic() + grace
-        while time.monotonic() < deadline:
-            proc.poll()  # reap the direct child so it doesn't linger as a zombie
-            if not _group_alive(pgid):
-                break
-            time.sleep(0.1)
-        if not _group_alive(pgid):
             break
-    proc.poll()
+        except PermissionError:
+            # macOS refuses to signal a group whose only member is the exited
+            # (unreaped) leader; nothing is left to stop.
+            if _peek_exit(proc) is not None and (not linux or not _members(pgid)):
+                break
+            raise
+        deadline = time.monotonic() + grace
+        done = False
+        while time.monotonic() < deadline:
+            if linux:
+                done = _peek_exit(proc) is not None and not _members(pgid)
+            else:  # no /proc: reap, then probe the group
+                proc.poll()
+                try:
+                    os.killpg(pgid, 0)
+                except (ProcessLookupError, PermissionError):
+                    done = True
+            if done:
+                break
+            time.sleep(0.05)
+        if done:
+            break
+    proc.wait()
 
 
 def _execute(
-    command: list[str], repo: Path, env: dict, log, timeout: int
+    command: list[str], repo: Path, env: dict, log, timeout: int, stop_descendants: bool
 ) -> tuple[int | None, bool]:
     try:
         proc = subprocess.Popen(
@@ -262,13 +326,27 @@ def _execute(
     except FileNotFoundError as exc:
         log.write(f"command not found: {exc}\n")
         return 127, False
+    code, timed_out, clean = None, False, False
     try:
-        code = proc.wait(timeout=timeout)
-        timed_out = False
-    except subprocess.TimeoutExpired:
-        code, timed_out = None, True
-    _stop_group(proc)  # on timeout, and for descendants left behind after a normal exit
+        code = _wait_exit(proc, timeout)
+        timed_out = code is None
+        clean = not timed_out
+    finally:
+        # Always on timeout or interruption; after a normal exit only for GPU
+        # checks, whose descendants must not keep the device once the lease
+        # goes. A CPU or build command may leave a service running on purpose.
+        if not clean or stop_descendants:
+            _stop_group(proc)
+        else:
+            proc.wait()
     return code, timed_out
+
+
+def ensure_lock(lock: Path) -> None:
+    """Create the shared GPU lock if this coworker may write there; never replace it."""
+    if lock.parent.is_dir() and os.access(lock.parent, os.W_OK):
+        fd = os.open(lock, os.O_CREAT | os.O_WRONLY, 0o644)  # no O_TRUNC: same inode
+        os.close(fd)
 
 
 def _gpu_setup(args, job: Path, env: dict) -> tuple[dict, dict, Lease]:
@@ -298,8 +376,10 @@ def _gpu_setup(args, job: Path, env: dict) -> tuple[dict, dict, Lease]:
     }
     lock = Path(os.environ.get("KHR_GPU_LEASE", DEFAULT_GPU_LEASE))
     if not lock.is_file():
+        ensure_lock(lock)
+    if not lock.is_file():
         raise gpu_profile.GpuError(
-            f"no shared GPU lock at {lock}; GPU checks are serialised through it"
+            f"no shared GPU lock at {lock}; khr-deps (the orchestrator) creates it, or the operator: touch {lock}"
         )
     return env, gpu, Lease(lock, readonly=True)
 
@@ -364,8 +444,16 @@ def run(args: argparse.Namespace) -> dict:
         if lease:
             waited = lease.__enter__()
         with log_path.open("w", encoding="utf-8") as log:
-            code, timed_out = _execute(args.command, repo, env, log, args.timeout)
+            code, timed_out = _execute(
+                args.command,
+                repo,
+                env,
+                log,
+                args.timeout,
+                stop_descendants=args.resource == "gpu",
+            )
     finally:
+        # Reached only after _execute has stopped the command's group.
         if lease:
             lease.__exit__(None, None, None)
     output = log_path.read_text(encoding="utf-8", errors="replace")
@@ -459,7 +547,15 @@ def main(argv: list[str] | None = None) -> int:
             "--name must be stable across retries (no final/fixed/retry/attempt suffix)"
         )
         return 2
-    record = run(args)
+    handlers = {
+        sig: signal.signal(sig, _raise_interrupted)
+        for sig in (signal.SIGTERM, signal.SIGHUP)
+    }
+    try:
+        record = run(args)
+    finally:
+        for sig, old in handlers.items():
+            signal.signal(sig, old)
     print(
         "KHR_CHECK_RESULT="
         + json.dumps(

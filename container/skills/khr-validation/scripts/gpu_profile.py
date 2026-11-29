@@ -204,22 +204,55 @@ def _sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _freeze_loader(job: Path, lib: Path) -> dict[str, str]:
-    """Copy the loader, read-only, to ``gpu/loader/<sha256>/libvulkan.so.1``."""
-    digest = _sha256(lib)
+def colocated_deps(lib: Path) -> dict[str, Path]:
+    """Libraries ``lib`` loads from its own directory (``$ORIGIN``), by soname.
+
+    System libraries (libc, libdl, ...) resolve the same way from anywhere and
+    are not copied. Without ``ldd`` (not a Linux host) there is nothing to add.
+    """
+    if not shutil.which("ldd"):
+        return {}
+    r = subprocess.run(["ldd", str(lib)], capture_output=True, text=True, check=False)
+    deps = {}
+    for line in r.stdout.splitlines():
+        if "=>" not in line:
+            continue
+        name, rest = (x.strip() for x in line.split("=>", 1))
+        path = rest.split(" (", 1)[0].strip()
+        if (
+            path
+            and path != "not"
+            and Path(path).resolve().parent == lib.resolve().parent
+        ):
+            deps[name] = Path(path).resolve()
+    return deps
+
+
+def _freeze_loader(job: Path, lib: Path) -> dict[str, Any]:
+    """Copy the loader (and its colocated libraries) read-only into the profile.
+
+    The directory is named by a hash over every copied file, so a different
+    loader or dependency can never reuse an existing copy.
+    """
+    files = {"libvulkan.so.1": lib, **colocated_deps(lib)}
+    hashes = {name: _sha256(path) for name, path in sorted(files.items())}
+    digest = hashlib.sha256(json.dumps(hashes, sort_keys=True).encode()).hexdigest()
     dest_dir = identity_path(job).parent / "loader" / digest
-    dest = dest_dir / "libvulkan.so.1"
-    if not dest.is_file() or _sha256(dest) != digest:
+    for name, path in files.items():
+        dest = dest_dir / name
+        if dest.is_file() and _sha256(dest) == hashes[name]:
+            continue
         dest_dir.mkdir(parents=True, exist_ok=True)
-        tmp = dest_dir / ".libvulkan.tmp"
+        tmp = dest_dir / f".{name}.tmp"
         tmp.unlink(missing_ok=True)
-        shutil.copyfile(lib, tmp)
+        shutil.copyfile(path, tmp)
         tmp.chmod(0o444)
         tmp.replace(dest)
     return {
-        "path": str(dest),
+        "path": str(dest_dir / "libvulkan.so.1"),
         "dir": str(dest_dir),
-        "sha256": digest,
+        "sha256": hashes["libvulkan.so.1"],
+        "files": hashes,
         "source": str(lib),
     }
 
@@ -303,14 +336,19 @@ def env_for(
 ) -> dict[str, str]:
     """The environment a GPU check runs under: the probed one, never another.
 
-    The frozen loader is re-verified by hash first; a changed or missing loader
-    is an infrastructure error, never a silent fallback to another loader.
+    Every frozen loader file is re-verified by hash first; a changed or missing
+    file is an infrastructure error, never a silent fallback to another loader.
     """
     ident = load_identity(job)
     loader = ident.get("loader") or {}
-    path = Path(loader.get("path", ""))
-    if not path.is_file() or _sha256(path) != loader.get("sha256"):
-        raise GpuError("the probed Vulkan loader changed or is missing: probe again")
+    folder = Path(loader.get("dir", ""))
+    files = loader.get("files") or {"libvulkan.so.1": loader.get("sha256")}
+    for name, digest in files.items():
+        path = folder / name
+        if not path.is_file() or _sha256(path) != digest:
+            raise GpuError(
+                f"the probed Vulkan loader changed or is missing ({name}): probe again"
+            )
     return profile_env(base, loader["dir"], ident.get("icd", NVIDIA_ICD), layer_path)
 
 
