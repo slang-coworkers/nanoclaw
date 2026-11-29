@@ -40,6 +40,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 import uuid
@@ -124,16 +125,44 @@ def _route(kind: str, pins: list[dict]) -> str:
     return "none"
 
 
+_PART = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
+
+
 def _place_at(pin: dict) -> str:
-    """Where an in-tree pin goes: its declared subdir, or its DEPS/.gitmodules path."""
+    """Where an in-tree pin goes: its declared subdir, or its DEPS/.gitmodules path.
+
+    Every component must be a plain name: no empty part, ``.``, ``..`` or ``.git``.
+    """
     path = pin.get("subdir") or pin.get("name", "")
-    if not path or path.startswith("/") or ".." in path.split("/"):
+    parts = path.split("/")
+    if not path or any(
+        not _PART.fullmatch(x) or x in (".", "..", ".git") for x in parts
+    ):
         raise OfflineError(f"{pin.get('name')}: no safe in-tree path for this pin")
     return path
 
 
+def _dest_in(source: Path, rel: str) -> Path:
+    """``source/rel``, strictly inside ``source``, reached through no symlink.
+
+    Checked at placement time, so a symlink left by an earlier placement (or
+    committed in the consumer) can't redirect a later one.
+    """
+    base = source.resolve()
+    cur = base
+    for part in rel.split("/"):
+        cur = cur / part
+        if cur.is_symlink():
+            raise OfflineError(
+                f"{rel}: path goes through a symlink ({cur.relative_to(base)})"
+            )
+    if cur == base or not cur.resolve().is_relative_to(base):
+        raise OfflineError(f"{rel}: path escapes the profile source")
+    return cur
+
+
 def _header_port(
-    khrdeps, cache, pin, provider_name, provider, patch, root, job
+    khrdeps, mirror, base_sha, provider_name, provider, patch, root, job
 ) -> tuple[Path, dict[str, str]]:
     """``header-ports/<provider>``: the declared pin plus one reviewed patch commit."""
     patch = patch.resolve(strict=True)
@@ -162,28 +191,24 @@ def _header_port(
         raise OfflineError(
             f"{provider_name}: HEAD does not descend from its configured base"
         )
-    source, sha = offline_git.resolve_pin(khrdeps, cache, pin, provider_name)
     port = root / "header-ports" / provider_name
-    offline_git.snapshot(khrdeps, source, port, sha)
+    offline_git.snapshot(khrdeps, mirror, port, base_sha)
     penv = offline_git.git_env(khrdeps, [port])
     offline_git.git(penv, "-C", str(port), "apply", "--check", "--index", str(saved))
     offline_git.git(
         penv, "-C", str(port), "apply", "--index", "--whitespace=error-all", str(saved)
     )
-    paths = [
-        p
-        for p in offline_git.git(
-            penv, "-C", str(port), "diff", "--cached", "--name-only", "-z"
-        ).split("\0")
-        if p
-    ]
+    # --no-renames: a rename's source is a change too. Raw NUL-split output, never
+    # stripped, so a name with leading whitespace is checked as it is.
+    paths = offline_git.git_z(
+        penv, "-C", str(port), "diff", "--cached", "--name-only", "--no-renames", "-z"
+    )
     if not paths or any(not p.startswith(("include/", "registry/")) for p in paths):
         raise OfflineError("a header port may change only include/ or registry/ files")
-    staged = offline_git.git(
+    for entry in offline_git.git_z(
         penv, "-C", str(port), "ls-files", "--stage", "-z", "--", *paths
-    )
-    for entry in (e for e in staged.split("\0") if e):
-        if entry.split()[0] != "100644":
+    ):
+        if entry.split(" ", 1)[0] != "100644":
             raise OfflineError(
                 "a header port may add only regular, non-executable files"
             )
@@ -206,7 +231,7 @@ def _header_port(
     )
     return port, {
         "provider": provider_name,
-        "baseSha": sha,
+        "baseSha": base_sha,
         "sha": offline_git.git(penv, "-C", str(port), "rev-parse", "HEAD"),
         "portedTree": tree,
         "patchPath": str(saved),
@@ -265,7 +290,12 @@ def prepare(
     kind = inv.get("profile") or "toolchain-only"
 
     profile_id = uuid.uuid4().hex
-    root = _dependency_root(job).resolve() / "profiles" / profile_id
+    root = (_dependency_root(job).resolve() / "profiles").resolve() / profile_id
+    for other, t in targets.items():
+        if offline_git.overlaps(root, Path(t["path"]).resolve()):
+            raise OfflineError(
+                f"the profile root overlaps job repository {other}; use another KHR_DEPENDENCY_ROOT"
+            )
     root.mkdir(parents=True)
     source = root / "source"
     try:
@@ -296,7 +326,7 @@ def prepare(
                 "jobPath": str(worktree),
             }
         ]
-        outcomes, used, missing, ports = [], set(), [], []
+        outcomes, used, missing, ports, placements = [], set(), [], [], []
         for pin in declared:
             label = pin.get("subdir") or pin.get("name")
             if pin["kind"] == "unavailable":
@@ -305,15 +335,8 @@ def prepare(
                 )
                 continue
             if pin["kind"] != "git":
-                outcomes.append(
-                    {
-                        "name": label,
-                        "status": "adapter"
-                        if route in ("vvl", "cts")
-                        else "not-placed",
-                        "kind": pin["kind"],
-                    }
-                )
+                status = "adapter" if route in ("vvl", "cts") else "not-placed"
+                outcomes.append({"name": label, "status": status, "kind": pin["kind"]})
                 continue
             provider_name = PROVIDER_URLS.get(pin["url"])
             role, src, sha, extra = "pinned-baseline", None, None, {}
@@ -322,33 +345,47 @@ def prepare(
                     raise OfflineError(
                         f"{provider_name} is not a repository of this job"
                     )
-                port, extra = _header_port(
+                try:  # the declared pin first: a cache miss is a pin request
+                    mirror, base_sha = offline_git.resolve_pin(
+                        khrdeps, cache, pin, label
+                    )
+                except OfflineError:
+                    missing.append(pin)
+                    outcomes.append(
+                        {"name": label, "status": "missing", "role": HEADER_MODE}
+                    )
+                    continue
+                provider = {
+                    "path": Path(targets[provider_name]["path"]).resolve(),
+                    "base": targets[provider_name]["base"],
+                }
+                src, extra = _header_port(
                     khrdeps,
-                    cache,
-                    pin,
+                    mirror,
+                    base_sha,
                     provider_name,
-                    {
-                        "path": Path(targets[provider_name]["path"]).resolve(),
-                        "base": targets[provider_name]["base"],
-                    },
+                    provider,
                     header_patches[provider_name],
                     root,
                     job,
                 )
-                role, src, sha = HEADER_MODE, port, extra["sha"]
+                role, sha = HEADER_MODE, extra["sha"]
                 ports.append(provider_name)
             elif (
                 mode == "integration"
                 and provider_name in INTEGRATION.get(name, set())
                 and provider_name in targets
             ):
-                src = Path(targets[provider_name]["path"]).resolve()
-                sha = offline_git.provider_head(khrdeps, src, provider_name)
+                live = Path(targets[provider_name]["path"]).resolve()
+                sha = offline_git.provider_head(khrdeps, live, provider_name)
+                # Frozen now: a later commit in the provider can't change the build.
+                src = root / "providers" / provider_name
+                if not src.exists():
+                    offline_git.snapshot(khrdeps, live, src, sha)
+                extra = {"jobPath": str(live)}
                 role = "integration"
                 used.add(provider_name)
             if route == "in-tree":
-                where = _place_at(pin)
-                dest = source / where
                 if src is None:
                     try:
                         src, sha = offline_git.resolve_pin(khrdeps, cache, pin, label)
@@ -356,18 +393,9 @@ def prepare(
                         missing.append(pin)
                         outcomes.append({"name": label, "status": "missing"})
                         continue
-                offline_git.replace(dest)
-                offline_git.snapshot(khrdeps, src, dest, sha)
-                snapshots.append(
-                    {
-                        "role": role,
-                        "name": provider_name or label,
-                        "sha": sha,
-                        "path": str(dest),
-                        **extra,
-                    }
+                placements.append(
+                    (_place_at(pin), pin, label, provider_name, role, src, sha, extra)
                 )
-                outcomes.append({"name": label, "status": "ready", "role": role})
             elif route in ("vvl", "cts"):
                 if src is not None:
                     key = pin.get("subdir") if route == "cts" else pin.get("name")
@@ -382,6 +410,27 @@ def prepare(
                         }
                     )
                 outcomes.append({"name": label, "status": "adapter", "role": role})
+
+        # Ancestors before descendants, so placing one never erases another.
+        rels = [x[0] for x in placements]
+        if len(rels) != len(set(rels)):
+            raise OfflineError("two dependencies are declared at the same path")
+        for rel, pin, label, provider_name, role, src, sha, extra in sorted(
+            placements, key=lambda x: (x[0].count("/"), x[0])
+        ):
+            dest = _dest_in(source, rel)
+            offline_git.replace(dest)
+            offline_git.snapshot(khrdeps, src, dest, sha)
+            snapshots.append(
+                {
+                    "role": role,
+                    "name": provider_name or label,
+                    "sha": sha,
+                    "path": str(dest),
+                    **extra,
+                }
+            )
+            outcomes.append({"name": label, "status": "ready", "role": role})
 
         req = offline_git.write_pin_request(root, job.name, missing)
         adapter = None

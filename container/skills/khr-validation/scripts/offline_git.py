@@ -16,6 +16,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
@@ -59,6 +60,16 @@ def git(env: dict[str, str], *args: str) -> str:
     if r.returncode != 0:
         raise OfflineError(f"git {args[0]} failed: {r.stderr.strip()[-300:]}")
     return r.stdout.strip()
+
+
+def git_z(env: dict[str, str], *args: str) -> list[str]:
+    """A ``-z`` listing split on NUL, never stripped (names may start with spaces)."""
+    r = subprocess.run(["git", *args], capture_output=True, env=env, check=False)
+    if r.returncode != 0:
+        raise OfflineError(
+            f"git {args[0]} failed: {r.stderr.decode(errors='replace').strip()[-300:]}"
+        )
+    return [x for x in r.stdout.decode("utf-8", "surrogateescape").split("\0") if x]
 
 
 def git_ok(env: dict[str, str], *args: str) -> bool:
@@ -200,9 +211,12 @@ def write_pin_request(work: Path, job: str, missing: list[dict]) -> Path | None:
 def provider_head(khrdeps, source: Path, name: str) -> str:
     """HEAD of a clean, committed job repository used in integration mode.
 
-    ``git status`` runs any clean/process filter the repository configures
-    (hooksPath and fsmonitor don't cover filters), so a provider with one is
-    refused before status runs.
+    - ``git status`` runs any clean/process/smudge filter the repository
+      configures (hooksPath and fsmonitor don't cover filters), so a repository
+      with one is refused before status runs.
+    - Cleanliness is checked against a fresh temporary index built from ``HEAD``,
+      with sparse checkout off, as khrbotnv does: ``assume-unchanged`` and
+      ``skip-worktree`` flags in the repository's own index can't hide an edit.
     """
     env = git_env(khrdeps, [source])
     env["GIT_OPTIONAL_LOCKS"] = "0"
@@ -221,14 +235,21 @@ def provider_head(khrdeps, source: Path, name: str) -> str:
     )
     if r.returncode != 1:  # 1 = no such configuration; anything else fails closed
         raise OfflineError(f"{name}: provider git filters are unsupported")
-    if git(
-        env,
-        "-C",
-        str(source),
-        "status",
-        "--porcelain",
-        "--untracked-files=all",
-        "--ignore-submodules=all",
-    ):
-        raise OfflineError(f"commit {name} edits before integration")
-    return git(env, "-C", str(source), "rev-parse", "--verify", "HEAD^{commit}")
+    head = git(env, "-C", str(source), "rev-parse", "--verify", "HEAD^{commit}")
+    with tempfile.TemporaryDirectory(prefix="khr-index-") as tmp:
+        ienv = khrdeps.with_config(
+            {**env, "GIT_INDEX_FILE": str(Path(tmp) / "index")},
+            [("core.sparseCheckout", "false"), ("index.sparse", "false")],
+        )
+        git(ienv, "-C", str(source), "read-tree", head)
+        if git(
+            ienv,
+            "-C",
+            str(source),
+            "status",
+            "--porcelain",
+            "--untracked-files=all",
+            "--ignore-submodules=all",
+        ):
+            raise OfflineError(f"commit {name} edits before integration")
+    return head

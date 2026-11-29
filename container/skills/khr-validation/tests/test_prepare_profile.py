@@ -215,6 +215,52 @@ class PrepareProfile(unittest.TestCase):
             self.headers_head,
         )
 
+    def rewrite_deps(
+        self, path: str, extra_files: dict[str, str] | None = None
+    ) -> None:
+        deps = f"vars = {{'h': '{self.pin}'}}\ndeps = {{'{path}': '{HEADERS_URL}@' + Var('h')}}\n"
+        self.tools_head = commit(self.tools, {"DEPS": deps, **(extra_files or {})})
+        self.targets[0]["base"] = self.tools_head
+        self.write_job()
+
+    def test_dot_and_git_paths_are_refused(self) -> None:
+        for path in (".", "./", "external/.git", ".git/x", "a//b"):
+            with self.subTest(path=path):
+                self.rewrite_deps(path)
+                with self.assertRaisesRegex(pp.OfflineError, "no safe in-tree path"):
+                    self.prepare("spirv-tools")
+        self.assertEqual(self.profiles(), [])
+
+    def test_committed_symlink_cannot_redirect_placement(self) -> None:
+        (self.tools / "external").symlink_to(self.job / "repos")
+        self.rewrite_deps("external/spirv-headers")
+        with self.assertRaisesRegex(pp.OfflineError, "through a symlink"):
+            self.prepare("spirv-tools")
+        self.assertEqual(
+            sh(self.headers, "git", "rev-parse", "HEAD"), self.headers_head
+        )
+        self.assertEqual(
+            (self.headers / "include/spirv.h").read_text(), "v2 provider\n"
+        )
+
+    def test_profile_root_inside_a_job_repository_is_refused(self) -> None:
+        env = {"KHR_DEPENDENCY_ROOT": str(self.tools / ".deps")}
+        with (
+            mock.patch.dict(os.environ, env),
+            self.assertRaisesRegex(pp.OfflineError, "overlaps job repository"),
+        ):
+            pp.prepare(
+                self.job, "spirv-tools", "pinned-baseline", None, self.allow, self.cache
+            )
+        self.assertFalse((self.tools / ".deps").exists())
+
+    def test_hidden_edit_behind_index_flags_is_refused(self) -> None:
+        sh(self.tools, "git", "update-index", "--assume-unchanged", "source/a.cpp")
+        (self.tools / "source/a.cpp").write_text("int hidden;\n")
+        self.assertEqual(sh(self.tools, "git", "status", "--porcelain"), "")
+        with self.assertRaisesRegex(pp.OfflineError, "commit SPIRV-Tools edits"):
+            self.prepare("spirv-tools")
+
     # -- integration ---------------------------------------------------------
 
     def test_integration_uses_the_provider_job_head(self) -> None:
@@ -277,6 +323,40 @@ class PrepareProfile(unittest.TestCase):
                 "spirv-tools", "pinned-header-workaround", {"SPIRV-Headers": patch}
             )
         self.assertEqual(self.profiles(), [])
+
+    def test_header_port_rename_from_outside_include_is_refused(self) -> None:
+        scratch = self.tmp / "port-scratch"
+        sh(self.tmp, "git", "clone", "-q", str(self.headers), str(scratch))
+        sh(scratch, "git", "checkout", "-q", self.pin)
+        sh(scratch, "git", "mv", "CMakeLists.txt", "include/ported.h")
+        patch = self.job / "header.patch"
+        patch.write_text(
+            sh(scratch, "git", "diff", "--cached", "-M", "--binary") + "\n"
+        )
+        self.assertIn("rename from CMakeLists.txt", patch.read_text())
+        with self.assertRaisesRegex(pp.OfflineError, "only include/ or registry/"):
+            self.prepare(
+                "spirv-tools", "pinned-header-workaround", {"SPIRV-Headers": patch}
+            )
+
+    def test_missing_header_pin_gives_a_pin_request_not_a_failure(self) -> None:
+        patch = self.header_patch({"include/spirv.h": "x\n"})
+        shutil.rmtree(khrdeps.mirror_path(self.cache, "KhronosGroup/SPIRV-Headers"))
+        r = self.prepare(
+            "spirv-tools", "pinned-header-workaround", {"SPIRV-Headers": patch}
+        )
+        self.assertEqual(r["status"], "partial")
+        self.assertEqual(
+            r["inputs"],
+            [
+                {
+                    "name": "external/spirv-headers",
+                    "status": "missing",
+                    "role": "pinned-header-workaround",
+                }
+            ],
+        )
+        self.assertTrue(Path(r["pinRequest"]).is_file())
 
     def test_header_port_may_not_add_executables(self) -> None:
         patch = self.header_patch({"include/run.sh": "#!/bin/sh\n"}, mode="755")
@@ -354,14 +434,17 @@ class PrepareProfile(unittest.TestCase):
         self.assertIn("--dir", cmd)
         self.assertNotIn("--provider", cmd)
 
-    def test_vvl_integration_passes_providers_to_the_adapter(self) -> None:
+    def test_vvl_integration_passes_a_frozen_provider_to_the_adapter(self) -> None:
         self.add_vvl()
         r = self.prepare("vulkan-validationlayers", "integration")
         cmd = r["adapter"]
-        self.assertEqual(
-            cmd[cmd.index("--provider") + 1], f"SPIRV-Headers={self.headers.resolve()}"
-        )
+        frozen = Path(r["dependencyRoot"]) / "providers/SPIRV-Headers"
+        self.assertEqual(cmd[cmd.index("--provider") + 1], f"SPIRV-Headers={frozen}")
         self.assertIn("Vulkan-Headers", r["absentProviderRoles"])
+        # A commit in the live provider after preparation changes nothing.
+        commit(self.headers, {"include/spirv.h": "v3 later\n"})
+        self.assertEqual(sh(frozen, "git", "rev-parse", "HEAD"), self.headers_head)
+        self.assertEqual((frozen / "include/spirv.h").read_text(), "v2 provider\n")
 
     def test_vvl_header_port_reaches_the_adapter_as_a_provider(self) -> None:
         self.add_vvl()
@@ -402,6 +485,70 @@ class PrepareProfile(unittest.TestCase):
         self.assertEqual(r["status"], "ready")
         placed = Path(r["source"]) / "External/spirv-tools/external/spirv-headers"
         self.assertEqual(sh(placed, "git", "rev-parse", "HEAD"), self.pin)
+
+    def add_glslang(self, commits: list[dict]) -> None:
+        gl = self.job / "repos" / "glslang"
+        head = make_repo(gl, {"known_good.json": json.dumps({"commits": commits})})
+        self.targets.append({"name": "glslang", "path": str(gl), "base": head})
+        self.inventory.append(
+            {
+                "name": "glslang",
+                "profile": "known-good",
+                "declaration": "known_good.json",
+            }
+        )
+        self.write_job()
+
+    def test_descendant_declared_first_survives_its_ancestor(self) -> None:
+        tools_mirror = khrdeps.mirror_path(self.cache, "KhronosGroup/SPIRV-Tools")
+        tools_mirror.parent.mkdir(parents=True, exist_ok=True)
+        sh(self.tmp, "git", "clone", "-q", "--bare", str(self.tools), str(tools_mirror))
+        self.add_glslang(
+            [
+                {
+                    "name": "spirv-headers",
+                    "site": "github",
+                    "subrepo": "KhronosGroup/SPIRV-Headers",
+                    "subdir": "External/spirv-tools/external/spirv-headers",
+                    "commit": self.pin,
+                },
+                {
+                    "name": "spirv-tools",
+                    "site": "github",
+                    "subrepo": "KhronosGroup/SPIRV-Tools",
+                    "subdir": "External/spirv-tools",
+                    "commit": self.tools_head,
+                },
+            ]
+        )
+        r = self.prepare("glslang")
+        self.assertEqual(r["status"], "ready")
+        src = Path(r["source"])
+        self.assertEqual(
+            sh(src / "External/spirv-tools", "git", "rev-parse", "HEAD"),
+            self.tools_head,
+        )
+        self.assertEqual(
+            sh(
+                src / "External/spirv-tools/external/spirv-headers",
+                "git",
+                "rev-parse",
+                "HEAD",
+            ),
+            self.pin,
+        )
+
+    def test_duplicate_destinations_are_refused(self) -> None:
+        entry = {
+            "name": "h",
+            "site": "github",
+            "subrepo": "KhronosGroup/SPIRV-Headers",
+            "subdir": "External/h",
+            "commit": self.pin,
+        }
+        self.add_glslang([entry, {**entry, "name": "h2"}])
+        with self.assertRaisesRegex(pp.OfflineError, "same path"):
+            self.prepare("glslang")
 
     def test_cli(self) -> None:
         env = {
