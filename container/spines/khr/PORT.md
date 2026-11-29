@@ -169,7 +169,16 @@ It reads the committed declaration, refuses to replace anything git tracks, and 
 
 Both adapters now preflight every pin native would use and write `pin-request.json` (prepare's format) for the missing ones. That closes the loop when a job's own commit changes a declaration, which the base-commit inventory can't see. khr-implement step 5 hands the file to `khr-deps`, as in step 1. The shared git/file helpers live in `khr-validation/scripts/offline_git.py`.
 
-Still to come: `prepare_profile.py` (frozen consumer tree, pinned-header workaround), the full toolchain image, and the GPU validation profile.
+P4.3 (profiles): `khr-validation/scripts/prepare_profile.py` ports Eric's `offline_profile.py` and `header_workaround.py` by meaning. It freezes the committed consumer into `$KHR_DEPENDENCY_ROOT/profiles/<id>/source`, reading the declaration from that `HEAD`. Each dependency gets one role:
+- `pinned-baseline`: the cache;
+- `integration`: a provider job repository's committed `HEAD`, per Eric's `INTEGRATION` map; CTS is pinned-only;
+- `pinned-header-workaround`: the declared pin plus one reviewed patch commit, `include/`/`registry/` regular files only.
+
+`DEPS`/`.gitmodules`/glslang commits-form pins are placed in-tree. For VVL, VUL and CTS the profile records the adapter command and passes integration and header-port repositories as `--provider`, so materialization stays in one place. Missing pins are written to `pinRequest`. A failed profile is removed.
+
+Known limit (codex review of #2566): in-tree destinations are checked when they are placed (strictly inside `source/`, no symlinked component) but replaced by path, not through held directory descriptors. A concurrent process that swaps a parent for a symlink between that check and the write could redirect it. Only the job agent could run such a process, inside its own container, where it can already modify those repositories directly, so this gives it nothing new. Sparse checkouts are refused rather than evaluated; job repositories are never sparse.
+
+Still to come: the full toolchain image and the GPU validation profile.
 
 ## Coworkers and hand-offs
 

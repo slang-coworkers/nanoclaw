@@ -84,14 +84,17 @@ Read `dependency-inventory.json` for every configured repository. "Ready" means 
 
 ## Validation profiles
 
-- **Freeze committed sources into a separate build tree** with `python3 /app/skills/khr-validation/scripts/prepare_profile.py --consumer <NAME> --mode pinned-baseline` (or `--mode integration`):
-  - Commit consumer and provider edits locally first.
-  - Keep all build outputs outside editable provider repositories.
+- **Freeze committed sources into a separate build tree** with `python3 -B /app/skills/khr-validation/scripts/prepare_profile.py --job /workspace/agent/jobs/<job> --consumer <NAME> --mode pinned-baseline` (or `--mode integration`):
+  - Commit consumer and provider edits locally first; it refuses uncommitted ones.
+  - It prints `profile.json`. `source` is the consumer at its committed `HEAD`, outside every job repository. Configure and build from `source` into `build`, never inside an editable repository.
+  - It reads the dependency declaration from that `HEAD`, so a pin the job changed is used. A pin that isn't cached is written to `pinRequest` and the status is `partial`: hand that file to `khr-deps`, then prepare a new profile.
+  - `DEPS`, `.gitmodules` and glslang's `known_good.json` dependencies are placed inside `source`, and the status is `ready`.
+  - Validation layers, utility libraries and VK-GL-CTS show `adapter-pending`: run the printed `adapter` command (adding the native options, for example `--config debug --generator Ninja` for VVL) through the wrapper, then build.
   - Pass the printed `profileId` to the wrapper with `--profile`, and report baseline and integration checks separately.
-  - Integration uses one committed job `HEAD` per configured provider, covering direct and nested roles. Disclose absent and unsupported roles.
+  - Integration uses one committed job `HEAD` per configured provider. It is reviewed per consumer and isn't available for VK-GL-CTS. Disclose `absentProviderRoles`.
 - **Pinned-header workaround (temporary, test-only).** Use it only when the configured header branches are incompatible: `--mode pinned-header-workaround --header-patch PROVIDER=<ABS_PATCH>`.
   1. In a separate scratch copy, manually port the intended committed Vulkan-Headers or SPIRV-Headers changes onto each consumer's declared pin.
-  2. Store the resulting patch inside the job. Only regular files under `include/` and `registry/` are accepted.
+  2. Store the resulting patch inside the job and pass it as `--header-patch Vulkan-Headers=<ABS_PATCH>` or `SPIRV-Headers=<ABS_PATCH>`. Only regular, non-executable files under `include/` and `registry/` are accepted. The port becomes one test-only commit on the consumer's declared pin, under `header-ports/`; the provider job repository must be committed and descend from its base.
   3. Report these checks separately, with the pin, provider revision, patch hash, any manual conflict resolution and coverage limits.
   4. A pass doesn't prove the configured branches are compatible, and the port commits must never be published.
 
