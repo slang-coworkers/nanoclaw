@@ -6,6 +6,65 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang chains
 
+> **🆕 #14771 → PR #14773 (FIX-SHIPPED, resting on human review, 11-29):** human-filed
+> (albertrodriguezclo) — Metal passes `[[vertex_id]]` unrebased into `SV_VertexID` (WGSL adjusts
+> neither ID; #12884 fixed only the instance case on Metal). Fix = mark Metal `SV_VertexID`
+> isSpecial + shared `rebaseIdSystemValueOnBase` helper (reuse `SV_StartVertexLocation` or
+> synthesize `[[base_vertex]]`); `SV_VulkanVertexID` stays raw; new tests/metal/sv-vertex-id.slang
+> 10/10 (6 failed pre-fix); a2-02/a2-03 doc notes incl. MSL-spec-verified non-indexed-draw
+> `[[base_vertex]]` caveat. **Draft PR #14773 @ `1264aa5`** (11 commits, 9 files; r1
+> REQUEST_CHANGES all applied, r2 APPROVE_WITH_NITS all applied, 0 bugs); ready-flip → weekly
+> list. ⚠ INFRA same evening: fleet-side GPU NVML outage (fixer + Main containers; render-API
+> legs skipped) and draft-PR CI gating skips ALL build/test jobs even on explicit dispatch —
+> no CI evidence at a draft head until a human flips ready. [record](14771-sv-vertexid-metal-rebase.md)
+
+> **🆕 #14768 (BOT-FILED TERMINAL filing, filed-only, 11-29):** from the live #14754/PR #14764 chain —
+> WGSL module-scope `static const` **array** from a spec-const override emits `const` initialised from an
+> `override` (Tint/naga reject); PR #14764's `isStaticConst` guard keys on the SpecConst *rate*, which
+> `makeArray` never inherits (`canOperationBeSpecConst` excludes `MakeArray`). Verified on master `247ed12a`;
+> explicitly out of scope for PR #14764 (its own guard comments say so) — fix belongs in the WGSL legalize
+> pass. No triage dispatch (bot-authored verified body = self-echo, rule from #14548); fixer start gates on
+> operator/maintainer. [record](14768-wgsl-static-const-array-spec-const-override.md)
+
+> **🆕 #14767 (BOT-FILED TERMINAL filing, filed-only, 11-29):** L40S GPU-host sweep — 7 legs of the
+> #14662 `targets=all` fp8 coopmat tests fail only on real Vulkan hosts (GitHub CI `ignored`s them):
+> glsl legs E36107 (#14662 × #14540 interaction, sibling of #14690), vk legs of fp8-cuda* compile+run
+> but leave output empty (m16n8k16 fp8 shape unsupported on Vulkan — silent wrong-result hazard).
+> Maintainer next actions named in the issue; no triage dispatched (body IS the report).
+> [record](14767-fp8-coopmat-vulkan-gpu-host-legs.md)
+
+> **🆕 #14760 → PR #14762 (FIX-SHIPPED, resting on human review, 11-29):** human-filed
+> (charlesjhlee) — `WavePrefixCountBits` → E36107 on `-target metal` (metal missing from the
+> require list + `__target_switch`, hlsl.meta.slang:19700). Fix = Approach A (precedent 82e3fc9c1):
+> require → `cuda_glsl_hlsl_metal_spirv` + `case metal: simd_prefix_exclusive_sum((uint)($0))`,
+> 2 files +7/−1. **Draft PR #14762** @ `9047d3f45d` (failing-test first), `pr: non-breaking`,
+> `Fixes #14760`; APPROVE_WITH_NITS round 2 (nits applied), Devin 0 bugs; repro PASS, wave family
+> 119/119, hlsl-intrinsic 777 pass; macOS CI 46243550149 validates the Metal lane. Ready-flip →
+> weekly operator list. Side-find #14765 above came off this chain.
+> [record](14760-metal-wave-prefix-count-bits.md)
+
+> **🆕 #14766 (BOT-FILED, TERMINAL filing, 11-29):** from the GPU-host `targets=all` sweep (#14662
+>> activation) — GLSL target admits fp8 (`cuda_sm_8_9` alias in the require list passes), emitter has
+>> no fp8 → E99999 ICE on 3 newly-activated `(glsl)` fp8 rows; CI-blind (legs `ignored` on hosted
+>> runners). Fix per #14159 discussion: E36107 at the capability boundary. Same family as #14159/#14186.
+>> No triage dispatch (body IS the report). [record](14766-glsl-fp8-capability-ice.md)
+
+> **🆕 #14765 (BOT-FILED side-find, TERMINAL filing, 11-29):** from the #14762 review chain — Metal
+>> lowers wave scan/ballot intrinsics to MSL simdgroup builtins that span the full simdgroup, so
+>> fragment-stage helper lanes contribute (unlike HLSL's active-non-helper semantics); `WavePrefixSum`/
+>> `Ballot`/`GetActiveMask` arms in `hlsl.meta.slang` affected, compute unaffected. Not reproduced on
+>> hardware (no Metal here); body offers fix-vs-document directions → maintainer design call, no
+>> fixer chain. No triage dispatch (body IS the report). [record](14765-metal-wave-helper-lanes.md)
+
+> **🆕 #14757 → PR #14763 (LIVE, fix-shipped, 11-29):** human-filed (charlesjhlee) — any `ddx`/`ddy`/`fwidth`
+>> in a fragment entry point silently emits a SPIR-V **1.4** module at `-profile spirv_1_3` (Tint rejects;
+> no E41012). Root cause: `fragmentprocessing`'s NV-compute-derivatives disjunct expands via raygen/mesh
+>> stage aliases to `_spirv_1_4` conjunctions; `CapabilitySet::join` copies them into the empty entry-point
+>> inferred set; the lower-to-ir decoration loop (slang-lower-to-ir.cpp:16629) flattened version atoms across
+>> ALL stage sets → max 1.4. Fix = stage-scope via join with the entry's own stage atom. **Draft PR #14763**
+>> @ `e0e73c9bcb` (CI 46241580255, T1-T6 met, review dispatched to slang-reviewer, verdict pending).
+>> [record](14757-fragment-derivative-spv-version-stage-scoping.md)
+
 > **🆕 #14752 (TRIAGED + REPRODUCED, PARKED on maintainer direction, 11-28):** human-filed
 > (albertrodriguezclo) — SPIR-V -O1 registers SPIRV-Tools' exhaustive inline with no cost
 > limit (slang-glslang.cpp:370): output scales with product of fan-outs (repro 1,149 → 1,451,884
@@ -84,6 +143,13 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > branch on slang-coworkers fork — workflows can't be pushed by the App token). Rests with a
 > human: review + ready-flip (weekly list). #13308 header half is adjacent parked scope.
 > [record](9203-libslang-compat-removal.md)
+
+> **🆕 #14759 (PARKED-ON-MAINTAINER, 11-29):** Metal rejects member-wise mesh-output
+> writes (E56104; `IRMeshOutputRef` vs `IRMetalSetVertex`, slang-ir-metal-legalize.cpp:261).
+> Feature/P2, reproduced; decision A (lowering) vs C (diagnostics-only) asked on the issue
+> (cmt 7252349547); triager re-check 2026-12-06, fixer only after approval. (My "posts didn't
+> land" nudge was a race — its comment landed the same minute as my check; verified good after.)
+> [record](14759-metal-mesh-output-memberwise-writes.md)
 
 > **🆕 #14730 (FIX-HELD-ON-MAINTAINER, 11-26):** explicit `-bindless-space-index 0`
 > preempted by auto-allocated ParameterBlock/$Globals (E39012, ordering bug in
@@ -1037,6 +1103,8 @@ decay and must be re-read, not remembered.
 - [slang-rhi#984 — CUDA cooperative launch (grid-wide barrier)](rhi-984-cuda-cooperative-launch.md) — human feature request 11-24 (albertrodriguez, has ~130-line prototype, will self-PR); triaged 11-24 feature/low/P3, rec approach A (adopt as written; `cuLaunchKernelEx` opt-symbol via #982 pattern). Parked for author's PR — NO fixer dispatch; triage cmt 7141574764; one-shot re-check 11-28 to route the PR into review when it lands.
 
 - [slang#14480 — static_assert/constexpr constant-folding umbrella](14480-static-assert-constexpr-umbrella.md) — sub-umbrella of #14473. Triaged 11-17; **parked awaiting maintainer direction** (decomposition/child seeding). Re-check 11-24: no change; re-chase r1 `rechase-slang-14480-r1` fires 12-08 04:00Z (cap 3).
+
+- [slang#14753 — WGSL: stale `@interpolate`/semantic decorations on plain structs](14753-wgsl-stale-interpolation-plain-struct.md) — human-filed 11-29 (P2 WGSL). Bot-side TERMINAL same day: draft PR #14761 (head `9828bb62d4`, APPROVE_WITH_NITS applied, repros fail-master/pass-head, wgsl 206/206 metal 301/301) awaits human review + ready-flip (weekly list; live-verify CI run 46243622462 before listing).
 
 - [Discord drafts filing batch 2026-11-17](discord-drafts-batch-2026-11-17.md) — h7per P0-cand + 5 verified
   Discord drafts (11/12/14/15/16) + #6947 comment, all verified PASS on master; staged, blocked on the triager's
