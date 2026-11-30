@@ -194,3 +194,27 @@ recurrence of tick-415's note). Auto-merge: 6 armed, all human (13542 BEHIND, 5
 CONFLICTING). GC 810 GB free (32.6%), REAP 8 / KEEP 113, coverage fresh (16 ok +
 2 operator-paused), no gaps/residue. Runbook "latest tick dir" pointer advanced
 tick415 → tick416.
+
+## tick 418 (2026-11-29 10:00 gate nudge tick)
+
+tick418 = tick417 helpers unchanged (tick417 itself has no history entry — same
+shape as 406/408/413, its state saved _meta.tick=417 correctly), paths
+repointed, since= reset to 2026-11-29T05:00Z (tick417's start), ghfeeds
+SINCE/awk re-dated, relaycheck.py T= re-dated, disp-overrides reset to {}.
+Clean cached tick (~30 min): gate nudge flag (slang-14765) verified FALSE
+positive — bot-filed 08:54:58Z side-find from the #14762 review chain; the
+webhook-bubble Main session had already dispositioned it 08:55:49Z as
+filed-only/no-dispatch (body: root-cause analysis + explicit "not yet
+reproduced on hardware" + maintainer-direction asks; #14548 precedent) →
+disposition advisory recorded, re-scan must_nudge 1→0, 0 nudges sent,
+reconciliation clean. 12 🆕 (charlesjhlee-nv morning wave #14753–#14760,
+triager acked all, fixers on 14753/14754/14757/14760 with drafts
+#14761/#14764/#14763/#14762; bot side-finds #14765–#14768); 4 real 🔼 (13640
+repro validated + answered, 14014 cross-link to #14758, 14082 ⏳→⏸️
+priority-yield — the only CI cell move this tick, 14278 function-local hang
+variant confirmed covered by #14285). 22 retro-wave escalates + cost_stopped
+14589 unchanged. Auto-merge sweep: slang GraphQL 502ing transiently → REST
+fallback; 1 armed (slangpy#934 jhelferty-nv, human), slang#13542 no longer
+armed. GC 759 GB free (30.6%), REAP 8 / KEEP 120, not under pressure.
+State saved _meta.tick=418 (guard passed). Runbook "latest tick dir"
+pointer advanced tick417 → tick418.

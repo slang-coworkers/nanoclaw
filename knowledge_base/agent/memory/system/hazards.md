@@ -34,3 +34,9 @@ into an SM80 escalation without checking the `merged` field — both had MERGED 
 merge status is inferred from closure time because its search data lacks `merged_at`). ⇒ **Any merge-state claim from a coworker's
 sweep (closed-unmerged, merged, "first merge since…") gets verified via REST `/pulls/{n}` (`merged`, `merged_at`) before it enters a
 dashboard escalation** — closure-time inference misclassifies closed-by-merge as closed-unmerged.
+
+**Issue Type via REST silently no-ops (11-29, #14760/#14765):** GitHub's REST `PATCH /issues/{n}`
+with `issueTypeId` returns **success** but does not apply the native Issue Type. Use GraphQL
+`updateIssue` (mutation with `issueTypeId`) instead, then verify by reading the type back. Caught
+by slang-fixer's live check on the #14765 filing after the triager's "applied Type Bug" claim was
+silently dropped.

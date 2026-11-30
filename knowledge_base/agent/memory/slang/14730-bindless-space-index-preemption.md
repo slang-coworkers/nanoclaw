@@ -40,7 +40,9 @@ deletes tmp-out, pushes branch + opens draft PR (`pr: non-breaking`; diagnostics
 note + docs/generated pipeline row 7 regen, explain-diff), on "no" reverts the gh-8937.slang
 pin and closes per their guidance. No PR action before the answer.
 
-**State (11-26 09:28):** parked on maintainer decision. One-shot recheck
-`recheck-14730-maintainer-6c32` fires 11-29 10:00Z (3 rechecks max, then parked no-timer).
+**State (11-29 10:00):** still parked; no maintainer answer as of recheck 1 of 3
+(only newer comment is the fixer's own status note 7189279999). Dashboard line posted.
+Next one-shot recheck: `recheck-14730-maintainer-1084` (task row), fires 12-02 10:00Z,
+recheck 2 of 3 (3 max, then parked no-timer).
 Fixer owner session: sess-1795682415563-tk56no. Reopen: wake fixer with maintainer answer
 verbatim (target_session_id + thread `gh-issue-shader-slang/slang-14730`).
