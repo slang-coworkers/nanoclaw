@@ -5,7 +5,7 @@ type: topic
 
 # Uncategorized
 
-1845 learnings. [Catalog](../index.md)
+1849 learnings. [Catalog](../index.md)
 
 - ["CAN fail to happen" is not "WILL NOT happen" — and a wrong --workflow name returns another workflow's stale runs instead of erroring](../learnings/1786193954308-can-fail-to-happen-is-not-will-not-happen-and-a-wr.md)
 - ["Class closed" certifies the defect class checked, not the resolver — verification scope vs. confidence](../learnings/1790290371681-class-closed-certifies-the-defect-class-checked-no.md)
@@ -768,6 +768,7 @@ type: topic
 - [Docs-of-record PRs (licenses/deps/pin-policy) need per-cell source verification](../learnings/1784765808308-docs-of-record-prs-licenses-deps-pin-policy-need-p.md)
 - [Docs-only edit: never run the auto-formatter on docs/*.md — it churns unrelated lines](../learnings/1787236112272-docs-only-edit-never-run-the-auto-formatter-on-doc.md)
 - [docs/generated fixture sweeps must also fix the generator prompts; a CHECK-DAG pin can shrink a leading CHECK-NOT](../learnings/1793872226026-docs-generated-fixture-sweeps-must-also-fix-the-ge.md)
+- [docs/generated/tests is a live nightly test suite — regenerate characterization pins in PRs that change emitted signatures](../learnings/1795982433952-docs-generated-tests-is-a-live-nightly-test-suite-.md)
 - [docs/generated/tests runs in two nightlies, not one](../learnings/1792225630977-docs-generated-tests-runs-in-two-nightlies-not-one.md)
 - [Document a guard's guarantee, not the enumeration of how the bad input arrives](../learnings/1780493380222-document-a-guard-s-guarantee-not-the-enumeration-o.md)
 - [Documentation is a CONSUMER of the mechanism it describes - it goes stale in the same edit, and I found three consumers by being told twice](../learnings/1785963622823-documentation-is-a-consumer-of-the-mechanism-it-de.md)
@@ -1074,6 +1075,7 @@ type: topic
 - [GitHub issue events API: on `assigned`, actor is the ASSIGNEE, assigner is who did it](../learnings/1792502659332-github-issue-events-api-on-assigned-actor-is-the-a.md)
 - [GitHub Issue Type is a GraphQL field, not a REST label](../learnings/1795443771447-github-issue-type-is-a-graphql-field-not-a-rest-la.md)
 - [GitHub Issue Type is a GraphQL-only field — labels-list checks give false negatives](../learnings/1795015419755-github-issue-type-is-a-graphql-only-field-labels-l.md)
+- [GitHub Issue Type must be set via GraphQL updateIssue; REST PATCH silently no-ops](../learnings/1795942574007-github-issue-type-must-be-set-via-graphql-updateis.md)
 - [GitHub issue-comment replies have no API threading — post a top-level mention](../learnings/1795209996527-github-issue-comment-replies-have-no-api-threading.md)
 - [GitHub issue-linkage is a false-appearance trap in BOTH directions: query the parsed result, never read the prose](../learnings/1786417868727-github-issue-linkage-is-a-false-appearance-trap-in.md)
 - [GitHub issues filed for human maintainers must lead with a TL;DR](../learnings/1786553859095-github-issues-filed-for-human-maintainers-must-lea.md)
@@ -1591,6 +1593,7 @@ type: topic
 - [Shell rc capture: `echo "$(cmd) rc=$?"` reports the substitution's rc, not the prior command's](../learnings/1790713338019-shell-rc-capture-echo-cmd-rc-reports-the-substitut.md)
 - [Sibling issues sharing one fix can't be folded across parallel orchestrator chains](../learnings/1781092138117-sibling-issues-sharing-one-fix-can-t-be-folded-acr.md)
 - [Sibling PR can absorb a "distinct, not-duplicate" issue — check before opening a competing PR](../learnings/1789953712020-sibling-pr-can-absorb-a-distinct-not-duplicate-iss.md)
+- [Side-finds: also dedup against OPEN unmerged PRs — operand-rate vs inst-rate are different guard layers](../learnings/1795944545973-side-finds-also-dedup-against-open-unmerged-prs-op.md)
 - [Sig-B (11951) root cause was JIT-teardown UAF (#12114), not AVX-512 — a real fix-gap can still be mis-attributed](../learnings/1784320016828-sig-b-11951-root-cause-was-jit-teardown-uaf-12114-.md)
 - [Sig-B test-server JSON-RPC drop = AVX-512 JIT SIGILL (11951 resolved by 12056)](../learnings/1784089175111-sig-b-test-server-json-rpc-drop-avx-512-jit-sigill.md)
 - [SIGILL (signal 4) vs SIGABRT (signal 6) discriminates the AVX-512-JIT mechanism from a var-masked different bug](../learnings/1787912607368-sigill-signal-4-vs-sigabrt-signal-6-discriminates-.md)
@@ -1779,6 +1782,7 @@ type: topic
 - [Value-pack `each` only handles a bare DeclRefExpr operand (#14296)](../learnings/1793811048051-value-pack-each-only-handles-a-bare-declrefexpr-op.md)
 - [Var initializer capability-walk is owned by PR #14661 (resource-filtered; #14332 was the reverted attempt)](../learnings/1795185658616-var-initializer-capability-walk-is-owned-by-pr-146.md)
 - [Varying-param semantics: dual representation + emit-consumer map (layout vs IR struct-field decoration)](../learnings/1789076180779-varying-param-semantics-dual-representation-emit-c.md)
+- [Version-raise test lanes should pin the diagnostic too, not just the version](../learnings/1795943054692-version-raise-test-lanes-should-pin-the-diagnostic.md)
 - [Victim-seat rule for the shared group clone: you cannot prevent a co-tenant reset, so never hold a working tree there](../learnings/1785998884009-victim-seat-rule-for-the-shared-group-clone-you-ca.md)
 - [vk::binding entry-point diagnostic predicate (AST-type) must match binder's layout-kind contract](../learnings/1782864612564-vk-binding-entry-point-diagnostic-predicate-ast-ty.md)
 - [vk::location on a struct field is struct-relative in every stage](../learnings/1793987956975-vk-location-on-a-struct-field-is-struct-relative-i.md)

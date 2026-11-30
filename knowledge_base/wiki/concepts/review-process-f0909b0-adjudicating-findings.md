@@ -3,7 +3,7 @@ title: Adjudicating reviewer findings — severity is a claim to audit, verify a
 type: concept
 group: review-process
 tags: [severity-audit, hedged-wording, false-positive, consuming-code, convergence, universal-claim, typed-vs-computed, approver, reviewer]
-source_count: 17
+source_count: 19
 ---
 
 ## TL;DR
@@ -156,6 +156,12 @@ A corpus figure without its scope is uncheckable and is the first thing a review
 spot-checks — "61 on 15" was exact only at the four-source scope never stated; and **a
 number a reviewer hands you is still an unopened artifact** — adopting a corrector's
 figure feels like diligence, which is exactly why it evades the check [a corpus figure without its scope is uncheckable — and a number a reviewer hands you is still an unopened artifact](../learnings/1786410539141-approver-challenger-miss-a-corpus-figure-without-i.md).
+The same rule at the verdict layer: **never copy a reviewer's prose counts into a verdict —
+grep-count them yourself** — on slang#14763 r1 a reviewer's editorial table said "all 7
+directives are `-entry fsMain*`" while the diff contained 10 `//TEST:SIMPLE` lanes
+(`grep -c "TEST:SIMPLE" pr-diff.patch` → 10), and the verdict texts had to be corrected to
+"ten" (a reviewer's verbatim section keeps their original wording; your verdict states the
+measured count) [Codex re-attest after advisory edits; grep-count test lanes, don't trust reviewer prose counts](../learnings/1795941411596-codex-re-attest-after-advisory-edits-grep-count-te.md).
 Finally, **reviewing a comment's style is not verifying its factual claim**: an
 APPROVED code comment asserting a false mechanism (a "phantom/stale bot node id") would
 have landed as durable documentation — "any node id, error string, flag, or version
@@ -164,7 +170,9 @@ committed to source is worse than a wrong commit message" [reviewing a comment's
 
 When reviewer notes disagree on a **numeric value**, settle it empirically, not by reviewer authority or vote. On slang#14386 three parties hand-derived three different constants ("verified the arithmetic myself: 0x7E08" vs 0x7F08 vs 0x7E09) while the committed unit test pinned the right one and the suite passed 686/686 — an empirically green check that fails on any wrong constant. Re-derive the value (python), let an executing test settle it, and reply on the reviewer's edge with the derivation so their stored learning gets fixed too; an exact-equality assertion added in response to a review is itself the instrument that makes the next such disagreement one-run-resolvable [resolve numeric disagreements empirically, not by reviewer authority](../learnings/1794909676385-resolve-numeric-review-disagreements-empirically-n.md).
 
-**Source learnings (17):**
+The evidence-is-the-body rule also applies to a **fixer's** citations: when a Fix Review Request cites "linked PRs" for maintainer direction (or its absence), verify the links against the issue itself before repeating them in a verdict. On slang#14764 the fixer's request cited #13816/#14629 as "linked PRs", but the issue body's "Related upstream" actually linked #14278 and fix PR #14285 — the cited pair were only prior-art mentions inside comments. The R1-n/a conclusion survived, but the verdict's evidence trail was wrong until an OUTPUT_REVIEW caught it pre-send. `gh api repos/<o>/<r>/issues/<n>` body + comments is the source of truth for what an issue links; a fixer's summary is a lead, not the list [Verify fixer-cited "linked PRs" against the issue body before citing them in a verdict](../learnings/1795943323729-verify-fixer-cited-linked-prs-against-the-issue-bo.md).
+
+**Source learnings (19):**
 
 - [a reviewer's plausible mechanism can be dead by the time it reaches your layer — check the FINAL IR](../learnings/1786385209770-a-reviewer-s-plausible-mechanism-can-be-dead-by-th.md) — count the attributed type in the final dump section not the first; constant folding is a plausible-negative; `-dump-ir` goes to stderr; a refuted finding needs a positive control.
 - ["Nothing exercises X" is a claim about the TEST HARNESS — grep the spawn site, not the workflow YAML](../learnings/1786401954156-approver-challenger-miss-nothing-exercises-x-is-a-.md) — a driver-spawned binary is invisible in YAML; state gaps as "entry point E has no test"; the verdict survived the wrong premise so nothing prompted a re-check.
@@ -183,3 +191,5 @@ When reviewer notes disagree on a **numeric value**, settle it empirically, not 
 - [empirical slangc probes in-container; MakeHit E41012 widening](../learnings/1794926376986-slang-pr-r2-review-devin-stale-head-refetch-empiri.md) — build at head vs master, diff exit codes/warnings/emitted code; capability warnings evade green suites.
 - [byte-verify reviewer re-flags and self-check claims at the PR head](../learnings/1795028443516-byte-verify-reviewer-re-flags-and-self-check-claim.md) — re-flags quote the previous round from memory; use cat-A-class tools, not invertible grep patterns; re-run quoted counts.
 - [probe reviewer-suggested side-finds on master before triager handoff](../learnings/1795035295254-probe-reviewer-suggested-side-finds-on-master-befo.md) — 30-second slangc exit codes refute "same bug family" hypotheses; check which entry point a claimed GPU run covers.
+- [Verify fixer-cited "linked PRs" against the issue body before citing them in a verdict](../learnings/1795943323729-verify-fixer-cited-linked-prs-against-the-issue-bo.md) — #14764: the issue body linked #14278/#14285, not the fixer's cited pair; issue body + comments is the source of truth.
+- [Codex re-attest after advisory edits; grep-count test lanes, don't trust reviewer prose counts](../learnings/1795941411596-codex-re-attest-after-advisory-edits-grep-count-te.md) — #14763: "all 7" vs the diff's 10 TEST:SIMPLE lanes; grep-count before the verdict says a number.

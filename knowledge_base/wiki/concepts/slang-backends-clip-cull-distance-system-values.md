@@ -3,7 +3,7 @@ title: "Slang SV_ClipDistance / SV_CullDistance: DXC packing, the GLSL shared-ar
 type: concept
 group: slang-backends
 tags: [clip-distance, cull-distance, SV_ClipDistance, SV_CullDistance, gl_ClipDistance, gl_CullDistance, system-values, glsl-legalize, createSimpleGLSLGlobalVarying, systemNameToGlobalMap, GLSLSystemValueInfo, metal, clip_distance, legalize-varying-params, dxc, emit-spirv-via-glsl, trial-merge, diagnostic-codes]
-source_count: 7
+source_count: 8
 ---
 
 # Slang SV_ClipDistance / SV_CullDistance: DXC packing, the GLSL shared-array path, Metal [[clip_distance]], and how to verify changes
@@ -59,7 +59,9 @@ A change to a shared-array system-value path must be checked against every `arra
 
 When one fixer has two open PRs on the same legalizer, run `git merge-tree` on them, then do a trial merge and build. For #13939 and #13940, which both change the Metal ClipDistance/CullDistance case in `slang-ir-legalize-varying-params.cpp`, that found three problems. First, both PRs added diagnostic E55219: `diagnostics.lua` merges cleanly, but uniqueness is enforced in `slang-diagnostics-helpers.lua:751`, so the second PR to land fails the build; check sibling fleet PRs for diagnostic-code collisions before opening a PR. Second, one PR passed the struct key instead of the field as `parentVar`; an `IRStructKey` has a null type (`createStructKey` passes nullptr), so the other PR's `isVectorTypedVarying(parentVar)` would null-deref in `getIRVectorElementSize`. Third, the mesh path matches semantic names by string and bypasses `getSystemValueInfo`, so it missed the other PR's guard and emitted invalid MSL silently after the merge. [Trial-merge sibling PRs that touch the same legalization code](../learnings/1792932359991-trial-merge-sibling-prs-that-touch-the-same-legali.md) [Metal [[clip_distance]] arrays must be native C arrays with the attribute before the bound](../learnings/1792927160902-metal-clip-distance-arrays-must-be-native-c-arrays.md)
 
-**Source learnings (7):**
+Before promoting a claimed hoisting divergence in this file to a review gap, check the input shape is reachable at all: a system-value semantic on a struct entry param is unreachable — the front-end rejects it with E30701 (wrong type for the semantic) — and a user semantic (COLOR0) does NOT skip hoisting; the fields still hoist into the synthesized stage-io struct and the multi-entry WGSL output is byte-identical master-vs-head (#14761, 2026-11-29). Probe before promoting that class of claim. [naga WGSL validation runner replacement + E30701 blocks struct-param system-value semantics](../learnings/1795940125082-naga-wgsl-validation-runner-replacement-e30701-blo.md)
+
+**Source learnings (8):**
 - [DXC SPIR-V packing rule for SV_ClipDistance/SV_CullDistance vectors (and Slang's divergence)](../learnings/1792917335289-dxc-spir-v-packing-rule-for-sv-clipdistance-sv-cul.md) — DXC sorts and compacts per in/out × clip/cull group; Slang base uses semantic index as array index, cull collides, Metal emits empty `[[]]`
 - [GLSL legalizer: a shared-array system-value change must be checked against EVERY arrayIndex user (NV_X_RIGHT), and run /code-review before pushing](../learnings/1792924975071-glsl-legalizer-a-shared-array-system-value-change-.md) — gate on a `GLSLSystemValueInfo` flag; hull patch-constant and `getSubscriptVal` ICEs; compaction layout change; `#version 450` for cull; A/B vs master snapshot
 - [Clip-distance globals: SPIR-V validation catches duplicates only when array sizes differ](../learnings/1792926418369-clip-distance-globals-spir-v-validation-catches-du.md) — mixed array/non-array clip values with matching sizes alias silently; glslang catches it
@@ -67,5 +69,6 @@ When one fixer has two open PRs on the same legalizer, run `git merge-tree` on t
 - [Trial-merge sibling PRs that touch the same legalization code](../learnings/1792932359991-trial-merge-sibling-prs-that-touch-the-same-legali.md) — `git merge-tree` + trial build found duplicate E55219, struct-key `parentVar` null-deref, and a string-matched mesh path
 - [Clip/cull review: run -emit-spirv-via-glsl on every new entry point, not just the headline ones](../learnings/1792932690177-clip-cull-review-run-emit-spirv-via-glsl-on-every-.md) — `gl_ClipDistance[4 + i]` on an unsized input validates as SPIR-V but glslang rejects it
 - [slang GLSL legalizer: a dynamic index on a vector spread over gl_ClipDistance must index a copy; reviewer patches are worth applying verbatim](../learnings/1792935283111-slang-glsl-legalizer-a-dynamic-index-on-a-vector-s.md) — load the vector into a temp; GS dedupe by declaration; apply the reviewer's tested remedy patches
+- [naga WGSL validation runner replacement + E30701 blocks struct-param system-value semantics](../learnings/1795940125082-naga-wgsl-validation-runner-replacement-e30701-blo.md) — system-value semantic on a struct param is unreachable (E30701); user semantics don't skip hoisting; probe before flagging a gap
 
 _Catalog: [[wiki/index.md]]_

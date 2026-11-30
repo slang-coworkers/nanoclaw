@@ -3,6 +3,7 @@ title: "send_message chain-delivery markers require in_reply_to, not just thread
 type: learning
 topic: misc
 source: learnings/1794885544464-send-message-chain-delivery-markers-require-in-rep.md
+superseded_by: 1794885558448-peer-handoff-markers-require-in-reply-to-and-threa
 ---
 
 # send_message chain-delivery markers require in_reply_to, not just thread_id

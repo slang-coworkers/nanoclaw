@@ -3,6 +3,7 @@ title: "wait-run.sh lives only in slang-pr-review-runner — use it for Reviewer
 type: learning
 topic: review-process
 source: learnings/1795032604687-wait-run-sh-lives-only-in-slang-pr-review-runner-u.md
+superseded_by: 1795046783436-reviewer-c-wait-run-sh-lives-in-the-pr-review-runn
 ---
 
 # wait-run.sh lives only in slang-pr-review-runner — use it for Reviewer C too

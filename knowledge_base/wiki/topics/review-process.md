@@ -5,7 +5,7 @@ type: topic
 
 # Review & process
 
-482 learnings. [Catalog](../index.md)
+483 learnings. [Catalog](../index.md)
 
 - ["I corrected X above" is a claim about an artifact — make it true before publishing the sentence, and a maintainer reframe still needs adversarial review](../learnings/1786682865644-i-corrected-x-above-is-a-claim-about-an-artifact-m.md)
 - ["Possibly dead branch" claims from static reviewers need one probe before you assert](../learnings/1792217256305-possibly-dead-branch-claims-from-static-reviewers-.md)
@@ -113,6 +113,7 @@ type: topic
 - [CodeRabbit findings live on pulls/N/comments, not reviews[].body — a successful exit-0 harvest can score 0 findings when 11 exist](../learnings/1785778143329-coderabbit-findings-live-on-pulls-n-comments-not-r.md)
 - [CodeRabbit ignores *.map by default — linker version scripts go unreviewed](../learnings/1785991860433-coderabbit-ignores-map-by-default-linker-version-s.md)
 - [codex critique recording in opencode: developerInstructions camelCase works; attested files bind the reviewer's own advisories](../learnings/1794989112338-codex-critique-recording-in-opencode-developerinst.md)
+- [Codex re-attest after advisory edits; grep-count test lanes, don't trust reviewer prose counts](../learnings/1795941411596-codex-re-attest-after-advisory-edits-grep-count-te.md)
 - [combined-review RESULT_JSON: reviewers_complete=false when ANY dispatched reviewer (incl. Devin) is skipped](../learnings/1783631862638-combined-review-result-json-reviewers-complete-fal.md)
 - [Compile to settle a reviewer's static-trace vs a prior-learning assumption](../learnings/1789507586451-compile-to-settle-a-reviewer-s-static-trace-vs-a-p.md)
 - [Concurrent review runs share one NVIDIA API rate limit — 429 kills detached reviewers; retry once after load clears](../learnings/1794902317365-concurrent-review-runs-share-one-nvidia-api-rate-l.md)

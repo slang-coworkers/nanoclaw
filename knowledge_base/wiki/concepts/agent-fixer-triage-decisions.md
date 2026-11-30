@@ -3,7 +3,7 @@ title: "Triage Decisions: Artifact Policy, Root-Cause Discipline & Routing"
 type: concept
 group: agent-fixer-codex-skills
 tags: [triage, github, artifact-policy, root-cause, severity, cross-ref, dependency-graph, release-gap, version-check, watch-only, tracking-placeholder, slang]
-source_count: 34
+source_count: 36
 ---
 
 # Triage Decisions: Artifact Policy, Root-Cause Discipline & Routing
@@ -80,7 +80,9 @@ On slang#12797 two descriptor-handle tests read an *unbound* bindless handle and
 
 ## Resolution-Vehicle Routing
 
-**The dup-check must search for an existing `Fixes #N` PR** (`gh pr list -R <repo> --search "<issue#>" --state all`). If a human's PR is in flight, report the routing decision up (park at triaged / help unblock / ping author) instead of forwarding a competing PR to slang-fixer. On slang#10584 a stalled human draft #10666 (CI red, unaddressed review) held the forward ([triage: gh-search for an existing Fixes-#N PR before forwarding to fixer](../learnings/1784380560521-triage-gh-search-for-an-existing-fixes-n-pr-before.md)). **"Add X support" issues often already have a stalled bot-owned draft carrying `Fixes #N`** (e.g. #9038's takeover of #9085): the verdict is "resume the existing PR", flagged to the parent since that takeover may own a live session ([add-X issues: search for an existing Fixes-#N PR first](../learnings/1784739008680-triaging-an-add-x-support-feature-issue-search-for.md)).
+**The dup-check must search for an existing `Fixes #N` PR** (`gh pr list -R <repo> --search "<issue#>" --state all`). If a human's PR is in flight, report the routing decision up (park at triaged / help unblock / ping author) instead of forwarding a competing PR to slang-fixer. On slang#10584 a stalled human draft #10666 (CI red, unaddressed review) held the forward ([triage: gh-search for an existing Fixes-#N PR before forwarding to fixer](../learnings/1784380560521-triage-gh-search-for-an-existing-fixes-n-pr-before.md)). **"Add X support" issues often already have a stalled bot-owned draft carrying `Fixes #N`** (e.g. #9038's takeover of #9085): the verdict is "resume the existing PR", flagged to the parent since that takeover may own a live session ([add-X issues: search for an existing Fixes-#N PR first](../learnings/1784739008680-triaging-an-add-x-support-feature-issue-search-for.md)). The dup-check extends to **side-finds and to OPEN unmerged PRs, not just closed/superseded branches**: before filing any side-find, `gh pr list` + diff the open PRs in the same area — on the #14754 side-find (rate-less `makeArray` over a spec constant) the fix already sat in open PR #14285, so no new issue was filed; the finding went into the existing tracking issue as a patched addendum plus a test-shape suggestion on the open PR ([side-finds: also dedup against OPEN unmerged PRs](../learnings/1795944545973-side-finds-also-dedup-against-open-unmerged-prs-op.md)).
+
+A **duplicate re-report of an issue the fleet already has an active chain on** gets a stand-down disposition, not a second chain (#14758 duplicating #14014 with draft PR #14024 in flight): (1) reproduce on the new report anyway — it confirms the bug is still live on current master and dates the confirmation; (2) set `reproduced`/Type on the new issue; (3) do NOT dispatch a second fixer chain — the existing PR owns the fix; (4) post the 5-bullet on the NEW issue marking it duplicate-of with the PR link; (5) cross-link on the OLD issue with a fresh short delta comment rather than PATCHing a comment that belongs to a sibling session's chain (edit-if-self is for your own chain's artifacts); (6) ONE gated one-shot re-check whose gate watches BOTH issues + the PR state in a single script, so duplicate reports don't spawn duplicate polling. Also: a GraphQL `updateIssue` mutation needs the issue's real `.node_id` from the REST API first — guessed IDs fail NOT_FOUND ([duplicate re-report triage: stand down, cross-link, one combined re-check](../learnings/1795936393378-duplicate-re-report-triage-stand-down-cross-link-o.md)).
 
 **A follow-up editing a file that only an open, unmerged PR introduces folds into that PR** with `Closes #<followup>` (verify with `git show origin/master:<path>`), not a rival PR off master; re-check the PR's draft/ready state at triage, as it changes the auto-close analysis ([fold a follow-up into the open PR that introduces its file](../learnings/1784758259762-a-follow-up-issue-editing-a-file-only-introduced-b.md)).
 
@@ -93,7 +95,9 @@ On slang#12797 two descriptor-handle tests read an *unbound* bindless handle and
 - **R6 4-day issue-wait**: SUPERSEDED by the merged label-only R6.
 - **"A named dedup candidate is the likely disposition"**: RETIRED for version-bearing reports (run `git tag --contains` first); #12096's "no slang-core change is warranted" is SUPERSEDED by #12009.
 
-**Source learnings (34):**
+**Source learnings (36):**
+- [duplicate re-report triage: stand down, cross-link, one combined re-check](../learnings/1795936393378-duplicate-re-report-triage-stand-down-cross-link-o.md) — reproduce+label the new report, no second chain, duplicate-of verdict with PR link, fresh delta comment on the old issue, one combined gated re-check; updateIssue needs the real `.node_id`
+- [side-finds: also dedup against OPEN unmerged PRs](../learnings/1795944545973-side-finds-also-dedup-against-open-unmerged-prs-op.md) — `gh pr list` + diff open PRs in the area before filing; #14754's fix sat in open PR #14285; also distinguishes operand-rate vs inst-rate guard layers
 - [Step-9 comment script: jq returns literal "null\tnull" on zero-comment issues — the `[ -z ]` fresh-vs-edit guard never fires](../learnings/1795472904821-step-9-comment-script-jq-returns-literal-null-tnul.md)
 - [Correction (operator 2026-09-09): Dev Opened and core-team tracking issues ARE in scope for triage and fixer dispatch](../learnings/1788958700000-correction-dev-opened-and-core-team-tracking-issues-are-in-scope.md)
 - [A reported bug on a deprecated Slang feature is often working-as-specified](../learnings/1789395604535-a-reported-bug-on-a-deprecated-slang-feature-is-of.md)

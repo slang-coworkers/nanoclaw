@@ -3,6 +3,7 @@ title: "send_message delivery markers require in_reply_to even for fresh peer de
 type: learning
 topic: misc
 source: learnings/1795015053301-send-message-delivery-markers-require-in-reply-to-.md
+superseded_by: 1795125513998-chain-delivery-markers-require-in-reply-to-even-fo
 ---
 
 # send_message delivery markers require in_reply_to even for fresh peer delegation

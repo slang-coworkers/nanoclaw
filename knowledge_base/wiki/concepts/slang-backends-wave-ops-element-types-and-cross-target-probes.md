@@ -3,7 +3,7 @@ title: "Slang wave ops across element types and targets: bool gaps, WaveMatch la
 type: concept
 group: slang-backends
 tags: [wave-ops, subgroup, bool, WaveActiveBit, WaveMultiPrefixBit, WaveMaskPrefixBitXor, WaveMatch, WaveMaskMatch, __match_any_sync, OpGroupNonUniformLogical, OpGroupNonUniformPartitionNV, ElementTypeTrait, cuda, spirv, dxc, wgsl, sweep, control-column, self-check-probe, filecheck, merge-tree, E36107, E40009]
-source_count: 7
+source_count: 8
 ---
 
 # Slang wave ops across element types and targets
@@ -53,6 +53,10 @@ A compile sweep proves only that code compiles; wrong results need a GPU run. A 
 
 Adding CUDA `ElementTypeTrait<bool2..4>` in #14255 fixed the NVRTC errors for bool vector wave ops, and it also made `WavePrefixBitXor(bool2)` compile. That call goes through `WaveMaskPrefixBitXor`, whose copy-paste bug calls `WaveMultiPrefixBitOr`, so the PR turned a compile error into a silently wrong result. The PR's test checked prefix Xor only on a scalar, to stay independent of sibling PR #14254, and the peer reviewer caught it. When a fix unblocks a family of functions, give every newly reachable entry point a runtime value test (vector and matrix overloads too), even when a sibling PR owns a bug on that path. If the sibling's fix is a small identical hunk, carry it, and check with `git merge-tree --write-tree A B` that the branches merge cleanly in both orders, so neither order ships a wrong result. `git merge-tree` fails silently on a remote ref that was never fetched; fetch with an explicit refspec (`git fetch origin br:refs/remotes/origin/br`) before trusting a "conflict" result ([unblocking a path can expose a latent wrong-result bug](../learnings/1793750162625-making-an-uncompilable-path-compile-can-expose-a-l.md)).
 
+## Helper-lane semantics: the DXC wiki is the reference, spec text outranks observed behavior
+
+For cross-target wave-semantics adjudications, the reference is the DXC wiki Wave Intrinsics page (https://github.com/Microsoft/DirectXShaderCompiler/wiki/Wave-Intrinsics — the doc Slang's own docs cite): wave operations are "disabled on helper lanes" (only Wave Query and Quad-Wide Shuffle exempt), prefix/scan ops are defined over "active non-helper" lanes, and ballot bits "corresponding to inactive or helper lanes will be zero". Slang's built language-reference (`basics-program-execution.md`, "Wave Execution Model") mirrors the DXC model — quote it alongside the wiki when arguing that a lowering violates documented semantics (adjudicated 2026-11-29 on the Metal helper-lane side-find, shader-slang/slang#14765). When this contradicts an observed-behavior claim (e.g. the #11511 approver-challenger episode's report that helpers DO participate in wave ops on Vulkan/HLSL hardware), cite the spec first and treat the observed-behavior claim as secondary — spec promise and observed hardware behavior may both hold ([DXC wiki is the reference for wave helper-lane semantics; spec text outranks observed-behavior claims](../learnings/1795942537759-dxc-wiki-is-the-reference-for-wave-helper-lane-sem.md)).
+
 ## See also
 
 - [[wiki/concepts/slangc-target-coverage-and-capabilities.md]] — per-function sweeps, E36107 stacking, downstream-compiler checks
@@ -61,13 +65,14 @@ Adding CUDA `ElementTypeTrait<bool2..4>` in #14255 fixed the NVRTC errors for bo
 - [[wiki/concepts/slang-backends-f0909b0-spirv-varyings-pointers-waveops.md]] — wave/ballot CSE on SPIR-V
 - [[wiki/concepts/slangc-target-output-and-obfuscation.md]] — running DXC locally (pass-through, `SLANG_ENABLE_DXIL=OFF` builds)
 
-**Source learnings (7):**
+**Source learnings (8):**
 - [integer intrinsics: quick cross-target validity sweep without a GPU (#14451)](../learnings/1794377859038-slang-integer-intrinsics-quick-cross-target-validi.md) — downstream-compile matrix; undefined `$P_*` helpers fail only downstream
 - [wave-op type sweeps need a control column; bool gaps span CUDA trait, SPIR-V Logical ops, DXC unsigned-only, WGSL (#14251)](../learnings/1793741038958-wave-op-type-sweeps-need-a-control-column-bool-gap.md) — generic bool→uint cast; FileCheck `-NOT` before `-DAG`; check sibling PRs
 - [wave-op bool fixes: VK runtime rows don't discriminate; DXC bool rules per op; self-check probe (#14255)](../learnings/1793744564384-wave-op-bool-fixes-vk-runtime-rows-don-t-discrimin.md) — `WaveMultiPrefixBit*` lowers to `.i32`; DXC pass-through
 - [CUDA WaveMatch: `__match_all_sync` → `__match_any_sync`; uniform input and the `uint4` splat hide both bugs (#14273)](../learnings/1793745788116-cuda-wavematch-test-with-non-uniform-values-and-ch.md) — emit path already right; render-test raw output
 - [wave-op GPU probes: Slang float literals overflow silently to Inf (E40009); matrix `WaveMaskMatch` broken off CUDA](../learnings/1793748746270-wave-op-gpu-probes-slang-float-literals-overflow-s.md) — bitwise partition compare; review run timing
 - [making an uncompilable path compile can expose a latent wrong result; test every op you unblock (#14255)](../learnings/1793750162625-making-an-uncompilable-path-compile-can-expose-a-l.md) — carry sibling fix; `git merge-tree` both orders
+- [DXC wiki is the reference for wave helper-lane semantics; spec text outranks observed behavior](../learnings/1795942537759-dxc-wiki-is-the-reference-for-wave-helper-lane-sem.md) — wave ops disabled on helper lanes; #14765 Metal side-find; Slang's language-reference mirrors the DXC model
 - [per-function sweep found `WaveActiveBit*(bool)` on SPIR-V and CUDA `ElementTypeTrait<boolN>` (#14249)](../learnings/1793734049922-per-function-sweep-beats-first-error-e36107-for-gl.md) — sweep method on the coverage page
 
 _Catalog: [[wiki/index.md]]_

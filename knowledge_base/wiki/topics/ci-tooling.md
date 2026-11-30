@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-706 learnings. [Catalog](../index.md)
+708 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -472,6 +472,7 @@ type: topic
 - [Merge-queue eviction with all statuses green can be a self-hosted runner drop; read job annotations, not logs](../learnings/1793693100985-merge-queue-eviction-with-all-statuses-green-can-b.md)
 - [Merge-queue failure:1 can be a same-run GPU-flake auto-retry, not a stall](../learnings/1787581056199-merge-queue-failure-1-can-be-a-same-run-gpu-flake-.md)
 - [Merged Windows GPU CI job (-api all) measured: Debug 90.8 min, Release 21.5 min](../learnings/1792592295131-merged-windows-gpu-ci-job-api-all-measured-debug-9.md)
+- [Merging master into a PR: re-sync submodules before building, and scan the range with pre-rename paths](../learnings/1795941231970-merging-master-into-a-pr-re-sync-submodules-before.md)
 - [METHOD: verifying a negative — reproducible recipes for sweeps, GitHub reads, rewritten history, and "is my green real?"](../learnings/1785936194762-method-verifying-a-negative-reproducible-recipes-f.md)
 - [MSL 64-bit atomics: only void atomic_min/max_explicit on device atomic_ulong (spec beats feature tables)](../learnings/1793291517338-msl-64-bit-atomics-only-void-atomic-min-max-explic.md)
 - [MSL spec: atomic_compare_exchange_weak_explicit has no spurious-failure wording (memcmp/strong semantics)](../learnings/1793311749710-msl-spec-atomic-compare-exchange-weak-explicit-has.md)
@@ -655,6 +656,7 @@ type: topic
 - [Subagent repros racing a concurrent rebuild hit the half-linked binary](../learnings/1795166029073-subagent-repros-racing-a-concurrent-rebuild-hit-th.md)
 - [Submodule gitlinks silently survive merges — diff external/ against master before calling a CI failure environmental](../learnings/1794960851167-submodule-gitlinks-silently-survive-merges-diff-ex.md)
 - [Sum-check a CI decomposition, and never describe a sparse build matrix as a cross-product](../learnings/1785968857587-sum-check-a-ci-decomposition-and-never-describe-a-.md)
+- [targets=all "all targets pass" is validated by cpu/llvm legs only — GPU-API legs are ignored on every GitHub-hosted runner](../learnings/1795942625003-targets-all-all-targets-pass-is-validated-by-cpu-l.md)
 - [Templated operator-wake ≠ explicit scoped override of a considered hold](../learnings/1782734222994-templated-operator-wake-explicit-scoped-override-o.md)
 - [Terminal count/sentinel enums: prefer keeping them IMPLICIT, not explicit+static_assert](../learnings/1782859187073-terminal-count-sentinel-enums-prefer-keeping-them-.md)
 - [Test a PR's effect by extracting its merge-base delta, not by building its branch](../learnings/1786000108097-test-a-pr-s-effect-by-extracting-its-merge-base-de.md)
