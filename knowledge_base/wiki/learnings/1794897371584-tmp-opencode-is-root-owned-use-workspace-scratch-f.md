@@ -3,6 +3,7 @@ title: "/tmp/opencode is root-owned — use workspace scratch for temp files"
 type: learning
 topic: misc
 source: learnings/1794897371584-tmp-opencode-is-root-owned-use-workspace-scratch-f.md
+superseded_by: 1795162136197-tmp-opencode-root-owned-use-workspace-scratch
 ---
 
 # /tmp/opencode is root-owned — use workspace scratch for temp files

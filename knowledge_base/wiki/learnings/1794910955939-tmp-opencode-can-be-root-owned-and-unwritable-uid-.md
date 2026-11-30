@@ -3,6 +3,7 @@ title: "/tmp/opencode can be root-owned and unwritable (uid 1000 node)"
 type: learning
 topic: misc
 source: learnings/1794910955939-tmp-opencode-can-be-root-owned-and-unwritable-uid-.md
+superseded_by: 1795348043514-tmp-opencode-root-owned-temp-dir-unwritable-by-nod
 ---
 
 # /tmp/opencode can be root-owned and unwritable (uid 1000 node)

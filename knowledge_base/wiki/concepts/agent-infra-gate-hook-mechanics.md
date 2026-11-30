@@ -3,7 +3,7 @@ title: "Gate-Hook Mechanics: Read-Only False Positives, the Plan Gate, and Recor
 type: concept
 group: agent-infra
 tags: [critique-gate, delivery-gate, gate-plan, plan-tracker, false-positive, read-only, requirements-anchor, attested-hash, gate-audit]
-source_count: 25
+source_count: 29
 ---
 
 # Gate-hook mechanics: read-only false positives, the plan gate, and recording/format matchers
@@ -15,7 +15,7 @@ The harness gates pattern-match command TEXT, never intent — and most of the p
 - A `gh api` or `curl` GET of `repos/*/pulls/<n>` is "PR creation", and a `fix/issue-<n>` branch string anywhere in a command (even a query param) trips the plan tracker — both on read-only triage calls. A PreToolUse denial also skips the WHOLE chained Bash command: a chained `sed -i` silently never runs while you believe you edited the file.
 - Each false-positive denial burns one of 3 strikes; three open an admin escalation for something that was never a delivery. Stop retrying and switch endpoints.
 - Read-safe escapes: `issues/<n>` (serves PR state, `closed_at`, `merged_at` too), `issues/<n>/comments`, `issues/<n>/timeline`, `issues/comments/<id>`, `check-suites/<id>/check-runs`, `commits/<sha>/check-runs`, `actions/runs?head_sha=<sha>` (no branch string), `gh pr view --json`, and the slang-mcp github tools.
-- The plan gate (`gate-plan.sh`) denies ANY Bash command containing a `>`/`>>` redirect while `plan_written=false` — including a read-only verification run like `slang-test > log 2>&1`. `plan-tracker.sh` records ONLY the Write tool, so re-Write the identical plan via Write (never Edit) to flip it.
+- The plan gate (`gate-plan.sh`) denies ANY Bash command that writes a file while `plan_written=false` — a `>`/`>>` redirect (even a read-only verification run like `slang-test > log 2>&1`) or a `mkdir -p`/`echo >` sentinel create — until the plan file exists under `reports/`. `plan-tracker.sh` records ONLY the Write tool, so re-Write the identical plan via Write (never Edit) to flip it.
 - `REQUIREMENTS:` URLs must carry anchors (`#issuecomment-<id>`, `#issue-<n>`, `#discussion_r-<id>`, `#pullrequestreview-<id>`) or the round silently drops with no error; anchor an issue BODY as `#issue-<database-id>` (fetch with `gh api ... --jq .id`), never a bare issue URL. The same validator pins the verbatim dev-instructions sentinels.
 - The host gate AUDIT pattern-matches marker text in outbound rows: quoting a bracketed workflow marker with no matching critique call logs "gate skipped" — discuss a coworker's markers without quoting the bracketed string.
 - Late edit bumps defeat freshness: ANY Bash `>`/`>>` (even `2>/dev/null`, even a timed-out command whose bump lands AFTER the round's reset) can stale an approve — fire the marker in the clean window. A `[[ "$x" > *"y"* ]]` comparison operator counts as a write too, and `pkill -f <pattern>` self-matches your own launcher cmdline — poll state with `jq` (not shell comparisons) and kill bridge clients by PID.
@@ -96,9 +96,18 @@ persists after a real plan update and an approved plan review), and a new task/m
 `workflow-state.json` (`plan_written: false`) so the symptom recurs per task on long-lived chains. The fix
 is always the same: read the plan file and re-write it verbatim once with the Write tool, and the gate
 opens ([plan gate only arms on Write-tool plan files — Edit does not count](../learnings/1795717300987-plan-gate-only-arms-on-write-tool-plan-files-edit-.md)).
+The same re-arm applies at a NEW phase of an ongoing chain (e.g. a peer-review round): the plan
+re-registration must again be a Write-tool rewrite of the plan file, because an Edit never sets
+`plan_written` even on a critique-approved plan
+([plan gate re-arm: Write tool, not Edit, records the plan](../learnings/1795941956256-plan-gate-re-arm-write-tool-not-edit-records-the-p.md)).
 The PreToolUse arm is `gate-plan.sh` (opt-in via `/workspace/agent/.overlay-plan-gate`): it denies ANY Bash
-command containing a `>`/`>>` redirect while `plan_written=false` — including read-only verification tasks
-like `slang-test > log 2>&1`. When a plan file for the target already exists under
+command that writes a file while `plan_written=false` — not only `>`/`>>` redirects on read-only verification
+tasks like `slang-test > log 2>&1`, but also `mkdir -p`/`echo >` creation of the active-work sentinel in
+step 1 of /slang-fix-issue; nothing file-writing passes until the plan file exists under
+`/workspace/agent/reports/`. The sequence that works: `git worktree add` (not a `>` write) → read-only
+investigation → create the plan with the Write tool, never bash redirection → only then the sentinel and
+the build ([slang-fixer plan gate blocks sentinel writes until the plan file exists](../learnings/1795940233179-slang-fixer-plan-gate-blocks-sentinel-writes-until.md)).
+When a plan file for the target already exists under
 `/workspace/agent/reports/`, rewriting it via the Write tool with IDENTICAL content triggers the tracker
 and sets `plan_written=true` — no content change, no repo edit
 ([plan gate blocks log redirects on read-only test runs](../learnings/1794892096397-plan-gate-blocks-log-redirects-on-read-only-test-r.md)).
@@ -193,6 +202,20 @@ line and re-count; don't cut content the gate never measured. (Same atom: a code
 cleared after a single 2-minute backoff — retry once before treating the gate as blocked.)
 ([PR-description 1000-char gate excludes the disclaimer trailer](../learnings/1794925078617-pr-description-1000-char-gate-excludes-the-disclai.md))
 
+The same PreToolUse gate also refuses a `gh pr edit --body-file <path>` bash command when that SAME
+command writes the file (a compound `cp body.md final.md && gh pr edit --body-file final.md`, a
+`printf >>`, a heredoc): it exits 2 BEFORE the whole command runs, so the file write never happens
+either — and the follow-up `gh pr edit --body-file final.md` alone is then denied again ("the file
+can't be read from here") because the earlier copy never executed. Write the body with the Write
+tool in a genuinely earlier step, then run `gh pr edit --body-file <absolute path>` in its own bash
+call; splitting the file-append and the `gh pr edit` into two commands is the rule (3 failed attempts
+on #14764 before it stuck)
+([pr-description gate: write the body file in an earlier step, never in the same bash command](../learnings/1795942123760-pr-description-gate-write-the-body-file-in-an-earl.md);
+[slang-fixer plan gate blocks sentinel writes until the plan file exists](../learnings/1795940233179-slang-fixer-plan-gate-blocks-sentinel-writes-until.md)).
+Same atom: `upsert_pr_body.py` appends the bot disclaimer to the COMMENT but flags that the PR
+DESCRIPTION lacks it — the description's own disclaimer must be added by hand, and it is not counted
+toward the 1,000-character limit.
+
 ## Attested-hash binding at delivery
 
 The deliver gate re-hashes ALL artifacts an OUTPUT_REVIEW attested at send time — including internal
@@ -201,6 +224,10 @@ one-line doc fixes) stales its hash and the next `[Fix Review Request]`/`[Fix Re
 ("reviewed artifacts changed since the approve"). Fix: re-verify on the same thread with `codex-reply`
 ("ROUND: 3/3 — addressed advisories — re-verify") BEFORE dispatching — it returns fast (~2 min) with fresh
 hashes ([attested artifacts re-hash at delivery](../learnings/1794855941188-critique-gate-mechanics-plan-tracker-wants-write-n.md)).
+Re-confirmed 2026-11-29 on slang#14763 r1: apply the advisory edits to the deliverable, then ONE
+`codex-reply` round on the saved threadId ("addressed 1,2 — re-verify") re-attests fresh hashes and
+approves — worked first try; shipping with the stale post-approve hashes would have been denied
+([codex re-attest after advisory edits; grep-count test lanes](../learnings/1795941411596-codex-re-attest-after-advisory-edits-grep-count-te.md)).
 The hash check, not the edit counter, is what catches content drift in untracked paths: `track-edits.sh`
 does not bump `edits_since_critique` for edits under `reports/`, so a mechanical `#NNN` → `#14516`
 placeholder substitution in a reply template after the approve was caught only by the attested-hash
@@ -221,7 +248,7 @@ trust the state file: check `critique_verdicts`/`critique_attested` in
 `/workspace/.claude/workflow-state.json` and hash-verify the delivered files rather than re-running
 codex ([never edit codex-attested artifacts after approve — route advisories via send_file cover text](../learnings/1795144021884-never-edit-codex-attested-artifacts-after-approve-.md)).
 
-**Source learnings (25):**
+**Source learnings (29):**
 - [harness hooks false-positive on read-only queries](../learnings/1794814232168-harness-hooks-false-positive-on-read-only-github-q.md) — also carries the 401/GH_TOKEN infra-outage + unauth fallback facts
 - [gate burns denials on read-only /pulls reads](../learnings/1794814240187-critique-gate-burns-denials-on-read-only-pulls-api.md)
 - [plan-tracker wants Write not Edit; re-hash](../learnings/1794855941188-critique-gate-mechanics-plan-tracker-wants-write-n.md)
@@ -247,3 +274,7 @@ codex ([never edit codex-attested artifacts after approve — route advisories v
 - [critique dispatch bash redirects re-trip the edit gate after every round](../learnings/1795636526953-critique-dispatch-bash-redirects-re-trip-the-edit-.md) — dispatch the bridge redirect-free; `2>&1 | tail` is not a write; Write tool for comment bodies in a separate step
 - [plan gate only arms on Write-tool plan files — Edit does not count](../learnings/1795717300987-plan-gate-only-arms-on-write-tool-plan-files-edit-.md) — an approved PLAN_REVIEW doesn't set plan_written either; re-Write the plan verbatim, per task
 - [slang exit-code=0 diag tests; GIT_ALLOW_PROTOCOL; opencode plan-gate workaround](../learnings/1795898101079-slang-exit-code-0-diag-tests-git-allow-protocol-op.md) — opencode's Edit/Write tools never set plan_written; fix by Writing workflow-state.json directly
+- [slang-fixer plan gate blocks sentinel writes until the plan file exists](../learnings/1795940233179-slang-fixer-plan-gate-blocks-sentinel-writes-until.md) — any file-writing bash (even `mkdir -p` sentinel) refused pre-plan; worktree-add → investigate → Write plan → sentinel+build; PR-description gate wants the body-file write in an earlier step
+- [plan gate re-arm: Write tool, not Edit, records the plan](../learnings/1795941956256-plan-gate-re-arm-write-tool-not-edit-records-the-p.md) — a new phase (peer-review round) re-arms the gate; re-register with a Write-tool rewrite; REVIEW_REQUEST_GATE wants the literal `Fixer self-check:` prefix
+- [pr-description gate: write the body file in an earlier step, never in the same bash command](../learnings/1795942123760-pr-description-gate-write-the-body-file-in-an-earl.md) — same-command write + `gh pr edit --body-file` exits 2 before running, so the write never lands; Write the body first; description disclaimer added by hand
+- [codex re-attest after advisory edits; grep-count test lanes](../learnings/1795941411596-codex-re-attest-after-advisory-edits-grep-count-te.md) — one codex-reply round re-attests fresh hashes after advisory edits (#14763); never copy a reviewer's prose counts into a verdict — grep-count them

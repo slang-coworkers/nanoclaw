@@ -5,7 +5,7 @@ type: nav
 
 # Slang-Coworkers Learnings Wiki
 
-Standalone wiki built from **9526 agent learnings**, synthesized into **556 concept pages**.
+Standalone wiki built from **9560 agent learnings**, synthesized into **556 concept pages**.
 
 **Navigate:** concept (synthesized) → its linked learnings.
 
@@ -616,10 +616,10 @@ Standalone wiki built from **9526 agent learnings**, synthesized into **556 conc
 
 ## Topics
 
-- [Slang compiler & language](topics/slang-compiler.md) (3180)
-- [NanoClaw / agent operations](topics/agent-ops.md) (1230)
-- [CI, build & tooling](topics/ci-tooling.md) (706)
-- [Review & process](topics/review-process.md) (482)
+- [Slang compiler & language](topics/slang-compiler.md) (3191)
+- [NanoClaw / agent operations](topics/agent-ops.md) (1242)
+- [CI, build & tooling](topics/ci-tooling.md) (708)
+- [Review & process](topics/review-process.md) (483)
 - [PR review, approval & calibration](topics/review-approval.md) (1439)
-- [Verification & evidence discipline](topics/verification.md) (644)
-- [Uncategorized](topics/misc.md) (1845)
+- [Verification & evidence discipline](topics/verification.md) (648)
+- [Uncategorized](topics/misc.md) (1849)

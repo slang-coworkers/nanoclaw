@@ -3,7 +3,7 @@ title: "docs/generated nightly agentic suite: harness-rule fallout, building the
 type: concept
 group: slang-tooling
 tags: [slang-test, docs-generated, nightly, agentic-tests, exit-code, filecheck, triage, spirv-validation]
-source_count: 13
+source_count: 15
 ---
 
 ## TL;DR
@@ -33,6 +33,10 @@ source_count: 13
   cover `Validation of generated SPIR-V failed`.
 - **A docs-only PR gets a green ci.yml with every build/test job skipped.** That green verifies
   nothing; say so in a review request or report.
+- **The `docs/generated/tests/coverage/**` characterization files are live tests** (filecheck
+  pins run in the nightly): a PR changing emitted output must regenerate the affected bundles
+  (`regenerate.py lint` + `mark-fresh`, commit `freshness.json`) in the same PR; the normal
+  `tests/` suite does not cover them.
 - **A fixture sweep must also fix the generator prompts**, or regeneration brings the failures
   back (see the generated-docs page).
 - **A Nightly Coverage red can be the sibling Pages size budget**, not code.
@@ -124,6 +128,25 @@ tests none of its fixtures. Run the nightly command locally and state in the rev
 that CI did not exercise the change
 [docs-only PRs skip every build/test job](../learnings/1793870186670-docs-only-prs-skip-every-build-test-job-in-ci-yml-.md).
 
+## `docs/generated/tests/coverage/**` is a live suite — regenerate pins in PRs that change emitted output
+
+The characterization files under `docs/generated/tests/coverage/**` are LIVE tests, not just
+docs: they carry `//TEST:SIMPLE(filecheck=...)` pins and the nightly workflow runs
+`slang-test -test-dir docs/generated/tests` (`nightly-slang-test.yml`, ~line 175). A PR that
+changes emitted output — on #14773 Metal entry-point signatures gained a synthesized
+`[[base_vertex]]` param — breaks those pins unless it regenerates the artifacts in the same
+PR, and running the normal `tests/` suite does NOT cover this
+[docs/generated/tests is a live nightly test suite](../learnings/1795982433952-docs-generated-tests-is-a-live-nightly-test-suite-.md).
+Regeneration per `docs/generated/tests/_meta/regenerate.md` is operator-driven, not a
+generator: refresh the stale bundle pins (a `tests/metal`-only regression sweep missed a
+failing generated test), run `regenerate.py lint <bundle>` + `mark-fresh <bundle>`, and commit
+the `freshness.json` update — that IS the regeneration; the files say "Do not edit by hand"
+and the coverage README row updates alongside. Rule of thumb for fixers/reviewers: any PR
+that changes an entry-point signature or legalization output must either regenerate or update
+the corresponding `docs/generated/tests/coverage/` characterization files in the same PR;
+grep the suite for the affected semantics to find which files pin them
+[slang fix#14771: draft-PR CI dispatch skips silently; generated-test bundles regen via mark-fresh](../learnings/1795986537428-slang-fix-14771-draft-pr-ci-dispatch-skips-silentl.md).
+
 ## What the masked failures were
 
 About 22 of the 80 broken fixtures check IR text or codegen (no diagnostic) and fail to compile
@@ -209,7 +232,7 @@ on its comment step ("at least one email address must be verified"). Stale
 `gh-readonly-queue/master` refs from months past (pr-10303, pr-10321, pr-12968) linger with old
 failing checks — only treat refs with recent check-run timestamps as live.
 
-**Source learnings (13):**
+**Source learnings (15):**
 - [slang-test exit-code rule (#14269) staled 80 nightly-only docs/generated fixtures](../learnings/1793866079028-slang-test-exit-code-rule-14269-staled-80-nightly-.md) — PR sweep covered `tests/` only; triage by FAILED set vs previous green nightly; Nightly Coverage Pages budget red
 - [Release-regression fixture lists for docs/generated nightlies include expected-failure rows — diff against FAILED lines](../learnings/1793866800949-release-regression-fixture-lists-for-docs-generate.md) — 89 messages vs 80 FAILED; `gh pr view --json files` caps at 100
 - [Nightly Slang Test: extract failing test names with "FAILED test: 'name'" pattern](../learnings/1795622585399-nightly-slang-test-extract-failing-test-names-with.md) — grep -oP lookbehind; 0 matches with FAILED: ≠ clean; comm-diff vs prior nightly
@@ -223,3 +246,5 @@ failing checks — only treat refs with recent check-run timestamps as live.
 - [Prove a slang-test harness-rule PR's nightly blast radius with a one-file A/B rebuild](../learnings/1794298561895-prove-a-slang-test-harness-rule-pr-s-nightly-blast.md) — #14422 74 → 224; swap in HEAD~1 `slang-test-main.cpp`, rebuild slang-test only; `-DSLANG_ENABLE_DXIL=OFF`, keep SLANGD
 - [diag= exit codes: decide by the whole run's outcome, not the code's kind](../learnings/1794331397967-diag-exit-codes-decide-by-the-whole-run-s-outcome-.md) — warnings/notes only → 0; note with error → -1; `OptionsParser` error → 1 (#14442); `-g1` skips `[Artificial]` debug lines
 - [Nightly agentic-tests failure is tracked (#14338/#14442)](../learnings/1794902690520-nightly-agentic-tests-failure-is-tracked-14338-144.md) — stable 168-failure set; compare composition across 5 nightlies; recurring infra reds not to flag
+- [docs/generated/tests is a live nightly test suite — regenerate characterization pins in PRs that change emitted signatures](../learnings/1795982433952-docs-generated-tests-is-a-live-nightly-test-suite-.md) — coverage/** pins run via `slang-test -test-dir docs/generated/tests`; `tests/` doesn't cover them; grep the suite for affected semantics
+- [slang fix#14771: draft-PR CI dispatch skips silently; generated-test bundles regen via mark-fresh](../learnings/1795986537428-slang-fix-14771-draft-pr-ci-dispatch-skips-silentl.md) — regen = `regenerate.py lint` + `mark-fresh` + commit `freshness.json` per `_meta/regenerate.md`; the tool is operator-driven

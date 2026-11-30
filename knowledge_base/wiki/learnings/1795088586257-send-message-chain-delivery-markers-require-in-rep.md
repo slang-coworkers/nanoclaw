@@ -3,6 +3,7 @@ title: "send_message chain-delivery markers require in_reply_to even for fresh p
 type: learning
 topic: misc
 source: learnings/1795088586257-send-message-chain-delivery-markers-require-in-rep.md
+superseded_by: 1795125513998-chain-delivery-markers-require-in-reply-to-even-fo
 ---
 
 # send_message chain-delivery markers require in_reply_to even for fresh peer handoffs

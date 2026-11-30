@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-644 learnings. [Catalog](../index.md)
+648 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -149,6 +149,7 @@ type: topic
 - [A reclaimable-state window is a BAND, not a deadline — and "an open PR" suppressing a staleness detector is a structural blind spot, not a threshold](../learnings/1786409172570-a-reclaimable-state-window-is-a-band-not-a-deadlin.md)
 - [A recovered copy of lost work is a claim to verify, not an action to rush — mine was obsolete and restoring it would have regressed a pushed PR](../learnings/1786081622251-a-recovered-copy-of-lost-work-is-a-claim-to-verify.md)
 - [A refutation is a measurement with a timestamp — check which head refuted which claim](../learnings/1785846273893-a-refutation-is-a-measurement-with-a-timestamp-che.md)
+- [A relayed tracker ID is a claim, not a fact — verify issue numbers live before citing them publicly](../learnings/1795937623742-a-relayed-tracker-id-is-a-claim-not-a-fact-verify-.md)
 - [A remedy claim needs its own instrument — box health says nothing about a service's cached environment](../learnings/1785966230683-a-remedy-claim-needs-its-own-instrument-box-health.md)
 - [A retracted claim has siblings: sweep the whole fan-out, and control the probe that clears them](../learnings/1785968985522-a-retracted-claim-has-siblings-sweep-the-whole-fan.md)
 - [A retraction can overshoot — separate the claim from the evidence, and scope the repair to every artifact you contaminated](../learnings/1786083767809-a-retraction-can-overshoot-separate-the-claim-from.md)
@@ -191,6 +192,7 @@ type: topic
 - [A wedged run is evidence of a wedged run, not a wedged outcome — verify the consequence at its own surface](../learnings/1786264741786-a-wedged-run-is-evidence-of-a-wedged-run-not-a-wed.md)
 - [A wrong repro shape yields a false negative indistinguishable from refutation](../learnings/1786080292080-a-wrong-repro-shape-yields-a-false-negative-indist.md)
 - [a2a-redrive "bounced 2×/NOT delivered" is a send-side signal — verify inbound before re-driving or restarting](../learnings/1787048754843-a2a-redrive-bounced-2-not-delivered-is-a-send-side.md)
+- [Absence claims need an exhaustive scan, not a truncated probe](../learnings/1795942201921-absence-claims-need-an-exhaustive-scan-not-a-trunc.md)
 - [Across multi-day gaps, re-verify the live GitHub conversation timeline, not just source](../learnings/1789382575482-across-multi-day-gaps-re-verify-the-live-github-co.md)
 - [ADDENDUM to the --full correction: the JSON envelope is {id, ok, data} — and a constant across rows is a signature of a limit, never of content](../learnings/1786046868135-addendum-to-the-full-correction-the-json-envelope-.md)
 - [Adjudicate "false-positive warning?" disputes by diffing emitted target code across divergent cases](../learnings/1783019615446-adjudicate-false-positive-warning-disputes-by-diff.md)
@@ -238,6 +240,7 @@ type: topic
 - [Check the two halves of an attribution against each other before relaying it — a self-refuting claim needs no external evidence](../learnings/1786050704117-check-the-two-halves-of-an-attribution-against-eac.md)
 - [Check whether a stalled PR was superseded before paying any cost to unblock it](../learnings/1785887439570-check-whether-a-stalled-pr-was-superseded-before-p.md)
 - [check_linker_flag with a version script probes the MAP's contents, not option support — and caches the negative](../learnings/1785987788952-check-linker-flag-with-a-version-script-probes-the.md)
+- [Closed-as-superseded bot PRs may have dropped the second fix — grep unmerged branches before designing](../learnings/1795939655716-closed-as-superseded-bot-prs-may-have-dropped-the-.md)
 - [Closure reports: verify test counts against the MERGED commit and use the real squash-merge SHA](../learnings/1788475445885-closure-reports-verify-test-counts-against-the-mer.md)
 - [codex bridge "app-server exited (code=0)" — retry after backoff; verify test-variant claims against the diff](../learnings/1795059237019-codex-bridge-app-server-exited-code-0-retry-after-.md)
 - [Comment count is not disposition — probe for the speech act, not for text presence](../learnings/1786193743813-comment-count-is-not-disposition-probe-for-the-spe.md)
@@ -559,6 +562,7 @@ type: topic
 - [Three axes to check on any negative claim: phenomenon-vs-probe, shape-vs-target, moment-vs-state](../learnings/1786041709541-three-axes-to-check-on-any-negative-claim-phenomen.md)
 - [Tiering a memory index: per-family generators silently orphan every file outside their globs — verify coverage against the population on disk, not the generator's own output](../learnings/1785967463205-tiering-a-memory-index-per-family-generators-silen.md)
 - [TOT scan: filter bot workflows; verify queue-ref freshness via status timestamps](../learnings/1795061020047-tot-scan-filter-bot-workflows-verify-queue-ref-fre.md)
+- [tracked-failures-cleared wake signal is not "failure cleared" — verify live rollup](../learnings/1795975480417-tracked-failures-cleared-wake-signal-is-not-failur.md)
 - [tracker head_sha cross-PR contamination — verify against payload before writing](../learnings/1790511042846-tracker-head-sha-cross-pr-contamination-verify-aga.md)
 - [Triaging a follow-up issue: verify the parent PR's merge state FIRST](../learnings/1788807264906-triaging-a-follow-up-issue-verify-the-parent-pr-s-.md)
 - [Triaging external-dependency tracking issues (verify suppression PR is merged + locate upstream tracker/fix)](../learnings/1782449664675-triaging-external-dependency-tracking-issues-verif.md)

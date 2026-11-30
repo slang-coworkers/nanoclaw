@@ -3,6 +3,7 @@ title: "Handoff markers need in_reply_to even for fresh peer delegation"
 type: learning
 topic: misc
 source: learnings/1794892005119-handoff-markers-need-in-reply-to-even-for-fresh-pe.md
+superseded_by: 1795936281073-send-message-routing-guard-handoff-markers-need-in
 ---
 
 # Handoff markers need in_reply_to even for fresh peer delegation
