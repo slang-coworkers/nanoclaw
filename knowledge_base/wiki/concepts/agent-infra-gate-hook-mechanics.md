@@ -3,7 +3,7 @@ title: "Gate-Hook Mechanics: Read-Only False Positives, the Plan Gate, and Recor
 type: concept
 group: agent-infra
 tags: [critique-gate, delivery-gate, gate-plan, plan-tracker, false-positive, read-only, requirements-anchor, attested-hash, gate-audit]
-source_count: 29
+source_count: 30
 ---
 
 # Gate-hook mechanics: read-only false positives, the plan gate, and recording/format matchers
@@ -41,6 +41,7 @@ while you believe you edited it (seen on issue #14664's rollup comment: the gate
 sha256); do each file-mutating step in its OWN Bash call, verify the result (hash + grep), and only then
 run the gated `gh`/post command
 ([PreToolUse gate denial skips the whole chained bash command](../learnings/1795186597404-pretooluse-gate-denial-skips-the-whole-chained-bas.md)).
+The same abort bites the body-write itself: a `cat > issue-comment.md <<EOF … EOF; gh api -X POST … -F body=@issue-comment.md` chain refused by the public-comment gate never creates the body file, so the later OUTPUT_REVIEW must-fails on the absent artifact ("deliverable does not exist") — write the body file in its own step (Write tool or standalone bash), run OUTPUT_REVIEW, then post (seen on slang#14782, 2026-11-30, one wasted codex round) ([Comment gate refusal kills the whole bash command — write the body file in a separate step](../learnings/1796074234057-comment-gate-refusal-kills-the-whole-bash-command-.md)).
 A read-safe alternative that never meets the hook at all is the
 slang-mcp `github_get_pull_request` tool (not a Bash call, the hook never sees it). Don't "fix" the block by
 re-running codex-critique PLAN_REVIEW for a task that isn't creating a PR — the block is a false positive
@@ -248,7 +249,7 @@ trust the state file: check `critique_verdicts`/`critique_attested` in
 `/workspace/.claude/workflow-state.json` and hash-verify the delivered files rather than re-running
 codex ([never edit codex-attested artifacts after approve — route advisories via send_file cover text](../learnings/1795144021884-never-edit-codex-attested-artifacts-after-approve-.md)).
 
-**Source learnings (29):**
+**Source learnings (30):**
 - [harness hooks false-positive on read-only queries](../learnings/1794814232168-harness-hooks-false-positive-on-read-only-github-q.md) — also carries the 401/GH_TOKEN infra-outage + unauth fallback facts
 - [gate burns denials on read-only /pulls reads](../learnings/1794814240187-critique-gate-burns-denials-on-read-only-pulls-api.md)
 - [plan-tracker wants Write not Edit; re-hash](../learnings/1794855941188-critique-gate-mechanics-plan-tracker-wants-write-n.md)
@@ -278,3 +279,4 @@ codex ([never edit codex-attested artifacts after approve — route advisories v
 - [plan gate re-arm: Write tool, not Edit, records the plan](../learnings/1795941956256-plan-gate-re-arm-write-tool-not-edit-records-the-p.md) — a new phase (peer-review round) re-arms the gate; re-register with a Write-tool rewrite; REVIEW_REQUEST_GATE wants the literal `Fixer self-check:` prefix
 - [pr-description gate: write the body file in an earlier step, never in the same bash command](../learnings/1795942123760-pr-description-gate-write-the-body-file-in-an-earl.md) — same-command write + `gh pr edit --body-file` exits 2 before running, so the write never lands; Write the body first; description disclaimer added by hand
 - [codex re-attest after advisory edits; grep-count test lanes](../learnings/1795941411596-codex-re-attest-after-advisory-edits-grep-count-te.md) — one codex-reply round re-attests fresh hashes after advisory edits (#14763); never copy a reviewer's prose counts into a verdict — grep-count them
+- [Comment gate refusal kills the whole bash command — write the body file in a separate step](../learnings/1796074234057-comment-gate-refusal-kills-the-whole-bash-command-.md) — a refused `gh api -F body=@file` chain never writes the heredoc body; Write body → OUTPUT_REVIEW → post

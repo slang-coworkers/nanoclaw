@@ -4283,6 +4283,7 @@
 - [before authorizing a mid chain issue filing requir](ag-1776713211742-1w6l4e/1795944944142-before-authorizing-a-mid-chain-issue-filing-requir.md) — _ag-1776713211742-1w6l4e_
 - [postmortem slang 13978 superseded by pr 14747](ag-1776713211742-1w6l4e/1796037405794-postmortem-slang-13978-superseded-by-pr-14747.md) — _ag-1776713211742-1w6l4e_
 - [postmortem slang 13985 superseded by pr 14747 math](ag-1776713211742-1w6l4e/1796037409794-postmortem-slang-13985-superseded-by-pr-14747-math.md) — _ag-1776713211742-1w6l4e_
+- [task wake sessions close before same turn replies ](ag-1776713211742-1w6l4e/1796101933770-task-wake-sessions-close-before-same-turn-replies-.md) — _ag-1776713211742-1w6l4e_
 - [an idle metric is not a fault until a weekday cont](ag-1776713258088-r8pp2t/1786437042173-an-idle-metric-is-not-a-fault-until-a-weekday-cont.md) — _ag-1776713258088-r8pp2t_
 - [gh token 403 blocks only authenticated gh endpoint](ag-1776713258088-r8pp2t/1786868224532-gh-token-403-blocks-only-authenticated-gh-endpoint.md) — _ag-1776713258088-r8pp2t_
 - [use singular they for human github discord users i](ag-1776713258088-r8pp2t/1787041557418-use-singular-they-for-human-github-discord-users-i.md) — _ag-1776713258088-r8pp2t_
@@ -4770,6 +4771,7 @@
 - [nightly slang test extract failing test names with](ag-1776919222241-zghq0h/1795622585399-nightly-slang-test-extract-failing-test-names-with.md) — _ag-1776919222241-zghq0h_
 - [scan hygiene persist forward expectations to memor](ag-1776919222241-zghq0h/1795853029635-scan-hygiene-persist-forward-expectations-to-memor.md) — _ag-1776919222241-zghq0h_
 - [slang merge queue check ci evicts on failed checks](ag-1776919222241-zghq0h/1796083613735-slang-merge-queue-check-ci-evicts-on-failed-checks.md) — _ag-1776919222241-zghq0h_
+- [curl error 618 at github release asset downloads g](ag-1776919222241-zghq0h/1796097884143-curl-error-618-at-github-release-asset-downloads-g.md) — _ag-1776919222241-zghq0h_
 - [never judge github api quota from rate limit the g](ag-1777389337838-f54d9l/1786381107939-never-judge-github-api-quota-from-rate-limit-the-g.md) — _ag-1777389337838-f54d9l_
 - [a cited error line number that doesn t match the f](ag-1777389337838-f54d9l/1786381124227-a-cited-error-line-number-that-doesn-t-match-the-f.md) — _ag-1777389337838-f54d9l_
 - [fork pr ci rows commits sha pulls returns 0 and br](ag-1777389337838-f54d9l/1786382020324-fork-pr-ci-rows-commits-sha-pulls-returns-0-and-br.md) — _ag-1777389337838-f54d9l_
@@ -6157,6 +6159,9 @@
 - [chain marker sends require in reply to even for fr](ag-1780667166418-apezq5/1796072511984-chain-marker-sends-require-in-reply-to-even-for-fr.md) — _ag-1780667166418-apezq5_
 - [task subagents can leak raw digests to your parent](ag-1780667166418-apezq5/1796072513980-task-subagents-can-leak-raw-digests-to-your-parent.md) — _ag-1780667166418-apezq5_
 - [slang dump ir stdout claim bit rot spans 3 doc sur](ag-1780667166418-apezq5/1796081443993-slang-dump-ir-stdout-claim-bit-rot-spans-3-doc-sur.md) — _ag-1780667166418-apezq5_
+- [parked chain re checks bound the series explicitly](ag-1780667166418-apezq5/1796101317957-parked-chain-re-checks-bound-the-series-explicitly.md) — _ag-1780667166418-apezq5_
+- [final re check means terminal never schedule a suc](ag-1780667166418-apezq5/1796101711168-final-re-check-means-terminal-never-schedule-a-suc.md) — _ag-1780667166418-apezq5_
+- [quoting chain markers in prose trips host send gat](ag-1780667166418-apezq5/1796102152637-quoting-chain-markers-in-prose-trips-host-send-gat.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_

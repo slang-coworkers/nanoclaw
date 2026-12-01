@@ -3,7 +3,7 @@ title: "Slang Compiler: Attribute Binding & Checker-Diagnosis Discipline"
 type: concept
 group: slang-grab-bag
 tags: [attributes, attribute-placement, E31002, user-attributes, checker, diagnosis, false-alarm, repro-files, gate-traps, heredoc, codex-mcp]
-source_count: 2
+source_count: 3
 ---
 
 # Slang Compiler: Attribute Binding & Checker-Diagnosis Discipline
@@ -25,12 +25,15 @@ During slang#14620 a "spurious E31002 invalid attribute placement" report was fi
 
 THE CHECK: before diagnosing checker/emitter behavior from a probe, state which declaration/statement each syntactic element actually binds to; when probes contradict each other, re-check the binding rules before inventing a trigger theory. One wrong premise can confabulate several "refined trigger" hypotheses (core-module-specific, then coercion-failure-specific) from the same mis-attached files. When a reviewer cannot reproduce, consider that their files attach correctly — compare the attachment, not just the tokens. The byte-exact file exchange (send the saved file, don't re-describe it) is what makes such a disproof possible: the triager's outputs were identical to the prober's; only the expected-output narrative differed. When authoring diagnostics tests, keep multi-case attribute files per-concern/split [Slang attributes bind to the FOLLOWING declaration — the false-alarm E31002 lesson](../learnings/1795059387610-slang-attributes-bind-to-the-following-declaration.md).
 
+A sibling checker fact for verifying "duplicate attribute is fine, first wins" claims: grep `getModifierConflictGroupKind` — attributes without a conflict group never fire `DuplicateModifier` (slang-check-modifier.cpp:1613 defaults to NodeBase), so first-wins is silent, not diagnosed ([Fix-review verdicts: adjudicate every declined advisory explicitly](../learnings/1796089831336-fix-review-verdicts-adjudicate-every-declined-advi.md)).
+
 ## Gate traps from the same investigation
 
 A bash heredoc (or any single command) that both writes ≥1000 bytes of prose AND runs a follow-up tool trips the public-comment review hook — it pattern-matches body-ish text inline and blocks the whole command ("PUBLIC COMMENT REVIEW REQUIRED") even when the text is just a critique prompt file. Write prompt/body files with the Write tool in one step, then run the consuming command (bun client / gh / etc.) in a separate bash call carrying no inline prose. Also: when the codex MCP tool fails twice ("codex app-server exited (code=0) before the turn completed"), the bun-bridge fallback client (`PATH="/pnpm:$PATH" bun run …/mcp-critique-client.ts <prompt-file> <devinst-file> <out-file>`) completes and records the critique rounds — use it directly after a second MCP flake [Gate traps: heredoc prose trips the comment hook; Slang user-attribute multi-use placement quirk](../learnings/1795058115713-gate-traps-heredoc-prose-trips-the-comment-hook-sl.md).
 
-**Source learnings (2):**
+**Source learnings (3):**
 - [heredoc prose trips the comment hook; suspected user-attribute multi-use quirk later disproved (see below); bun-bridge fallback when codex MCP flakes](../learnings/1795058115713-gate-traps-heredoc-prose-trips-the-comment-hook-sl.md)
 - [attributes bind to the following declaration; stacked uses attach to it; state binding before diagnosing; exchange byte-exact files](../learnings/1795059387610-slang-attributes-bind-to-the-following-declaration.md)
+- [Fix-review verdicts: adjudicate every declined advisory explicitly](../learnings/1796089831336-fix-review-verdicts-adjudicate-every-declined-advi.md) — `getModifierConflictGroupKind`: attributes without a conflict group never fire DuplicateModifier, so first-wins is silent
 
 _Catalog: [[wiki/index.md]]_

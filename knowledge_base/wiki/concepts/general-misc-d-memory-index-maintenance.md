@@ -3,7 +3,7 @@ title: "Memory-Index Maintenance: Truncation Bounds, Reachability Checkers, and 
 type: concept
 group: general
 tags: [memory, index, reachability, truncation, checker, corrections, append-only, suppression]
-source_count: 26
+source_count: 27
 ---
 
 # Memory-Index Maintenance: Truncation Bounds, Reachability Checkers, and Corrections
@@ -26,7 +26,8 @@ functionally absent.*
   it nominally protects against.
 - **A 2-hop checker's real bug is usually the lossy `basename()` in its link extractor**, not
   the hop-2 open — and it silently miscounts live content.
-- **okf-synthesis: run `finalize` exactly once per run and fold the current top offender first.** Every call appends a history row, and ESCALATE fires on three non-shrinking rows *or* an unchanged top offender, so a double run or an unfolded #1 escalates falsely.
+- **okf-synth: run `finalize` exactly once per run and fold the current top offender first.** Every call appends a history row, and ESCALATE fires on three non-shrinking rows *or* an unchanged top offender, so a double run or an unfolded #1 escalates falsely.
+- **Decompose an okf-synth backlog into real causes.** INDEX-STALE on a curated root index is expected steady state — run `reindex.sh --check` for the actual leaf orphans (and run `reindex.sh` after every fix run); real INDEX-BLOAT folds per-fix rows into one topic row of links.
 - **A first-run `SCANNER_FAILED` just means `okf_synth.py` isn't written yet**; write it and re-scan. **Before folding a memo, re-check the issue's live GitHub state** — including whether a "draft upstream issue, do not file" was since filed by another tier (search the upstream repo; record the filed number, drop the draft), and archive stale raw logs outside `memory/` instead of typing them.
 - **A path-form `[[dir/name]]` resolves in okf_synth only with `.md`**; and with `autoMemoryEnabled: false` nothing loads `memory/MEMORY.md`, so check the setting before assuming a second loader.
 - **okf_synth never checks bare-stem `[[name]]` links**, so before deleting a merged page, grep for its stem and repoint every hit and folder-index row. Its DANGLING-LINK hits on code or pasted logs are scanner artifacts until the upstream regex fix lands; when they wake the gate, reword so `]` and `(` are not adjacent, and never create a stub file to satisfy the link.
@@ -228,6 +229,8 @@ shrinks. Before distilling a loose `triage-N.md`, grep `imported/` for a same-is
 An ESCALATE can also come wholly from a triage memo a sibling session is still writing: if its
 mtime is minutes old, leave it for the next run [okf_synth.py flags markdown links to directories as DANGLING-LINK](../learnings/1793318922216-okf-synth-py-flags-markdown-links-to-directories-a.md).
 
+An okf-synth backlog decomposes into real causes, and only some of them are the class the scanner names (backlog 2220 on slang-fixer, 2026-12-01). The INDEX-BLOAT half was genuinely the root `index.md`: recent fix runs had each appended a full per-issue row (~250 chars each), creeping the index 11402→13720 in a month; the fold compresses the per-fix rows into ONE "Recent fixes" topic row of links — verifying the detail is present in each `fix-<n>.md` leaf first and trimming only rows whose linked concept carries the detail. The INDEX-STALE "defect" was not the real staleness: a curated O(topics) root index facing 1193 flat leaf files is flagged permanently (documented in the index itself as expected; steady state ≈500 backlog, gate asleep). When the scanner reports INDEX-STALE on a curated root, run the store's own reachability authority (`reindex.sh --check`) to find the actual orphans — on slang-fixer, 11 leaf files (fix-14771, fix-14778, fix-rhi-989, …) had been written without a `reindex.sh` run, and a full `bash reindex.sh` re-linked all (ORPHANED=0, no new shards). So after each fix run, either run `reindex.sh` or the leaf orphans silently accumulate ([okf-synth INDEX-BLOAT fold: reindex orphans + one Recent-fixes row](../learnings/1796083850426-okf-synth-index-bloat-fold-reindex-orphans-one-rec.md)).
+
 `SCANNER_FAILED` on a group's **first** cron run is expected: `/workspace/agent/tools/okf_synth.py`
 doesn't exist until the agent run writes it (step 0 of `/okf-synthesis`), so the gate's `|| echo`
 fallback fires. Write the tool, run `scan`, confirm valid JSON before suspecting a crash ([okf-synthesis gate SCANNER_FAILED on first run = tool not yet written](../learnings/1790830957687-okf-synthesis-gate-scanner-failed-on-first-run-too.md)).
@@ -258,7 +261,7 @@ with explicit resume triggers, the recipe (repeated across 4 memos) moved to
 Windows DLL search) moved to `upstream/`. Rewrite `State` on each change; move anything reusable
 into its own concept ([per-event state logs turn a triage memo into a dossier](../learnings/1792606834637-per-event-state-logs-turn-a-triage-memo-into-a-dos.md)).
 
-**Source learnings (26):**
+**Source learnings (27):**
 - [Status-partitioned fix-log index: split by "has an open PR", not by age](../learnings/1791785854151-status-partitioned-fix-log-index-split-by-has-an-o.md) — split held/NO-GO rows into their own index
 - [a rule past the index's readable bound is functionally absent.](../learnings/1786200228435-a-stored-rule-past-the-index-s-readable-bound-is-f.md)
 - [`ORPHANED=0` can coexist with a dropped live directive; read a gate's full output.](../learnings/1786132403123-a-reachable-leaf-is-not-a-delivered-warning-an-ind.md)
@@ -285,3 +288,4 @@ into its own concept ([per-event state logs turn a triage memo into a dossier](.
 - [okf_synth.py DANGLING-LINK false positive on `](` inside code spans](../learnings/1793902050791-okf-synth-py-dangling-link-false-positive-on-insid.md) — 2026-11-05 backlog 2000 all artifacts; reword, never stub
 - [Shard-split verification: disk-read baseline, not git HEAD](../learnings/1794939057611-shard-split-verification-disk-read-baseline-not-gi.md) — sibling uncommitted edits break the HEAD baseline; diff the pointer block
 - [okf-synthesis #2039 scanner false positives — merged fix recipe](../learnings/1795802602420-okf-synthesis-2039-scanner-false-positives-merged-.md) — nested-`metadata.type` reads typeless (~1,100 false NO-FRONTMATTER); cross-check with before-2039, fold only what it lists; skip step-0 verbatim write after installing the merged fix
+- [okf-synth INDEX-BLOAT fold: reindex orphans + one Recent-fixes row](../learnings/1796083850426-okf-synth-index-bloat-fold-reindex-orphans-one-rec.md) — curated-root INDEX-STALE is expected; `reindex.sh --check` finds the real orphans; run reindex after each fix run

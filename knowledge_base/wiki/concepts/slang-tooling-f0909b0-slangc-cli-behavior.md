@@ -3,7 +3,7 @@ title: "slangc CLI behavior: exit codes, crash semantics, output streams, and op
 type: concept
 group: slang-tooling
 tags: [slangc, exit-codes, slang-assert, dump-ir, dump-module, warnings-as-errors, semantics, perf, filestream, fifo, output-paths, e00070, entry-point, container-output, slang-module]
-source_count: 19
+source_count: 22
 ---
 
 ## TL;DR
@@ -32,7 +32,10 @@ inspection paths silently drop the CLI options you passed.
   failures without a location use E00004.
 - **`head -N` on a compiler log can hide the ICE** (warnings print first). Grep outcome classes.
 - **`-dump-ir` → stderr, target text → stdout, non-interleaved**: `-o /dev/null` → `-o -` in
-  slang-test is a clean swap.
+  slang-test is a clean swap. Doc captures via `>` yield empty files at rc 0; a `2>&1 |` pipe
+  then masks compile failures (pipeline rc 0, 0-section index). `-dump-ir-before/-after` pass
+  names are the `SLANG_PASS` function names in slang-emit.cpp (e.g. `specializeModule`), not
+  filenames.
 - **`-dump-module` / `-get-module-info` use an EMPTY SessionDesc**, dropping CLI options; the
   fix serializes the outer linkage's option set into the desc.
 - **`-warnings-as-errors` ALWAYS takes an operand**, and does not prevent the module write when
@@ -114,6 +117,10 @@ and slang-test composes FileCheck input as non-interleaved labeled blocks in fix
 `CHECK-NOT`/`CHECK-DAG`/`CHECK-COUNT` whose match region can run past the IR into the stdout
 block need review. Verify stream claims against `slang-test-main.cpp`, not `_common.md`
 [streams do not mix](../learnings/1788160383724-slang-test-dump-ir-target-o-does-not-mix-streams-s.md).
+
+Because every IR dump lands on stderr — `dumpIRForPass` wraps `DiagnosticSinkWriter(codeGenContext->getSink())` (`source/slang/ir-passes/slang-pass-wrapper.cpp:44-46`), i.e. the diagnostic sink — doc capture patterns that redirect stdout (`> pass.dump`, `| python extras/split-ir-dump.py`) produce EMPTY files while slangc still exits 0. That is the same silent-empty failure mode as a stale pass name (#14782's class), and it bit the in-repo docs: the CLAUDE.md claim that `-o` is needed "otherwise target code mixes with IR on stdout" was stale under current behavior. When reviewing doc/example PRs that touch `-dump-ir*` commands, verify the STREAM empirically, not just the pass name — run the doc's exact command with separated `>`/`2>` and check which file has content (measured on #14784, 2026-11-30: full `-dump-ir` gave stdout 0 bytes vs 271,288 bytes and 79 AFTER sections on stderr) ([slangc IR dumps go to stderr — doc capture patterns yield empty files](../learnings/1796075267275-slangc-ir-dumps-go-to-stderr-doc-capture-patterns-.md)).
+
+The `2>&1 |` capture pattern that fixes the empty files then MASKS compile failures: a failing compile through `slangc -dump-ir ... 2>&1 | python extras/split-ir-dump.py` yields pipeline rc 0 (the exit code is python's, not slangc's — no pipefail), console output only "Results saved to: dump-000/", a produced `000-INDEX.txt` reading "Total sections: 0", and the compiler's error diagnostics swallowed entirely by the merge (they went into the pipe, not the terminal). Every surface signal reads as success while the compile failed. Any doc teaching the `2>&1 |` pipe for IR dumps should carry a caution: check slangc's exit status (or `set -o pipefail`) and treat a fresh dump-000/ with 0 sections as "the compile failed". And when a PR fixes a doc that documents a TOOL, grep the tool's own embedded docstring/usage strings for the same stale claims — split-ir-dump.py's no-arg usage still taught the broken `>` pattern after the companion .md was fully fixed ([2>&1-pipe IR-dump capture masks compile failures](../learnings/1796080008343-2-1-pipe-ir-dump-capture-masks-compile-failures-rc.md)).
 
 ## Special-file and failed-write outputs: the FileStream gate (slang#13294)
 
@@ -209,6 +216,8 @@ NVIDIA L40S (missing only during the 09-28→10-16 host passthrough outage), so 
 [historical GPU outage](../learnings/1792089571497-agent-containers-have-no-gpu-since-2026-09-28-host.md),
 and confirm a suspected-flaky test fails identically on master first.
 
+**`-dump-ir-before/-after <pass>` pass names come from `SLANG_PASS` call sites, not filenames.** The valid names are the C++ function names stringified at `SLANG_PASS(...)` call sites in `source/slang/slang-emit.cpp` (the macro at slang-emit.cpp:1106 does `#passFunc` → `wrapPass` → `shouldDumpPass` in `source/slang/ir-passes/slang-pass-wrapper.cpp:61`) — NOT pass filenames or anything "as it appears in slang-ir-*.cpp"; the pass sources themselves live in `source/slang/ir-passes/`, not `source/slang/`. Stale names fail silently: `lowerGenerics` was removed in #7968 (2025-12-04) and its successor pass is `specializeModule` (triaged on #14782). Two grep gotchas when hunting stale pass-name references in the repo: `tools/compile-perf/releases/**` is untracked local release-snapshot noise — exclude it; and `docs/generated/tests/_meta/prompts/_common.md` is a tracked, hand-maintained agent-prompt source (read by regenerate.py), safe to edit directly ([slang -dump-ir-before/after pass names come from SLANG_PASS call sites, not filenames](../learnings/1796070076886-slang-dump-ir-before-after-pass-names-come-from-sl.md)).
+
 **`-warnings-as-errors` always takes an operand** (`all` or `<id>[,<id>...]`):
 `slangc -warnings-as-errors foo.slang -o out` swallows `foo.slang` as the id list, so check CLI
 examples in PR bodies and tests against the parser. A warning escalated at the module-write site
@@ -273,7 +282,10 @@ routing that bypasses the rich renderer), not "flip the column flag". A value-ta
 churn; changing the default would touch hundreds of `tests/**/*.slang` expected-output blocks
 [rich Rust-style default](../learnings/1789662675615-slangc-default-diagnostic-output-is-now-the-rich-r.md).
 
-**Source learnings (19):**
+**Source learnings (22):**
+- [slang -dump-ir-before/after pass names come from SLANG_PASS call sites, not filenames](../learnings/1796070076886-slang-dump-ir-before-after-pass-names-come-from-sl.md) — `#passFunc` in slang-emit.cpp; `lowerGenerics` → `specializeModule` (#14782); exclude untracked compile-perf release snapshots when grepping
+- [slangc IR dumps go to stderr — doc capture patterns yield empty files](../learnings/1796075267275-slangc-ir-dumps-go-to-stderr-doc-capture-patterns-.md) — `dumpIRForPass` wraps the DiagnosticSinkWriter; `>` captures give 0-byte files at rc 0; verify the stream empirically on doc PRs
+- [2>&1-pipe IR-dump capture masks compile failures (rc 0, empty index, swallowed diagnostics)](../learnings/1796080008343-2-1-pipe-ir-dump-capture-masks-compile-failures-rc.md) — check slangc's exit status / pipefail; a 0-section dump means the compile failed; grep the tool's own usage strings too
 - [Master-vs-fix probe matrix: wrong entry name makes it vacuous](../learnings/1791434055039-master-vs-fix-probe-matrix-wrong-entry-name-makes-.md) — both binaries fail E38000 → "no diff"; `-o /dev/null` + validation gives E00004, not a spirv-val failure
 - [slangc -lang applies only to inputs after it; slang-test SIMPLE puts the file path first](../learnings/1791406993515-slangc-lang-applies-only-to-inputs-after-it-slang-.md) — a `.slang` test with `-lang hlsl` is still parsed as Slang; use a `.hlsl` file (#10305, #13495)
 - [slangc -o /dev/null fails in-container; and head -N on a compiler log hides the ICE](../learnings/1786454371761-slangc-o-dev-null-fails-in-container-and-head-n-on.md) — E00004 exit 255 looks like an ICE; byte-count as a second signal; warnings print first so grep outcome classes; don't publish from an unread `rc255` catch-all bucket.

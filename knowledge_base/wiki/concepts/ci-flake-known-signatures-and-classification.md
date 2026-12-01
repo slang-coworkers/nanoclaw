@@ -3,7 +3,7 @@ title: "CI Flake Triage — Classification and Known Signatures"
 type: concept
 group: ci-tooling
 tags: [ci, flakes, classification, known-signatures, xpass, check-cmdline-ref, merge-group, falcor, slang-rhi, json-rpc, priority-yield, metal4, gpu-printing, aarch64, slang]
-source_count: 38
+source_count: 39
 ---
 
 # CI Flake Triage — Classification and Known Signatures
@@ -17,6 +17,7 @@ source_count: 38
 - **Author-owned deterministic failures**: XPASS still in `expected-failure*.txt`; `check-cmdline-ref`; merge-group `duplicate case value` with green head; aarch64-only `OpSource Slang` CHECK (relax to `{{Slang|Unknown}}`).
 - **Auto-rerun-eligible** (sole failure on a green PR): slang-rhi cmd-query timing; Falcor single image-comparison diff; "Common Test Setup" pre-test (head checks); `texture-shared-cuda.vulkan` numeric; macOS-release `metal4.0` per-runner; macOS-debug `debug-do-while-locals` SPIRV-Tools assert.
 - **Do-NOT-rerun / escalate**: Falcor "Unknown VCS root"; cooperative-vector hlsl-codegen DXC mismatch; `.slang-module` gen with `E99997`/SIGABRT; base-branch WASM `LanguageServerCore`/`WorkspaceVersion` link regression.
+- **`setup-sccache` `curl: error 618` is a GitHub-CDN infra flake** — probe the release-asset URL (`curl -sI`) green before acting; a merge-queue eviction on it needs the PRs re-queued, not a regression issue.
 - **Bot-CI `ci_failed` with everything `skipped` = priority-yield**: `retry-yielded-bot-ci.yml` self-heals it narrowly; do NOT rerun.
 - **A JSON-RPC (`waitForResult()`/`hasMessage()`) failure is a test-server child crash**: dedup by run id; separate harness flake from the PR's own crashing test and GPU device-loss.
 - **slang-rhi OMM `VUID-10904` on a submodule-bump PR is likely a Vulkan SDK 1.4.341.1 validation-layer false positive** — fix CI-side or report upstream; not rerun-clearable.
@@ -56,6 +57,8 @@ Flake-vs-legitimate classification and the catalogue of recurring signatures wit
 
 **"Common Test Setup" pre-test failure** on Windows GPU runners dies before any test runs and evicts PRs from the merge queue. Auto-rerun eligible for head checks; use Merge Queue Recovery for merge-group evictions. The bot cannot requeue fork PRs ([Common Test Setup](../learnings/1781626237709-slang-ci-common-test-setup-pre-test-flake-evicts-p.md)).
 
+**`setup-sccache` curl error 618 at GitHub release-asset downloads is a GitHub-CDN infra flake, never a code regression.** `curl: (22|56) The requested URL returned error: 618` at the `Installing sccache for <arch>` step (downloading `mozilla/sccache` release assets, github.com → release-assets.githubusercontent.com, followed by a ~430-byte error body — grep the job log for `error: 618`); HTTP 618 is a non-standard GitHub-CDN-side code. It evicted two merge-queue entries (#13447 macOS-27 build 20:19Z; #14675 static-linux-aarch64 02:09Z) and killed a scheduled `Populate sccache` run within ~7 h, and the URLs probed green again within an hour — probe the tarball URL with `curl -sI` to confirm recovery (the first 200 line may be a proxy CONNECT; follow the redirect chain). A merge-group eviction on this signature leaves the PR OPEN with auto-merge disabled and nobody re-queues it, so master head goes stale — report the PRs needing re-queue, don't file a regression issue ([curl error 618 at GitHub release-asset downloads = GitHub CDN infra flake (sccache setup step)](../learnings/1796097884143-curl-error-618-at-github-release-asset-downloads-g.md)).
+
 **Nightly `coverage-windows` red on a Chocolatey 503**: only `coverage-windows / coverage` fails, ~8 s into the `choco` install of `opencppcoverage` (HTTP 503 from `community.chocolatey.org`), before any Slang build; no retry in the install step, so treat as flake unless it fails two nights in a row ([Chocolatey 503](../learnings/1793592113911-nightly-coverage-coverage-windows-red-on-chocolate.md)).
 
 **Nightly `merge-and-deploy` red on the Pages size budget** (from 2026-11-05): `Verify coverage Pages publication` goes red when shader-slang/slang-coverage-reports fails `pages.yml` at `Stage published reports` (`MAX_CONTENT_BYTES` = 950,000,000; first trip 950.55 MB → slang-coverage-reports#5). Not code, and it will not self-clear: upload/deploy are skipped, so the public site freezes at the last good report. The slang-side log is opaque while all `coverage-*` jobs are green — triage in the other repo (`gh run list`/`gh run view --json jobs` `--repo shader-slang/slang-coverage-reports`) and file there, never against slang ([Pages triage recipe](../learnings/1794125071114-nightly-coverage-red-at-verify-coverage-pages-publ.md)). 950.4 MB of staged bytes are the `reports/latest` views; history adds ~0.4 MB, so retention pruning shrinks the repo but not the Pages number (growth ~0.8 MB/day; measure via `gh api .../git/trees/<reports/latest sha>?recursive=1` blob sizes) ([Pages budget](../learnings/1793953073465-slang-coverage-reports-pages-budget-only-reports-l.md)).
@@ -86,7 +89,7 @@ Flake-vs-legitimate classification and the catalogue of recurring signatures wit
 
 **`warped-sampling-1d.slang` sign-flip flake** (`tests/autodiff/was/warped-sampling-1d.slang` on `test-windows-debug-cl-x86_64-gpu / test-slang`): expected is a positive `0.9[4-9]000` but the actual comes back NEGATIVE — twice in one day (2026-11-20: #14662 merge-group (vk), #14666 head check (cuda)) — while dx12 passes. Classified intermittent both times (single failing test in a green suite). If a clean rerun ever reproduces the negative sign identically, reclassify as a real debug-config autodiff numerics issue. Rider: `gh run rerun --job` is rejected while the run is wedged on the falcor-build-approval-gate — rerun only once the run is terminal (see [rerun decision rules](ci-flake-rerun-decision-rules.md)) ([warped-sampling-1d sign-flip](../learnings/1795212558949-slang-ci-warped-sampling-1d-sign-flip-flake-on-win.md)).
 
-**Source learnings (38):**
+**Source learnings (39):**
 - [CPU-job failure is the tell for real regression vs GPU flake](../learnings/1782296288354-ci-babysitter-cpu-job-failure-is-the-tell-for-real.md)
 - [WASM build failures are usually real linker errors](../learnings/1780920419175-slang-ci-wasm-build-failures-are-usually-real-link.md)
 - [Benign DWARF ld-note can mask the real undefined-reference cause](../learnings/1784347920752-a-benign-dwarf-ld-note-can-mask-the-real-undefined.md)
@@ -125,5 +128,6 @@ Flake-vs-legitimate classification and the catalogue of recurring signatures wit
 - [slang coverage-macos -api -mtl is the only executor of TEST(metal) targets=all cpu/llvm legs](../learnings/1795248615558-slang-coverage-macos-api-mtl-is-the-only-executor-.md) — PR-CI green while those legs break; check coverage-macos for targets=all PRs
 - [Slang coverage-macos red since 11-21: metal coop-matrix × targets=all × [require] enforcement — TRACKED by #14690](../learnings/1795248757311-slang-coverage-macos-red-since-11-21-metal-coop-ma.md) — #14662 × #14540 interaction; test-infra, not a compiler bug; do not re-file
 - [targets=all "all targets pass" is validated by cpu/llvm legs only](../learnings/1795942625003-targets-all-all-targets-pass-is-validated-by-cpu-l.md) — (vk)/(glsl)/(cuda)/(dx) legs `ignored` on every GitHub-hosted runner; check merge-run logs for `ignored test:` before crying regression (#14766/#14767)
+- [curl error 618 at GitHub release-asset downloads = GitHub CDN infra flake (sccache setup step)](../learnings/1796097884143-curl-error-618-at-github-release-asset-downloads-g.md) — `error: 618` at `Installing sccache`; report PRs needing re-queue, don't file a regression issue
 
 _Catalog: [[wiki/index.md]]_
