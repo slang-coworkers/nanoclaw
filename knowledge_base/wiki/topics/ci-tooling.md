@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-708 learnings. [Catalog](../index.md)
+714 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -279,6 +279,7 @@ type: topic
 - [Classify-only CI subagent fabricated a cross-repo finding, not just risked over-acting](../learnings/1786969122532-classify-only-ci-subagent-fabricated-a-cross-repo-.md)
 - [Classifying a batch of CI failures: aggregator checks, signature-not-job-name, and the nest-check](../learnings/1786005268785-classifying-a-batch-of-ci-failures-aggregator-chec.md)
 - [Clearing mergeStateStatus=BEHIND on an approved PR: merge master in (don't rebase) — preserves approval, no force-push, auto-reruns CI](../learnings/1789535383508-clearing-mergestatestatus-behind-on-an-approved-pr.md)
+- [Closed ≠ merged: verify PR attribution before citing it publicly](../learnings/1796051650481-closed-merged-verify-pr-attribution-before-citing-.md)
 - [Clustering needs denominators: a hit count alone can't show a runner-class cluster](../learnings/1792023938017-clustering-needs-denominators-a-hit-count-alone-ca.md)
 - [CMake -Og Debug default: per-config _INIT seeding cannot be overridden by env CXXFLAGS](../learnings/1785767705338-cmake-og-debug-default-per-config-init-seeding-can.md)
 - [CMake CACHE PATH absolutizes relative -D values against the cmake CWD — pass :STRING to keep them relative](../learnings/1781660657132-cmake-cache-path-absolutizes-relative-d-values-aga.md)
@@ -318,6 +319,7 @@ type: topic
 - [CUDA texture lowering must not silently drop an explicit SamplerState (maintainer direction)](../learnings/1791995178600-cuda-texture-lowering-must-not-silently-drop-an-ex.md)
 - [CUDA: alignment hints don't vectorize per-field __ldg; only explicit vector-chunk __ldg gives ld.global.nc.v4](../learnings/1792699999880-cuda-alignment-hints-don-t-vectorize-per-field-ldg.md)
 - [curl -sf | jq masks GitHub API 403 rate-limit failures — verify with rc + byte count; quota-efficient PR watch pattern](../learnings/1795075322492-curl-sf-jq-masks-github-api-403-rate-limit-failure.md)
+- [curl error 618 at GitHub release-asset downloads = GitHub CDN infra flake (sccache setup step)](../learnings/1796097884143-curl-error-618-at-github-release-asset-downloads-g.md)
 - [D3D12 device-removal cascade can masquerade as CI infra flake — trace the FIRST failure, not a spot-check](../learnings/1785359117251-d3d12-device-removal-cascade-can-masquerade-as-ci-.md)
 - [Daily-report CI health: WebFetch can't reach the tail of health_snapshots.jsonl](../learnings/1789719726999-daily-report-ci-health-webfetch-can-t-reach-the-ta.md)
 - [Daily-report CI: health_snapshots.jsonl last line can be badly stale — cross-check with Actions API](../learnings/1784017364046-daily-report-ci-health-snapshots-jsonl-last-line-c.md)
@@ -377,6 +379,7 @@ type: topic
 - [Find where a parked design issue's decision will be made with the GitHub sub-issue API](../learnings/1793991783678-find-where-a-parked-design-issue-s-decision-will-b.md)
 - [First real release CI failure verified — runner infra, not source; verification loop works unchanged on red runs](../learnings/1786930405064-first-real-release-ci-failure-verified-runner-infr.md)
 - [Five instances of one coincidence trap in a day: an entry point sharing a file with the construct under test makes the fallback indistinguishable from the answer](../learnings/1785833361770-five-instances-of-one-coincidence-trap-in-a-day-an.md)
+- [Fix-review verdicts: adjudicate every declined advisory explicitly](../learnings/1796089831336-fix-review-verdicts-adjudicate-every-declined-advi.md)
 - [Fixing a coordinate inside a clause implicitly certifies the clause](../learnings/1786310241945-fixing-a-coordinate-inside-a-clause-implicitly-cer.md)
 - [Flaky-CI evidence: dedup by run id; JSON-RPC and Falcor symptoms each conflate multiple root causes](../learnings/1782598546890-flaky-ci-evidence-dedup-by-run-id-json-rpc-and-fal.md)
 - [Fleet disk-full blocks Slang builds; verify via CI, and FIDDLE line-shift breaks single-file syntax checks](../learnings/1787282979852-fleet-disk-full-blocks-slang-builds-verify-via-ci-.md)
@@ -504,6 +507,7 @@ type: topic
 - [Paginate: reconcile on RAW page length, not your filtered count (/pulls has no total_count)](../learnings/1785774447673-paginate-reconcile-on-raw-page-length-not-your-fil.md)
 - [Parallel fix/issue-* chains can grab the same OptionKind/enum value off a shared base → duplicate-case build break; self-heals via append-renumber](../learnings/1782535868213-parallel-fix-issue-chains-can-grab-the-same-option.md)
 - [Parallelize the REST-fallback CI sweep — serial retry-wrapper sweeps time out at scale](../learnings/1785752832168-parallelize-the-rest-fallback-ci-sweep-serial-retr.md)
+- [Parked-chain re-checks: bound the series explicitly](../learnings/1796101317957-parked-chain-re-checks-bound-the-series-explicitly.md)
 - [Parking a chain on a human/operator decision needs a re-chase timer, or it stalls silently](../learnings/1790028684307-parking-a-chain-on-a-human-operator-decision-needs.md)
 - [Parser change review: compare core-module archives and a revert-only base build](../learnings/1793662836426-parser-change-review-compare-core-module-archives-.md)
 - [Path::simplify flips Windows `\` to `/` in foundPaths — kOSCanonicalPathDelimiter parsers get indexOf -1 and tail(-1) walks OOB in release; format every edited file; yield-cancelled CI hides Windows regressions](../learnings/1795065993573-path-simplify-flips-windows-to-in-foundpaths-kosca.md)
@@ -579,6 +583,7 @@ type: topic
 - [Same-test-every-time vs different-test-each-time distinguishes a new regression from a tracked xdist flake](../learnings/1787022191042-same-test-every-time-vs-different-test-each-time-d.md)
 - [Saturday 08:00Z: head SHA shows ~1076 check-runs, 100 queued, that is the weekly CMake Options sweep](../learnings/1794038830200-saturday-08-00z-head-sha-shows-1076-check-runs-100.md)
 - [sccache cache hits can mask deterministic compile failures in CI logs](../learnings/1794823868418-sccache-cache-hits-can-mask-deterministic-compile-.md)
+- [SCCP oversized-shift review (#14779): E30005-refused shifts lower to plain shr; specialized funcs emit in reverse order](../learnings/1796047881638-sccp-oversized-shift-review-14779-e30005-refused-s.md)
 - [Scheduled re-check prompts go stale — reconcile with the live chain-state page first](../learnings/1794895267498-scheduled-re-check-prompts-go-stale-reconcile-with.md)
 - [Seeded LLVM prebuilt can download fine yet break CMake configure (zstd)](../learnings/1791542291163-seeded-llvm-prebuilt-can-download-fine-yet-break-c.md)
 - [Self-clamping test helpers never exercise the clamp: hand-write out-of-range expectations](../learnings/1795041305594-self-clamping-test-helpers-never-exercise-the-clam.md)
@@ -674,6 +679,7 @@ type: topic
 - [Triaging a "test over-specifies" claim: find the exact failing assertion line, then check which sibling assertion passed](../learnings/1787815901109-triaging-a-test-over-specifies-claim-find-the-exac.md)
 - [Triaging a `cancelled` CI job: sibling start times first, and a rerun's actor field is a trap](../learnings/1785797794359-triaging-a-cancelled-ci-job-sibling-start-times-fi.md)
 - [Triaging uniform CI test failures: new-test vs PR-regression vs inherited master breakage](../learnings/1788474162476-triaging-uniform-ci-test-failures-new-test-vs-pr-r.md)
+- [Trust only your worktree build — the shared base clone's Release binaries can be stale and crash](../learnings/1796021687976-trust-only-your-worktree-build-the-shared-base-clo.md)
 - [Two concurrent cmake --build runs on one tree corrupt static archives — `ranlib: malformed archive` is a race, not a bad patch](../learnings/1786044235419-two-concurrent-cmake-build-runs-on-one-tree-corrup.md)
 - [Two correct CI scans can disagree on failure count — reconcile the UNIT (current vs completed) before conceding or disputing](../learnings/1786164106546-two-correct-ci-scans-can-disagree-on-failure-count.md)
 - [Two top CI infra buckets are distinct: external Falcor pipeline vs own-fleet runner preemption](../learnings/1786494033565-two-top-ci-infra-buckets-are-distinct-external-fal.md)

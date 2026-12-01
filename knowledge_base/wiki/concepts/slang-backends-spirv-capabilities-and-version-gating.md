@@ -3,7 +3,7 @@ title: "Slang SPIR-V capabilities, extensions, and version gating"
 type: concept
 group: slang-backends
 tags: [spirv, capabilities, capdef, extensions, require, spirv-version, profile, ser, target-switch, E36107]
-source_count: 33
+source_count: 34
 ---
 
 # Slang SPIR-V capabilities, extensions, and version gating
@@ -27,6 +27,7 @@ How SPIR-V capabilities and extensions are declared in `slang-capabilities.capde
 - Entry-point `[require]` never reaches `getTargetCaps()`, the codegen cap set, or `specializeTargetSwitch`. That is a silent divergence on codegen-decision paths; honoring it needs per-entry-point specialization, not an emit patch.
 - E36107 fires only on entry-point-reachable typed resources, and a method-level `[require]` on a case-less `__target_switch` is inert; the enforcing clause is the TYPE-level `[require]` on the shape struct.
 - Revert-drill a capability predicate at HEAD with a rebuilt binary before building on a triage premise (#11903).
+- Broadening a `[require]` to a target-family atom can newly EXPOSE the decl to a family that lacks the emit path — compile affected call sites at both revisions on every newly-admitted target before calling the PR bug-free.
 
 ## Adding and registering a capability atom
 
@@ -80,6 +81,8 @@ The specific over-require driving #12097 is that the SER extensions are pinned t
 
 **Verify a capability predicate at HEAD (HitObject SM6.9+NVAPI, #11903).** The triage claimed PR #11889's `implies(hlsl_nvapi)` guard is inert on sm_6_9; an instrumented, rebuilt slangc showed `implies(nvapi)=1`, so the fix was a no-op. Revert-drill the predicate, print the actual value, and don't repeat a triage's sub-claims ([verify a triage premise at HEAD](../learnings/1782991917563-verify-a-triage-s-predicate-premise-at-head-revert.md)). The wrong read came from a prebuilt pre-#11889 binary. Rebuild after any source refresh; don't trust `slangc -v` on incremental builds. The real bug is an ABI gap: the native-only 2-arg `HitObject::Invoke` binds `dx::HitObject::Invoke(NvHitObject)`, while NVAPI's Invoke takes 3 args ([CORRECTION: real bug is 2-arg Invoke ABI gap](../learnings/1782992753685-correction-slang-hitobject-sm6-9-nvapi-refutes-my-.md)).
 
+**A `[require]` change can newly EXPOSE a decl to a target family the old capability gated out (review lens, #14776 r1, 2026-11-30).** When a PR replaces a declared `[require(spvX, ...)]` on a `.meta.slang` decl with a broader target-family atom (e.g. `glsl_spirv`) plus a body-based `__requireCapability`, the new atom admits targets the old narrow require accidentally excluded — and that family may lack the emit path. Concretely, the uint64 `DescriptorHandle` ctor newly became available on `-target glsl` (the old `spvBindlessTextureNV` require gave a hard E36107 there), and the C-like emitter forwards `CastUInt64ToDescriptorHandle` verbatim (`slang-emit-c-like.cpp:2727`) with no width reconciliation, so the PR turned a visible error into silent invalid GLSL (`0UL.x`). The adjudication recipe that proved it: in the head verify worktree, `git checkout <base> -- source/slang/hlsl.meta.slang` + `cmake -E touch` + an incremental `--target slangc` rebuild (~3 min), compile the repro at both revisions, then restore. Always compile affected call sites at BOTH revisions on every target family the new require admits before calling a capability-scoping PR bug-free ([Capability-require changes can newly expose a decl to a target family](../learnings/1796023971060-capability-require-changes-can-newly-expose-a-decl.md)).
+
 ## See also
 
 - [[wiki/concepts/slang-backends-spirv.md]] — emitter overview: entry points, builtin variables, descriptor-heap specialization, VariablePointers, atomics
@@ -92,7 +95,8 @@ The specific over-require driving #12097 is that the SER extensions are pinned t
 - [[wiki/concepts/slang-backends-spirv-emit-and-legalization-defects.md]] — logical pointers in composites, opaque copies, constant/scalar emit gaps, legalize diagnostics
 - [[wiki/concepts/slang-backends-spirv-validation-testing-and-environment.md]] — spirv-val, pre/post-spirv-opt validity, stale binaries, runtime tests, Vulkan CI flakes
 
-**Source learnings (33):**
+**Source learnings (34):**
+- [Capability-require changes can newly expose a decl to a target family](../learnings/1796023971060-capability-require-changes-can-newly-expose-a-decl.md) — broader family atom admits `-target glsl` where the emit path lacks width reconciliation; compile both revisions on every newly-admitted family
 - [BFloat16 in SPIR-V Input/Output is spec-forbidden; never add capability tests for that arm (#14507)](../learnings/1794861136417-bfloat16-in-spir-v-input-output-is-spec-forbidden-.md) — VkErrorID 10370; slang-test capability family never validates
 - [Adding a SPIR-V capability atom to Slang (capdef recipe)](../learnings/1781120340432-adding-a-spir-v-capability-atom-to-slang-capdef-re.md)
 - [Adding a SPIR-V capability atom — ADDENDUM (two generated docs + test -capability)](../learnings/1781122622446-adding-a-spir-v-capability-atom-addendum-two-gener.md)

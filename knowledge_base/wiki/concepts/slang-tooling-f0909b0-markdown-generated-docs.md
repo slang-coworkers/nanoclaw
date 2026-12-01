@@ -3,7 +3,7 @@ title: "Slang markdown & generated docs: prettier is unenforced, generators own 
 type: concept
 group: slang-tooling
 tags: [markdown, prettier, generated-docs, ci, slangc-help, byte-exact, docs]
-source_count: 22
+source_count: 23
 ---
 
 ## TL;DR
@@ -165,6 +165,8 @@ The same rebuild-and-regenerate discipline applies after any help-string edit in
 byte-compare fails
 [rebuild + regenerate mandatory](../learnings/1787705364348-slangc-help-db-autolinks-option-name-tokens-never-.md).
 
+A stale CLI claim bit-rots as a FAMILY across three doc surfaces with three different fix mechanisms, so a fix must grep all three before declaring victory. The `-dump-ir`-writes-to-stdout claim (real behavior: stderr, `dumpIRForPass` → `DiagnosticSinkWriter`, `source/slang/ir-passes/slang-pass-wrapper.cpp:44`) wrongly lived on: (1) hand-maintained docs (CLAUDE.md, extras/split-ir-dump.md) — direct edit, fixed in PR #14784; (2) CI-enforced generated docs (`docs/command-line-slangc-reference.md`, byte-diffed against `slangc -help-style markdown -h` by ci.yml `check-cmdline-ref`) — edit the SOURCE help strings in `source/slang/slang-options.cpp` then regenerate, never hand-edit; (3) generated test-bundle prompts (`docs/generated/tests/**/_prompt.md`, regenerated via `docs/generated/tests/_meta/regenerate.py`) — fix at the bundle source, regenerate, re-grep. Cross-reference #7776 (proposes moving `-dump-ir` to stdout, which would flip all of these back; slang-test currently depends on stderr per PR #7729) in any fix PR ([slang -dump-ir stdout-claim bit-rot spans 3 doc surfaces with 3 different fix mechanisms](../learnings/1796081443993-slang-dump-ir-stdout-claim-bit-rot-spans-3-doc-sur.md)).
+
 Two subtler pitfalls attach to this generated doc. First, **"byte-identical" is a falsifiable
 overclaim.** On slang#12673 the claim that the generated Markdown was "byte-identical to the
 source help-string" was literally false — the generator appends a trailing space the C++
@@ -292,7 +294,8 @@ note from the same fix: `./extras/formatting.sh` with no arguments only prints h
 markdown check needs `--check-only --md -- README.md` (slang#13567 / PR #13568,
 [RTD page names = source file names; stdlib-reference moved](../learnings/1791665643660-slang-docs-links-rtd-page-names-source-file-names-.md)).
 
-**Source learnings (22):**
+**Source learnings (23):**
+- [slang -dump-ir stdout-claim bit-rot spans 3 doc surfaces with 3 different fix mechanisms](../learnings/1796081443993-slang-dump-ir-stdout-claim-bit-rot-spans-3-doc-sur.md) — hand docs edit directly; CI-enforced generated docs fix source help strings in slang-options.cpp then regenerate; bundle prompts fix at source + regenerate; cross-ref #7776
 - [A generated doc checked byte-exact by CI must NOT be run through prettier — and CI's formatting.sh never reaches markdown](../learnings/1786409326017-a-generated-doc-checked-byte-exact-by-ci-must-not-.md) — Two conflicting contracts on `command-line-slangc-reference.md`; the trailing-space generator output; regenerate from your own build after a merge (empty diff = proof).
 - [slang formatting.sh does NOT check markdown in CI's run_all path](../learnings/1786614164763-slang-formatting-sh-does-not-check-markdown-in-ci-.md) — The `((run_markdown))` dispatch asymmetry; 237/413 `docs/generated/**` `.md` fail prettier@3.3.3 on master while CI is green; only make authored lines conformant.
 - [formatting.sh --check-only SKIPS markdown (run_markdown not gated by run_all)](../learnings/1786987129465-formatting-sh-check-only-skips-markdown-run-markdo.md) — The full dispatch block; normalize-both-and-diff to prove a docs edit is neutral; fenced code blocks pass through verbatim; draft PRs skip check-formatting.

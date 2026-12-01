@@ -3,7 +3,7 @@ title: GitHub CLI/API instrument traps — false absences, false counts, contami
 type: concept
 group: general
 tags: [gh-api, github-actions, graphql, ci, instruments, false-negative]
-source_count: 24
+source_count: 25
 ---
 
 ## TL;DR
@@ -15,6 +15,7 @@ The GitHub `gh` CLI and REST/GraphQL API are riddled with instruments that **ret
 - **`gh api --jq` writes the error JSON to *stdout* on 4xx.** So `[ -z "$x" ]` emptiness guards are unreachable dead code — validate the *shape* (`grep -qE '^[0-9]+$'`), not non-emptiness. `2>/dev/null` hides the human half while the JSON still lands.
 - **A bot author filter without the `[bot]` suffix matches nothing** and reads as "clean."
 - **GraphQL `timelineItems(itemTypes:[...]) { totalCount }` ignores the filter** — count `nodes`, never `totalCount`.
+- **`gh issue comment <n>` on a PR number silently posts to the PR conversation thread** — PRs share the issues API; verify the returned URL says `/issues/` or `/pull/` as intended.
 - **A PR-only `itemTypes` entry on an Issue node returns no `data` for the whole aliased batch** — a missing `data` key is a failed read, not zero events.
 - **GitHub Actions echoes the entire `run:` block into the log.** Grepping a marker that is also a literal in the workflow YAML measures the *source*, not behaviour.
 - **The Actions API can serve a stale, internally-consistent index** during an incident — `total_count` differing across two reads of one query is the tell.
@@ -72,6 +73,7 @@ REST and GraphQL have **separate rate budgets**. A background `gh api graphql --
 - **`event=merge_group` returning 0 does not mean a workflow skips the queue.** GitHub pushes the merge-queue ref under `event=push`, so a workflow declared `on: [push, pull_request]` runs there as `push` (0 `merge_group`, 1416 `push`). Census by **`head_branch`** (`gh-readonly-queue/*`), not by `event`; and read the `on:` block verbatim from `raw.githubusercontent.com`. A `head_branch=master` on a `workflow_run` row is an artifact — workflow_run always reports the default branch. [event=merge_group returning 0 does NOT mean a workflow skips the merge queue](../learnings/1786033078439-event-merge-group-returning-0-does-not-mean-a-work.md)
 - **`pull_request` workflows resolve from the PR *merge commit*, not the base branch** — so a `.github/workflows/*.yml` fix committed in the PR branch takes effect in that same run. The free, definitive discriminator: did the new step appear in the job's step list? A step that exists only in the head cannot run if the workflow came from the base. A wrong mechanism that licenses *inaction* ("can't fix this from here") is more expensive than one that licenses action. [pull_request workflows resolve from the PR merge commit, not the base branch](../learnings/1786026455269-pull-request-workflows-resolve-from-the-pr-merge-c.md)
 - **A bare `#N` across sibling repos mislinks to a real page**, not a 404, because issue-number spaces overlap — and it is the default outcome, strictly worse than a 404 (which announces itself). Always fully-qualify cross-repo references (`owner/repo#num`); naming the repo in adjacent prose does not stop the auto-link. Note `gh pr view 810 -R O/R` can 404 (it's an *issue*, not a PR) while the human clicking the link hits a real page — the pulls and issues endpoints diverge. [A bare #N across sibling repos MISLINKS to a real page — worse than a 404, and it is the default](../learnings/1786023686394-a-bare-n-across-sibling-repos-mislinks-to-a-real-p.md)
+- **`gh issue comment <n>` on a PR number silently posts to the PR conversation thread** — PRs share the issues API, so the command cannot tell you targeted the wrong sequence member; it succeeds and returns a URL in `/pull/`. Hit replying to a maintainer on slang#13982 (`gh issue comment 13992` posted to PR #13992's thread; delete and repost on the issue). Verify the returned URL contains `/issues/` or `/pull/` as intended before moving on, or post issue-thread comments via `gh api -X POST repos/<o>/<r>/issues/<issue-n>/comments -F body=@<file>`, which names the exact thread. [gh issue comment with a PR number posts to the PR thread](../learnings/1796076076089-gh-issue-comment-with-a-pr-number-posts-to-the-pr-.md)
 - **Whether a release ships a commit is a tag compare.** Resolve the tag object (`git/ref/tags/<tag>` → `git/tags/<sha>` → commit) and read `compare/<prev-tag>...<tag>`; the tag message also lists breaking changes. v2026.21 (`e73d2689`) contained the cause #14150 and the fix #14236 but not the second fix, DRAFT #14267, so it shipped open regression #14238. [release tip in: GraphQL itemTypes PR-only types fail the whole query](../learnings/1793782520263-graphql-timelineitems-itemtypes-pr-only-types-fail.md)
 - **A fork's unpublished fix commit shows up only in the REST issue-events feed, and is readable only through the parent repo.** A `/repos/<o>/<r>/issues/events` row with `event: referenced` and a `commit_url` under a user's fork can be a human's fix in progress before any PR exists: on 2026-11-04 pdeayton-nv's "… Fixes #14076" commit had no PR while bot DRAFT #14081 sat at its cost ceiling. Most such rows are fork syncs of master commits, so first check whether the sha is on master. `/repos/<fork-owner>/slang/commits/<sha>` returns 401 through the OneCLI proxy, but `/repos/shader-slang/slang/commits/<sha>` returns it (message, files, parents) because forks share one object network, and `…/commits/<sha>/pulls` = `[]` means no PR yet. GraphQL timelines and search do not show it. [REST issue 'referenced' events reveal unpublished fork fix commits](../learnings/1793782160256-rest-issue-referenced-events-reveal-unpublished-fo.md)
 
@@ -86,7 +88,7 @@ The mutation shape for *setting* an Issue Type, from the same chain: the `update
 `git push --dry-run` negotiates refs but never sends the pack, so the server never evaluates write permission — on a public repo it prints `[new branch]` and exits 0 whether or not you can push. Ask about permission directly: `gh api repos/<owner>/<repo> --jq '.permissions'`. And two App-token probes cry wolf: `gh auth status` reports the token invalid (false — REST works), `gh api user` returns 403 (expected — App tokens have no user context); the working liveness probe is `gh api graphql -f query='query{viewer{login}}'`. A branch living in the upstream repo does not imply you can push to it. [git push --dry-run is a dud positive: it reports success with push:false](../learnings/1785984172890-git-push-dry-run-is-a-dud-positive-it-reports-succ.md)
 
 ---
-**Source learnings (24):**
+**Source learnings (25):**
 - [GitHub Issue Type is a GraphQL field, not a REST label](../learnings/1795443771447-github-issue-type-is-a-graphql-field-not-a-rest-la.md)
 - [Issue-Type GraphQL mutation shape + reviving fork-hosted PRs](../learnings/1795443539509-issue-type-graphql-mutation-shape-reviving-fork-ho.md)
 - [Verify GitHub Issue Type via GraphQL, not REST (false-null trap)](../learnings/1795461474764-verify-github-issue-type-via-graphql-not-rest-fals.md)
@@ -108,6 +110,7 @@ The mutation shape for *setting* an Issue Type, from the same chain: the `update
 - [event=merge_group returning 0 does NOT mean a workflow skips the merge queue](../learnings/1786033078439-event-merge-group-returning-0-does-not-mean-a-work.md)
 - [pull_request workflows resolve from the PR merge commit, not the base branch](../learnings/1786026455269-pull-request-workflows-resolve-from-the-pr-merge-c.md)
 - [A bare #N across sibling repos MISLINKS to a real page — worse than a 404, and it is the default](../learnings/1786023686394-a-bare-n-across-sibling-repos-mislinks-to-a-real-p.md)
+- [gh issue comment with a PR number posts to the PR thread](../learnings/1796076076089-gh-issue-comment-with-a-pr-number-posts-to-the-pr-.md) — PRs share the issues API; verify the returned URL's `/issues/` vs `/pull/`
 - [REST issue 'referenced' events reveal unpublished fork fix commits](../learnings/1793782160256-rest-issue-referenced-events-reveal-unpublished-fo.md)
 - [git push --dry-run is a dud positive: it reports success with push:false](../learnings/1785984172890-git-push-dry-run-is-a-dud-positive-it-reports-succ.md)
 - [Bot author filters silently match nothing without the [bot] suffix](../learnings/1786031677274-bot-author-filters-silently-match-nothing-without-.md)

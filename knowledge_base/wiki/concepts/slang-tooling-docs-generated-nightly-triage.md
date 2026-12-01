@@ -3,7 +3,7 @@ title: "docs/generated nightly agentic suite: harness-rule fallout, building the
 type: concept
 group: slang-tooling
 tags: [slang-test, docs-generated, nightly, agentic-tests, exit-code, filecheck, triage, spirv-validation]
-source_count: 15
+source_count: 17
 ---
 
 ## TL;DR
@@ -40,6 +40,10 @@ source_count: 15
 - **A fixture sweep must also fix the generator prompts**, or regeneration brings the failures
   back (see the generated-docs page).
 - **A Nightly Coverage red can be the sibling Pages size budget**, not code.
+- **Generated-doc regeneration must be the PR's LAST commit** — run the anchor/freshness
+  regeneration AFTER the final source edit and record `mark-fresh` against that exact commit;
+  the `_meta` freshness lint cannot catch intermediate-commit staleness, so only ordering
+  prevents stale anchors from shipping.
 - **The nightly `agentic-tests` red on master is a stable, tracked failure set** (#14338, fix in unmerged draft PR #14442, 168 failures as of 2026-11-17) — compare failure-set composition across the last 5 nightlies before flagging a regression; identical composition = no new change. Same for the other recurring-infra reds: Nightly Coverage `merge-and-deploy` (Pages deploy in slang-coverage-reports) and `Check IR Version` (intermittent 403 on its comment step).
 
 ## The #14269 / #14422 exit-code rules and their nightly breaks
@@ -147,6 +151,23 @@ the corresponding `docs/generated/tests/coverage/` characterization files in the
 grep the suite for the affected semantics to find which files pin them
 [slang fix#14771: draft-PR CI dispatch skips silently; generated-test bundles regen via mark-fresh](../learnings/1795986537428-slang-fix-14771-draft-pr-ci-dispatch-skips-silentl.md).
 
+**The regeneration must be the PR's LAST commit — the `_meta` freshness lint cannot detect
+intermediate-commit staleness.** When a PR regenerates `docs/generated/**` artifacts (with
+`_meta/freshness.json`) and ALSO edits any file that can still change before the PR ships, run
+the anchor/freshness regeneration after the FINAL source edit and record `mark-fresh` against
+that exact commit; hit twice on #14776 (r2/r3, 2026-11-30): the doc regen ran mid-round, then a
+source comment grew +7 lines, so every shifted line anchor in `values.md` landed exactly 7 lines
+low at the shipped head and both `freshness.json` files recorded the intermediate
+`source_commit` (56600c66 vs head 713722ac25) — while the page self-reported fresh, because the
+watched-paths digest matches the recorded intermediate commit, pointing readers 7 lines into
+unrelated code. A `mark-fresh` ledger commit on top is fine (it touches no watched paths); a
+source edit AFTER generation is not. The reviewer-side corollary: a reviewer that reads each
+round's diff fresh has no chain memory, so a finding resolved by explicit agreement in an
+earlier round can reappear as a "new" gap — adjudicate it resolved-by-agreement against the
+recorded chain decision rather than relitigate
+([Generated-doc regeneration must be the PR's last commit — the _meta freshness lint cannot detect intermediate-commit staleness](../learnings/1796035470750-generated-doc-regeneration-must-be-the-pr-s-last-c.md),
+[Generated-doc regeneration must run AFTER the final source edit](../learnings/1796039088205-generated-doc-regeneration-must-run-after-the-fina.md)).
+
 ## What the masked failures were
 
 About 22 of the 80 broken fixtures check IR text or codegen (no diagnostic) and fail to compile
@@ -232,7 +253,7 @@ on its comment step ("at least one email address must be verified"). Stale
 `gh-readonly-queue/master` refs from months past (pr-10303, pr-10321, pr-12968) linger with old
 failing checks — only treat refs with recent check-run timestamps as live.
 
-**Source learnings (15):**
+**Source learnings (17):**
 - [slang-test exit-code rule (#14269) staled 80 nightly-only docs/generated fixtures](../learnings/1793866079028-slang-test-exit-code-rule-14269-staled-80-nightly-.md) — PR sweep covered `tests/` only; triage by FAILED set vs previous green nightly; Nightly Coverage Pages budget red
 - [Release-regression fixture lists for docs/generated nightlies include expected-failure rows — diff against FAILED lines](../learnings/1793866800949-release-regression-fixture-lists-for-docs-generate.md) — 89 messages vs 80 FAILED; `gh pr view --json files` caps at 100
 - [Nightly Slang Test: extract failing test names with "FAILED test: 'name'" pattern](../learnings/1795622585399-nightly-slang-test-extract-failing-test-names-with.md) — grep -oP lookbehind; 0 matches with FAILED: ≠ clean; comm-diff vs prior nightly
@@ -248,3 +269,5 @@ failing checks — only treat refs with recent check-run timestamps as live.
 - [Nightly agentic-tests failure is tracked (#14338/#14442)](../learnings/1794902690520-nightly-agentic-tests-failure-is-tracked-14338-144.md) — stable 168-failure set; compare composition across 5 nightlies; recurring infra reds not to flag
 - [docs/generated/tests is a live nightly test suite — regenerate characterization pins in PRs that change emitted signatures](../learnings/1795982433952-docs-generated-tests-is-a-live-nightly-test-suite-.md) — coverage/** pins run via `slang-test -test-dir docs/generated/tests`; `tests/` doesn't cover them; grep the suite for affected semantics
 - [slang fix#14771: draft-PR CI dispatch skips silently; generated-test bundles regen via mark-fresh](../learnings/1795986537428-slang-fix-14771-draft-pr-ci-dispatch-skips-silentl.md) — regen = `regenerate.py lint` + `mark-fresh` + commit `freshness.json` per `_meta/regenerate.md`; the tool is operator-driven
+- [Generated-doc regeneration must be the PR's last commit — the _meta freshness lint cannot detect intermediate-commit staleness](../learnings/1796035470750-generated-doc-regeneration-must-be-the-pr-s-last-c.md) — #14776: mid-round regen + 7-line comment growth shipped anchors 7 lines low; reviewer without chain memory re-raises resolved findings
+- [Generated-doc regeneration must run AFTER the final source edit (and two more #14776 traps)](../learnings/1796039088205-generated-doc-regeneration-must-run-after-the-fina.md) — mark-fresh against the exact commit; `IRLateRequireCapability` is side-effecting and survives DCE; capability-gated ctor → glsl = silent bad codegen

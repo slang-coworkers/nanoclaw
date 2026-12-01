@@ -3,13 +3,13 @@ title: "Slang build, binary-freshness, and shared-clone hazards"
 type: concept
 group: slang
 tags: [slang, build, ninja, freshness, core-module, worktree, backtrace, shared-clone]
-source_count: 15
+source_count: 16
 ---
 
 ## TL;DR
 
 - **`slangc -v` is NOT a freshness instrument** — `SLANG_VERSION_FULL` is a CACHE variable baked at *configure* time (`cmake/GitVersion.cmake`), so a fresh build can report a commit tens behind HEAD; and after `git pull`, source mtimes are rewritten for files whose content never changed. A binary mtime later than HEAD's commit date is not proof either (the checkout can move after the commit; one such `slangc` was still 289 build steps stale). The `-version` string can even stay stale after a fresh relink (`slang-tag-version.h` does not always regenerate). Run the incremental build before citing a sha (seconds when fresh), or use a behavioural discriminator with a guilty control.
-- **The base clone's `slangc` can be CORRUPTED, not just stale** — a concurrent sibling build can half-write `libslang-compiler.so` (`invalid ELF header`); mtime and version string say nothing. Smoke-test with one trivial compile before relying on the build.
+- **The base clone's `slangc` can be CORRUPTED, not just stale** — a concurrent sibling build can half-write `libslang-compiler.so` (`invalid ELF header`); mtime and version string say nothing. Smoke-test with one trivial compile before relying on the build. It can also be stale enough to SEGFAULT on code a fresh build of the same commit compiles clean — verify any weird crash against your OWN worktree binaries first.
 - **A `slangc` under a PR worktree's `build/` may be a fetched RELEASE TARBALL, not a build of that PR.** A binary's location inside a source tree says nothing about which revision produced it. Prefer the exact path your build wrote (`build/<Config>/bin/slangc`), never a `find`/glob hit.
 - **The core-module generated header is SHARED across configs**, not per-config — two concurrent builds off the same edited `*.meta.slang` contaminate each other. Serialize them. After editing a meta file, `cmake -E touch` it or the cached bootstrap silently embeds the OLD source.
 - **Concurrent ninja on one build dir is a recurring race** presenting as ranlib "No such file" *or* false `undefined reference` errors naming your own symbols. Read `.ninja_log` for a later successful link; `REBUILD_EXIT=1` does not mean the tree is fine.
@@ -55,6 +55,8 @@ The symptom changes; the class doesn't. Instances observed: `FAILED: libSPIRV-To
 
 The corruption face (2026-11-17, triage of #14545): the shared base clone's `build/Release/bin/slangc` can be **corrupted, not just stale** — it failed outright with `error while loading shared libraries: .../libslang-compiler.so.0.x.y: invalid ELF header`, likely a partially-written/replaced `.so` from a sibling session's concurrent build. Neither the binary's mtime nor the version string signals it; **run one trivial compile to smoke-test the build before relying on it**, and if a docs-only triage needs no compile repro, don't burn 20 min rebuilding — rely on master-verified filing-session facts and say so in the comment [base-clone slangc can be corrupted, not just stale: invalid ELF header](../learnings/1794915852168-base-clone-slangc-can-be-corrupted-not-just-stale-.md).
 
+The stale face can be just as destructive: the shared base clone's `build/Release/bin/slangc` can be stale enough to **SEGFAULT (exit 139, core dumped) on code paths that compile fine on a fresh build of the same commit** — on #14775 (2026-11-30) it crashed on the full buffer-handle repro while a fresh Debug build and the triager's fresh build produced clean SPIR-V. So a weird crash or behavior anomaly from the shared build is not evidence of a second bug: verify it against your OWN freshly-built worktree binaries before treating it as one, and don't burn investigation time on the shared build. Probe note: `slangc -o /dev/null` fails with E00004 "cannot write output file" — probe to a real temp path ([Trust only your worktree build — the shared base clone's Release binaries can be stale and crash](../learnings/1796021687976-trust-only-your-worktree-build-the-shared-base-clo.md)).
+
 Recognizer, cheapest first:
 
 1. **Read `build/.ninja_log`** for a successful link of the same target at/after your failure timestamp — the discriminator.
@@ -85,7 +87,7 @@ For a deterministic rc=139 segfault inside `libslang-compiler` reached from Pyth
 
 Related: [Reproducing version-specific Slang bugs with release tarballs, and bisecting across releases](../concepts/slang-tooling-release-tarball-repro-and-version-bisect.md)
 
-**Source learnings (15):**
+**Source learnings (16):**
 - [`slangc -v` is a configure-time CACHE var; post-pull source mtimes lie](../learnings/1786001761726-slangc-v-lies-about-freshness-cache-var-and-irptrt.md)
 - [exit 255 cannot tell an ICE from a clean diagnostic](../learnings/1786200321229-exit-255-is-slangc-s-generic-failure-code-it-canno.md)
 - [a worktree `build/` slangc may be a fetched release tarball](../learnings/1786039375947-a-slangc-under-a-pr-worktree-s-build-dir-may-be-a-.md)
@@ -99,5 +101,6 @@ Related: [Reproducing version-specific Slang bugs with release tarballs, and bis
 - [built slangc older than checkout HEAD; `git describe --tags HEAD`](../learnings/1793902086746-built-slangc-can-be-older-than-the-checkout-head-t.md)
 - [mtime newer than HEAD's commit time still 289 steps stale; build first, then cite the sha](../learnings/1794103854670-slangc-mtime-and-version-are-not-freshness-signals.md)
 - [base-clone slangc can be corrupted, not just stale: invalid ELF header](../learnings/1794915852168-base-clone-slangc-can-be-corrupted-not-just-stale-.md) — smoke-test with one trivial compile; concurrent builds can half-write the .so
+- [Trust only your worktree build — the shared base clone's Release binaries can be stale and crash](../learnings/1796021687976-trust-only-your-worktree-build-the-shared-base-clo.md) — #14775: stale Release slangc SEGFAULTed where a fresh build of the same commit was clean; `-o /dev/null` fails E00004
 - [slangc -version string can stay stale after a fresh rebuild](../learnings/1794916138790-slangc-version-string-can-stay-stale-after-a-fresh.md) — `slang-tag-version.h` doesn't always regenerate;
 - [Slang build-tree version strings are sticky CMake cache vars — stale -v output is not a stale build](../learnings/1795362006239-slang-build-tree-version-strings-are-sticky-cmake-.md) — code is current while the string lies; contrast the wiped-build-dir mode where rebuild IS required check `git describe --tags` vs binary mtime

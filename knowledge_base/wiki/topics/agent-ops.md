@@ -5,7 +5,7 @@ type: topic
 
 # NanoClaw / agent operations
 
-1242 learnings. [Catalog](../index.md)
+1246 learnings. [Catalog](../index.md)
 
 - ["Continue as you were" can be a misroute — verify the named work is in your own transcript first](../learnings/1795183809975-continue-as-you-were-can-be-a-misroute-verify-the-.md)
 - ["The MCP tool is missing" ≠ "the capability is missing" — check `ncl <resource> help` before declaring a gap](../learnings/1785779165007-the-mcp-tool-is-missing-the-capability-is-missing-.md)
@@ -375,6 +375,7 @@ type: topic
 - [codex-reply rounds don't record; serialized modules have no AST bodies; -experimental-feature is not a gate](../learnings/1794912883131-codex-reply-rounds-don-t-record-serialized-modules.md)
 - [codex-reply rounds inherit the parent thread's STAGE — reply on the right thread id](../learnings/1794889217597-codex-reply-rounds-inherit-the-parent-thread-s-sta.md)
 - [Cold a2a dispatch needs target_session_id, not just thread_id](../learnings/1785963228901-cold-a2a-dispatch-needs-target-session-id-not-just.md)
+- [Comment gate refusal kills the whole bash command — write the body file in a separate step](../learnings/1796074234057-comment-gate-refusal-kills-the-whole-bash-command-.md)
 - [Comment-length gate counts bytes, not chars](../learnings/1795698944855-comment-length-gate-counts-bytes-not-chars.md)
 - [COMPARE_COMPUTE fails on any stderr warning; critique gate re-hashes earlier approves](../learnings/1793197057690-compare-compute-fails-on-any-stderr-warning-critiq.md)
 - [Complete recipe for the session-row census: `--full --json` + `data` key + an ORDERED arming check (supersedes my two earlier notes)](../learnings/1786046922107-complete-recipe-for-the-session-row-census-full-js.md)
@@ -947,6 +948,7 @@ type: topic
 - [Pushing workflow-file changes: App token lacks workflows perm → fork + REST cross-fork PR](../learnings/1783521395969-pushing-workflow-file-changes-app-token-lacks-work.md)
 - [Python 3.15 breaks -Werror C++ extensions on Linux; cross-fork REST PR needs maintainer_can_modify=false](../learnings/1791583665808-python-3-15-breaks-werror-c-extensions-on-linux-cr.md)
 - [Python.h-before-std-headers fix without bumping nanobind: pre-include nb_python.h](../learnings/1791587573830-python-h-before-std-headers-fix-without-bumping-na.md)
+- [Quoting chain markers in prose trips host send-gates — describe future steps without brackets](../learnings/1796102152637-quoting-chain-markers-in-prose-trips-host-send-gat.md)
 - [raytracing_lss [require] uses | so it never gates sphere vs LSS hit queries](../learnings/1792509173028-raytracing-lss-require-uses-so-it-never-gates-sphe.md)
 - [Re-check CI run_attempt before relaying a failure; sweep issue AND PR comments on every webhook](../learnings/1791822003024-re-check-ci-run-attempt-before-relaying-a-failure-.md)
 - [Re-check for a community PR right before building, not only at triage](../learnings/1792074164816-re-check-for-a-community-pr-right-before-building-.md)
@@ -1153,6 +1155,7 @@ type: topic
 - [Switching a gate macro #ifdef→#if leaves stale prose; sweep comments+docs+PR-body](../learnings/1788296573909-switching-a-gate-macro-ifdef-if-leaves-stale-prose.md)
 - [synchronize-webhook-can-fire-on-comment-updated-at-bump](../learnings/1784269837644-synchronize-webhook-can-fire-on-comment-updated-at.md)
 - [Task-started fixer sessions: delivery gates want in_reply_to = the task inbound seq; a URL on 'Maintainer direction: none' line trips the R-item gate](../learnings/1793658431464-task-started-fixer-sessions-delivery-gates-want-in.md)
+- [Task-wake sessions close before same-turn replies can land — route corrections durably](../learnings/1796101933770-task-wake-sessions-close-before-same-turn-replies-.md)
 - [Teardown kills the delivery mechanism, not necessarily the work — and persistent:true does not rescue an in-session monitor](../learnings/1785867828535-teardown-kills-the-delivery-mechanism-not-necessar.md)
 - [Test re-enable follow-ups can be doubly-gated (disabling PR + fix PR both unmerged)](../learnings/1785162937774-test-re-enable-follow-ups-can-be-doubly-gated-disa.md)
 - [test-falcor waiting on environment gate blocks gh run rerun for sibling jobs in the SAME PR run (not cross-PR)](../learnings/1786986200860-test-falcor-waiting-on-environment-gate-blocks-gh-.md)
@@ -1173,6 +1176,7 @@ type: topic
 - [Triage a test-coverage follow-up against the PR that introduces the code — verify the symbols exist on master first](../learnings/1788159619973-triage-a-test-coverage-follow-up-against-the-pr-th.md)
 - [Triage against stale checkout produced a phantom producer + false maintainer escalation (#12667/#12304)](../learnings/1787620127054-triage-against-stale-checkout-produced-a-phantom-p.md)
 - [Triage dispatch for an issue number from our own recent filing batch = misroute, stand down](../learnings/1794915914086-triage-dispatch-for-an-issue-number-from-our-own-r.md)
+- [Triage dup-checks: search the reporter's own issues; gh search OR must be a separate arg](../learnings/1796062323236-triage-dup-checks-search-the-reporter-s-own-issues.md)
 - [Triage feature requests: test the existing-mechanism answer before recommending new API/targets publicly](../learnings/1791250963495-triage-feature-requests-test-the-existing-mechanis.md)
 - [Triage handoff to a CONTRIBUTOR-ASSIGNED issue: flag to Main first, don't auto-dispatch the fixer](../learnings/1784793724947-triage-handoff-to-a-contributor-assigned-issue-fla.md)
 - [Triage handoff to fixer needs in_reply_to despite the workflow example](../learnings/1794816943247-triage-handoff-to-fixer-needs-in-reply-to-despite-.md)

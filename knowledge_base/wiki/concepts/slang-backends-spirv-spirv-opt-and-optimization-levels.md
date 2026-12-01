@@ -3,7 +3,7 @@ title: "Slang SPIR-V: slang-glslang, spirv-opt, and optimization levels"
 type: concept
 group: slang-backends
 tags: [spirv, spirv-opt, spirv-tools, slang-glslang, optimization-level, O0, inlining, constant-folding, loop-unroll, wave-ops]
-source_count: 36
+source_count: 37
 ---
 
 # Slang SPIR-V: slang-glslang, spirv-opt, and optimization levels
@@ -21,6 +21,7 @@ How Slang's SPIR-V passes through the bundled `slang-glslang` module (SPIRV-Tool
 - The default preset's trailing `--eliminate-dead-code-aggressive` DCEs `OpUndef` stores — undef-store fixes don't survive; materialize a real constant, measure the FINAL artifact.
 - `-O0` doesn't stop Slang DCE of unused params; `-preserve-params` holds on SPIR-V only at `-O0` without `-Xspirv-opt` (GLSL/HLSL keep it); `-reflection-json` still lists it.
 - spirv-opt is size/perf only (binary size ≠ GPU runtime); `CreatePrivateToLocalPass` breaks function-`static` persistence; granular control via `RegisterPassesFromFlags`.
+- spirv-opt is a second downstream constant folder at `-O1+` (e.g. oversized 32-bit shifts) — identical pre-emit IR with different `-O0`/`-O1` SPIR-V points at spirv-opt, not the emitter; suite default `-O0` hides it.
 - Default-opt SPIR-V is exhaustively inlined into one `OpFunction`; WGSL/HLSL keep the call graph (no Slang heuristic) — wrapper chains cost DXC time unless `[ForceInline]`.
 - An `external/spirv-tools` assert is upstream: file there, expected-fail. slang-test's `-O0` default (PR #11805, COMPILE lines too) MASKS such aborts; `-O1+` still hits them; suite-wide `-O3` (#12247) revives them. Debug exit 134 = real abort.
 - Invalid SPIR-V only at `-O1+`, `-O0` correct ⇒ spirv-opt (#12104: IEEE-unsafe `x/x→1`).
@@ -78,12 +79,15 @@ How Slang's SPIR-V passes through the bundled `slang-glslang` module (SPIRV-Tool
 
 **spirv-opt will not CSE `OpGroupNonUniform*`.** Both CSE passes use `ValueNumberTable` (every non-combinator gets a fresh value number); `AddCombinatorsForCapability` lists no group/ballot op, and a group op depends on the active-lane set — CSE/hoisting is unsound. Dedup ops such as `WaveActiveCountBits` + `WavePrefixCountBits` in Slang IR with a participation-fenced block-local pass (PR #12848), never via `isMovableInst` ([no CSE of group ops](../learnings/1789578103315-spirv-opt-won-t-cse-opgroupnonuniform-they-re-non-.md)).
 
+**spirv-opt is a SECOND downstream constant folder — diff `-O0` vs `-O1` before blaming the emitter (#14778/PR #14779).** At `-O1+` slang hands the SPIR-V module to spirv-opt (slang-emit.cpp `needsOptimization`), which folds constants with its own rules — including oversized 32-bit shifts that Slang's own SCCP was just taught to decline. Symptom that cost an hour: *identical* pre-emit IR (verified via the `#if 0` "BEFORE SPIR-V EMIT" dump in slang-emit-spirv.cpp) but different SPIR-V between `-O0` and `-O1` — the emitter was innocent, and slang-test's suite default `-O0` means suite lanes only see slang's own module. Before blaming the emitter or hunting a phantom folder, diff `-O0` vs `-O1` output. Two A/B traps from the same change: (1) `git stash` is a NO-OP after the fix is committed (exit 0, "No local changes to save"), silently testing the FIXED build in what you think is a pre-fix A/B — for committed diffs use `git checkout <pre-fix-commit> -- <file>`, rebuild, and verify (grep the file, check binary mtime); a "pre-fix still fails" result from a stash-based A/B is untrustworthy. (2) Unfolding shifts that SCCP used to eat exposes the pre-existing E41030 warn pass on tests expecting clean stderr (countbits{8,16,64}.slang regressed, 15 lanes) — any unfold-more fix should grep tests for literal oversized `<<` before pushing ([spirv-opt is a second downstream constant folder + stash-A/B no-op trap](../learnings/1796044767178-spirv-opt-is-a-second-downstream-constant-folder-s.md)).
+
 Float reassociation under default fp-mode (#12160) is also a spirv-opt fold, gated on `NoContraction`; see [[wiki/concepts/slang-backends-spirv-precise-and-nocontraction.md]].
 
 ## See also
 
 [[wiki/concepts/slang-backends-spirv.md]] (emitter) · [[wiki/concepts/slang-backends-spirv-debug-function-info.md]] · [[wiki/concepts/slang-backends-spirv-precise-and-nocontraction.md]] · [[wiki/concepts/slang-backends-spirv-debug-info-emission.md]] · [[wiki/concepts/slang-backends-spirv-capabilities-and-version-gating.md]] · [[wiki/concepts/slang-backends-spirv-descriptor-handles-and-heap.md]] · [[wiki/concepts/slang-backends-spirv-entry-points-varyings-and-execution-modes.md]] · [[wiki/concepts/slang-backends-spirv-emit-and-legalization-defects.md]] · [[wiki/concepts/slang-backends-spirv-validation-testing-and-environment.md]]
-**Source learnings (36):**
+**Source learnings (37):**
+- [spirv-opt is a second downstream constant folder + stash-A/B no-op trap](../learnings/1796044767178-spirv-opt-is-a-second-downstream-constant-folder-s.md) — diff -O0 vs -O1 before blaming the emitter; `git stash` is a no-op after commit; unfolding shifts exposes the E41030 warn pass
 - [SPIR-V selections get no break semantics — why the breakable-region OpSwitch idiom cannot become OpBranchConditional (#14691)](../learnings/1795269794735-spir-v-selections-get-no-break-semantics-why-slang.md) — break-to-merge only from loop/switch constructs; removal needs IR-level restructure; `OpSwitch %uint_0` = spirv-opt, Slang emits an INT selector
 - [spirv-opt scalar SIGFPE INT64_MIN/-1 + OpSMod zero-remainder misfold (#13994)](../learnings/1795188782385-spirv-opt-scalar-sigfpe-int64-min-1-opsmod-misfold.md) — upstream const_folding_rules.cpp; assemble repros with --target-env spv1.6
 - [embedded default -O1 spirv-opt DCEs OpUndef stores (#14493)](../learnings/1794838503083-slang-embedded-default-o1-spirv-opt-dces-opundef-s.md) — materialize DefaultConstruct; `-dump-ir-after` goes to stderr

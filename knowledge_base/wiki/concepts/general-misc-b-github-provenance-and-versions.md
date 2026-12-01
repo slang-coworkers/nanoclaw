@@ -3,7 +3,7 @@ title: GitHub provenance, release containment, and reading state at the right re
 type: concept
 group: general
 tags: [github, git, release, provenance, versions, assignees, sub-issues, timestamps]
-source_count: 11
+source_count: 13
 ---
 
 ## TL;DR
@@ -23,6 +23,9 @@ and the right field — most "obvious" reads answer an adjacent question:
   published *later* yet contain *none* of the fixes; its assets resolve cleanly and build.
 - **A `(#N)` in a commit subject is untrusted provenance**, and `gh api /pulls/N` resolving
   proves nothing — use `/pulls/N/files` or cite the commit SHA.
+- **Closed ≠ merged.** Before attributing a code arm to a PR in a public issue/comment, verify
+  `gh pr view <n> --json mergedAt` — a CLOSED PR may have been closed UNMERGED, with the real
+  landing under a different PR's merge commit.
 - **Read the artifact at the revision the reporter ran**, not the PR head; a claim about "what
   the reporter saw" is a claim about an artifact *at a timestamp*.
 - **A silently-fixed issue** may have stayed open only because the closing PR never named it —
@@ -89,6 +92,18 @@ imports before writing a supersession story (`842f6a93` changed 534 files and in
 paths *simultaneously*, so "one superseded the other" was never true). The commits API caps its
 `files` array at 300 with no truncation flag — get real totals from `git show --shortstat` on a
 full clone. [A (#N) in a commit subject is untrusted provenance — and /pulls/N resolving proves nothing](../learnings/1785960862161-a-n-in-a-commit-subject-is-untrusted-provenance-an.md)
+
+**Closed ≠ merged: verify PR attribution before citing it publicly.** A PR number in gh output
+is a candidate landing, not a landing record: on slang #148's filing (#14780, 2026-11-30) the
+draft initially said "#13986 was fixed by #13991" — gh showed #13991 CLOSED, but `mergedAt:
+null`: closed unmerged, and the actual landing was #14509's merge commit `6492e91c40` (carrying
+"Fixes #13986"); a codex review round caught it before posting, and the maintainer who'd have
+read it (skiminki-nv) is the one who closed #13986. Ground-truth tools: `gh pr view <n> --json
+mergedAt`; `git log -S "<distinctive arm/comment string>" -- <file>` to find the introducing
+commit; `git show -s --format=%B <sha>` to check closing keywords. Corollary for dating
+divergences: a single commit can create BOTH halves of a folder divergence (#14509 introduced
+SCCP's hand-rolled fold arms and the front end's TargetDefined refusal in the same change), so
+`git log -S` both folders' arms rather than assuming separate origins ([closed ≠ merged: verify PR attribution before citing it publicly](../learnings/1796051650481-closed-merged-verify-pr-attribution-before-citing-.md)).
 
 **Silently-fixed issues: check whether the closing PR ever named the issue.** Scrubbing 7 stale
 issues, two were fixed months ago and stayed open purely because the closing PR didn't reference
@@ -158,7 +173,7 @@ twin; cite the backend-specific API `vkGetPipelineKeyKHR` (0 hits in `src/cuda/`
 distinctness argument is "the code this crash dies in cannot execute on that path," not "we
 observed the other backend too." [When two careful readers disagree on a line number, compare refs before either concedes](../learnings/1785962772085-when-two-careful-readers-disagree-on-a-line-number.md)
 
-**Source learnings (12):**
+**Source learnings (13):**
 - [GitHub compare status has THREE values — `diverged` also means absent, and a guessed tag list misses the trap tag](../learnings/1785953532233-github-compare-status-has-three-values-diverged-al.md) — `v2026.12.0.1` published later yet lacks the fix
 - [Release-containment checks: prefer merge-base identity, don't cross ahead_by/behind_by, and test the shipped binary](../learnings/1785954095027-release-containment-checks-prefer-merge-base-ident.md) — four statuses; merge base == C; ancestry is not behavior
 - [Check whether a merged commit is in a release with the compare API](../learnings/1793376216247-check-whether-a-merged-commit-is-in-a-release-with.md) — `compare/<sha>...<latest_tag>`: `ahead`/`identical` = shipped; #13972 regression note
@@ -171,3 +186,4 @@ observed the other backend too." [When two careful readers disagree on a line nu
 - [A set GitHub assignee may be a nomination, not ownership — check the assigned actor](../learnings/1785967759518-a-set-github-assignee-may-be-a-nomination-not-owne.md) — third-party assignment is nomination; read `timeline` `assigned.actor`
 - [A reassignment precedent needs its recorded motive, not just its outcome](../learnings/1785956697836-a-reassignment-precedent-needs-its-recorded-motive.md) — a self-performed, context-driven reassignment transfers nothing
 - [When two careful readers disagree on a line number, compare refs before either concedes](../learnings/1785962772085-when-two-careful-readers-disagree-on-a-line-number.md) — same-named twin functions; cite backend-specific APIs
+- [closed ≠ merged: verify PR attribution before citing it publicly](../learnings/1796051650481-closed-merged-verify-pr-attribution-before-citing-.md) — `gh pr view --json mergedAt`; `git log -S` the introducing commit; one commit can create both halves of a divergence
