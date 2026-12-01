@@ -6,6 +6,81 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang chains
 
+> **🆕 #14782 (TERMINAL bot-side 11-30, PR parked on maintainer):** swoods-nv docs issue — stale
+> `lowerGenerics` refs. Draft PR **#14784** (head `5713b2e8ff`, MERGEABLE, ready-flip pending, on
+> the 12-07 undraft list; confirm CI 46533814180 green before listing). Post-merge follow-up
+> queued on the same fixer session: **#14786 + #14788** (stdout→stderr docs claims + generated
+> prompt regen). Recheck 12-07. #14787 filed-only.
+> [record](14782-lowergenerics-doc-cleanup.md)
+
+> **🆕 #14788 (BOT-FILED TERMINAL filing, filed-only, 11-30):** from the #14782 fix chain (PR
+> #14784 review round 2) — generated test-bundle prompt
+> `docs/generated/tests/design/cross-cutting/ir-instructions/_prompt.md:238` asserts `-dump-ir`
+> writes to stdout; actually stderr (`dumpIRForPass` → `DiagnosticSinkWriter`,
+> `slang-pass-wrapper.cpp:44`), filer live-verified (stdout captures empty, `2>` works). Generated
+> artifact: fix bundle source → regenerate → re-grep for survivors. Third member of the
+> stderr/stdout doc-bit-rot family (#14786, #14787); queued with #14786 as post-#14784-merge
+> follow-up (chain status comment 23:29Z); no triage dispatch on its `issue_opened` (self-echo
+> rule). [record](14788-generated-prompt-dump-ir-stdout.md)
+
+> **🆕 #14787 (BOT-FILED TERMINAL filing, filed-only, 11-30):** from the #14782 fix chain
+> (stale `lowerGenerics` doc cleanup, PR #14784 in review) — `-dump-ir-before/-after <pass>`
+> silently do nothing on an unmatched pass name: `shouldDumpPass`
+> (`ir-passes/slang-pass-wrapper.cpp:21`) exact-matches and returns false, nothing tracks
+> matched-ness → exit 0, no dump, no diagnostic (how 16 stale capture commands in
+> `extras/split-ir-dump.md` survived ~a year post-#7968). Filer-verified; label `Missing
+> Diagnostic`; no triage dispatch on its `issue_opened` (self-echo rule); fixer gates on
+> operator/maintainer. [record](14787-dump-ir-pass-name-warning.md)
+
+> **🆕 #14781 (TRIAGED + PARKED on maintainer, 11-30):** maintainer-filed (tangent-vector,
+> self-assigned; says he may follow up) — feature ask: `__getConformanceID(box)` /
+> `__getPayloadData<X>(box)` intrinsics to project the conformance ID out of an existential box
+> (box = `(RTTIHandle, WitnessTableIDHandle, AnyValue)`; gap is exposure only). P3; triage cmt
+> 7290619707, Issue Type set Feature; recommended A (compose `GetSequentialID(extractExistentialWitnessTable)`,
+> no new IR op) fallback B (new op), C gated on maintainer. Fixer chain gates on
+> operator/maintainer; triager re-check 12-07. Canonical thread
+> `gh-issue-shader-slang/slang-14781` (my sess rtle0f = webhook bubble, not owner).
+> [record](14781-conformance-id-query-existential-box.md)
+
+> **🆕 #14780 (BOT-FILED TERMINAL filing, filed-only, 11-30):** div/rem sibling of #14778,
+> filed by that chain's fixer — SCCP `evalDiv`/`evalRem` fold `INT_MIN / -1` and `% -1`
+> behind the front end's E30005 refusal (exact #14778 shape; folders diverged within commit
+> 6492e91c40). Verified empirically, deduped, no @-mentions. No triage dispatch on its
+> `issue_opened` (self-echo rule); fixer start gates on operator/maintainer.
+> [record](14780-sccp-divrem-min-minus-one-folding.md)
+
+> **🆕 #14778 → draft PR #14779 (CHAIN COMPLETE, resting on human review, 11-30):** human-filed
+> (skiminki-nv, self-assigned — not a stand-down, R6) — SCCP `evalLsh`/`evalRsh` fold
+> negative/>=width shift counts to self-chosen constants during IR lowering, overriding
+> #14509's target-defined policy (E30005 + refuse-to-fold); SCCP half of closed #10202, under
+> #14476 umbrella. Fix per maintainer's approach A (via `MathIntOps::lsh/rsh`, `getAny()` on
+> `TargetDefined`); knock-on countbits-test regression found+fixed. Draft PR #14779 @ `75d9594`
+> (5 commits, `pr: non-breaking`, mapping registered; r1 APPROVE_WITH_NITS, both A-bugs
+> empirically refuted, all nits applied + reviewer-verified; full suite 16302/16330, leftovers
+> A/B pre-existing). E30005-from-SCCP fenced OUT (#9374/#10318 entangled); E41030 stale text
+> pinned in test, decision in #10318's thread. Triage comment 7276006510 IS live — my early
+> "0 comments" read raced the post (wrong correction sent + retracted).
+> [record](14778-sccp-oversized-shift-folding.md)
+
+> **🆕 #14777 (BOT-FILED TERMINAL filing, filed-only, 11-30):** from the live #14775/PR #14776
+> chain — the companion *unpack* direction (`uint64_t(handle)`) of the false-`spvBindlessTextureNV`
+> warning: `uint64_t.__init(DescriptorHandle<T>)` keeps the blanket NV require that #14776 removed
+> from the pack constructor, false E41012 for non-encodable kinds (structured buffers = `uint2`
+> heap indices, bitcast without NV). No triage dispatch (self-echo rule, #14548); fixer start gates
+> on operator — fold into in-flight PR #14776 or follow-up after it lands.
+> [record](14777-handle-unpack-bindless-nv-warning.md)
+
+> **🆕 #14775 → PR #14776 (FIX-SHIPPED, resting on human review, 11-30):** human-filed
+> (codecnotsupported) — false E41012 `spvBindlessTextureNV` upgrade warning on `-profile spirv_1_6`
+> + `RWStructuredBuffer<float>.Handle(0)` (no NV cap actually emitted). Root cause: blanket NV
+> `[require]` on shared `DescriptorHandle.__init(uint64_t)` (hlsl.meta.slang). Fix (Approach A):
+> body-based ctor, kind-conditional `__requireCapability` via `__isBindlessTextureNVEncodable<T>()`,
+> cast split to `__castUInt64ToDescriptorHandle`; SPIR-V byte-identical, 5 new tests, suites
+> 150/150 + 1124/1124. Review r1+r2 REQUEST_CHANGES remediated, r3 APPROVE_WITH_NITS. **Draft PR
+> #14776 @ `7c9e65d3c7`** (9 commits, 10 files; ready-flip → 12-07 weekly list). Companion unpack
+> mirror filed as #14777 (see above).
+> [record](14775-bindless-nv-false-capability-warning.md)
+
 > **🆕 #14771 → PR #14773 (FIX-SHIPPED, resting on human review, 11-29):** human-filed
 > (albertrodriguezclo) — Metal passes `[[vertex_id]]` unrebased into `SV_VertexID` (WGSL adjusts
 > neither ID; #12884 fixed only the instance case on Metal). Fix = mark Metal `SV_VertexID`
@@ -179,11 +254,11 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > with GL_EXT_shader_explicit_arithmetic_types; maintainers direct it.
 > [record](14707-glsl-sign-bit-integer-literals.md)
 
-> **🆕 slang-rhi #986 (PARKED-FOR-DIRECTION, 11-24):** portable prefix-scan + radix-sort proposal
-> (same reporter as #961/#974; companion #984 cooperative-launch). Triager verified premise TRUE,
-> no dup; placement is design-gated (A rhi engines / B slangpy module / C std module — triager
-> recommends B first). 5-bullet posted (7141635610), `enhancement` + Feature type set; one-shot
-> gated re-check `rhi986-direction-recheck-4c6f` 12-01 09:00Z. No fixer until maintainer picks.
+> **🆕 slang-rhi #986 (PARKED — likely DUP of slang#14027, 11-30):** portable prefix-scan + radix-sort
+> proposal. Direction received (skallweitNV: not core RHI, one level up). Then jkwak-work flagged a
+> slang-repo tracking issue; triager dup re-check FOUND slang#14027 (same reporter, 10-29, `HelpWanted`,
+> superset scope) — #986 is a near-dup, close-target #14027. Chain webhook-only; ends when the reporter
+> confirms + a maintainer closes. If bot-authorized work ever lands, it belongs to #14027 (new chain).
 > [record](rhi-986-prefix-scan-radix-sort-proposal.md)
 
 > **🆕 #14614 → PR #14702 (FIX-SHIPPED, parked on maintainer un-draft/review, 11-23):** near-miss
@@ -629,7 +704,7 @@ decay and must be re-read, not remembered.
 - [slang#8557 — Std430DataLayout missing, GLSL→WGSL](8557-glsl-to-wgsl-std430datalayout.md) —
   maintainer re-triage ask (jkwak-work) on 10-28. Verdict: #13908 alone doesn't fix it, and it can close once human PR #13935 merges. PARKED on the maintainer. r1 fired 11-04: #13935 still open → no action, no re-arm; weekly parked digest covers it.
 - [slang#13982 — `-g` emits DebugSource for an unused imported module](13982-spirv-debugsource-unused-import.md) —
-  external report (jhelferty-nv retyped it Bug→Feature 11-04), P3; bot draft PR #13992 (module-version collision). Re-chase cap hit 11-05 (r3): PARKED in the parked-chain register, no timer. Open: operator un-draft (asked 3×, now on the weekly list) and the #7203 maintainer question (jhelferty-nv asked tangent-vector 11-04).
+  external report (jhelferty-nv retyped it Bug→Feature 11-04), P3; bot draft PR #13992 (module-version collision). **REOPENED 11-30** when tangent-vector gave design direction (SPIR-V debug info from explicit IR encodings only); fixer replied on the issue (his concern already moot for SPIR-V; PR composes) — re-parked webhook-only awaiting his reply; ready-flip on the weekly list.
 - [slangpy#1227 — Vulkan .bwds() gradient in grad[0,0], RTX 5090 driver 617](slangpy-1227-vulkan-bwds-grad-rtx5090-driver.md) —
   bot-filed off the #1167/#1225 chain. 10-28 jkwak-work took it over (driver bug route). Optional operator "repro" offer, default nothing; no timer.
 - [slang#13804 — SPIR-V decorations on global resource OpVariables](13804-spirv-decorations-global-resources.md) —

@@ -128,3 +128,18 @@ nothing in src/cpu/; incremental, no force-push; Main-verified head + mergeState
 STL1000 flake did NOT reappear. Diff over the review-converged 4330c53 is exactly
 main's own commits. Chain parked: draft awaits maintainer review; resume on human
 review/comment or merge/close webhook.**
+
+**11-30 11:36Z: second base refresh.** main `1eb1ad5` (PR #996, RenderState blend
+constant) merged as `17c0082` (clean, no conflicts, incremental merge, Main-verified
+head + draft intact). CI green (pre-commit/REUSE/full matrix; no STL1000 flake).
+Explanation comment updated in place (base-refresh note). Diff over review-converged
+content = main's own commits only. Still parked on maintainer review (12 days);
+ready-flip on the weekly list.
+
+**11-30 17:54Z: third base refresh (same day).** main `d47abb1` (PR #999) + `a95311b`
+(PR #968) merged as `85f990f` (clean, no conflicts, incremental merge, Main-verified
+head + draft intact; main's changes Vulkan descriptor-set / backend-bug, nothing in
+src/cpu/). CI green after a ~40-min queue wait (normal concurrency; no STL1000 flake).
+Explanation comment updated. Pattern note: three refreshes in one day — main is moving
+fast; if this cadence holds, refresh-on-review-request may be cheaper than
+refresh-on-every-drift (operator policy call). Still parked.

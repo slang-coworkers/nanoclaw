@@ -218,3 +218,25 @@ fallback; 1 armed (slangpy#934 jhelferty-nv, human), slang#13542 no longer
 armed. GC 759 GB free (30.6%), REAP 8 / KEEP 120, not under pressure.
 State saved _meta.tick=418 (guard passed). Runbook "latest tick dir"
 pointer advanced tick417 → tick418.
+
+## tick 422 (2026-11-30 17:00 gate nudge tick)
+
+tick422 = tick421 helpers unchanged (419–421 have no history entries — clean
+same-shape ticks), paths repointed, since= reset to 2026-11-30T12:00Z (tick
+421's start), disp-overrides reset to {}. Clean cached tick (~25 min): gate
+nudge flag (slang-14780) verified FALSE positive — our own bot Terminal filing
+by the #14778 fix chain (SCCP INT_MIN/-1 div/rem sibling of PR #14779's
+oversized-shift fix; memory/slang/14780-*.md has the chain record; #14548
+self-echo rule) → dispositioned `advisory:filed-only`, re-scan must_nudge 1→0,
+0 chain-nudges sent, reconciliation clean. 1 real 🔼 (14778 — fixer opened PR
+#14779 15:14Z after tick-421's nudge; CI run 46441817885 queued); slangpy-1223
+🔼 was churn, excluded from real-updates. 2 CI rebase nudges sent (rhi-976 /
+rhi-989, ✅→✅⤵️ BEHIND again hours after tick-421 refreshes; both delivered
+17:13Z, direction=in verified). 22 escalates + cost_stopped 14589 unchanged.
+slang#14771 runner stall persists (run 46323900094 waiting 17.7h, 51 jobs).
+Auto-merge: slang#13542 re-armed + BEHIND, slangpy#934 dirty — both human PRs.
+GC 741 GB free (29.8%), REAP 9 / KEEP 121; coverage 16 ok / 2 paused, no
+gaps. Board delivered in 2 parts (msg2 carried all 32 inline rows — empty
+msg3 skipped, headers retitled 1/2, 2/2). State saved _meta.tick=422 (guard
+passed). Runbook "latest tick dir" pointer advanced tick418 → tick422 (419–421
+never advanced it).

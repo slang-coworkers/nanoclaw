@@ -64,6 +64,16 @@ re-armed the next one-shot itself: `i14086-recheck-cbd3` (session sess-179544966
 11-23 16:01Z, process-after 2026-11-30 16:00Z). Report asks nothing; no reply, no operator escalation
 (parked-chain register + webhooks cover the wake path).
 
+## 11-30 re-check (#14086)
+
+The triager's one-shot (session `system:tasks:i14086-recheck-cbd3`, fired 11-30 16:01Z) reports: still
+parked, no human activity since 11-02 (the assignment), jkwak-work owns the bundled #14268 decision.
+Verified on GitHub: open, 1 comment (last 10-30), assignee jkwak-work, labels Diagnostics+reproduced,
+`updated_at` 2026-11-02T18:50Z — unchanged. The triager re-armed the next one-shot itself:
+`i14086-recheck-2-ad4f` (session sess-1796054471117-oqbul5, created 11-30 16:01Z, process-after
+2026-12-07 16:00Z) — session row verified. Report asks nothing; no reply, no operator escalation
+(state unchanged, no new facts).
+
 ## 11-06 re-check (#14089)
 
 The triager's t-e18700 report (msg 2, 16:31Z) says #14089 is still parked. I verified it on GitHub: 1 comment (the

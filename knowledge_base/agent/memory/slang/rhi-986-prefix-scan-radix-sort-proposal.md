@@ -120,3 +120,29 @@ tail-block handling, #974 (CPU parallel dispatch) is perf-only for these kernels
   shader-slang/slang#986 is an unrelated 2016-era merged PR.
 - Shared learnings: thread-group-size/dispatch-override facts (#961 probe); parked-chain mechanics
   (timeline re-check, webhook-only after one silent re-check); wave intrinsics have no IR opcodes.
+
+## Disposition (dated)
+
+- **11-24 19:08Z:** triaged (feature-request/low/P3), parked for maintainer direction — triager
+  5-bullet comment 7141635610, `enhancement` + Issue Type=Feature. Gated one-shot re-check
+  `rhi986-direction-recheck-4c6f` set for 2026-12-01 09:00Z.
+- **11-25 19:12Z:** jhelferty-nv asked skallweitNV for a placement view (comment 7170572191);
+  relayed to the triager owner session, no bot reply (not addressed to us).
+- **11-29:** skallweitNV answered (comment 7272326489): does NOT belong in core RHI; could ship as
+  extras in-repo or separate repo; generally belongs one level up in the stack — sgl/slangpy.
+  Direction received (rules out A, confirms B), but it is a placement opinion, not an implement
+  go-ahead, and the exact home (extras vs separate repo vs slangpy proper) is still open.
+- **11-30 07:59Z (triager [Report]):** disposition updated to parked-with-direction; re-check
+  CANCELLED as redundant (its wake condition already fired and was handled). No fixer dispatch —
+  no explicit go-ahead; if one lands, the work surface is slangpy/sgl (a NEW chain), not slang-rhi.
+  Webhook-only monitoring; next natural move belongs to maintainer/reporter.
+
+Owner sessions: triager `sess-1795546894250-exgkxw` (thread `gh-issue-shader-slang/slang-rhi-986`).
+Do NOT dispatch a fresh triage chain on this issue's webhooks — the chain exists and is parked.
+- **11-30 18:12Z (triager dup re-check, prompted by jkwak-work's comment 7287452911):** dup FOUND —
+  shader-slang/slang#14027 (same reporter, filed 10-29, `HelpWanted`, OPEN): "standard module of
+  portable parallel primitives" — scope is a superset of #986; #986's only delta (RHI placement)
+  was already answered "no" by skallweitNV. Triager's original no-dup was wrong (gh-search OR
+  quoting + missed the reporter's own prior issues; both appended as shared learnings). Nothing
+  posted (no authorization). Endgame: reporter confirms → maintainer closes #986 → terminal.
+  Slang-side tracking continues on #14027 (read-first if a bot-mention ever lands there).

@@ -20,15 +20,12 @@ pdeayton-nv: #14111, #13850; and others).
 
 **New dated entries (list sends, carry-over adds, RESOLVED removals) go to [[undraft-asks-weekly-list-history.md]], never here.** This file holds only the rules, the current pending-state table and the method; full dated detail lives in the history sibling and the linked chain records.
 
-## Current state (2026-11-26)
+## Current state (2026-11-30)
 
-- **Last list sent 11-23** (3rd list, dashboard send id 31, 25 rows) - awaiting operator bulk answer or maintainer flips; live-verify every row (draft flag, head, CI) before listing or acting again. Rows + dispositions: history sibling.
-- **Rolled again to the next list:** #13027 #13038 #13970 slangpy#1158 rhi#869.
-- **Never-listed, ready-flip pending (roll to the next Monday list; live-verify first):**
-  - slang#14773 (fixes #14771, Metal SV_VertexID rebase; chain closed bot-side 11-29 23:3x, head `b5584fd` (master merged in), r2 APPROVE_WITH_NITS applied, local suites green; CI at head only in bot-priority yield, no evidence while draft; P2 - no per-PR ask) - [14771-sv-vertexid-metal-rebase.md](../slang/14771-sv-vertexid-metal-rebase.md)
-  - slang-rhi#990 (fixes slang-rhi#989, CUDA dispatch host overhead; chain closed bot-side 11-27, final head `5259ff2`, CI green all platforms, MERGEABLE; P2 - no per-PR ask) - [rhi-989-cuda-dispatch-host-overhead.md](../slang/rhi-989-cuda-dispatch-host-overhead.md)
-- **Parked, carried (NOT un-draft rows):** #14549 (A5 docs-regen gate stands + E39034 collision with draft #14497), #14362 (maintainer Q1 unanswered since 11-05), #13972/#13991 (parked on silent maintainers since 11-04), #14276 (awaiting skiminki-nv under #14458; final one-shot recheck 12-09).
-- **CI caveat for the next list:** #14606/#14637/#14643/#14667 at-head CI runs were `waiting` since 11-18-20 (SM80 pool starvation) - confirm green at listing time.
+- **Last list sent 11-30** (4th list, dashboard send id 45, 25 rows) - operator has answered none of the lists (11-09, 11-23, 11-30). Live-verify every row (draft flag, head, no human CHANGES_REQUESTED) before listing or acting again. Rows + dispositions: history sibling.
+- **Rolled to the 12-07 list (verified 11-30, review-complete):** slang #14580 #14606 #14637 #14643 #14667 #14685 #14761 #14773 #14776 **#14784** (added 11-30 late — #14782 chain, Terminal bot-side, confirm CI green before listing), rhi#990. (#14776 added 11-30 evening — #14775 chain, r3 APPROVE_WITH_NITS, head 7c9e65d3c7.)
+- **Parked, carried (NOT un-draft rows):** #14549 (A5 docs-regen gate stands + E39034 collision with draft #14497), #13972/#13991 (parked on silent maintainers since 11-04), #14276 (awaiting skiminki-nv under #14458; final one-shot recheck 12-09). #14362 left the parked set (kaizhangNV flipped it ready 11-26).
+- **Unanswered separate asks:** #13079 (regression exception, asked 11-23 20:31Z, dashboard row 515182).
 
 - **Method that worked:** match open bot drafts (`gh pr list --author app/nv-slang-bot`) to supervisor-state dispositions and
   `slang/*.md` lines naming the PR. Live-check them with one aliased GraphQL batch (isDraft, reviews, closing-issue labels), then get
