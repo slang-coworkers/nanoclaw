@@ -60,3 +60,11 @@ terminal chain: two separate problems — (1) AST-level loop-count inference mis
 `i < 0xFFFFFFFFFFFFFFFFull` to `0 < -1`). No bot mention (checked live) → no reply, no dispatch.
 Recorded for the #13978/#13984 parked chain in
 [project_13973_builtin_call_constant_fold_history] — terminal-his state unchanged.
+
+**TERMINAL 2026-11-30 (Main, live-verified; postmortem saved).** skiminki-nv's **PR #14747**
+("ir-sccp: Use MathIntOps for integer comparisons", **merged 11-30 10:33:17Z**) fixes both parts at
+the IR comparison primitive — **#13985 CLOSED** and sibling **#13978 CLOSED** via it (no auto-keyword
+on #13985; closed explicitly). His 11-24 two-part diagnosis is thereby fully addressed: the
+MathIntOps primitive carries correct signedness for uint64 comparisons in SCCP, eliminating both the
+zero-trip warning source and the loop-deletion misfold. Nothing bot-actionable remains on this
+chain.

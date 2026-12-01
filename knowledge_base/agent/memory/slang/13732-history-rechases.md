@@ -147,3 +147,10 @@ New dated entries go **here**. When this file nears 12 KB, condense the oldest "
 - Issue comment 6278114155: updated_at 11-22 15:39:41Z, names caf4c9c96 (cb4ad5253a also appears, in its head-history list) — the 11-22 triager dispatch is confirmed complete.
 - Weekly dashboard row sent 11-26 (cadence 11-26 → next 12-03); successor one-shot scheduled 2026-11-30T15:00Z (case-2 fire, no row).
 - Side finding (master storeCoherent split-member OpStores, probe scratch-13732/store-coh2.slang): still no operator answer — dashboard sess-1776713576150-9fon2n rows 11-20T18:23Z→11-26T14:55Z checked, no reply to the 10-29/11-05 asks. Not re-asked, not raised in the row.
+
+## Re-check 2026-11-30 15:00Z — case 2: nothing changed (no row)
+
+- PR #13734 OPEN, head `caf4c9c964177d784e0d7b8dc3ee91466f07088c` unchanged (PR updated_at still 11-19T15:06:56Z), `mergeable_state` behind, jkwak-work still the only requested reviewer. No new reviews (all listed reviews ≤10-28, none by a human maintainer); no PR comments since 11-26T15:00Z; no issue comments since 11-26T15:00Z; no timeline events after 11-26.
+- Issue comment 6278114155: updated_at still 11-22T15:39:41Z, still names caf4c9c96 (short SHA) — current-head naming holds, no edit needed.
+- Side finding (master storeCoherent split-member OpStores, probe scratch-13732/store-coh2.slang): still no operator answer — dashboard sess-1776713576150-9fon2n rows since 11-26T15:00Z checked (232 rows, seq 515215→515996, 11-24T03:32Z→11-30T14:43Z window; keyword scan coherent/storecoh/scratch-13732 = 0 hits; all rows bot traffic). Not re-asked, not raised anywhere.
+- Disposition: watch-only; no dashboard row this fire (off weekly cadence; next weekly row 12-03). Successor one-shot scheduled 2026-12-03T15:00Z with the same prompt.

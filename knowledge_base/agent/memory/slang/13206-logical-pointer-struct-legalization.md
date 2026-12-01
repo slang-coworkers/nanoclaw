@@ -34,3 +34,4 @@ tags: [slang, spirv, type-legalization, parked]
   with no timer ([reask cap](../orchestrator/reask-cap-park-after-final-ask.md)), and does not re-arm.
 
 - 2026-11-16 04:45Z re-check: no human activity on #13206/#13305 since the 11-06 reassign (source: public pages via WebFetch; gh API returned 401 that day). No `ping 13206` through dashboard seq 512357. Told the dashboard it is still waiting; re-armed one-shot `recheck-13206-pr13305` for 2026-11-30T09:00Z.
+- 2026-11-30 09:00Z re-check: no human activity on #13206/#13305 since 2026-11-16 (gh API worked this time; PR still open draft at 2fa1283bda, issue open). No `ping 13206` through dashboard seq 515944 (the only 13206 hit after 512357 was my own 11-16 report at seq 512374). Told the dashboard it is still waiting; re-armed one-shot `recheck 13206 pr13305` for 2026-12-14T09:00Z.
