@@ -80,12 +80,13 @@ function openAISecretExists(): boolean {
 
 // ─── auth step ───────────────────────────────────────────────────────────
 
-function ensureAnswer<T>(value: T | symbol): T {
+// Exclude<T, symbol>: clack 1.6+ types cancel as a unique symbol (see setup/lib/runner.ts ensureAnswer).
+function ensureAnswer<T>(value: T): Exclude<T, symbol> {
   if (p.isCancel(value)) {
     p.cancel('Setup cancelled.');
     process.exit(1);
   }
-  return value as T;
+  return value as Exclude<T, symbol>;
 }
 
 export async function runCodexAuthStep(): Promise<void> {
