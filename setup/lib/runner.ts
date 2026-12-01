@@ -512,10 +512,12 @@ export async function fail(stepName: string, msg: string, hint?: string, rawLogP
  * gracefully. Cancel is exit 0 — it's not an abort worth logging to the
  * progression log, since the operator initiated it deliberately.
  */
-export function ensureAnswer<T>(value: T | symbol): T {
+// Exclude<T, symbol>, not T | symbol: clack 1.6+ types the cancel value as its
+// own unique symbol, so T would otherwise infer as e.g. string | unique symbol.
+export function ensureAnswer<T>(value: T): Exclude<T, symbol> {
   if (p.isCancel(value)) {
     p.cancel('Setup cancelled.');
     process.exit(0);
   }
-  return value as T;
+  return value as Exclude<T, symbol>;
 }
