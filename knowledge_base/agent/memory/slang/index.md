@@ -6,6 +6,39 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang chains
 
+> **✅ #14806 (TERMINAL bot-side 12-02 00:17Z, superseded by reporter's PR #14807):** MEMBER
+> skallweitNV header-hygiene bug — public `slang-com-helper.h`/`slang-com-ptr.h` pull in C++ STL
+> includes. Triaged bug/P3 reproduced; fixer stood down before any edit: the reporter's own PR
+> **#14807** (opened 36 s after the issue, OPEN @ `f19d46b3b`) implements Approach A identically
+> incl. the slang-rhi submodule side — bot close-out cmt 7330342291. Human merge of #14807 closes.
+> Do not re-dispatch its webhooks. Lesson: check for the reporter's own in-flight PR at triage time.
+> [record](14806-public-header-stl-includes.md) · [triage memo](raw/triage-14806.md)
+
+> **🆕 #14791 → draft PR #14793 (TERMINAL our side 12-01 15:51Z, resting on maintainer review):**
+> user-filed WGSL bug — Optional-returning property getters miss the setter-only
+> auto-ForceInline grant, constant `hasValue` stays in the callee, `if(let)` branch survives
+> into WGSL, Tint rejects the guarded `textureSample`. Final head `a041f345` (auto-ForceInline
+> for Optional-returning getters + E55219 recursion diagnosis + expansion-ancestry inline
+> guard), 2 full review rounds closed, repro real-Tint OK both variants, suites green (1
+> known #14687 flake unrelated). **Ready-flip pending → 12-07 weekly list**; breadth question
+> (all getters vs Optional-only) flagged for maintainers. Mid-chain: r2 was blocked ~4h by
+> reviewer provider-death, resolved on the operator ladder (attempt-3). Side-find relayed to
+> triager (WGSL `-disable-non-essential-validations` + recursion → specializeAddressSpaceForWGSL
+> loop). Record: [14791-wgsl-optional-getter-forceinline.md](14791-wgsl-optional-getter-forceinline.md)
+
+> **🆕 #14783 → draft PR #14789 (BOT-SIDE FULLY COMPLETE 12-01, resting on maintainer review):**
+> maintainer-filed feature (tangent-vector, self-assigned) — `[__ConformanceID]` /
+> `[__RequiresExplicitConformanceIDs]` source-level attributes feeding the existing
+> conformanceIdOverride → `IRSequentialIDDecoration` path. Draft PR #14789 @ `11efca398`
+> (19 commits incl. r1 response + r2 nit pass, `pr: non-breaking`, mapping registered):
+> r1 REQUEST_CHANGES fully applied; r2 APPROVE_WITH_NITS 0 bugs (09:29Z), nits applied.
+> One A/B disagreement (SLANG_OK-vs-SLANG_FAIL on conflicting override) flagged for the
+> maintainer. Tests all green (single compute fail = pre-existing master fp8/GLSL ICE).
+> Ready-flip pending (12-01 undraft carry-over; confirm at-head CI green before listing).
+> 4 spurious fixer provider-failure notices in ~11h, zero work loss (infra alert posted then
+> retracted; learning appended). Owner: fixer sess-1796072471854-ccxwrz.
+> [record](14783-conformance-id-attributes.md)
+
 > **🆕 #14782 (TERMINAL bot-side 11-30, PR parked on maintainer):** swoods-nv docs issue — stale
 > `lowerGenerics` refs. Draft PR **#14784** (head `5713b2e8ff`, MERGEABLE, ready-flip pending, on
 > the 12-07 undraft list; confirm CI 46533814180 green before listing). Post-merge follow-up
@@ -338,9 +371,11 @@ acting on a chain — these hold verified receipts (shas, job ids, log line numb
 decay and must be re-read, not remembered.
 
 ## Map
+- [slang#14794 — slangc hang on recursion + -disable-non-essential-validations (specializeAddressSpace re-enqueue)](14794-specialize-address-space-recursion-hang.md) — **TERMINAL our side 12-01 18:49Z: draft PR #14795 @ `14dec1d`** (side-find of #14791; enqueue bound + E55201 cycle diagnosis; r1 APPROVE_WITH_NITS closed; repro matrix 6×hang→rc=2; suites green). **Ready-flip pending → 12-07 list**; pointer-arg policy question flagged for maintainers; mid-chain provider-death self-recovered. Detail in the record.
+- [slang#14791 — WGSL: Conditional-to-Optional conversion breaks textureSample uniformity (PR #14793)](14791-wgsl-optional-getter-forceinline.md) — **TERMINAL our side 12-01 15:51Z: draft PR #14793 @ `a041f345`**, 2 full review rounds closed, real-Tint OK, ready-flip pending 12-07 list; mid-chain reviewer provider-death resolved on operator ladder. Side-find spun off → [#14794](14794-specialize-address-space-recursion-hang.md). Detail in the record.
 - [slang#14687 — warped-sampling-1d.slang (glsl) fails at random on Linux T4](14687-warped-sampling-cross-workgroup-race.md) — human-filed 11-21 (jkwak-work), triaged P2 CI test-infra: cross-workgroup race in the test itself (timing luck, not a compiler bug). **Draft PR #14689 (test-only dispatch fix) PARKED on human review + CI; ready-flip weekly list.** Webhook-driven. Detail in the record.
 - [slang#14682 — E56003 "use of uninitialized opaque handle" for an uninitialized struct whose texture field is never used](14682-uninit-opaque-handle-field-insensitive.md) — human-filed 11-21 (pdeayton-nv), triaged bug/medium/P2 (IR type legalization: `legalizeUndefined` is field-insensitive); **PR #14686 draft LIVE @ 5fac1baa** (undef-aggregate decomposition), reviewer round in flight. Full state in the record.
-- [slang#14672 — Move the slangc multiple-source-files test into slang-test, remove tools/slangc-test (PR #14675)](14672-migrate-slangc-test-multiple-source-files.md) — TERMINAL our side: PR #14675 head `2deaddee` (master sync 11-22; tier-split #14674 conflict resolved); jkwak-work flipped READY + approved once (auto-dismissed by the nit push) — awaiting re-approval + merge. Webhook-driven (pr-mapping → fixer).
+- [slang#14672 — Move the slangc multiple-source-files test into slang-test, remove tools/slangc-test (PR #14675)](14672-migrate-slangc-test-multiple-source-files.md) — **✅ TERMINAL 12-01 21:45:56Z: PR #14675 squash-MERGED by jkwak-work @ `39a0d13e0c`, issue auto-closed 3 s later.** E2E ≈ 11 d filed→merged (bot-side done by 11-20 23Z; tail = human re-approval after the 11-22 master-sync round, tier-split #14674 conflict). Fixer cleanup complete; nothing in flight.
 - [slang#14671 — Align texture sampling overloads with HLSL and target capabilities](14671-texture-sampling-overloads-hlsl-targets.md) — TERMINAL our side 11-21: draft PR #14683 @ `82500e64a` (APPROVE_WITH_NITS), 5 open rulings with tangent-vector; ready-flip weekly list; webhook-driven. Related: #9210.
 - [slang#14670 — CI: close slang-test coverage gaps (job matrix, skip-lists, disabled tests)](14670-ci-coverage-gaps.md) —
   maintainer CI-meta issue (jkwak-work, self-assigned; R6 dispatch 11-20). Triaged 18:36Z:
@@ -454,7 +489,7 @@ decay and must be re-read, not remembered.
 - [slang#14477 — Constant-value/conversion diagnostics sub-umbrella](14477-constant-value-diagnostics-umbrella.md) — maintainer (skiminki-nv) 11-16, sub-umbrella of #14473 for constant-value/conversion diagnostics. NO DISPATCH; reference from future diagnostics sub-issues.
 - [slang#14474 — SLANG_DISABLE_EXCEPTIONS: fatal diagnostics kill the embedding process](14474-disable-exceptions-fatal-diagnostic-process-death.md) — PR #14501 RESTING on maintainer @ 55ef7859e; parked on jkwak's callback-design pick (cmt 7047352135); ready-flip weekly list; webhook-only. History in the split files below.
   - [History split 11-21](14474-disable-exceptions-fatal-diagnostic-process-death_history.md): [1](14474-history-1-triage-and-crash-storm.md) · [2](14474-history-2-pr-14501-review-rounds.md) · [3 — live](14474-history-3-maintainer-pivot.md)
-- [slang#14473 — Constant folding umbrella](14473-constant-folding-umbrella.md) — maintainer tracking issue (skiminki-nv 11-16), NO DISPATCH; sub-umbrella **#14478** grew to 10 formal sub-items — **11-20 re-check verdicts (fixed / no-repro / held-on-#14468 / parked / → #12443) in the record**. Children-sweep one-shot armed 11-24. Sub-umbrella: [#14482 semantics/spec](14482-constant-folding-semantics-umbrella.md) — also NO DISPATCH.
+- [slang#14473 — Constant folding umbrella](14473-constant-folding-umbrella.md) — maintainer tracking issue (skiminki-nv 11-16), NO DISPATCH; sub-umbrella **#14478** grew to 10 formal sub-items — **11-20 re-check verdicts (fixed / no-repro / held-on-#14468 / parked / → #12443) in the record**. Children-sweep one-shot armed 11-24. Sub-umbrella: [#14482 semantics/spec](14482-constant-folding-semantics-umbrella.md) — triaged 11-17 (INPUT post), parked awaiting skiminki-nv; one-shot re-check 12-01 confirmed no change, no further re-checks.
 - [slang#14471 — windows-aarch64 slangc 0xC0000005 = new runner image MSVC 14.52; pinned 14.44 via PR #14491](14471-windows-aarch64-runner-image-msvc-crash.md) — CI infra, not a Slang bug. **TERMINAL**: #14471 closed 11-14 via merged pin PR #14491; 11-19 recurrence resolved 11-20 via merged PR #14642 (dup #14499 closed, native ARM64 runner). Detail in the record.
 - [slang#14469 — getEntryPointHash ignores a composite's other entry points (cache-collision)](14469-getentrypointhash-composite-other-entry-points.md) — human (Kaoru-misono) 11-13; jkwak-work self-assigned same day, Bug + Q4 2026 milestone. HELD rung 4: no dispatch, no post (webhook lagged 3 d, no harm). **11-17 03:1xZ: backlog-released to slang-triager (assignee-only hold struck); triager session ihmpgc.**
 - [slang#14453 — CUDA: `DescriptorHandle` from `uint2` in a `static const` initializer skips E36107 and emits invalid code](14453-cuda-descriptorhandle-static-const-init-undiagnosed.md) — maintainer (jkwak-work) 11-11 07:59Z, assigned to the author by jhelferty-nv; follow-up of merged PR #14204 (#13107). HELD rung 4: no dispatch, no post.
@@ -1079,7 +1114,7 @@ decay and must be re-read, not remembered.
 - [slang-rhi#985 — Metal: honour `existingDeviceHandles` (MTLDevice, MTLCommandQueue)](rhi-985-metal-existing-device-handles.md) —
   triaged 11-24 (feature-request, P2, all premises confirmed). PARKED on direction: skallweitNV confirms
   slot layout + own/borrow treatment, or operator authorizes a fix chain (RetainPtr never TransferPtr crux).
-  Re-check `recheck-rhi-985-36bc` 12-01.
+  Re-check `recheck-rhi-985-36bc` fired 12-01: no maintainer activity, park stands; no further re-check — supervisor tick is the backstop.
 - [slang#13549 — bump pinned LLVM to drop the ARM COFF patch](13549-llvm-pin-coff-patch.md) — OPEN; llvm/llvm-project#229712 merged 10-26 but is in no LLVM release yet (not 23.1.5, 11-06); maintainer-owned (jkwak-work); one-shot re-chase `rechase-slang-13549-r2-8b4e` 11-20 09:00Z
 - [slang#13565 — SemanticChecking compile-time step since 10-07](13565-semcheck-compile-perf-step.md) — OPEN, maintainer-owned (jvepsalainen-nv), silent; re-measure from absolute daily medians. Re-chase `rechase-13565-r5-a966`.
 
@@ -1179,7 +1214,11 @@ decay and must be re-read, not remembered.
 
 - [slang#14480 — static_assert/constexpr constant-folding umbrella](14480-static-assert-constexpr-umbrella.md) — sub-umbrella of #14473. Triaged 11-17; **parked awaiting maintainer direction** (decomposition/child seeding). Re-check 11-24: no change; re-chase r1 `rechase-slang-14480-r1` fires 12-08 04:00Z (cap 3).
 
+- [slang#12946 — Verify Falcor2 CI bridge status / Falcor metrics coordination](12946-falcor2-bridge-smoke-stale.md) — triage-only, PASSIVE since 12-01 re-check (no maintainer activity; falcor2 smoke workflow stale since 2026-09-08 while falcor1 nightly stays healthy). No scheduled re-checks; resume triggers: maintainer comment or new smoke run → dispatch slang-triager on the canonical thread.
+
 - [slang#14753 — WGSL: stale `@interpolate`/semantic decorations on plain structs](14753-wgsl-stale-interpolation-plain-struct.md) — human-filed 11-29 (P2 WGSL). Bot-side TERMINAL same day: draft PR #14761 (head `9828bb62d4`, APPROVE_WITH_NITS applied, repros fail-master/pass-head, wgsl 206/206 metal 301/301) awaits human review + ready-flip (weekly list; live-verify CI run 46243622462 before listing).
+
+- [slang#13498 — breaking-change policy documentation](13498-breaking-change-policy-parked.md) — PARKED, webhook-only resume since 12-01 re-check (swoods-nv/tangent-vector policy discussion has produced no direction; no policy PR; triage digest cmt 6939391333 still last). On maintainer direction → [Triage handoff] to slang-fixer (staged: A doc-mirror align, B full policy doc) per triage memo `triage-13498.md`. No further scheduled re-checks.
 
 - [Discord drafts filing batch 2026-11-17](discord-drafts-batch-2026-11-17.md) — h7per P0-cand + 5 verified
   Discord drafts (11/12/14/15/16) + #6947 comment, all verified PASS on master; staged, blocked on the triager's

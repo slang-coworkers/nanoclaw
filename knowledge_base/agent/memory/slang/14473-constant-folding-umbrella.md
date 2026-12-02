@@ -52,8 +52,14 @@ folding FP constants. Same ruling as the parent: maintainer tracking issue, **no
 (FloatToHalf NaN narrowing) was made a sub-issue of #14481 on 11-13 — the hold there is unaffected
 (see [14386](14386-floattohalf-half-nan-signaling.md)). GitHub API still 401 at intake (known
 fleet-wide outage, already on the dashboard). Re-checked 11-24: no change since the triager's
-11-17 comment (still newest, no maintainer reply). Final one-shot re-check armed for 12-01
-(`14481-float-umbr-recheck-ce12`); after that the chain rests on webhook delivery only.
+11-17 comment (still newest, no maintainer reply). FINAL auto re-check ran 12-01
+(`14481-float-umbr-recheck-ce12`): verified live — open, no labels, newest comment still the
+11-17 one, 6 sub-issues unchanged, no maintainer activity; the triager re-verified live and
+confirmed branch 3 the same hour (no post per no-delta rule; its chain records now
+terminal-parked). Side fact: sub-item #13845 closed 11-19 — individual fix, not umbrella
+direction. **Re-arming STOPPED** — the chain now rests on webhook
+delivery (maintainer comment = live inbound) and the parked-chains register only. Never create a
+recurring task for this issue.
 
 ## 2026-11-20 sub-umbrella #14478 re-check verdicts
 
