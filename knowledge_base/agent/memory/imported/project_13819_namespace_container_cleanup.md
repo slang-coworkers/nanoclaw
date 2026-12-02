@@ -22,5 +22,9 @@ bot-authored PR (session on `gh-pr-shader-slang/slang-11449`), and #13750 has a 
 (Main + fixer sessions on `gh-issue-shader-slang/slang-13750`, plus re-check task
 `i13750-recheck-4d91`). Related chain: [[project_13701_reopened_nested_namespace_scope]].
 
-**Resume** only on a comment that @-mentions @nv-slang-bot, or on an operator ask. Mentions arrive
-as webhooks, so this needs no re-check timer.
+**Resume** only on a comment that @-mentions @nv-slang-bot, or on an operator ask, or when the
+prerequisite state changes. Mentions arrive as webhooks, but the park is dependency-gated, so the
+triager chain runs a ~2-week one-shot re-check series (verified live each pass): 1st re-check
+2026-11-17, 2nd 2026-12-01 05:00Z — both clean (no new comments on #13819 since triage comment
+6938712032; #13750 open/on hold; #13956 open proposal sketch). Next: `i13819-recheck-2-a802`
+(triager group), 2026-12-15 05:00Z. Decision owner: skiminki-nv.

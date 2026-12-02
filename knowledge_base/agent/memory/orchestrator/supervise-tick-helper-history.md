@@ -240,3 +240,29 @@ gaps. Board delivered in 2 parts (msg2 carried all 32 inline rows — empty
 msg3 skipped, headers retitled 1/2, 2/2). State saved _meta.tick=422 (guard
 passed). Runbook "latest tick dir" pointer advanced tick418 → tick422 (419–421
 never advanced it).
+
+## tick 425 (2026-12-02 02:00 gate nudge tick — redo of the aborted Dec-1 17:00 run)
+
+The Dec-1 17:00Z tick-425 attempt died mid-run (payload+scan+runs done, no ci/board/state/
+tracker — state stayed at tick-424, no nudges sent; preserved as tick425-aborted/). This
+tick redid it fresh: tick425 = helpers copied from tick425-aborted (already tick425-pathed;
+since= 2026-12-01T04:00Z correct, kept), relaycheck.py T= re-dated to 2026-12-01T04:00:00Z
+(aborted run had missed it — still 2026-11-29), disp-overrides reset, lo-cache rebuilt from
+tick425-aborted/payload3.json + prev-la from its sessions.json → cached pull ~3 min, refetch
+0/0. Gate nudge flag (slang-14806) verified FALSE positive — fixer stood down 00:16Z because
+the maintainer reporter (skallweitNV) opened his own PR #14807 36 s after filing; bot
+stand-down comment on the issue; dispositioned `advisory:maintainer-driving`, re-scan
+must_nudge 1→0, 0 chain-nudges sent, reconciliation clean. 4 🆕 (14791, 14794 fix chains
+w/ draft PRs #14793/#14795; 14797 member-driven design ask, parked; 14806 as above). 2 real
+🔼 (14783 final head 11efca398, quick checks green; 14481 terminal-parked register-only);
+slangpy-1223 🔼 was CI-babysitter churn, excluded from real-updates. 1 CI-rebase nudge sent:
+rhi-989 PR #990 green-but-BEHIND again (rhi main moved 12-01 22:49Z; 0 waiting rhi runs) —
+pinned …-vfgn30, delivered 02:14Z, nudgedAt recorded. **Held the slang 14775/14782 BEHIND
+refreshes:** the slang yield-gate deadlock is back (~18 bot workflow_dispatch runs waiting on
+falcor-build-approval-gate, oldest Nov-25; 14783/14791/14794 ⏳ cells are gate-bound priority
+yields) — a merge-master would just enqueue more zombie dispatches; board carries the
+blocker + per-#13126/#13864 fixer-cancel recommendation. Auto-merge: 3 armed slang PRs (all
+human, REST fallback after a GraphQL 502) + slangpy#934. GC 732 GB free (29.5%), REAP 9 /
+KEEP 126, coverage fresh, no gaps. 22 retro-wave escalates + cost_stopped 14589 unchanged.
+Board delivered in 3 parts; state saved _meta.tick=425 (guard passed); tracker appended.
+Runbook "latest tick dir" pointer advanced tick422 → tick425 (423/424 never advanced it).
