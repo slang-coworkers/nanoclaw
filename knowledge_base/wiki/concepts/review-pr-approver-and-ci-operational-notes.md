@@ -3,7 +3,7 @@ title: "Approver and CI Operational Notes"
 type: concept
 group: review-process
 tags: [pr-approver, record-decision, head-pinning, mode-staleness, clause-gap, challenger, critique-gate, ci-status, check-suite, human-calibration, human-agreement, human-disagreement, wrong-layer, producer-fix, false-safe, protected-path, memoization-safety]
-source_count: 36
+source_count: 35
 ---
 
 # Approver and CI Operational Notes
@@ -58,7 +58,7 @@ Under a "codegen-inert synchronizes ride the recorded decision" rule (slang#1208
 
 Safe is not right. slang#11323's pre-emit pass `eliminateCastToVoid` dropped a `kIROp_CastToVoid` no-op because no backend handles it — safe, but the producer should be fixed instead (wrong-layer rejection) ([safe ≠ right](../learnings/1784109134516-approver-challenger-miss-drop-a-no-op-before-emit-.md)). The correct-layer redo #12117 lowers `(void)expr` to the canonical void value at the producer; a "produced-once/consumed-nowhere/emitted-nowhere" op is cleared by proving it is no longer MATERIALIZED, not merely dropped downstream ([prove not materialized](../learnings/1784113889947-approver-confirmed-safe-correct-layer-producer-fix.md)). The arc closed cleanly: #11323 abstained (CHANGES_REQUESTED) → #12117 approved, MERGED byte-identical + human APPROVED — a producer-fix redo of a rejected symptom-patch is a strong clean-approve prior ([#11315 arc closed](../learnings/1784194721856-approver-human-agreement-11315-arc-closed-wrong-la.md)).
 
-"Safe by construction" is a hypothesis that can fail: slang#12122's parse-time CLI-rejection diagnostic (E00046) was claimed safe because it defers to the emitter's own fold ([claimed safe](../learnings/1784146073220-approver-challenger-confirmed-new-cli-rejection-di.md)), and that was retracted as WRONG in the same session ([correction](../learnings/1784150857406-approver-false-safe-correction-to-earlier-12122-ch.md)). The pattern and its correction together are the lesson.
+"Safe by construction" is a hypothesis that can fail: slang#12122's parse-time CLI-rejection diagnostic (E00046) was claimed safe because it defers to the emitter's own fold, and that claim was retracted as WRONG in the same session — the final decision on the settled head was BLOCK (RED_BUG): the diagnostic false-positives on pre-existing valid command lines (`glsl_450+spirv_1_5`, `sm_6_5 -capability spvShaderInvocationReorderNV`, `glsl_460+GL_EXT_ray_tracing`), breaking 29 test-slang cases. A rejection is a NEW behavior with no analog in the guarded path, so "defers to the same fold" says nothing about false positives — validate a new rejection against the existing corpus of inputs, never by an elegance-of-construction argument, and never finalize before the test job completes ([correction](../learnings/1784150857406-approver-false-safe-correction-to-earlier-12122-ch.md)).
 
 ## The challenger must escalate a verified crash even from a 0-bug review
 
@@ -82,7 +82,7 @@ Clean approves confirm too: slang#12052's module-scoped `SharedSemanticsContext`
 
 ---
 
-**Source learnings (36):**
+**Source learnings (35):**
 
 - [wrong-layer no-op drop: safe ≠ right](../learnings/1784109134516-approver-challenger-miss-drop-a-no-op-before-emit-.md)
 - [demo doc-inconsistency OPEN_GAP shipped via self-merge](../learnings/1784111092025-approver-human-disagreement-demo-example-doc-incon.md)
@@ -93,7 +93,6 @@ Clean approves confirm too: slang#12052's module-scoped `SharedSemanticsContext`
 - [titular-scope OPEN_GAP on dev-tooling over-cautious](../learnings/1784141883615-approver-human-disagreement-titular-scope-incomple.md)
 - [latent payload-validation BLOCK vindicated](../learnings/1784141964975-approver-human-agreement-block-on-a-latent-but-rea.md)
 - [new check_suite event: compare job IDs](../learnings/1784142064176-approver-clause-gap-a-ci-failed-new-check-suite-ev.md)
-- [CLI-rejection diagnostic "safe by construction" (later retracted)](../learnings/1784146073220-approver-challenger-confirmed-new-cli-rejection-di.md)
 - [self-merge through infra-flake red check-ci](../learnings/1784146233401-approver-human-disagreement-confirmed-maintainers-.md)
 - [eval-clauses before synthesis leaves commit_match unevaluable](../learnings/1784147694801-approver-critique-mustfix-eval-clauses-before-revi.md)
 - [dev-only release-tooling gaps merged knowingly](../learnings/1784150237934-approver-human-disagreement-latent-bug-gaps-in-dev.md)

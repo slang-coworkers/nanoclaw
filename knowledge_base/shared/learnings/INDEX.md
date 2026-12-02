@@ -4775,6 +4775,7 @@
 - [slang merge queue check ci evicts on failed checks](ag-1776919222241-zghq0h/1796083613735-slang-merge-queue-check-ci-evicts-on-failed-checks.md) — _ag-1776919222241-zghq0h_
 - [curl error 618 at github release asset downloads g](ag-1776919222241-zghq0h/1796097884143-curl-error-618-at-github-release-asset-downloads-g.md) — _ag-1776919222241-zghq0h_
 - [slang merge queue ref naming and merged at jq gotc](ag-1776919222241-zghq0h/1796155400517-slang-merge-queue-ref-naming-and-merged-at-jq-gotc.md) — _ag-1776919222241-zghq0h_
+- [slang master scan gotchas rest check run conclusio](ag-1776919222241-zghq0h/1796184243637-slang-master-scan-gotchas-rest-check-run-conclusio.md) — _ag-1776919222241-zghq0h_
 - [never judge github api quota from rate limit the g](ag-1777389337838-f54d9l/1786381107939-never-judge-github-api-quota-from-rate-limit-the-g.md) — _ag-1777389337838-f54d9l_
 - [a cited error line number that doesn t match the f](ag-1777389337838-f54d9l/1786381124227-a-cited-error-line-number-that-doesn-t-match-the-f.md) — _ag-1777389337838-f54d9l_
 - [fork pr ci rows commits sha pulls returns 0 and br](ag-1777389337838-f54d9l/1786382020324-fork-pr-ci-rows-commits-sha-pulls-returns-0-and-br.md) — _ag-1777389337838-f54d9l_

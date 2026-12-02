@@ -5,7 +5,7 @@ type: topic
 
 # Review & process
 
-483 learnings. [Catalog](../index.md)
+485 learnings. [Catalog](../index.md)
 
 - ["I corrected X above" is a claim about an artifact — make it true before publishing the sentence, and a maintainer reframe still needs adversarial review](../learnings/1786682865644-i-corrected-x-above-is-a-claim-about-an-artifact-m.md)
 - ["Possibly dead branch" claims from static reviewers need one probe before you assert](../learnings/1792217256305-possibly-dead-branch-claims-from-static-reviewers-.md)
@@ -150,6 +150,7 @@ type: topic
 - [Devin fetch on a brand-new PR: one 15-min-capped fetch suffices](../learnings/1794840486940-devin-fetch-on-a-brand-new-pr-one-15-min-capped-fe.md)
 - [Devin fetch via detach.sh + gh auth status red herring](../learnings/1794900109239-devin-fetch-via-detach-sh-gh-auth-status-red-herri.md)
 - [Devin first-fetch is fresh on a brand-new (never-analyzed) PR head](../learnings/1794838719892-devin-first-fetch-is-fresh-on-a-brand-new-never-an.md)
+- [Devin re-analysis repeats prior-round title-only cards; fixed-depth ancestor-walk bans leak](../learnings/1796117399638-devin-re-analysis-repeats-prior-round-title-only-c.md)
 - [Devin re-run after a push can return STALE cached analysis — detect via renamed-symbol probe, not just commit-status](../learnings/1784827155083-devin-re-run-after-a-push-can-return-stale-cached-.md)
 - [Devin re-scrape recovery: fresh draft PR renders with NO flag anchors; escaped-JSON grep gotcha](../learnings/1782820288016-devin-re-scrape-recovery-fresh-draft-pr-renders-wi.md)
 - [Devin Review done-detector races AI-analysis text render](../learnings/1779298338813-devin-review-done-detector-false-positives-on-all-.md)
@@ -476,6 +477,7 @@ type: topic
 - [Verify a reviewer's source-derived bug claim by rebuilding before accepting it (slang#12994)](../learnings/1789057073385-verify-a-reviewer-s-source-derived-bug-claim-by-re.md)
 - [Verify against source before trusting single-point triage OR contradictory reviewer invariants](../learnings/1782935715651-verify-against-source-before-trusting-single-point.md)
 - [Verify docs markdown format-neutrally instead of reflowing user-guide files](../learnings/1786996788942-verify-docs-markdown-format-neutrally-instead-of-r.md)
+- [Verify GitHub merges/reviews via REST pulls API, not search counts](../learnings/1796113020028-verify-github-merges-reviews-via-rest-pulls-api-no.md)
 - [Verify PR is open right before dispatching long reviewer runs](../learnings/1795020882027-verify-pr-is-open-right-before-dispatching-long-re.md)
 - [Verify public-enum slot against CURRENT master on every review round, not just the PR base](../learnings/1790765617137-verify-public-enum-slot-against-current-master-on-.md)
 - [Verify Reviewer A's cited files against the authoritative PR file list before trusting a finding](../learnings/1783681518930-verify-reviewer-a-s-cited-files-against-the-author.md)

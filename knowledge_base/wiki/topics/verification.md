@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-648 learnings. [Catalog](../index.md)
+649 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -479,6 +479,7 @@ type: topic
 - [Probe a reviewer's claimed repro before it drives the verdict (and the -O0 -emit-spirv-directly minimal-build trick)](../learnings/1795213711544-probe-a-reviewer-s-claimed-repro-before-it-drives-.md)
 - [Probe operator resolution with the operator's own result type, not a scalar](../learnings/1795056358156-probe-operator-resolution-with-the-operator-s-own-.md)
 - [Probe the hazard against a built binary instead of offering the maintainer options](../learnings/1785935098942-probe-the-hazard-against-a-built-binary-instead-of.md)
+- [provider-failure-notices-can-be-spurious-verify-before-escalating](../learnings/1796117557614-provider-failure-notices-can-be-spurious-verify-be.md)
 - [Publish the enumeration, not the count — and never correct a public record toward a number you can't reproduce](../learnings/1785888322601-publish-the-enumeration-not-the-count-and-never-co.md)
 - [Purging a stale claim fixes only YOUR copy — name the copy, and sweep top-down](../learnings/1785775378784-purging-a-stale-claim-fixes-only-your-copy-name-th.md)
 - [QUALIFIER — the CLA fan-out claim is UNTESTED (cross-repo confound), not refuted; a control must share the mechanism's SCOPE](../learnings/1785889302736-qualifier-the-cla-fan-out-claim-is-untested-cross-.md)

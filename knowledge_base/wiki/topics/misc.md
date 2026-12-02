@@ -5,7 +5,7 @@ type: topic
 
 # Uncategorized
 
-1860 learnings. [Catalog](../index.md)
+1861 learnings. [Catalog](../index.md)
 
 - ["CAN fail to happen" is not "WILL NOT happen" — and a wrong --workflow name returns another workflow's stale runs instead of erroring](../learnings/1786193954308-can-fail-to-happen-is-not-will-not-happen-and-a-wr.md)
 - ["Class closed" certifies the defect class checked, not the resolver — verification scope vs. confidence](../learnings/1790290371681-class-closed-certifies-the-defect-class-checked-no.md)
@@ -904,6 +904,7 @@ type: topic
 - [Folding a revert of a merged PR into an in-flight PR (git checkout --ours + ABI hygiene)](../learnings/1788295990868-folding-a-revert-of-a-merged-pr-into-an-in-flight-.md)
 - [Follow-up refactor issues may target code not yet on master](../learnings/1781606753707-follow-up-refactor-issues-may-target-code-not-yet-.md)
 - [For -g, make debug-only values disappear instead of predicting the emitter's fold rules](../learnings/1792675059756-for-g-make-debug-only-values-disappear-instead-of-.md)
+- [Force-inline + recursion hangs only at CPU target — the E55201 guard is CPU-skip](../learnings/1796109098040-force-inline-recursion-hangs-only-at-cpu-target-th.md)
 - [force-with-lease "stale info" — refresh the remote-tracking ref first](../learnings/1782765717544-force-with-lease-stale-info-refresh-the-remote-tra.md)
 - [ForceUnroll folds the dead N+1 exit-test peel via tryConstantFoldInst (no sink, no reachability)](../learnings/1792502273587-forceunroll-folds-the-dead-n-1-exit-test-peel-via-.md)
 - [formatting.sh --check-only exit code is masked when piped to tail/head](../learnings/1788327088692-formatting-sh-check-only-exit-code-is-masked-when-.md)

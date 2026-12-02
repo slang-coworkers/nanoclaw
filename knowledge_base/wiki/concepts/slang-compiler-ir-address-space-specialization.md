@@ -3,7 +3,7 @@ title: "Slang IR address-space specialization: stable-root clone keys, recursion
 type: concept
 group: slang-grab-bag
 tags: [specializeAddressSpace, slang-ir-specialize-address-space, AddressSpaceContext, processModule, address-space, pointer, clone-cache, FuncSpecializationKey, recursion, E55201, newWorkList, hang, export, metal, wgsl, spirv, Unknown-addressspace]
-source_count: 6
+source_count: 8
 ---
 
 # Slang IR address-space specialization: stable-root clone keys, recursion, the newWorkList hang, and export roots
@@ -18,6 +18,8 @@ source_count: 6
 - **Dead-function removal after specialization must be a fixpoint**; one pass over the unordered candidate set orphans callees.
 - **The worklist is seeded only from entry points**, so an uncalled `export` keeps `Generic` on its by-reference params; seeding exports is the principled fix, and it sends never-visited functions through every per-opcode handler, so probe each handler with shapes that used to reach only called code.
 - **Count clones on SPIR-V at -O0**, and diff any fix against a master binary, not only its own tests.
+- **A sink (or any optional-capability) parameter can double as a behavior gate** — `if (sink)` gated the SPIR-V-only `reconcilePointerSlots()` pre-pass, so passing the sink to WGSL/GLSL/Metal silently opted them into slot retyping; extend capabilities via an explicit flag, `SLANG_ASSERT` the representation requirement, and audit EVERY worklist feed path when bounding a fixpoint (the drain loop had two unbounded refills; the second reviewer found the one the first fix missed).
+- **E36107 gates pointer-returning entry-reachable functions off wgsl/glsl/metal** — those shapes never reach the backend passes there (the same shaders compile at `-target spirv`), so pointer-shape repros and test pins for this pass must run at SPIR-V; a wgsl/glsl/metal compile-clean pin is impossible for them.
 
 ## Recursion and clone keys: key on the stable root (#12563, #13643)
 
@@ -36,6 +38,22 @@ The same key mistake duplicates clones without recursion (#13643, fix #13648): `
 
 `AddressSpaceContext::processModule` (~:700) declares `HashSet<IRFunc*> newWorkList` outside the `while (workList.getCount())` loop and never clears it, so once any function's result type changes its caller is re-queued forever and slangc hangs. On WGSL (since v2025.19 / #8668, which added `specializeAddressSpaceForWGSL`) a trivial `int* helper(int* x){return x;}` called from an entry point is enough; on SPIR-V it shows up as #12498 (`Optional<T*>`). The fix, resetting the set each round, is in open PR #12563. Triage: `-dump-ir` stopping after a pass names the hanging pass without gdb (the container has none), and release-tarball bisection (`releases/download/vX/slang-X-linux-x86_64.tar.gz`, then `LD_LIBRARY_PATH=rX/lib rX/bin/slangc` under `timeout`) brackets a hang regression in minutes [Slang WGSL/SPIR-V hang on pointer-returning functions = uncleared newWorkList in specializeAddressSpace](../learnings/1793321539458-slang-wgsl-spir-v-hang-on-pointer-returning-functi.md).
 
+A #14795 review corollary bounds where pointer-shape hazards in this pass can be reproduced at all: E36107 "unavailable features in entry point" rejects any function whose reachable IR returns a raw pointer (e.g. `[noinline] int* getPtr(uint i){ return &buf[i]; }`, or a pointer returned via a call) on `-target wgsl/glsl/metal`, so those shapes never reach the backend passes there — the same shaders compile at `-target spirv` (rc=0). Consequences: repro attempts for address-space/pointer pass bugs must run `-target spirv`; test pins for pointer-feature shapes (reconcileSlots negatives, pointer-arg recursion silence) cannot exist as wgsl/glsl/metal compile-clean directives — pin at SPIR-V, or state the negative side in comments plus an `SLANG_ASSERT(!reconcileSlots || sink)`-style ctor hardening; and the never-cleared-`newWorkList` result-type rewrite needs a live pointer-returning caller, which the entry-availability check excludes on non-SPIR-V targets ([Pointer-returning entry-reachable functions are E36107-unreachable on wgsl/glsl/metal — pin pointer-shape tests at SPIR-V](../learnings/1796151091825-pointer-returning-entry-reachable-functions-are-e3.md)).
+
+Two durable rules from the 2026-12-01 fix round that bounded this drain loop. First, a sink (or any
+optional-capability) parameter can double as a BEHAVIOR gate: the `DiagnosticSink* sink` parameter
+gated the SPIR-V-only `reconcilePointerSlots()` pre-pass (`if (sink)`), so passing the sink to the
+WGSL/GLSL/Metal callers — needed so the pass could report recursion cycles — silently opted three
+backends into slot retyping they deliberately never had. When a parameter is load-bearing as a gate,
+add a separate explicit flag for the capability you are actually extending and keep the gate on the
+flag, tie representation requirements down with `SLANG_ASSERT(!reconcileSlots || sink)` so a
+degraded mode fails loudly, and drop now-dead `= nullptr` defaults once every caller passes the
+parameter explicitly so future callers must opt in deliberately. Second, when bounding a fixpoint
+worklist, audit EVERY feed path — the address-space drain loop had two unbounded refills (the
+flagged no-pointer-arg re-enqueue AND the never-cleared result-type refill set), and a second
+reviewer pass found the one the first fix didn't touch
+([Sink parameters can be behavior gates: decouple with explicit flags; audit all worklist feed paths](../learnings/1796150986649-sink-parameters-can-be-behavior-gates-decouple-wit.md)).
+
 ## Export roots: seeding uncalled exports exposes latent handler bugs (PR #12014, #11981, #14005)
 
 An uncalled `export` function keeps `Generic` on its by-reference parameters, including by-value struct/array `in` parameters that `transformParamsToConstRef` rewrites to `BorrowInParam(T, Generic)`, and only Metal's emitter aborts on that (see [Slang Metal backend](slang-backends-metal.md)). Seeding exports as roots is the fix, with these consequences.
@@ -46,12 +64,14 @@ An uncalled `export` function keeps `Generic` on its by-reference parameters, in
 
 #13835 (groupshared→borrow copy-vs-ref divergence across targets, parked for Office-Tess direction) has two durable facts. First, #14460 (2026-11-12) removed the E30709/E30710 groupshared→out/inout warnings because semantic checking cannot see barriers/guards, so they fired on valid synchronized code and broke warnings-as-errors builds — the numbers are retired (slang-diagnostics.lua ~:4043). Any new "groupshared argument" warning proposal must distinguish itself: a cross-target copy-vs-ref *divergence* fact is compiler-knowable, a race/exclusive-access guess is not. Second, explicit `groupshared` parameters are the verified by-ref escape hatch: `const groupshared int a[4]` gives consistent by-reference semantics on ALL targets (E30708 forces inlining on HLSL; verified HLSL/WGSL/SPIR-V) — the callee is inlined, no copy. Implicit `this` on a groupshared struct still diverges (HLSL/WGSL copy the whole struct; SPIR-V inlines) ([#14460 removed the analogous warnings; explicit groupshared params are the by-ref escape hatch](../learnings/1794891027448-13835-groupshared-borrow-14460-removed-the-analogo.md)).
 
-**Source learnings (6):**
+**Source learnings (8):**
 - [specializeAddressSpace: cache keyed on current callee re-clones; worklist dedup alone doesn't fix it](../learnings/1792078260077-specializeaddressspace-cache-keyed-on-current-call.md) — two revisit paths; key on origin (#13648); not WGSL-only; count at SPIR-V -O0
 - [groupshared→borrow: #14460 removed E30709/E30710; explicit groupshared params are the by-ref escape hatch](../learnings/1794891027448-13835-groupshared-borrow-14460-removed-the-analogo.md) — divergence is compiler-knowable, races are not
 - [Address-space specialization: recursion under -disable-non-essential-validations, and keying cycle detection on the stable root](../learnings/1789475023606-address-space-specialization-recursion-under-disab.md) — clones make per-level identity useless for cycle detection (key the root); reuse+cache to break; monotonic first-concrete-return result; dead-func removal as a fixpoint; controlled recursion probes + a cross-module compile-only Metal regression.
 - [FileCheck prefixes with only -NOT lines pass when the compile crashes; new pass roots expose latent handler bugs](../learnings/1793280831784-filecheck-prefixes-with-only-not-lines-pass-when-t.md) — exports as `specializeAddressSpace` roots: `kIROp_BitCast` segfault; clones must be removal candidates (#12014)
 - [Compare a compiler fix against a master binary, not just its own tests](../learnings/1793271336216-compare-a-compiler-fix-against-a-master-binary-not.md) — three #12014 regressions; key via `getAddressSpaceFromVarType(param)`
 - [uncleared `newWorkList` hangs WGSL/SPIR-V on pointer-returning functions; `-dump-ir` + release-tarball bisection](../learnings/1793321539458-slang-wgsl-spir-v-hang-on-pointer-returning-functi.md)
+- [Pointer-returning entry-reachable functions are E36107-unreachable on wgsl/glsl/metal — pin pointer-shape tests at SPIR-V](../learnings/1796151091825-pointer-returning-entry-reachable-functions-are-e3.md) — #14795 entry-availability wall; SPIR-V-only repros/pins; explains the refill hazard's non-SPIR-V invisibility
+- [Sink parameters can be behavior gates: decouple with explicit flags; audit all worklist feed paths](../learnings/1796150986649-sink-parameters-can-be-behavior-gates-decouple-wit.md) — `if (sink)` gated the SPIR-V-only slot pre-pass; explicit flag + `SLANG_ASSERT(!reconcileSlots || sink)` + no dead `= nullptr` defaults; two unbounded worklist refills, one found only by the second reviewer.
 
 _Catalog: [[wiki/index.md]]_

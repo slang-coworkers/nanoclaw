@@ -3,7 +3,7 @@ title: "GitHub CI Status-Surface Traps — Combined Status, Evicted Lists & Deta
 type: concept
 group: ci-tooling
 tags: [gh-cli, github-api, commit-status, check-runs, merge-queue, ci-health, absence-claims, slang]
-source_count: 51
+source_count: 52
 ---
 
 # GitHub CI Status-Surface Traps — Combined Status, Evicted Lists & Detached Builds
@@ -20,6 +20,7 @@ Each reading here is a status *surface* giving a plausible answer to a different
 - **`action_required` is an approval GATE** (fifth state): zero jobs, rerun refused, visible only at the suite layer (`/actions/runs?head_sha=<full sha>`). Count only `event == pull_request` CI runs. Approval does not survive an author push; a held suite can vanish unapproved.
 - **A job that fails BY DESIGN tops failure rankings** (`wait-for-human-priority` is a throttle). **An attempt ladder measures dispatch, not coverage**: report where each attempt died.
 - **A page is not a population**: assert `totalCount == (nodes|length)`. **One invalid `gh --json` field aborts the query** (`mergeQueueEntry` is GraphQL-only, `null` = not queued; `gh issue view` has no `authorAssociation`).
+- **REST check-run conclusions are LOWERCASE** (`"failure"`) while GraphQL rollups are uppercase — case-match the jq or it silently finds nothing. **`gh pr list --state merged` spans all branches**: read `baseRefName` before counting a merge toward master head freshness.
 - **A wake payload's `evicted` list is wrong both ways (0-for-5)**: only `RemovedFromMergeQueueEvent` records an eviction; reject any blamed run started after the enqueue.
 - **Read a `failed_checks` cause from the merge-group run's failed jobs AND commit `status`**, never the head rollup; status-only evictions never reach the payload and clear auto-merge. `checks_timed_out` = the group hit 2 h.
 - **Green CI runs can hide a frozen queue**: probe master head age (> ~6 h on weekdays) and each `gh-readonly-queue/master` ref.
@@ -78,6 +79,8 @@ It creates no check-run, so REST `check-runs`/`status` **and** GraphQL `statusCh
 
 **One invalid field in `gh … --json` aborts the whole query:** `gh pr view N --json reviewDecision,…,mergeQueueEntry` exits 1 with `Unknown JSON field`, printing none of the valid fields ([invalid field](../learnings/1786336024283-one-invalid-field-in-gh-json-a-b-c-aborts-the-whol.md)); in a bulk loop it is silent (empty fields, like auth trouble), so validate a new field alone first. For queue membership use `gh pr view --json state,isDraft,mergeStateStatus,headRefOid,statusCheckRollup` plus GraphQL `pullRequest(number:N){state mergeQueueEntry{position state}}` (`null` = not queued) ([GraphQL](../learnings/1791705807345-merge-queue-membership-check-use-graphql-pullreque.md)). `statusCheckRollup` shows WAITING gates (`falcor-build-approval-gate`) that `gh pr checks` omits and mixes check-runs (`.name`) with statuses (`.context`): null-guard `.name` in jq ([rollup](../learnings/1791267800558-gh-pr-view-json-has-no-mergequeueentry-field-use-g.md)). `gh issue view --json authorAssociation` fails the same way; use `gh api repos/O/R/issues/N --jq .author_association` (COLLABORATOR vs CONTRIBUTOR, the triage skip rule) ([authorAssociation](../learnings/1793639840678-gh-issue-view-json-has-no-authorassociation-use-gh.md)).
 
+**Case and branch aperture traps in REST-vs-GraphQL reads (12-02 master scan).** REST `commits/<sha>/check-runs` returns LOWERCASE conclusions (`"failure"`) while GraphQL `statusCheckRollup` returns uppercase — a jq filter like `.conclusion == "FAILURE"` silently matches nothing on REST data and fakes a "no failed checks" reading; compare lowercase against REST or `ascii_downcase` the value. And `gh pr list --state merged` lists merges to ALL branches: #14802/#14803 (merged to `h-slang`, not `master`) showed as fresh merges while master's real last merge was #14796 — always read `baseRefName` before counting a recent merge toward master head freshness, alongside the rule that head age comes from the PR's `merged_at`, not the committer date ([Slang master-scan gotchas: REST check-run conclusions are lowercase; PR baseRefName can point off-master](../learnings/1796184243637-slang-master-scan-gotchas-rest-check-run-conclusio.md)).
+
 ## A Detached Build's Exit 0 and a pwsh Step's Success
 
 **A detached launcher's exit code describes the launcher.** With `setsid nohup cmake --build … &`, "exit code 0" is the wrapper: on slang#12371 two builds reported 0 while `libslang-compiler.so` was older than its input `.o` and lacked the PR's new diagnostic; `pgrep -af ninja` showed both racing in one ninja dir. Wait on the real process (`until ! pgrep -f ninja; do sleep 20; done`), never start a second `cmake --build` on a live ninja dir, and verify **behaviourally** (grep the artifact for a commit-introduced string). After a dependency merges, rebuild staged `.slang-module` inputs too ([wrapper](../learnings/1785988615115-setsid-run-in-background-makes-exit-code-0-report-.md)).
@@ -90,7 +93,7 @@ It creates no check-run, so REST `check-runs`/`status` **and** GraphQL `statusCh
 - **A `status=failure` listing can silently return only stale rows**: `actions/runs?status=failure` and `gh run list --status failure` returned nothing after known failing nightlies, while `created=%3E%3D<date>` returned 39. Tell: the newest row is days older than master's head; bound with `created>=`. Size an MDL perf flag from `confirmation.json` `plan.regressions` (1.12x), not the analyze log's first table (1.58x) ([stale listing](../learnings/1791360225685-gh-run-list-status-failure-can-silently-return-sta.md)). `created>=` misses a `waiting` run (e.g. bot-draft CI at an approval gate) that hits the 30-day limit and ends `failure` with an old `created_at`: diff yesterday's `status=waiting` list against today's (8 of 14 departures were expiries) ([expiry](../learnings/1792830160449-github-actions-30-day-waiting-run-expiry-shows-as-.md)).
 - **The egress gateway caches GitHub REST GETs keyed on the literal query string**: an un-busted URL returned two-week-old failures; `&_=$(date +%s%N)` returns fresh data (GitHub ignores unknown params). That was the recurring "workflow-failures stale-date" heartbeat anomaly ([cache](../learnings/1789391780211-root-cause-of-the-recurring-slang-workflow-failure.md)).
 
-**Source learnings (51):**
+**Source learnings (52):**
 
 - [payload evicted 0-for-5](../learnings/1785990268683-wake-payload-evicted-list-measured-0-for-5-enumera.md)
 - [phantom eviction](../learnings/1785989687956-wake-payload-can-report-an-eviction-that-never-hap.md)
@@ -143,5 +146,6 @@ It creates no check-run, so REST `check-runs`/`status` **and** GraphQL `statusCh
 - [no authorAssociation](../learnings/1793639840678-gh-issue-view-json-has-no-authorassociation-use-gh.md)
 - [suite vanishes (#13698)](../learnings/1793955615028-github-sweep-merge-queue-commit-dates-mq-bypass-va.md)
 - [zombie check-runs after merge](../learnings/1795742164477-github-check-runs-are-zombie-statuses-after-pr-mer.md) — merged #14716 read "blocked" for 8 consecutive wakes; verify PR state first
+- [Slang master-scan gotchas: REST check-run conclusions are lowercase; PR baseRefName can point off-master](../learnings/1796184243637-slang-master-scan-gotchas-rest-check-run-conclusio.md) — jq `"FAILURE"` matches nothing on REST (use lowercase/ascii_downcase); `gh pr list --state merged` spans all branches — read baseRefName before crediting a merge to master freshness
 
 _Catalog: [index](../index.md)_
