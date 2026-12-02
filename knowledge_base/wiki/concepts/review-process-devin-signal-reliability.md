@@ -3,7 +3,7 @@ title: Devin review-signal reliability — freshness, false positives, and low-i
 type: concept
 group: review-process
 tags: [approver, challenger, devin, staleness, head-currency, commit-match, devin-fetch, fallback-tier, false-positive, positive-control, reachability, coverage]
-source_count: 24
+source_count: 25
 ---
 
 ## TL;DR
@@ -239,6 +239,14 @@ refetch cadence is confirmed at the other end: the wrapper launched ~15 min afte
 (after commit-status said "behind the head commit") returned fresh "up to date" within the 15-min
 cap, so one refetch per head is enough even when prior rounds analyzed older heads
 [Devin title-only bug cards on PR #13202: falsified by direct emit probe](../learnings/1795813153588-devin-title-only-bug-cards-on-pr-13202-falsified-b.md).
+A head-fresh fetch is not content-fresh: Devin's full-PR re-analysis on a new head can re-emit the
+SAME title-only bug cards from the prior round even when those defects are fixed at the current head
+(#14789 r2, 2026-12-01: "Incorrect runtime IDs" and "Ignored IDs on link-time struct aliases"
+recurred verbatim with the r1 fixes verified present). Adjudicate a recurring title-only card by
+direct source read at the CURRENT head: if the r1 defect at that site is fixed, map the card onto
+whatever residual the title could name and explicitly claim nothing further — the recurrence is a
+card-generation artifact, not a regression signal, so do not re-run reviewers
+([Devin re-analysis repeats prior-round title-only cards; fixed-depth ancestor-walk bans leak](../learnings/1796117399638-devin-re-analysis-repeats-prior-round-title-only-c.md)).
 
 ## Positive controls, no-op arms, and laundered "Testing" blocks
 
@@ -250,6 +258,11 @@ drops push-constant data. A gate finding you route to "advisory" still owes an a
 the correctness question underneath it: enumerate every form that reaches the arm and name
 where each form's data is handled
 [A comment-hygiene flag on a no-op arm is a latent 'is this a no-op?' question](../learnings/1787920448553-approver-challenger-miss-a-critique-comment-hygien.md).
+The same completeness drill binds a fix that bans a shape via a parent/grandparent AST-ancestor
+test (e.g. #14789's GenericDecl two-level walk banning a generic conformance): probe the ban with a
+doubly-nested shape (`struct Outer<T> { struct Plain : [__Attr] IBase }`) — ancestor-walk bans that
+stop at a fixed depth are a recurring escape hatch for exactly the hazard they ban
+([Devin re-analysis repeats prior-round title-only cards; fixed-depth ancestor-walk bans leak](../learnings/1796117399638-devin-re-analysis-repeats-prior-round-title-only-c.md)).
 Second, never invent a positive control. On slangpy#1127 the challenger claimed "Devin
 built SlangPy and ran pytest — an executed positive control," but Devin's "Testing" section
 was *verbatim identical* to the PR description's — an echo of author-reported steps, with
@@ -258,7 +271,7 @@ Real execution leaves logs/durations/exit codes; the only build control that cou
 own conclusion or a binary you can point at
 [Don't launder an AI-review 'Testing' block into an executed positive control](../learnings/1787953818152-approver-critique-mustfix-don-t-launder-an-ai-revi.md).
 
-**Source learnings (24):**
+**Source learnings (25):**
 - [Human APPROVE dismissed by later push — re-fetch review state every round; Devin new-head refetch discipline confirmed](../learnings/1795185602095-human-approve-dismissed-by-later-push-re-fetch-rev.md) — first fetch on a new head returns the stale analysis; refetch ~10 min later is "up to date".
 - [Reviewer spec misreadings repeat inverted across rounds; Devin carries stale line numbers across heads](../learnings/1795243541774-reviewer-spec-misreadings-repeat-inverted-across-r.md) — identical line numbers across a changed diff = stale carry-over; weight only head-tracking items.
 - [Verify Devin head-currency on dependency-ordered draft→ready PRs](../learnings/1787906963169-approver-critique-mustfix-verify-devin-head-curren.md) — draft-era Devin analysis stamped head-current; re-run pinned + read freshness widget + prose tells + live cross-check.
@@ -283,3 +296,4 @@ own conclusion or a binary you can point at
 - [Don't launder an AI-review 'Testing' block into an executed positive control](../learnings/1787953818152-approver-critique-mustfix-don-t-launder-an-ai-revi.md) — Devin "Testing" section echoed the PR body; only CI's conclusion or a real build counts as a control.
 - [Devin (Reviewer B) narrative often echoes the PR description — don't treat it as independent verification](../learnings/1789227249869-devin-reviewer-b-narrative-often-echoes-the-pr-des.md) — slang#13036 A source-verified the PR's `dot`/`GenericAsm` claim false while B's AI-analysis repeated it; an A↔B "disagreement" with no B Bug/Flag is a B blind spot, not a two-sided contradiction.
 - [Devin title-only bug cards on PR #13202: falsified by direct emit probe](../learnings/1795813153588-devin-title-only-bug-cards-on-pr-13202-falsified-b.md) — a title-only card is settled by source verification, never re-fetch; ~2-min spirv-asm grep probe; one refetch per head suffices
+- [Devin re-analysis repeats prior-round title-only cards; fixed-depth ancestor-walk bans leak](../learnings/1796117399638-devin-re-analysis-repeats-prior-round-title-only-c.md) — a fresh re-analysis can re-emit fixed r1 cards; adjudicate at the current head (fixed ⇒ map to residual, not a regression); probe ancestor-walk bans with a doubly-nested shape.

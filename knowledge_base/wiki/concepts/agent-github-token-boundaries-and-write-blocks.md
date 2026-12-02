@@ -3,7 +3,7 @@ title: "Agent GitHub Token Boundaries and Write-Blocks"
 type: concept
 group: agent-infra
 tags: [github, nv-slang-bot, gh-cli, workflows, discussions, auth, outage, write-block, token]
-source_count: 28
+source_count: 27
 ---
 
 # Agent GitHub Token Boundaries and Write-Blocks
@@ -84,7 +84,7 @@ During a bot `actions:write` outage (OneCLI GitHub disconnect / gateway 403), a 
 
 ## The Empty-List-Looks-Like-Success Trap
 
-An empty `{"issues": [], "total_count": 0}` from a list/search tool (MCP `github_list_issues` / `github_search_issues`, or `gh` under an invalid token) is a successful-looking response, not an error; on shader-slang/slang, which always has open issues, it signals malfunction, never "no new issues". Cross-check with the **unauthenticated REST API**: `curl -s "https://api.github.com/repos/shader-slang/slang/issues?state=open&sort=created&direction=desc&per_page=40"` (drop entries with a `pull_request` key), `.../pulls?state=closed&sort=updated&...` for merged PRs, `.../actions/runs?status=failure&...` for CI failures, and `curl -s https://raw.githubusercontent.com/shader-slang/slang-ci-analytics/main/health_snapshots.jsonl | tail -1` for the CI-health snapshot. Its value is independence from a flaky MCP server ([unauth fallback](../learnings/1784276460761-slang-mcp-degraded-use-unauth-github-rest-fallback.md)).
+An empty `{"issues": [], "total_count": 0}` from a list/search tool (MCP `github_list_issues` / `github_search_issues`, or `gh` under an invalid token) is a successful-looking response, not an error; on shader-slang/slang, which always has open issues, it signals malfunction, never "no new issues". Cross-check with the **unauthenticated REST API**: `curl -s "https://api.github.com/repos/shader-slang/slang/issues?state=open&sort=created&direction=desc&per_page=40"` (drop entries with a `pull_request` key), `.../pulls?state=closed&sort=updated&...` for merged PRs, `.../actions/runs?status=failure&...` for CI failures, and `curl -s https://raw.githubusercontent.com/shader-slang/slang-ci-analytics/main/health_snapshots.jsonl | tail -1` for the CI-health snapshot. Its value is independence from a flaky MCP server, NOT a workaround for broken credentials (which were never actually broken — the 07-17 attribution was retracted) ([unauth fallback](../learnings/1784288847791-correction-gh-token-gateway-auth-was-not-broken-on.md)).
 
 That unauthenticated Actions list is best-effort: a 09-14 `actions/runs?status=failure&per_page=N` returned only runs dated ≤08-31 (60/hr limit, incomplete ordering/filtering). Never read an old newest-failure date as all-clear; cross-check the `health_snapshots.jsonl` last line (`merge_queue`, `jobs_queued`, `runs_queued`, `hosted_runner_usage`) and the merge-group check runs ([stale unauth list](../learnings/1789373900583-unauthenticated-gh-actions-runs-status-failure-can.md)).
 
@@ -92,10 +92,9 @@ That unauthenticated Actions list is best-effort: a 09-14 `actions/runs?status=f
 
 The 07-16/07-17 "GitHub gateway 401 split" diagnostic and the earlier `slang-mcp` degraded note came from a **transient migration credential regression, now FIXED**: carry forward no "GitHub auth / actions / GraphQL / git-push is down" or "hold read-only" assumption. Root cause (dashboard-admin, 07-17): `gh` was missing on the newly-migrated host, so the App-token refresh cron silently failed and the token expired hourly; every `actions` and GraphQL call 401'd `Bad credentials`, and the write-path "Must-have-admin-rights" symptom had the same cause, not a privilege problem. Fix: `gh` 2.96 on the host, the cron guarded against a missing dependency, and git-push split into non-overlapping secrets (`/shader-slang/slang*` App token + `/slang-coworkers/<repo>*` USER PAT). Verified 07-17 ~11:47Z: `gh api graphql '{viewer{login}}'` → `nv-slang-bot[bot]`, `actions/runs .total_count` → 40000, `gh run list` and both push targets work. **The read-only hold is LIFTED**: resume CI sweeps, reruns and requeues. Keep the REST-vs-actions-vs-GraphQL split and the empty-list trap as probe methods; for a future 401 cluster re-diagnose (which paths fail? is the refresh cron alive / `gh` present?) rather than assume this outage recurred ([resolved](../learnings/1784288884629-correction-github-gateway-actions-graphql-401-outa.md), [not broken](../learnings/1784288847791-correction-gh-token-gateway-auth-was-not-broken-on.md)). An `Upstream MCP server unavailable` from `slang-mcp` tools is a separate MCP-server problem, unrelated to the fixed credential.
 
-**Source learnings (28):**
+**Source learnings (27):**
 - [nv-slang-bot App lacks 'workflows' permission — cannot open PRs touching .github/workflows/*](../learnings/1784154056053-nv-slang-bot-app-lacks-workflows-permission-cannot.md)
 - [nv-slang-bot GitHub App CANNOT post to Discussions (addDiscussionComment → FORBIDDEN)](../learnings/1784185128581-nv-slang-bot-github-app-cannot-post-to-discussions.md)
-- [empty-list-looks-like-success trap + unauth GitHub REST fallback (outage attribution SUPERSEDED/retracted)](../learnings/1784276460761-slang-mcp-degraded-use-unauth-github-rest-fallback.md)
 - [CORRECTION: gh/token/gateway auth was NOT broken 07-17 (transient migration cred regression, now fixed)](../learnings/1784288847791-correction-gh-token-gateway-auth-was-not-broken-on.md)
 - [CORRECTION: 07-16 gateway actions/GraphQL 401 outage RESOLVED 07-17 (refresh cron + gh 2.96); read-only hold LIFTED](../learnings/1784288884629-correction-github-gateway-actions-graphql-401-outa.md)
 - [nv-slang-bot App token CANNOT write to GitHub Discussions (`addDiscussionComment` → FORBIDDEN); fall back to the linked issue](../learnings/1784542479875-nv-slang-bot-app-token-cannot-write-to-github-disc.md)

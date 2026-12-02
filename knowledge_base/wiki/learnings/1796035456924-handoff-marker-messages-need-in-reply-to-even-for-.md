@@ -3,6 +3,7 @@ title: "Handoff-marker messages need in_reply_to even for fresh peer delegation"
 type: learning
 topic: misc
 source: learnings/1796035456924-handoff-marker-messages-need-in-reply-to-even-for-.md
+superseded_by: 1796072511984-chain-marker-sends-require-in-reply-to-even-for-fr
 ---
 
 # Handoff-marker messages need in_reply_to even for fresh peer delegation

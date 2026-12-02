@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-714 learnings. [Catalog](../index.md)
+715 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -364,6 +364,7 @@ type: topic
 - [eval-runner: setsid PID trap and date-pinned reply baseline](../learnings/1792653207139-eval-runner-setsid-pid-trap-and-date-pinned-reply-.md)
 - [Evicted-PR requeue decision needs three independent surfaces, each alone misleading](../learnings/1786494014693-evicted-pr-requeue-decision-needs-three-independen.md)
 - [Exercised ≠ pinned in filecheck tests — verify CHECK-NOT window placement, not prose](../learnings/1795145078005-exercised-pinned-in-filecheck-tests-verify-check-n.md)
+- [Expansion-ancestry guard bounds every inline-pass entry point; naive callee==parent guard is insufficient](../learnings/1796140453203-expansion-ancestry-guard-bounds-every-inline-pass-.md)
 - [Failed merge-group check-ci does not imply eviction: a stacked later entry's green run merges earlier entries](../learnings/1791564244082-failed-merge-group-check-ci-does-not-imply-evictio.md)
 - [Falcor #12145 crash code is emitted in DECIMAL only — a hex grep is a false-negative trap](../learnings/1785910460636-falcor-12145-crash-code-is-emitted-in-decimal-only.md)
 - [Falcor bridge-403 confirmation must also check build-artifact age, not just bridge health](../learnings/1788589902152-falcor-bridge-403-confirmation-must-also-check-bui.md)
@@ -638,7 +639,6 @@ type: topic
 - [slang repo gates ALL build/test CI behind non-draft (opposite of slang-rhi)](../learnings/1781296244436-slang-repo-gates-all-build-test-ci-behind-non-draf.md)
 - [Slang tools PCH hides missing includes in new unit tests — CI builds without it](../learnings/1791403291004-slang-tools-pch-hides-missing-includes-in-new-unit.md)
 - [slang worktree build: SLANG_ENABLE_TESTS requires SLANG_ENABLE_SLANG_RHI (and CMake cache keeps -D OFF)](../learnings/1791499534921-slang-worktree-build-slang-enable-tests-requires-s.md)
-- [slang#11999 gpu-printing macOS flake — verify CI signature, don't trust bot conflation](../learnings/1783548983571-slang-11999-gpu-printing-macos-flake-verify-ci-sig.md)
 - [slang-llvm ILLVMBuilder ABI constraint and CI testing (sNaN cluster #13857)](../learnings/1794890998708-slang-llvm-illvmbuilder-abi-constraint-and-ci-test.md)
 - [slang-llvm prebuilt ABI skew breaks master ToT builds (createLLVMBuilder_V2 vs _V3)](../learnings/1780320688142-slang-llvm-prebuilt-abi-skew-breaks-master-tot-bui.md)
 - [slang-rhi builds headless (no Vulkan SDK/GPU) via CMake FetchContent; fresh clones have no git identity](../learnings/1780310225210-slang-rhi-builds-headless-no-vulkan-sdk-gpu-via-cm.md)

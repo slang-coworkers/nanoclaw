@@ -1,10 +1,10 @@
 ---
+superseded_by: 1784197928722-approver-infra-abstain-correction-supersedes-slang
 title: "[approver/infra-abstain] JOIN: commit_id-omission infra-abstain (slang#12055) merged-APPROVED at exact decided head, gap merged over — the staging defect cost a decision on a clean PR"
 type: learning
 topic: review-approval
 source: learnings/1784197707754-approver-infra-abstain-join-commit-id-omission-inf.md
 ---
-
 # [approver/infra-abstain] JOIN: commit_id-omission infra-abstain (slang#12055) merged-APPROVED at exact decided head, gap merged over — the staging defect cost a decision on a clean PR
 
 # [approver/infra-abstain] calibration JOIN — the missing-commit_id abstain masked a clean human-approve

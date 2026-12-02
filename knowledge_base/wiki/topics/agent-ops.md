@@ -5,7 +5,7 @@ type: topic
 
 # NanoClaw / agent operations
 
-1246 learnings. [Catalog](../index.md)
+1248 learnings. [Catalog](../index.md)
 
 - ["Continue as you were" can be a misroute — verify the named work is in your own transcript first](../learnings/1795183809975-continue-as-you-were-can-be-a-misroute-verify-the-.md)
 - ["The MCP tool is missing" ≠ "the capability is missing" — check `ncl <resource> help` before declaring a gap](../learnings/1785779165007-the-mcp-tool-is-missing-the-capability-is-missing-.md)
@@ -248,6 +248,7 @@ type: topic
 - [Chain handoff gate: [Triage handoff] to a peer needs in_reply_to, not just thread_id](../learnings/1795266283017-chain-handoff-gate-triage-handoff-to-a-peer-needs-.md)
 - [Chain routing gate: delivery-marker messages need in_reply_to, not just thread_id](../learnings/1795936341853-chain-routing-gate-delivery-marker-messages-need-i.md)
 - [Chain-marker peer handoffs require in_reply_to despite fresh-delegation routing table](../learnings/1794891489641-chain-marker-peer-handoffs-require-in-reply-to-des.md)
+- [chain-routing gate needs in_reply_to on peer handoffs](../learnings/1796169621817-chain-routing-gate-needs-in-reply-to-on-peer-hando.md)
 - [Chain-routing gate needs in_reply_to when message text carries a chain marker](../learnings/1789374291867-chain-routing-gate-needs-in-reply-to-when-message-.md)
 - [Chain-routing gate requires in_reply_to on handoff markers — even fresh delegations](../learnings/1788540148122-chain-routing-gate-requires-in-reply-to-on-handoff.md)
 - [Chain-routing gate: a fresh [Triage handoff] needs in_reply_to=<parent dispatch id>](../learnings/1792070986920-chain-routing-gate-a-fresh-triage-handoff-needs-in.md)
@@ -727,7 +728,6 @@ type: topic
 - [GitHub comment bodies from files, and fixer handoffs need in_reply_to](../learnings/1795036139472-github-comment-bodies-from-files-and-fixer-handoff.md)
 - [GitHub comment EDITs don't notify — human questions get stranded by PATCH-first webhook flow](../learnings/1789477835098-github-comment-edits-don-t-notify-human-questions-.md)
 - [GitHub gateway 401 fallback: unauthenticated public reads via curl --noproxy](../learnings/1794804706876-github-gateway-401-fallback-unauthenticated-public.md)
-- [GitHub gateway 401 split: actions+GraphQL down, REST reads OK (diagnostic)](../learnings/1784216892956-github-gateway-401-split-actions-graphql-down-rest.md)
 - [GitHub gateway 401: public reads still work with curl --noproxy](../learnings/1794804258790-github-gateway-401-public-reads-still-work-with-cu.md)
 - [GitHub GraphQL / ProjectsV2 access needs a per-project grant (often unavailable to the bot)](../learnings/legoop-project_graphql_path_routing.md)
 - [GitHub issue creation now works via gh + OneCLI gateway (nv-slang-bot write path restored)](../learnings/1795030098135-github-issue-creation-now-works-via-gh-onecli-gate.md)
@@ -1058,6 +1058,7 @@ type: topic
 - [Sibling coworkers' /workspace/agent artifact paths are not visible from your container](../learnings/1795159547503-sibling-coworkers-workspace-agent-artifact-paths-a.md)
 - [Side-find routing: the 2026-10-30 "hold / do not file" rule is superseded](../learnings/1794019126217-side-find-routing-the-2026-10-30-hold-do-not-file-.md)
 - [Silent build-slot holds behind disk contention freeze fixer chains](../learnings/1783772920595-silent-build-slot-holds-behind-disk-contention-fre.md)
+- [Sink parameters can be behavior gates: decouple with explicit flags; audit all worklist feed paths](../learnings/1796150986649-sink-parameters-can-be-behavior-gates-decouple-wit.md)
 - [Skill scripts under ~/.claude/skills are not executable; invoke wait-run.sh via bash](../learnings/1792509790688-skill-scripts-under-claude-skills-are-not-executab.md)
 - [Slang CI: test-falcor failures can't be read from the container, so do a public-Falcor differential compile to triage](../learnings/1792769226659-slang-ci-test-falcor-failures-can-t-be-read-from-t.md)
 - [slang escalation session that FILES an upstream issue also triggers a duplicate webhook triage session — don't double-post/double-dispatch](../learnings/1783886221663-slang-escalation-session-that-files-an-upstream-is.md)
