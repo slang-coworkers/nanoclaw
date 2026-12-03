@@ -389,19 +389,25 @@ class PublishTest(unittest.TestCase):
 
     def test_push_is_leased_against_the_verified_tip(self) -> None:
         pkg, sha = self.f.package()
-        self.run_(pkg, sha)
-        p = self.plan_of(sha)
-        # Someone creates the topic at an ancestor after verification.
-        sh(
-            self.f.wt,
-            "git",
-            "push",
-            "-q",
-            "origin",
-            f"{self.f.c1}:refs/heads/{self.f.topic}",
-        )
-        with self.assertRaises(PublishError):
-            publish.execute(p, Path(self.f.manifest["publishRoot"]), self.api)
+        root = Path(self.f.manifest["publishRoot"])
+        root.mkdir(parents=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            verified, note = publish.verify(
+                pkg, sha, self.f.manifest, Path(tmp), root, self.api
+            )
+            p = publish.plan(verified, note, Path(tmp))
+            # Someone creates the topic at an ancestor after verification.
+            sh(
+                self.f.wt,
+                "git",
+                "push",
+                "-q",
+                "origin",
+                f"{self.f.c1}:refs/heads/{self.f.topic}",
+            )
+            with self.assertRaises(PublishError) as ctx:
+                publish.execute(p, root, self.api)
+        self.assertIn("stale info", str(ctx.exception))
         self.assertEqual(self.f.remote_topic(), self.f.c1)
 
     def test_quick_actions_are_escaped(self) -> None:
@@ -566,9 +572,18 @@ class PublishTest(unittest.TestCase):
         self.refused(pkg, sha, "commits differ")
 
     def test_foreign_identity(self) -> None:
-        commit(self.f.wt, "spec.adoc", "evil\n", HUMAN)
+        bad = commit(self.f.wt, "spec.adoc", "evil\n", HUMAN)
         pkg, sha = self.f.package()
         self.refused(pkg, sha, "not by the configured identity")
+        # The rejected bundle left nothing in the persistent cache.
+        root = Path(self.f.manifest["publishRoot"])
+        probe = subprocess.run(
+            ["git", "-C", str(root / "cache" / "docs.git"), "cat-file", "-e", bad],
+            capture_output=True,
+            check=False,
+        )
+        self.assertNotEqual(probe.returncode, 0)
+        self.assertEqual(list((root / "tmp").iterdir()), [])
 
     def test_base_not_on_remote(self) -> None:
         # A fabricated base: the bot's own commit, never pushed.

@@ -140,9 +140,9 @@ def _git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProc
         check=False,
     )
     if check and result.returncode != 0:
-        raise PublishError(
-            f"git {' '.join(args[:2])} failed: {result.stderr.strip()[:300]}"
-        )
+        # push --porcelain reports the per-ref reason (e.g. "stale info") on stdout.
+        detail = " ".join((result.stderr.strip(), result.stdout.strip()[-200:]))
+        raise PublishError(f"git {' '.join(args[:2])} failed: {detail[:400]}")
     return result
 
 
@@ -479,15 +479,25 @@ def _verify_repository(
         url,
         *specs,
     )
+    target_sha = _git(cache, "rev-parse", "refs/khr/remote/target").stdout.strip()
+    # Untrusted bundle objects go into a per-run quarantine that borrows the
+    # cache's objects (alternates) and is discarded on every exit: a rejected
+    # bundle never leaves anything in the persistent cache.
+    quarantine = work / f"{name}.git"
+    quarantine.mkdir()
+    _git(quarantine, "init", "--quiet", "--bare")
+    (quarantine / "objects" / "info" / "alternates").write_text(
+        str((cache / "objects").resolve()) + "\n"
+    )
     bundle = work / f"{name}.bundle"
-    _git(cache, "bundle", "verify", "--quiet", str(bundle))
-    heads = _git(cache, "bundle", "list-heads", str(bundle)).stdout.split("\n")
+    _git(quarantine, "bundle", "verify", "--quiet", str(bundle))
+    heads = _git(quarantine, "bundle", "list-heads", str(bundle)).stdout.split("\n")
     if [h for h in heads if h] != [f"{head} refs/heads/{topic}"]:
         raise PublishError(
             f"{name}: bundle must name exactly {topic} at the outcome head"
         )
     _git(
-        cache,
+        quarantine,
         "fetch",
         "--quiet",
         "--no-tags",
@@ -496,20 +506,20 @@ def _verify_repository(
         str(bundle),
         f"+refs/heads/{topic}:refs/khr/bundle/head",
     )
-    if _git(cache, "rev-parse", "refs/khr/bundle/head").stdout.strip() != head:
+    if _git(quarantine, "rev-parse", "refs/khr/bundle/head").stdout.strip() != head:
         raise PublishError(f"{name}: bundle head differs from the outcome")
-    if not (_is_ancestor(cache, base, "refs/khr/remote/target") or base in pushed):
+    if not (_is_ancestor(quarantine, base, target_sha) or base in pushed):
         raise PublishError(
             f"{name}: base {base[:12]} is neither on {target} nor a head this publisher pushed"
         )
-    if not _is_ancestor(cache, base, head):
+    if not _is_ancestor(quarantine, base, head):
         raise PublishError(f"{name}: head does not descend from the base")
-    if topic in remote and not _is_ancestor(cache, remote[topic], head):
+    if topic in remote and not _is_ancestor(quarantine, remote[topic], head):
         raise PublishError(
             f"{name}: remote {topic} has commits the package lacks (not a fast-forward)"
         )
     log_lines = _git(
-        cache,
+        quarantine,
         "log",
         "--no-show-signature",
         "--encoding=UTF-8",
@@ -538,6 +548,7 @@ def _verify_repository(
         "topicBranch": topic,
         "targetBranch": target,
         "remoteTopic": remote.get(topic),
+        "quarantine": str(quarantine),
         "commits": len(shas),
     }
 
@@ -646,6 +657,7 @@ def plan(verified: dict[str, Any], note_text: str, work: Path) -> dict[str, Any]
                     "head",
                     "topicBranch",
                     "remoteTopic",
+                    "quarantine",
                 )
             }
             for r in verified["repositories"]
@@ -717,7 +729,7 @@ def _push(root: Path, key: str, push: dict[str, Any]) -> None:
     if push["remoteTopic"] != push["head"]:
         lease = f"refs/heads/{push['topicBranch']}:{push['remoteTopic'] or ''}"
         _git(
-            _cache(root, push["repository"]),
+            Path(push["quarantine"]),
             "push",
             "--porcelain",
             "--no-verify",
@@ -834,44 +846,45 @@ def run(
         (root / "tmp").mkdir(exist_ok=True, mode=0o700)
         meta = root / "jobs" / args.sha256.lower()[:16]
         meta.mkdir(parents=True, exist_ok=True, mode=0o700)
-        # Extracted bundles live only for verification; the objects it needs are
-        # fetched into the cache. Nothing large outlives the run.
+        # Extracted bundles and the quarantine repositories live only for this
+        # run (through execution, which pushes from the quarantine). Nothing
+        # large outlives it, and nothing untrusted reaches the cache.
         with tempfile.TemporaryDirectory(dir=root / "tmp") as tmp:
             verified, note_text = verify(
                 Path(args.package), args.sha256, manifest, Path(tmp), root, api
             )
-        write_json(meta / "verified.json", verified)
-        p = plan(verified, note_text, meta)
-        summary: dict[str, Any] = {
-            "job": verified["job"],
-            "packageSha256": verified["packageSha256"],
-            "repositories": [
-                {
-                    "projectPath": r["projectPath"],
-                    "topicBranch": r["topicBranch"],
-                    "commits": r["commits"],
+            write_json(meta / "verified.json", verified)
+            p = plan(verified, note_text, meta)
+            summary: dict[str, Any] = {
+                "job": verified["job"],
+                "packageSha256": verified["packageSha256"],
+                "repositories": [
+                    {
+                        "projectPath": r["projectPath"],
+                        "topicBranch": r["topicBranch"],
+                        "commits": r["commits"],
+                    }
+                    for r in verified["repositories"]
+                ],
+            }
+            if not args.execute:
+                return {**summary, "status": "verified", "published": False}
+            if (
+                manifest.get("publishEnabled") is not True
+                or os.environ.get("KHR_PUBLISH_ENABLED") != "1"
+            ):
+                return {
+                    **summary,
+                    "status": "verified",
+                    "published": False,
+                    "reason": "publishing is not enabled on this install",
                 }
-                for r in verified["repositories"]
-            ],
-        }
-        if not args.execute:
-            return {**summary, "status": "verified", "published": False}
-        if (
-            manifest.get("publishEnabled") is not True
-            or os.environ.get("KHR_PUBLISH_ENABLED") != "1"
-        ):
             return {
                 **summary,
-                "status": "verified",
-                "published": False,
-                "reason": "publishing is not enabled on this install",
+                "status": "published",
+                "published": True,
+                **execute(p, root, api),
             }
-        return {
-            **summary,
-            "status": "published",
-            "published": True,
-            **execute(p, root, api),
-        }
     finally:
         os.close(lock)
 

@@ -36,7 +36,7 @@ Before any write, in one process under an exclusive lock, using the fixed instal
 - **The package.** It is read once, and its SHA-256 matches the message. The same bytes are extracted into a fresh directory. Only `outcome.json`, `request.json`, `note.md` and `<repo>.bundle` are allowed, as plain, non-sparse files within count and size limits.
 - **The outcome.** It is `complete`, with no incidents or problems.
 - **Scope and policy.** Every changed repository is in the manifest and the job's project scope. Each has the derived `khr/<job>/<repo>` topic, and its target branch follows the manifest's policy. Both projects are private, and the note's issue or MR exists.
-- **The bundle.** It names exactly the topic at the outcome head.
+- **The bundle.** It names exactly the topic at the outcome head. It is imported into a per-run quarantine repository that borrows the cache's objects. All checks and the push run there, and the quarantine is discarded on every exit, so a rejected bundle leaves nothing in the persistent cache.
 - **History.**
   - The base is on the remote target, or is a head this publisher pushed.
   - A remote topic must be one this publisher pushed, and the head must fast-forward it.
