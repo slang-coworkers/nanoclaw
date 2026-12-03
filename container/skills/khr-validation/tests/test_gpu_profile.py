@@ -76,6 +76,19 @@ class GpuProfile(unittest.TestCase):
         )
         self.env.start()
         self.addCleanup(self.env.stop)
+        injected = self.tmp / "nvidia_icd.json"
+        injected.write_text(
+            '{"file_format_version":"1.0.1","ICD":{"library_path":"libGLX_nvidia.so.0","api_version":"1.4.329"}}'
+        )
+        icd_patch = mock.patch.object(gp, "NVIDIA_ICD", str(injected))
+        icd_patch.start()
+        self.addCleanup(icd_patch.stop)
+        self.egl = self.tmp / "driver" / "libEGL_nvidia.so.595.91.07"
+        self.egl.parent.mkdir()
+        self.egl.write_bytes(b"nvidia egl driver")
+        lib_patch = mock.patch.object(gp, "system_library", lambda name: self.egl)
+        lib_patch.start()
+        self.addCleanup(lib_patch.stop)
 
     def tearDown(self) -> None:
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -115,8 +128,10 @@ class GpuProfile(unittest.TestCase):
             "LD_LIBRARY_PATH": "/old",
             "PATH": "/bin",
         }
-        env = gp.profile_env(base, "/frozen", layer_path="/job/layers")
-        self.assertEqual(env["VK_DRIVER_FILES"], gp.NVIDIA_ICD)
+        env = gp.profile_env(
+            base, "/frozen", "/profile/headless.json", layer_path="/job/layers"
+        )
+        self.assertEqual(env["VK_DRIVER_FILES"], "/profile/headless.json")
         self.assertEqual(env["VK_LOADER_LAYERS_DISABLE"], "~implicit~")
         self.assertEqual(env["VK_LAYER_PATH"], "/job/layers")
         self.assertEqual(env["LD_LIBRARY_PATH"], "/frozen:/old")
@@ -228,6 +243,36 @@ class GpuProfile(unittest.TestCase):
                 {"libvkhelper.so.2": (lib.parent / "libvkhelper.so.2").resolve()},
             )
 
+    def test_headless_icd_manifest_uses_the_egl_library(self) -> None:
+        rec = self.probe(L40S)
+        manifest = json.loads(Path(rec["icd"]).read_text())
+        self.assertEqual(
+            manifest["ICD"],
+            {"library_path": str(self.egl), "api_version": "1.4.329"},
+        )
+        self.assertEqual(self.seen_env["VK_DRIVER_FILES"], rec["icd"])
+        self.assertEqual(gp.env_for(self.job, {})["VK_DRIVER_FILES"], rec["icd"])
+
+    def test_tampered_headless_manifest_is_refused(self) -> None:
+        rec = self.probe(L40S)
+        Path(rec["icd"]).write_text(
+            '{"ICD":{"library_path":"/tmp/evil.so","api_version":"1.4.329"}}'
+        )
+        with self.assertRaisesRegex(gp.GpuError, "ICD manifest changed"):
+            gp.env_for(self.job, {})
+
+    def test_changed_driver_library_is_refused(self) -> None:
+        self.probe(L40S)
+        self.egl.write_bytes(b"a different library")
+        with self.assertRaisesRegex(gp.GpuError, "driver library changed"):
+            gp.env_for(self.job, {})
+
+    def test_missing_injected_manifest_means_no_passthrough(self) -> None:
+        Path(gp.NVIDIA_ICD).unlink()
+        with self.assertRaisesRegex(gp.GpuError, "no GPU passthrough"):
+            self.probe(L40S)
+        self.assertFalse(gp.identity_path(self.job).exists())
+
     def test_driver_and_api_decoding(self) -> None:
         self.assertEqual(gp.nvidia_driver(L40S["driverVersion"]), "595.91.7")
         self.assertEqual(gp.vk_version((1 << 22) | (4 << 12) | 7), "1.4.7")
@@ -273,7 +318,8 @@ class GpuProfile(unittest.TestCase):
         rec = self.check("--resource", "gpu")
         self.assertEqual(rec["result"], "passed")
         self.assertEqual(
-            Path(rec["log"]).read_text().strip(), f"{gp.NVIDIA_ICD} None None"
+            Path(rec["log"]).read_text().strip(),
+            f"{gp.load_identity(self.job)['icd']} None None",
         )
         self.assertEqual(rec["gpu"]["devices"], ["NVIDIA L40S"])
         self.assertEqual(rec["gpu"]["loaderSha256"], gp._sha256(self.image_lib))
