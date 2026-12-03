@@ -220,7 +220,7 @@ Still to come: the full toolchain image.
 The pieces are in this branch. None of them can write until the operator completes the go-live list below.
 
 - **Hand-off (khrbotnv).** `khr-job-prep/scripts/package_job.py` packages a `complete` outcome into one deterministic tar: `outcome.json`, the note target from `request.json`, the publish-form `result/note.md`, and the bundles. khrbotnv sends it with `send_file(to="khr-publisher", text="KHR_PUBLISH_PACKAGE sha256=<hex>")`, but only when `khr-publisher` is one of its destinations (step 9 of `khr-implement`). It isn't today.
-- **Verify (khr-publisher).** `khr-publishing/scripts/publish.py run` re-derives everything, trusting no claim in the package:
+- **Verify (khr-publisher).** `khr-publishing/scripts/publish.py run` re-derives every Git and GitLab fact instead of trusting the package. Which in-scope job and note target the package names is the sender's claim: it is checked for consistency and existence, but nothing binds it to the original request (residual risk below).
   - the hash and an allowlist of members (regular files only, size-capped);
   - status `complete` with no incidents;
   - manifest and job-scope membership, and the derived topic name;
@@ -239,7 +239,9 @@ The pieces are in this branch. None of them can write until the operator complet
   The model writes no text that reaches GitLab. See `khr-publishing/SKILL.md`.
 - **Reply.** The one-line `KHR_PUBLISH={...}` result goes back to `khrbotnv`, which relays the links or the refusal to the thread.
 
-**Trust boundary.** `publish.py` stops a bad *package*: one crafted by a compromised or prompt-injected khrbotnv. It is not the boundary against a misbehaving publisher *agent*, which could call git or the API directly. That boundary is the gateway: the only write key, attached to this agent alone, with allow rules that permit only the requests the script makes. For stronger control, OneCLI can require an approval for each `POST` (receive-pack, MR, note), so every publish waits for a human click.
+**Trust boundary.** `publish.py` stops a bad *package*: one crafted by a compromised or prompt-injected khrbotnv. It is not the boundary against a misbehaving publisher *agent*, which could call git or the API directly. That boundary is the gateway, which holds the only write key and attaches it to this agent alone. Its rules narrow writes to the endpoints the script uses on manifest projects. They do not check branch names, content, or which job a write belongs to: a misbehaving agent could still push any branch or post any note within those endpoints. Closing that gap takes either per-`POST` OneCLI approvals (a human checks each receive-pack, MR and note), or moving publishing out of the agent into a host-side process. The second is a core change.
+
+**Residual risk with a trusted publisher agent.** A compromised khrbotnv can choose which in-scope issue gets the note, and which job name (and so topic branch) its verified commits go to. It cannot publish unverified history, write outside the manifest projects, rewrite or force-push a branch, or touch an MR the publisher didn't create.
 
 **Go-live list** (each item needs the owner's explicit OK; none is done):
 

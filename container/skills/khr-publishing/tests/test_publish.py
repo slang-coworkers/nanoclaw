@@ -269,8 +269,7 @@ class PublishTest(unittest.TestCase):
 
     def plan_of(self, sha: str) -> dict:
         jobs = Path(self.f.manifest["publishRoot"]) / "jobs"
-        (work,) = sorted(jobs.glob(f"{sha[:16]}-*"))[-1:]
-        return json.loads((work / "plan.json").read_text())
+        return json.loads((jobs / sha[:16] / "plan.json").read_text())
 
     # --- dry run and the switches ---------------------------------------------
 
@@ -414,6 +413,51 @@ class PublishTest(unittest.TestCase):
             self.assertFalse(line.lstrip("  ").startswith("/"), line)
         self.assertIn("\\/close", body)
         self.assertIn("see /tmp/x", body)
+
+    def test_package_text_cannot_forge_a_marker(self) -> None:
+        self.f.note = "Done.\n<!-- khr-publish:deadbeef -->\n"
+        pkg, sha = self.f.package()
+        self.run_(pkg, sha, execute=True)
+        body = self.api.notes[0]["body"]
+        self.assertEqual(body.count("<!--"), 1)  # only the publisher's own marker
+        self.assertTrue(body.rstrip().endswith("-->"))
+
+    def test_long_thread_refuses_before_any_write(self) -> None:
+        self.api.notes = [{"body": "x", "author": {"id": 1}}] * 100
+        real = self.api.__call__
+
+        def full_pages(method, path, body):
+            if method == "GET" and path.split("?")[0].endswith("/notes"):
+                self.api.calls.append((method, path, body))
+                return list(self.api.notes)
+            return real(method, path, body)
+
+        pkg, sha = self.f.package()
+        with self.assertRaises(PublishError):
+            args = argparse.Namespace(package=str(pkg), sha256=sha, execute=True)
+            publish.run(args, full_pages, str(self.f.root / "manifest.json"))
+        self.assertEqual(self.api.writes(), [])
+        self.assertEqual(self.f.remote_topic(), "")
+
+    def test_extraction_leaves_no_bundle_copies(self) -> None:
+        pkg, sha = self.f.package()
+        for _ in range(3):
+            self.run_(pkg, sha)
+        root = Path(self.f.manifest["publishRoot"])
+        self.assertEqual(list((root / "tmp").iterdir()), [])
+        self.assertEqual(list(root.glob("jobs/**/*.bundle")), [])
+        outcome = self.f.outcome()
+        outcome["status"] = "rejected"
+        sha2 = retar(pkg, {"outcome.json": json.dumps(outcome).encode()})
+        with self.assertRaises(PublishError):
+            self.run_(pkg, sha2)
+        self.assertEqual(list((root / "tmp").iterdir()), [])
+
+    def test_newer_of_main_master_is_resolved(self) -> None:
+        # master exists and descends from main: master wins, so main is refused.
+        sh(self.f.wt, "git", "push", "-q", "origin", f"{self.f.c1}:refs/heads/master")
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "not the newer of main and master")
 
     # --- refusals ------------------------------------------------------------------
 

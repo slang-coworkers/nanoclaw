@@ -51,6 +51,6 @@ Every step is journaled in `publish-log.jsonl`, with the intent written and fsyn
 2. **MR preflight, before the push.** Every MR from the topic branch must be this publisher's own open Draft MR for the same target. A closed or merged one is never replaced.
 3. **Push** with `--force-with-lease` against the verified tip, or with "must not exist" for a new branch. The fast-forward check still applies.
 4. **MR.** Reuse the Draft MR, or create it.
-5. **Note.** Post `note.md` with quick-action lines (`/close`, `/ready`…) escaped, plus the MR links and a marker. A note with the marker already on GitLab is never posted again.
+5. **Note.** Post `note.md` with quick-action lines (`/close`, `/ready`…) and HTML comments escaped, plus the MR links and a trailing marker. The thread is checked for the marker before any write, and a note that already carries it is never posted again.
 
 Publishing needs `"publishEnabled": true` in the manifest **and** `KHR_PUBLISH_ENABLED=1`. These switches stop a bad *package*. The boundary against a misbehaving agent is the gateway, which holds the only write key.

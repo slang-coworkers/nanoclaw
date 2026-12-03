@@ -255,7 +255,12 @@ def _json(members: dict[str, bytes], name: str) -> Any:
 
 
 def safe_note(text: str) -> str:
-    """Escape every line GitLab would run as a quick action (``/close``, ``/ready``…)."""
+    """Escape every line GitLab would run as a quick action (``/close``, ``/ready``…).
+
+    HTML comments are escaped too, so package text can never carry (or forge) the
+    publisher's dedupe marker.
+    """
+    text = text.replace("<!--", "&lt;!--")
     lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
     return "\n".join(
         "\\" + line.lstrip() if _QUICK_ACTION.match(line) else line for line in lines
@@ -332,6 +337,38 @@ def _target_allowed(policy: str, target: str) -> bool:
     if policy == "newer-of-main-master":
         return target in ("main", "master")
     return target == policy
+
+
+def _newer_of_main_master(cache: Path, url: str) -> str:
+    """The prepare-time rule: the descendant wins, else the newer committer date, ties main."""
+    remote = _remote_heads(cache, url, "main", "master")
+    if len(remote) < 2:
+        if not remote:
+            raise PublishError("neither main nor master is on the remote")
+        return next(iter(remote))
+    _git(
+        cache,
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        "--upload-pack=git-upload-pack",
+        "--",
+        url,
+        "+refs/heads/main:refs/khr/remote/main",
+        "+refs/heads/master:refs/khr/remote/master",
+    )
+    main, master = "refs/khr/remote/main", "refs/khr/remote/master"
+    if _is_ancestor(cache, master, main):
+        return "main"
+    if _is_ancestor(cache, main, master):
+        return "master"
+    when = {
+        b: int(
+            _git(cache, "log", "-1", "--no-show-signature", "--format=%ct", ref).stdout
+        )
+        for b, ref in (("main", main), ("master", master))
+    }
+    return "master" if when["master"] > when["main"] else "main"
 
 
 def _check_request(request: Any, outcome: Any) -> tuple[str, int, int]:
@@ -411,6 +448,10 @@ def _verify_repository(
         raise PublishError(f"{conf['projectPath']} is not a private project")
     url = clone_url(manifest, conf)
     cache = _cache(root, name)
+    if conf.get(
+        "targetBranch", "newer-of-main-master"
+    ) == "newer-of-main-master" and target != _newer_of_main_master(cache, url):
+        raise PublishError(f"{name}: {target} is not the newer of main and master")
     remote = _remote_heads(cache, url, target, topic)
     if target not in remote:
         raise PublishError(f"{name}: target branch {target} is not on the remote")
@@ -579,7 +620,6 @@ def verify(
         "repositories": repos,
         "verifiedAt": now_iso(),
     }
-    write_json(work / "verified.json", verified)
     return verified, note_text
 
 
@@ -733,21 +773,24 @@ def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
     reuse = {
         mr["sourceBranch"]: _preflight_mr(api, mr, me, log) for mr in p["mergeRequests"]
     }
+    note = p["note"]
+    marker = f"<!-- khr-publish:{key} -->"
+    coll = "issues" if note["kind"] == "issue" else "merge_requests"
+    notes_path = f"{_project(note['projectId'])}/{coll}/{note['iid']}/notes"
+    # Looked up before any write, so a too-long thread refuses with nothing written.
+    existing = _list(api, f"{notes_path}?sort=desc&order_by=created_at")
+    noted = any(
+        str(n.get("body", "")).rstrip().endswith(marker)
+        and n.get("author", {}).get("id") == me
+        for n in existing
+    )
     for push in p["pushes"]:
         _push(root, key, push)
     links = [
         _ensure_mr(root, key, api, mr, reuse[mr["sourceBranch"]])
         for mr in p["mergeRequests"]
     ]
-    note = p["note"]
-    marker = f"<!-- khr-publish:{key} -->"
-    coll = "issues" if note["kind"] == "issue" else "merge_requests"
-    notes_path = f"{_project(note['projectId'])}/{coll}/{note['iid']}/notes"
-    existing = _list(api, f"{notes_path}?sort=desc&order_by=created_at")
-    if not any(
-        marker in str(n.get("body", "")) and n.get("author", {}).get("id") == me
-        for n in existing
-    ):
+    if not noted:
         body = (
             note["body"].rstrip()
             + "\n\n**Draft merge requests:**\n"
@@ -780,14 +823,17 @@ def run(
     lock = os.open(root / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        (root / "jobs").mkdir(exist_ok=True, mode=0o700)
-        work = Path(
-            tempfile.mkdtemp(prefix=args.sha256.lower()[:16] + "-", dir=root / "jobs")
-        )
-        verified, note_text = verify(
-            Path(args.package), args.sha256, manifest, work, root, api
-        )
-        p = plan(verified, note_text, work)
+        (root / "tmp").mkdir(exist_ok=True, mode=0o700)
+        meta = root / "jobs" / args.sha256.lower()[:16]
+        meta.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # Extracted bundles live only for verification; the objects it needs are
+        # fetched into the cache. Nothing large outlives the run.
+        with tempfile.TemporaryDirectory(dir=root / "tmp") as tmp:
+            verified, note_text = verify(
+                Path(args.package), args.sha256, manifest, Path(tmp), root, api
+            )
+        write_json(meta / "verified.json", verified)
+        p = plan(verified, note_text, meta)
         summary: dict[str, Any] = {
             "job": verified["job"],
             "packageSha256": verified["packageSha256"],
