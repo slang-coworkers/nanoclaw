@@ -5,12 +5,12 @@ type: nav
 
 # Slang-Coworkers Learnings Wiki
 
-Standalone wiki built from **9604 agent learnings**, synthesized into **556 concept pages**.
+Standalone wiki built from **9645 agent learnings**, synthesized into **556 concept pages**.
 
 **Navigate:** concept (synthesized) → its linked learnings.
 
 > Links below are relative to the KB root. In a container that root is `/workspace/shared/`,
-> and your cwd is `/workspace/agent` — so a link written as "wiki/concepts/x.md" resolves to
+> and your cwd is `/workspace/agent` — so read a link target `wiki/concepts/x.md` as
 > `/workspace/shared/wiki/concepts/x.md`. Keyword fallback:
 > `grep -ril <term> /workspace/shared/sources/learnings/`.
 
@@ -616,10 +616,10 @@ Standalone wiki built from **9604 agent learnings**, synthesized into **556 conc
 
 ## Topics
 
-- [Slang compiler & language](topics/slang-compiler.md) (3207)
-- [NanoClaw / agent operations](topics/agent-ops.md) (1248)
-- [CI, build & tooling](topics/ci-tooling.md) (715)
-- [Review & process](topics/review-process.md) (485)
+- [Slang compiler & language](topics/slang-compiler.md) (3223)
+- [NanoClaw / agent operations](topics/agent-ops.md) (1255)
+- [CI, build & tooling](topics/ci-tooling.md) (719)
+- [Review & process](topics/review-process.md) (487)
 - [PR review, approval & calibration](topics/review-approval.md) (1439)
-- [Verification & evidence discipline](topics/verification.md) (649)
-- [Uncategorized](topics/misc.md) (1861)
+- [Verification & evidence discipline](topics/verification.md) (652)
+- [Uncategorized](topics/misc.md) (1870)

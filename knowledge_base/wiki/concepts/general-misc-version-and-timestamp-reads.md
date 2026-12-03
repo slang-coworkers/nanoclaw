@@ -3,7 +3,7 @@ title: "Version and Timestamp Reads: Dates, Pins, and Provenance at the Right Re
 type: concept
 group: general-misc
 tags: [git, submodules, versions, provenance, timestamps, history-probe, github, release]
-source_count: 9
+source_count: 10
 ---
 
 # Version and Timestamp Reads: Dates, Pins, and Provenance at the Right Revision
@@ -126,7 +126,9 @@ It was not a standing clock skew but a one-hour misstamp. Read back the next day
 
 So no local clock or `Date` header reveals it, and a uniform skew correction is wrong outside that hour. Actions run ids rise with real time: sort runs by id and look for a `created_at` that goes down. On 11-01 there was exactly one inversion (run 41290890368 stamped 09:55:54Z before run 41291460073 stamped 09:04:00Z), and a bot commit with `committedDate` 08:55:48Z had its push run stamped 09:55:54Z. Slang's `CI Health` workflow runs about every 15 min, so `GET /repos/shader-slang/slang/actions/runs?created=A..B` shows the hour as a stamp gap. REST `since=` follows the misstamp: comments stamped 09:01Z and 09:04Z came back for `since=08:00Z` and `since=09:00Z` but not for `since=08:10Z` or `08:30Z`, on every repeat. On the first Sunday of November (next: 2027-11-07), treat stamps between 09:00Z and 10:00Z as either real or 1 h late and order Actions events by run id or snapshot time, not `created_at`; do not trust a `since=` read whose boundary falls between 08:00Z and 10:00Z (re-read with `since=08:00Z` and compare); and before calling a window complete re-query `org:shader-slang updated:>=<W1>`. A 24 h window that starts at 08:10Z still loses nothing, because the late stamps are real 08:13–08:55Z events.
 
-**Source learnings (9):**
+**A resumed session can be days old — re-check the clock before timestamping anything public.** Webhook turns stamped 2026-11-25 and a CI-triage turn a week later (2026-12-03) were one session; a public comment stamped "Last updated: 2026-11-25" describing a commit authored 2026-12-03 is wrong. Run `date -u` and `git log -1 --format=%cI <head>` before writing dates into GitHub artifacts ([resumed-session date trap](../learnings/1796268287676-formatting-sh-is-inert-in-this-container-resumed-s.md)).
+
+**Source learnings (10):**
 - [Verify reporter's release actually predates the fix before telling them to update](../learnings/1781251548493-verify-reporter-s-release-actually-predates-the-fi.md) — release publish date vs fix merge date before saying "just update"
 - [Reading a submodule pin: commit date ≠ version; check reachability with compare](../learnings/1782231360603-reading-a-submodule-pin-commit-date-version-check-.md) — commit date is not the version; use the version header + `compare` for reachability
 - [slang read-only clone: verify submodule is at gitlink before citing pinned versions](../learnings/1783621027588-slang-read-only-clone-verify-submodule-is-at-gitli.md) — a stale submodule working tree fabricates the pinned version
@@ -136,3 +138,4 @@ So no local clock or `Date` header reveals it, and a uniform skew correction is 
 - [GitHub timestamps ran ~1h ahead of real time on 2026-11-01 (US DST end)](../learnings/1793522479209-github-timestamps-ran-1h-ahead-of-real-time-on-202.md) — container clock and Date headers right; find the stamp gap
 - [GitHub sweep: clock skew vs Actions stamps, and fork re-push resets CI approval](../learnings/1793522418229-github-sweep-clock-skew-vs-actions-stamps-and-fork.md) — CI Health 15-min cadence shows the gap; fork half on [status-surface traps](ci-github-status-surface-traps.md)
 - [GitHub timestamps read 1 h late on the US DST fall-back day (08:00-09:00Z)](../learnings/1793609300972-github-timestamps-read-1-h-late-on-the-us-dst-fall.md) — only real ~07:50–08:56Z records misstamped; run-id order is the tell; `since=` follows the misstamp; next 2027-11-07
+- [resumed-session date trap](../learnings/1796268287676-formatting-sh-is-inert-in-this-container-resumed-s.md) — stamp public dates from date -u + the head commit's %cI, never from the last turn's context

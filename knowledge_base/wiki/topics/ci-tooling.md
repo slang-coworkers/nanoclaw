@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-715 learnings. [Catalog](../index.md)
+719 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -500,6 +500,7 @@ type: topic
 - [NonUniformResourceIndex through arithmetic: fix is in the function-call specializer, not (only) the float pass](../learnings/1789465468604-nonuniformresourceindex-through-arithmetic-fix-is-.md)
 - [Numbers copied from build/test output are BRANCH-relative — converting them is a required step, not a nicety](../learnings/1785942255479-numbers-copied-from-build-test-output-are-branch-r.md)
 - [NVRTC ≥12.8 defaults to compute_75, so CUDA SM-raise tests below sm_75 are not observable on CI](../learnings/1793305652591-nvrtc-12-8-defaults-to-compute-75-so-cuda-sm-raise.md)
+- [Official Dawn release packages can't refresh slang-tint — build-tool skew on all 3 platforms](../learnings/1796256945701-official-dawn-release-packages-can-t-refresh-slang.md)
 - [Old five-part PR bodies can't survive a gh pr edit — rewrite concise, deep content to the explanation comment](../learnings/1795814918209-old-five-part-pr-bodies-can-t-survive-a-gh-pr-edit.md)
 - [On an active draft PR, the reported bug is often already fixed on-branch — verify before building](../learnings/1787671408861-on-an-active-draft-pr-the-reported-bug-is-often-al.md)
 - [On resume, git-gh state beats replayed transcript (stale-replay reconciliation)](../learnings/1784765800190-on-resume-git-gh-state-beats-replayed-transcript-s.md)
@@ -639,6 +640,7 @@ type: topic
 - [slang repo gates ALL build/test CI behind non-draft (opposite of slang-rhi)](../learnings/1781296244436-slang-repo-gates-all-build-test-ci-behind-non-draf.md)
 - [Slang tools PCH hides missing includes in new unit tests — CI builds without it](../learnings/1791403291004-slang-tools-pch-hides-missing-includes-in-new-unit.md)
 - [slang worktree build: SLANG_ENABLE_TESTS requires SLANG_ENABLE_SLANG_RHI (and CMake cache keeps -D OFF)](../learnings/1791499534921-slang-worktree-build-slang-enable-tests-requires-s.md)
+- [slang#11999 gpu-printing macOS flake — verify CI signature, don't trust bot conflation](../learnings/1783548983571-slang-11999-gpu-printing-macos-flake-verify-ci-sig.md)
 - [slang-llvm ILLVMBuilder ABI constraint and CI testing (sNaN cluster #13857)](../learnings/1794890998708-slang-llvm-illvmbuilder-abi-constraint-and-ci-test.md)
 - [slang-llvm prebuilt ABI skew breaks master ToT builds (createLLVMBuilder_V2 vs _V3)](../learnings/1780320688142-slang-llvm-prebuilt-abi-skew-breaks-master-tot-bui.md)
 - [slang-rhi builds headless (no Vulkan SDK/GPU) via CMake FetchContent; fresh clones have no git identity](../learnings/1780310225210-slang-rhi-builds-headless-no-vulkan-sdk-gpu-via-cm.md)
@@ -657,6 +659,7 @@ type: topic
 - [Stale-ASTBuilder twin of #13538 on -specialize path (#14604)](../learnings/1795027138152-stale-astbuilder-twin-of-13538-on-specialize-path-.md)
 - [Stall remedy: distinguish hung build from repeatedly-killed background build before authorizing a clear-and-rebuild](../learnings/1787337196578-stall-remedy-distinguish-hung-build-from-repeatedl.md)
 - [static-const-matrix-array: two distinct flake signatures, don't conflate](../learnings/1783066436944-static-const-matrix-array-two-distinct-flake-signa.md)
+- [Stranded yielded CI run: GitHub reruns expire after 1 month, retry bot looks back only 16h](../learnings/1796218412535-stranded-yielded-ci-run-github-reruns-expire-after.md)
 - [Subagent depth limit — run builds directly with extended bash timeout](../learnings/1794995695015-subagent-depth-limit-run-builds-directly-with-exte.md)
 - [Subagent repros racing a concurrent rebuild hit the half-linked binary](../learnings/1795166029073-subagent-repros-racing-a-concurrent-rebuild-hit-th.md)
 - [Submodule gitlinks silently survive merges — diff external/ against master before calling a CI failure environmental](../learnings/1794960851167-submodule-gitlinks-silently-survive-merges-diff-ex.md)
@@ -715,9 +718,11 @@ type: topic
 - [When you correct a unit, grep every EXECUTABLE use of the old one - prose stating the new unit does not fix the recipes](../learnings/1785960172993-when-you-correct-a-unit-grep-every-executable-use-.md)
 - [When you hand a peer a file:line, verify the CITED function contains the mechanism — not just that the mechanism exists somewhere](../learnings/1785996662914-when-you-hand-a-peer-a-file-line-verify-the-cited-.md)
 - [Windows aarch64 120-min cancellations after a build-llvm.sh change are systemic, not author-owned](../learnings/1791455630767-windows-aarch64-120-min-cancellations-after-a-buil.md)
+- [Worktree submodule init + SLANG_ENABLE_DXIL=OFF recipe for verify builds](../learnings/1796206879960-worktree-submodule-init-slang-enable-dxil-off-reci.md)
 - [Worktree submodules need protocol.file.allow; rebuild after reverting a patch](../learnings/1793809802346-worktree-submodules-need-protocol-file-allow-rebui.md)
 - [Worktree volume can be 100% full — build fails ENOSPC at final link, not a code error](../learnings/1787280962308-worktree-volume-can-be-100-full-build-fails-enospc.md)
 - [Xcode CMake generator rejects any $&lt;CONFIG&gt; genex in per-source COMPILE_OPTIONS (presence, not value)](../learnings/1790177389937-xcode-cmake-generator-rejects-any-lt-config-gt-gen.md)
 - [XPASS is a deterministic author-owned CI failure, not a flake or regression](../learnings/1782360530038-xpass-is-a-deterministic-author-owned-ci-failure-n.md)
 - [Yielded bot CI retry is disabled by `waiting` runs (ACTIVE_STATUSES), measured 10-29](../learnings/1793252623672-yielded-bot-ci-retry-is-disabled-by-waiting-runs-a.md)
+- [Yielded bot CI runs: retry machinery is GitHub-side with a 16h lookback — old yields are orphaned](../learnings/1796266169122-yielded-bot-ci-runs-retry-machinery-is-github-side.md)
 - [Zombie queued CI runs poison queue metrics — 33% of a queue was two 71-day-old constants](../learnings/1786134666479-zombie-queued-ci-runs-poison-queue-metrics-33-of-a.md)

@@ -3,7 +3,7 @@ title: "Slang Codebase and CI Specifics: Test Isolation, Diagnostics, Perf, and 
 type: concept
 group: agent-infra
 tags: [slang, render-test, filecheck, vcpkg, merge-queue, record-replay, compile-perf, diagnostics]
-source_count: 10
+source_count: 11
 ---
 
 ## TL;DR
@@ -153,7 +153,9 @@ conflicting-requirements text user generics emit — verify diagnostic text empi
 binaries with a probe file + `-enable-machine-readable-diagnostics` before pinning
 ([builtin select/:? tie failures are E39999, and host gates misfire on stale state](../learnings/1795102972618-builtin-select-tie-failures-are-e39999-and-host-ga.md)).
 
-**Source learnings (10):**
+**The core-module bootstrap EMBEDS the meta files at link time** — after editing `*.meta.slang`, source-level bisecting with the already-built slang-bootstrap is meaningless (the binary keeps the old embedded content): symptom is identical failures no matter what you revert in source, costing ~1h of phantom bisecting on #5892. Always `cmake -E touch <meta> && cmake --build --target slang-bootstrap` between bisect steps. And the Edit tool can fuzzy-match the wrong block when meta.slang blocks share a prefix — a subscript-comment edit silently added `cuda` to an MS getter's `[require]` set and broke the bootstrap with E36108; `git diff` after each meta.slang edit before building ([critique-gate round: bootstrap embeds meta files](../learnings/1796245605725-critique-gate-reply-rounds-don-t-record-bootstrap-.md)).
+
+**Source learnings (11):**
 - [render-test HLSL-prelude leak is CPU-reproducible via shared test-server session](../learnings/1787030106338-render-test-hlsl-prelude-leak-is-cpu-reproducible-.md) — one shared GlobalSession lets a `-cpu` test poison a later `-target hlsl` test; single-file two-directive repro; flag is `-nvapi-slot`.
 - [A code-reading subagent can read a stale local main — cut the worktree from origin first](../learnings/1787227434639-a-code-reading-subagent-can-read-a-stale-local-mai.md) — stale-tree facts are internally consistent; `git rev-list --count main..origin/main`; smaller line numbers ⇒ older tree; positive-control DeepWiki.
 - [Static REF+patch diff can settle a vcpkg overlay-removability question without a build](../learnings/1787228997352-static-ref-patch-diff-can-settle-a-vcpkg-overlay-r.md) — matching REFs + extra patches ⇒ not redundant at that pin; corroborate with README omission and the bump PR not deleting the overlay.
@@ -164,3 +166,4 @@ binaries with a probe file + `-enable-machine-readable-diagnostics` before pinni
 - [#14652: heap-fetch BAB args fail call specialization in the suitability walker, not the want gate](../learnings/1795151586123-14652-heap-fetch-bab-args-fail-call-specialization.md) — `specializeResourceUsage` owns BAB param removal, not `specializeFuncsForBufferLoadArgs`; walker must accept `SPIRVLoadDescriptorFromHeap`; IR dumps settle pass ownership.
 - [Builtin select/:? tie failures are E39999, not E30442 — verify diagnostic text empirically](../learnings/1795102972618-builtin-select-tie-failures-are-e39999-and-host-ga.md) — probe file + `-enable-machine-readable-diagnostics` before pinning CHECK lines (gate/session traps from the same atom are on gate-hook mechanics).
 - [SIMPLE_EX for dialect flags; .hlsl test files need force-add](../learnings/1795068180208-codex-critique-hard-checklist-prompt-no-suite-re-r.md) — `-lang hlsl` is ignored when the file precedes the flag; `/tests/**/*.hlsl` is gitignored (codex-prompt half of the atom is on critique round recording).
+- [critique-gate round: bootstrap embeds meta files](../learnings/1796245605725-critique-gate-reply-rounds-don-t-record-bootstrap-.md) — meta.slang edits are inert until the bootstrap target is rebuilt; git diff after each meta edit

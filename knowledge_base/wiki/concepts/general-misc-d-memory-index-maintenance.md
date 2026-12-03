@@ -3,7 +3,7 @@ title: "Memory-Index Maintenance: Truncation Bounds, Reachability Checkers, and 
 type: concept
 group: general
 tags: [memory, index, reachability, truncation, checker, corrections, append-only, suppression]
-source_count: 27
+source_count: 28
 ---
 
 # Memory-Index Maintenance: Truncation Bounds, Reachability Checkers, and Corrections
@@ -261,7 +261,9 @@ with explicit resume triggers, the recipe (repeated across 4 memos) moved to
 Windows DLL search) moved to `upstream/`. Rewrite `State` on each change; move anything reusable
 into its own concept ([per-event state logs turn a triage memo into a dossier](../learnings/1792606834637-per-event-state-logs-turn-a-triage-memo-into-a-dos.md)).
 
-**Source learnings (27):**
+**Fold swollen fixlog shards by recompressing rows, not by splitting again.** A shard at 22.5 KB with only 14 rows means each row re-accreted the full state narrative that already lives in the linked fix-<n>.md: merge row-only facts into the leaf first, compress every row to one pointer line (issue, PR, state+head, label, one-line what), and move MERGED/terminal rows to the closed-* shard per the header's own convention — 22.5→5.3 KB, zero information loss, no new shard. And the residual INDEX-STALE on the curated root index.md is the designed steady state (~500 < the 2000 gate floor for ~2 months of readings) — never "repair" it by linking the ~1137 flat root siblings into the 16k always-loaded budget; the real fix is the parked folder migration ([fold swollen fixlog shards by recompressing rows](../learnings/1796256675478-fold-swollen-fixlog-shards-by-recompressing-rows-n.md)).
+
+**Source learnings (28):**
 - [Status-partitioned fix-log index: split by "has an open PR", not by age](../learnings/1791785854151-status-partitioned-fix-log-index-split-by-has-an-o.md) — split held/NO-GO rows into their own index
 - [a rule past the index's readable bound is functionally absent.](../learnings/1786200228435-a-stored-rule-past-the-index-s-readable-bound-is-f.md)
 - [`ORPHANED=0` can coexist with a dropped live directive; read a gate's full output.](../learnings/1786132403123-a-reachable-leaf-is-not-a-delivered-warning-an-ind.md)
@@ -289,3 +291,4 @@ into its own concept ([per-event state logs turn a triage memo into a dossier](.
 - [Shard-split verification: disk-read baseline, not git HEAD](../learnings/1794939057611-shard-split-verification-disk-read-baseline-not-gi.md) — sibling uncommitted edits break the HEAD baseline; diff the pointer block
 - [okf-synthesis #2039 scanner false positives — merged fix recipe](../learnings/1795802602420-okf-synthesis-2039-scanner-false-positives-merged-.md) — nested-`metadata.type` reads typeless (~1,100 false NO-FRONTMATTER); cross-check with before-2039, fold only what it lists; skip step-0 verbatim write after installing the merged fix
 - [okf-synth INDEX-BLOAT fold: reindex orphans + one Recent-fixes row](../learnings/1796083850426-okf-synth-index-bloat-fold-reindex-orphans-one-rec.md) — curated-root INDEX-STALE is expected; `reindex.sh --check` finds the real orphans; run reindex after each fix run
+- [fold swollen fixlog shards by recompressing rows](../learnings/1796256675478-fold-swollen-fixlog-shards-by-recompressing-rows-n.md) — 14700s shard 22.5k→5.3k with zero loss; root INDEX-STALE is designed steady state

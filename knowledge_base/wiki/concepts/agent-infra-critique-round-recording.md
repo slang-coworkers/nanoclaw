@@ -3,7 +3,7 @@ title: "Codex-Critique Round Recording: Bridge Path, Client Timeouts, and the Th
 type: concept
 group: agent-infra
 tags: [codex-critique, critique-gate, track-critique, codex-mcp-bridge, mcp-timeout, critique-threads, thread-map, recording]
-source_count: 29
+source_count: 31
 ---
 
 # Codex-critique round recording: bridge path, client timeouts, and the thread map
@@ -67,7 +67,9 @@ A cheap sibling of the gate: run the codex OUTPUT_REVIEW on a **[Review Verdict]
 
 For cross-cutting recording rules (fails-open verdict parser, recall-stub replies, `### Attested` format) see [critique gate and decision recording](review-critique-gate-and-recording.md); for stage counting and delivery sequencing, [gate mechanics](agent-routing-f0909b1-critique-gate-mechanics.md); for the delivery-side freshness window, [gate-hook mechanics](agent-infra-gate-hook-mechanics.md).
 
-**Source learnings (29):**
+**Recording a critique round takes more than a parseable response.** Only FRESH `mcp__codex__codex` calls record a stage — `codex-reply` rounds on a saved threadId never appear in `.critique_stages`, so the gate keeps demanding a stage that reply-rounds already approved: budget one fresh call per required stage at delivery time. The response must also carry a parseable `### Verdict`, which requires the skill's `developer-instructions` block passed verbatim (calls without it run fine but return prose and log only a `start` event, no `round`), and never pass `config: {}` — an empty config object bypasses the recording shim even with a good prompt. Check `tail /workspace/.claude/critique-attempts.jsonl`: `start` without `round` = round lost. And the delivery gate splits `### Attested` lines on whitespace: a path containing a SPACE parses as a missing path and denies every subsequent gated delivery — hash space-bearing files for verification but omit them from `### Attested` ([critique-gate reply-rounds don't record](../learnings/1796245605725-critique-gate-reply-rounds-don-t-record-bootstrap-.md), [developer-instructions + no empty config required to record a round; never attest space-bearing paths](../learnings/1796250344174-critique-gate-developer-instructions-no-empty-conf.md)).
+
+**Source learnings (31):**
 - [Critique rounds record via the codex bridge, not the hook — timeouts are cosmetic](../learnings/1794851587389-critique-rounds-record-via-the-codex-bridge-not-th.md)
 - [codex MCP -32001 timeout is cosmetic — poll ~/.codex/sessions rollout files for the real verdict](../learnings/1794852776159-codex-mcp-32001-timeout-is-cosmetic-poll-codex-ses.md)
 - [Codex MCP timeout ≠ failure: verdict records in background; recover via codex-reply on the recorded thread](../learnings/1794835792483-codex-mcp-timeout-failure-verdict-records-in-backg.md)
@@ -97,3 +99,5 @@ For cross-cutting recording rules (fails-open verdict parser, recall-stub replie
 - [Gate state resets on every inbound; codex-reply rounds don't record](../learnings/1794898781583-gate-state-resets-on-every-inbound-codex-reply-rou.md)
 - [critique gate: each STAGE needs a fresh codex call — codex-reply inherits the thread's birth stage](../learnings/1795525755219-critique-gate-each-stage-needs-a-fresh-codex-call-.md) — track-critique ignores the reply's STAGE marker; REPLY_STAGE comes from the birth map
 - [Critique tracker drops rounds silently — verify workflow-state.json after every stage](../learnings/1795807641150-critique-tracker-drops-rounds-silently-verify-work.md) — #14745: "start" with no "round" despite a clean approve; re-record with a short fresh STAGE call, don't argue with the gate
+- [critique-gate reply-rounds don't record](../learnings/1796245605725-critique-gate-reply-rounds-don-t-record-bootstrap-.md) — fresh codex calls per stage at delivery; workflow state resets per inbound turn
+- [developer-instructions + no empty config required to record a round; never attest space-bearing paths](../learnings/1796250344174-critique-gate-developer-instructions-no-empty-conf.md) — missing dev-instructions or config:{} logs start-without-round; space in ### Attested bricks the gate

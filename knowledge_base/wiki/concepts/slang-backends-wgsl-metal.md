@@ -3,7 +3,7 @@ title: "Slang WGSL Backend + Cross-Target Emission (WGSL/Metal Shared)"
 type: concept
 group: slang-backends
 tags: [wgsl, metal, webgpu, static-const, buffer-layout, wave-intrinsics, deferBufferLoad, uniform, tint, PreventInfiniteLoops, loop, restructure]
-source_count: 31
+source_count: 33
 ---
 
 # Slang WGSL Backend + Cross-Target Emission (WGSL/Metal Shared)
@@ -114,7 +114,9 @@ On **SPIR-V** a source `int*` has no address space until `specializeAddressSpace
 
 **`&` on Metal is blocked only by its capability gate, and the gate should stay (#14035).** `operator&` (`core.meta.slang:3091`) is `[require(cpp_cuda_spirv_llvm)]` (no Metal since #4710), while `__getAddress` is `cpp_cuda_metal_spirv_llvm` (`slang-check-decl.cpp:22442`). So on Metal `&p[i]` gives E36107, but `__getAddress(p[i])` and `__getAddress(p->f)` compile (emit `p + i`), and `-ignore-capabilities` shows the Metal path already handles `&` for device, threadgroup and thread pointers. Do not widen the `&` gate: maintainers plan to deprecate `&` (#10280 commit b1505c6e5, jkwak-work on #9148, jhelferty-nv on #10619, draft #10206 `RemovedSince(2026)`, which leaves `__getAddress` out of its guidance), and under #10206 there is no public spelling for a field address. Route such issues to maintainers. `slangc -ignore-capabilities` probes "is the `[require]` gate the only blocker". WGSL has no device pointers: `uniform int*` silently emits invalid `ptr<, T>` (#13399) [`&` is gate-only; being deprecated](../learnings/1793295608390-e36107-on-operator-for-metal-gate-only-getaddress-.md).
 
-**Source learnings (31):**
+**slang-tint cannot be refreshed — not by a pin bump, and not by official Dawn packages.** The staleness is structural: the CMake fetch sets `SLANG_TINT_BINARY_URL` only for Windows x64 and is IGNORE_FAILURE, so other platforms never try; an absent lib makes slang-test silently SKIP tint-requiring tests (never fail) and `nogpu` CI requires only cpu+llvm — the gap is invisible in CI. The shader-slang/dawn `slang-tint` branch is a 4-file C-API wrapper on a ~2024-09 dawn base and NO workflow anywhere publishes release assets (slang-tint-0 win-x64 is the only artifact that ever existed), and `slang-tint-compiler.cpp` exposes no version string, so a Tint strictness change cannot be diagnosed from test output. The official Dawn release packages also fail on all three platforms (Linux GCC 11.4 undefined `std::__cxx11::basic_string::_M_replace_cold`; MSVC 14.43 undefined `__std_min_element_8u`, needs 14.51; the macOS package has the MSL writer but NO SPIR-V writer) — any refresh needs runner-image toolchain bumps first or stays on the fork's wrapper branch; the blocking step is release publishing on the dawn fork, which needs a human owner with write/release perms ([slang-tint binary staleness is structural — no publish pipeline exists anywhere](../learnings/1796244614069-slang-tint-binary-staleness-is-structural-no-publi.md), [official Dawn release packages can't refresh slang-tint — build-tool skew on all 3 platforms](../learnings/1796256945701-official-dawn-release-packages-can-t-refresh-slang.md)).
+
+**Source learnings (33):**
 - [output-struct flatten desyncs var-layout (Metal/WGSL segfault)](../learnings/1784382530471-slang-metal-wgsl-entry-point-output-struct-flatten.md)
 - [per-target stride for `StructuredBuffer<float3, ScalarDataLayout>`; WGSL outlier](../learnings/1780177237717-slang-per-target-stride-for-structuredbuffer-float.md)
 - [CUDA/Metal FileCheck on `WaveActiveCountBits` passes wrongly](../learnings/1780935575501-coverage-wave-aggregate-tests-cuda-metal-filecheck.md)
@@ -147,3 +149,5 @@ On **SPIR-V** a source `int*` has no address space until `specializeAddressSpace
 - [Half NaN/Inf literals: Metal and HLSL emit float-typed division; GLSL/C++/CUDA wrap the type](../learnings/1793614647737-half-nan-inf-literals-metal-and-hlsl-emit-float-ty.md) — `as_type<ushort>((1.0 / 0.0))` and `asuint16((1.0f / 0.0f))` rejected; PR #13927 does not fix it (#14158)
 - [WGSL validation without Tint/Dawn: wgpu-py (naga) on the GPU host](../learnings/1793614821483-wgsl-validation-without-tint-dawn-wgpu-py-naga-on-.md) — byte-address `bool` load/store is a bit cast on WGSL and Metal; needs IntCast (#14157)
 _Catalog: [[wiki/index.md]]_
+- [slang-tint binary staleness is structural — no publish pipeline exists anywhere](../learnings/1796244614069-slang-tint-binary-staleness-is-structural-no-publi.md) — #14823: win-x64-only IGNORE_FAILURE fetch, silent test skips, no version string
+- [official Dawn release packages can't refresh slang-tint](../learnings/1796256945701-official-dawn-release-packages-can-t-refresh-slang.md) — #14823/#14827: GCC/MSVC link failures + macOS package has no SPIR-V writer; reopen when runner tools bump

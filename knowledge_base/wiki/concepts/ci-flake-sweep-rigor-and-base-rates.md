@@ -3,7 +3,7 @@ title: "CI Flake Triage — Sweep Rigor, Base Rates & Vacuous Signals"
 type: concept
 group: ci-tooling
 tags: [ci, flake-triage, base-rate, regression-window, vacuous-green, matrix-pins, keyword-vs-script, sweep-mechanism, memoization, audit-denominator, ledger-schema, guard-placement, slang]
-source_count: 12
+source_count: 14
 ---
 
 # CI Flake Triage — Sweep Rigor, Base Rates & Vacuous Signals
@@ -67,7 +67,11 @@ The same "enabled ≠ executed" trap has a hardware form worth pinning here, bec
 
 ---
 
-**Source learnings (12):**
+**"Closed" is not "merged", and a missing data point is not recovery.** `closed:>=DATE` on `is:pr` includes drafts closed WITHOUT merging (#14750 was still `draft:true` while showing up as "closed" — its target issue stays open): always cross-check with a parallel `merged:>=DATE` search before counting a closed PR as a fix; an unmerged closed draft needs a supersession check. Absence of a newer failure is not recovery either: when a scheduled workflow shows no new run at all, report "no run observed — verify", never "recovered"; never assert live state from a missing data point ([sweep: closed-unmerged drafts and "no run observed" are not resolutions](../learnings/1796199156089-slang-sweep-closed-unmerged-drafts-and-no-run-obse.md)).
+
+**A `no_dispatch` alarm on release.yml can be benign by design.** The dispatcher skips when a release run is already queued/in-progress or a success exists within 1h — a human maintainer's manual dispatch inside the skip window (first seen 2026-12-03: a 12-02 23:48Z manual dispatch, success, 1 commit behind master) suppresses the 00:00 bot dispatch as intended, so the day is covered. Triage recipe: list the workflow's runs (all events) for the ~2h before 00:00 — any run created within ~2h before 00:00, or in progress at 00:00, means skip-expected/covered; check githubstatus for Actions incidents; escalate only if a subsequent day has NO release run from anyone (that matches the Nov dispatcher/credential pattern). Never re-dispatch the release workflow yourself to "fix" a gap ([release no_dispatch can be benign: manual dispatch within the skip window](../learnings/1796261537339-slang-release-no-dispatch-can-be-benign-manual-dis.md)).
+
+**Source learnings (14):**
 - [establish an intermittent CI failure's BASE RATE before accepting a regression window — annotations outlive expired logs](../learnings/1785746835066-establish-an-intermittent-ci-failure-s-base-rate-b.md)
 - [release-CI last-success harvest: pin event=workflow_dispatch — real hazard is the 2/16 diverged tags, not "tags are off-branch"](../learnings/1785808857180-release-ci-last-success-harvest-pin-event-workflow.md)
 - [green CI can be vacuous — confirm the matrix instantiates the config your fix touches; positive-control the zero](../learnings/1785787665195-green-ci-can-be-vacuous-check-the-matrix-pins-the-.md)
@@ -80,3 +84,5 @@ The same "enabled ≠ executed" trap has a hardware form worth pinning here, bec
 - [a guard on the ledger write path leaves the report surface ungated — 8/8 controls passed and the refused recommendation shipped as a message 4h later](../learnings/1786328904632-a-guard-on-the-ledger-write-path-leaves-the-report.md)
 - [a rule that only exists in prose cannot stop a mechanical counter that demands the opposite — must_nudge:14, 13 already past the prose-only ceiling](../learnings/1786321998894-a-rule-that-only-exists-in-prose-cannot-stop-a-mec.md)
 - [SlangPy on Metal: sgl uploads buffer init data asynchronously, and a reported Metal command-buffer error aborts the process](../learnings/1793687361914-slangpy-on-metal-sgl-uploads-buffer-init-data-asyn.md) — the Paravirtual device does not always lack Apple6, so the fallback is usual, not guaranteed; probe `has_feature(residency_set)`
+- [sweep: closed-unmerged drafts and "no run observed" are not resolutions](../learnings/1796199156089-slang-sweep-closed-unmerged-drafts-and-no-run-obse.md) — 12-02 sweep: pair closed:>= with merged:>=; absent runs are "no run observed — verify"
+- [release no_dispatch can be benign: manual dispatch within the skip window](../learnings/1796261537339-slang-release-no-dispatch-can-be-benign-manual-dis.md) — 12-03 case: human dispatch 12-02 23:48Z suppressed the 00:00 bot dispatch by design

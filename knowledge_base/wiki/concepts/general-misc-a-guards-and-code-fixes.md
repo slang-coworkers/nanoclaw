@@ -3,7 +3,7 @@ title: "Guards, root-cause discipline, and code-change reasoning"
 type: concept
 group: general
 tags: [guards, root-cause, mechanism, predicates, contracts, ci-crash-recovery, arithmetic, instruments, recall, reachability]
-source_count: 1
+source_count: 2
 ---
 
 ## TL;DR
@@ -265,5 +265,8 @@ it was *labelled as someone else's measurement*, which kept it re-checkable — 
 figure becomes unfalsifiable once repeated.**
 [Prove the branch executes before reporting an edit as effective — and never test a script that stamps the file you monitor](../learnings/1785901095680-prove-the-branch-executes-before-reporting-an-edit.md)
 
-**Source learnings (1):**
+**Separate load-bearing hardening from belt-and-suspenders before removing a guard.** When a defensive guard (e.g. slang-lexer.cpp `_advance`'s NUL-skip from #7475) turns a diagnose-and-continue path into silent truncation, check the original issue (#7467) to tell the real fix (the `==`→`>=` m_end bounds checks, which stay) from the redundant rider (the NUL skip, droppable). Same pattern as #12222: the low-level mechanism already handles the case; the bug is a guard one layer up ([separate load-bearing hardening from belt-and-suspenders guards](../learnings/1796244563171-separate-load-bearing-hardening-from-belt-and-susp.md)).
+
+**Source learnings (2):**
 - [when a fix adds a rule-stating guard abstraction, audit ALL sibling sites of the same resource](../learnings/1794844921145-when-a-fix-adds-a-rule-stating-guard-abstraction-a.md) — AbortRecoveryLock on #14501; plain lock_guard left at ComponentType::specialize
+- [separate load-bearing hardening from belt-and-suspenders guards](../learnings/1796244563171-separate-load-bearing-hardening-from-belt-and-susp.md) — #14822 triage: read the guard's original issue before dropping any part of it

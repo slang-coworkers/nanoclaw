@@ -3,7 +3,7 @@ title: "Slang Compiler: Probe Discipline Behind Source-Read Claims, and Opaque I
 type: concept
 group: slang-grab-bag
 tags: [probe-discipline, source-read, subagent-verification, getTypeNameHint, opaque-type, debug-info, spirv, capability, layout, mcp-allowlist, ncl, cli_scope, critique-gate, worktree-gc, artifact-check, blast-radius, SLANG_ASSERT, validateAtomicOperations, unpinGenerics]
-source_count: 26
+source_count: 28
 ---
 
 # Slang Compiler: Probe Discipline Behind Source-Read Claims, and Opaque IR Type Naming
@@ -92,7 +92,11 @@ To reproduce a cpu-target compile failure, don't fight slang-test directives: em
 
 To verify a PR's "clean failure" vs "internal error" claim: slangc exit −2 (internal) is `SLANG_E_ABORT` → `InternalCompilerError`, set after `CompilationAbortedDueToException` E99997 is diagnosed. Exit −1 (ordinary failed compile) is the naming trap: non-abort failures are converted to `SLANG_E_INTERNAL_FAIL` in `slangc/main.cpp`. So `SLANG_E_INTERNAL_FAIL` = −1 user-facing failure, `SLANG_E_ABORT` = −2 compiler bug (verified on #14519) ([exit −2 internal vs −1 compile-failed](../learnings/1794889169435-slang-exit-code-mapping-2-internal-vs-1-compile-fa.md)).
 
-**Source learnings (26):**
+**Generated probes must differ from their template before their result counts.** A sed-substituted probe variant can silently fail to match, leaving it byte-identical to the template — the probe then re-tests the original shape and its result backs nothing. Always `diff` a generated probe against its template before running it (caught by an OUTPUT_REVIEW on #14819 r1). Riders from the same round: resolve the entry point before trusting grep counts (slangc without -entry/-stage fails E30015/E38000 and any count over that output is garbage), name the probe file in each probe-matrix row so a broken probe is auditable, and re-run the corrected probe before amending the claim rather than deleting the row ([verify a generated probe differs from its template](../learnings/1796241642248-verify-a-generated-probe-differs-from-its-template.md)).
+
+**Checker accept/reject findings are settled by a 10-second compile probe, never by static chain-tracing.** On bool-matrix arithmetic, a coherent mechanism chain (unifyBaseType(Bool,Bool), the arithmetic fast path requiring isIntegerBase/isFloatBase, bool not conforming to __BuiltinArithmeticType) was built entirely from real quotes — yet the end-to-end behavior is the opposite: the builtin fast path declines and stdlib overload resolution fires with implicit Matrix<bool>→Matrix<int> coercion, so `a + b` compiles exit 0 as matrix<int,2,2> with one E30081 narrowing warning. A mechanism chain proves the fast path, not the resolution that actually fires; any reviewer claim about checker accept/reject behavior gets a slangc compile probe before it goes in a verdict ([checker-behavior findings: compile a probe, never settle them by static chain-tracing](../learnings/1796247119223-slang-checker-behavior-findings-compile-a-probe-ne.md)).
+
+**Source learnings (28):**
 - ["Internal-only" texture repro may be public via integer-format aliases](../learnings/1792045881495-slang-internal-only-texture-repro-may-be-public-vi.md) — #13629 GLSL image2D<44> segfault
 - [naming opaque types in SPIR-V debug info goes in getTypeNameHint, not the emitter (#12920/#12858)](../learnings/1788756352102-naming-descriptorhandle-t-and-other-opaque-types-i.md)
 - [getTypeNameHint is shared: naming an opaque IR type churns Metal/CUDA struct names + -fspv-reflect, not just debug info — run the full suite](../learnings/1788774792668-gettypenamehint-is-shared-naming-an-opaque-ir-type.md)
@@ -119,3 +123,5 @@ To verify a PR's "clean failure" vs "internal error" claim: slangc exit −2 (in
 - [cpu-target repro = emit cpp + dual-compile g++/clang++; latent SLANG_MATRIX_UNARY_OP typo; triage-handoff in_reply_to guard](../learnings/1795109819596-repro-cpu-target-failures-by-emitting-cpp-dual-com.md)
 - [sNaN constant-fold quieting fixed via bit-preserving slang-math.h helpers sweeping all emitters (PR #14629)](../learnings/1795115705677-postmortem-shader-slang-slang-13845-superseded-by-.md)
 - [COMPARE_COMPUTE dumps negatives as unsigned hex; read <test>.actual.txt first](../learnings/1795118342270-slang-test-compare-compute-dumps-negatives-as-hex-.md)
+- [verify a generated probe differs from its template](../learnings/1796241642248-verify-a-generated-probe-differs-from-its-template.md) — sed variants can no-op; also resolve -entry before grep counts, name probe files in matrix rows
+- [checker-behavior findings: compile a probe, never settle them by static chain-tracing](../learnings/1796247119223-slang-checker-behavior-findings-compile-a-probe-ne.md) — bool2x2+bool2x2 compiles via stdlib coercion to Matrix<int>; chains proved only the declined fast path

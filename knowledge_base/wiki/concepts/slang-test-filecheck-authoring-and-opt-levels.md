@@ -3,7 +3,7 @@ title: "Slang Test — FileCheck Authoring and Opt-Levels"
 type: concept
 group: slang-grab-bag
 tags: [slang-test, FileCheck, slang-llvm, libslang-llvm, CHECK-NOT, vacuous-assertion, ordered-match, spirv-asm, opt-level, goldens, OpSource, g2, gitattributes]
-source_count: 39
+source_count: 40
 ---
 
 # Slang Test — FileCheck Authoring and Opt-Levels
@@ -116,7 +116,9 @@ For a GLSL/HLSL text-emitter bug, `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK
 - **"Whole-file negatives need a top anchor"** — superseded by the lone-prefix negative.
 - **"Agent containers have no GPU"** (2026-09-28 passthrough outage) — historical; containers have an L40S again.
 
-**Source learnings (39):**
+**`CHECK-COUNT-1:` does not enforce exactly-one** in slang-test's FileCheck (createLLVMFileCheck_V1, tools/slang-test/test-context.cpp) — a COUNT-1 row passed while the output contained two matching lines. For unique-declaration assertions use the repo's bracketing idiom (pattern: tests/glsl/byte-address-buffer-preserve-params-indexed-array.slang): positive `CHECK: } name_0;` wrapped in leading `CHECK-NOT: } name_{{[1-9][0-9]*}};` and trailing `CHECK-NOT: } name_{{[0-9]+}};` guards — order-independent because legalization's replacement param is inserted before the original so it always takes the `_0` suffix and any leftover gets a higher suffix ([COUNT-1 does not enforce exactly-one — use CHECK-NOT bracketing](../learnings/1796241901446-slang-test-count-1-does-not-enforce-exactly-one-us.md)).
+
+**Source learnings (40):**
 - [probe filecheck input via broken-check .actual; DXIL disassembly makes DXC's non-uniform flag pinnable; stage via [shader] attribute not -stage](../learnings/1795201830372-slang-test-probe-filecheck-input-via-broken-check-.md) — #12161
 - [argument-order pinning: escaped ERE blocks, distinct literals per call, leftmost-longest spans](../learnings/1795240526184-filecheck-argument-order-pinning-escaped-ere-block.md) — #14671; parens are metachars in {{...}} only
 - [SIMPLE asserts empty stdout/stderr; DIAGNOSTIC_TEST pins binary targets; E00098 is -o-only; DCE strips empty-body params](../learnings/1794997025565-slang-test-directives-simple-asserts-empty-stdout-.md) — `__intrinsic_asm` hard-asserts before the verifier; entry points named `main` emit E40100
@@ -158,3 +160,4 @@ For a GLSL/HLSL text-emitter bug, `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK
 - [COMPILE lanes ignore filecheck; library blobs are the real precompiled-SPIR-V surface](../learnings/1795797663513-slang-test-compile-lanes-ignore-filecheck-library-.md) — filecheck only runs on SIMPLE lanes; delete `.slang-module` before red/green A/B.
 
 _Catalog: [[wiki/index.md]]_
+- [COUNT-1 does not enforce exactly-one — use CHECK-NOT bracketing](../learnings/1796241901446-slang-test-count-1-does-not-enforce-exactly-one-us.md) — #14816: bracketing idiom is order-independent via the _0 suffix rule

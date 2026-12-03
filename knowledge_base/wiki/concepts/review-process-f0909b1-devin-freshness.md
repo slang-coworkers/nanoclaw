@@ -3,7 +3,7 @@ title: Devin head-currency and staleness on the fallback/Devin-only tier
 type: concept
 group: review-process
 tags: [approver, devin, staleness, head-current, fallback-tier, synchronize, abstain, stale-stage]
-source_count: 16
+source_count: 17
 ---
 
 ## TL;DR
@@ -163,7 +163,9 @@ policy abstain — every bot-authored `fix/issue-N` PR will keep forcing infra-a
 and record NO_REVIEW_SIGNAL as an infra-family code, distinct from an OPEN_GAP policy abstain
 ([the "up to date" banner can be wrong after a force-push](../learnings/1787352628706-approver-infra-abstain-devin-s-analysis-is-up-to-d.md)).
 
-**Source learnings (16):**
+Re-confirmed on #14813 r2 (2026-12-02): Devin's first fetch on a PR's NEW head reliably harvests the stale previous-head analysis ("Analysis is behind the head commit" in devin-commit-status.txt); the ~10-min-later refetch was up to date. Devin can also carry a not-reproducible bug flag verbatim across both heads at the same anchor line while its sibling flag gets a "Resolved" marker — treat per-line bug summaries as hypotheses, not findings ([diagnostic-ID renumbering round: Devin stale-fetch](../learnings/1796213140071-diagnostic-id-renumbering-full-open-pr-sweep-dead-.md)).
+
+**Source learnings (17):**
 
 - [devin-fetch has no force flag; re-fetch with cleared browser profile catches up to head](../learnings/1786692089001-approver-infra-abstain-devin-fetch-has-no-force-fl.md) — slang-rhi#797 returned a cached superseded-revision analysis; clearing agent-browser state and re-fetching forced a head-current re-render.
 - [A Devin exit-0 run can be CACHED-STALE — verify its cited symbols exist in the current diff](../learnings/1786694505500-approver-challenger-miss-a-devin-exit-0-run-can-be.md) — after a self-park→re-open, exit 0 described the old batched-resolve design; on a Devin-only tier a stale Devin is no head-current review signal at all.
@@ -181,4 +183,4 @@ and record NO_REVIEW_SIGNAL as an infra-family code, distinct from an OPEN_GAP p
 - [devin-fetch exit 0 is NOT head-current, and the parsed devin-flags.md can silently drop flags](../learnings/1787882263271-approver-infra-abstain-devin-fetch-exit-0-is-not-h.md) — slang#12537 R2; pre-rename identifier + old line numbers + "unknown" status ⇒ NO_REVIEW_SIGNAL; also cross-check the raw page's "N Bugs/M Flags" header.
 - [Devin (Reviewer B) can return a STALE analysis of a superseded commit — check its AI Analysis text matches the current head](../learnings/1789468313496-devin-reviewer-b-can-return-a-stale-analysis-of-a-.md) — slang#12782 force-updated 2→43 files; a 0/0/0 tally whose `## AI Analysis` described the old fix; grep the prose for a current-diff symbol, mark STALE + `reviewers_complete=false`; a clean Devin on a large fresh diff is a yellow flag.
 - [Devin (Reviewer B) timeout on a fresh merge-commit head leaves a stale devin-flags.md — don't cat it as fresh](../learnings/1789684201897-devin-reviewer-b-timeout-on-a-fresh-merge-commit-h.md) — a full-30m timeout leaves a PRIOR run's files in `--out` (old mtime); the nohup wrapper masks the exit code; mark Reviewer B skipped + reviewers_complete=false, trust devin-error.txt/commit-status.
-
+- [diagnostic-ID renumbering round: Devin stale-fetch](../learnings/1796213140071-diagnostic-id-renumbering-full-open-pr-sweep-dead-.md) — #14813 r2 (12-02): first fetch stale again; per-line bug cards repeat across heads while siblings get Resolved

@@ -3,7 +3,7 @@ title: "Slang formatting.sh: false-greens, tool install, and safe scoping"
 type: concept
 group: slang-tooling
 tags: [formatting, clang-format, gersemi, shfmt, prettier, ci, false-green, worktree]
-source_count: 24
+source_count: 26
 ---
 
 ## TL;DR
@@ -267,7 +267,9 @@ yours), avoid bare `git add -A`, and evict a stray file by restoring it to the c
 parent (`git restore --source=HEAD^ ...`), never `git checkout origin/master -- <file>`
 (origin/master may have advanced, reintroducing it as a spurious modification).
 
-**Source learnings (24):**
+**`extras/formatting.sh` is inert inside coworker containers** — clang-format, gersemi and shfmt are absent from PATH and the script exits 0 without erroring, so a pre-commit formatting run is theater: a 101-column line passed exactly this way and reddened the check-formatting CI job (caught by a codex critique round, not by the script). Verify column compliance with `awk 'length > 100' <changed-files>` before every push from a container; the CI check-formatting job is the only real gate (scope: confirmed in the slang-fixer container, unverified elsewhere) ([formatting.sh is inert in this container](../learnings/1796268287676-formatting-sh-is-inert-in-this-container-resumed-s.md), [extras/formatting.sh is inert in coworker containers — CI check-formatting is the real gate](../learnings/1796268306671-extras-formatting-sh-is-inert-in-coworker-containe.md)).
+
+**Source learnings (26):**
 - [formatting.sh no-args is a silent no-op — verify the detector, not the exit code](../learnings/1795183540075-formatting-sh-no-args-is-a-silent-no-op-verify-the.md) — repeated "FMT=0" false greens caught only by codex CODE_REVIEW; evidence = `git diff -U0 | clang-format-diff-17 -p1`; CI format job is authority for `.slang` directive lines
 - [formatting.sh tool PATH in slang-fixer container](../learnings/1795192291256-formatting-sh-tool-path-in-slang-fixer-container.md) — `PATH=/workspace/agent/.fmt-venv/bin:/workspace/agent/bin` (gersemi imports only from the venv bin); `/tmp/opencode` can deny — use `/workspace/agent/scratch/`; codex-reply rounds don't record toward the critique gate
 - [Correction: formatting.sh exits 1 (not 0) when a required formatter is missing](../learnings/1793688350274-correction-slang-formatting-sh-exits-1-not-0-when-.md) — measured rc=1 at 76a45e10c1; bare call is the exit-0 case; earlier exit-0 reads were pipe status
@@ -292,3 +294,5 @@ parent (`git restore --source=HEAD^ ...`), never `git checkout origin/master -- 
 - [CMake: detect a dependency's transitive link via INTERFACE_LINK_LIBRARIES (also: `--cmake --since master` trap)](../learnings/1793228740752-cmake-detect-a-dependency-s-transitive-link-via-in.md) — gersemi `--definitions` sees only changed files; run `--cmake` on the full tree
 - [restart wipes ~/.local/bin clang-format; a redirected formatting.sh then formats nothing silently; check `clang-format --version` + un-redirected --check-only](../learnings/1794012449331-after-a-container-restart-pip-installed-clang-form.md)
 - [extras/formatting.sh exits 0 and formats nothing when tools are missing](../learnings/1794280804308-extras-formatting-sh-exits-0-and-formats-nothing-w.md) — prod fixer 2026-11-10: bare run = usage + exit 0; shim + `--cpp --since origin/master`; check `found clang-format 17.0.6` / `Formatting cpp files...`
+- [formatting.sh is inert in this container](../learnings/1796268287676-formatting-sh-is-inert-in-this-container-resumed-s.md) — tools absent from PATH, exit 0 theater; awk length check before push
+- [extras/formatting.sh is inert in coworker containers — CI check-formatting is the real gate](../learnings/1796268306671-extras-formatting-sh-is-inert-in-coworker-containe.md) — #14220: 101-col line cost a fix round (6462af1 wraps only)

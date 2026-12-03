@@ -3,7 +3,7 @@ title: "Slang SPIR-V: slang-glslang, spirv-opt, and optimization levels"
 type: concept
 group: slang-backends
 tags: [spirv, spirv-opt, spirv-tools, slang-glslang, optimization-level, O0, inlining, constant-folding, loop-unroll, wave-ops]
-source_count: 37
+source_count: 38
 ---
 
 # Slang SPIR-V: slang-glslang, spirv-opt, and optimization levels
@@ -86,7 +86,9 @@ Float reassociation under default fp-mode (#12160) is also a spirv-opt fold, gat
 ## See also
 
 [[wiki/concepts/slang-backends-spirv.md]] (emitter) · [[wiki/concepts/slang-backends-spirv-debug-function-info.md]] · [[wiki/concepts/slang-backends-spirv-precise-and-nocontraction.md]] · [[wiki/concepts/slang-backends-spirv-debug-info-emission.md]] · [[wiki/concepts/slang-backends-spirv-capabilities-and-version-gating.md]] · [[wiki/concepts/slang-backends-spirv-descriptor-handles-and-heap.md]] · [[wiki/concepts/slang-backends-spirv-entry-points-varyings-and-execution-modes.md]] · [[wiki/concepts/slang-backends-spirv-emit-and-legalization-defects.md]] · [[wiki/concepts/slang-backends-spirv-validation-testing-and-environment.md]]
-**Source learnings (37):**
+**Benchmarking "-OX minus pass P" needs no build.** `-O` only selects the downstream spirv-opt preset (slang-glslang.cpp), and at `-O0` the `-Xspirv-opt` flags are the ONLY registered passes — so `slangc src.slang -target spirv -O0 -Xspirv-opt --flag1 -Xspirv-opt --flag2 …` with the preset's exact pass list (order preserved; CLI names from spirv-tools optimizer.cpp RegisterPassFromFlag — `inline-entry-points-exhaustive`, not `inline-exhaustive`) reproduces precisely "-OX minus P". Validate fidelity by running the same list WITH the removed flag: it must reproduce the -OX output word-count exactly (it did on #14752: 10,672 / 1,451,884 words). Caveat: `-Xspirv-opt` is not forwarded on the -emit-spirv-via-glsl path ([produce "-OX minus pass P" SPIR-V benchmarks with stock slangc](../learnings/1796238289171-produce-ox-minus-pass-p-spir-v-benchmarks-with-sto.md)).
+
+**Source learnings (38):**
 - [spirv-opt is a second downstream constant folder + stash-A/B no-op trap](../learnings/1796044767178-spirv-opt-is-a-second-downstream-constant-folder-s.md) — diff -O0 vs -O1 before blaming the emitter; `git stash` is a no-op after commit; unfolding shifts exposes the E41030 warn pass
 - [SPIR-V selections get no break semantics — why the breakable-region OpSwitch idiom cannot become OpBranchConditional (#14691)](../learnings/1795269794735-spir-v-selections-get-no-break-semantics-why-slang.md) — break-to-merge only from loop/switch constructs; removal needs IR-level restructure; `OpSwitch %uint_0` = spirv-opt, Slang emits an INT selector
 - [spirv-opt scalar SIGFPE INT64_MIN/-1 + OpSMod zero-remainder misfold (#13994)](../learnings/1795188782385-spirv-opt-scalar-sigfpe-int64-min-1-opsmod-misfold.md) — upstream const_folding_rules.cpp; assemble repros with --target-env spv1.6
@@ -124,3 +126,4 @@ Float reassociation under default fp-mode (#12160) is also a spirv-opt fold, gat
 - [v2026.21 -preserve-params recheck](../learnings/1793954197928-preserve-params-keeps-unused-spir-v-bindings-only-.md) — `-Xspirv-opt -O` strips too; #6947
 - [-incomplete-library crashes come from spirv-opt](../learnings/1793663616584-incomplete-library-spir-v-with-an-unresolved-exter.md)
 - [COMPILE injects -O0, hiding spirv-opt crashes](../learnings/1793673393737-slang-test-compile-injects-o0-hiding-spirv-opt-cra.md) — PR #14220
+- [produce "-OX minus pass P" SPIR-V benchmarks with stock slangc](../learnings/1796238289171-produce-ox-minus-pass-p-spir-v-benchmarks-with-sto.md) — -O0 + the preset's -Xspirv-opt list = minus-one-pass; fidelity check = exact word-count match

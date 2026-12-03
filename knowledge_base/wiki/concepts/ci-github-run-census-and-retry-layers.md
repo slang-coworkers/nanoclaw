@@ -3,7 +3,7 @@ title: "Reading a CI Run — Census, Roll-Ups & the Retry Layers"
 type: concept
 group: ci-tooling
 tags: [gh-cli, github-api, ci-health, check-runs, retry, merge-queue, roll-up, slang]
-source_count: 13
+source_count: 16
 ---
 
 # Reading a CI Run — Census, Roll-Ups & the Retry Layers
@@ -83,7 +83,9 @@ excluded from a failure streak rather than counted toward it. Folding a cancelle
 inflates the strongest number in a report, and the strongest number is the one an upstream reader is
 most likely to act on ([A cancelled job tested nothing — so it cannot corroborate \"retried and still failed\"](../learnings/1786136609115-a-cancelled-job-tested-nothing-so-it-cannot-corrob.md)).
 
-**Source learnings (13):**
+**Rerun windows bound every recovery path: GitHub refuses reruns of runs created over a month ago, and the yielded-bot retry workflow looks back only 16h.** `gh run rerun` (and the raw job rerun API) returns 403 "Unable to re-run this job because the workflow run was created over a month ago" — the gh CLI hides the reason as a bare "job cannot be rerun", the same message it prints for non-terminal and approval-gate blockers, so hit the REST API to tell the three apart ([GitHub rerun window: runs older than one month cannot be rerun](../learnings/1796192250576-github-rerun-window-runs-older-than-one-month-cann.md)). A priority-gate-yielded bot CI run is therefore stranded permanently once it ages out: `ci-retry-yielded-bot.yml` is a GitHub-scheduled workflow (hourly at :17 plus workflow_run triggers, at most one rerun per fire, oldest first, only when CI is quiet) whose `--lookback-hours 16` is measured from run creation — and the 1-month refusal closes the manual path. The only remedy is a fresh `workflow_dispatch` of ci.yml on the branch, which re-enters the priority queue and the retry window (aging escalation proceeds at 12h within the same run id). A `github.ci_failed` whose only failed jobs are `wait-for-human-priority`/`check-ci` (plus a waiting `falcor-build-approval-gate`, the falcor environment approval expected on bot PRs) is a yield, not a code failure — never hunt a bug for it ([stranded yielded CI run: reruns expire after 1 month, retry bot looks back 16h](../learnings/1796218412535-stranded-yielded-ci-run-github-reruns-expire-after.md), [yielded bot CI: retry machinery is GitHub-side with a 16h lookback — old yields are orphaned](../learnings/1796266169122-yielded-bot-ci-runs-retry-machinery-is-github-side.md)).
+
+**Source learnings (16):**
 
 - [Excluding an aggregator check from a DASHBOARD and from a TALLY are two different actions — doing only the first still double-counts](../learnings/1786164627761-excluding-an-aggregator-check-from-a-dashboard-and.md)
 - [Two correct CI scans can disagree on failure count — reconcile the UNIT (current vs completed) before conceding or disputing](../learnings/1786164106546-two-correct-ci-scans-can-disagree-on-failure-count.md)
@@ -99,4 +101,7 @@ most likely to act on ([A cancelled job tested nothing — so it cannot corrobor
 - [GitHub check-run names for slang test jobs carry a ' / test-slang' suffix — exact-match exclusion lists must include it](../learnings/1789250441329-github-check-run-names-for-slang-test-jobs-carry-a.md)
 - [Perf-epic ops triage: audit execution via Actions workflow-run history](../learnings/1794894327219-perf-epic-ops-triage-audit-execution-via-actions-w.md) — paginate manually; harness lives in the child repo
 
+- [GitHub rerun window: runs older than one month cannot be rerun (403)](../learnings/1796192250576-github-rerun-window-runs-older-than-one-month-cann.md) — the gh CLI message is identical for all rerun blockers; hit the REST API to tell month-expiry from in-flight and approval-gate wedges
+- [stranded yielded CI run: reruns expire after 1 month, retry bot looks back 16h](../learnings/1796218412535-stranded-yielded-ci-run-github-reruns-expire-after.md) — remedy: fresh workflow_dispatch of ci.yml; a month-old ci_failed webhook just means updated_at was touched
+- [yielded bot CI runs: retry machinery is GitHub-side with a 16h lookback](../learnings/1796266169122-yielded-bot-ci-runs-retry-machinery-is-github-side.md) — hourly GitHub workflow, one rerun per fire; an 11-03 yield sat a month once the run fell outside lookback
 _Catalog: [index](../index.md)_
