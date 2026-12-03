@@ -1,7 +1,7 @@
 ---
 type: chain
 title: "slang#14670 — CI: close slang-test coverage gaps (job matrix, skip-lists, disabled tests)"
-description: Maintainer CI-meta issue; triaged 11-20, parked on jkwak-work's open questions; triager re-check i14670-recheck-d359
+description: TERMINAL 12-02 — maintainer jkwak-work closed his CI-meta issue "for now"; triaged 11-20, Cluster A never executed; memo kept as standing fix brief
 ---
 
 # slang#14670 — CI slang-test coverage gaps
@@ -31,3 +31,11 @@ description: Maintainer CI-meta issue; triaged 11-20, parked on jkwak-work's ope
   nudging. Triage memo archived at [raw/triage-14670.md](raw/triage-14670.md).
   Parked chain has its resumable artifact; on maintainer go-ahead the re-check
   hands Cluster A to slang-fixer. No bot fix work before that.
+- **TERMINAL 2026-12-02 20:18Z:** jkwak-work closed the issue himself with
+  "Closing for now" (comment 7357523869) — no direction on the 3 open questions,
+  Cluster A never executed. No bot comment on the closed issue (no mention, no
+  ask). Re-check d359 fired 11-27 and is closed; triager verified nothing
+  re-armed (its [Resolution] 12-02 20:20Z). **Reopen-possible:** a reopen or new
+  direction arrives as a fresh webhook and re-triages; the triage memo
+  [raw/triage-14670.md](raw/triage-14670.md) is the standing fix brief (triager
+  also keeps a copy at its memory/issues/triage-14670.md).

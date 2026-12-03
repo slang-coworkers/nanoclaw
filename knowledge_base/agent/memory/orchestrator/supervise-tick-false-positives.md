@@ -73,3 +73,9 @@ inbound (tick 315: the #13685 chain's PR is #13700, but fixer `yiuh5a` stopped h
 | Row scan flags that isn't real | How to tell | Disposition |
 | --- | --- | --- |
 | The **scheduled one-shot re-check itself expiring the park** (slang#14691, tick 395: the 11-22 14:03Z t-f8112f wake + its 14:11Z ack are *our activity after the disposition was recorded*, so scan correctly expires `awaiting-pickup` — but the expiry means "we acted on the chain", not "the operator answered"; the fixer-owned-no-PR carve-out then flags a nudge) | check WHAT the post-disposition activity was: a `system:tasks:…` one-shot's [Report] + ack naming "re-check … still blocked — no operator decision arrived" is the re-check lifecycle, not new owed work; GitHub still shows the park comment last | re-stamp the same `awaiting-pickup:` disposition in disp-overrides with the re-check evidence inline ("14:03Z re-check fired as scheduled and confirmed the hold… not owed work"), re-run apply_disp → scan (must_nudge 1→0). The disposition re-stamps fresh each time the one-shot reports, so this class recurs while the park stands — re-stamp, don't switch to an `advisory:` token (never expires, would hide a real operator answer) |
+
+## Tick 414 additions
+
+| Row scan flags that isn't real | How to tell | Disposition |
+| --- | --- | --- |
+| A "human spoke last" comment that is actually the **automated `pr-board-sync-assignment` notice** — `github-actions` posts assignment updates, and `pull.sh`'s `bot_logins` covers only `nv-slang-bot`, so `github-actions`/`coderabbitai` authors read as human (slang#14745, tick 414: the 17:26Z do-not-reply notice) | the "human" comment author is `github-actions` with board-sync wording, no human content, no reply expected | `advisory:awaiting-maintainer-merge — …` |

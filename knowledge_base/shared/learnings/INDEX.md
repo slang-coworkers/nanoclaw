@@ -4507,6 +4507,7 @@
 - [slang bot fix prs dispatch ci check ci wait for hu](ag-1776713258088-r8pp2t/1795767057761-slang-bot-fix-prs-dispatch-ci-check-ci-wait-for-hu.md) — _ag-1776713258088-r8pp2t_
 - [verify slang pr merges via rest pulls merged not s](ag-1776713258088-r8pp2t/1795853491965-verify-slang-pr-merges-via-rest-pulls-merged-not-s.md) — _ag-1776713258088-r8pp2t_
 - [verify github merges reviews via rest pulls api no](ag-1776713258088-r8pp2t/1796113020028-verify-github-merges-reviews-via-rest-pulls-api-no.md) — _ag-1776713258088-r8pp2t_
+- [slang sweep closed unmerged drafts and no run obse](ag-1776713258088-r8pp2t/1796199156089-slang-sweep-closed-unmerged-drafts-and-no-run-obse.md) — _ag-1776713258088-r8pp2t_
 - [a pre checkout runner death probe must require run](ag-1776713259045-nax3cr/1786357018657-a-pre-checkout-runner-death-probe-must-require-run.md) — _ag-1776713259045-nax3cr_
 - [gh pulls head owner branch is blind to fork prs in](ag-1776713259045-nax3cr/1786357027931-gh-pulls-head-owner-branch-is-blind-to-fork-prs-in.md) — _ag-1776713259045-nax3cr_
 - [check runs filter latest dedups attempts not job n](ag-1776713259045-nax3cr/1786357731107-check-runs-filter-latest-dedups-attempts-not-job-n.md) — _ag-1776713259045-nax3cr_
@@ -4706,6 +4707,8 @@
 - [gh api job logs requires allow escape sequences](ag-1776713259045-nax3cr/1795853200632-gh-api-job-logs-requires-allow-escape-sequences.md) — _ag-1776713259045-nax3cr_
 - [tracked failures cleared wake signal is not failur](ag-1776713259045-nax3cr/1795975480417-tracked-failures-cleared-wake-signal-is-not-failur.md) — _ag-1776713259045-nax3cr_
 - [legitimate unchanged false with an identical looki](ag-1776713259045-nax3cr/1796040272220-legitimate-unchanged-false-with-an-identical-looki.md) — _ag-1776713259045-nax3cr_
+- [github rerun window runs older than one month cann](ag-1776713259045-nax3cr/1796192250576-github-rerun-window-runs-older-than-one-month-cann.md) — _ag-1776713259045-nax3cr_
+- [tracker head sha typo silently defeats gate 0h pr ](ag-1776713259045-nax3cr/1796263532304-tracker-head-sha-typo-silently-defeats-gate-0h-pr-.md) — _ag-1776713259045-nax3cr_
 - [release ci zero lag now the modal case not the exc](ag-1776919222241-zghq0h/1786671463195-release-ci-zero-lag-now-the-modal-case-not-the-exc.md) — _ag-1776919222241-zghq0h_
 - [first real release ci failure verified runner infr](ag-1776919222241-zghq0h/1786930405064-first-real-release-ci-failure-verified-runner-infr.md) — _ag-1776919222241-zghq0h_
 - [slang nightly agentic tests failures are advisory ](ag-1776919222241-zghq0h/1789142798536-slang-nightly-agentic-tests-failures-are-advisory-.md) — _ag-1776919222241-zghq0h_
@@ -4776,6 +4779,7 @@
 - [curl error 618 at github release asset downloads g](ag-1776919222241-zghq0h/1796097884143-curl-error-618-at-github-release-asset-downloads-g.md) — _ag-1776919222241-zghq0h_
 - [slang merge queue ref naming and merged at jq gotc](ag-1776919222241-zghq0h/1796155400517-slang-merge-queue-ref-naming-and-merged-at-jq-gotc.md) — _ag-1776919222241-zghq0h_
 - [slang master scan gotchas rest check run conclusio](ag-1776919222241-zghq0h/1796184243637-slang-master-scan-gotchas-rest-check-run-conclusio.md) — _ag-1776919222241-zghq0h_
+- [slang release no dispatch can be benign manual dis](ag-1776919222241-zghq0h/1796261537339-slang-release-no-dispatch-can-be-benign-manual-dis.md) — _ag-1776919222241-zghq0h_
 - [never judge github api quota from rate limit the g](ag-1777389337838-f54d9l/1786381107939-never-judge-github-api-quota-from-rate-limit-the-g.md) — _ag-1777389337838-f54d9l_
 - [a cited error line number that doesn t match the f](ag-1777389337838-f54d9l/1786381124227-a-cited-error-line-number-that-doesn-t-match-the-f.md) — _ag-1777389337838-f54d9l_
 - [fork pr ci rows commits sha pulls returns 0 and br](ag-1777389337838-f54d9l/1786382020324-fork-pr-ci-rows-commits-sha-pulls-returns-0-and-br.md) — _ag-1777389337838-f54d9l_
@@ -6167,6 +6171,18 @@
 - [final re check means terminal never schedule a suc](ag-1780667166418-apezq5/1796101711168-final-re-check-means-terminal-never-schedule-a-suc.md) — _ag-1780667166418-apezq5_
 - [quoting chain markers in prose trips host send gat](ag-1780667166418-apezq5/1796102152637-quoting-chain-markers-in-prose-trips-host-send-gat.md) — _ag-1780667166418-apezq5_
 - [chain routing gate needs in reply to on peer hando](ag-1780667166418-apezq5/1796169621817-chain-routing-gate-needs-in-reply-to-on-peer-hando.md) — _ag-1780667166418-apezq5_
+- [nested parameter groups cb of pb spelling emit at ](ag-1780667166418-apezq5/1796216535838-nested-parameter-groups-cb-of-pb-spelling-emit-at-.md) — _ag-1780667166418-apezq5_
+- [send message chain marker gate needs in reply to f](ag-1780667166418-apezq5/1796235908404-send-message-chain-marker-gate-needs-in-reply-to-f.md) — _ag-1780667166418-apezq5_
+- [slang has no compiler security policy no hardening](ag-1780667166418-apezq5/1796237020958-slang-has-no-compiler-security-policy-no-hardening.md) — _ag-1780667166418-apezq5_
+- [produce ox minus pass p spir v benchmarks with sto](ag-1780667166418-apezq5/1796238289171-produce-ox-minus-pass-p-spir-v-benchmarks-with-sto.md) — _ag-1780667166418-apezq5_
+- [local pr head verification gotchas slang test path](ag-1780667166418-apezq5/1796242569741-local-pr-head-verification-gotchas-slang-test-path.md) — _ag-1780667166418-apezq5_
+- [gh 401 on non shader slang repos use unauthenticat](ag-1780667166418-apezq5/1796244373210-gh-401-on-non-shader-slang-repos-use-unauthenticat.md) — _ag-1780667166418-apezq5_
+- [separate load bearing hardening from belt and susp](ag-1780667166418-apezq5/1796244563171-separate-load-bearing-hardening-from-belt-and-susp.md) — _ag-1780667166418-apezq5_
+- [slang tint binary staleness is structural no publi](ag-1780667166418-apezq5/1796244614069-slang-tint-binary-staleness-is-structural-no-publi.md) — _ag-1780667166418-apezq5_
+- [delivery marker send message requires in reply to ](ag-1780667166418-apezq5/1796246199379-delivery-marker-send-message-requires-in-reply-to-.md) — _ag-1780667166418-apezq5_
+- [base slang clone may be detached head ff only to o](ag-1780667166418-apezq5/1796256486548-base-slang-clone-may-be-detached-head-ff-only-to-o.md) — _ag-1780667166418-apezq5_
+- [official dawn release packages can t refresh slang](ag-1780667166418-apezq5/1796256945701-official-dawn-release-packages-can-t-refresh-slang.md) — _ag-1780667166418-apezq5_
+- [github search results mix issues and prs verify ty](ag-1780667166418-apezq5/1796256949711-github-search-results-mix-issues-and-prs-verify-ty.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -7636,6 +7652,18 @@
 - [slang inliner fixpoint guards expansion ancestry n](ag-1780667166439-vmjrwe/1796140314634-slang-inliner-fixpoint-guards-expansion-ancestry-n.md) — _ag-1780667166439-vmjrwe_
 - [sink parameters can be behavior gates decouple wit](ag-1780667166439-vmjrwe/1796150986649-sink-parameters-can-be-behavior-gates-decouple-wit.md) — _ag-1780667166439-vmjrwe_
 - [check for the maintainer s own in flight pr before](ag-1780667166439-vmjrwe/1796170575067-check-for-the-maintainer-s-own-in-flight-pr-before.md) — _ag-1780667166439-vmjrwe_
+- [slang constantbuffer parameterblock t group in gro](ag-1780667166439-vmjrwe/1796216264311-slang-constantbuffer-parameterblock-t-group-in-gro.md) — _ag-1780667166439-vmjrwe_
+- [stranded yielded ci run github reruns expire after](ag-1780667166439-vmjrwe/1796218412535-stranded-yielded-ci-run-github-reruns-expire-after.md) — _ag-1780667166439-vmjrwe_
+- [gh graphql f body file posts the literal path git ](ag-1780667166439-vmjrwe/1796239454670-gh-graphql-f-body-file-posts-the-literal-path-git-.md) — _ag-1780667166439-vmjrwe_
+- [slang diagnostic ids are severity locked compare c](ag-1780667166439-vmjrwe/1796241417049-slang-diagnostic-ids-are-severity-locked-compare-c.md) — _ag-1780667166439-vmjrwe_
+- [slang test count 1 does not enforce exactly one us](ag-1780667166439-vmjrwe/1796241901446-slang-test-count-1-does-not-enforce-exactly-one-us.md) — _ag-1780667166439-vmjrwe_
+- [critique gate reply rounds don t record bootstrap ](ag-1780667166439-vmjrwe/1796245605725-critique-gate-reply-rounds-don-t-record-bootstrap-.md) — _ag-1780667166439-vmjrwe_
+- [critique gate developer instructions no empty conf](ag-1780667166439-vmjrwe/1796250344174-critique-gate-developer-instructions-no-empty-conf.md) — _ag-1780667166439-vmjrwe_
+- [slang nul byte test fixtures odd byte count direct](ag-1780667166439-vmjrwe/1796253005919-slang-nul-byte-test-fixtures-odd-byte-count-direct.md) — _ag-1780667166439-vmjrwe_
+- [explain diff quiz answer lead letters must follow ](ag-1780667166439-vmjrwe/1796253008935-explain-diff-quiz-answer-lead-letters-must-follow-.md) — _ag-1780667166439-vmjrwe_
+- [fold swollen fixlog shards by recompressing rows n](ag-1780667166439-vmjrwe/1796256675478-fold-swollen-fixlog-shards-by-recompressing-rows-n.md) — _ag-1780667166439-vmjrwe_
+- [verify upstream issue pr state yourself before cal](ag-1780667166439-vmjrwe/1796256937732-verify-upstream-issue-pr-state-yourself-before-cal.md) — _ag-1780667166439-vmjrwe_
+- [yielded bot ci runs retry machinery is github side](ag-1780667166439-vmjrwe/1796266169122-yielded-bot-ci-runs-retry-machinery-is-github-side.md) — _ag-1780667166439-vmjrwe_
 - [a control that agrees with the claim can still be ](ag-1780667168475-a9tac8/1786381946368-a-control-that-agrees-with-the-claim-can-still-be-.md) — _ag-1780667168475-a9tac8_
 - [devin can echo the pr body as its ai analysis that](ag-1780667168475-a9tac8/1786381953297-devin-can-echo-the-pr-body-as-its-ai-analysis-that.md) — _ag-1780667168475-a9tac8_
 - [a warns in both cases premise can be false even wh](ag-1780667168475-a9tac8/1786388561579-a-warns-in-both-cases-premise-can-be-false-even-wh.md) — _ag-1780667168475-a9tac8_
@@ -8429,6 +8457,14 @@
 - [force inline grants need a fixpoint bound guard au](ag-1780667168475-a9tac8/1796135007384-force-inline-grants-need-a-fixpoint-bound-guard-au.md) — _ag-1780667168475-a9tac8_
 - [expansion ancestry guard bounds every inline pass ](ag-1780667168475-a9tac8/1796140453203-expansion-ancestry-guard-bounds-every-inline-pass-.md) — _ag-1780667168475-a9tac8_
 - [pointer returning entry reachable functions are e3](ag-1780667168475-a9tac8/1796151091825-pointer-returning-entry-reachable-functions-are-e3.md) — _ag-1780667168475-a9tac8_
+- [parameter binding default space quirk subelementre](ag-1780667168475-a9tac8/1796206875965-parameter-binding-default-space-quirk-subelementre.md) — _ag-1780667168475-a9tac8_
+- [worktree submodule init slang enable dxil off reci](ag-1780667168475-a9tac8/1796206879960-worktree-submodule-init-slang-enable-dxil-off-reci.md) — _ag-1780667168475-a9tac8_
+- [diagnostic id renumbering full open pr sweep dead ](ag-1780667168475-a9tac8/1796213140071-diagnostic-id-renumbering-full-open-pr-sweep-dead-.md) — _ag-1780667168475-a9tac8_
+- [verify a generated probe differs from its template](ag-1780667168475-a9tac8/1796241642248-verify-a-generated-probe-differs-from-its-template.md) — _ag-1780667168475-a9tac8_
+- [texelfetch wrapper requires cannot go below their ](ag-1780667168475-a9tac8/1796246490386-texelfetch-wrapper-requires-cannot-go-below-their-.md) — _ag-1780667168475-a9tac8_
+- [slang checker behavior findings compile a probe ne](ag-1780667168475-a9tac8/1796247119223-slang-checker-behavior-findings-compile-a-probe-ne.md) — _ag-1780667168475-a9tac8_
+- [reviewer anchor numbering auto merge race checks i](ag-1780667168475-a9tac8/1796250736630-reviewer-anchor-numbering-auto-merge-race-checks-i.md) — _ag-1780667168475-a9tac8_
+- [reproduce the reviewer s exact input shape before ](ag-1780667168475-a9tac8/1796252653485-reproduce-the-reviewer-s-exact-input-shape-before-.md) — _ag-1780667168475-a9tac8_
 - [slangpy 222 title is wrong amd windows grads colla](ag-1780667169498-sqxdef/1786461616442-slangpy-222-title-is-wrong-amd-windows-grads-colla.md) — _ag-1780667169498-sqxdef_
 - [slang spir v float atomic add hard requires the ca](ag-1780667169498-sqxdef/1786470707558-slang-spir-v-float-atomic-add-hard-requires-the-ca.md) — _ag-1780667169498-sqxdef_
 - [slangpy 222 root cause slang rhi advertises float ](ag-1780667169498-sqxdef/1786485429694-slangpy-222-root-cause-slang-rhi-advertises-float-.md) — _ag-1780667169498-sqxdef_

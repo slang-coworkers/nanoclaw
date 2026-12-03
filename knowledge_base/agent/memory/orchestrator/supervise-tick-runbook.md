@@ -30,7 +30,7 @@ what regrew this page to 15 KB by tick 290 and 17 KB by tick 383.
 1. New `tickNNN/` dir. Fetch inputs once, **serially** (concurrent `ncl` → "database is locked"):
    `ncl sessions list --limit 20000 --json > sessions.json` (tick 340: 9,968 rows, so `--limit 10000` is about to truncate — check the row count is below the limit), `ncl groups list --json > groups.json`,
    `ncl cost-cap stopped --json > stopped.json`.
-2. Copy helpers (`*.py *.sh`, plus `escalate-list.json`, `art-override.json` AND `disp-overrides.json` + `notes.json` + `nudged.json` (reset to `[]` after copying) + `real-updates.json` (recompute, see step 7) — apply_disp.py **crashes** without disp-overrides.json, tick 375) from the latest tick dir (**latest: `/workspace/agent/tick425/`**; per-tick changes: [[orchestrator/supervise-tick-helper-history.md]]) and `sed` every `tickNNN` path. Also reset the hardcoded `since=` in `killed.py`/`budget.py`/`rl429.py` to the previous tick's start — it is a date, not a tick path, so the `sed` misses it. **Reset `disp-overrides.json` to `{}`** — the copy holds last tick's overrides, and `apply_disp.py` would silently re-apply them (tick 300).
+2. Copy helpers (`*.py *.sh`, plus `escalate-list.json`, `art-override.json` AND `disp-overrides.json` + `notes.json` + `nudged.json` (reset to `[]` after copying) + `real-updates.json` (recompute, see step 7) — apply_disp.py **crashes** without disp-overrides.json, tick 375) from the latest tick dir (**latest: `/workspace/agent/tick431/`**; per-tick changes: [[orchestrator/supervise-tick-helper-history.md]]) and `sed` every `tickNNN` path. Also reset the hardcoded `since=` in `killed.py`/`budget.py`/`rl429.py` to the previous tick's start — it is a date, not a tick path, so the `sed` misses it. **Reset `disp-overrides.json` to `{}`** — the copy holds last tick's overrides, and `apply_disp.py` would silently re-apply them (tick 300).
    - **Before starting, check the real tick number** — `grep -n "^## Tick" reports/issue-chain-tracker.md | tail -1` — not the dir name: a pre-staged dir can turn out to BE the previous tick (tick 382 needed a mid-tick `mv tick381 tick382` + repoint of `supervisor-state.pre-tickNNN.json` and board274.py, which hardcodes the previous tick's pre-state path).
    - **Pre-tick state = the previous tick's FINAL saved state (since tick 341):** copy `memory/supervisor-state.json`, NOT the previous tick's `scan-out3.json` `state` key — sibling Main sessions edit it mid-hour — and diff value fields to confirm which is fresher (`state-final.json` is no longer written).
    `board274.py` hardcodes `supervisor-state.pre-tickNNN.json`; repoint `titles.py` to payload5.json.
@@ -86,6 +86,12 @@ what regrew this page to 15 KB by tick 290 and 17 KB by tick 383.
 - **Never end the turn while the pull is running.** A cron session that yields has no follow-up turn (tick 259 never
   posted or wrote state; caught when `_meta.tick` was still stale). Wait in-turn with a foreground
   `until [ -f pull.done ]` loop (≤10 min per call). `gh` `sleep N; cmd` chains are blocked by the harness — just run the check.
+- **End-of-tick guard has TWO asserts (tick 429 recurrence: state save passed, tracker APPEND skipped).** After saving
+  `memory/supervisor-state.json`, (1) assert its `_meta.tick` equals the tick just completed, and (2) assert
+  `grep -n "^## Tick" reports/issue-chain-tracker.md | tail -1` names the same tick — tick 429 delivered its board and
+  saved state but never appended the tracker (caught by tick 430; the full table was recoverable verbatim from
+  `tick429/tracker_rows.md`, which board274.py always writes). Backfill a missed tick from that file with a `(backfill …)`
+  note under its `## Tick <N>` header.
 - **Nudges:** a thread-keyed `send_message` can be refused ("without in_reply_to … has received messages on it"). Pin
   `target_session_id=<owning session>` first; if it is STILL refused naming unresponded inbound rows (`#<id>, #<id>`),
   resend with `in_reply_to=<the newest named row>` — that cleared it and routed correctly (tick 376, gh-issue-…-14617).

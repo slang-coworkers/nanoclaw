@@ -1,11 +1,14 @@
 ---
 type: triage
 title: "Triage: shader-slang/slang-rhi#974 — CPU: a dispatch runs all its thread groups one after another on the submitting thread"
-description: "Feature (perf)/medium/P2, slang-rhi CPU backend. Source-confirmed at rhi main: whole-grid single m_func call inline in submit (cpu-command.cpp:217-231); group-range box + globalTaskPool are ready-made seams; generated CPU code has no shared mutable state. Parked for maintainer direction (feature request, no maintainer signal)."
-tags: [triage, slang-rhi, cpu, dispatch, parallelism, task-pool, feature, needs-direction]
+description: "TERMINAL 2026-12-01: closed as completed by skallweitNV via merged PR #975 (thread groups on globalTaskPool, split along longest axis = our Approach A). No fixer chain; resolved externally."
+tags: [triage, slang-rhi, cpu, dispatch, parallelism, task-pool, feature, terminal]
 ---
 # Triage: shader-slang/slang-rhi#974 — parallel CPU dispatch
 Date: 2026-11-18 | feature-request (performance) | medium | P2 | slang-rhi cpu backend | Duplicate: no
+
+## Terminal (2026-12-01)
+Closed as completed by skallweitNV (issue closed 13:23:24Z; PR #975 merged 13:23:21Z, Fixes #974). The PR implements our recommended Approach A — thread groups run on the globalTaskPool, group box split along the longest axis. Resolved externally without a fixer chain; no further GitHub post (merged PR carries the trail; issue comment 6964717623 left as-is). Verified live via gh api 2026-12-02.
 Reporter albertrodriguezclo (CONTRIBUTOR; same reporter as #961). Type=Feature + label `enhancement` set by us 2026-11-18. No `reproduced` (label doesn't exist in slang-rhi; claim source-confirmed instead). No `regression` (never parallel — not a regression).
 
 ## What's being requested
