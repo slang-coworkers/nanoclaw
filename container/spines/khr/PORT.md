@@ -189,6 +189,12 @@ P4.4 (GPU profile): a deliberate extension beyond khrbotnv, which forbids GPU us
   - nested leased checks are refused (no build/GPU lease deadlock);
   - each command runs in its own process group, stopped before the lease is released;
   - the GPU lease is one shared file, `/workspace/shared/.khr-gpu.lock`, locked through a read-only descriptor so non-admin coworkers can use it. The orchestrator's `fetch_deps.py` creates it, as does `run_check` wherever `/workspace/shared` is writable. It is never replaced, and a check fails closed while it is missing. An operator can create it with `touch data/shared/.khr-gpu.lock`.
+- Box integration (11-29) found two facts on the L40S host:
+  - the toolkit-injected `nvidia_icd.json` points at `libGLX_nvidia.so.0`, which fails headless ("Could not get vkCreateInstance via vk_icdGetInstanceProcAddr ... Found no drivers"). Without overrides Vulkan sees only `llvmpipe`. `libEGL_nvidia.so.0` works, so the profile writes and hash-checks its own headless manifest;
+  - VVL's dependency step doesn't build Vulkan-Loader, so the pinned loader is built explicitly (SKILL recipe).
+  - deqp-vk built with `DEQP_TARGET=default` (khrbotnv's compile-only flags) gets CTS's generic platform with no Vulkan here ("FATAL ERROR: Vulkan is not supported"). Running it needs a `vulkan_headless` build (`DEQP_USE_HEADLESS`, the Linux platform without X11/Wayland).
+
+  The prod slang coworkers share the same L40S (their test-servers held ~28 GB during the run). The KHR GPU lease serialises KHR checks only.
 - Second codex pass on #2569:
   - SIGTERM/SIGHUP/Ctrl-C to the wrapper stop the command's group before the lease is released;
   - descendants are stopped after a normal exit only for GPU checks, so a setup or build command may leave a service running;

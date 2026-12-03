@@ -9,8 +9,9 @@ Radeon) and implicit layers.
 - every inherited ``VK_*`` and ``MESA_*`` variable, ``LD_PRELOAD``, ``LD_AUDIT``
   and the display and vendor-selection variables are removed (headless; nothing
   can re-enable a layer, filter drivers or interpose on the loader);
-- ``VK_DRIVER_FILES`` names only the NVIDIA ICD the container toolkit injects
-  (``/etc/vulkan/icd.d/nvidia_icd.json``);
+- ``VK_DRIVER_FILES`` names only the profile's own headless NVIDIA manifest
+  (``libEGL_nvidia.so.0``, ``api_version`` from the toolkit's
+  ``/etc/vulkan/icd.d/nvidia_icd.json``, whose GLX library needs a display);
 - ``VK_LOADER_LAYERS_DISABLE=~implicit~`` turns off implicit layers (NVIDIA's,
   Mesa ``device_select``); explicit layers come only from a check's
   ``--gpu-layer-path`` (``VK_LAYER_PATH``);
@@ -49,7 +50,13 @@ import sys
 from pathlib import Path
 from typing import Any
 
-NVIDIA_ICD = "/etc/vulkan/icd.d/nvidia_icd.json"
+NVIDIA_ICD = "/etc/vulkan/icd.d/nvidia_icd.json"  # injected by the container toolkit
+# The injected manifest points at libGLX_nvidia.so.0, which can't create a Vulkan
+# instance without a display ("Could not get vkCreateInstance ... Found no
+# drivers"). The headless entry point is the EGL library; the profile writes its
+# own manifest for it.
+HEADLESS_LIBRARY = "libEGL_nvidia.so.0"
+HEADLESS_ICD = "nvidia-headless-icd.json"
 NVIDIA_VENDOR = 0x10DE
 DISCRETE_GPU = 2
 IDENTITY = "gpu-identity.json"
@@ -84,8 +91,8 @@ def identity_path(job: Path) -> Path:
 
 def profile_env(
     base: dict[str, str],
-    loader_dir: str | None = None,
-    icd: str = NVIDIA_ICD,
+    loader_dir: str | None,
+    icd: str,
     layer_path: str | None = None,
 ) -> dict[str, str]:
     """``base`` with the GPU profile's Vulkan environment applied (an allowlist)."""
@@ -192,13 +199,18 @@ def nvidia_smi() -> list[str]:
     )
 
 
-def image_loader() -> Path:
-    """The image's own ``libvulkan.so.1``, as the dynamic linker would find it."""
+def system_library(name: str) -> Path:
+    """The system's ``name`` from the linker cache, by absolute real path."""
     r = subprocess.run(["ldconfig", "-p"], capture_output=True, text=True, check=False)
     for line in r.stdout.splitlines():
-        if line.strip().startswith("libvulkan.so.1 ") and "x86-64" in line:
+        if line.strip().startswith(f"{name} ") and "x86-64" in line:
             return Path(line.rsplit("=>", 1)[1].strip()).resolve()
-    raise GpuError("the image has no libvulkan.so.1")
+    raise GpuError(f"the image has no {name}")
+
+
+def image_loader() -> Path:
+    """The image's own ``libvulkan.so.1``, as the dynamic linker would find it."""
+    return system_library("libvulkan.so.1")
 
 
 def _sha256(path: Path) -> str:
@@ -258,6 +270,36 @@ def _freeze_loader(job: Path, lib: Path) -> dict[str, Any]:
     }
 
 
+def headless_icd(job: Path) -> tuple[Path, str, Path, str]:
+    """Write the profile's headless ICD manifest.
+
+    Returns (manifest, its sha256, driver library, its sha256). The manifest
+    names the toolkit-injected ``libEGL_nvidia.so.0`` by its absolute real path,
+    never a bare name that ``LD_LIBRARY_PATH`` (which starts with the
+    job-writable frozen-loader directory) could redirect, and keeps the
+    injected manifest's ``api_version``.
+    """
+    try:
+        injected = json.loads(Path(NVIDIA_ICD).read_text(encoding="utf-8"))
+        api = str(injected["ICD"]["api_version"])
+    except (OSError, ValueError, KeyError, TypeError):
+        raise GpuError(
+            f"no usable NVIDIA ICD manifest at {NVIDIA_ICD}: the container has no GPU passthrough"
+        ) from None
+    library = system_library(HEADLESS_LIBRARY)
+    body = {
+        "file_format_version": "1.0.1",
+        "ICD": {"library_path": str(library), "api_version": api},
+    }
+    data = (json.dumps(body, indent=2) + "\n").encode()
+    out = identity_path(job).parent / HEADLESS_ICD
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp")
+    tmp.write_bytes(data)
+    tmp.replace(out)
+    return out, hashlib.sha256(data).hexdigest(), library, _sha256(library)
+
+
 def probe(
     job: Path,
     loader: str | None = None,
@@ -267,10 +309,7 @@ def probe(
     job = job.resolve()
     out = identity_path(job)
     out.unlink(missing_ok=True)  # a failed probe must leave no usable identity
-    if query is query_devices and not Path(NVIDIA_ICD).is_file():
-        raise GpuError(
-            f"no NVIDIA Vulkan ICD at {NVIDIA_ICD}: the container has no GPU passthrough"
-        )
+    icd, icd_sha, driver, driver_sha = headless_icd(job)
     if loader:
         lib = Path(loader).resolve() / "libvulkan.so.1"
         if not lib.is_file():
@@ -281,7 +320,7 @@ def probe(
         **_freeze_loader(job, lib.resolve()),
         "kind": "pinned" if loader else "image",
     }
-    env = profile_env(dict(os.environ), frozen["dir"])
+    env = profile_env(dict(os.environ), frozen["dir"], str(icd))
     env["KHR_GPU_LOADER_FILE"] = frozen["path"]
     got = query(env)
     if got.get("error"):
@@ -303,8 +342,12 @@ def probe(
         d["api"] = vk_version(d["apiVersion"])
         d["driver"] = nvidia_driver(d["driverVersion"])
     record = {
-        "schema": 2,
-        "icd": NVIDIA_ICD,
+        "schema": 3,
+        "icd": str(icd),
+        "icdSha256": icd_sha,
+        "driverLibrary": str(driver),
+        "driverSha256": driver_sha,
+        "icdSource": NVIDIA_ICD,
         "loader": frozen,
         "loaderVersion": vk_version(got.get("loaderVersion", 0)),
         "devices": devices,
@@ -327,7 +370,7 @@ def load_identity(job: Path) -> dict[str, Any]:
     if not path.is_file():
         raise GpuError("no GPU identity: run gpu_profile.py probe first")
     ident = json.loads(path.read_text(encoding="utf-8"))
-    if ident.get("schema") != 2:
+    if ident.get("schema") != 3:
         raise GpuError("the GPU identity is from an older profile: probe again")
     return ident
 
@@ -350,7 +393,15 @@ def env_for(
             raise GpuError(
                 f"the probed Vulkan loader changed or is missing ({name}): probe again"
             )
-    return profile_env(base, loader["dir"], ident.get("icd", NVIDIA_ICD), layer_path)
+    icd = Path(ident.get("icd", ""))
+    if not icd.is_file() or _sha256(icd) != ident.get("icdSha256"):
+        raise GpuError("the probed ICD manifest changed or is missing: probe again")
+    driver = Path(ident.get("driverLibrary", ""))
+    if not driver.is_file() or _sha256(driver) != ident.get("driverSha256"):
+        raise GpuError(
+            "the probed NVIDIA driver library changed or is missing: probe again"
+        )
+    return profile_env(base, loader["dir"], str(icd), layer_path)
 
 
 def main(argv: list[str] | None = None) -> int:
