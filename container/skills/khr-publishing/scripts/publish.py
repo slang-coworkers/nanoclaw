@@ -364,7 +364,15 @@ def _newer_of_main_master(cache: Path, url: str) -> str:
         return "master"
     when = {
         b: int(
-            _git(cache, "log", "-1", "--no-show-signature", "--format=%ct", ref).stdout
+            _git(
+                cache,
+                "log",
+                "-1",
+                "--no-show-signature",
+                "--encoding=UTF-8",
+                "--format=%ct",
+                ref,
+            ).stdout
         )
         for b, ref in (("main", main), ("master", master))
     }
