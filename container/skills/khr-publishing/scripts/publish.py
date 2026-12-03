@@ -1,47 +1,67 @@
-"""Verify a khrbotnv publish package and publish it: non-force push, Draft MR, one note.
+"""Verify a khrbotnv publish package and publish it: leased fast-forward push, Draft MR, one note.
 
-    python3 publish.py run --package <tar> --sha256 <hex> [--manifest PATH] [--work DIR] [--execute]
+    python3 publish.py run --package <tar> --sha256 <hex> [--execute]
 
-One process does everything, so nothing can change between the checks and the
-writes. Without ``--execute`` it stops after writing ``verified.json`` and
-``plan.json``. ``--execute`` also needs ``KHR_PUBLISH_ENABLED=1`` in the
-environment, which only the operator sets at go-live; without it the result is
+One process, under one exclusive lock, does everything, so nothing can change
+between the checks and the writes. The manifest is the fixed install file
+(``/workspace/agent/khr-manifest.json``); there is no override. Without
+``--execute`` it stops after writing ``verified.json`` and ``plan.json``.
+Publishing also needs ``"publishEnabled": true`` in the manifest **and**
+``KHR_PUBLISH_ENABLED=1`` in the environment; otherwise the result is
 ``verified`` with the reason, and nothing is written.
+
+These switches and checks stop a bad *package*. They are not the boundary
+against a misbehaving publisher agent: that is the gateway, which holds the only
+write key and allows only the endpoints listed in PORT.md.
 
 Verification trusts nothing in the package:
 
-- the tar's SHA-256 matches the announcing message, and it holds only the known
-  members (``outcome.json``, ``request.json``, ``note.md``, ``<repo>.bundle``) as
-  regular files, within size limits;
-- the outcome is ``complete``, with no problems, for a job and change set whose
-  names are well formed;
-- every changed repository is in the manifest, under the job's project scope, with
-  the topic branch name ``prepare_job.py`` derives; the project and the note's
-  project are private on GitLab;
-- the project is fetched read-only from GitLab. The bundle names exactly the topic
-  branch at the outcome's head; the base is on the remote target or topic branch;
-  the head descends from the base and, if the topic already exists, from its tip
-  (so the push is a fast-forward);
-- the commits between base and head are exactly the outcome's, none is a merge, and
-  every author and committer is the manifest's identity;
+- the tar is read once (size-capped), its SHA-256 matches the announcing message,
+  and the same bytes are extracted into a fresh directory: only the known members
+  (``outcome.json``, ``request.json``, ``note.md``, ``<repo>.bundle``), plain
+  regular non-sparse files, bounded in count and size;
+- the outcome is ``complete`` with no incidents or problems, for well-formed job,
+  change set and repositories (no duplicates);
+- every changed repository is in the manifest and the job's project scope, with the
+  derived ``khr/<job>/<repo>`` topic and the manifest's target-branch policy; both
+  projects are private on GitLab and the note's issue or MR exists;
+- the project is fetched read-only. The bundle names exactly the topic at the
+  outcome head. The base is on the remote target, or is a head this publisher
+  pushed for that topic. A remote topic must be one this publisher pushed, and the
+  head must descend from it (a fast-forward);
+- the commits between base and head are exactly the outcome's, none is a merge,
+  and every author and committer is the manifest identity;
 - a note on an MR is allowed only on an MR this publisher created.
 
-Execution, in order: push ``<head>:refs/heads/<topic>`` without force (aborting if
-the remote topic moved since verification); reuse the publisher's own open Draft MR
-for that branch, or create one; post ``note.md`` plus the MR links once per package.
-Every write is recorded in ``publish-log.jsonl`` so a rerun never repeats one.
+Execution, in order, each step journaled (intent first, fsynced) in
+``publish-log.jsonl``:
+
+1. a publication already completed (same job, target and heads) returns its
+   recorded result and writes nothing;
+2. MR preflight before any write: every MR from the topic branch must be this
+   publisher's own open Draft MR for the same target, created (or attempted) by
+   this publisher; a closed or merged one is never replaced;
+3. ``git push --force-with-lease=<topic>:<verified tip or absent>`` of the head,
+   so the server rejects the update if the topic moved since verification; the
+   head was already proven to fast-forward that tip;
+4. reuse the Draft MR or create it;
+5. post ``note.md`` (GitLab quick-action lines escaped) plus the MR links, with a
+   marker; an existing note with the marker is never posted again.
 """
 
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
+import io
 import json
 import os
 import re
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -57,13 +77,18 @@ from khrjob import JobError, git_env, now_iso, read_json, write_json
 DEFAULT_MANIFEST = "/workspace/agent/khr-manifest.json"
 DEFAULT_ROOT = "/workspace/agent/publish"
 MAX_TOTAL = 512 * 1024 * 1024
+MAX_MEMBERS = 32
 MAX_SMALL = {"outcome.json": 4 << 20, "request.json": 4096, "note.md": 64 << 10}
+MAX_PAGES = 5
 _BUNDLE = re.compile(r"^[A-Za-z0-9._-]{1,128}\.bundle$")
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 _JOB = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 _BRANCH = re.compile(r"^(?!-)(?!.*\.\.)(?!.*//)[A-Za-z0-9._/-]{1,200}(?<![/.])$")
 _CHANGE_SET = re.compile(r"^p[0-9]+:(issue|mr):[0-9]+$")
+_PROJECT_PATH = re.compile(r"^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+$")
+# A GitLab quick action is a line starting with "/" (leading blanks allowed).
+_QUICK_ACTION = re.compile(r"^[\s\u00a0\u1680\u2000-\u200b\u202f\u205f\u3000\ufeff]*/")
 
 
 class PublishError(Exception):
@@ -86,6 +111,8 @@ def gitlab_api(base_url: str) -> Api:
             req.add_header("Content-Type", "application/json")
         try:
             with urllib.request.urlopen(req, timeout=60) as resp:
+                if resp.geturl().split("?")[0] != (root + path).split("?")[0]:
+                    raise PublishError(f"GitLab {method} was redirected")
                 return json.loads(resp.read() or b"null")
         except urllib.error.HTTPError as exc:
             raise PublishError(
@@ -124,6 +151,7 @@ def _remote_heads(cache: Path, url: str, *branches: str) -> dict[str, str]:
         cache,
         "ls-remote",
         "--upload-pack=git-upload-pack",
+        "--",
         url,
         *[f"refs/heads/{b}" for b in branches],
     ).stdout
@@ -138,10 +166,24 @@ def _is_ancestor(cache: Path, a: str, b: str) -> bool:
     return _git(cache, "merge-base", "--is-ancestor", a, b, check=False).returncode == 0
 
 
-def _clone_url(manifest: dict[str, Any], repo: dict[str, Any]) -> str:
-    if repo.get("cloneUrl"):
-        return str(repo["cloneUrl"])
-    return f"{manifest['gitlabUrl'].rstrip('/')}/{repo['projectPath']}.git"
+def clone_url(manifest: dict[str, Any], repo: dict[str, Any]) -> str:
+    """The project's Git URL, always derived from the manifest's GitLab and path.
+
+    ``cloneUrl`` is accepted only as a local ``file://`` repository (tests and
+    offline mirrors), never as a different host or a Git option.
+    """
+    base = str(manifest["gitlabUrl"]).rstrip("/")
+    if not re.fullmatch(r"https://[A-Za-z0-9.-]+(:[0-9]+)?", base):
+        raise PublishError("manifest gitlabUrl must be https://<host>")
+    path = repo["projectPath"]
+    if not _PROJECT_PATH.match(path) or ".." in path:
+        raise PublishError(f"manifest projectPath {path!r} is malformed")
+    override = repo.get("cloneUrl")
+    if override:
+        if not re.fullmatch(r"file:///[A-Za-z0-9._/-]+", str(override)):
+            raise PublishError("manifest cloneUrl may only be a file:// path")
+        return str(override)
+    return f"{base}/{path}.git"
 
 
 def _cache(root: Path, name: str) -> Path:
@@ -155,36 +197,72 @@ def _cache(root: Path, name: str) -> Path:
 # --- package ---------------------------------------------------------------------
 
 
-def extract(package: Path, expected_sha: str, dest: Path) -> dict[str, Path]:
-    data = package.read_bytes()
+def read_package(package: Path, expected_sha: str) -> bytes:
+    with package.open("rb") as fh:
+        data = fh.read(MAX_TOTAL + 1)
     if len(data) > MAX_TOTAL:
         raise PublishError("package is too large")
     if hashlib.sha256(data).hexdigest() != expected_sha.lower():
         raise PublishError("package SHA-256 does not match the message")
-    dest.mkdir(parents=True, exist_ok=True)
-    files: dict[str, Path] = {}
-    with tarfile.open(package, mode="r:") as tar:
-        for m in tar.getmembers():
-            if not m.isreg():
-                raise PublishError(f"package member {m.name!r} is not a regular file")
+    return data
+
+
+def extract(data: bytes, dest: Path) -> dict[str, bytes]:
+    """Extract the exact hashed bytes; ``dest`` must be a fresh, empty directory."""
+    members: dict[str, bytes] = {}
+    total = 0
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as tar:
+        for m in tar:
+            if len(members) >= MAX_MEMBERS:
+                raise PublishError("package has too many members")
+            if m.type not in (tarfile.REGTYPE, tarfile.AREGTYPE) or m.sparse:
+                raise PublishError(f"package member {m.name!r} is not a plain file")
+            if any(k.startswith("GNU.sparse") for k in m.pax_headers):
+                raise PublishError(f"package member {m.name!r} is sparse")
             if m.name not in MAX_SMALL and not _BUNDLE.match(m.name):
                 raise PublishError(f"unexpected package member {m.name!r}")
-            if m.name in files:
+            if m.name in members:
                 raise PublishError(f"duplicate package member {m.name!r}")
-            if m.size > MAX_SMALL.get(m.name, MAX_TOTAL):
+            total += m.size
+            if m.size > MAX_SMALL.get(m.name, MAX_TOTAL) or total > MAX_TOTAL:
                 raise PublishError(f"package member {m.name} is too large")
             src = tar.extractfile(m)
             assert src is not None
-            out = dest / m.name
-            out.write_bytes(src.read())
-            files[m.name] = out
-    missing = set(MAX_SMALL) - set(files)
+            content = src.read(m.size + 1)
+            if len(content) != m.size:
+                raise PublishError(f"package member {m.name} is truncated")
+            members[m.name] = content
+    missing = set(MAX_SMALL) - set(members)
     if missing:
         raise PublishError(f"package is missing {sorted(missing)}")
-    return files
+    for name, content in members.items():
+        if name.endswith(".bundle"):
+            fd = os.open(
+                dest / name,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                0o600,
+            )
+            with os.fdopen(fd, "wb") as fh:
+                fh.write(content)
+    return members
 
 
-# --- log -------------------------------------------------------------------------
+def _json(members: dict[str, bytes], name: str) -> Any:
+    try:
+        return json.loads(members[name].decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise PublishError(f"{name} is not valid JSON") from exc
+
+
+def safe_note(text: str) -> str:
+    """Escape every line GitLab would run as a quick action (``/close``, ``/ready``…)."""
+    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+    return "\n".join(
+        "\\" + line.lstrip() if _QUICK_ACTION.match(line) else line for line in lines
+    )
+
+
+# --- journal ---------------------------------------------------------------------
 
 
 def _log_path(root: Path) -> Path:
@@ -195,37 +273,77 @@ def read_log(root: Path) -> list[dict[str, Any]]:
     path = _log_path(root)
     if not path.exists():
         return []
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    entries = []
+    for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        try:
+            entry = json.loads(line)
+        except json.JSONDecodeError:
+            # A torn line is an interrupted append. Every step is reconciled
+            # from GitLab (remote tip, MR listing, note marker), so losing the
+            # record never repeats a write.
+            continue
+        if isinstance(entry, dict):
+            entries.append(entry)
+    return entries
 
 
 def append_log(root: Path, entry: dict[str, Any]) -> None:
-    with _log_path(root).open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps({**entry, "at": now_iso()}, sort_keys=True) + "\n")
+    path = _log_path(root)
+    torn = False
+    if path.exists() and path.stat().st_size:
+        with path.open("rb") as fh:
+            fh.seek(-1, os.SEEK_END)
+            torn = fh.read(1) != b"\n"
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+    with os.fdopen(fd, "a", encoding="utf-8") as fh:
+        line = json.dumps({**entry, "at": now_iso()}, sort_keys=True) + "\n"
+        fh.write(("\n" if torn else "") + line)
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
+def _pushed(log: list[dict[str, Any]], project_id: int, topic: str) -> set[str]:
+    """Heads this publisher pushed (or was about to push, after full verification)."""
+    return {
+        e["head"]
+        for e in log
+        if e.get("kind") in ("push", "push-intent")
+        and e.get("projectId") == project_id
+        and e.get("topicBranch") == topic
+    }
+
+
+def _mr_claimed(log: list[dict[str, Any]], project_id: int, topic: str) -> set[int]:
+    """MR iids this publisher recorded, plus 0 if it ever attempted a creation."""
+    out: set[int] = set()
+    for e in log:
+        if e.get("projectId") == project_id and e.get("sourceBranch") == topic:
+            if e.get("kind") == "mr":
+                out.add(e["iid"])
+            elif e.get("kind") == "mr-intent":
+                out.add(0)
+    return out
 
 
 # --- verify ----------------------------------------------------------------------
 
 
-def verify(
-    package: Path,
-    expected_sha: str,
-    manifest: dict[str, Any],
-    work: Path,
-    root: Path,
-    api: Api,
-) -> dict[str, Any]:
-    if manifest.get("schema") != 1:
-        raise PublishError("unsupported manifest schema")
-    files = extract(package, expected_sha, work / "package")
-    outcome = read_json(files["outcome.json"])
-    request = read_json(files["request.json"])
-    if set(request) != {"project_id", "kind", "iid"}:
+def _target_allowed(policy: str, target: str) -> bool:
+    if policy == "newer-of-main-master":
+        return target in ("main", "master")
+    return target == policy
+
+
+def _check_request(request: Any, outcome: Any) -> tuple[str, int, int]:
+    if not isinstance(request, dict) or set(request) != {"project_id", "kind", "iid"}:
         raise PublishError("request.json must hold exactly project_id, kind, iid")
     kind, pid, iid = request["kind"], request["project_id"], request["iid"]
     if kind not in ("issue", "mr") or not all(
         isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in (pid, iid)
     ):
         raise PublishError("request.json has an invalid note target")
+    if not isinstance(outcome, dict):
+        raise PublishError("outcome.json is not an object")
     job = outcome.get("job", "")
     if not isinstance(job, str) or not _JOB.match(job):
         raise PublishError("outcome job name is malformed")
@@ -241,16 +359,170 @@ def verify(
         raise PublishError("outcome change set does not match the note target")
     title = outcome.get("draftTitle", "")
     if not (
-        isinstance(title, str) and title.startswith("Draft: ") and len(title) <= 255
+        isinstance(title, str)
+        and title.startswith("Draft: ")
+        and len(title) <= 255
+        and "\n" not in title
     ):
         raise PublishError("outcome Draft MR title is malformed")
+    return kind, pid, iid
+
+
+def _verify_repository(
+    r: dict[str, Any],
+    ctx: dict[str, Any],
+) -> dict[str, Any]:
+    manifest, root, api, log, work = (
+        ctx["manifest"],
+        ctx["root"],
+        ctx["api"],
+        ctx["log"],
+        ctx["work"],
+    )
+    name, job, pid = r["name"], ctx["job"], ctx["pid"]
+    conf = ctx["by_name"].get(name)
+    if (
+        conf is None
+        or name not in ctx["scope"]
+        or conf["projectPath"] != r.get("projectPath")
+    ):
+        raise PublishError(
+            f"repository {name!r} is not in the manifest for project {pid}"
+        )
+    if r.get("problems"):
+        raise PublishError(f"{name} has finish-step problems")
+    base, head = r.get("base", ""), r.get("head", "")
+    if not (_SHA.match(base) and _SHA.match(head)) or base == head:
+        raise PublishError(f"{name} base/head are malformed")
+    topic = f"khr/{_SAFE.sub('-', job)}/{_SAFE.sub('-', name)}"
+    target = r.get("targetBranch", "")
+    if (
+        r.get("topicBranch") != topic
+        or not isinstance(target, str)
+        or not _BRANCH.match(target)
+        or not _target_allowed(conf.get("targetBranch", "newer-of-main-master"), target)
+    ):
+        raise PublishError(f"{name} topic or target branch is not allowed")
+    project = api("GET", _project(conf["projectPath"]), None)
+    if (
+        project.get("visibility") != "private"
+        or project.get("path_with_namespace") != conf["projectPath"]
+    ):
+        raise PublishError(f"{conf['projectPath']} is not a private project")
+    url = clone_url(manifest, conf)
+    cache = _cache(root, name)
+    remote = _remote_heads(cache, url, target, topic)
+    if target not in remote:
+        raise PublishError(f"{name}: target branch {target} is not on the remote")
+    pushed = _pushed(log, project["id"], topic)
+    if topic in remote and remote[topic] not in pushed:
+        raise PublishError(f"{name}: remote {topic} was not pushed by this publisher")
+    specs = [f"+refs/heads/{target}:refs/khr/remote/target"]
+    if topic in remote:
+        specs.append(f"+refs/heads/{topic}:refs/khr/remote/topic")
+    _git(
+        cache,
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        "--upload-pack=git-upload-pack",
+        "--",
+        url,
+        *specs,
+    )
+    bundle = work / f"{name}.bundle"
+    _git(cache, "bundle", "verify", "--quiet", str(bundle))
+    heads = _git(cache, "bundle", "list-heads", str(bundle)).stdout.split("\n")
+    if [h for h in heads if h] != [f"{head} refs/heads/{topic}"]:
+        raise PublishError(
+            f"{name}: bundle must name exactly {topic} at the outcome head"
+        )
+    _git(
+        cache,
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        "--upload-pack=git-upload-pack",
+        "--",
+        str(bundle),
+        f"+refs/heads/{topic}:refs/khr/bundle/head",
+    )
+    if _git(cache, "rev-parse", "refs/khr/bundle/head").stdout.strip() != head:
+        raise PublishError(f"{name}: bundle head differs from the outcome")
+    if not (_is_ancestor(cache, base, "refs/khr/remote/target") or base in pushed):
+        raise PublishError(
+            f"{name}: base {base[:12]} is neither on {target} nor a head this publisher pushed"
+        )
+    if not _is_ancestor(cache, base, head):
+        raise PublishError(f"{name}: head does not descend from the base")
+    if topic in remote and not _is_ancestor(cache, remote[topic], head):
+        raise PublishError(
+            f"{name}: remote {topic} has commits the package lacks (not a fast-forward)"
+        )
+    log_lines = _git(
+        cache,
+        "log",
+        "--no-show-signature",
+        "--encoding=UTF-8",
+        "--format=%H%x00%P%x00%an%x00%ae%x00%cn%x00%ce",
+        f"{base}..{head}",
+    ).stdout.splitlines()
+    shas = []
+    for line in log_lines:
+        sha, parents, an, ae, cn, ce = line.split("\0")
+        if " " in parents:
+            raise PublishError(f"{name}: commit {sha[:12]} is a merge")
+        if (an, ae) != ctx["identity"] or (cn, ce) != ctx["identity"]:
+            raise PublishError(
+                f"{name}: commit {sha[:12]} is not by the configured identity"
+            )
+        shas.append(sha)
+    if shas != [c.get("sha") for c in r.get("commits", [])]:
+        raise PublishError(f"{name}: commits differ from the outcome")
+    return {
+        "repository": name,
+        "projectId": project["id"],
+        "projectPath": conf["projectPath"],
+        "url": url,
+        "base": base,
+        "head": head,
+        "topicBranch": topic,
+        "targetBranch": target,
+        "remoteTopic": remote.get(topic),
+        "commits": len(shas),
+    }
+
+
+def verify(
+    package: Path,
+    expected_sha: str,
+    manifest: dict[str, Any],
+    work: Path,
+    root: Path,
+    api: Api,
+) -> tuple[dict[str, Any], str]:
+    if manifest.get("schema") != 1:
+        raise PublishError("unsupported manifest schema")
+    members = extract(read_package(package, expected_sha), work)
+    outcome = _json(members, "outcome.json")
+    kind, pid, iid = _check_request(_json(members, "request.json"), outcome)
+    try:
+        note_text = members["note.md"].decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise PublishError("note.md is not UTF-8") from exc
     scope = manifest.get("jobRepositories", {}).get(str(pid))
     if scope is None:
         raise PublishError(f"project {pid} is not in the manifest's job scope")
-    by_name = {r["name"]: r for r in manifest["repositories"]}
+    names = [r["name"] for r in manifest["repositories"]]
+    if len(names) != len(set(names)):
+        raise PublishError("manifest has duplicate repository names")
     note_project = api("GET", _project(pid), None)
     if note_project.get("visibility") != "private" or note_project.get("id") != pid:
         raise PublishError(f"project {pid} is not a private project")
+    coll = "issues" if kind == "issue" else "merge_requests"
+    target_obj = api("GET", f"{_project(pid)}/{coll}/{iid}", None)
+    if not isinstance(target_obj, dict) or target_obj.get("iid") != iid:
+        raise PublishError(f"{kind} {iid} does not exist in project {pid}")
     log = read_log(root)
     if kind == "mr" and not any(
         e.get("kind") == "mr" and e.get("projectId") == pid and e.get("iid") == iid
@@ -259,144 +531,63 @@ def verify(
         raise PublishError(
             f"MR !{iid} in project {pid} was not created by this publisher"
         )
-    identity = (manifest["identity"]["name"], manifest["identity"]["email"])
-    changed = [r for r in outcome.get("repositories", []) if r.get("changed")]
+    all_repos = outcome.get("repositories", [])
+    if not isinstance(all_repos, list) or len(
+        {r.get("name") for r in all_repos}
+    ) != len(all_repos):
+        raise PublishError("outcome repositories are malformed or duplicated")
+    changed = [r for r in all_repos if r.get("changed")]
     if not changed:
         raise PublishError("outcome has no changed repository")
-    bundles = {n for n in files if n.endswith(".bundle")}
+    bundles = {n for n in members if n.endswith(".bundle")}
     if bundles != {f"{r['name']}.bundle" for r in changed}:
         raise PublishError("package bundles do not match the changed repositories")
-    repos = []
-    for r in changed:
-        name = r["name"]
-        conf = by_name.get(name)
-        if (
-            conf is None
-            or name not in scope
-            or conf["projectPath"] != r.get("projectPath")
-        ):
-            raise PublishError(
-                f"repository {name!r} is not in the manifest for project {pid}"
-            )
-        if r.get("problems"):
-            raise PublishError(f"{name} has finish-step problems")
-        base, head = r.get("base", ""), r.get("head", "")
-        if not (_SHA.match(base) and _SHA.match(head)) or base == head:
-            raise PublishError(f"{name} base/head are malformed")
-        topic = f"khr/{_SAFE.sub('-', job)}/{_SAFE.sub('-', name)}"
-        target = r.get("targetBranch", "")
-        if (
-            r.get("topicBranch") != topic
-            or not isinstance(target, str)
-            or not _BRANCH.match(target)
-        ):
-            raise PublishError(f"{name} topic or target branch is malformed")
-        project = api("GET", _project(conf["projectPath"]), None)
-        if (
-            project.get("visibility") != "private"
-            or project.get("path_with_namespace") != conf["projectPath"]
-        ):
-            raise PublishError(f"{conf['projectPath']} is not a private project")
-        url = _clone_url(manifest, conf)
-        cache = _cache(root, name)
-        remote = _remote_heads(cache, url, target, topic)
-        if target not in remote:
-            raise PublishError(f"{name}: target branch {target} is not on the remote")
-        specs = [f"+refs/heads/{target}:refs/khr/remote/target"]
-        if topic in remote:
-            specs.append(f"+refs/heads/{topic}:refs/khr/remote/topic")
-        _git(
-            cache,
-            "fetch",
-            "--quiet",
-            "--no-tags",
-            "--upload-pack=git-upload-pack",
-            url,
-            *specs,
-        )
-        bundle = files[f"{name}.bundle"]
-        _git(cache, "bundle", "verify", "--quiet", str(bundle))
-        heads = _git(cache, "bundle", "list-heads", str(bundle)).stdout.split("\n")
-        if [h for h in heads if h] != [f"{head} refs/heads/{topic}"]:
-            raise PublishError(
-                f"{name}: bundle must name exactly {topic} at the outcome head"
-            )
-        _git(
-            cache,
-            "fetch",
-            "--quiet",
-            "--no-tags",
-            "--upload-pack=git-upload-pack",
-            str(bundle),
-            f"+refs/heads/{topic}:refs/khr/bundle/head",
-        )
-        if _git(cache, "rev-parse", "refs/khr/bundle/head").stdout.strip() != head:
-            raise PublishError(f"{name}: bundle head differs from the outcome")
-        on_remote = _is_ancestor(cache, base, "refs/khr/remote/target") or (
-            topic in remote and _is_ancestor(cache, base, "refs/khr/remote/topic")
-        )
-        if not on_remote:
-            raise PublishError(
-                f"{name}: base {base[:12]} is not on the remote target or topic"
-            )
-        if not _is_ancestor(cache, base, head):
-            raise PublishError(f"{name}: head does not descend from the base")
-        if topic in remote and not _is_ancestor(cache, remote[topic], head):
-            raise PublishError(
-                f"{name}: remote {topic} has commits the package lacks (not a fast-forward)"
-            )
-        log_lines = _git(
-            cache,
-            "log",
-            "--no-show-signature",
-            "--encoding=UTF-8",
-            "--format=%H%x00%P%x00%an%x00%ae%x00%cn%x00%ce",
-            f"{base}..{head}",
-        ).stdout.splitlines()
-        shas = []
-        for line in log_lines:
-            sha, parents, an, ae, cn, ce = line.split("\0")
-            if " " in parents:
-                raise PublishError(f"{name}: commit {sha[:12]} is a merge")
-            if (an, ae) != identity or (cn, ce) != identity:
-                raise PublishError(
-                    f"{name}: commit {sha[:12]} is not by the configured identity"
-                )
-            shas.append(sha)
-        if shas != [c.get("sha") for c in r.get("commits", [])]:
-            raise PublishError(f"{name}: commits differ from the outcome")
-        repos.append(
+    ctx = {
+        "manifest": manifest,
+        "root": root,
+        "api": api,
+        "log": log,
+        "work": work,
+        "job": outcome["job"],
+        "pid": pid,
+        "scope": scope,
+        "by_name": {r["name"]: r for r in manifest["repositories"]},
+        "identity": (manifest["identity"]["name"], manifest["identity"]["email"]),
+    }
+    repos = [_verify_repository(r, ctx) for r in changed]
+    key = hashlib.sha256(
+        json.dumps(
             {
-                "repository": name,
-                "projectId": project["id"],
-                "projectPath": conf["projectPath"],
-                "url": url,
-                "base": base,
-                "head": head,
-                "topicBranch": topic,
-                "targetBranch": target,
-                "remoteTopic": remote.get(topic),
-                "commits": len(shas),
-            }
-        )
+                "job": outcome["job"],
+                "note": [pid, kind, iid],
+                "repos": sorted(
+                    [r["projectId"], r["topicBranch"], r["targetBranch"], r["head"]]
+                    for r in repos
+                ),
+            },
+            sort_keys=True,
+        ).encode()
+    ).hexdigest()[:32]
     verified = {
-        "schema": 1,
+        "schema": 2,
         "packageSha256": expected_sha.lower(),
-        "job": job,
+        "publicationKey": key,
+        "job": outcome["job"],
         "changeSet": outcome["changeSet"],
-        "draftTitle": title,
+        "draftTitle": outcome["draftTitle"],
         "note": {"projectId": pid, "kind": kind, "iid": iid},
         "repositories": repos,
         "verifiedAt": now_iso(),
     }
     write_json(work / "verified.json", verified)
-    return verified
+    return verified, note_text
 
 
-def plan(verified: dict[str, Any], note_body: str, work: Path) -> dict[str, Any]:
+def plan(verified: dict[str, Any], note_text: str, work: Path) -> dict[str, Any]:
     p = {
-        "schema": 1,
+        "schema": 2,
         "packageSha256": verified["packageSha256"],
+        "publicationKey": verified["publicationKey"],
         "pushes": [
             {
                 k: r[k]
@@ -421,7 +612,7 @@ def plan(verified: dict[str, Any], note_body: str, work: Path) -> dict[str, Any]
             }
             for r in verified["repositories"]
         ],
-        "note": {**verified["note"], "body": note_body},
+        "note": {**verified["note"], "body": safe_note(note_text)},
     }
     write_json(work / "plan.json", p)
     return p
@@ -430,156 +621,205 @@ def plan(verified: dict[str, Any], note_body: str, work: Path) -> dict[str, Any]
 # --- execute (operator-enabled only) ---------------------------------------------
 
 
-def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
-    if os.environ.get("KHR_PUBLISH_ENABLED") != "1":
-        raise PublishError(
-            "publishing is not enabled on this install (KHR_PUBLISH_ENABLED)"
-        )
-    sha = p["packageSha256"]
-    for push in p["pushes"]:
-        cache = _cache(root, push["repository"])
-        now = _remote_heads(cache, push["url"], push["topicBranch"]).get(
-            push["topicBranch"]
-        )
-        if now == push["head"]:
-            continue
-        if now != push["remoteTopic"]:
+def _list(api: Api, path: str) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for page in range(1, MAX_PAGES + 1):
+        sep = "&" if "?" in path else "?"
+        batch = api("GET", f"{path}{sep}per_page=100&page={page}", None)
+        out += batch
+        if len(batch) < 100:
+            return out
+    raise PublishError(f"too many results for {path.split('?')[0]}")
+
+
+def _preflight_mr(
+    api: Api, mr: dict[str, Any], me: int, log: list[dict[str, Any]]
+) -> dict[str, Any] | None:
+    """The publisher's own open Draft MR to reuse, None to create one, or refuse."""
+    q = urllib.parse.urlencode({"source_branch": mr["sourceBranch"], "state": "all"})
+    found = _list(api, f"{_project(mr['projectId'])}/merge_requests?{q}")
+    claimed = _mr_claimed(log, mr["projectId"], mr["sourceBranch"])
+    reuse = None
+    for m in found:
+        if m.get("author", {}).get("id") != me:
             raise PublishError(
-                f"{push['repository']}: remote topic moved since verification"
+                f"MR !{m.get('iid')} from {mr['sourceBranch']} is not this publisher's"
             )
+        if m.get("source_project_id", mr["projectId"]) != mr["projectId"]:
+            raise PublishError(f"MR !{m['iid']} comes from another project")
+        if m["iid"] not in claimed and 0 not in claimed:
+            raise PublishError(f"MR !{m['iid']} was not created by this publisher")
+        if m.get("state") != "opened":
+            raise PublishError(
+                f"MR !{m['iid']} is {m.get('state')}; a closed or merged MR is never replaced"
+            )
+        if not m.get("draft") or m.get("target_branch") != mr["targetBranch"]:
+            raise PublishError(
+                f"MR !{m['iid']} is no longer a draft for {mr['targetBranch']}"
+            )
+        if reuse is not None:
+            raise PublishError(f"several open MRs from {mr['sourceBranch']}")
+        reuse = m
+    return reuse
+
+
+def _push(root: Path, key: str, push: dict[str, Any]) -> None:
+    fields = {k: push[k] for k in ("projectId", "topicBranch", "head")}
+    append_log(root, {"kind": "push-intent", "key": key, **fields})
+    if push["remoteTopic"] != push["head"]:
+        lease = f"refs/heads/{push['topicBranch']}:{push['remoteTopic'] or ''}"
         _git(
-            cache,
+            _cache(root, push["repository"]),
             "push",
             "--porcelain",
             "--no-verify",
             "--receive-pack=git-receive-pack",
+            f"--force-with-lease={lease}",
+            "--",
             push["url"],
             f"{push['head']}:refs/heads/{push['topicBranch']}",
         )
+    append_log(root, {"kind": "push", "key": key, **fields})
+
+
+def _ensure_mr(
+    root: Path, key: str, api: Api, mr: dict[str, Any], m: dict[str, Any] | None
+) -> dict[str, Any]:
+    if m is None:
         append_log(
             root,
             {
-                "kind": "push",
-                "packageSha256": sha,
-                **{k: push[k] for k in ("projectId", "topicBranch", "head")},
+                "kind": "mr-intent",
+                "key": key,
+                "projectId": mr["projectId"],
+                "sourceBranch": mr["sourceBranch"],
             },
         )
-    me = api("GET", "/user", None)["id"]
-    links = []
-    for mr in p["mergeRequests"]:
-        q = urllib.parse.urlencode(
+        m = api(
+            "POST",
+            f"{_project(mr['projectId'])}/merge_requests",
             {
                 "source_branch": mr["sourceBranch"],
                 "target_branch": mr["targetBranch"],
-                "state": "opened",
-            }
+                "title": mr["title"],
+                "remove_source_branch": False,
+                "squash": False,
+            },
         )
-        found = api("GET", f"{_project(mr['projectId'])}/merge_requests?{q}", None)
-        if any(m.get("author", {}).get("id") != me for m in found):
-            raise PublishError(
-                f"an MR from {mr['sourceBranch']} exists that this publisher does not own"
-            )
-        if found:
-            m = found[0]
-            if not m.get("draft"):
-                raise PublishError(
-                    f"MR !{m['iid']} is no longer a draft; not updating it"
-                )
-        else:
-            m = api(
-                "POST",
-                f"{_project(mr['projectId'])}/merge_requests",
-                {
-                    "source_branch": mr["sourceBranch"],
-                    "target_branch": mr["targetBranch"],
-                    "title": mr["title"],
-                    "remove_source_branch": False,
-                    "squash": False,
-                },
-            )
-            append_log(
-                root,
-                {
-                    "kind": "mr",
-                    "packageSha256": sha,
-                    "projectId": mr["projectId"],
-                    "iid": m["iid"],
-                    "sourceBranch": mr["sourceBranch"],
-                    "webUrl": m["web_url"],
-                },
-            )
-        links.append(
-            {"repository": mr["repository"], "iid": m["iid"], "webUrl": m["web_url"]}
+    if m["iid"] not in _mr_claimed(read_log(root), mr["projectId"], mr["sourceBranch"]):
+        append_log(
+            root,
+            {
+                "kind": "mr",
+                "key": key,
+                "projectId": mr["projectId"],
+                "iid": m["iid"],
+                "sourceBranch": mr["sourceBranch"],
+                "webUrl": m["web_url"],
+            },
         )
+    return {"repository": mr["repository"], "iid": m["iid"], "webUrl": m["web_url"]}
+
+
+def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
+    if os.environ.get("KHR_PUBLISH_ENABLED") != "1":
+        raise PublishError("publishing is not enabled on this install")
+    key = p["publicationKey"]
+    log = read_log(root)
+    done = [e for e in log if e.get("kind") == "done" and e.get("key") == key]
+    if done:
+        return {**done[-1]["result"], "repeat": True}
+    me = api("GET", "/user", None)["id"]
+    reuse = {
+        mr["sourceBranch"]: _preflight_mr(api, mr, me, log) for mr in p["mergeRequests"]
+    }
+    for push in p["pushes"]:
+        _push(root, key, push)
+    links = [
+        _ensure_mr(root, key, api, mr, reuse[mr["sourceBranch"]])
+        for mr in p["mergeRequests"]
+    ]
     note = p["note"]
-    noted = any(
-        e.get("kind") == "note" and e.get("packageSha256") == sha
-        for e in read_log(root)
-    )
-    if not noted:
+    marker = f"<!-- khr-publish:{key} -->"
+    coll = "issues" if note["kind"] == "issue" else "merge_requests"
+    notes_path = f"{_project(note['projectId'])}/{coll}/{note['iid']}/notes"
+    existing = _list(api, f"{notes_path}?sort=desc&order_by=created_at")
+    if not any(
+        marker in str(n.get("body", "")) and n.get("author", {}).get("id") == me
+        for n in existing
+    ):
         body = (
             note["body"].rstrip()
             + "\n\n**Draft merge requests:**\n"
             + "".join(f"- {link['webUrl']}\n" for link in links)
+            + "\n"
+            + marker
+            + "\n"
         )
-        coll = "issues" if note["kind"] == "issue" else "merge_requests"
-        api(
-            "POST",
-            f"{_project(note['projectId'])}/{coll}/{note['iid']}/notes",
-            {"body": body},
-        )
-        append_log(
-            root,
-            {
-                "kind": "note",
-                "packageSha256": sha,
-                "projectId": note["projectId"],
-                "target": f"{note['kind']}:{note['iid']}",
-            },
-        )
-    return {"mergeRequests": links, "noted": True}
+        append_log(root, {"kind": "note-intent", "key": key})
+        api("POST", notes_path, {"body": body})
+    result = {"mergeRequests": links, "noted": True}
+    append_log(root, {"kind": "done", "key": key, "result": result})
+    return result
 
 
 # --- CLI -------------------------------------------------------------------------
 
 
-def run(args: argparse.Namespace, api: Api | None = None) -> dict[str, Any]:
-    manifest = read_json(Path(args.manifest))
+def run(
+    args: argparse.Namespace,
+    api: Api | None = None,
+    manifest_path: str = DEFAULT_MANIFEST,
+) -> dict[str, Any]:
+    manifest = read_json(Path(manifest_path))
     root = Path(manifest.get("publishRoot", DEFAULT_ROOT))
-    root.mkdir(parents=True, exist_ok=True)
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
     if not re.fullmatch(r"[0-9a-fA-F]{64}", args.sha256):
         raise PublishError("--sha256 must be 64 hex digits")
-    work = Path(args.work) if args.work else root / "jobs" / args.sha256.lower()[:16]
     api = api or gitlab_api(manifest["gitlabUrl"])
-    verified = verify(Path(args.package), args.sha256, manifest, work, root, api)
-    p = plan(verified, (work / "package" / "note.md").read_text(encoding="utf-8"), work)
-    summary: dict[str, Any] = {
-        "job": verified["job"],
-        "packageSha256": verified["packageSha256"],
-        "repositories": [
-            {
-                "projectPath": r["projectPath"],
-                "topicBranch": r["topicBranch"],
-                "commits": r["commits"],
+    lock = os.open(root / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        (root / "jobs").mkdir(exist_ok=True, mode=0o700)
+        work = Path(
+            tempfile.mkdtemp(prefix=args.sha256.lower()[:16] + "-", dir=root / "jobs")
+        )
+        verified, note_text = verify(
+            Path(args.package), args.sha256, manifest, work, root, api
+        )
+        p = plan(verified, note_text, work)
+        summary: dict[str, Any] = {
+            "job": verified["job"],
+            "packageSha256": verified["packageSha256"],
+            "repositories": [
+                {
+                    "projectPath": r["projectPath"],
+                    "topicBranch": r["topicBranch"],
+                    "commits": r["commits"],
+                }
+                for r in verified["repositories"]
+            ],
+        }
+        if not args.execute:
+            return {**summary, "status": "verified", "published": False}
+        if (
+            manifest.get("publishEnabled") is not True
+            or os.environ.get("KHR_PUBLISH_ENABLED") != "1"
+        ):
+            return {
+                **summary,
+                "status": "verified",
+                "published": False,
+                "reason": "publishing is not enabled on this install",
             }
-            for r in verified["repositories"]
-        ],
-    }
-    if not args.execute:
-        return {**summary, "status": "verified", "published": False}
-    if os.environ.get("KHR_PUBLISH_ENABLED") != "1":
         return {
             **summary,
-            "status": "verified",
-            "published": False,
-            "reason": "publishing is not enabled on this install",
+            "status": "published",
+            "published": True,
+            **execute(p, root, api),
         }
-    return {
-        **summary,
-        "status": "published",
-        "published": True,
-        **execute(p, root, api),
-    }
+    finally:
+        os.close(lock)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -590,8 +830,6 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run")
     r.add_argument("--package", required=True)
     r.add_argument("--sha256", required=True)
-    r.add_argument("--manifest", default=DEFAULT_MANIFEST)
-    r.add_argument("--work")
     r.add_argument("--execute", action="store_true")
     args = ap.parse_args(argv)
     try:
@@ -602,6 +840,7 @@ def main(argv: list[str] | None = None) -> int:
         OSError,
         KeyError,
         ValueError,
+        TypeError,
         tarfile.TarError,
     ) as exc:
         print(

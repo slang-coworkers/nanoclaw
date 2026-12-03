@@ -31,13 +31,26 @@ A refusal is final for that package. Never retry it with edited inputs, and neve
 
 ## What it checks
 
-Before any write, and in the same process:
+Before any write, in one process under an exclusive lock, using the fixed install manifest:
 
-- **The package.** Its SHA-256 matches the message. It holds only `outcome.json`, `request.json`, `note.md` and `<repo>.bundle`, as regular files within size limits.
-- **The outcome.** It is `complete` with no incidents or problems.
-- **Scope and visibility.** Every changed repository is in the manifest and in the job's project scope, with the derived `khr/<job>/<repo>` topic branch. The project and the note's project are private.
-- **The bundle.** It names exactly the topic branch at the outcome's head. The base is on the remote target or topic branch. The head descends from the base, and from the remote topic tip when there is one, so the push is a fast-forward.
-- **The commits.** They are exactly the outcome's commits. None is a merge. Each has the manifest's author and committer identity.
+- **The package.** It is read once, and its SHA-256 matches the message. The same bytes are extracted into a fresh directory. Only `outcome.json`, `request.json`, `note.md` and `<repo>.bundle` are allowed, as plain, non-sparse files within count and size limits.
+- **The outcome.** It is `complete`, with no incidents or problems.
+- **Scope and policy.** Every changed repository is in the manifest and the job's project scope. Each has the derived `khr/<job>/<repo>` topic, and its target branch follows the manifest's policy. Both projects are private, and the note's issue or MR exists.
+- **The bundle.** It names exactly the topic at the outcome head.
+- **History.**
+  - The base is on the remote target, or is a head this publisher pushed.
+  - A remote topic must be one this publisher pushed, and the head must fast-forward it.
+  - The commits are exactly the outcome's. None is a merge, and each has the manifest identity.
 - **MR notes.** A note on an MR goes only to an MR this publisher created.
 
-Each write is logged in `publish-log.jsonl`, so a rerun of the same package repeats none of them.
+## How it writes
+
+Every step is journaled in `publish-log.jsonl`, with the intent written and fsynced first:
+
+1. A publication already done (same job, target and heads) returns its recorded result, so a repacked package writes nothing.
+2. **MR preflight, before the push.** Every MR from the topic branch must be this publisher's own open Draft MR for the same target. A closed or merged one is never replaced.
+3. **Push** with `--force-with-lease` against the verified tip, or with "must not exist" for a new branch. The fast-forward check still applies.
+4. **MR.** Reuse the Draft MR, or create it.
+5. **Note.** Post `note.md` with quick-action lines (`/close`, `/ready`…) escaped, plus the MR links and a marker. A note with the marker already on GitLab is never posted again.
+
+Publishing needs `"publishEnabled": true` in the manifest **and** `KHR_PUBLISH_ENABLED=1`. These switches stop a bad *package*. The boundary against a misbehaving agent is the gateway, which holds the only write key.

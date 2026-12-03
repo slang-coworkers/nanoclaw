@@ -230,22 +230,28 @@ The pieces are in this branch. None of them can write until the operator complet
   - the base is on the remote, the head descends from the base, and the push is a fast-forward;
   - the commit list is exact, has no merges, and every author and committer is the manifest identity;
   - notes on MRs go only to MRs this publisher created.
-- **Publish.** Runs only with `--execute` **and** `KHR_PUBLISH_ENABLED=1` in the publisher's container. Otherwise the result is `verified`, and nothing is written. It does three things:
-  - a non-force push of `<head>:refs/heads/<topic>`, aborting if the remote topic moved since verification;
-  - reuses the publisher's own open Draft MR, or creates one;
-  - posts `note.md` plus the MR links once per package.
+- **Publish.** Runs only with `--execute`, `"publishEnabled": true` in the fixed manifest, **and** `KHR_PUBLISH_ENABLED=1`. Otherwise the result is `verified`, and nothing is written. Everything runs under one lock, with each step journaled intent-first:
+  - an MR preflight before any write;
+  - a fast-forward push, leased against the verified tip;
+  - reuse of its own Draft MR, or creating one (a closed one is never replaced);
+  - one note per publication: quick actions escaped, a marker checked on GitLab before posting.
 
-  Every write is journaled in `publish-log.jsonl`, so reruns are idempotent. The model writes no text that reaches GitLab.
+  The model writes no text that reaches GitLab. See `khr-publishing/SKILL.md`.
 - **Reply.** The one-line `KHR_PUBLISH={...}` result goes back to `khrbotnv`, which relays the links or the refusal to the thread.
+
+**Trust boundary.** `publish.py` stops a bad *package*: one crafted by a compromised or prompt-injected khrbotnv. It is not the boundary against a misbehaving publisher *agent*, which could call git or the API directly. That boundary is the gateway: the only write key, attached to this agent alone, with allow rules that permit only the requests the script makes. For stronger control, OneCLI can require an approval for each `POST` (receive-pack, MR, note), so every publish waits for a human click.
 
 **Go-live list** (each item needs the owner's explicit OK; none is done):
 
-1. Create the `khr-publisher` agent group (type `khr-publisher`, Codex, `cli_scope` disabled, no MCP servers) with its own copy of the manifest. Add `coworkers/khr-publisher.yaml` through an nv-main path-guard change, because `.github/nv-path-guard/nv-khr.txt` is nv-main-owned.
+1. **Create the `khr-publisher` agent group:**
+   - type `khr-publisher`, Codex, `cli_scope` disabled, no MCP servers;
+   - its own manifest at `/workspace/agent/khr-manifest.json`, with `jobRepositories` and `"publishEnabled": true`;
+   - `coworkers/khr-publisher.yaml`, added through an nv-main path-guard change, because `.github/nv-path-guard/nv-khr.txt` is nv-main-owned.
 2. Destinations: `khrbotnv → khr-publisher` and `khr-publisher → khrbotnv`, and nothing else.
 3. In the khr OneCLI only: a GitLab write key attached to `khr-publisher` alone (selective mode). Rules allow:
-   - `GET`: `/api/v4/user`, `/api/v4/projects/:id`, and the project's `merge_requests` listing;
-   - `POST`: `merge_requests` and `issues|merge_requests/:iid/notes`, for manifest projects only;
-   - the smart-HTTP `git-upload-pack` and `git-receive-pack` endpoints of manifest projects.
+   - `GET`: `/api/v4/user`; and `/api/v4/projects/:id`, `…/issues/:iid`, `…/merge_requests[/:iid]` and `…/notes` for manifest projects;
+   - `POST`: `…/merge_requests` and `…/issues|merge_requests/:iid/notes`;
+   - smart HTTP `git-upload-pack` and `git-receive-pack`, for manifest projects only.
 
-   Everything else is blocked, including approve, merge, `PUT` and `DELETE`.
-4. Set `KHR_PUBLISH_ENABLED=1` in the publisher's container env, then do one supervised publish to a scratch private project before any real one.
+   Everything else is blocked, including approve, merge, `PUT` and `DELETE`. Optionally, approval-gate the `POST`s (see above).
+4. Set `KHR_PUBLISH_ENABLED=1` in the publisher's container env. Do one supervised publish to a scratch private project before any real one.

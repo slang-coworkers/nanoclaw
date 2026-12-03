@@ -23,6 +23,7 @@ from publish import PublishError
 
 IDENT = ("khrbotnv", "bot@example.invalid")
 HUMAN = ("Human", "human@example.invalid")
+ME = 99
 
 
 def sh(cwd: Path, *args: str, who=HUMAN) -> str:
@@ -50,34 +51,44 @@ class FakeGitLab:
         self.visibility = visibility
         self.calls: list[tuple[str, str, dict | None]] = []
         self.mrs: list[dict] = []
+        self.notes: list[dict] = []
 
     def __call__(self, method: str, path: str, body: dict | None) -> object:
         self.calls.append((method, path, body))
-        if method == "GET" and path == "/projects/7":
+        bare = path.split("?")[0]
+        if method == "GET" and bare == "/projects/7":
             return {"id": 7, "visibility": self.visibility}
-        if method == "GET" and path == "/projects/grp%2Fdocs":
+        if method == "GET" and bare == "/projects/7/issues/5":
+            return {"iid": 5}
+        if method == "GET" and bare == "/projects/grp%2Fdocs":
             return {
                 "id": 11,
                 "visibility": self.visibility,
                 "path_with_namespace": "grp/docs",
             }
-        if method == "GET" and path == "/user":
-            return {"id": 99}
-        if method == "GET" and "/merge_requests?" in path:
-            return [m for m in self.mrs if m["state"] == "opened"]
-        if method == "POST" and path.endswith("/merge_requests"):
+        if method == "GET" and bare == "/user":
+            return {"id": ME}
+        if method == "GET" and bare == "/projects/11/merge_requests":
+            return list(self.mrs) if "page=1" in path else []
+        if method == "GET" and bare.endswith("/notes"):
+            return list(self.notes) if "page=1" in path else []
+        if method == "POST" and bare == "/projects/11/merge_requests":
             mr = {
-                "iid": 3,
-                "web_url": "https://gl.invalid/grp/docs/-/merge_requests/3",
+                "iid": 3 + len(self.mrs),
+                "web_url": f"https://gl.invalid/grp/docs/-/merge_requests/{3 + len(self.mrs)}",
                 "draft": True,
                 "state": "opened",
-                "author": {"id": 99},
+                "author": {"id": ME},
+                "source_project_id": 11,
+                "source_branch": body["source_branch"],
+                "target_branch": body["target_branch"],
             }
             self.mrs.append(mr)
             return mr
-        if method == "POST" and path.endswith("/notes"):
-            return {"id": 1}
-        raise AssertionError(f"unexpected call {method} {path}")
+        if method == "POST" and bare.endswith("/notes"):
+            self.notes.append({"body": body["body"], "author": {"id": ME}})
+            return {"id": len(self.notes)}
+        raise PublishError(f"GitLab {method} {bare} -> 404")
 
     def writes(self) -> list[tuple[str, str]]:
         return [(m, p) for m, p, _ in self.calls if m != "GET"]
@@ -105,20 +116,25 @@ class Fixture:
             "gitlabUrl": "https://gl.invalid",
             "identity": {"name": IDENT[0], "email": IDENT[1]},
             "publishRoot": str(root / "publish"),
+            "publishEnabled": True,
             "repositories": [
                 {
                     "name": "docs",
                     "projectPath": "grp/docs",
                     "cloneUrl": f"file://{self.remote}",
-                    "targetBranch": "main",
+                    "targetBranch": "newer-of-main-master",
                 }
             ],
             "jobRepositories": {"7": ["docs"]},
         }
-        (root / "manifest.json").write_text(json.dumps(self.manifest))
+        self.write_manifest()
+        self.note = "**Job status:** complete\n\nAdd the enum\n"
+
+    def write_manifest(self) -> None:
+        (self.root / "manifest.json").write_text(json.dumps(self.manifest))
 
     def package(self, head: str | None = None, **over) -> tuple[Path, str]:
-        head = head or self.c2
+        head = head or sh(self.wt, "git", "rev-parse", "HEAD")
         job = self.root / "jobs" / "job-1"
         result = job / "result"
         result.mkdir(parents=True, exist_ok=True)
@@ -149,7 +165,8 @@ class Fixture:
         (job / "request.json").write_text(
             json.dumps({"project_id": 7, "kind": "issue", "iid": 5, "command": "x"})
         )
-        (result / "note.md").write_text("**Job status:** complete\n\nAdd the enum\n")
+        (result / "note.md").write_text(self.note)
+        (result / "docs.bundle").unlink(missing_ok=True)
         sh(
             self.wt,
             "git",
@@ -161,14 +178,8 @@ class Fixture:
         )
         return package_job.package(job)
 
-    def args(self, pkg: Path, sha: str, execute: bool = False) -> argparse.Namespace:
-        return argparse.Namespace(
-            package=str(pkg),
-            sha256=sha,
-            manifest=str(self.root / "manifest.json"),
-            work=None,
-            execute=execute,
-        )
+    def outcome(self) -> dict:
+        return json.loads((self.root / "jobs/job-1/outcome.json").read_text())
 
     def remote_topic(self) -> str:
         return subprocess.run(
@@ -186,21 +197,21 @@ class Fixture:
             check=False,
         ).stdout.strip()
 
+    def log_path(self) -> Path:
+        return Path(self.manifest["publishRoot"]) / "publish-log.jsonl"
 
-def retar(
-    pkg: Path, extra: dict[str, bytes] | None = None, drop: str | None = None
-) -> str:
+
+def retar(pkg: Path, extra: dict[str, bytes] | None = None, order=None) -> str:
     with tarfile.open(pkg) as tar:
         members = {m.name: tar.extractfile(m).read() for m in tar.getmembers()}
-    if drop:
-        members.pop(drop)
     members.update(extra or {})
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w") as tar:
-        for name, data in members.items():
+        for name in order or members:
             info = tarfile.TarInfo(name)
-            info.size = len(data)
-            tar.addfile(info, io.BytesIO(data))
+            info.size = len(members[name])
+            info.mtime = 12345
+            tar.addfile(info, io.BytesIO(members[name]))
     pkg.write_bytes(buf.getvalue())
     return hashlib.sha256(buf.getvalue()).hexdigest()
 
@@ -236,21 +247,32 @@ class PackageTest(unittest.TestCase):
             package_job.package(job)
 
 
-class VerifyTest(unittest.TestCase):
+class PublishTest(unittest.TestCase):
     def setUp(self) -> None:
         self.f = Fixture()
         self.api = FakeGitLab()
+        env = mock.patch.dict(os.environ, {"KHR_PUBLISH_ENABLED": "1"})
+        env.start()
+        self.addCleanup(env.stop)
 
     def tearDown(self) -> None:
         self.f.tmp.cleanup()
 
     def run_(self, pkg: Path, sha: str, execute: bool = False) -> dict:
-        return publish.run(self.f.args(pkg, sha, execute), self.api)
+        args = argparse.Namespace(package=str(pkg), sha256=sha, execute=execute)
+        return publish.run(args, self.api, str(self.f.root / "manifest.json"))
 
-    def refused(self, pkg: Path, sha: str, needle: str) -> None:
+    def refused(self, pkg: Path, sha: str, needle: str, execute=False) -> None:
         with self.assertRaises(PublishError) as ctx:
-            self.run_(pkg, sha)
+            self.run_(pkg, sha, execute)
         self.assertIn(needle, str(ctx.exception))
+
+    def plan_of(self, sha: str) -> dict:
+        jobs = Path(self.f.manifest["publishRoot"]) / "jobs"
+        (work,) = sorted(jobs.glob(f"{sha[:16]}-*"))[-1:]
+        return json.loads((work / "plan.json").read_text())
+
+    # --- dry run and the switches ---------------------------------------------
 
     def test_verify_and_plan_write_nothing(self) -> None:
         pkg, sha = self.f.package()
@@ -259,56 +281,141 @@ class VerifyTest(unittest.TestCase):
         self.assertFalse(result["published"])
         self.assertEqual(self.api.writes(), [])
         self.assertEqual(self.f.remote_topic(), "")
-        work = Path(self.f.manifest["publishRoot"]) / "jobs" / sha[:16]
-        p = json.loads((work / "plan.json").read_text())
+        p = self.plan_of(sha)
         self.assertEqual(p["pushes"][0]["head"], self.f.c2)
         self.assertIsNone(p["pushes"][0]["remoteTopic"])
         self.assertEqual(p["mergeRequests"][0]["title"], "Draft: Add the enum")
         self.assertEqual(p["note"]["kind"], "issue")
 
-    def test_execute_needs_the_operator_switch(self) -> None:
+    def test_execute_needs_both_switches(self) -> None:
         pkg, sha = self.f.package()
-        with mock.patch.dict(os.environ, {"KHR_PUBLISH_ENABLED": ""}):
-            result = self.run_(pkg, sha, execute=True)
+        for enabled, env in ((True, ""), (False, "1")):
+            self.f.manifest["publishEnabled"] = enabled
+            self.f.write_manifest()
+            with mock.patch.dict(os.environ, {"KHR_PUBLISH_ENABLED": env}):
+                result = self.run_(pkg, sha, execute=True)
             self.assertEqual(result["status"], "verified")
-            self.assertFalse(result["published"])
             self.assertIn("not enabled", result["reason"])
-            # execute() itself is fail-closed too.
-            with self.assertRaises(PublishError):
-                publish.execute({"packageSha256": sha}, self.f.root, self.api)
         self.assertEqual(self.api.writes(), [])
         self.assertEqual(self.f.remote_topic(), "")
+        with (
+            mock.patch.dict(os.environ, {"KHR_PUBLISH_ENABLED": ""}),
+            self.assertRaises(PublishError),
+        ):
+            publish.execute({"publicationKey": "k"}, self.f.root, self.api)
+
+    # --- execution ---------------------------------------------------------------
 
     def test_execute_pushes_creates_draft_and_notes_once(self) -> None:
         pkg, sha = self.f.package()
-        with mock.patch.dict(os.environ, {"KHR_PUBLISH_ENABLED": "1"}):
-            result = self.run_(pkg, sha, execute=True)
-            self.assertEqual(self.f.remote_topic(), self.f.c2)
-            self.assertEqual(result["mergeRequests"][0]["iid"], 3)
-            writes = self.api.writes()
-            self.assertEqual(
-                writes,
-                [
-                    ("POST", "/projects/11/merge_requests"),
-                    ("POST", "/projects/7/issues/5/notes"),
-                ],
-            )
-            note = next(b for _, p, b in self.api.calls if p.endswith("/notes"))["body"]
-            self.assertIn("merge_requests/3", note)
-            # A rerun of the same package repeats no write.
-            self.run_(pkg, sha, execute=True)
-            self.assertEqual(self.api.writes(), writes)
-            # A follow-up fast-forward reuses the Draft MR and posts a new note.
-            c3 = commit(self.f.wt, "spec.adoc", "v4\n")
-            pkg2, sha2 = self.f.package(head=c3)
-            self.run_(pkg2, sha2, execute=True)
+        result = self.run_(pkg, sha, execute=True)
+        self.assertEqual(self.f.remote_topic(), self.f.c2)
+        self.assertEqual(result["mergeRequests"][0]["iid"], 3)
+        writes = self.api.writes()
+        self.assertEqual(
+            writes,
+            [
+                ("POST", "/projects/11/merge_requests"),
+                ("POST", "/projects/7/issues/5/notes"),
+            ],
+        )
+        self.assertIn("merge_requests/3", self.api.notes[0]["body"])
+        self.assertIn("<!-- khr-publish:", self.api.notes[0]["body"])
+        # The same package again repeats no write.
+        self.assertTrue(self.run_(pkg, sha, execute=True)["repeat"])
+        self.assertEqual(self.api.writes(), writes)
+        # A follow-up fast-forward reuses the Draft MR and posts a new note.
+        c3 = commit(self.f.wt, "spec.adoc", "v4\n")
+        pkg2, sha2 = self.f.package(head=c3)
+        self.run_(pkg2, sha2, execute=True)
         self.assertEqual(self.f.remote_topic(), c3)
-        self.assertEqual(
-            len([w for w in self.api.writes() if w[1].endswith("/merge_requests")]), 1
+        self.assertEqual(len(self.api.mrs), 1)
+        self.assertEqual(len(self.api.notes), 2)
+
+    def test_repack_is_the_same_publication(self) -> None:
+        pkg, sha = self.f.package()
+        self.run_(pkg, sha, execute=True)
+        writes = self.api.writes()
+        sha2 = retar(
+            pkg, order=["request.json", "outcome.json", "note.md", "docs.bundle"]
         )
-        self.assertEqual(
-            len([w for w in self.api.writes() if w[1].endswith("/notes")]), 2
+        self.assertNotEqual(sha, sha2)
+        self.assertTrue(self.run_(pkg, sha2, execute=True)["repeat"])
+        self.assertEqual(self.api.writes(), writes)
+
+    def test_lost_journal_tail_never_reposts_the_note(self) -> None:
+        pkg, sha = self.f.package()
+        self.run_(pkg, sha, execute=True)
+        lines = self.f.log_path().read_text().splitlines()
+        # Crash after the note POST: no "done", and a torn final line.
+        kept = [line for line in lines if '"kind": "done"' not in line]
+        self.f.log_path().write_text("\n".join(kept) + '\n{"kind": "do')
+        self.run_(pkg, sha, execute=True)
+        self.assertEqual(len(self.api.notes), 1)
+        self.assertEqual(len(self.api.mrs), 1)
+
+    def test_lost_push_record_keeps_the_topic_owned(self) -> None:
+        pkg, sha = self.f.package()
+        self.run_(pkg, sha, execute=True)
+        lines = self.f.log_path().read_text().splitlines()
+        kept = [line for line in lines if '"kind": "push"' not in line]
+        self.f.log_path().write_text("\n".join(kept) + "\n")
+        c3 = commit(self.f.wt, "spec.adoc", "v4\n")
+        pkg2, sha2 = self.f.package(head=c3)
+        self.run_(pkg2, sha2, execute=True)
+        self.assertEqual(self.f.remote_topic(), c3)
+
+    def test_closed_mr_is_never_replaced(self) -> None:
+        pkg, sha = self.f.package()
+        self.run_(pkg, sha, execute=True)
+        self.api.mrs[0]["state"] = "closed"
+        c3 = commit(self.f.wt, "spec.adoc", "v4\n")
+        pkg2, sha2 = self.f.package(head=c3)
+        self.refused(pkg2, sha2, "never replaced", execute=True)
+        self.assertEqual(self.f.remote_topic(), self.f.c2)  # refused before the push
+
+    def test_foreign_mr_on_the_branch_refused_before_push(self) -> None:
+        self.api.mrs.append(
+            {
+                "iid": 1,
+                "state": "opened",
+                "draft": True,
+                "author": {"id": 5},
+                "target_branch": "main",
+            }
         )
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "is not this publisher's", execute=True)
+        self.assertEqual(self.f.remote_topic(), "")
+
+    def test_push_is_leased_against_the_verified_tip(self) -> None:
+        pkg, sha = self.f.package()
+        self.run_(pkg, sha)
+        p = self.plan_of(sha)
+        # Someone creates the topic at an ancestor after verification.
+        sh(
+            self.f.wt,
+            "git",
+            "push",
+            "-q",
+            "origin",
+            f"{self.f.c1}:refs/heads/{self.f.topic}",
+        )
+        with self.assertRaises(PublishError):
+            publish.execute(p, Path(self.f.manifest["publishRoot"]), self.api)
+        self.assertEqual(self.f.remote_topic(), self.f.c1)
+
+    def test_quick_actions_are_escaped(self) -> None:
+        self.f.note = "Done.\n/close\n  /label ~x\r\n /ready\nsee /tmp/x\n"
+        pkg, sha = self.f.package()
+        self.run_(pkg, sha, execute=True)
+        body = self.api.notes[0]["body"]
+        for line in body.split("\n"):
+            self.assertFalse(line.lstrip("  ").startswith("/"), line)
+        self.assertIn("\\/close", body)
+        self.assertIn("see /tmp/x", body)
+
+    # --- refusals ------------------------------------------------------------------
 
     def test_sha_mismatch(self) -> None:
         pkg, _ = self.f.package()
@@ -318,6 +425,11 @@ class VerifyTest(unittest.TestCase):
         pkg, _ = self.f.package()
         sha = retar(pkg, {"../evil": b"x"})
         self.refused(pkg, sha, "unexpected package member")
+
+    def test_too_many_members(self) -> None:
+        pkg, _ = self.f.package()
+        sha = retar(pkg, {f"x{i}.bundle": b"x" for i in range(40)})
+        self.refused(pkg, sha, "too many members")
 
     def test_symlink_member(self) -> None:
         pkg, _ = self.f.package()
@@ -335,12 +447,12 @@ class VerifyTest(unittest.TestCase):
             tar.addfile(link)
         pkg.write_bytes(buf.getvalue())
         self.refused(
-            pkg, hashlib.sha256(buf.getvalue()).hexdigest(), "not a regular file"
+            pkg, hashlib.sha256(buf.getvalue()).hexdigest(), "not a plain file"
         )
 
     def test_status_must_be_complete(self) -> None:
         pkg, _ = self.f.package()
-        outcome = json.loads((self.f.root / "jobs/job-1/outcome.json").read_text())
+        outcome = self.f.outcome()
         outcome["status"] = "rejected"
         sha = retar(pkg, {"outcome.json": json.dumps(outcome).encode()})
         self.refused(pkg, sha, "not publishable")
@@ -350,22 +462,49 @@ class VerifyTest(unittest.TestCase):
         pkg, sha = self.f.package()
         self.refused(pkg, sha, "not a private project")
 
+    def test_missing_note_target_refused(self) -> None:
+        pkg, _ = self.f.package()
+        outcome = self.f.outcome()
+        outcome["changeSet"] = "p7:issue:6"
+        sha = retar(
+            pkg,
+            {
+                "outcome.json": json.dumps(outcome).encode(),
+                "request.json": json.dumps(
+                    {"project_id": 7, "kind": "issue", "iid": 6}
+                ).encode(),
+            },
+        )
+        self.refused(pkg, sha, "404")
+
     def test_repository_outside_job_scope(self) -> None:
         self.f.manifest["jobRepositories"] = {"7": ["other"]}
-        (self.f.root / "manifest.json").write_text(json.dumps(self.f.manifest))
+        self.f.write_manifest()
         pkg, sha = self.f.package()
         self.refused(pkg, sha, "not in the manifest")
 
+    def test_target_branch_follows_the_manifest(self) -> None:
+        self.f.manifest["repositories"][0]["targetBranch"] = "release"
+        self.f.write_manifest()
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "topic or target branch is not allowed")
+
+    def test_clone_url_cannot_be_an_option(self) -> None:
+        self.f.manifest["repositories"][0]["cloneUrl"] = "--upload-pack=touch /tmp/x"
+        self.f.write_manifest()
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "file://")
+
     def test_wrong_topic_branch(self) -> None:
         pkg, _ = self.f.package()
-        outcome = json.loads((self.f.root / "jobs/job-1/outcome.json").read_text())
+        outcome = self.f.outcome()
         outcome["repositories"][0]["topicBranch"] = "main"
         sha = retar(pkg, {"outcome.json": json.dumps(outcome).encode()})
         self.refused(pkg, sha, "topic or target branch")
 
     def test_head_mismatch(self) -> None:
         pkg, _ = self.f.package()
-        outcome = json.loads((self.f.root / "jobs/job-1/outcome.json").read_text())
+        outcome = self.f.outcome()
         outcome["repositories"][0]["head"] = self.f.c1
         outcome["repositories"][0]["commits"] = outcome["repositories"][0]["commits"][
             1:
@@ -375,7 +514,7 @@ class VerifyTest(unittest.TestCase):
 
     def test_commit_list_mismatch(self) -> None:
         pkg, _ = self.f.package()
-        outcome = json.loads((self.f.root / "jobs/job-1/outcome.json").read_text())
+        outcome = self.f.outcome()
         outcome["repositories"][0]["commits"] = outcome["repositories"][0]["commits"][
             :1
         ]
@@ -384,51 +523,43 @@ class VerifyTest(unittest.TestCase):
 
     def test_foreign_identity(self) -> None:
         commit(self.f.wt, "spec.adoc", "evil\n", HUMAN)
-        head = sh(self.f.wt, "git", "rev-parse", "HEAD")
-        pkg, sha = self.f.package(head=head)
+        pkg, sha = self.f.package()
         self.refused(pkg, sha, "not by the configured identity")
 
     def test_base_not_on_remote(self) -> None:
         # A fabricated base: the bot's own commit, never pushed.
         pkg, _ = self.f.package()
-        outcome = json.loads((self.f.root / "jobs/job-1/outcome.json").read_text())
+        outcome = self.f.outcome()
         outcome["repositories"][0]["base"] = self.f.c1
         outcome["repositories"][0]["commits"] = outcome["repositories"][0]["commits"][
             :1
         ]
         sha = retar(pkg, {"outcome.json": json.dumps(outcome).encode()})
-        self.refused(pkg, sha, "is not on the remote target or topic")
+        self.refused(pkg, sha, "nor a head this publisher pushed")
 
-    def test_non_fast_forward_refused(self) -> None:
+    def test_unowned_remote_topic_refused(self) -> None:
         other = self.f.root / "other"
         sh(self.f.root, "git", "clone", "-q", str(self.f.remote), str(other))
         sh(other, "git", "checkout", "-q", "-b", self.f.topic)
         commit(other, "spec.adoc", "someone else\n")
         sh(other, "git", "push", "-q", "origin", self.f.topic)
         pkg, sha = self.f.package()
-        self.refused(pkg, sha, "not a fast-forward")
+        self.refused(pkg, sha, "was not pushed by this publisher")
 
     def test_mr_note_needs_owned_mr(self) -> None:
         pkg, _ = self.f.package()
         req = {"project_id": 7, "kind": "mr", "iid": 42}
         sha = retar(pkg, {"request.json": json.dumps(req).encode()})
-        self.refused(pkg, sha, "not created by this publisher")
+        self.refused(pkg, sha, "404")
 
-    def test_cli_reports_refusal(self) -> None:
-        pkg, _ = self.f.package()
+    def test_cli_has_no_manifest_override(self) -> None:
+        with self.assertRaises(SystemExit):
+            publish.main(
+                ["run", "--package", "x", "--sha256", "0" * 64, "--manifest", "m"]
+            )
         out = io.StringIO()
         with mock.patch("sys.stdout", out):
-            rc = publish.main(
-                [
-                    "run",
-                    "--package",
-                    str(pkg),
-                    "--sha256",
-                    "0" * 64,
-                    "--manifest",
-                    str(self.f.root / "manifest.json"),
-                ]
-            )
+            rc = publish.main(["run", "--package", "x", "--sha256", "0" * 64])
         self.assertEqual(rc, 2)
         self.assertIn('"status": "refused"', out.getvalue())
 
