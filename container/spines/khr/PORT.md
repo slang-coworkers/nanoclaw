@@ -211,22 +211,49 @@ Still to come: the full toolchain image.
 
 | Coworker (type) | Workflow | Talks to | Holds |
 |---|---|---|---|
-| `khrbotnv` (`khr-writer`) | `khr-implement` | `send_message(to="khr-deps", pin-request.json)`; the requester's thread; P6: `send_message(to="khr-publisher", outcome)` | read-only GitLab, inference; shared cache read-only |
+| `khrbotnv` (`khr-writer`) | `khr-implement` | `send_message(to="khr-deps", pin-request.json)`; the requester's thread; P6: `send_file(to="khr-publisher", publish package)` | read-only GitLab, inference; shared cache read-only |
 | `orchestrator` (`khr-fetcher`, admin for the shared write, `ncl` disabled) | `khr-fetch` | `send_message(to="khrbotnv", fetch summary)` | inference; GET-only to reviewed GitHub/npm hosts; shared cache read-write |
-| `khr-publisher` (`khr-publisher`, **P6, not built**) | `khr-publish` | `send_message(to="khrbotnv", MR link or failure)` | **the only** write-scoped GitLab key; no internet; no discussion text |
+| `khr-publisher` (`khr-publisher`, **P6, built, not installed**) | `khr-publish` | `send_message(to="khrbotnv", KHR_PUBLISH result)` | **the only** write-scoped GitLab key; no internet; no discussion text |
 
-### P6 `khr-publish` requirements (design, not yet built)
+### P6 `khr-publish`: built, publishing off
 
-1. **Receive** only from `khrbotnv`: `outcome.json` plus the per-repository bundles. Refuse any other sender.
-2. **Verify** independently, never trusting the sender's claims:
-   - the bundle commits match `outcome.json`;
-   - each topic head descends from its recorded base;
-   - every new commit's author and committer is the configured identity;
-   - the destination project is in the manifest and private;
-   - the outcome status is `complete`.
-3. **Publish** with a deterministic script, with no free-form text from the model:
-   - non-force push of the topic branch;
-   - find or create a Draft MR;
-   - post `result/reply.md` to the triggering thread.
-4. **Gateway:** POST only to `git-receive-pack`, the MR endpoints and the notes endpoints of manifest projects; everything else is blocked. The write key is attached only to this agent.
-5. **Reply** to `khrbotnv` with the MR link or the failure.
+The pieces are in this branch. None of them can write until the operator completes the go-live list below.
+
+- **Hand-off (khrbotnv).** `khr-job-prep/scripts/package_job.py` packages a `complete` outcome into one deterministic tar: `outcome.json`, the note target from `request.json`, the publish-form `result/note.md`, and the bundles. khrbotnv sends it with `send_file(to="khr-publisher", text="KHR_PUBLISH_PACKAGE sha256=<hex>")`, but only when `khr-publisher` is one of its destinations (step 9 of `khr-implement`). It isn't today.
+- **Verify (khr-publisher).** `khr-publishing/scripts/publish.py run` re-derives every Git and GitLab fact instead of trusting the package. Which in-scope job and note target the package names is the sender's claim: it is checked for consistency and existence, but nothing binds it to the original request (residual risk below).
+  - the hash and an allowlist of members (regular files only, size-capped);
+  - status `complete` with no incidents;
+  - manifest and job-scope membership, and the derived topic name;
+  - private visibility of both projects (GitLab `GET`);
+  - a read-only fetch of the target and topic branches;
+  - the bundle names exactly the topic at the outcome head;
+  - the base is on the remote, the head descends from the base, and the push is a fast-forward;
+  - the commit list is exact, has no merges, and every author and committer is the manifest identity;
+  - notes on MRs go only to MRs this publisher created.
+- **Publish.** Runs only with `--execute`, `"publishEnabled": true` in the fixed manifest, **and** `KHR_PUBLISH_ENABLED=1`. Otherwise the result is `verified`, and nothing is written. Everything runs under one lock, with each step journaled intent-first:
+  - an MR preflight before any write;
+  - a fast-forward push, leased against the verified tip;
+  - reuse of its own Draft MR, or creating one (a closed one is never replaced);
+  - one note per publication: quick actions escaped, a marker checked on GitLab before posting.
+
+  The model writes no text that reaches GitLab. See `khr-publishing/SKILL.md`.
+- **Reply.** The one-line `KHR_PUBLISH={...}` result goes back to `khrbotnv`, which relays the links or the refusal to the thread.
+
+**Trust boundary.** `publish.py` stops a bad *package*: one crafted by a compromised or prompt-injected khrbotnv. It is not the boundary against a misbehaving publisher *agent*, which could call git or the API directly. That boundary is the gateway, which holds the only write key and attaches it to this agent alone. Its rules narrow writes to the endpoints the script uses on manifest projects. They do not check branch names, content, or which job a write belongs to: a misbehaving agent could still push any branch or post any note within those endpoints. Closing that gap takes either per-`POST` OneCLI approvals (a human checks each receive-pack, MR and note), or moving publishing out of the agent into a host-side process. The second is a core change.
+
+**Residual risk with a trusted publisher agent.** A compromised khrbotnv can choose which in-scope issue gets the note, and which job name (and so topic branch) its verified commits go to. It cannot publish unverified history, write outside the manifest projects, rewrite or force-push a branch, or touch an MR the publisher didn't create.
+
+**Go-live list** (each item needs the owner's explicit OK; none is done):
+
+1. **Create the `khr-publisher` agent group:**
+   - type `khr-publisher`, Codex, `cli_scope` disabled, no MCP servers;
+   - its own manifest at `/workspace/agent/khr-manifest.json`, with `jobRepositories` and `"publishEnabled": true`;
+   - `coworkers/khr-publisher.yaml`, added through an nv-main path-guard change, because `.github/nv-path-guard/nv-khr.txt` is nv-main-owned.
+2. Destinations: `khrbotnv → khr-publisher` and `khr-publisher → khrbotnv`, and nothing else.
+3. In the khr OneCLI only: a GitLab write key attached to `khr-publisher` alone (selective mode). Rules allow:
+   - `GET`: `/api/v4/user`; and `/api/v4/projects/:id`, `…/issues/:iid`, `…/merge_requests[/:iid]` and `…/notes` for manifest projects;
+   - `POST`: `…/merge_requests` and `…/issues|merge_requests/:iid/notes`;
+   - smart HTTP `git-upload-pack` and `git-receive-pack`, for manifest projects only.
+
+   Everything else is blocked, including approve, merge, `PUT` and `DELETE`. Optionally, approval-gate the `POST`s (see above).
+4. Set `KHR_PUBLISH_ENABLED=1` in the publisher's container env. Do one supervised publish to a scratch private project before any real one.

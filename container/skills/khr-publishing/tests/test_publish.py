@@ -1,0 +1,627 @@
+from __future__ import annotations
+
+import argparse
+import hashlib
+import io
+import json
+import os
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent / "scripts"))
+sys.path.insert(0, str(HERE.parents[1] / "khr-job-prep" / "scripts"))
+
+import package_job
+import publish
+from publish import PublishError
+
+IDENT = ("khrbotnv", "bot@example.invalid")
+HUMAN = ("Human", "human@example.invalid")
+ME = 99
+
+
+def sh(cwd: Path, *args: str, who=HUMAN) -> str:
+    env = {
+        **os.environ,
+        "GIT_AUTHOR_NAME": who[0],
+        "GIT_AUTHOR_EMAIL": who[1],
+        "GIT_COMMITTER_NAME": who[0],
+        "GIT_COMMITTER_EMAIL": who[1],
+    }
+    return subprocess.run(
+        args, cwd=cwd, check=True, capture_output=True, text=True, env=env
+    ).stdout.strip()
+
+
+def commit(repo: Path, path: str, text: str, who=IDENT) -> str:
+    (repo / path).write_text(text)
+    sh(repo, "git", "add", "-A", who=who)
+    sh(repo, "git", "commit", "-q", "-m", f"edit {path}", who=who)
+    return sh(repo, "git", "rev-parse", "HEAD")
+
+
+class FakeGitLab:
+    def __init__(self, visibility: str = "private") -> None:
+        self.visibility = visibility
+        self.calls: list[tuple[str, str, dict | None]] = []
+        self.mrs: list[dict] = []
+        self.notes: list[dict] = []
+
+    def __call__(self, method: str, path: str, body: dict | None) -> object:
+        self.calls.append((method, path, body))
+        bare = path.split("?")[0]
+        if method == "GET" and bare == "/projects/7":
+            return {"id": 7, "visibility": self.visibility}
+        if method == "GET" and bare == "/projects/7/issues/5":
+            return {"iid": 5}
+        if method == "GET" and bare == "/projects/grp%2Fdocs":
+            return {
+                "id": 11,
+                "visibility": self.visibility,
+                "path_with_namespace": "grp/docs",
+            }
+        if method == "GET" and bare == "/user":
+            return {"id": ME}
+        if method == "GET" and bare == "/projects/11/merge_requests":
+            return list(self.mrs) if "page=1" in path else []
+        if method == "GET" and bare.endswith("/notes"):
+            return list(self.notes) if "page=1" in path else []
+        if method == "POST" and bare == "/projects/11/merge_requests":
+            mr = {
+                "iid": 3 + len(self.mrs),
+                "web_url": f"https://gl.invalid/grp/docs/-/merge_requests/{3 + len(self.mrs)}",
+                "draft": True,
+                "state": "opened",
+                "author": {"id": ME},
+                "source_project_id": 11,
+                "source_branch": body["source_branch"],
+                "target_branch": body["target_branch"],
+            }
+            self.mrs.append(mr)
+            return mr
+        if method == "POST" and bare.endswith("/notes"):
+            self.notes.append({"body": body["body"], "author": {"id": ME}})
+            return {"id": len(self.notes)}
+        raise PublishError(f"GitLab {method} {bare} -> 404")
+
+    def writes(self) -> list[tuple[str, str]]:
+        return [(m, p) for m, p, _ in self.calls if m != "GET"]
+
+
+class Fixture:
+    def __init__(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        root = Path(self.tmp.name)
+        self.root = root
+        src = root / "src"
+        src.mkdir()
+        sh(src, "git", "init", "-q", "-b", "main")
+        self.base = commit(src, "spec.adoc", "v1\n", HUMAN)
+        self.remote = root / "remote.git"
+        sh(root, "git", "clone", "-q", "--bare", str(src), str(self.remote))
+        self.wt = root / "wt"
+        sh(root, "git", "clone", "-q", str(self.remote), str(self.wt))
+        self.topic = "khr/job-1/docs"
+        sh(self.wt, "git", "checkout", "-q", "-b", self.topic)
+        self.c1 = commit(self.wt, "spec.adoc", "v2\n")
+        self.c2 = commit(self.wt, "spec.adoc", "v3\n")
+        self.manifest = {
+            "schema": 1,
+            "gitlabUrl": "https://gl.invalid",
+            "identity": {"name": IDENT[0], "email": IDENT[1]},
+            "publishRoot": str(root / "publish"),
+            "publishEnabled": True,
+            "repositories": [
+                {
+                    "name": "docs",
+                    "projectPath": "grp/docs",
+                    "cloneUrl": f"file://{self.remote}",
+                    "targetBranch": "newer-of-main-master",
+                }
+            ],
+            "jobRepositories": {"7": ["docs"]},
+        }
+        self.write_manifest()
+        self.note = "**Job status:** complete\n\nAdd the enum\n"
+
+    def write_manifest(self) -> None:
+        (self.root / "manifest.json").write_text(json.dumps(self.manifest))
+
+    def package(self, head: str | None = None, **over) -> tuple[Path, str]:
+        head = head or sh(self.wt, "git", "rev-parse", "HEAD")
+        job = self.root / "jobs" / "job-1"
+        result = job / "result"
+        result.mkdir(parents=True, exist_ok=True)
+        log = sh(self.wt, "git", "log", "--format=%H", f"{self.base}..{head}").split()
+        outcome = {
+            "job": "job-1",
+            "status": "complete",
+            "changeSet": "p7:issue:5",
+            "draftTitle": "Draft: Add the enum",
+            "incidents": [],
+            "repositories": [
+                {
+                    "name": "docs",
+                    "projectPath": "grp/docs",
+                    "path": str(self.wt),
+                    "targetBranch": "main",
+                    "base": self.base,
+                    "head": head,
+                    "topicBranch": self.topic,
+                    "changed": True,
+                    "commits": [{"sha": s, "subject": "x"} for s in log],
+                    "problems": [],
+                }
+            ],
+            **over,
+        }
+        (job / "outcome.json").write_text(json.dumps(outcome))
+        (job / "request.json").write_text(
+            json.dumps({"project_id": 7, "kind": "issue", "iid": 5, "command": "x"})
+        )
+        (result / "note.md").write_text(self.note)
+        (result / "docs.bundle").unlink(missing_ok=True)
+        sh(
+            self.wt,
+            "git",
+            "bundle",
+            "create",
+            str(result / "docs.bundle"),
+            self.topic,
+            f"^{self.base}",
+        )
+        return package_job.package(job)
+
+    def outcome(self) -> dict:
+        return json.loads((self.root / "jobs/job-1/outcome.json").read_text())
+
+    def remote_topic(self) -> str:
+        return subprocess.run(
+            [
+                "git",
+                "-C",
+                str(self.remote),
+                "rev-parse",
+                "--verify",
+                "-q",
+                f"refs/heads/{self.topic}",
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout.strip()
+
+    def log_path(self) -> Path:
+        return Path(self.manifest["publishRoot"]) / "publish-log.jsonl"
+
+
+def retar(pkg: Path, extra: dict[str, bytes] | None = None, order=None) -> str:
+    with tarfile.open(pkg) as tar:
+        members = {m.name: tar.extractfile(m).read() for m in tar.getmembers()}
+    members.update(extra or {})
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tar:
+        for name in order or members:
+            info = tarfile.TarInfo(name)
+            info.size = len(members[name])
+            info.mtime = 12345
+            tar.addfile(info, io.BytesIO(members[name]))
+    pkg.write_bytes(buf.getvalue())
+    return hashlib.sha256(buf.getvalue()).hexdigest()
+
+
+class PackageTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.f = Fixture()
+
+    def tearDown(self) -> None:
+        self.f.tmp.cleanup()
+
+    def test_package_is_deterministic_and_minimal(self) -> None:
+        pkg, sha = self.f.package()
+        first = pkg.read_bytes()
+        _, sha2 = self.f.package()
+        self.assertEqual(sha, sha2)
+        self.assertEqual(hashlib.sha256(first).hexdigest(), sha)
+        with tarfile.open(pkg) as tar:
+            self.assertEqual(
+                tar.getnames(),
+                ["docs.bundle", "note.md", "outcome.json", "request.json"],
+            )
+            req = json.loads(tar.extractfile("request.json").read())
+        self.assertEqual(req, {"iid": 5, "kind": "issue", "project_id": 7})
+
+    def test_only_complete_outcomes_are_packaged(self) -> None:
+        self.f.package()
+        job = self.f.root / "jobs" / "job-1"
+        out = json.loads((job / "outcome.json").read_text())
+        out["status"] = "complete-with-incidents"
+        (job / "outcome.json").write_text(json.dumps(out))
+        with self.assertRaises(LookupError):
+            package_job.package(job)
+
+
+class PublishTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.f = Fixture()
+        self.api = FakeGitLab()
+        env = mock.patch.dict(os.environ, {"KHR_PUBLISH_ENABLED": "1"})
+        env.start()
+        self.addCleanup(env.stop)
+
+    def tearDown(self) -> None:
+        self.f.tmp.cleanup()
+
+    def run_(self, pkg: Path, sha: str, execute: bool = False) -> dict:
+        args = argparse.Namespace(package=str(pkg), sha256=sha, execute=execute)
+        return publish.run(args, self.api, str(self.f.root / "manifest.json"))
+
+    def refused(self, pkg: Path, sha: str, needle: str, execute=False) -> None:
+        with self.assertRaises(PublishError) as ctx:
+            self.run_(pkg, sha, execute)
+        self.assertIn(needle, str(ctx.exception))
+
+    def plan_of(self, sha: str) -> dict:
+        jobs = Path(self.f.manifest["publishRoot"]) / "jobs"
+        return json.loads((jobs / sha[:16] / "plan.json").read_text())
+
+    # --- dry run and the switches ---------------------------------------------
+
+    def test_verify_and_plan_write_nothing(self) -> None:
+        pkg, sha = self.f.package()
+        result = self.run_(pkg, sha)
+        self.assertEqual(result["status"], "verified")
+        self.assertFalse(result["published"])
+        self.assertEqual(self.api.writes(), [])
+        self.assertEqual(self.f.remote_topic(), "")
+        p = self.plan_of(sha)
+        self.assertEqual(p["pushes"][0]["head"], self.f.c2)
+        self.assertIsNone(p["pushes"][0]["remoteTopic"])
+        self.assertEqual(p["mergeRequests"][0]["title"], "Draft: Add the enum")
+        self.assertEqual(p["note"]["kind"], "issue")
+
+    def test_execute_needs_both_switches(self) -> None:
+        pkg, sha = self.f.package()
+        for enabled, env in ((True, ""), (False, "1")):
+            self.f.manifest["publishEnabled"] = enabled
+            self.f.write_manifest()
+            with mock.patch.dict(os.environ, {"KHR_PUBLISH_ENABLED": env}):
+                result = self.run_(pkg, sha, execute=True)
+            self.assertEqual(result["status"], "verified")
+            self.assertIn("not enabled", result["reason"])
+        self.assertEqual(self.api.writes(), [])
+        self.assertEqual(self.f.remote_topic(), "")
+        with (
+            mock.patch.dict(os.environ, {"KHR_PUBLISH_ENABLED": ""}),
+            self.assertRaises(PublishError),
+        ):
+            publish.execute({"publicationKey": "k"}, self.f.root, self.api)
+
+    # --- execution ---------------------------------------------------------------
+
+    def test_execute_pushes_creates_draft_and_notes_once(self) -> None:
+        pkg, sha = self.f.package()
+        result = self.run_(pkg, sha, execute=True)
+        self.assertEqual(self.f.remote_topic(), self.f.c2)
+        self.assertEqual(result["mergeRequests"][0]["iid"], 3)
+        writes = self.api.writes()
+        self.assertEqual(
+            writes,
+            [
+                ("POST", "/projects/11/merge_requests"),
+                ("POST", "/projects/7/issues/5/notes"),
+            ],
+        )
+        self.assertIn("merge_requests/3", self.api.notes[0]["body"])
+        self.assertIn("<!-- khr-publish:", self.api.notes[0]["body"])
+        # The same package again repeats no write.
+        self.assertTrue(self.run_(pkg, sha, execute=True)["repeat"])
+        self.assertEqual(self.api.writes(), writes)
+        # A follow-up fast-forward reuses the Draft MR and posts a new note.
+        c3 = commit(self.f.wt, "spec.adoc", "v4\n")
+        pkg2, sha2 = self.f.package(head=c3)
+        self.run_(pkg2, sha2, execute=True)
+        self.assertEqual(self.f.remote_topic(), c3)
+        self.assertEqual(len(self.api.mrs), 1)
+        self.assertEqual(len(self.api.notes), 2)
+
+    def test_repack_is_the_same_publication(self) -> None:
+        pkg, sha = self.f.package()
+        self.run_(pkg, sha, execute=True)
+        writes = self.api.writes()
+        sha2 = retar(
+            pkg, order=["request.json", "outcome.json", "note.md", "docs.bundle"]
+        )
+        self.assertNotEqual(sha, sha2)
+        self.assertTrue(self.run_(pkg, sha2, execute=True)["repeat"])
+        self.assertEqual(self.api.writes(), writes)
+
+    def test_lost_journal_tail_never_reposts_the_note(self) -> None:
+        pkg, sha = self.f.package()
+        self.run_(pkg, sha, execute=True)
+        lines = self.f.log_path().read_text().splitlines()
+        # Crash after the note POST: no "done", and a torn final line.
+        kept = [line for line in lines if '"kind": "done"' not in line]
+        self.f.log_path().write_text("\n".join(kept) + '\n{"kind": "do')
+        self.run_(pkg, sha, execute=True)
+        self.assertEqual(len(self.api.notes), 1)
+        self.assertEqual(len(self.api.mrs), 1)
+
+    def test_lost_push_record_keeps_the_topic_owned(self) -> None:
+        pkg, sha = self.f.package()
+        self.run_(pkg, sha, execute=True)
+        lines = self.f.log_path().read_text().splitlines()
+        kept = [line for line in lines if '"kind": "push"' not in line]
+        self.f.log_path().write_text("\n".join(kept) + "\n")
+        c3 = commit(self.f.wt, "spec.adoc", "v4\n")
+        pkg2, sha2 = self.f.package(head=c3)
+        self.run_(pkg2, sha2, execute=True)
+        self.assertEqual(self.f.remote_topic(), c3)
+
+    def test_closed_mr_is_never_replaced(self) -> None:
+        pkg, sha = self.f.package()
+        self.run_(pkg, sha, execute=True)
+        self.api.mrs[0]["state"] = "closed"
+        c3 = commit(self.f.wt, "spec.adoc", "v4\n")
+        pkg2, sha2 = self.f.package(head=c3)
+        self.refused(pkg2, sha2, "never replaced", execute=True)
+        self.assertEqual(self.f.remote_topic(), self.f.c2)  # refused before the push
+
+    def test_foreign_mr_on_the_branch_refused_before_push(self) -> None:
+        self.api.mrs.append(
+            {
+                "iid": 1,
+                "state": "opened",
+                "draft": True,
+                "author": {"id": 5},
+                "target_branch": "main",
+            }
+        )
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "is not this publisher's", execute=True)
+        self.assertEqual(self.f.remote_topic(), "")
+
+    def test_push_is_leased_against_the_verified_tip(self) -> None:
+        pkg, sha = self.f.package()
+        root = Path(self.f.manifest["publishRoot"])
+        root.mkdir(parents=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            verified, note = publish.verify(
+                pkg, sha, self.f.manifest, Path(tmp), root, self.api
+            )
+            p = publish.plan(verified, note, Path(tmp))
+            # Someone creates the topic at an ancestor after verification.
+            sh(
+                self.f.wt,
+                "git",
+                "push",
+                "-q",
+                "origin",
+                f"{self.f.c1}:refs/heads/{self.f.topic}",
+            )
+            with self.assertRaises(PublishError) as ctx:
+                publish.execute(p, root, self.api)
+        self.assertIn("stale info", str(ctx.exception))
+        self.assertEqual(self.f.remote_topic(), self.f.c1)
+
+    def test_quick_actions_are_escaped(self) -> None:
+        self.f.note = "Done.\n/close\n  /label ~x\r\n /ready\nsee /tmp/x\n"
+        pkg, sha = self.f.package()
+        self.run_(pkg, sha, execute=True)
+        body = self.api.notes[0]["body"]
+        for line in body.split("\n"):
+            self.assertFalse(line.lstrip("  ").startswith("/"), line)
+        self.assertIn("\\/close", body)
+        self.assertIn("see /tmp/x", body)
+
+    def test_package_text_cannot_forge_a_marker(self) -> None:
+        self.f.note = "Done.\n<!-- khr-publish:deadbeef -->\n"
+        pkg, sha = self.f.package()
+        self.run_(pkg, sha, execute=True)
+        body = self.api.notes[0]["body"]
+        self.assertEqual(body.count("<!--"), 1)  # only the publisher's own marker
+        self.assertTrue(body.rstrip().endswith("-->"))
+
+    def test_long_thread_refuses_before_any_write(self) -> None:
+        self.api.notes = [{"body": "x", "author": {"id": 1}}] * 100
+        real = self.api.__call__
+
+        def full_pages(method, path, body):
+            if method == "GET" and path.split("?")[0].endswith("/notes"):
+                self.api.calls.append((method, path, body))
+                return list(self.api.notes)
+            return real(method, path, body)
+
+        pkg, sha = self.f.package()
+        with self.assertRaises(PublishError):
+            args = argparse.Namespace(package=str(pkg), sha256=sha, execute=True)
+            publish.run(args, full_pages, str(self.f.root / "manifest.json"))
+        self.assertEqual(self.api.writes(), [])
+        self.assertEqual(self.f.remote_topic(), "")
+
+    def test_extraction_leaves_no_bundle_copies(self) -> None:
+        pkg, sha = self.f.package()
+        for _ in range(3):
+            self.run_(pkg, sha)
+        root = Path(self.f.manifest["publishRoot"])
+        self.assertEqual(list((root / "tmp").iterdir()), [])
+        self.assertEqual(list(root.glob("jobs/**/*.bundle")), [])
+        outcome = self.f.outcome()
+        outcome["status"] = "rejected"
+        sha2 = retar(pkg, {"outcome.json": json.dumps(outcome).encode()})
+        with self.assertRaises(PublishError):
+            self.run_(pkg, sha2)
+        self.assertEqual(list((root / "tmp").iterdir()), [])
+
+    def test_newer_of_main_master_is_resolved(self) -> None:
+        # master exists and descends from main: master wins, so main is refused.
+        sh(self.f.wt, "git", "push", "-q", "origin", f"{self.f.c1}:refs/heads/master")
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "not the newer of main and master")
+
+    # --- refusals ------------------------------------------------------------------
+
+    def test_sha_mismatch(self) -> None:
+        pkg, _ = self.f.package()
+        self.refused(pkg, "0" * 64, "SHA-256")
+
+    def test_unknown_member(self) -> None:
+        pkg, _ = self.f.package()
+        sha = retar(pkg, {"../evil": b"x"})
+        self.refused(pkg, sha, "unexpected package member")
+
+    def test_too_many_members(self) -> None:
+        pkg, _ = self.f.package()
+        sha = retar(pkg, {f"x{i}.bundle": b"x" for i in range(40)})
+        self.refused(pkg, sha, "too many members")
+
+    def test_symlink_member(self) -> None:
+        pkg, _ = self.f.package()
+        with tarfile.open(pkg) as tar:
+            members = {m.name: tar.extractfile(m).read() for m in tar.getmembers()}
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w") as tar:
+            for name, data in members.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+            link = tarfile.TarInfo("x.bundle")
+            link.type = tarfile.SYMTYPE
+            link.linkname = "/etc/passwd"
+            tar.addfile(link)
+        pkg.write_bytes(buf.getvalue())
+        self.refused(
+            pkg, hashlib.sha256(buf.getvalue()).hexdigest(), "not a plain file"
+        )
+
+    def test_status_must_be_complete(self) -> None:
+        pkg, _ = self.f.package()
+        outcome = self.f.outcome()
+        outcome["status"] = "rejected"
+        sha = retar(pkg, {"outcome.json": json.dumps(outcome).encode()})
+        self.refused(pkg, sha, "not publishable")
+
+    def test_public_project_refused(self) -> None:
+        self.api.visibility = "internal"
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "not a private project")
+
+    def test_missing_note_target_refused(self) -> None:
+        pkg, _ = self.f.package()
+        outcome = self.f.outcome()
+        outcome["changeSet"] = "p7:issue:6"
+        sha = retar(
+            pkg,
+            {
+                "outcome.json": json.dumps(outcome).encode(),
+                "request.json": json.dumps(
+                    {"project_id": 7, "kind": "issue", "iid": 6}
+                ).encode(),
+            },
+        )
+        self.refused(pkg, sha, "404")
+
+    def test_repository_outside_job_scope(self) -> None:
+        self.f.manifest["jobRepositories"] = {"7": ["other"]}
+        self.f.write_manifest()
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "not in the manifest")
+
+    def test_target_branch_follows_the_manifest(self) -> None:
+        self.f.manifest["repositories"][0]["targetBranch"] = "release"
+        self.f.write_manifest()
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "topic or target branch is not allowed")
+
+    def test_clone_url_cannot_be_an_option(self) -> None:
+        self.f.manifest["repositories"][0]["cloneUrl"] = "--upload-pack=touch /tmp/x"
+        self.f.write_manifest()
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "file://")
+
+    def test_wrong_topic_branch(self) -> None:
+        pkg, _ = self.f.package()
+        outcome = self.f.outcome()
+        outcome["repositories"][0]["topicBranch"] = "main"
+        sha = retar(pkg, {"outcome.json": json.dumps(outcome).encode()})
+        self.refused(pkg, sha, "topic or target branch")
+
+    def test_head_mismatch(self) -> None:
+        pkg, _ = self.f.package()
+        outcome = self.f.outcome()
+        outcome["repositories"][0]["head"] = self.f.c1
+        outcome["repositories"][0]["commits"] = outcome["repositories"][0]["commits"][
+            1:
+        ]
+        sha = retar(pkg, {"outcome.json": json.dumps(outcome).encode()})
+        self.refused(pkg, sha, "bundle must name exactly")
+
+    def test_commit_list_mismatch(self) -> None:
+        pkg, _ = self.f.package()
+        outcome = self.f.outcome()
+        outcome["repositories"][0]["commits"] = outcome["repositories"][0]["commits"][
+            :1
+        ]
+        sha = retar(pkg, {"outcome.json": json.dumps(outcome).encode()})
+        self.refused(pkg, sha, "commits differ")
+
+    def test_foreign_identity(self) -> None:
+        bad = commit(self.f.wt, "spec.adoc", "evil\n", HUMAN)
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "not by the configured identity")
+        # The rejected bundle left nothing in the persistent cache.
+        root = Path(self.f.manifest["publishRoot"])
+        probe = subprocess.run(
+            ["git", "-C", str(root / "cache" / "docs.git"), "cat-file", "-e", bad],
+            capture_output=True,
+            check=False,
+        )
+        self.assertNotEqual(probe.returncode, 0)
+        self.assertEqual(list((root / "tmp").iterdir()), [])
+
+    def test_base_not_on_remote(self) -> None:
+        # A fabricated base: the bot's own commit, never pushed.
+        pkg, _ = self.f.package()
+        outcome = self.f.outcome()
+        outcome["repositories"][0]["base"] = self.f.c1
+        outcome["repositories"][0]["commits"] = outcome["repositories"][0]["commits"][
+            :1
+        ]
+        sha = retar(pkg, {"outcome.json": json.dumps(outcome).encode()})
+        self.refused(pkg, sha, "nor a head this publisher pushed")
+
+    def test_unowned_remote_topic_refused(self) -> None:
+        other = self.f.root / "other"
+        sh(self.f.root, "git", "clone", "-q", str(self.f.remote), str(other))
+        sh(other, "git", "checkout", "-q", "-b", self.f.topic)
+        commit(other, "spec.adoc", "someone else\n")
+        sh(other, "git", "push", "-q", "origin", self.f.topic)
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "was not pushed by this publisher")
+
+    def test_mr_note_needs_owned_mr(self) -> None:
+        pkg, _ = self.f.package()
+        req = {"project_id": 7, "kind": "mr", "iid": 42}
+        sha = retar(pkg, {"request.json": json.dumps(req).encode()})
+        self.refused(pkg, sha, "404")
+
+    def test_cli_has_no_manifest_override(self) -> None:
+        with self.assertRaises(SystemExit):
+            publish.main(
+                ["run", "--package", "x", "--sha256", "0" * 64, "--manifest", "m"]
+            )
+        out = io.StringIO()
+        with mock.patch("sys.stdout", out):
+            rc = publish.main(["run", "--package", "x", "--sha256", "0" * 64])
+        self.assertEqual(rc, 2)
+        self.assertIn('"status": "refused"', out.getvalue())
+
+
+if __name__ == "__main__":
+    unittest.main()

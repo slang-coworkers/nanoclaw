@@ -58,3 +58,15 @@ python3 /app/skills/khr-job-prep/scripts/report_status.py --job /workspace/agent
    ```
    It validates your report, re-derives the changed repositories and checks from Git and the evidence log, and verifies clean trees, ancestry and commit identity. It writes `outcome.json` and the would-publish record. Where your report and the evidence disagree, the evidence wins.
 3. Reply in the thread with the summary from `outcome.json`.
+
+## Package for the publisher (only when `khr-publisher` is a destination)
+
+```
+python3 /app/skills/khr-job-prep/scripts/package_job.py --job /workspace/agent/jobs/<job>
+```
+
+- It packages only a `complete` outcome. Anything else prints `KHR_PACKAGE_SKIPPED` and exits 3, and there is nothing to send.
+- On success it prints `KHR_PACKAGE: path=<tar> sha256=<hex>`. The tar holds the outcome, the note target, the publish-form `note.md` and the bundles, and nothing else.
+- Send it with `send_file(to="khr-publisher", path=<tar>, text="KHR_PUBLISH_PACKAGE sha256=<hex>")`. Add nothing to that text.
+
+The publisher re-verifies everything against GitLab, so never edit the package.

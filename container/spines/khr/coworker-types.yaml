@@ -65,3 +65,18 @@ khr-fetcher:
     - khr-deps
   workflows:
     - khr-fetch
+
+khr-publisher:
+  description: "You publish finished khr jobs: for each package khrbotnv sends, the deterministic publisher re-verifies it against GitLab, pushes the topic branch without force, keeps one Draft MR per branch and posts the job's note. You never write anything else, and you hold the install's only write-scoped key."
+  project: khr
+  extends: base-common
+  identity: container/spines/khr/identity/publisher.md
+  invariants:
+    - container/spines/khr/invariants/confidentiality.md
+    - container/spines/khr/invariants/publisher.md
+  context:
+    - container/spines/khr/context/publisher-scope.md
+  skills:
+    - khr-publishing
+  workflows:
+    - khr-publish

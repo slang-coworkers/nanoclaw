@@ -44,3 +44,4 @@ produces:
 6. **Final check:** apply the completeness invariant against every deliverable and guide.
 7. **Commit:** every changed worktree with the preset identity, leaving trees clean.
 8. **Report and finish:** write `report.json`, then run the `/khr-job-prep` finish step and reply in the thread with the outcome summary.
+9. **Hand off (only if `khr-publisher` is one of your destinations):** for a `complete` outcome, run the `/khr-job-prep` package step, then `send_file(to="khr-publisher", path=<the tar>, text="KHR_PUBLISH_PACKAGE sha256=<hex>")` and end the turn. When its `KHR_PUBLISH={...}` reply arrives, reply in the thread with the MR links or the refusal. Without that destination, stop after step 8.
