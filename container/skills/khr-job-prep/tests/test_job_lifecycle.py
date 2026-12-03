@@ -263,6 +263,17 @@ class LifecycleTests(unittest.TestCase):
         )  # evidence wins over the report
         self.assertTrue((jr / "result/docs.bundle").exists())
         self.assertTrue(out["draftTitle"].startswith("Draft: Add the enum"))
+        reply = (jr / "result/reply.md").read_text()
+        note = (jr / "result/note.md").read_text()
+        self.assertIn("dry run: nothing was published", reply)
+        self.assertNotIn("dry run", note)
+        self.assertNotIn("Would publish", note)
+        self.assertIn("**Changes:**", note)
+        import package_job
+
+        pkg, digest = package_job.package(jr)
+        self.assertEqual(pkg.name, "publish-j1.tar")
+        self.assertEqual(len(digest), 64)
         head = out["repositories"][0]["head"]
         j2 = self.f.job("j2", note_id=2)
         t2 = self.prepare(j2)["repositories"][0]

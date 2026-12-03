@@ -12,7 +12,8 @@ every prepared worktree, Git is authoritative:
 Test entries are reconciled with the check wrapper's evidence log. A ``checkId``
 that is missing or unknown is flagged unverified; evidence the report omits is
 added. Nothing is pushed or posted. The would-publish record (topic branch,
-Draft MR title, bundle and patch per changed repository, reply text) goes to
+Draft MR title, bundle and patch per changed repository, reply text, and the
+publish-form ``note.md`` khr-publisher would post) goes to
 ``result/`` and ``outcome.json``, and the change set is journaled locally so
 follow-ups continue it.
 """
@@ -202,16 +203,19 @@ def render_reply(
     tests: list[dict[str, Any]],
     status: str,
     incidents: list[str],
+    publish_form: bool = False,
 ) -> str:
+    """The thread reply. ``publish_form`` is the note khr-publisher posts with the MR links."""
+    header = f"**Job status:** {status}"
     lines = [
-        f"**Job status:** {status} (dry run: nothing was published)",
+        header if publish_form else f"{header} (dry run: nothing was published)",
         "",
         report.get("summary", "").strip(),
         "",
     ]
     changed = [r for r in repos if r["changed"]]
     if changed:
-        lines.append("**Would publish:**")
+        lines.append("**Changes:**" if publish_form else "**Would publish:**")
         lines += [
             f"- `{r['projectPath']}`: Draft MR from `{r['topicBranch']}` ({len(r['commits'])} commit(s)) — {r.get('reportSummary', '')}"
             for r in changed
@@ -288,6 +292,10 @@ def finish(job_root: Path) -> dict[str, Any]:
             )
     reply = render_reply(request, report, repos, tests, status, incidents)
     (result_dir / "reply.md").write_text(reply, encoding="utf-8")
+    (result_dir / "note.md").write_text(
+        render_reply(request, report, repos, tests, status, incidents, True),
+        encoding="utf-8",
+    )
     outcome = {
         "job": job_root.name,
         "finishedAt": now_iso(),
