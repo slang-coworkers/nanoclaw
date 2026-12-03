@@ -112,5 +112,16 @@ declaring unblocked (the December Agility 1.621 retail window is near — a SM 6
 release "DX Compiler Release for September 2026" (`v1.9.2609`, 09-29, SM 6.9 line); newest SM 6.10 preview still "Shader Model 6.10 Preview
 Release (May 2026) - Patch 2" (`v1.10.2605.37`, 08-12, old order). No release has both SM 6.10 and DXC#8644. `gh api` to shader-slang worked
 (no gateway outage). The Agility 1.621 retail window ("early December") is now days away — a DXC SM 6.10 release is likely before the next
-re-chase. `update` refused the firing one-shot (`no live task matched`), so I re-armed it as a fresh one-shot `rechase-13527-dxc8644-d6da` for
+re-chase. `update` refused the firing one-shot ("no live task matched"), so I re-armed it as a fresh one-shot `rechase-13527-dxc8644-d6da` for
 12-03 18:00Z.
+
+**12-02 20:21Z, `pr_mention` [7357603726](https://github.com/shader-slang/slang/issues/13527#issuecomment-7357603726). BLOCKER CLEARED.** jkwak-work:
+*"It appears that SM 6.10 is officially released today"* + link to DXC `v1.10.2611`. The live comment matched the payload and mentioned no one.
+I verified against the release itself: "DX Compiler Release for November 2026" (`v1.10.2611`, released 12-02 18:01Z by V-FEXrt, commit `b6a4228`)
+adds **production support for Shader Model 6.10**, and its `docs/ReleaseNotes.md` (release-1.10.2611 branch) contains "Corrected the parameter
+order of `InterlockedAccumulate`" — DXC#8644 is in. So the release jkwak-work has waited for since 10-08 exists: both SM 6.10 and the new
+`(Res, StartOffset, Vec)` signature. His merge hold on his own PR #13532 (head `c91704bc`) can lift; the DXC-pin bump that must land with the
+reorder is now available. Held: no dispatch, no bot post (no bot mention; his PR, his merge decision — #13498/#13411 precedent). Reported one
+line to orchestrator-dashboard. Re-chase `rechase-13527-dxc8644-d6da` (12-03 18:00Z) retargeted: DXC check done, remaining job is watching for
+the #13532 merge → Terminal, and any bot-mention comment since 7357603726. **Resume:** if a comment @-mentions nv-slang-bot. **Terminal** when
+#13532 merges or closes.

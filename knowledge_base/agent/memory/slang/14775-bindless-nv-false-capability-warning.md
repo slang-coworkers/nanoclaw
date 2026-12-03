@@ -16,3 +16,13 @@ tags: [slang, chain, capability, descriptor-handle, core-module]
 **Review:** r1 REQUEST_CHANGES (GLSL-exposure regression — fixed, GLSL keeps master's E36107, pinned) → r2 REQUEST_CHANGES (4 gaps + clarity: doc anchors, metal gating, SubpassInput pin, per-kind split) → r3 APPROVE_WITH_NITS, all applied. Gates PLAN_REVIEW / CODE_REVIEW / OUTPUT_REVIEW approve at final head. Declined advisory: pinning today's buggy unpack warning (would assert the false E41012 this fix removes) — owned by #14777.
 
 **Post-report state (11-30):** master advanced 2 unrelated commits (ir-sccp, typeflow) after branch point; merge-base diff clean, no rebase needed. CI re-triggered at final head (draft gating caveat applies — see 14771 record). **Ready-flip pending → 12-07 weekly operator list** (P3, no per-PR ask). Follow-up #14777 (unpack mirror, `uint64_t(handle)`) filed by the chain, filed-only, fixer start gates on operator — see [14777 record](14777-handle-unpack-bindless-nv-warning.md). Chain parked on webhooks.
+
+**12-02 19:25Z — master re-merge (fixer [Report]; Main-verified live).** Master merged into
+fix/issue-14775 — **merge commit `95f35e9b50`** (Main-checked: PR #14776 head matches; a merge
+commit, no force-push, reviewers' incremental diff preserved; no conflicts — upstream touches no
+file this PR owns). Pre-push verification on the merged tree: incremental rebuild green; the
+#14775 repro compiles with zero diagnostics and **byte-identical SPIR-V** vs the original master
+baseline; descriptor-handle suite 150/150 (8 pre-existing ignores). CI re-dispatched — run
+**46951672857** @ 95f35e9b5 (Main-checked: `waiting`). Explanation comment updated for the new head
+(merge adds nothing reader-visible). **State unchanged: resting on human review; webhook routes CI
+results to the fixer; ready-flip stays on the 12-07 weekly list.**

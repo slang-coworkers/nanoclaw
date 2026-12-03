@@ -6,6 +6,67 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang chains
 
+> **🆕 #14822 → draft PR #14825 (FIXED, PARKED on human re-approval, 12-02):** maintainer-filed
+> (tangent-vector) — `_advance` (slang-lexer.cpp:389, defensive arm of #7475) skipped
+> `m_cursor = m_end` on a NUL, discarding the file after diagnosing. Fix: drop only the
+> `c == 0` arm (Approach A), all bounds checks kept. Draft PR #14825 @ `1c0aa7e269`
+> (post-CI-formatting head; 4 files +37/−5, reviewer APPROVE_WITH_NITS fully applied, 3 raw-NUL fixtures green);
+> his first approval was auto-dismissed by the nit push — **awaiting re-approval, squash
+> auto-merge armed**, mergeState was BEHIND (merge master, never rebase). Side-find #14829
+> filed by the chain (bot-filed, NO triage dispatch on its issue_opened).
+> [record](14822-embedded-nul-lexer-truncation.md)
+
+> **🆕 #14829 (BOT-FILED TERMINAL filing, filed-only, 12-02):** from the #14822/PR #14825
+> review chain — `CharEncoding::determineEncoding` (source/core/slang-char-encode.cpp:130-162)
+> guesses UTF-16 for ANY BOM-less even-length file with a lone NUL (one-NUL byte-pair test),
+> so embedded NULs in plain UTF-8 transcode to garbage instead of the new `illegal character (0x0)`
+> diagnostic — bounds #14822's fix (even-length files never reach it); same heuristic in
+> slang-test's file reading (why gh-14822-embedded-nul.slang pins odd length). Filer-verified,
+> `reproduced` label. Self-echo rule (#14548): NO triage dispatch on its `issue_opened`;
+> fixer start gates on operator/maintainer — natural small follow-up to PR #14825, coordinate
+> if still open. [record](14829-bomless-utf16-nul-misdetect.md)
+
+> **✅ #14821 → draft PR #14828 (CHAIN FULLY CLOSED bot-side 12-03 00:07Z, resting on human review):**
+> maintainer-filed (tangent-vector, self-assigned — not a stand-down) — angle-bracket
+> `#include` operands assembled from ordinary-token spellings with no separator
+> (`with space.h` → `withspace.h`) and the angle branch peeks the RAW token so
+> macro-expanded angle operands die at E15102. bug/low/P2 frontend (preprocessor),
+> reproduced on `c42da4bd2`, `reproduced` label + Issue Type `Bug` set. Draft PR #14828 @
+> `bf9be0aa21` (6 commits, `pr: non-breaking`, mapping registered): three-branch operand
+> read (literal raw — never macro-expanded / macro-formed expanded / string literal) +
+> shared `_appendTokenSpelling` join, missing-`>` own-line diagnostic, 3 test files,
+> user-guide docs; both repros PASS, 92/92 preprocessor suite (triager independently
+> re-verified on the PR head); reviewer APPROVE_WITH_NITS 0 bugs, all nits applied, no
+> second round; triager [Triage Resolution] in, issue cmt 7359043657 refreshed. Human
+> actions: review/approve + ready-flip (→ weekly list); merge master before landing
+> (behind). Mid-chain x2: triager turn 1 host-error (re-dispatch on sender's edge) and a
+> mid-turn race hiding my [Fix Report] forward (nudged). #14558 note: mention
+> coordination in the PR description.
+> [record](14821-angle-include-header-name-tokens.md) · [triage memo](raw/triage-14821.md)
+
+> **🆕 #14823 (TRIAGED + PARKED for human owner, 12-02):** MEMBER jkwak-work (self-assigned;
+> explicitly asks for a human owner) — refresh the `slang-tint` WGSL validator: dawn fork
+> `slang-tint` branch is 2+ yrs stale, only asset is Win-x64 (`slang-tint-0`, 2024-10), fetch is
+> IGNORE_FAILURE → 41 wgsl-spirv test files silently skip on Linux/macOS/Win-arm64. Feature/P2.
+> Dawn-side work (rebase + multi-platform build + publish `slang-tint-1`) needs human with
+> write/release perms on `shader-slang/dawn` — outside bot surface; in-repo wiring is fixer-work
+> ONLY after assets exist (wiring first = dead code). Triager 5-bullet on issue, Issue Type set
+> Feature; re-check `i14823-recheck-dfc0` 12-16. Operator informed 12-02. Do not start a fixer
+> chain before assets exist / owner decision.
+> [record](14823-slang-tint-binary-refresh.md)
+
+> **🆕 #14816 → draft PR #14818 (CHAIN FULLY CLOSED bot-side 12-02 20:16Z, resting on human review):**
+> human-filed (pdeayton-nv, 18:15Z) — `-preserve-params` SPIR-V abort: byte-address legalize
+> leaves a dead `SizedBufferToUnsizedBuffer` conversion on the replaced BAB param (removal loop
+> pruned only `GetElement` users); `-preserve-params` pins it through DCE → SPIR-V
+> `SLANG_UNIMPLEMENTED_X` + GLSL duplicate same-binding block. P2, residual gap of #14045,
+> not a regression. Fix = triager's Approach A (`removeDeadViews` generalize, 2 files
+> +99/−10, head `c777beb`, verified draft + `pr: non-breaking`, mapping registered); reviewer
+> APPROVE_WITH_NITS 0 bugs, nits applied, all 3 critique stages approve; [Triage Resolution]
+> received 20:16Z (triager independently re-verified on PR head: clean SPIR-V 2,347 B, one
+> GLSL block per binding, 4/4 + suites green). Ready-flip → weekly list; resume on PR webhook.
+> [record](14816-byte-address-unsized-preserve-params.md) · [triage memo](raw/triage-14816.md)
+
 > **✅ #14806 (TERMINAL bot-side 12-02 00:17Z, superseded by reporter's PR #14807):** MEMBER
 > skallweitNV header-hygiene bug — public `slang-com-helper.h`/`slang-com-ptr.h` pull in C++ STL
 > includes. Triaged bug/P3 reproduced; fixer stood down before any edit: the reporter's own PR
@@ -39,11 +100,11 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > retracted; learning appended). Owner: fixer sess-1796072471854-ccxwrz.
 > [record](14783-conformance-id-attributes.md)
 
-> **🆕 #14782 (TERMINAL bot-side 11-30, PR parked on maintainer):** swoods-nv docs issue — stale
-> `lowerGenerics` refs. Draft PR **#14784** (head `5713b2e8ff`, MERGEABLE, ready-flip pending, on
-> the 12-07 undraft list; confirm CI 46533814180 green before listing). Post-merge follow-up
-> queued on the same fixer session: **#14786 + #14788** (stdout→stderr docs claims + generated
-> prompt regen). Recheck 12-07. #14787 filed-only.
+> **🆕 #14782 (maintainer-APPROVED 12-02, awaiting merge):** swoods-nv docs issue — stale
+> `lowerGenerics` refs. Draft PR **#14784** head `839a919a7c` (pure sweep after his scope
+> CHANGES_REQUESTED) APPROVED by him 22:33Z (live-verified); merge is his. Stream-accuracy PR
+> (branch `fix/issue-14786`, head `3d89dbf850`, `Closes #14786`) stacked, opens on merge
+> webhook; #14788 after. Recheck 12-07; #14787 filed-only.
 > [record](14782-lowergenerics-doc-cleanup.md)
 
 > **🆕 #14788 (BOT-FILED TERMINAL filing, filed-only, 11-30):** from the #14782 fix chain (PR
@@ -109,9 +170,9 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > `[require]` on shared `DescriptorHandle.__init(uint64_t)` (hlsl.meta.slang). Fix (Approach A):
 > body-based ctor, kind-conditional `__requireCapability` via `__isBindlessTextureNVEncodable<T>()`,
 > cast split to `__castUInt64ToDescriptorHandle`; SPIR-V byte-identical, 5 new tests, suites
-> 150/150 + 1124/1124. Review r1+r2 REQUEST_CHANGES remediated, r3 APPROVE_WITH_NITS. **Draft PR
-> #14776 @ `7c9e65d3c7`** (9 commits, 10 files; ready-flip → 12-07 weekly list). Companion unpack
-> mirror filed as #14777 (see above).
+> 150/150 + 1124/1124. Review r1+r2 REQUEST_CHANGES remediated, r3 APPROVE_WITH_NITS. **12-02: master
+> re-merged clean @ `95f35e9b50`** (SPIR-V still byte-identical, 150/150; CI 46951672857 waiting).
+> Ready-flip → 12-07 weekly list. Companion unpack mirror filed as #14777 (see above).
 > [record](14775-bindless-nv-false-capability-warning.md)
 
 > **🆕 #14771 → PR #14773 (FIX-SHIPPED, resting on human review, 11-29):** human-filed
@@ -181,7 +242,15 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > runtime). Solution space A (costed Slang-IR inliner, changes default for all users) / B
 > (subtractive option, #12257 audit-sensitive) / C (= #5795 scope); staged B-now/A-later
 > recommended — **maintainer design call, no fixer chain**; 5-bullet on issue names decision
-> owner; one-shot re-check scheduled (triager scope). [record](14752-spv-o1-unbounded-inlining.md)
+> owner; one-shot re-check scheduled (triager scope). **RESUMED 11-28: maintainer
+> (tangent-vector) direction in cmt 7355374803** — decide spirv-opt passes per -O level;
+> consider `-Osize` flag; disabling inline pass will change perf (consideration, not green
+> light). Relayed verbatim to triager (msg 15, post-authorized; ghost mention noted). **12-02: both
+> maintainer comments answered** (bot cmt 7355505091, verified): -Osize must SKIP the spirv-opt inline
+> pass (its own -Os preset also inlines); option shapes A (orthogonal flag, SPIR-V-only) vs B (new
+> SLANG_OPTIMIZATION_LEVEL_SIZE=4) laid out, maintainer to pick scope 1/2/3; jkwak benchmark ask covered.
+> Awaiting scope pick (re-check t-4123ba, 12-05); **operator pre-green-light ask sent 12-02 (msg 23),
+> recommended v1 = scope (1)**. [record](14752-spv-o1-unbounded-inlining.md)
 
 > **🆕 #13200 → PR #13202 (UPDATE ROUND DONE, 11-27, long-running Aug chain):** maintainer
 > (skiminki-nv) reported a `-g` debug-info route to the same missing `OpTypeInt` case and asked
@@ -221,6 +290,11 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > follow-ups bot-filed: **#14742** (module-load operand validation — self-echo, no dispatch) and **#14743**
 > (stale targets.md sentence — self-echo; fix start gates on #14740's merge). HAZARD: draft #13564 claims the
 > same E41037 id — second merge renumbers. Rests on human review; ready-flip → weekly list.
+> Also side-filed off this chain (all bot filings, issue_opened = self-echo, no dispatch): **#14744**
+> (host-cpp empty capability profile; parked on maintainer, tangent-vector reframed it 12-02, reply posted,
+> triager re-check 12-04), **#14817** (host-cpp + no explicit `-entry` hangs; my find, filed 12-02), and
+> **#14820** (L1 split: host-cpp accepts/expects a device-style entry point; filed per tangent-vector's explicit
+> ask, cmt 7356108475 ack; #14744 now tracks the capability gap only; fix chains gate on csyonghe).
 > [record](14738-target-switch-empty-body.md) · [triage memo](14738-triage-memo.md)
 
 > **🆕 #14734 → PR #14735 (FIX-SHIPPED, parked on human review, 11-26):** perf bug —
@@ -233,14 +307,17 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > (5 files +192/−20, APPROVE_WITH_NITS bugs:0, timing 363.1 → 9.4 ms). Rests with a human:
 > review + ready-flip (weekly list). [record](14734-extern-type-map-layout-perf.md)
 
-> **🆕 #14732 (PARKED-FOR-DIRECTION, 11-26):** feature ask — compiler option to
-> offset/pre-reserve register spaces before auto-binding (base/reserved space index), so
+> **🆕 #14732 (DESIGN-SETTLED, awaiting operator go, 12-02):** feature ask — compiler option to
+> offset/pre-reserve register spaces before auto-binding (`ParameterBlockBaseSpace`), so
 > one shader codebase spans bindless and non-bindless pipelines (human aka0353, same
 > author as #14730). Triaged feature/P3 (cmt 7192180014): recommended approach A =
 > `ParameterBlockBaseSpace` mirroring `BindlessSpaceIndex` plumbing, byte-identical at
-> default 0; 4 design decisions need maintainer sign-off; one-shot recheck
-> `recheck-14732-park-00e5` 12-03. Approach A would fix the #14730 collision class by
-> construction — cross-mention if that review surfaces it. [record](14732-parameterblock-base-space-option.md)
+> default 0. **Author answered all 4 design decisions himself (cmt 7339166883, 12-02)** —
+> exclude $Globals (warn+fallback), single index or contiguous range, standalone +
+> composable with `-bindless-space-index`, name `ParameterBlockBaseSpace`. Single
+> remaining gate: operator go for the fixer chain (recommendation on the dashboard).
+> Recheck `recheck-14732-park-00e5` 12-03. Approach A would fix the #14730 collision class
+> by construction — cross-mention if that review surfaces it. [record](14732-parameterblock-base-space-option.md)
 
 > **🆕 #9203 → PR #14733 (FIX-SHIPPED, parked on human review, 11-26):** maintainer-filed
 > (jhelferty-nv, assignee zangold-nv) packaging cleanup — remove `libslang.so`/`libslang.dylib`
@@ -373,17 +450,17 @@ decay and must be re-read, not remembered.
 ## Map
 - [slang#14794 — slangc hang on recursion + -disable-non-essential-validations (specializeAddressSpace re-enqueue)](14794-specialize-address-space-recursion-hang.md) — **TERMINAL our side 12-01 18:49Z: draft PR #14795 @ `14dec1d`** (side-find of #14791; enqueue bound + E55201 cycle diagnosis; r1 APPROVE_WITH_NITS closed; repro matrix 6×hang→rc=2; suites green). **Ready-flip pending → 12-07 list**; pointer-arg policy question flagged for maintainers; mid-chain provider-death self-recovered. Detail in the record.
 - [slang#14791 — WGSL: Conditional-to-Optional conversion breaks textureSample uniformity (PR #14793)](14791-wgsl-optional-getter-forceinline.md) — **TERMINAL our side 12-01 15:51Z: draft PR #14793 @ `a041f345`**, 2 full review rounds closed, real-Tint OK, ready-flip pending 12-07 list; mid-chain reviewer provider-death resolved on operator ladder. Side-find spun off → [#14794](14794-specialize-address-space-recursion-hang.md). Detail in the record.
-- [slang#14687 — warped-sampling-1d.slang (glsl) fails at random on Linux T4](14687-warped-sampling-cross-workgroup-race.md) — human-filed 11-21 (jkwak-work), triaged P2 CI test-infra: cross-workgroup race in the test itself (timing luck, not a compiler bug). **Draft PR #14689 (test-only dispatch fix) PARKED on human review + CI; ready-flip weekly list.** Webhook-driven. Detail in the record.
+- [slang#14687 — warped-sampling-1d.slang (glsl) fails at random on Linux T4](14687-warped-sampling-cross-workgroup-race.md) — human-filed 11-21 (jkwak-work), triaged P2 CI test-infra: cross-workgroup race in the test itself (timing luck, not a compiler bug). **PR #14689 @ head 1de53ed8a (12-02)**: test-only dispatch fix, merge-current with master; his disable stopgaps (entry #14674, `//DISABLE_TEST` #14815) absorbed, resolving to enabled+fixed; reply posted cmt 7353159501 (12-02). **PARKED on jkwak-work's review; ready-flip 12-07 weekly list.** Webhook-driven. Detail in the record.
 - [slang#14682 — E56003 "use of uninitialized opaque handle" for an uninitialized struct whose texture field is never used](14682-uninit-opaque-handle-field-insensitive.md) — human-filed 11-21 (pdeayton-nv), triaged bug/medium/P2 (IR type legalization: `legalizeUndefined` is field-insensitive); **PR #14686 draft LIVE @ 5fac1baa** (undef-aggregate decomposition), reviewer round in flight. Full state in the record.
 - [slang#14672 — Move the slangc multiple-source-files test into slang-test, remove tools/slangc-test (PR #14675)](14672-migrate-slangc-test-multiple-source-files.md) — **✅ TERMINAL 12-01 21:45:56Z: PR #14675 squash-MERGED by jkwak-work @ `39a0d13e0c`, issue auto-closed 3 s later.** E2E ≈ 11 d filed→merged (bot-side done by 11-20 23Z; tail = human re-approval after the 11-22 master-sync round, tier-split #14674 conflict). Fixer cleanup complete; nothing in flight.
 - [slang#14671 — Align texture sampling overloads with HLSL and target capabilities](14671-texture-sampling-overloads-hlsl-targets.md) — TERMINAL our side 11-21: draft PR #14683 @ `82500e64a` (APPROVE_WITH_NITS), 5 open rulings with tangent-vector; ready-flip weekly list; webhook-driven. Related: #9210.
 - [slang#14670 — CI: close slang-test coverage gaps (job matrix, skip-lists, disabled tests)](14670-ci-coverage-gaps.md) —
-  maintainer CI-meta issue (jkwak-work, self-assigned; R6 dispatch 11-20). Triaged 18:36Z:
-  enhancement/medium/P2, not a dup; headline claims verified with 2 count corrections
-  (skip-list-debug = 23 neural entries; tests/disabled-tests.txt is a LIVE registry —
-  do not blanket-delete). PARKED on jkwak-work's 3 open infra questions + cluster
-  sequencing; re-check i14670-recheck-d359 (+7d). Readiness verdict = issuecomment-7047631095
-  (an early 0-comment read on my side raced the triager's POST, not a false claim).
+  **TERMINAL 12-02: jkwak-work closed his own CI-meta issue "for now"** (no answers to the
+  3 open questions; Cluster A never executed; no bot post on the closed issue; no re-check
+  re-armed). Triaged 11-20 with 2 verified count corrections (skip-list-debug = 23 neural
+  entries; tests/disabled-tests.txt is a LIVE registry — do not blanket-delete); verdict =
+  issuecomment-7047631095. Reopen re-triages from [raw/triage-14670.md](raw/triage-14670.md),
+  the standing fix brief.
 - [slang#14684 — Reduce2x2 8x8 half coopmat shape fails Vulkan validation on SM 8.9](14684-reduce2x2-coopmat-shape-validation.md) — LIVE: draft PR #14685 @ `7c910beff` (test-infra gate only, L40S-verified; Fix Report COMPLETE, 0 bugs; ready-flip → weekly list **carry-over added 11-28 — missed by the 11-23 list**, human review is the gate). Follow-up #14688 filed-only; 11-28 re-check no change (operator go/no-go NOT due until #14685 merges — corrected); parked on webhooks + register, no new timer.
 - [slang#12161 — NonUniform DescriptorHandle round-trip: non-SPIR-V test coverage (PR #14667)](12161-nonuniform-heap-test-coverage.md) — maintainer-directed (jhelferty-nv "small, targeted PR"). TERMINAL our side: draft PR #14667 @ `8ac38d6e9` — maintainer reviewed inline himself (5 findings, all applied); R2 APPROVE_WITH_NITS; CI pending. Ready-flip on weekly list; maintainer verdict awaited (shepherd engaged).
 - [slang#5667 — metal: re-enable Metal render tests (PR #14666)](5667-metal-render-tests.md) — maintainer-directed (jhelferty-nv). **LIVE: maintainer flipped PR ready; Metal rows pass except nointerpolation (genuinely fails, kept as expected-failure (mtl) row); CI re-running at head `2f634ea81`.** Webhook-driven; nointerpolation residual = follow-up candidate. Detail in the record.
@@ -396,6 +473,14 @@ decay and must be re-read, not remembered.
   metal/wgsl, bot-filed, gate missing metal/wgsl in hlsl.meta.slang) — **HELD filed-only** (low severity +
   ~7 live fixer chains; dashboard-noted 11-20); dispatch on `gh-issue-shader-slang/slang-14454` when
   load drops or operator asks.
+- [slang#14641 — bool matrix test fails on cpu and cuda targets](14641-bool-matrix-preludes.md) —
+  maintainer (jkwak-work). **FIXED 12-02: draft PR #14643 @ `cbab16c2d`** (15 commits, 8 files) —
+  prelude bool-matrix operators + if-constexpr shape-dispatch + W30124 matrix short-circuit warning
+  (his ask) + emit-c-like BitNot element-type rewrite (real reviewer catch: `~`bool composite was
+  silently all-true on CPU/CUDA). Peer rounds applied (r2 APPROVE_WITH_NITS); one A-claim declined
+  with evidence (bool2x2+bool2x2 promotes — pinned); codex approve. **Awaiting maintainer review
+  (shepherd jkwak-work); on merge flip matrix-bool-lowering.slang to `targets=all`.** Deferred
+  advisories (PR-body citation drift, #14561 tense) → pre-merge rebase refresh. Webhook-driven.
 - [slang#14646 — SPIR-V crash: runtime-selected texture + uninitialized texture arg](14646-spirv-crash-runtime-texture-select.md) — TERMINAL: MERGED 11-20 10:43Z by pdeayton-nv (PR #14649 @ `c9e450ca7` squash; issue auto-closed; [Resolution] cmt 7028424926; <13h E2E). Thin-A cloner assert dropped (fires on 39 legit autodiff tests); hardening split off as bot-filed #14651 — filed-only, self-echo, no dispatch.
 - [slang#14632 — Linux: NVRTC lookup only tries unversioned libnvrtc.so (runtime-only CUDA installs fail)](14632-nvrtc-linux-versioned-soname-lookup.md) — SHEPHERD: reporter's PR #14633 carries the fix (APPROVE_WITH_NITS, test verified @ `2998d89fc`); fixer LIVE; watch for self-PR after CLA. Related: #14447, #14557.
 - [slang#14620 — HLSL dialect: support RootSignature attributes — MERGED](14620-rootsignature-user-attribute.md) — TERMINAL 02:04Z 11-20: PR #14623 MERGED @ `d41f96a52` (issue auto-closed via Fixes; core-module user-defined RootSignatureAttribute; ~26h filed→merged). Side-finding (spurious-E31002) disproven — attributes bind to the FOLLOWING declaration; check a repro premise against saved bytes before flagging a checker bug.
@@ -909,7 +994,14 @@ decay and must be re-read, not remembered.
 - [slang#13639 — WGSL push constants as `var<immediate>`](13639-wgsl-push-constant-immediate.md) —
   fixed by reporter PR #13646 (MERGED 10-21), issue closed. Only open item: operator go/leave-it on the stale-line edit in cmt 6193417129; no re-arm. Follow-on #13666 → slang-triager; side segfault #13656 filed, unrouted.
 - [slang#13640 — WGSL `diagnostic(...)` directive emission](13640-wgsl-diagnostic-directive.md) —
-  human feature request, P2 (rec A: a compiler option). DECLINED 11-06 by jkwak-work ("Unplanned"), so the chain is terminal for us; reporter PR #13660 is still open. Side bugs #14244 (`-Xtint` dropped) + #14245 (`-Xglslang` dropped) filed 11-03, filed-only; both self-assigned by jkwak-work 11-04 (Q1 2027), held (rung 4).
+  human feature request, P2 (rec A: a compiler option). DECLINED 11-06 by jkwak-work ("Unplanned"), terminal for
+  us; reporter PR #13660 closed unmerged 11-20. 11-29 charlesjhlee @-mention answered (neutral status cmt
+  7252284940: decline + #13660 closure + restructuring as the only workaround); resumes on webhook only. Side
+  bugs split out → [14244-14245 downstream -X args dropped](14244-14245-downstream-x-args-silently-dropped.md).
+- [slang#14244 + #14245 — downstream `-X<tool>` args silently dropped](14244-14245-downstream-x-args-silently-dropped.md) —
+  bot-filed side-finds of the #13640 chain (11-03): `-Xtint` / `-Xglslang` accepted but never reach the
+  downstream compiler (request structs carry only source). Both filed-only; jkwak-work self-assigned 11-04,
+  milestone Q1 2027. Split from the 13640 record 2026-12-02.
 - [slang#13618 — generic extensions implementing structural RT stage interfaces](13618-generic-extensions-structural-rt-stages.md) —
   fixed in DRAFT PR #14531 @`ac94364671` (MERGEABLE, internally reviewed, tests green) after the fixer survived 3 provider-429 deaths. Rests on maintainer review (kaizhangNV); webhook-only resume, no timer, no draft-flip ask.
 - [slang#13617 — WGSL fragment `SV_PrimitiveID`](13617-wgsl-fragment-primitive-id.md) —
@@ -1206,7 +1298,9 @@ decay and must be re-read, not remembered.
 
 - [slang#5870 — chained array-type brackets nest reversed in type-expression position](5870-nested-array-type-expression-nesting.md) — maintainer-requested triage 11-18 → draft PR #14619 → **11-19 maintainer ruling (r4630869192): gate GLSL-style syntax to GLSL mode.** GLSL-gated rework in progress; PR draft until rework lands; pause-contingency if skiminki-nv's issue answer contradicts the GLSL divergence.
 
-- [slang-rhi#974 — CPU dispatch runs all thread groups sequentially on the submitting thread](slang-rhi-974-cpu-parallel-dispatch.md) — human feature request 11-17; triaged 11-18 feature/perf medium/P2, rec approach A (per-dispatch fork-join on `globalTaskPool()` in `cpu-command.cpp`). Parked for maintainer direction (asks in triage cmt 6964717623); one-shot re-check t-d34cce 12-02 09:00Z.
+- [slang#5892 — Texture2D.Load wrongly implies sm_4_1 at ps_4_0](5892-texture-load-sm40.md) — jhelferty-nv recheck (not resolved, 11-25) → **jkwak-work "please make a pr" 12-02** → fixer chain → draft PR #14819 (head e82a97d5, texture_sm_4_0 on non-MS Load/texelFetch/readonly-Buffer, r1 APPROVE_WITH_NITS closed). **TERMINAL bot-side 12-02 21:06Z: awaiting human review, ready-flip pending (12-07 weekly list, confirm CI green).**
+
+- [slang-rhi#974 — CPU dispatch runs all thread groups sequentially on the submitting thread](slang-rhi-974-cpu-parallel-dispatch.md) — **TERMINAL 2026-12-01**: closed completed by skallweitNV via merged PR #975 (groups on `globalTaskPool()`, longest-axis split = our Approach A). Resolved externally, no fixer chain; verified live 12-02.
 
 - [slang-rhi#976 — CPU texture classification uses `arrayLength > 1` (cube array arrayLength=1 reads face 0)](rhi-976-cpu-texture-array-classification.md) — **TERMINAL-on-our-side 11-18 22:34Z**: draft PR slang-rhi#977 @ `4330c53` (type-based classification, review converged APPROVE_WITH_NITS — nits applied, tests + CI green) — awaits human review, ready-flip on the weekly list. Scope guard held: #960 separate.
 

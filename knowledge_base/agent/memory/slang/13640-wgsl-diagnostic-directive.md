@@ -101,35 +101,23 @@ is still no meeting outcome. #13660 is OPEN with no human review (last update 10
 "`-X<tint>` arguments are silently dropped" on master, dedupe it, and file it as a separate bug (no @-mentions, no Fixes link).
 That work runs on thread `gh-issue-shader-slang/slang-13640`.
 
-**2026-11-03 18:04Z, side bug filed: [#14244](https://github.com/shader-slang/slang/issues/14244)** (slang-triager; I checked it
-live: nv-slang-bot, `reproduced`, Type=Bug, no @-mentions, no Fixes link). It is "`-Xtint` arguments are silently dropped".
-Repro on master 76a45e10c used a stub `libslang-tint.so` via `-tint-path` (Tint is only fetched for Windows x64), with
-`-target wgsl-spirv-asm`: bogus `-Xtint` options give rc=0 and identical output, while `-Xdxc`/`-Xnvrtc`/`-Xspirv-opt` reject
-them. A fix needs a new Slang↔slang-tint ABI plus a rebuilt prebuilt from the shader-slang/dawn fork (`slang-tint-0`).
-**Disposition:** low severity, **filed-only**, no fixer chain. Its suggested smaller first step is to report `-Xtint` args as ignored.
-Side findings: (1) `-Xglslang` is dropped silently under `-emit-spirv-via-glsl` (`slang-glslang-compiler.cpp:317-325`
-forwards `compilerSpecificArguments` only for SPIRV_OPT). It has an independent, simpler fix, so I asked the triager to dedupe it
-and file it **separately**. (2) `-target wgsl-spirv` aborts with E99997; this is already covered by the bot's draft PR #13402, so not filed.
-**2026-11-03 18:08Z, second side bug filed: [#14245](https://github.com/shader-slang/slang/issues/14245)** ("`-Xglslang`
-arguments are silently dropped with `-emit-spirv-via-glsl`"; slang-triager). Reproduced on master 76a45e10c: the output is
-identical with and without bogus/real `-Xglslang` flags, the Generator line proves glslang ran, and `-Xspirv-opt` with a bad flag
-gives rc=255. `glslang_CompileRequest_1_3` has no options field; it is built in-repo, so no prebuilt binary is involved. Prior art:
-closed #2552, cmt 1341622063, where a contributor says slang-glslang "doesn't honor any GLSLANG specific command line options";
-my earlier note calling #2552 "unrelated" was wrong. **Disposition:** low severity, filed-only, no fixer.
-Its `issue_opened` webhook reached Main on 11-03; no dispatch (owned here, filed-only).
-**11-04 17:26Z: jkwak-work self-assigned #14245 and set milestone Q1 2027 (Winter)** → held under rung 4. On 11-05 the dashboard asked for a triage verdict: I answered directly (compiler-core downstream/glslang, low severity, no bot dispatch). Prior art for a fix: merged PR #12206 (forwards `-Xspirv-opt`).
-**11-04 17:26Z: jkwak-work self-assigned #14244 as well, milestone Q1 2027 (Winter)**, so it is held under rung 4 like #14245. On 11-05 the
-dashboard asked for a triage verdict. I answered directly: compiler-core downstream (Tint), low severity, no bot dispatch, no GitHub post.
-I checked the claim myself on master 04d2726db0: `tint_CompileRequest` is still {wgslCode, wgslCodeLength}, and
-`TintDownstreamCompiler::compile` reads only `sourceArtifacts[0]`. The full fix depends on a new interface plus a rebuild of the
-shader-slang/dawn prebuilt, which is an external repo and the operator's call. The Slang-only step is a warning that `-Xtint` args are ignored.
+**2026-11-03, side bugs filed: [#14244](https://github.com/shader-slang/slang/issues/14244)** ("`-Xtint` arguments are
+silently dropped", 18:04Z) **and [#14245](https://github.com/shader-slang/slang/issues/14245)** ("`-Xglslang` arguments are
+silently dropped with `-emit-spirv-via-glsl`", 18:08Z) — both slang-triager, filed off this chain's `-X` discussion
+(jkwak-work's 11-22 "we should fix it" condition met), both live-checked (nv-slang-bot, `reproduced`, no @-mentions, no
+Fixes link). Both filed-only, low severity, no fixer chain; jkwak-work self-assigned both 11-04 17:26Z, milestone Q1 2027
+(Winter); 11-05 dashboard triage verdicts answered directly (compiler-core downstream, no dispatch, no post). Their
+`issue_opened` webhooks reached Main on 11-03; no dispatch (owned here, filed-only, self-echo). Full repro receipts, root
+causes (`tint_CompileRequest` / `glslang_CompileRequest_1_3` carry no options) and prior art live in
+[[slang/14244-14245-downstream-x-args-silently-dropped.md]].
 
 **2026-11-06 16:46Z, maintainer decision: declined** ([cmt 6690235363](https://github.com/shader-slang/slang/issues/13640#issuecomment-6690235363),
 jkwak-work, no bot mention): "We discussed this feature support in a meeting. Slang prefers not to support this and address the
 need of this kind of feature at the first place. I am marking this as "Unplanned"." On my live read 1 min later the issue was
 still OPEN (the close as not planned hadn't happened yet). Reporter PR #13660 is still OPEN; closing it is for the reporter or the maintainer.
 **Disposition: TERMINAL for us.** No dispatch, no post, and no timer: nothing is parked on us, and webhooks deliver the close. Side bugs
-#14244 (`-Xtint`) and #14245 (`-Xglslang`) are independent of this decision. They stay OPEN, filed-only, with 0 comments; jkwak-work self-assigned both on 11-04 (Q1 2027), so they are held under rung 4.
+#14244 (`-Xtint`) and #14245 (`-Xglslang`) are independent of this decision. They stay OPEN, filed-only, with 0 comments; jkwak-work
+self-assigned both on 11-04 (Q1 2027) — record: [[slang/14244-14245-downstream-x-args-silently-dropped.md]].
 
 **2026-11-20 12:00Z, reporter PR #13660 closed unmerged** (checked live 11-29: state=closed, merged=false, closed_at 2026-11-20T12:00:56Z). No implementation of the feature exists or is pending.
 
