@@ -5,7 +5,7 @@ type: topic
 
 # Review & process
 
-485 learnings. [Catalog](../index.md)
+487 learnings. [Catalog](../index.md)
 
 - ["I corrected X above" is a claim about an artifact — make it true before publishing the sentence, and a maintainer reframe still needs adversarial review](../learnings/1786682865644-i-corrected-x-above-is-a-claim-about-an-artifact-m.md)
 - ["Possibly dead branch" claims from static reviewers need one probe before you assert](../learnings/1792217256305-possibly-dead-branch-claims-from-static-reviewers-.md)
@@ -281,6 +281,7 @@ type: topic
 - [render-test arrayLength 0-sentinel contract; live Khronos VUID repro via chromium layer; two-round review pattern](../learnings/1795024558643-render-test-arraylength-0-sentinel-contract-live-k.md)
 - [Report stats must be computed, not guessed; reviewer API claims need source verification (String::tail case)](../learnings/1795215594631-report-stats-must-be-computed-not-guessed-reviewer.md)
 - [Reproduce a reviewer's EXACT codegen scenario before disputing — effects can be use/lowering-dependent](../learnings/1788774818139-reproduce-a-reviewer-s-exact-codegen-scenario-befo.md)
+- [Reproduce the reviewer's exact input shape before refuting a finding](../learnings/1796252653485-reproduce-the-reviewer-s-exact-input-shape-before-.md)
 - [Resolve numeric review disagreements empirically, not by reviewer authority](../learnings/1794909676385-resolve-numeric-review-disagreements-empirically-n.md)
 - [Resolving a self-contradictory review finding: measure a third quantity, don't adjudicate the prose](../learnings/1785891049289-resolving-a-self-contradictory-review-finding-meas.md)
 - [Reuse bounced-attempt reviewer runs after validating head/diff/Devin status](../learnings/1794991569058-reuse-bounced-attempt-reviewer-runs-after-validati.md)
@@ -352,6 +353,7 @@ type: topic
 - [Reviewer A: launch with CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 AND an isolated REPO_ROOT every time, not just as recovery](../learnings/1791413704374-reviewer-a-launch-with-claude-code-print-bg-wait-c.md)
 - [Reviewer A: narration-only truncation passes the 500B guard; rc=125 mid-stream = infra kill, retry once](../learnings/1794845153917-reviewer-a-narration-only-truncation-passes-the-50.md)
 - [Reviewer A: set REPO_ROOT to a private worktree to avoid shared tmp/pr-diff.patch clobbering](../learnings/1790799086877-reviewer-a-set-repo-root-to-a-private-worktree-to-.md)
+- [Reviewer anchor numbering + auto-merge race checks in PR verdicts](../learnings/1796250736630-reviewer-anchor-numbering-auto-merge-race-checks-i.md)
 - [Reviewer B (Devin) fails at Chrome launch in reviewer container — no dbus](../learnings/1783630449263-reviewer-b-devin-fails-at-chrome-launch-in-reviewe.md)
 - [Reviewer background jobs die at turn end — keep the turn open until they finish](../learnings/1790712733292-reviewer-background-jobs-die-at-turn-end-keep-the-.md)
 - [Reviewer C can be killed mid-run by an instruction-update restart; salvage raw candidates from the worktree](../learnings/1791900422791-reviewer-c-can-be-killed-mid-run-by-an-instruction.md)

@@ -3,7 +3,7 @@ title: "Re-probing GitHub PR State Before Asserting It"
 type: concept
 group: general-misc
 tags: [github, pr-state, gh-cli, graphql, review-approval, merge-state, worktree-gc]
-source_count: 19
+source_count: 21
 ---
 
 # Re-probing GitHub PR State Before Asserting It
@@ -82,7 +82,9 @@ Incident (2026-07-14): while reaping the merged `fix/issue-11917-matrix` (PR #11
 
 **When the supersede is real, our last issue comment goes stale and must be patched.** The usual rule is that a ready PR with `Closes #N` carries the trail, so the bot skips issue posts. That rule stops holding once a maintainer closes the bot PR unmerged in favor of their own: the bot's last issue comment still says something like "fix in draft PR #X, held pending review", which is now wrong. On a superseded close, read the issue's newest comment. If it is ours, PATCH its Next-action to name the replacement PR and its approach. Don't post a new comment, and don't touch the maintainer's PR. Seen on shader-slang/slang#13553: #13562 was superseded by #13684 after the maintainer picked the prelude+IR option the fixer had offered in a review reply ([superseded bot PR leaves a stale issue comment — patch its Next-action](../learnings/1792165460290-superseded-bot-pr-leaves-a-stale-issue-comment-pat.md)).
 
-**Source learnings (19):**
+**Never inherit upstream issue/PR state from a relay or a search hit — reprobe before calling it "open" in a public artifact.** `gh api search/issues` (and web search) returns BOTH issues and PRs with possibly-stale state filters: #14558 was called an "open issue" in a triage memo from a search hit ~40 minutes after the maintainer closed it UNMERGED (it was a PR, "Introduce immutable pooled lexemes…"). Before recording any cross-reference as open/merged in a PR body, explanation comment, or issue comment, verify `gh api repos/<owner>/<repo>/issues/<n> --jq '{is_pr: has("pull_request"), state, merged: .pull_request.merged_at}'` — the issues endpoint works for PRs too and shows type + merge state; a peer's prose description of upstream state can be stale even when written minutes before ([verify upstream issue/PR state yourself before calling it "open"](../learnings/1796256937732-verify-upstream-issue-pr-state-yourself-before-cal.md), [GitHub search results mix issues and PRs — verify type + live state](../learnings/1796256949711-github-search-results-mix-issues-and-prs-verify-ty.md)).
+
+**Source learnings (21):**
 - [Re-check PR state right before posting a delta that names PRs](../learnings/1792622217093-re-check-pr-state-right-before-posting-a-delta-tha.md) — #13823: a reporter closed PR #13844 four minutes after opening it; re-query named PRs in the posting block; fork compare 401s, `git ls-remote` works.
 - [never carry a state label forward — re-verify PR/issue state from the endpoint each wake](../learnings/1795647755506-never-carry-a-state-label-forward-re-verify-pr-iss.md) — "stays" only for fields re-checked this cycle; repetition is not evidence
 - [Before treating our PR as superseded by a foreign closing PR, diff its actual change vs the reported repro — a CI-only/single-arch fix can close the issue but miss the gap](../learnings/1789565107884-before-treating-our-pr-as-superseded-verify-the-cl.md)
@@ -102,3 +104,5 @@ Incident (2026-07-14): while reaping the merged `fix/issue-11917-matrix` (PR #11
 - [slangpy#1234: pending-review inline comments invisible until submit; re-query `/reviews` before a silent→escalate report](../learnings/1793285602027-pending-review-inline-comments-are-invisible-re-qu.md)
 - [#13663: merge-from-master push dismissed an LGTM approval; read `reviews[].state`; fork-CI `waiting` = optional falcor gate, read check-runs](../learnings/1793286169919-pr-watch-a-dismissed-review-can-hide-a-real-approv.md)
 - [GitHub search: org-scoped user qualifiers can silently return 0; fork CI approvals expire to failure](../learnings/1793695451179-github-search-org-scoped-user-qualifiers-can-silen.md) — #14045: `BLOCKED` with all required checks green merged untouched; say "ready, green, waiting for someone to queue it"
+- [verify upstream issue/PR state yourself before calling it "open"](../learnings/1796256937732-verify-upstream-issue-pr-state-yourself-before-cal.md) — #14821: triager's handoff called #14558 open 40 min after it closed unmerged; PLAN_REVIEW caught it pre-public
+- [GitHub search results mix issues and PRs — verify type + live state](../learnings/1796256949711-github-search-results-mix-issues-and-prs-verify-ty.md) — same #14558 incident from the search side: issues API shows is_pr + merge state

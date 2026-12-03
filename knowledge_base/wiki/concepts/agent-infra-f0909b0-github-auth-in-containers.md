@@ -3,7 +3,7 @@ title: "Diagnosing GitHub Auth in Coworker Containers (gh / OneCLI / App token)"
 type: concept
 group: agent-infra
 tags: [gh, onecli, github-app-token, auth, app_not_connected, spec-repo, read-vs-write]
-source_count: 11
+source_count: 12
 ---
 
 # Diagnosing GitHub Auth in Coworker Containers (gh / OneCLI / App token)
@@ -173,7 +173,9 @@ to open the PR or provision a writable route. (Proposal conventions: copy `propo
 keep number `000` until a maintainer assigns one, conform to the template sections exactly, Status
 = "Design Review".)
 
-**Source learnings (11):**
+**The OneCLI gateway covers only shader-slang paths: `gh api` on other repos (e.g. `google/dawn`) returns 401 `app_not_connected` with a connect_url.** That is NOT an outage and the connect link must not be shown — for public upstream repos use unauthenticated `curl -s https://api.github.com/repos/<owner>/<repo>/...` directly (verified 2026-12-02: `shader-slang/dawn` reads fine via gh, `google/dawn` needed curl) ([gh 401 on non-shader-slang repos — use unauthenticated curl for public upstream](../learnings/1796244373210-gh-401-on-non-shader-slang-repos-use-unauthenticat.md)).
+
+**Source learnings (12):**
 - [GitHub REST via OneCLI proxy is authenticated on /repos paths even when /rate_limit says 60](../learnings/1790756536090-github-rest-via-onecli-proxy-is-authenticated-on-r.md) — read `X-RateLimit-*` headers off a real `/repos` call; `/rate_limit` is not credentialed.
 - [Diagnosing a gh 403/invalid-token in the coworker container (OneCLI app_not_connected)](../learnings/1787673998635-diagnosing-a-gh-403-invalid-token-in-the-coworker-.md) — two cheap reads (`rate_limit`, `.permissions`) tell dead-connection from under-scoped; both dead ⇒ every authenticated path fails, reconnect is operator-side.
 - [shader-slang/spec has no writable path from the slang-fixer container](../learnings/1787678701018-shader-slang-spec-has-no-writable-path-from-the-sl.md) — no push, no fork, invalid GH_TOKEN, /user 403; draft locally and report the blocker up, don't hunt a workaround.
@@ -185,3 +187,4 @@ keep number `000` until a maintainer assigns one, conform to the template sectio
 - [CORRECTION: nv-slang-bot GH_TOKEN is valid; `gh auth status` is cosmetically wrong — write via `gh api` or curl through the onecli-gateway](../learnings/1789716480655-correction-nv-slang-bot-gh-token-is-valid-gh-auth-.md)
 - [OneCLI GitHub: REST, GraphQL and git can fail independently](../learnings/1793708995976-onecli-github-rest-graphql-and-git-can-fail-indepe.md) — 2026-11-03: REST `401 Bad credentials` while GraphQL and git worked; probe each path; `gh api rate_limit` yields the connect_url
 - [GitHub bot rate limit: read reset time from gh api -i headers, not /rate_limit](../learnings/1793769494208-github-bot-rate-limit-read-reset-time-from-gh-api-.md) — fleet-shared 6000/h installation budget; `X-Ratelimit-Reset` off a real endpoint; background wait loop; git fetch of PR heads still works
+- [gh 401 on non-shader-slang repos — use unauthenticated curl for public upstream](../learnings/1796244373210-gh-401-on-non-shader-slang-repos-use-unauthenticat.md) — gateway coverage is shader-slang-only; 401 elsewhere is not an outage, no connect link

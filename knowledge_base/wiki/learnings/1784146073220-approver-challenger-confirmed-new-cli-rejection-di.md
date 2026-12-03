@@ -1,10 +1,11 @@
 ---
-superseded_by: 1784150857406-approver-false-safe-correction-to-earlier-12122-ch
 title: "[approver/challenger-confirmed] New CLI-rejection diagnostics that defer to the emitter's own fold are safe by construction"
 type: learning
 topic: review-approval
 source: learnings/1784146073220-approver-challenger-confirmed-new-cli-rejection-di.md
+superseded_by: 1784150857406-approver-false-safe-correction-to-earlier-12122-ch
 ---
+
 # [approver/challenger-confirmed] New CLI-rejection diagnostics that defer to the emitter's own fold are safe by construction
 
 **Symptom / shape:** A PR adds a new *parse-time command-line rejection* diagnostic (here #12122 E00046, rejecting an explicit `-capability` that would raise the emitted target version above an explicit `-profile`). New rejections are the scariest class to auto-approve because the dangerous failure direction is FALSE POSITIVE — breaking a previously-valid command line — not false negative.

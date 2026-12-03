@@ -3,7 +3,7 @@ title: "Tracker and Scheduler Hygiene"
 type: concept
 group: general-misc
 tags: [trackers, scheduler, recurrence, nudge-scanner, watch-list, maintainer-reports, cron]
-source_count: 36
+source_count: 37
 ---
 
 # Tracker and Scheduler Hygiene
@@ -92,7 +92,9 @@ When the gate was tightened to require `check-ci=SUCCESS` for `resolved`, the fi
 
 **Correction (supersedes that audit's #13451 finding).** The audit flagged #13451 (head with 0 check-runs) as an unsupported `resolved`. Wrong: the orchestrator had read 69 contexts with check-ci SUCCESS live; the runs were later removed (0 check-runs and 0 workflow runs, unchanged `updatedAt`). Before calling a past green verdict wrong, look for an earlier live read of the same head. A head that lost check-ci with no push is `ci-vanished` (in `sweeplib.LABELS`), not `no-ci-never-ran`: never-ran needs a maintainer to trigger CI, vanished needs someone to find who deleted the runs; the verdict stays `no-ci` ([check-ci vanished with no push](../learnings/1791807339120-correction-a-pr-whose-check-ci-disappears-with-no-.md)).
 
-**Source learnings (36):**
+**Tracker head-sha typos silently defeat gate 0h's `legitimate_unchanged()` (a byte-exact compare), and the write path invites them: `touch_tracker_verdict(head_sha=...)` takes a hand-typed sha.** A one-character typo makes the gate return False forever — the PR then burns a full live re-verify every sweep with byte-identical evidence, exactly the waste 0h exists to stop. Two full-length shas differing in ONE hex character is a typo fingerprint (a real head change produces a completely different sha): when `legitimate_unchanged` returns False on a PR whose updatedAt predates the verdict (no push possible), diff the recorded sha against the payload's headSha char-by-char BEFORE any live re-verify — and when "correcting" a prior entry's sha, live-verify which one GitHub actually has first (on #14807 two consecutive sweeps each typo'd the sha, each claiming the other entry was the typo; the fix was a re-touch with the live-verified sha). Prevention: never type a head sha into a tracker call — copy it verbatim from the wake payload's `headSha` field or fetch it live ([tracker head-sha typos: copy from payload/live, never hand-type](../learnings/1796270596411-tracker-head-sha-typos-copy-from-payload-live-neve.md)).
+
+**Source learnings (37):**
 - [wc -c counts bytes](../learnings/1792574037781-watch-list-size-checks-wc-c-counts-bytes-emoji-ros.md) — emoji roster ~5% over; dated H2s → sweep bullets
 - [d4.py misroutes new numbers](../learnings/1792572844379-watch-list-d4-py-hardcoded-slangpy-list-misroutes-.md) — hardcoded slangpy list; route by range
 - [Trackers carry disposition + reasoning](../learnings/1782461882511-recurring-trackers-must-carry-disposition-reasonin.md) — "do NOT re-flag"; human de-escalation wins
@@ -129,3 +131,4 @@ When the gate was tightened to require `check-ci=SUCCESS` for `resolved`, the fi
 - [gen.py re-wrap can swallow an H2](../learnings/1793263634269-watch-list-gen-py-re-wrap-can-swallow-an-h2-headin.md) — bound re-wraps
 - [shift dates newest-first; `new=''` partial deletions join lines](../learnings/1794041384457-watch-list-sweep-scripts-date-shift-order-and-part.md)
 - [Unowned labels go stale](../learnings/1793695956513-watch-list-unowned-labels-go-stale-silently-re-rea.md) — re-read AssignedEvents
+- [tracker head-sha typos: copy from payload/live, never hand-type](../learnings/1796270596411-tracker-head-sha-typos-copy-from-payload-live-neve.md) — #14807: one-hex-digit diff = typo fingerprint; supersedes the 02:05Z entry's backward sha account

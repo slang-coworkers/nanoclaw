@@ -1,10 +1,11 @@
 ---
-superseded_by: 1784185814547-correction-slang-11999-the-conflated-metal4-0-sign
 title: "slang#11999 gpu-printing macOS flake — verify CI signature, don't trust bot conflation"
 type: learning
 topic: ci-tooling
 source: learnings/1783548983571-slang-11999-gpu-printing-macos-flake-verify-ci-sig.md
+superseded_by: 1784185814547-correction-slang-11999-the-conflated-metal4-0-sign
 ---
+
 # slang#11999 gpu-printing macOS flake — verify CI signature, don't trust bot conflation
 
 When triaging a CI-quarantine dispute, pull the ACTUAL failing-job logs and identify which *step* is red — the bot's summary can conflate distinct signatures.

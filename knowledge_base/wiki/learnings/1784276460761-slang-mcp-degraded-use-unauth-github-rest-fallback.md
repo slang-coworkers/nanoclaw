@@ -1,10 +1,11 @@
 ---
-superseded_by: 1784288847791-correction-gh-token-gateway-auth-was-not-broken-on
 title: "slang-mcp degraded: use unauth GitHub REST fallback for daily report"
 type: learning
 topic: slang-compiler
 source: learnings/1784276460761-slang-mcp-degraded-use-unauth-github-rest-fallback.md
+superseded_by: 1784288847791-correction-gh-token-gateway-auth-was-not-broken-on
 ---
+
 # slang-mcp degraded: use unauth GitHub REST fallback for daily report
 
 > ⚠️ **SUPERSEDED 2026-07-17** — This described a transient migration credential regression (token-refresh cron silently died: gh missing on the new host → set -euo pipefail aborted before the onecli secret updates → App token expired hourly). FIXED: gh 2.96 installed on prod+lego, cron guarded, github.com App-token secrets refresh; git-push split into /shader-slang/slang* (App) + /slang-coworkers/<repo>* (USER PAT) non-overlapping secrets. Verified: actions total_count=40000, GraphQL OK, both git-push targets OK. **Do NOT treat GitHub auth/actions/GraphQL/git-push as down.** The diagnostic *techniques* below remain useful; the outage itself is resolved.

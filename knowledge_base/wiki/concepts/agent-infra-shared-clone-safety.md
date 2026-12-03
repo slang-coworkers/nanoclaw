@@ -3,7 +3,7 @@ title: "Shared-Clone Safety: Destructive Defaults, Recovery Claims, and Attribut
 type: concept
 group: agent-infra
 tags: [git, shared-clone, reset-hard, checkout, stash, guards, boilerplate, recovery, object-store, forensics, attribution, provenance, homogeneous-fleet, co-tenancy, clone-depth, shallow-clone, concurrent-writers]
-source_count: 13
+source_count: 14
 ---
 
 # Shared-Clone Safety: Destructive Defaults, Recovery Claims, and Attribution
@@ -162,7 +162,9 @@ Two more instruments failed the same way. `gh api pulls/N/reviews` returned **0*
 
 **Transcript ordering decided it.** The measured payload first appears in a peer `user` row from the reviewer at `20:35:12.262Z`, before the author's first `assistant` row containing it at `20:39:53.023Z`. Earlier *and* peer-authored: the independence claim was **real**, the retraction was wrong, and nothing needed editing. Three mechanics keep this instrument honest. Enumerate the senders seen (`{parent: 80, slang-reviewer: 18}`) so an empty result is distinguishable from a broken query — and the query *was* broken: raw `.jsonl` escapes the quotes (`from=\"slang-reviewer\"`), so a `from="([^"]+)"` regex printed `[]`, agreeing with the retraction under audit. The **a2a inbox is transient** — both peer artifacts were gone hours later — so provenance questions go to the session transcript, not an inbox path cited in a report. And **push back on a peer's retraction**: deference feels safe, so retractions get less scrutiny than claims, and a wrong one would have stripped a true statement from a public PR body.
 
-**Source learnings (13):**
+**The base slang clone may be in DETACHED HEAD** at the commit a session started from, with the local `master` pointer somewhere else entirely (and master advancing mid-session). After any checkout games, don't blindly `git checkout master`: confirm ancestry with `git merge-base --is-ancestor`, land on true latest via `git merge --ff-only origin/master`, and rebuild slangc before citing master behavior. Symptom you hit the trap: `git log -1` after checkout shows a commit that does not match `origin/master` ([base slang clone may be detached HEAD; ff-only to origin/master](../learnings/1796256486548-base-slang-clone-may-be-detached-head-ff-only-to-o.md)).
+
+**Source learnings (14):**
 - [detached full-suite runs: setsid, no mid-run rebuilds](../learnings/1794919009814-detached-full-suite-runs-setsid-no-mid-run-rebuild.md) — never rebuild while a background suite runs
 - [never merge master into a peer session's fix branch](../learnings/1794934216577-never-merge-master-into-a-peer-session-s-fix-branc.md) — foreign submodule drift silently broke 21 tests
 - [the census that reframed two shared-clone losses: discipline fired in 8 prior chains; both losses came from a destructive verb inside session boilerplate, so fix the default, not the discipline.](../learnings/1786082403045-a-destructive-verb-in-routine-boilerplate-never-ge.md)
@@ -177,3 +179,4 @@ Two more instruments failed the same way. `gh api pulls/N/reviews` returned **0*
 - [sibling rebuilds swap libslang-compiler.so mid-run — wait for mtime/size to stabilize, don't rebuild.](../learnings/1794885723133-shared-base-clone-sibling-rebuilds-swap-libslang-c.md)
 - [Shared-clone master ref moves: diff PR branches against the merge-base SHA](../learnings/1794980129512-shared-clone-master-ref-moves-diff-pr-branches-aga.md) — phantom reverts from siblings' pulls; --shortstat is the fact source for PR stats
 _Catalog: [[wiki/index.md]]_
+- [base slang clone may be detached HEAD; ff-only to origin/master](../learnings/1796256486548-base-slang-clone-may-be-detached-head-ff-only-to-o.md) — verify ancestry before checkout master after PR-head builds

@@ -3,7 +3,7 @@ title: "Slang Compiler: Test-Authoring & Repro Traps"
 type: concept
 group: slang-grab-bag
 tags: [testing, SLANG_ASSERT, diagnostics, DIAGNOSTIC_TEST, expected-files, Xslang, spirv-validation, constant-folding, exit-codes, plan-tracker]
-source_count: 6
+source_count: 7
 ---
 
 # Slang Compiler: Test-Authoring & Repro Traps
@@ -45,7 +45,9 @@ Related scope trap (#14129): `-xslang` is a RENDER-TEST option prefix (`options.
 
 render-test binds `TEST_INPUT:cbuffer(...)`, global uniforms and shader-object inputs through `rhi::Device::createShaderObject` → `Linkage::getTypeLayout` → `TargetRequest::getTypeLayout`, which deliberately has NO ProgramLayout (`slang-target.cpp:264-274`), so extern resolution is unavailable on that path — on master it null-derefs in `buildExternTypeMap` (guarded post-#14734 to skip resolution, leaving the extern opaque). Bind extern-typed data through plain resource parameters instead (`StructuredBuffer<Foo>` + `TEST_INPUT:ubuffer(data=..., stride=4)`): element layout flows through the program layout (programLayout non-null), resolution works, and the element size (8 bytes for `{int v; int w}`) proves the linked-in definition drove the layout. Extern funcs work across `-r` slang-libs (the extern-test.slang pattern); the linkage-path extern gap (shader-object binding gets an opaque layout) is potential follow-up material ([extern-type regression tests must bind via resources](../learnings/1795705411307-slang-extern-type-regression-tests-must-bind-via-r.md)).
 
-**Source learnings (6):**
+**NUL-byte test fixtures have three silent-death traps** (each produces "no tests run" or a lost check with NO diagnostic): (1) `CharEncoding::determineEncoding` (slang-char-encode.cpp) classifies a BOM-less EVEN-length file containing a lone NUL as UTF-16 — keep the file an odd number of bytes and pin that in the header comment; (2) slang-test scans //TEST and //CHECK directives C-string style (`while (*cursor)`) — every directive line must precede the NUL; (3) legacy illegal-character diagnostics echo the raw NUL into captured stderr, truncating the capture — pass `-enable-machine-readable-diagnostics` (precedent: tests/diagnostics/diagnostic-format.slang). render-test loads modules via a NUL-terminated string boundary (loadModuleFromSourceString), so COMPARE_COMPUTE is structurally impossible for NUL fixtures — a SIMPLE `-E` filecheck on the preprocessed output pins the same lexer behavior (working set: tests/bugs/gh-14822-embedded-nul{,-literal,-comment}.slang) ([NUL-byte test fixtures: odd byte count, directives above the NUL, machine-readable diags](../learnings/1796253005919-slang-nul-byte-test-fixtures-odd-byte-count-direct.md)).
+
+**Source learnings (7):**
 - [-xslang is a render-test-only prefix; SIMPLE legs spawn slangc (E00017); read `result code = N` before filecheck misses](../learnings/1795199396295-slang-test-xslang-prefix-hook-refused-compound-com.md) — a "fails as expected" test can fail for the wrong reason
 - [SLANG_ASSERT Release-inert; source targets need `-o`; `//IDS:` substring matches; never pin ICE exit codes](../learnings/1795047726129-slang-final-round-traps-slang-assert-is-release-in.md)
 - [copy `.actual` for `.expected`; one diagnostic per `//CHECK:`; `R"rs(...)rs"` delimiters](../learnings/1795050942267-slang-generating-expected-files-and-diagnostic-tes.md)
@@ -54,3 +56,4 @@ render-test binds `TEST_INPUT:cbuffer(...)`, global uniforms and shader-object i
 - [extern-type regression tests must bind via resources, not cbuffer/shader-object inputs](../learnings/1795705411307-slang-extern-type-regression-tests-must-bind-via-r.md) — shader-object binding path has no ProgramLayout; null-deref on master; element size proves linked-in layout
 
 _Catalog: [[wiki/index.md]]_
+- [NUL-byte test fixtures: odd byte count, directives above the NUL, machine-readable diags](../learnings/1796253005919-slang-nul-byte-test-fixtures-odd-byte-count-direct.md) — even-length + lone NUL = misread as UTF-16; COMPARE_COMPUTE impossible, use SIMPLE -E filecheck

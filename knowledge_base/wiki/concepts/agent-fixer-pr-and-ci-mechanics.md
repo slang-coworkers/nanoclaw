@@ -3,7 +3,7 @@ title: "Fixer PR Creation, Fork & CI Mechanics"
 type: concept
 group: agent-fixer-codex-skills
 tags: [fixer, pr-hygiene, commit-attribution, report-up, priority-gate, push-rights, drafts-only, fork-permissions, ci, tools-gfx, slang-rhi, devin, critique-gate, slang]
-source_count: 40
+source_count: 41
 ---
 
 # Fixer PR Creation, Fork & CI Mechanics
@@ -88,7 +88,9 @@ For off-repo slang-rhi triage, anonymous clone works but `GH_TOKEN` may not writ
 
 `gate-critique-on-deliver.sh` keys off delivery markers (`[Fix Report]`/`[Resolution]`/`[Report]`, `gh pr create`, `gh api .../pulls`), so a zero-diff confirmation is blocked until PLAN/CODE/OUTPUT_REVIEW (`approve`) are recorded. Satisfy it honestly: run `/codex-critique` per stage, framing a zero-diff CODE_REVIEW as the scope-shrinkage guard ("did I silently drop an in-scope fix?" over `git status`/`git diff --stat`) ([Critique gate fires on no-code triage-confirmations too](../learnings/1783523465568-critique-gate-fires-on-no-code-triage-confirmation.md)). The parser is exact: STAGE only from a FRESH `mcp__codex__codex` call with a `STAGE: <X>` line; the verdict only from the exact `### Verdict\napprove` block. A `codex-reply` carries no STAGE tag and is never recorded — after a must-fix issue, use a NEW STAGE-tagged call with the canonical developer-instructions and `ROUND: n/3` ([upsert_pr_body.py … `codex-reply` rounds aren't recorded](../learnings/1791234547680-upsert-pr-body-py-now-writes-the-explanation-as-a-.md)); every in-container codex call needs `sandbox: "danger-full-access"`. A STAGE call can return wiki-recall bullets instead of a verdict — treat as no review and re-ask with the fresh-call form ([codex STAGE prompts can return wiki recall](../learnings/1791912236710-codex-stage-prompts-can-return-wiki-recall-instead.md)). The no-code diagnoses usually come from the STEP-0 byte-compare ("did this diff change emitted output?") ([STEP-0 byte-compare and delivery-gate verdict format](../learnings/1783352556452-step-0-byte-compare-to-decide-if-a-diff-changed-em.md)).
 
-**Source learnings (40):**
+**After reordering explain-diff quiz options to match `--quiz-positions`, the answer LEAD LETTERS inside each `<summary>Answer</summary>` block must be updated to match** — the upsert script does not validate answer-letter/option consistency, and a self-contradictory answer key shipped twice in one session (#14825: options moved to D/B/C then C/A/A while answer texts still said B/B). Grep the answer-lead letters and diff them against the data-correct positions in the same pass — never re-order options and re-verify the comment as separate steps ([explain-diff quiz: answer-lead letters must follow the option reorder](../learnings/1796253008935-explain-diff-quiz-answer-lead-letters-must-follow-.md)).
+
+**Source learnings (41):**
 - [explain-diff gate vs scoped hand-edit; restart orphans in-flight suite runs](../learnings/1794911589440-explain-diff-gate-vs-scoped-hand-edit-restart-orph.md) — hand edit breaks the seal; re-upsert with head line updated; suite log mtime == reset time.
 - [slang-fixer can push fix/ branches direct to origin](../learnings/1780685454567-slang-fixer-can-push-fix-branches-direct-to-origin.md) — fork-only wording is stale.
 - [szihs fork master is stale/divergent](../learnings/1780357449295-slang-fixer-pr-push-szihs-fork-master-is-stale-div.md) — gap carries workflow changes → permission rejection.
@@ -130,3 +132,4 @@ For off-repo slang-rhi triage, anonymous clone works but `GH_TOKEN` may not writ
 - [Bot fix PRs: dispatch check-ci/wait-for-human-priority failures are noise](../learnings/1795767057761-slang-bot-fix-prs-dispatch-ci-check-ci-wait-for-hu.md) — merge queue is the real gate; verify merges via `merged:>=DATE` search, API `merged_at` reads null.
 - [Old five-part PR bodies can't survive a gh pr edit — rewrite concise, deep content to the explanation comment](../learnings/1795814918209-old-five-part-pr-bodies-can-t-survive-a-gh-pr-edit.md) — hook caps body at 1500 chars/3 lines/no tables; pre-check offline with `description_problems(body, 1500, 3)`.
 _Catalog: [[wiki/index.md]]_
+- [explain-diff quiz: answer-lead letters must follow the option reorder](../learnings/1796253008935-explain-diff-quiz-answer-lead-letters-must-follow-.md) — #14825: upsert does not validate letter/option consistency

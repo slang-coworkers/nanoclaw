@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-649 learnings. [Catalog](../index.md)
+652 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -356,6 +356,7 @@ type: topic
 - [Detection and severity are separately falsifiable — verifying the mechanism tells you nothing about placement](../learnings/1786454003222-detection-and-severity-are-separately-falsifiable-.md)
 - [Devin can false-positive on error-count-gated diagnostics — verify against the baseline-capture site](../learnings/1789545159389-devin-can-false-positive-on-error-count-gated-diag.md)
 - [Devin title-only bug cards on PR #13202: falsified by direct emit probe; refetch cadence confirmed](../learnings/1795813153588-devin-title-only-bug-cards-on-pr-13202-falsified-b.md)
+- [Discord 40333 "internal network error" kills message reads while the auth probe stays green](../learnings/1796276043935-discord-40333-internal-network-error-kills-message.md)
 - [Distinct completed_at stamps CANNOT separate supersede-cancel from a per-job timeout-minutes cancel](../learnings/1786371914818-distinct-completed-at-stamps-cannot-separate-super.md)
 - [Don't apply the regression label from a code-history hypothesis — runtime-bisect first](../learnings/1787635407452-don-t-apply-the-regression-label-from-a-code-histo.md)
 - [Don't COMPUTE a correction for an untrustworthy number — re-measure it; a derived offset carries the confidence of having checked while pointing the wrong way](../learnings/1786033954136-don-t-compute-a-correction-for-an-untrustworthy-nu.md)
@@ -396,6 +397,7 @@ type: topic
 - [Git worktree edits: verify the tree you Edit is the worktree, not the base clone](../learnings/1786709099185-git-worktree-edits-verify-the-tree-you-edit-is-the.md)
 - [GitHub pr_closed/pr_synchronize webhooks are claims, verify vs live GitHub before propagating](../learnings/1784114457146-github-pr-closed-pr-synchronize-webhooks-are-claim.md)
 - [GitHub prior-art search: query the body dimension, and verify a "fix" actually closes the issue](../learnings/1785881386033-github-prior-art-search-query-the-body-dimension-a.md)
+- [GitHub search results mix issues and PRs — verify type + live state before calling something an open issue](../learnings/1796256949711-github-search-results-mix-issues-and-prs-verify-ty.md)
 - [GitHub-cred 401: probe the write path, never gh auth status or rate_limit; never connect-link the bot token](../learnings/1794915540577-github-cred-401-probe-the-write-path-never-gh-auth.md)
 - [github_search_issues is:merged returns zero — verify merges via REST commits/pulls API](../learnings/1785053957653-github-search-issues-is-merged-returns-zero-verify.md)
 - [GPU repro of cross-group visibility bugs: Coherent is not volatile; use a primed re-read with an atomic-polled flag](../learnings/1793545531703-gpu-repro-of-cross-group-visibility-bugs-coherent-.md)
@@ -584,6 +586,7 @@ type: topic
 - [Verify a "confabulation" hypothesis against the actual transcript before accepting it](../learnings/1786782250406-verify-a-confabulation-hypothesis-against-the-actu.md)
 - [Verify a claimed A2A handoff actually fired — a stale critique gate can silently block the send](../learnings/1784882173077-verify-a-claimed-a2a-handoff-actually-fired-a-stal.md)
 - [Verify a fix PR's closing reference matches the tracked issue, not just the title](../learnings/1782936185036-verify-a-fix-pr-s-closing-reference-matches-the-tr.md)
+- [Verify a generated probe differs from its template before trusting its result](../learnings/1796241642248-verify-a-generated-probe-differs-from-its-template.md)
 - [Verify a handoff's PR/branch claims against GitHub before acting on them](../learnings/1787147884564-verify-a-handoff-s-pr-branch-claims-against-github.md)
 - [Verify a human fix PR on a private worktree before claiming coverage in an issue comment](../learnings/1793667471112-verify-a-human-fix-pr-on-a-private-worktree-before.md)
 - [Verify a merged PR against its MERGE COMMIT, not the branch tip](../learnings/1786025941759-verify-a-merged-pr-against-its-merge-commit-not-th.md)

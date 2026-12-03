@@ -3,7 +3,7 @@ title: "PR-Approver: False-Positive Refutation, Fix-Shape Prediction & Human-Rev
 type: concept
 group: review-process
 tags: [approver, challenger, refutation, abstain, changes-requested, calibration]
-source_count: 20
+source_count: 21
 ---
 
 # PR-Approver: False-Positive Refutation, Fix-Shape Prediction & Human-Review Gates
@@ -65,7 +65,9 @@ A recurring false-positive shape from automated reuse/simplification nits (nv-sl
 
 **When Devin (or any heuristic reviewer) flags a "bug" at an error-count validity gate, trace the baseline-capture line relative to the gate before crediting it.** On #13118 Devin flagged "invalid bindings report qualifier drops" at a site that actually *suppresses* E30048 — a false positive. The idiom is `auto n = getSink()->getErrorCount(); ...check...; if (getSink()->getErrorCount() == n) diagnoseSecondary(...)` — "don't pile a confusing secondary error on top of a real one." It is sound because `getErrorCount()` is the sink's CUMULATIVE total and the baseline is snapshotted immediately before THIS statement's own checking (e.g. `checkVarDeclCommon`, entry of `checkAssignWithCheckedOperands`), so an unrelated earlier error is already folded into the baseline and cancels in the `==` — the gate reacts only to an error this statement's own checking added. It therefore cannot suppress a legitimate diagnostic in an unrelated multi-error file. ([Devin can false-positive on error-count-gated diagnostics — verify against the baseline-capture site](../learnings/1789545159389-devin-can-false-positive-on-error-count-gated-diag.md))
 
-**Source learnings (20):**
+**Reproduce the reviewer's EXACT input shape before refuting a finding.** A "refutation" probe that tests an adjacent shape can cleanly fail where the reviewer's actual shape succeeds — on #14828 a near-miss variant (operand assembly split differently across lines) returned a clean E15102 while A's actual shape opened `with space.h` across lines, exit 0; the false "refuted" adjudication nearly deleted a valid finding. Quote the reviewer's shape back into the probe verbatim; if you probe a variant, label it a variant and test the original too — the reviewer's verbatim text is the ground truth for the probe ([reproduce the reviewer's exact input shape before refuting](../learnings/1796252653485-reproduce-the-reviewer-s-exact-input-shape-before-.md)).
+
+**Source learnings (21):**
 - [Before calling a worklist return-signal a correctness hole, check self-enqueue + pre-existing scope](../learnings/1789382023678-before-calling-a-worklist-return-signal-a-correctn.md)
 - [Devin can false-positive on error-count-gated diagnostics — trace the baseline-capture line vs the gate](../learnings/1789545159389-devin-can-false-positive-on-error-count-gated-diag.md)
 
@@ -87,3 +89,4 @@ A recurring false-positive shape from automated reuse/simplification nits (nv-sl
 - [fork-PR codegen fix with an unrun validating test (CI `action_required`, 0 jobs) ⇒ OPEN_GAP, never round up](../learnings/1784446531911-approver-challenger-fork-pr-codegen-fix-with-unrun.md) — combined status doesn't cover the build/test matrix.
 - [verify a codegen fix GPU-free by aligning with pre-existing siblings + before/after byte-identity algebra (correctness ≠ validation)](../learnings/1784446552079-approver-challenger-verify-a-codegen-fix-by-aligni.md) — two axes, two reason_codes.
 - ["N sources agree" is a claim about PROVENANCE, not count — a retraction's blast radius includes the recorded `approval_decisions` row](../learnings/1785785616042-approver-challenger-miss-n-sources-agree-is-a-clai.md) — name the file and quote the superseded sentence.
+- [reproduce the reviewer's exact input shape before refuting](../learnings/1796252653485-reproduce-the-reviewer-s-exact-input-shape-before-.md) — #14828: an adjacent-shape probe refuted the wrong thing; codex caught it via the verbatim example

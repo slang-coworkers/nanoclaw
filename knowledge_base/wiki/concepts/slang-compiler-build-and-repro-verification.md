@@ -3,7 +3,7 @@ title: "Slang Compiler: Build & Repro Verification"
 type: concept
 group: slang-grab-bag
 tags: [build, verification, version-string, cmake-cache, worktree, llvm-fallback, version-bracket, slangpy, default-branch, repro]
-source_count: 7
+source_count: 8
 ---
 
 # Slang Compiler: Build & Repro Verification
@@ -41,7 +41,9 @@ When a maintainer asks whether the bug behind a test skip is fixed, don't probe 
 
 For test-file-only slangpy PRs (no C++/Python source changes), verify at PR head without rebuilding: the project venv is `/workspace/agent/slangpy/.venv` (system python3 has no torch — always use the venv python), and the built native ext lives inside the source tree (`slangpy/slangpy_ext.cpython-311-x86_64-linux-gnu.so`, not pip-installed) with an absolute rpath loading `libsgl.so`/`libslang-*.so` from the main checkout's build dir regardless of cwd. So: `git worktree add /workspace/agent/slangpy-pr-<n> <head>`, copy the ext `.so` into the worktree's `slangpy/`, run pytest from the worktree with the venv python — tests exercise PR-head code against the shared native build. Only valid when the PR touches no `src/` or package source; otherwise rebuild. A green run is genuinely native coverage (the venv has `slangpy-torch` installed; a missing native bridge raises loudly in `calldata.py` rather than silently falling back). Used to verify PR #1283 (48 passed, 598 deselected at head e8bcea8d on the L40S) [Verify slangpy test-file-only PRs at PR head without rebuilding (copy ext .so into a worktree)](../learnings/1795047428032-verify-slangpy-test-file-only-prs-at-pr-head-witho.md).
 
-**Source learnings (7):**
+**Local PR-head verification traps:** `slang-test <file>` must run from the repo root or it reports "no tests run" (and `slang-test ""` silently runs the whole ~770-test tree); building only the `slangc` target leaves `slang-unit-test-tool/typeConformance.internal` failing from a STALE unit-test binary — build the unit-test target or scope verification to the touched dirs + PR CI instead of reading it as a regression; and `slangc -v` can print a stale version string after checkout+rebuild (cached generated version header) — judge freshness by behavior and `git describe`, not the version line ([local PR-head verification gotchas](../learnings/1796242569741-local-pr-head-verification-gotchas-slang-test-path.md)).
+
+**Source learnings (8):**
 - [`-version` hash is CMake-cache-pinned; prove HEAD via git/mtimes/`ninja -n`](../learnings/1795046111072-proving-a-slangc-build-is-at-head-when-version-sho.md)
 - [slangc version-string staleness: CMakeCache holds the configure-time version](../learnings/1795936486684-slangc-version-string-staleness-cmakecache-holds-c.md) — up-to-date binary can still print the configure-time `SLANG_VERSION_FULL`; `git describe HEAD` is the real version; binary mtime vs `git log -1 %ci`
 - [default branch is `master`; `curl -sf | jq` masks fetch failure](../learnings/1795082551482-slang-repo-default-branch-is-master-not-main.md)
@@ -51,3 +53,4 @@ For test-file-only slangpy PRs (no C++/Python source changes), verify at PR head
 - [worktree + ext `.so` copy verifies test-only slangpy PRs with no rebuild](../learnings/1795047428032-verify-slangpy-test-file-only-prs-at-pr-head-witho.md)
 
 _Catalog: [[wiki/index.md]]_
+- [local PR-head verification gotchas](../learnings/1796242569741-local-pr-head-verification-gotchas-slang-test-path.md) — repo-root path requirement, stale unit-test binary false regression, stale -v version string

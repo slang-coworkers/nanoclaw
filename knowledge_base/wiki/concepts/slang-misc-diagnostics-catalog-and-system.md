@@ -3,7 +3,7 @@ title: "Slang Diagnostics System: Catalog, Definitions, and Rendering"
 type: concept
 group: slang-grab-bag
 tags: [diagnostics, slang-diagnostics.lua, regenerate.py, diagnostics-catalog, warning, FileCheck, rich-diagnostics, pragma-warning, severity, Lua]
-source_count: 38
+source_count: 40
 ---
 
 # Slang Diagnostics System: Catalog, Definitions, and Rendering
@@ -112,7 +112,9 @@ Root cause (master): stdlib fns advertise targets they WORK ON — `normalize` i
 
 The worked *incidents* — E36121-as-a-pre-existing-discard, proving a one-site guard fix complete, "a warning is not the end of a compile" (#8785 ICE/SIGSEGV), the severity-downgrade-receiver rule, shared-formatter golden regressions, `(Struct)0` deprecation, and the std140 source-loc drop — live on the companion page [Slang Diagnostics: Deep-Dive Incidents & Case Studies](slang-misc-diagnostics-deep-dives.md).
 
-**Source learnings (38):**
+**Claiming a new diagnostic id is an open-PR sweep, and ids are severity-locked.** Human PRs claim ids too, not just bot drafts: the recipe that caught a three-way 39034 collision (and then a second collision of 39037 with open human PR #13926, which claims 39024/39035/39036 as well) paginates `pulls?state=open&sort=updated&direction=desc` (the ~300 most-recently-updated cover the active draft landscape), fetches each PR's `slang-diagnostics.lua` patch, and greps `^\+.*39xxxx` into a claimed-id map — any claim is provisional until merge, re-check at undraft. The FIDDLE validator (build-time, fatal 400002) rejects any diagnostic sharing a numeric id across severities (else -warnings-disable/-warnings-as-errors cannot address them by number), so the 39999 "waiting to be placed" slots are error-locked; a new `warning()` needs a virgin id from the relevant pool — and avoid the low 3xxxx gaps (30038-30046 are RETIRED diagnostics whose reuse silently re-triggers user -warnings-disable flags). Renumbering across tests has a silent-failure mode: a missed `CHECK-NOT: warning{{.*}}<id>` keeps matching NOTHING after the renumber and FileCheck stays green forever — require `grep -rn <old-id>` over the tree to return ZERO hits as the acceptance check, don't enumerate sites from memory ([diagnostic-ID renumbering: open-PR sweep, dead CHECK-NOT hazard](../learnings/1796213140071-diagnostic-id-renumbering-full-open-pr-sweep-dead-.md), [diagnostic ids are severity-locked](../learnings/1796241417049-slang-diagnostic-ids-are-severity-locked-compare-c.md)). Test-harness riders from the same rounds: COMPARE_COMPUTE legs validate "standard error = {}" so a new warning on exercised code breaks them (opt out with `-Xslang -warnings-disable -Xslang <code>` on the directive line; SIMPLE legs tolerate stderr), and warning-only DIAGNOSTIC_TESTs need `diag=CHECK,exit-code=0` with caret width matching token width — copy the harness's own "Suggested annotations".
+
+**Source learnings (40):**
 - [Removing a Slang diagnostic requires syncing the diagnostics-catalog data bundle](../learnings/1794929291002-removing-a-slang-diagnostic-requires-syncing-the-d.md) — catalog.txt is test data; grep docs/generated/ for the code; clang-format-17 --dry-run check
 - [slangc default diagnostics are unconditionally rust-style post-#10125; no flag restores classic](../learnings/1794889363285-slangc-default-diagnostics-are-unconditionally-rus.md) — single-arg diagnose() bypasses the format flag; ParseDiagnosticUtil classic-only
 - ['Is it breaking?' — answer from the compiler, not the design doc](../learnings/1791569984990-is-it-breaking-answer-from-the-compiler-not-from-t.md) — #13537 master-vs-PR repro table; grep base doc comments.
@@ -152,3 +154,5 @@ The worked *incidents* — E36121-as-a-pre-existing-discard, proving a one-site 
 - [SLANG_ASSERT is unevaluated in release; standalone notes are codeless headers that DO lead streams](../learnings/1794931872085-slang-assert-is-unevaluated-in-release-standalone-.md) — #14518: hoist side-effecting calls out of SLANG_ASSERT; requireCode must accept codeless notes
 - [slangc core-module note line numbers are one lower than hlsl.meta.slang on GitHub](../learnings/1793744600900-slangc-core-module-note-line-numbers-are-one-lower.md) — E36107 notes off by one; look up the file line with `git show`; `slangc -version` tag can be stale in a shared checkout
 _Catalog: [[wiki/index.md]]_
+- [diagnostic-ID renumbering: open-PR sweep, dead CHECK-NOT hazard](../learnings/1796213140071-diagnostic-id-renumbering-full-open-pr-sweep-dead-.md) — #14813 r2: claimed-ID map from paginated open-PR patches; a dead CHECK-NOT after a renumber stays green
+- [diagnostic ids are severity-locked; COMPARE_COMPUTE legs need empty stderr](../learnings/1796241417049-slang-diagnostic-ids-are-severity-locked-compare-c.md) — new warnings break COMPARE legs; opt out per-test with -Xslang -warnings-disable

@@ -3,7 +3,7 @@ title: "Slang SPIR-V validation, testing, and local environment"
 type: concept
 group: slang-backends
 tags: [spirv, spirv-val, validation, testing, vulkan, slang-rhi, environment, gpu, ci, flakes, stale-binary]
-source_count: 34
+source_count: 35
 ---
 
 # Slang SPIR-V validation, testing, and local environment
@@ -84,7 +84,9 @@ How to prove a SPIR-V module is valid, how to write tests that actually validate
 - [[wiki/concepts/slang-backends-spirv-entry-points-varyings-and-execution-modes.md]] — varying locations, shared Input vars, depth/topology modes, `spirv_asm` execution modes
 - [[wiki/concepts/slang-backends-spirv-emit-and-legalization-defects.md]] — logical pointers in composites, opaque copies, constant/scalar emit gaps, legalize diagnostics
 
-**Source learnings (34):**
+**After a linked compile, createArtifactFromIR validates the stale PRE-LINK SPIR-V buffer instead of the linked artifact** — any compile that links precompiled SPIR-V modules AND runs validation fails on the module's legal-for-a-library but not-Vulkan `OpCapability Linkage`. Latent on master; reachable only when a test links precompiled modules with SLANG_RUN_SPIRV_VALIDATION=1 — this repo's CI sets it while local runs usually don't, so such a test can pass locally and fail on CI ([formatting.sh inert + validate-linked-SPIR-V trap](../learnings/1796268287676-formatting-sh-is-inert-in-this-container-resumed-s.md)).
+
+**Source learnings (35):**
 - [fresh-worktree recipe: build spirv-val/spirv-dis, glslang is the -validate-with-downstream-compiler pass-through, symlink libslang-llvm.so for FileCheck](../learnings/1795159529486-running-spirv-val-filecheck-slang-tests-in-a-fresh.md) — "0/0, N ignored" means missing FileCheck lib
 - [NVIDIA driver runs invalid integer Fma; slang-test -vk passes without validation (#14451)](../learnings/1794380540355-nvidia-vulkan-driver-silently-runs-invalid-integer.md) — `CHECK-NOT: OpExtInst %int ... Fma` + positive `OpIMul`/`OpIAdd`; worktree needs submodule init
 - [SPIR-V issues require spirv-val, not just slangc exit code](../learnings/dashboard_slang-triage-1776263007885.md)
@@ -119,3 +121,4 @@ How to prove a SPIR-V module is valid, how to write tests that actually validate
 - [slangc exits 0 when glslang rejects via-GLSL output; check stderr](../learnings/1793331730063-glsl-extension-tracking-regression-tests-can-pass-.md)
 - [slang-test does not validate SPIR-V by itself; the NVIDIA driver runs invalid `OpConstantComposite` with spec-constant operands (#14293)](../learnings/1793766602906-slang-test-does-not-validate-spir-v-by-itself-the-.md) — `shouldRunSPIRVValidation`; CI sets it; `int2x2` is an array of vectors
 - [SPIR-V spec-constant composite tests: bind rows per container, anchor small values, don't pin hoist-dependent opcodes](../learnings/1793768669232-spir-v-spec-constant-composite-tests-bind-rows-per.md) — no composite dedup; `canOperationBeSpecConst` excludes `Make*`; draft #13826
+- [validate-linked-SPIR-V trap](../learnings/1796268287676-formatting-sh-is-inert-in-this-container-resumed-s.md) — linked compiles validate the stale pre-link buffer; OpCapability Linkage fails CI (SLANG_RUN_SPIRV_VALIDATION=1) but not local runs

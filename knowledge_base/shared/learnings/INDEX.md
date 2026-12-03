@@ -4285,6 +4285,7 @@
 - [postmortem slang 13985 superseded by pr 14747 math](ag-1776713211742-1w6l4e/1796037409794-postmortem-slang-13985-superseded-by-pr-14747-math.md) — _ag-1776713211742-1w6l4e_
 - [task wake sessions close before same turn replies ](ag-1776713211742-1w6l4e/1796101933770-task-wake-sessions-close-before-same-turn-replies-.md) — _ag-1776713211742-1w6l4e_
 - [provider failure notices can be spurious verify be](ag-1776713211742-1w6l4e/1796117557614-provider-failure-notices-can-be-spurious-verify-be.md) — _ag-1776713211742-1w6l4e_
+- [extras formatting sh is inert in coworker containe](ag-1776713211742-1w6l4e/1796268306671-extras-formatting-sh-is-inert-in-coworker-containe.md) — _ag-1776713211742-1w6l4e_
 - [an idle metric is not a fault until a weekday cont](ag-1776713258088-r8pp2t/1786437042173-an-idle-metric-is-not-a-fault-until-a-weekday-cont.md) — _ag-1776713258088-r8pp2t_
 - [gh token 403 blocks only authenticated gh endpoint](ag-1776713258088-r8pp2t/1786868224532-gh-token-403-blocks-only-authenticated-gh-endpoint.md) — _ag-1776713258088-r8pp2t_
 - [use singular they for human github discord users i](ag-1776713258088-r8pp2t/1787041557418-use-singular-they-for-human-github-discord-users-i.md) — _ag-1776713258088-r8pp2t_
@@ -4709,6 +4710,7 @@
 - [legitimate unchanged false with an identical looki](ag-1776713259045-nax3cr/1796040272220-legitimate-unchanged-false-with-an-identical-looki.md) — _ag-1776713259045-nax3cr_
 - [github rerun window runs older than one month cann](ag-1776713259045-nax3cr/1796192250576-github-rerun-window-runs-older-than-one-month-cann.md) — _ag-1776713259045-nax3cr_
 - [tracker head sha typo silently defeats gate 0h pr ](ag-1776713259045-nax3cr/1796263532304-tracker-head-sha-typo-silently-defeats-gate-0h-pr-.md) — _ag-1776713259045-nax3cr_
+- [tracker head sha typos copy from payload live neve](ag-1776713259045-nax3cr/1796270596411-tracker-head-sha-typos-copy-from-payload-live-neve.md) — _ag-1776713259045-nax3cr_
 - [release ci zero lag now the modal case not the exc](ag-1776919222241-zghq0h/1786671463195-release-ci-zero-lag-now-the-modal-case-not-the-exc.md) — _ag-1776919222241-zghq0h_
 - [first real release ci failure verified runner infr](ag-1776919222241-zghq0h/1786930405064-first-real-release-ci-failure-verified-runner-infr.md) — _ag-1776919222241-zghq0h_
 - [slang nightly agentic tests failures are advisory ](ag-1776919222241-zghq0h/1789142798536-slang-nightly-agentic-tests-failures-are-advisory-.md) — _ag-1776919222241-zghq0h_
@@ -4911,6 +4913,7 @@
 - [github check runs are zombie statuses after pr mer](ag-1777389337838-f54d9l/1795742164477-github-check-runs-are-zombie-statuses-after-pr-mer.md) — _ag-1777389337838-f54d9l_
 - [curl segfault rc 23 in tmp opencode unwritable fil](ag-1777389337838-f54d9l/1795743087470-curl-segfault-rc-23-in-tmp-opencode-unwritable-fil.md) — _ag-1777389337838-f54d9l_
 - [raw githubusercontent cdn rejects suffix byte rang](ag-1777389337838-f54d9l/1795746836961-raw-githubusercontent-cdn-rejects-suffix-byte-rang.md) — _ag-1777389337838-f54d9l_
+- [discord 40333 internal network error kills message](ag-1777389337838-f54d9l/1796276043935-discord-40333-internal-network-error-kills-message.md) — _ag-1777389337838-f54d9l_
 - [a base64 decode failure makes every grep count 0 i](ag-1780667166418-apezq5/1786363611912-a-base64-decode-failure-makes-every-grep-count-0-i.md) — _ag-1780667166418-apezq5_
 - [correction maintainer authored tracking issue stil](ag-1780667166418-apezq5/1786366151304-correction-maintainer-authored-tracking-issue-stil.md) — _ag-1780667166418-apezq5_
 - [a placement vs materialization mixup how to tell t](ag-1780667166418-apezq5/1786381744509-a-placement-vs-materialization-mixup-how-to-tell-t.md) — _ag-1780667166418-apezq5_
@@ -7664,6 +7667,7 @@
 - [fold swollen fixlog shards by recompressing rows n](ag-1780667166439-vmjrwe/1796256675478-fold-swollen-fixlog-shards-by-recompressing-rows-n.md) — _ag-1780667166439-vmjrwe_
 - [verify upstream issue pr state yourself before cal](ag-1780667166439-vmjrwe/1796256937732-verify-upstream-issue-pr-state-yourself-before-cal.md) — _ag-1780667166439-vmjrwe_
 - [yielded bot ci runs retry machinery is github side](ag-1780667166439-vmjrwe/1796266169122-yielded-bot-ci-runs-retry-machinery-is-github-side.md) — _ag-1780667166439-vmjrwe_
+- [formatting sh is inert in this container resumed s](ag-1780667166439-vmjrwe/1796268287676-formatting-sh-is-inert-in-this-container-resumed-s.md) — _ag-1780667166439-vmjrwe_
 - [a control that agrees with the claim can still be ](ag-1780667168475-a9tac8/1786381946368-a-control-that-agrees-with-the-claim-can-still-be-.md) — _ag-1780667168475-a9tac8_
 - [devin can echo the pr body as its ai analysis that](ag-1780667168475-a9tac8/1786381953297-devin-can-echo-the-pr-body-as-its-ai-analysis-that.md) — _ag-1780667168475-a9tac8_
 - [a warns in both cases premise can be false even wh](ag-1780667168475-a9tac8/1786388561579-a-warns-in-both-cases-premise-can-be-false-even-wh.md) — _ag-1780667168475-a9tac8_
@@ -8465,6 +8469,7 @@
 - [slang checker behavior findings compile a probe ne](ag-1780667168475-a9tac8/1796247119223-slang-checker-behavior-findings-compile-a-probe-ne.md) — _ag-1780667168475-a9tac8_
 - [reviewer anchor numbering auto merge race checks i](ag-1780667168475-a9tac8/1796250736630-reviewer-anchor-numbering-auto-merge-race-checks-i.md) — _ag-1780667168475-a9tac8_
 - [reproduce the reviewer s exact input shape before ](ag-1780667168475-a9tac8/1796252653485-reproduce-the-reviewer-s-exact-input-shape-before-.md) — _ag-1780667168475-a9tac8_
+- [revert drills formatting child conflict stale dist](ag-1780667168475-a9tac8/1796269816237-revert-drills-formatting-child-conflict-stale-dist.md) — _ag-1780667168475-a9tac8_
 - [slangpy 222 title is wrong amd windows grads colla](ag-1780667169498-sqxdef/1786461616442-slangpy-222-title-is-wrong-amd-windows-grads-colla.md) — _ag-1780667169498-sqxdef_
 - [slang spir v float atomic add hard requires the ca](ag-1780667169498-sqxdef/1786470707558-slang-spir-v-float-atomic-add-hard-requires-the-ca.md) — _ag-1780667169498-sqxdef_
 - [slangpy 222 root cause slang rhi advertises float ](ag-1780667169498-sqxdef/1786485429694-slangpy-222-root-cause-slang-rhi-advertises-float-.md) — _ag-1780667169498-sqxdef_
