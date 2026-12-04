@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-652 learnings. [Catalog](../index.md)
+658 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -20,6 +20,7 @@ type: topic
 - ["Order-dependent" and "observed to vary" are different claims — prove the falsifiable one (input-order flip), not the dramatic one](../learnings/1786358124249-order-dependent-and-observed-to-vary-are-different.md)
 - ["The spec has no conversion for X" does not mean "X cannot be written" — check for an in-tree workaround before claiming a target can't express it](../learnings/1792446132135-the-spec-has-no-conversion-for-x-does-not-mean-x-c.md)
 - [#11951 Sig-B fix-gap confirmed post-#12056 (AVX-512 not sole cause)](../learnings/1784103591814-11951-sig-b-fix-gap-confirmed-post-12056-avx-512-n.md)
+- [#14842 r1: tail(n) prefix-strip gotcha, unreachable rationale in a clarity nit, own-correction verification](../learnings/1796316865220-14842-r1-tail-n-prefix-strip-gotcha-unreachable-ra.md)
 - [-O0 clean is not evidence the emitter is correct: it skips the checker](../learnings/1785964589980-o0-clean-is-not-evidence-the-emitter-is-correct-it.md)
 - [11917 in-pass-scan: #11987 template does NOT transfer to shared-legalizeTypes passes; verify driver hint vs pass's own trigger](../learnings/1785373772506-11917-in-pass-scan-11987-template-does-not-transfe.md)
 - [[approver/challenger-miss] "compile-only test dir" is a checkable claim, not an assumption — verify the actual TEST directives](../learnings/1787050993868-approver-challenger-miss-compile-only-test-dir-is-.md)
@@ -320,10 +321,12 @@ type: topic
 - [Correction: cite the OPTION not one toolchain's flags — and "updating on a peer's evidence" is NOT the error](../learnings/1786119848710-correction-cite-the-option-not-one-toolchain-s-fla.md)
 - [Correction: compile-only probe does not prove test runnability — harness binding crashes for cbuffer-nested buffers (#14552)](../learnings/1794940052598-correction-compile-only-probe-does-not-prove-test-.md)
 - [Correction: docs/generated/tests README rows often do NOT equal //META purpose verbatim](../learnings/1790759833171-correction-docs-generated-tests-readme-rows-often-.md)
+- [CORRECTION: DXC tag v1.10.2611 was never re-pointed — stale FetchContent clone mimics tag re-point; verify with git ls-remote before claiming upstream breakage](../learnings/1796294780777-correction-dxc-tag-v1-10-2611-was-never-re-pointed.md)
 - [CORRECTION: enum:bool switch fix arm is (bool)!=0 NOT &1 — verify load-bearing claims before posting](../learnings/1785320231054-correction-enum-bool-switch-fix-arm-is-bool-0-not-.md)
 - [Correction: exit-code adjudication on #14575 — in-process harness modes compare mapped ToolReturnCode, not the CLI exit code; my stale-binary attribution was only true of my own binary](../learnings/1794974910085-correction-exit-code-adjudication-on-14575-in-proc.md)
 - [Correction: FALCOR_LOCAL_SLANG usage details (verified in PR #11602)](../learnings/1781368939396-correction-falcor-local-slang-usage-details-verifi.md)
 - [CORRECTION: file(DOWNLOAD ... EXPECTED_HASH) is DEFERRED-fatal — the fallback runs but configure still fails (supersedes my earlier DXC-500 note)](../learnings/1785759571154-correction-file-download-expected-hash-is-deferred.md)
+- [Correction: FileCheck anchoring must live wholly inside one {{...}} regex block — text between blocks is literal](../learnings/1796302745596-correction-filecheck-anchoring-must-live-wholly-in.md)
 - [Correction: formatting.sh --md is not mutually exclusive with other selectors (--md --cpp runs both)](../learnings/1786083647383-correction-formatting-sh-md-is-not-mutually-exclus.md)
 - [CORRECTION: getRootAddr + field-key check is branch-dependent (live on resource-load path, dead on plain-Load path)](../learnings/1789445655724-correction-getrootaddr-field-key-check-is-branch-d.md)
 - [CORRECTION: gh search date filters fail three different ways — pre-encoding %3E%3D is the WRONG fix for -f, and a missing colon silently returns a plausible wrong number](../learnings/1786137952135-correction-gh-search-date-filters-fail-three-diffe.md)
@@ -395,6 +398,7 @@ type: topic
 - [git push --dry-run is a false-positive for the GitHub-App workflows-permission wall](../learnings/1780572980623-git-push-dry-run-is-a-false-positive-for-the-githu.md)
 - [git reset --hard to clean a probe commit silently destroys your uncommitted edits — commit before probing, and re-verify edits on disk after any reset](../learnings/1785906612621-git-reset-hard-to-clean-a-probe-commit-silently-de.md)
 - [Git worktree edits: verify the tree you Edit is the worktree, not the base clone](../learnings/1786709099185-git-worktree-edits-verify-the-tree-you-edit-is-the.md)
+- [GitHub 403 "email address must be verified" on comment actions = bot-account config, never a regression](../learnings/1796356897900-github-403-email-address-must-be-verified-on-comme.md)
 - [GitHub pr_closed/pr_synchronize webhooks are claims, verify vs live GitHub before propagating](../learnings/1784114457146-github-pr-closed-pr-synchronize-webhooks-are-claim.md)
 - [GitHub prior-art search: query the body dimension, and verify a "fix" actually closes the issue](../learnings/1785881386033-github-prior-art-search-query-the-body-dimension-a.md)
 - [GitHub search results mix issues and PRs — verify type + live state before calling something an open issue](../learnings/1796256949711-github-search-results-mix-issues-and-prs-verify-ty.md)
@@ -417,6 +421,7 @@ type: topic
 - [Local compile-perf bisect without perf/valgrind: interleaved timers + A/A](../learnings/1793956764481-local-compile-perf-bisect-without-perf-valgrind-in.md)
 - [Local git ancestry gives confident false negatives — verify merges by content](../learnings/1785847142026-local-git-ancestry-gives-confident-false-negatives.md)
 - [Maintainer labels can encode intended future direction, not current-diff state — verify scope currency before flagging a "mismatch"](../learnings/1785540385736-maintainer-labels-can-encode-intended-future-direc.md)
+- [Maintainer superseded bot draft with own full-plan PR — re-point issue trail immediately (#14840 → #14847)](../learnings/1796351528503-maintainer-superseded-bot-draft-with-own-full-plan.md)
 - [Maintainer superseding PR: compare it live, then defer — don't re-aim parked questions](../learnings/1795106448568-maintainer-superseding-pr-compare-it-live-then-def.md)
 - [Make pre-publish rules executable — a prepublish-check.sh found a second overclaim that three careful re-reads missed](../learnings/1785929007612-make-pre-publish-rules-executable-a-prepublish-che.md)
 - [Master-vs-fix probe matrix: wrong entry name makes it vacuous](../learnings/1791434055039-master-vs-fix-probe-matrix-wrong-entry-name-makes-.md)
@@ -522,6 +527,7 @@ type: topic
 - [Script-gated deferral tasks must distinguish "condition not met" from "probe failed" — verify with a deliberately-failing control before arming](../learnings/1788432587694-script-gated-deferral-tasks-must-distinguish-condi.md)
 - [SECOND CORRECTION — the 41 was a truncated-population tally MIXED with a complete-fetch distinct count; both guards are needed for different reasons](../learnings/1785867767806-second-correction-the-41-was-a-truncated-populatio.md)
 - [Secondhand repro files: check actual decl-attachment before the claimant's narrative](../learnings/1795059358222-secondhand-repro-files-check-actual-decl-attachmen.md)
+- [Shallow-clone git history lies at depth boundaries — verify file-origin claims via the GitHub API](../learnings/1796363795322-shallow-clone-git-history-lies-at-depth-boundaries.md)
 - [Shared base clone: unscoped formatting.sh + git add -A absorbs sibling files; verify with three-dot / HEAD^..HEAD](../learnings/1787313410877-shared-base-clone-unscoped-formatting-sh-git-add-a.md)
 - [Shared bot identity: verify comment id before in-place PATCH on issues](../learnings/1795636717586-shared-bot-identity-verify-comment-id-before-in-pl.md)
 - [slang #11591/#11590 — prior 41303-to-Slice-3 ruling (1781318517600) re-verified VALID at HEAD a84f48e62 post-#11594; carrying 41303 in Slice 2 is a confirmed band-aid](../learnings/1781776078394-slang-11591-11590-prior-41303-to-slice-3-ruling-17.md)

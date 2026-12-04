@@ -3,6 +3,7 @@ title: "Tracker head-sha typo silently defeats gate 0h (PR #14807, 2026-12-03)"
 type: learning
 topic: agent-ops
 source: learnings/1796263532304-tracker-head-sha-typo-silently-defeats-gate-0h-pr-.md
+superseded_by: 1796270596411-tracker-head-sha-typos-copy-from-payload-live-neve
 ---
 
 # Tracker head-sha typo silently defeats gate 0h (PR #14807, 2026-12-03)

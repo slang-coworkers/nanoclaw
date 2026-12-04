@@ -3,7 +3,7 @@ title: "slang-test GPU lanes on the shared L40S: run suites serially, orphaned t
 type: concept
 group: slang-grab-bag
 tags: [slang-test, gpu, l40s, nvidia, vulkan, cuda, vk, test-server, server-count, concurrency, oversubscription, d-state, vram, nvidia-smi, ignored, groupshared, race, barrier, also-fails-on-master, push-constant, validation-layer, render-test, reflection, hlsl-emitter, dx12-lane, signed-zero, inf-nan, slang]
-source_count: 30
+source_count: 31
 ---
 
 # slang-test GPU lanes on the shared L40S: run suites serially, orphaned test-servers, "ignored" that is contention, and what the GPU confirms
@@ -32,6 +32,7 @@ Every coworker container shares one NVIDIA L40S (46 GB). Since passthrough retur
 - **Reflection cannot place push constants for a global push-constant block plus entry-point uniforms**: the PUSH_CONSTANT_BUFFER index is a program-wide counter with no byte meaning, and `isParameterLocationUsed` says every index is unused (#5685).
 - **A render-test SIGSEGV gets a backtrace in-process:** `LD_PRELOAD` a SIGSEGV `backtrace()` shim and run slang-test without `-use-test-server`; the frames name the layer (driver, render-test, slang-rhi, emit). Crash repros use your own test server, never a shared one.
 - **A `VUID-…-viewType-07752` in render-test is usually a TEST_INPUT shape misclassification** (`isArray = arrayLength > 1`, so a 1-layer array texture becomes a non-array view), not bad SPIR-V: grep `OpTypeImage` first, and remember a passing dx12 leg proves nothing. A bare container can't fire VUIDs at all — verify statically and note the limitation.
+- **The GitHub SM80+ self-hosted runner exposes fp8 via CUDA only, not Vulkan** (its driver lacks VK_EXT_shader_float8), while the GitLab nv-master L40 and the local L40S do expose Vulkan fp8. An fp8 test in `tests-require-sm80.txt` gains only the `(cuda)` legs on GitHub today; a `targets=all` fp8 test added there must be retargeted `all-glsl` or depend on #14766 being fixed first.
 
 ## Concurrency on one GPU: the failure shapes
 
@@ -102,7 +103,11 @@ For a SlangPy module-scope `[[vk::push_constant]]` block on Vulkan (slangpy#1232
 
 **A cross-group visibility repro needs a primed re-read, not a spin on a coherent load.** `Coherent` is not `volatile`, so the NVIDIA Vulkan driver and NVCC hoist a non-atomic spin and it hangs everywhere. Shape: group 1 reads `shared[0]` once (into L1), polls `InterlockedAdd(flag, 0)`, re-reads; group 0 delays ~200k atomic adds, writes `shared[0] = 42`, `DeviceMemoryBarrier()`, `InterlockedExchange` on the flag. On the L40S (6815ed82d) vk with `globallycoherent` gives `0 42`, without `0 0`, CUDA `0 0` because it drops the qualifier (slang#14140). It lacks a reader acquire (codex's objection), so present it as an illustration backed by a PTX/CUDA diff with and without the qualifier. An `Atomic<T>.load(Acquire)` spin really hangs on CUDA (hoisted `bra.uni` self-loop): run under `timeout -s KILL` from a private root (`mkdir root/tests`; slang-test accepts only `tests/` files). render-test is a library; use `-compute-dispatch 2,1,1` on the test line for multiple groups ([Coherent is not volatile](../learnings/1793545531703-gpu-repro-of-cross-group-visibility-bugs-coherent-.md)).
 
-**Source learnings (30):**
+## fp8 exposure differs per GPU environment
+
+GPU lanes are not interchangeable across environments, and fp8 is the measured case (2026-12-03): the GitHub SM80+ self-hosted runner (L4/Blackwell tier, `test-linux-*-gcc-x86_64-sm80` jobs) reports the `fp8` render feature **via the CUDA API only** — job 143728637710's log shows `cooperative-matrix/fp8*.slang` `(cuda)` legs PASS while the `(vk)`/`(glsl)` legs are ignored, because that runner's Vulkan driver does not expose VK_EXT_shader_float8. By contrast the GitLab nv-master L40 and the local L40S (driver 595.91.07) do expose Vulkan fp8, where the `(vk)` legs pass and the `(glsl)` legs fail with the #14766 E99999 ICE. The routing consequence (#14837): adding fp8 tests to `tests-require-sm80.txt` gains only the `(cuda)` legs on GitHub until the runner driver catches up, so a `targets=all` fp8 test added there must either be retargeted `all-glsl` or depend on #14766 being fixed first ([GitHub SM80+ runner: fp8 via CUDA only; GitLab L40 / local L40S expose Vulkan fp8](../learnings/1796306832305-github-sm80-runner-fp8-via-cuda-only-no-vulkan-fp8.md)).
+
+**Source learnings (31):**
 - [No Vulkan validation layer installed? Use the Chromium-bundled Khronos layer + a hand-made manifest](../learnings/1795229557477-no-vulkan-validation-layer-installed-use-the-chrom.md) — `strings <.so> | grep <VUID>` precheck; fired VUID-RuntimeSpirv-cooperativeMatrixFlexibleDimensions-10165 (#14684); a "pass" without layer output proves nothing; Debug slang-test enables layers by default, Release does not
 - [wire the Khronos validation layer manually; SM 8.9 coopmat shapes (L4≡L40S) can't represent Reduce2x2 results](../learnings/1795230053647-vulkan-validation-layer-repro-on-the-l40s-wire-the.md) — a debug-layers "pass" without layer output proves nothing; grep isCooperativeMatrixSupported first
 - [cross-group visibility: Coherent is not volatile; primed re-read](../learnings/1793545531703-gpu-repro-of-cross-group-visibility-bugs-coherent-.md) — CUDA drops `globallycoherent` (slang#14140); private `tests/` root.
@@ -133,5 +138,6 @@ For a SlangPy module-scope `[[vk::push_constant]]` block on Vulkan (slangpy#1232
 - [A vk/SPIR-V lane does not verify an HLSL/DXC emitter change](../learnings/1794223117457-a-vk-spir-v-lane-does-not-verify-an-hlsl-dxc-emitt.md) — `-vk` never runs slang-emit-hlsl.cpp or DXC; use `-dx12`/`-dx11` (Windows CI) or static HLSL/DXIL CHECKs; name the lane's path (#14416)
 - [DXC types 0L as uint; Vulkan on L40S drops inf/NaN/-0 through arithmetic](../learnings/1794222996261-dxc-types-0l-as-uint-vulkan-on-l40s-drops-inf-nan-.md) — no `SignedZeroInfNanPreserve`; `inf * one` store vanished, `-0.0f * one` stored +0; cross-check on `-cpu` (DXC half on the DXC page)
 - [VUID 07752 in render-test = TEST_INPUT shape misclassification, not an emitter bug](../learnings/1795014946638-vuid-07752-in-render-test-test-input-shape-misclas.md) — `arrayLength > 1` threshold; #14593; dx12 leg proves nothing; no local VUID fire without a Khronos layer.
+- [GitHub SM80+ runner: fp8 via CUDA only (no Vulkan fp8); GitLab L40 / local L40S do expose Vulkan fp8](../learnings/1796306832305-github-sm80-runner-fp8-via-cuda-only-no-vulkan-fp8.md) — fp8 tests in `tests-require-sm80.txt` gain only `(cuda)` legs on GitHub; `targets=all` needs an `all-glsl` retarget or #14766 fixed first (#14837)
 
 _Catalog: [[wiki/index.md]]_

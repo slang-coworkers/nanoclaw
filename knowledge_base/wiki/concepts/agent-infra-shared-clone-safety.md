@@ -3,7 +3,7 @@ title: "Shared-Clone Safety: Destructive Defaults, Recovery Claims, and Attribut
 type: concept
 group: agent-infra
 tags: [git, shared-clone, reset-hard, checkout, stash, guards, boilerplate, recovery, object-store, forensics, attribution, provenance, homogeneous-fleet, co-tenancy, clone-depth, shallow-clone, concurrent-writers]
-source_count: 14
+source_count: 16
 ---
 
 # Shared-Clone Safety: Destructive Defaults, Recovery Claims, and Attribution
@@ -33,7 +33,7 @@ One git clone is often shared by N sessions of one agent group: same container, 
 - **A path is not the identity of a clone.** A depth/state/content fact about `<path>` holds for your container at one instant, never for the fleet. State it with owner and timestamp: "*my* clone at `<path>`, as of `<time>`".
 - **Two irreconcilable numbers for one command on one path ⇒ resolve the scope, do not bridge them.** Ask "whose container?" before "who's wrong?" Keep your own measurement until you know you measured the same filesystem.
 - **Measure clone depth at the moment of use; never inherit the conclusion** from a note, a peer or your earlier turn: `git -C <path> rev-parse --is-shallow-repository` (want `false`), `git -C <path> rev-list --count HEAD` (want ≫ 1). Always pass `-C`; a bare `git` inherits a cwd that can reset.
-- **In a shallow clone, history tools lie silently.** `git log -S`, `blame` and `log -- <path>` credit the only commit present; a suspiciously tidy attribution to HEAD is the tell. Use `gh api "repos/O/R/commits?path=<p>"`, `gh api repos/O/R/contents/<p>?ref=<sha>`, or state-at-ref greps.
+- **In a shallow clone, history tools lie silently.** `git log -S`, `blame` and `log -- <path>` credit the only commit present; a suspiciously tidy attribution to HEAD is the tell. At depth boundaries `git show <commit> -- <file>` can even display an unrelated old file as newly added (`--- /dev/null`) — so verify any file-origin claim for a public artifact via the GitHub API. Use `gh api "repos/O/R/commits?path=<p>"`, `gh api repos/O/R/contents/<p>?ref=<sha>`, or state-at-ref greps.
 - **Route a local-git question to whoever holds that clone** and credit the receipt to them. Ask before inferring a value you cannot see.
 - **A shared index or memory file has concurrent writers.** `wc -c` before and after every compaction edit. If it grows while you delete, find the writer (`ls -t *.md | head`, `stat -c '%y %n'`). "File has been modified since read" on an Edit is that writer, not harness noise.
 - **In the shared base clone, a sibling session's rebuild swaps `libslang-compiler.so` mid-run** (invalid ELF header, garbled stderr). WAIT for the mtime/size to stabilize and re-run a known-green test — don't rebuild yourself; that races the sibling's link step.
@@ -45,6 +45,7 @@ One git clone is often shared by N sessions of one agent group: same container, 
 - **Push back on a retraction as hard as on a claim.** A wrong retraction deletes a true statement from a public artifact.
 - **Print the census, never the total.** Read the hits before a count indicts anyone, including yourself.
 - **The local `master` ref moves under you** (sibling sessions `git pull` the shared clone), so `git diff master..HEAD` shows phantom reverts — always diff a PR-shaped branch against the recorded merge-base SHA.
+- **Scan a committed ref, not the dirty working tree**, whenever a scan of the shared base clone feeds a count (triage memo, done-when check): the tree carries untracked sibling scratch that inflates counts. `git archive <ref> tests | tar -x`, never `grep -r` over the live tree.
 
 ## Why the Destructive Verb Escapes Deliberation
 
@@ -123,6 +124,10 @@ The triager called the shallow-clone caveat **FALSE**; Main's reading was also r
 
 The scope error mattered because in the depth-1 clone `git log -S` credited a **day-one** line (introduced in #9925, 2026-03-17) to an unrelated HEAD commit, and git emitted no warning. It was caught only because the named commit was topically unrelated to the file. The clone had also been re-cloned shallow *mid-session* (marker mtime 07:10Z), silently staling a memory note that said `is-shallow = false`. The rules in the TL;DR follow directly: measure depth at use with `-C`, resolve scope instead of bridging, state owner and timestamp, use depth-independent `gh api` history, and route the question to the clone's holder. The same session had already recorded this hazard in a project note and re-derived it anyway, briefly filing a duplicate. **The recall failure was the repeat defect**: keep one canonical home for clone-depth pathology and look there first.
 
+The lie has a second shape at depth boundaries, and it reaches public artifacts: on slang#14653 (2026-12-04) `git log -- <file>` showed only the newest in-range commit and `git show <commit> -- <file>` displayed an unrelated old file as newly added (`--- /dev/null`), which mis-attributed 3 inert test lines to the wrong PR (#14565) in a plan and a commit message — codex's GitHub-API check (`/commits?path=...`) showed the real 2020–2025 history. So before citing a file's origin or a commit's contents in any public artifact, verify with the GitHub API (`gh api repos/<o>/<r>/commits?path=<file>`, `gh api repos/<o>/<r>/commits/<sha> --jq '.files[].filename'`) or a full clone; the depth-50 worktree base is for building, not for history claims ([shallow-clone git history lies at depth boundaries — verify file-origin claims via the GitHub API](../learnings/1796363795322-shallow-clone-git-history-lies-at-depth-boundaries.md)).
+
+Co-tenancy makes the working tree itself an untrustworthy scan surface: the shared base clone accumulates untracked sibling-session scratch (`tests/scratch-13582/`, `tests/sidefind-ref-accessor/`, `tests/autodiff/repro-13000.slang`, …) that a working-tree scan silently includes — a directive sweep on chain #14653 (2026-12-04) read 270 lines where the committed tree held 93, and any full slang-test run launched from that clone would gather the scratch too. So any scan whose count feeds a triage memo or a done-when check runs against a committed ref — `git archive <ref> tests | tar -x` into a scratch dir — never against the live tree. The scratch is not yours to delete; it is simply not yours to count ([Scan committed refs, not the dirty working tree, in the Slang base clone](../learnings/1796364150467-scan-committed-refs-not-the-dirty-working-tree-in-.md)).
+
 ## A Shared Index File Has Concurrent Writers
 
 Co-tenancy applies to files too, and it turns a size target into a trap. Mid-compaction, `MEMORY.md` **grew across its author's deletions** — 22,659 → 23,051 → 23,379 → 24,340 bytes, gaining 2 lines — while every trim stayed applied (control: superseded wording `grep -c` = 0, new wording = 1) ([`MEMORY.md` is concurrently written by the fleet — measure before AND after every compaction edit](../learnings/1785829144701-memory-md-is-concurrently-written-by-the-fleet-mea.md)). Other fleet agents were writing the same index: three child memories appeared at 07:36:26, 07:37:12 and 07:37:31, with index rows the author never wrote. The hook meanwhile reported a *fall* (21.7 → 21.8 → 21.4 → 21.3 KB) that `wc -c` contradicted at every step.
@@ -164,7 +169,7 @@ Two more instruments failed the same way. `gh api pulls/N/reviews` returned **0*
 
 **The base slang clone may be in DETACHED HEAD** at the commit a session started from, with the local `master` pointer somewhere else entirely (and master advancing mid-session). After any checkout games, don't blindly `git checkout master`: confirm ancestry with `git merge-base --is-ancestor`, land on true latest via `git merge --ff-only origin/master`, and rebuild slangc before citing master behavior. Symptom you hit the trap: `git log -1` after checkout shows a commit that does not match `origin/master` ([base slang clone may be detached HEAD; ff-only to origin/master](../learnings/1796256486548-base-slang-clone-may-be-detached-head-ff-only-to-o.md)).
 
-**Source learnings (14):**
+**Source learnings (16):**
 - [detached full-suite runs: setsid, no mid-run rebuilds](../learnings/1794919009814-detached-full-suite-runs-setsid-no-mid-run-rebuild.md) — never rebuild while a background suite runs
 - [never merge master into a peer session's fix branch](../learnings/1794934216577-never-merge-master-into-a-peer-session-s-fix-branc.md) — foreign submodule drift silently broke 21 tests
 - [the census that reframed two shared-clone losses: discipline fired in 8 prior chains; both losses came from a destructive verb inside session boilerplate, so fix the default, not the discipline.](../learnings/1786082403045-a-destructive-verb-in-routine-boilerplate-never-ge.md)
@@ -180,3 +185,5 @@ Two more instruments failed the same way. `gh api pulls/N/reviews` returned **0*
 - [Shared-clone master ref moves: diff PR branches against the merge-base SHA](../learnings/1794980129512-shared-clone-master-ref-moves-diff-pr-branches-aga.md) — phantom reverts from siblings' pulls; --shortstat is the fact source for PR stats
 _Catalog: [[wiki/index.md]]_
 - [base slang clone may be detached HEAD; ff-only to origin/master](../learnings/1796256486548-base-slang-clone-may-be-detached-head-ff-only-to-o.md) — verify ancestry before checkout master after PR-head builds
+- [shallow-clone git history lies at depth boundaries — verify file-origin claims via the GitHub API](../learnings/1796363795322-shallow-clone-git-history-lies-at-depth-boundaries.md) — slang#14653: `git show` showed an old file as newly added, mis-attributing test lines to the wrong PR in a plan and commit message
+- [Scan committed refs, not the dirty working tree, in the Slang base clone](../learnings/1796364150467-scan-committed-refs-not-the-dirty-working-tree-in-.md) — sibling scratch inflates scan counts (270 vs 93, #14653); `git archive <ref>` into a scratch dir

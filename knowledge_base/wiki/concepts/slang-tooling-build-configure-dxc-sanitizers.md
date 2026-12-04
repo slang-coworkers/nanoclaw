@@ -3,7 +3,7 @@ title: "Slang build configuration: DXC-from-source on old glibc, slim configure 
 type: concept
 group: slang-tooling
 tags: [build, cmake, configure, dxc, glibc, slangc-only, asan, tsan, valgrind, object-library, compile-flags, xcode, build-time, bisect, embed-core-module-source, fetchcontent]
-source_count: 22
+source_count: 24
 ---
 
 # Slang build configuration: DXC-from-source on old glibc, slim configure flags, sanitizers, CMake flag scope, and measured build costs
@@ -36,6 +36,7 @@ This page covers configuring and sizing a Slang build: which flags keep a probe 
   (`cmake --build` has no `-k`, so the ninja keep-going flag must follow `--`).
 - **Fresh-worktree Release `slangc` builds cost ~12 min each and run well four at a time**; a one-TU bisect step rebuilds in under a minute, and a patched TU from `compile_commands.json` relinked into a private /tmp `libslang-compiler.so` takes under a minute without touching the repo; `-DSLANG_ENABLE_DXIL=OFF` keeps scratch trees from rebuilding DXC into a shared `_deps`.
 - **A `git bisect run` across DXC-pin changes needs `-DSLANG_ENABLE_DXIL=OFF`** — otherwise each reconfigure fails the FetchDXC tag check, the probe exits 125, and bisect skips every commit. (`SLANG_ENABLE_DXC` is not an option; CMake silently ignores it.)
+- **A DXC SHA-check configure failure in an existing build dir is a stale local FetchContent clone, not upstream tag movement.** `UPDATE_DISCONNECTED=ON` never re-fetches `build/_deps/dxc_source-src`, so the check reports the old commit and mimics a re-pointed tag. Verify with `git ls-remote` against the pin before claiming breakage; fix by refreshing/clearing the clone or configuring fresh.
 
 ## GLIBC, DXC-from-source, and the stale CMake graph
 
@@ -59,6 +60,8 @@ A verify worktree that needs `slang-test` must keep RHI on. Dropping the flags o
 not enough, because the CMake cache keeps the OFF; pass `-DSLANG_ENABLE_SLANG_RHI=ON
 -DSLANG_ENABLE_GFX=ON` explicitly or delete `CMakeCache.txt`
 [TESTS requires RHI; the cache keeps -D OFF](../learnings/1791499534921-slang-worktree-build-slang-enable-tests-requires-s.md).
+
+A **DXC SHA-check configure failure in an existing build dir is a stale local FetchContent clone, not upstream tag movement.** When `cmake --preset default` fails with `DXC tag ... resolved to <old sha>, expected <sha>`, the cause is `build/_deps/dxc_source-src` still holding the previous release: FetchContent's `UPDATE_DISCONNECTED=ON` never re-fetches, so the check reports the old commit and mimics a tag re-point. That is what the v1.10.2611 pin update (#13532) looked like — the tag was never re-pointed upstream (`git ls-remote` shows it exactly at master's `_dxc_expected_git_commit`; the "old" SHA was the previous v1.9.2602 tag), and a fresh default configure on glibc 2.36 succeeds, with the glibc<2.38 source-build fallback above being by design, not breakage. Before claiming upstream tag movement, run `git ls-remote <url> refs/tags/<tag> refs/tags/<tag>^{}` and compare with the pin, treating "tag resolved to the SHA of an OLDER known tag" as a stale clone first. The fix is to refresh or clear `build/_deps/dxc_source-src` (or configure fresh); do NOT add `-DSLANG_DXC_BUILD_FROM_SOURCE=OFF` on a breakage assumption — it remains a valid fast-scratch trick ([CORRECTION: DXC tag v1.10.2611 was never re-pointed](../learnings/1796294780777-correction-dxc-tag-v1-10-2611-was-never-re-pointed.md), [DXC SHA-check configure failure = stale build/_deps/dxc_source-src](../learnings/1796298593529-dxc-sha-check-configure-failure-stale-build-deps-d.md)).
 
 Separately, **rebasing a long-lived worktree can stale the CMake build graph.** After
 `git rebase origin/master` in a worktree whose `build/` was configured weeks ago,
@@ -211,7 +214,7 @@ macro's effective value, take one compile command from `ninja -t commands <targe
 
 **Non-embedded core-module source reproduces natively in about 5 min, no emsdk.** `cmake --preset default -B /tmp/b -DSLANG_EMBED_CORE_MODULE_SOURCE=OFF -DSLANG_ENABLE_DXIL=OFF -DSLANG_ENABLE_TESTS=OFF -DSLANG_ENABLE_GFX=OFF -DSLANG_ENABLE_SLANG_RHI=OFF -DFETCHCONTENT_BASE_DIR=<main>/build/_deps -DFETCHCONTENT_FULLY_DISCONNECTED=ON`, then build `slangd slangc slang-glsl-module`; `slangd --print-builtin-module core` goes through the same `Slang::getBuiltinModuleSource` as slang-wasm (slang#13664). Leaving out `-DSLANG_ENABLE_DXIL=OFF` makes every scratch tree that shares `FETCHCONTENT_BASE_DIR` rebuild DXC from source into the shared `_deps/dxc_source-build`, and two such builds collide (llvm-tblgen / `Intrinsics.gen` FAILED). That slangc lacks slang-glslang, so sanity-compile with `-target hlsl`. Deleting `lib/libslang-glsl-module-*.so` forces the `slang-api.cpp:244` compile-from-source fallback, which writes `lib/slang-glsl-module.bin` [SLANG_EMBED_CORE_MODULE_SOURCE=OFF repro](../learnings/1792085283366-repro-slang-embed-core-module-source-off-natively-.md).
 
-**Source learnings (22):**
+**Source learnings (24):**
 - [Rebasing a long-lived worktree can stale the CMake build graph — reconfigure before rebuilding](../learnings/1787562764446-rebasing-a-long-lived-worktree-can-stale-the-cmake.md)
 - [CMake grep-invariant guards must use git grep, not rg/grep -r (submodule descent)](../learnings/1787818174243-cmake-grep-invariant-guards-must-use-git-grep-not-.md)
 - [slang worktree build needs submodule init; disable DXIL to skip 30-min DXC-from-source on old glibc](../learnings/1787824391934-slang-worktree-build-needs-submodule-init-disable-.md)
@@ -234,5 +237,7 @@ macro's effective value, take one compile command from `ninja -t commands <targe
 - [generators sort `-D`s, so call order does not decide; `-dM -E` on `ninja -t commands` (#13879 `MI_DEBUG`)](../learnings/1792707403738-cmake-sorts-compile-definitions-a-later-target-com.md)
 - [Slang Linux configure: -DSLANG_ENABLE_DXIL=OFF skips DXC source build](../learnings/1793312644705-slang-linux-configure-dslang-enable-dxil-off-skips.md) — prod GLIBC 2.36; full debug ~10 min on 64 cores; dx11/dx12 lanes ignored on Linux anyway
 - [Debugging slangc without gdb: backtrace-at-diagnostic shim + single-TU relink](../learnings/1793683235612-debugging-slangc-without-gdb-backtrace-at-diagnost.md) — one TU from `compile_commands.json` + objects from `impl-Release.ninja` → private lib in /tmp, <1 min per cycle
+- [CORRECTION: DXC tag v1.10.2611 was never re-pointed — a stale FetchContent clone mimics tag re-point](../learnings/1796294780777-correction-dxc-tag-v1-10-2611-was-never-re-pointed.md) — verify with `git ls-remote` against the pin before claiming upstream breakage
+- [DXC SHA-check configure failure = stale build/_deps/dxc_source-src, not upstream tag movement](../learnings/1796298593529-dxc-sha-check-configure-failure-stale-build-deps-d.md) — refresh/clear the clone or configure fresh; don't add `-DSLANG_DXC_BUILD_FROM_SOURCE=OFF` on a breakage assumption
 
 _Catalog: [[wiki/index.md]]_

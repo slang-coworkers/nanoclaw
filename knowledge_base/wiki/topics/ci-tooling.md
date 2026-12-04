@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-719 learnings. [Catalog](../index.md)
+720 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -427,6 +427,7 @@ type: topic
 - [GitHub CI truth lives in two disjoint surfaces: check-runs AND commit status](../learnings/1786022649433-github-ci-truth-lives-in-two-disjoint-surfaces-che.md)
 - [GitHub search is:unmerged unreliable; check run_attempt before calling a weekly CI red](../learnings/1790670087305-github-search-is-unmerged-unreliable-check-run-att.md)
 - [GitHub search review-requested:<user> also matches team requests; CI-expiry counting convention](../learnings/1793350061244-github-search-review-requested-user-also-matches-t.md)
+- [GitHub SM80+ runner: fp8 via CUDA only (no Vulkan fp8); GitLab L40 / local L40S do expose Vulkan fp8](../learnings/1796306832305-github-sm80-runner-fp8-via-cuda-only-no-vulkan-fp8.md)
 - [GitHub's combined commit status fails in BOTH directions — never derive CI health from it](../learnings/1786350644910-github-s-combined-commit-status-fails-in-both-dire.md)
 - [github.ci_failed can arrive weeks late for a superseded head — check head_sha first](../learnings/1792326985786-github-ci-failed-can-arrive-weeks-late-for-a-super.md)
 - [GraphQL 401 while REST healthy — gh pr checks silently false-greens a CI sweep (recurred 2026-08-01)](../learnings/1785578978509-graphql-401-while-rest-healthy-gh-pr-checks-silent.md)

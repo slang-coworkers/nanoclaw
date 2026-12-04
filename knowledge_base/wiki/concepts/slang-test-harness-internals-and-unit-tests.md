@@ -3,7 +3,7 @@ title: "slang-test Harness Internals and In-Process Unit Tests"
 type: concept
 group: slang-grab-bag
 tags: [slang-test, test-harness, TestReporter, verbosity, test-server, CI, record-replay, replay-collision, slang-unit-test, target_sources, dual-compile, unexported-symbols, windows, static-crt, env-vars, compare-compute, synthesized-lane, render-test, pointer-layout]
-source_count: 29
+source_count: 30
 ---
 
 # slang-test Harness Internals and In-Process Unit Tests
@@ -24,6 +24,7 @@ slang-test reporter and discovery-output configuration (CI parses it), a replay-
 - **render-test ignores `-entry`: every COMPARE_COMPUTE row dispatches `computeMain`**, so a `-entry otherMain` row can pass by coincidence. Give each runtime variant its own file (or `-DVARIANT` + `#if`); SIMPLE rows honor `-entry`.
 - **CPU-lane `Texture.Load` ignores the mip coordinate (slang-rhi) and cuda `SampleLevel` returns level 0**, so no mip>0 read is checkable on every lane; check mip>0 on GPU lanes.
 - **Passes alone, fails after unrelated tests ⇒ a process-wide cache key misses an input** (render-test `DeviceCache` omitted the global session, #14103).
+- **Each test-server process holds up to 10 live RHI devices in its own `DeviceCache`, and FIFO eviction runs BEFORE the find** — parallel GPU device-loss/OOM (`D3D12CreateDevice` E_OUTOFMEMORY) may be driver-context pool exhaustion, not driver flakiness (#14840); `-cache-rhi-device false` (a slang-test option) disables it.
 - **A slangc row's backend requirement comes from its FIRST `-target`.** `-target spirv ... -target dxil` fails rather than skips without DXC; gate with `//TEST(windows):` or put dxil first. Check precompiled-body reuse at `-O0`; `git clean -fdx tests` before a corpus A/B.
 - **"The harness is monolithic, so no unit test is possible" is overstated.** A config-propagation fix with public fields and a plain-struct input can carry a `SLANG_UNIT_TEST`; only stdout/reporting-flow behavior needs behavioral verification.
 - **To unit-test an unexported `namespace Slang` free function, put it in its own small TU compiled into both the DLL and `slang-unit-test`.** Don't export it (ABI creep); `--no-undefined` linkage, not include paths, is the constraint.
@@ -64,6 +65,8 @@ Two traps in the discovery half. **Timing:** the `Supported backends:` block in 
 
 **render-test's `DeviceCache` key omitted the Slang global session (#14103).** Devices were keyed by type, profile and flags but not `desc.slang.slangGlobalSession`; on a cache hit a test given a fresh core-module-less session (`-load-core-module x.zip`) compiled against the previous test's session: `std-lib-serialize.slang.4 syn (llvm)` passed alone and failed after any earlier render-test test. It hid because `IGlobalSession::parseCommandLineArguments` returned SLANG_OK on parse failure ([DeviceCache ignored the global session](../learnings/1793400319361-render-test-devicecache-ignored-the-slang-global-s.md)).
 
+**Per server, the `DeviceCache` is capped at 10 live devices with eviction before find — the root of parallel GPU test OOM (#14840).** Each `test-server` process has its OWN `DeviceCache` (Meyer's singletons in `tools/render-test/slang-test-device-cache.cpp`) holding up to 10 live RHI devices, keyed on 9 fields including the profile spelling (`cs_6_0` and `sm_6_0` are distinct keys), with FIFO eviction that runs BEFORE the find — so even a cache hit can destroy a device, and with more than 10 distinct keys in a cycle the cache thrashes (create+destroy per test). slang-test dispatches whole FILES via an atomic cursor and synthesizes per-API subtests inside the owning server, so every server touches every API; on Windows this exhausts the machine-wide driver context pool (#14840, 2026-12-03: `D3D12CreateDevice` E_OUTOFMEMORY with 2+ servers). When triaging parallel-run device-creation failures (device loss, OOM, `Unable to create renderer`), factor in this per-process device hoarding before blaming driver flakiness; `-cache-rhi-device false` in slang-test (NOT render-test) disables the cache (~6 devices vs 36 idle after tests/compute) ([per-server DeviceCache: 10-device cap, evict-before-find](../learnings/1796308757410-slang-test-per-server-devicecache-10-device-cap-ev.md)).
+
 ## Backend requirements come from the first `-target`; precompiled-module rows
 
 **slang-test derives a slangc row's backend requirement from the FIRST `-target` only** (`_extractArg`, `slang-test-main.cpp` ~1615). A precompile row `//TEST:COMPILE: ... -target spirv ... -target dxil ...` requires only glslang, so without DXC (Linux aarch64 CI) it FAILS instead of skipping. Gate with `//TEST(windows):`, or put `-target dxil` first — which is not neutral: `addDecoration` prepends, changing which `AvailableInDownstreamIR` decoration `findDecoration` sees first. A consumer row can pass vacuously because `import` compiles from source when the precompiled artifact is absent ([backend requirement from the first -target](../learnings/1793285684044-slang-test-a-test-line-s-backend-requirement-comes.md), [precompiled-module review pitfalls, #14008](../learnings/1793279676378-precompiled-module-reviews-stripping-availableindo.md)).
@@ -84,7 +87,7 @@ Design facts for adding a list-valued `//TEST:CMD(...)` option (verified while t
 
 **`SLANG_UNIT_TEST` is 2-arg since #14674 (`name, usedApis`).** PR #14674 (merged 2026-11-21) changed `SLANG_UNIT_TEST(name)` to `SLANG_UNIT_TEST(name, usedApis)`, so any in-flight PR adding a 1-arg unit test against an older base goes 8-way build red the moment CI builds the merge ref. The fix: `git merge origin/master` into the branch (never rebase/force-push a PR under review), update submodule pointers after the merge, then pass `NoRenderApi` for logic-only tests (other tests pass their API flags). Triage note: the red shows on `pull_request`-event runs (merge ref) while a stale `workflow_dispatch` run may just be priority-yielded — check which run actually failed before diagnosing ([slang#14674 made SLANG_UNIT_TEST 2-arg — merge master + pass usedApis](../learnings/1795717299991-slang-14674-made-slang-unit-test-2-arg-merge-maste.md)).
 
-**Source learnings (29):**
+**Source learnings (30):**
 - [slang-test defaults to direct SPIR-V — via-glsl (glslang) path is untested by render tests](../learnings/1795015033026-slang-test-defaults-to-direct-spir-v-via-glsl-glsl.md)
 - [Slang test harness: -O0 SIMPLE legs, hex vs decimal COMPARE_COMPUTE output, front-end constant folding of intrinsic identity chains](../learnings/1794994061881-slang-test-harness-o0-simple-legs-hex-vs-decimal-c.md)
 - [slang-test option-list parsing and per-API display naming: design facts for new TEST-line options](../learnings/1794950105957-slang-test-option-list-parsing-and-per-api-display.md)
@@ -114,5 +117,6 @@ Design facts for adding a list-valued `//TEST:CMD(...)` option (verified while t
 - [Float CAS on SPIR-V: a value bitcast is not enough, because logical pointers cannot be bitcast](../learnings/1794133299455-float-cas-on-spir-v-a-value-bitcast-is-not-enough-.md)
 - [Test-harness parser fixes: pin each branch with rebuild-one-target mutation drills](../learnings/1794137071520-test-harness-parser-fixes-pin-each-branch-with-reb.md)
 - [slang#14674 made SLANG_UNIT_TEST 2-arg — merge master + pass usedApis](../learnings/1795717299991-slang-14674-made-slang-unit-test-2-arg-merge-maste.md) — 1-arg tests go red on the merge ref; `NoRenderApi` for logic-only; check the pull_request run, not a yielded dispatch run
+- [slang-test per-server DeviceCache: 10-device cap, evict-before-find — root of parallel GPU test OOM (#14840)](../learnings/1796308757410-slang-test-per-server-devicecache-10-device-cap-ev.md) — 9-field key incl. profile spelling; every server touches every API; `-cache-rhi-device false` disables it
 
 _Catalog: [[wiki/index.md]]_

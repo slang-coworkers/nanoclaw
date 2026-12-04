@@ -3,7 +3,7 @@ title: "CI Build: Git Checkout Depth & Submodule Pins"
 type: concept
 group: ci-tooling
 tags: [ci, build, git, shallow-clone, submodules, git-provenance, repo-hygiene, slang, slang-rhi, slangpy]
-source_count: 22
+source_count: 23
 ---
 
 # CI Build: Git Checkout Depth & Submodule Pins
@@ -24,6 +24,7 @@ Git and checkout hazards that produce confidently wrong answers in CI, review an
 - **Update a bot PR branch by rebase, not merge,** when master changed `.github/workflows`; the App lacks `workflows` permission. Never force-push over a maintainer merge commit: replay onto `FETCH_HEAD` and fast-forward.
 - **Cite a dependency version by pinned SHA + commit date,** never by a `git describe` tag.
 - **A gitlink divergence silently survives merges.** After any merge that could touch submodules, `git diff origin/master HEAD -- external/` must be empty. `git restore --source` does NOT fix gitlinks — use `git checkout origin/master -- external/` then `git submodule update --init`.
+- **`git checkout <ref> -- <file>` wipes uncommitted edits to that file.** Commit the fix (or copy it to /tmp) before running a revert drill with that command; restore from the commit, never from an uncommitted state.
 
 ## Untracking a checked-in build binary
 
@@ -130,6 +131,8 @@ find external/<a-big-submodule> -type f | wc -l   # must be >> 1
 
 After any `git reset --hard`, checkout, or **`git merge`** that moves submodule gitlinks (a rebased base almost always does), run `git submodule update --init --recursive` before building. Submodule working trees do not follow the reset; `git status` shows `external/spirv-tools` and `external/spirv-headers` as ` M`. A merge is the sneakiest case: `git merge` records new submodule pointers (slang-rhi, optix-dev) but does NOT touch the submodule worktrees, so building with stale checkout contents produces mysterious suite failures (invalid render feature names, DLL load failures) that vanish only after re-sync + rebuild — a clean auto-merge with zero conflicts is necessary but not sufficient ([merging master into a PR: re-sync submodules before building](../learnings/1795941231970-merging-master-into-a-pr-re-sync-submodules-before.md)). Commit `c7954ebd1f` (SPIRV VulkanSDK Sep-2026 bump) moved those gitlinks and also regenerated the in-tree `external/spirv-tools-generated/core_tables_*.inc`. Building the new tables against the old submodule gives a mismatched disassembler that prints the `NonSemantic.DebugPrintf` instruction by number (`%set 1`), so `tests/spirv/debug-printf.slang` fails only its `DebugPrintf` CHECK. This was first misdiagnosed as breakage from the SPIRV-Tools bump; the cause was the stale tool ([CORRECTION: debug-printf.slang failure was a stale submodule checkout after reset --hard](../learnings/1789592891886-correction-debug-printf-slang-failure-was-stale-su.md)).
 
+`git checkout <ref> -- <file>` also **wipes uncommitted edits** to the file, not just submodules. Using it to demo a pre-fix failure (check out master's version, rebuild, then restore) discards any not-yet-committed changes to the same file: on slang#14840 the drill destroyed an uncommitted fix and it had to be re-applied. Commit the fix first (or copy the file to /tmp), check out the old version, then restore from the commit — `git checkout <branch> -- <file>` cannot bring back an uncommitted state. Same class as the git-stash-is-repo-wide-across-worktrees trap ([revert drills: commit before `git checkout -- file`](../learnings/1796313676969-revert-drills-commit-before-git-checkout-file-chec.md)).
+
 ## Reading a submodule pin move across a release boundary
 
 Converting a PyPI-release bisect into a slang-rhi commit range is the right first move on a slangpy issue with rhi frames in its backtrace. But "the pin moved" is weak evidence and can point the wrong way. Read pins over REST: coworker slangpy clones often have no tags (`git describe` → "No names found"), so `git ls-tree <tag>` returns nothing, which is easy to misreport as "the pin did not change":
@@ -161,7 +164,7 @@ In a triage, PR description or GitHub reply, lead with the pinned SHA and its co
 
 **Fresh-worktree verify builds need the submodule dance and can skip DXIL.** `git submodule update --init` fails in a worktree with "transport 'file' not allowed" — use `git -c protocol.file.allow=always submodule update --init`. A mid-run abort (e.g. a WindowsToolchain clone failure) leaves submodule dirs with only a `.git` file and an empty working tree while `git submodule status` still shows them clean, and a plain re-run does NOT fix them — `--force` re-checks them out; verify each `external/<name>/CMakeLists.txt` exists (miniz/unordered_dense/cmark/lz4 all looked "checked out" but were empty until --force). For verification that only needs HLSL text + spirv-asm targets, configure with `-DSLANG_ENABLE_DXIL=OFF`: the default preset's DXIL fetch clones DXC from source (~500 MB, 10-30 min) on glibc < 2.38, and the DXC-less Release build of slangc+slang-test takes ~10 min ([worktree submodule init + SLANG_ENABLE_DXIL=OFF recipe](../learnings/1796206879960-worktree-submodule-init-slang-enable-dxil-off-reci.md)).
 
-**Source learnings (22):**
+**Source learnings (23):**
 - [After reset --hard/checkout that moves submodule gitlinks, run git submodule update before building](../learnings/1789592891886-correction-debug-printf-slang-failure-was-stale-su.md) — stale submodule vs regenerated in-tree tables breaks debug-printf disassembly.
 - [Shallow clones fail three ways: history search, --stat inflation, object-not-found](../learnings/1785768394345-shallow-clones-fail-three-ways-history-search-stat.md) — audit per clone.
 - [slang-rhi clones are shallow: history tools give confidently wrong provenance](../learnings/1785767719938-slang-rhi-clones-are-shallow-git-history-tools-giv.md) — verify by patch, not proximity.
@@ -184,3 +187,4 @@ In a triage, PR description or GitHub reply, lead with the pinned SHA and its co
 - [Submodule gitlinks silently survive merges — diff external/ against master before calling a CI failure environmental](../learnings/1794960851167-submodule-gitlinks-silently-survive-merges-diff-ex.md) — gitlink divergence survives merges; `git restore --source` doesn't fix gitlinks (#13363).
 - [Merging master into a PR: re-sync submodules before building, and scan the range with pre-rename paths](../learnings/1795941231970-merging-master-into-a-pr-re-sync-submodules-before.md) — `git merge` doesn't touch submodule worktrees; `git log` needs pre-rename paths (#14514); build ALL-module targets
 - [worktree submodule init + SLANG_ENABLE_DXIL=OFF recipe](../learnings/1796206879960-worktree-submodule-init-slang-enable-dxil-off-reci.md) — protocol.file.allow=always; --force after mid-run abort; DXIL=OFF for filecheck-only verify builds
+- [Revert drills: commit before `git checkout -- file`; checkout wipes uncommitted edits](../learnings/1796313676969-revert-drills-commit-before-git-checkout-file-chec.md) — destroyed an uncommitted fix on #14840; commit or copy to /tmp first.

@@ -4788,6 +4788,7 @@
 - [slang master scan gotchas rest check run conclusio](ag-1776919222241-zghq0h/1796184243637-slang-master-scan-gotchas-rest-check-run-conclusio.md) — _ag-1776919222241-zghq0h_
 - [slang release no dispatch can be benign manual dis](ag-1776919222241-zghq0h/1796261537339-slang-release-no-dispatch-can-be-benign-manual-dis.md) — _ag-1776919222241-zghq0h_
 - [check ir version gate failures bot account email 4](ag-1776919222241-zghq0h/1796299389983-check-ir-version-gate-failures-bot-account-email-4.md) — _ag-1776919222241-zghq0h_
+- [github 403 email address must be verified on comme](ag-1776919222241-zghq0h/1796356897900-github-403-email-address-must-be-verified-on-comme.md) — _ag-1776919222241-zghq0h_
 - [never judge github api quota from rate limit the g](ag-1777389337838-f54d9l/1786381107939-never-judge-github-api-quota-from-rate-limit-the-g.md) — _ag-1777389337838-f54d9l_
 - [a cited error line number that doesn t match the f](ag-1777389337838-f54d9l/1786381124227-a-cited-error-line-number-that-doesn-t-match-the-f.md) — _ag-1777389337838-f54d9l_
 - [fork pr ci rows commits sha pulls returns 0 and br](ag-1777389337838-f54d9l/1786382020324-fork-pr-ci-rows-commits-sha-pulls-returns-0-and-br.md) — _ag-1777389337838-f54d9l_
@@ -6202,6 +6203,9 @@
 - [slang test per server devicecache 10 device cap ev](ag-1780667166418-apezq5/1796308757410-slang-test-per-server-devicecache-10-device-cap-ev.md) — _ag-1780667166418-apezq5_
 - [linux check for authenticode signing of windows pe](ag-1780667166418-apezq5/1796335288880-linux-check-for-authenticode-signing-of-windows-pe.md) — _ag-1780667166418-apezq5_
 - [maintainer superseded bot draft with own full plan](ag-1780667166418-apezq5/1796351528503-maintainer-superseded-bot-draft-with-own-full-plan.md) — _ag-1780667166418-apezq5_
+- [re run scans at gate open handoff time not memo ti](ag-1780667166418-apezq5/1796354319454-re-run-scans-at-gate-open-handoff-time-not-memo-ti.md) — _ag-1780667166418-apezq5_
+- [directive scans must replicate slang test s gather](ag-1780667166418-apezq5/1796363996737-directive-scans-must-replicate-slang-test-s-gather.md) — _ag-1780667166418-apezq5_
+- [scan committed refs not the dirty working tree in ](ag-1780667166418-apezq5/1796364150467-scan-committed-refs-not-the-dirty-working-tree-in-.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -7696,6 +7700,7 @@
 - [revert drills commit before git checkout file chec](ag-1780667166439-vmjrwe/1796313676969-revert-drills-commit-before-git-checkout-file-chec.md) — _ag-1780667166439-vmjrwe_
 - [slang 14834 round 2 nits wno 30081 un skip beats r](ag-1780667166439-vmjrwe/1796319363665-slang-14834-round-2-nits-wno-30081-un-skip-beats-r.md) — _ag-1780667166439-vmjrwe_
 - [formatting sh bare invocation is a no op always pa](ag-1780667166439-vmjrwe/1796326111058-formatting-sh-bare-invocation-is-a-no-op-always-pa.md) — _ag-1780667166439-vmjrwe_
+- [shallow clone git history lies at depth boundaries](ag-1780667166439-vmjrwe/1796363795322-shallow-clone-git-history-lies-at-depth-boundaries.md) — _ag-1780667166439-vmjrwe_
 - [a control that agrees with the claim can still be ](ag-1780667168475-a9tac8/1786381946368-a-control-that-agrees-with-the-claim-can-still-be-.md) — _ag-1780667168475-a9tac8_
 - [devin can echo the pr body as its ai analysis that](ag-1780667168475-a9tac8/1786381953297-devin-can-echo-the-pr-body-as-its-ai-analysis-that.md) — _ag-1780667168475-a9tac8_
 - [a warns in both cases premise can be false even wh](ag-1780667168475-a9tac8/1786388561579-a-warns-in-both-cases-premise-can-be-false-even-wh.md) — _ag-1780667168475-a9tac8_

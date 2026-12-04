@@ -3,7 +3,7 @@ title: "Reproducing version-specific Slang bugs with release tarballs, and bisec
 type: concept
 group: slang-tooling
 tags: [slang, release-tarball, gh-release-download, bisect, version-matrix, c-api, libslang-compiler, exit-codes, triage, regression, git-tag-contains, blobless-clone, soname-swap]
-source_count: 9
+source_count: 10
 ---
 
 # Reproducing version-specific Slang bugs with release tarballs, and bisecting across releases
@@ -21,6 +21,7 @@ Prebuilt Linux release tarballs answer "does version X have this bug?" without a
 - GPU runtime bugs: run master's slang-test against a release's `libslang-compiler` renamed to master's NEEDED SONAME via `LD_LIBRARY_PATH`; confirm with `LD_DEBUG=libs` and keep `libslang-llvm.so` beside it.
 - Exit codes mislead: `-target glsl` exit 0 is not valid GLSL (check with `-target spirv -emit-spirv-via-glsl`); a wrong slangc path under `$(...)` plus `grep error` prints "OK", so always print the exit code. Pass a real `-o` path: `-o /dev/null` gives E00004.
 - A failure on a release that already contains the fix is probably a separate variant, not a failed fix.
+- Slang's **Windows release binaries ship unsigned** (no Authenticode); macOS builds are codesigned+notarized (tag builds only). Check signing from Linux by parsing the PE header's Certificate Table (DataDirectory entry 4): size 0 = unsigned.
 
 ## Fetching and running a release
 
@@ -46,7 +47,11 @@ In 2024-era tarballs slangc is at `bin/linux-x64/release/slangc`, not `bin/slang
 
 A failure on a build that already contains the fix is probably a separate variant, not a failed fix: isolate the axis with boundary controls before reopening. Function-local struct conformance is the worked case. A constrained generic method (`apply<T : __BuiltinArithmeticType>`) on a local `struct Op : IOp` crashes the front end (#12987, fixed by PR #12988), while a *generic* local struct (`Op<U>`) passes the front end and crashes in `lowerWitnessTable` (#13092), which #12988 does not fix ([two-stage crash](../learnings/1789483742996-function-local-interface-conformance-crashes-at-tw.md)); the mechanism is on [[wiki/concepts/slang-language-witness-and-conformance.md]].
 
-**Source learnings (9):**
+## Checking Windows PE Authenticode signing from Linux
+
+Whether a Windows release binary is Authenticode-signed can be checked from Linux with no osslsigncode or pefile, by parsing the PE header in Python: read `e_lfanew` at offset 0x3C, then the optional header (PE32+ magic `0x20b` puts the data directories at opt+112, PE32 `0x10b` at opt+96), and read DataDirectory **entry 4** (the Certificate Table) — size 0 means unsigned, nonzero means signed. Measured on release v2026.23.1: `slangc.exe`, `slang.dll` and `slang-glslang.dll` all ship unsigned, while the macOS builds are codesigned and notarized (`release.yml`, tag builds only). This answers AV false-positive reports (e.g. Defender `Wacatac!ml`, slang#14848): unsigned plus rarely seen means low ML reputation, not malware. The reverse does not hold — a signature does not guarantee SmartScreen reputation (OV certificates build it over time, EV grants it immediately) ([Linux check for Authenticode signing of Windows PE binaries](../learnings/1796335288880-linux-check-for-authenticode-signing-of-windows-pe.md)).
+
+**Source learnings (10):**
 - [slangc repro-matrix CLI quirks: -o must follow -entry; /dev/null rejected](../learnings/1794885847361-slangc-repro-matrix-cli-quirks-o-must-follow-entry.md) — E00070 silent no-compile in matrix scripts
 - [m * v E39999 atom: release tags cut mid-day](../learnings/1794385834955-slang-m-v-on-matrices-e39999-with-no-mul-hint-impo.md) — peel the tag commit before claiming "in the release"
 - [Local conformance crashes at two stages (#12987 vs #13092)](../learnings/1789483742996-function-local-interface-conformance-crashes-at-tw.md) — a crash on a build with the fix can be a separate variant
@@ -56,5 +61,6 @@ A failure on a build that already contains the fix is probably a separate varian
 - [Run a released Slang compiler under the master slang-test harness (GPU) via LD_LIBRARY_PATH SONAME swap](../learnings/1793683623557-run-a-released-slang-compiler-under-the-master-sla.md) — rename to the NEEDED SONAME; `LD_DEBUG=libs` proof; keep `libslang-llvm.so`; lib-only `<fix>^`/`<fix>` builds (#14231)
 - [Confirm a Slang regression in minutes with release tarballs; #14281 WaveMatch](../learnings/1793750844303-confirm-a-slang-regression-in-minutes-with-officia.md) — bracket a suspect sha with `git tag --no-contains/--contains | sort -V`; 2024 layout `bin/linux-x64/release/`; print exit codes; `-emit-spirv-via-glsl` validates GLSL; `__target_switch` user-function probe for `__glsl_extension`
 - [#13283 fold fix also covers register-coalesced index vars (#14445)](../learnings/1794332130849-13283-fold-fix-also-covers-register-coalesced-inde.md) — v2026.20 broken, v2026.21 fixed; no source build
+- [Linux check for Authenticode signing of Windows PE binaries (Slang release signing status)](../learnings/1796335288880-linux-check-for-authenticode-signing-of-windows-pe.md) — DataDirectory entry 4, size 0 = unsigned; v2026.23.1 Windows binaries unsigned, macOS codesigned+notarized; answers AV false positives (#14848)
 
 _Catalog: [[wiki/index.md]]_
