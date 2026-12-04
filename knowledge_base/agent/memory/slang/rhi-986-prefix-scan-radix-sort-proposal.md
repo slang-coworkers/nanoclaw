@@ -146,3 +146,8 @@ Do NOT dispatch a fresh triage chain on this issue's webhooks — the chain exis
   quoting + missed the reporter's own prior issues; both appended as shared learnings). Nothing
   posted (no authorization). Endgame: reporter confirms → maintainer closes #986 → terminal.
   Slang-side tracking continues on #14027 (read-first if a bot-mention ever lands there).
+- **12-03 14:24Z (TERMINAL):** reporter confirmed same scope as slang#14027 and closed #986 himself
+  (comment 7381406904; Main-verified: state=closed, not_planned, closed_at 2026-12-03T14:24:57Z).
+  Chain ENDED — no fixer ever dispatched, nothing posted beyond the original triage 5-bullet.
+  Tracking continues on slang#14027 (OPEN, `HelpWanted`, assignee jkwak-work — bot-gated label +
+  maintainer assignee, so no bot chain there unless an explicit ask lands).

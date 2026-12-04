@@ -134,3 +134,15 @@ because specialize.cpp:2169 flattens only for `IRFunc` callees. Fix options for 
 before differentiating. Likely blocks SlangPy `IDiffTensor.load(i,j)` through an interface (inferred). No fixer, no PR. Reported to the dashboard.
 
 **Note.** A sibling Main session rewrote this file around 05:3xZ and dropped my triage-closed section. Re-read the file before every edit.
+
+**12-03 07:09Z: #14233 CI-failure webhook [Report] from slang-fixer.** The 11-03 run 41594161677 failed only on
+`wait-for-human-priority` (priority-yield) + its `check-ci`/`falcor-build-approval-gate` consequences; real jobs skipped, no code failure.
+The `retry-yielded-bot-ci` aging mechanism never re-queued it (1 month stale), so the fixer re-dispatched CI:
+**run 47055633741**, verified `status=waiting` at 07:1xZ. Result arrives as a webhook; PR stays draft, ready-flip still pending on the
+weekly list, shepherd jhelferty-nv. Disposition: verified, no operator row (nothing failed — CI is just re-queued).
+
+**12-03 07:48Z: #14234 CI-failure webhook [Report] from slang-fixer.** Same priority-yield shape: month-late replay of the 11-03
+run 41598397593 on head aa7fb7dfd (retry-aging never reran it, run_attempt still 1), real jobs skipped, no code failure. Fixer
+re-dispatched CI: **run 47060896394** on fix/issue-14231@aa7fb7dfd, verified `status=queued` at 07:5xZ. PR #14234 still OPEN
+draft, R1 nits applied, ready-flip pending on the weekly list, a month behind master — if a maintainer engages, merge
+origin/master (not rebase). Next CI webhook routes to the fixer. Disposition: verified, no operator row, no reply to the fixer.

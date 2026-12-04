@@ -40,3 +40,11 @@ with `issueTypeId` returns **success** but does not apply the native Issue Type.
 `updateIssue` (mutation with `issueTypeId`) instead, then verify by reading the type back. Caught
 by slang-fixer's live check on the #14765 filing after the triager's "applied Type Bug" claim was
 silently dropped.
+
+**Triage step-9 edit-if-last-poster PATCH clobbers sibling comments (12-03, #14832; repeat of #14448):**
+the step-9 script in `container/workflows/triage-issue/WORKFLOW.md` (~:48-58, slang-coworkers/nanoclaw)
+PATCHes the newest issue comment whenever it is by `nv-slang-bot[bot]` — but ALL bot coworkers share
+that login, and the idfile it writes is never read back, so the triager overwrote the fixer's status
+comment (recovered from `userContentEdits` in ~40 s, verified restored). Fix ask handed to the operator
+12-03 (compare `LAST_ID` to the idfile id before PATCHing — first run always POSTs); until the spine
+source is patched, treat any "triager overwrote a comment" report as this known defect, not a new bug.

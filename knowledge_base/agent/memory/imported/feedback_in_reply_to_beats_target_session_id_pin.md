@@ -146,6 +146,16 @@ needed.** Verified from source at /workspace/agent/nanoclaw-kb before sending; d
 the recipient's `messages --reverse --limit 3`. This wake recovered a session silent 5.5h that two
 prior inbounds had bounced.
 
+**Recurred 2026-12-03 (#14837, 10th occurrence — the #14664 corollary again, with both documented workarounds used).**
+Turn's only inbound (id 24) was the slang-fixer **stood-down duplicate**'s collision report; the target was its
+sibling, the surviving **owner** fixer session `kbkeky` (same group). First send: pin + `thread_id`, NO
+`in_reply_to` → landed in the stood-down sender (seq 8), predictably per the corollary. Second send on the
+sender's own edge (`in_reply_to=24`) directed it to (a) update the worktree sentinel the owner reads and
+(b) post the closing delta on the issue — i.e. BOTH documented adaptations (warm-sender-executes from the
+#13686 note, shared-filesystem relay from the #13686 r2 note) worked in one turn. Reiterate to the owner on
+its own edge when it reports. ⇒ Reread this file BEFORE the first pin attempt, not after the fall-through:
+the corollary was on line 149 and I re-derived it empirically first.
+
 **Recurred 2026-11-20 (#14664, 6th occurrence — structural corollary).** A cross-chain
 `send_message` with `target_session_id` AND `thread_id` set together STILL landed back in this
 turn's sender: the implicit/auto-stamped reply route beat both. Pin alone is never enough — the

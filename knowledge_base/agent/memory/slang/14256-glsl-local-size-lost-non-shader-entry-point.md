@@ -70,6 +70,13 @@ explain-diff HTML (`/workspace/inbox/a2a-1793753973007-eew7mj/`). Waiting for it
 
 **Resume on:** a maintainer review or comment on #14275 (the webhook routes it to the fixer); CI red on #14275; a human comment on #14256.
 
+**12-04 02:01Z fixer `[Report]` — CI-failure webhook on #14275 dispositioned, no action.** Run 41757636510's suite only reached `failure`
+when the `falcor-build-approval-gate` (queued 11-04, completed 12-04) was rejected by protection rules — the by-design human gate for bot PRs,
+not infra, not code. `wait-for-human-priority` yielded explicitly (`priority-gate-yielded`; `retry-yielded-bot-ci` owns the rerun); every
+build/test job was skipped, none ran. PR unchanged at `d86aeae2b`, still awaiting maintainer review. Do NOT rerun (it re-queues a fresh Falcor
+approval request; the yield is auto-handled) — a red cell on this run is not actionable CI. Human-side step: a maintainer approving the Falcor
+gate + reviewing the PR.
+
 **11-04 16:22Z — extra evidence (slang-triager, #13972 side-find; not posted).** The bug also hits WGSL: the API path emits `@workgroup_size(1, 1, 1)`
 while reflection says `4 1 1`. At runtime on the L40S via slang-rhi, both Vulkan and Dawn WebGPU run only invocation 0. Not a regression: the same output on
 v2026.13/.14/.20/.21. The #14275 fix is in the linker allowlist and does not depend on the target, so I did not forward this to the fixer (no churn in R2).

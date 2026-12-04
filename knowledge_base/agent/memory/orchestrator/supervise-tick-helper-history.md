@@ -20,8 +20,8 @@ pipeline gotcha discovered in a tick goes to the matching
 goes to [[orchestrator/supervise-tick-false-positives.md]], instead of here.
 Split 11-20 / trimmed 11-25 / split 11-28 (ticks ~300–401 →
 [[orchestrator/supervise-tick-history-archive.md]]); **compressed 2026-12-02**
-after it regrew past the 16 KB cap a third time: ticks 405–416 are one line each
-below. The old "move the oldest block verbatim to the archive" convention is
+(ticks 405–416 one line each) and **again 2026-12-03** (ticks 418–431 one line
+each) after the file regrew past the 16 KB cap. The old "move the oldest block verbatim to the archive" convention is
 **retired** — it relocated bloat instead of removing it (the ~8 KB archive cannot
 absorb a block without crossing the same cap). When this file regrows again,
 compress the oldest full tick sections to one-liners the same way; a detail only
@@ -38,6 +38,10 @@ Stable facts, kept here so the compressed entries below can drop them:
   quiesced; last real row 11-18). moved.py's recurring "running/last_active" rows
   on it (ticks 415/416) are delivery-attempt artifacts, not activity;
   `needs_cost_notice` stays false.
+- **A tick that sends a nudge MUST stamp nudgedAt on the chain's state entry
+  (or record a disposition) the same tick** — an unstamped nudge re-trips the
+  gate every hour (tick-430 sent the 14782 nudge, tick-431 re-flagged it;
+  discovered 12-03).
 
 ## tick 405 (11-25 20:00 gate)
 
@@ -96,152 +100,110 @@ Nudge flag (14005) false: known gate-no-PR shape (#12014 bound ⇒ awaiting_huma
 owns the chain). Suffix-base check journaled a never-journaled Aug-8 archived chain
 (12231). 14589 artifact 2nd recurrence.
 
-## tick 418 (2026-11-29 10:00 gate nudge tick)
+## tick 418 (11-29 10:00 gate)
 
-tick418 = tick417 helpers unchanged (tick417 itself has no history entry — same
-shape as 406/408/413, its state saved _meta.tick=417 correctly), paths
-repointed, since= reset to 2026-11-29T05:00Z (tick417's start), ghfeeds
-SINCE/awk re-dated, relaycheck.py T= re-dated, disp-overrides reset to {}.
-Clean cached tick (~30 min): gate nudge flag (slang-14765) verified FALSE
-positive — bot-filed 08:54:58Z side-find from the #14762 review chain; the
-webhook-bubble Main session had already dispositioned it 08:55:49Z as
-filed-only/no-dispatch (body: root-cause analysis + explicit "not yet
-reproduced on hardware" + maintainer-direction asks; #14548 precedent) →
-disposition advisory recorded, re-scan must_nudge 1→0, 0 nudges sent,
-reconciliation clean. 12 🆕 (charlesjhlee-nv morning wave #14753–#14760,
-triager acked all, fixers on 14753/14754/14757/14760 with drafts
-#14761/#14764/#14763/#14762; bot side-finds #14765–#14768); 4 real 🔼 (13640
-repro validated + answered, 14014 cross-link to #14758, 14082 ⏳→⏸️
-priority-yield — the only CI cell move this tick, 14278 function-local hang
-variant confirmed covered by #14285). 22 retro-wave escalates + cost_stopped 14589
-unchanged. Auto-merge sweep: slang GraphQL 502ing transiently → REST
-fallback; 1 armed (slangpy#934 jhelferty-nv, human), slang#13542 no longer
-armed. GC 759 GB free (30.6%), REAP 8 / KEEP 120, not under pressure.
-State saved _meta.tick=418 (guard passed). Runbook "latest tick dir"
-pointer advanced tick417 → tick418.
+tick417 helpers (417 = clean dead-tick). Nudge flag (14765) false — our own bot
+Terminal filing (#14548 self-echo) → advisory:filed-only. 12 🆕 (charlesjhlee-nv
+morning wave #14753–#14760, acked + fixers on 4 with drafts; side-finds
+#14765–#14768); 4 real 🔼; slang GraphQL 502 → REST fallback for auto-merge.
+Pointer → tick418.
 
-## tick 422 (2026-11-30 17:00 gate nudge tick)
+## tick 422 (11-30 17:00 gate)
 
-tick422 = tick421 helpers unchanged (419–421 have no history entries — clean
-same-shape ticks), paths repointed, since= reset to 2026-11-30T12:00Z (tick
-421's start), disp-overrides reset to {}. Clean cached tick (~25 min): gate
-nudge flag (slang-14780) verified FALSE positive — our own bot Terminal filing
-by the #14778 fix chain (SCCP INT_MIN/-1 div/rem sibling of PR #14779's
-oversized-shift fix; memory/slang/14780-*.md has the chain record; #14548
-self-echo rule) → dispositioned `advisory:filed-only`, re-scan must_nudge 1→0,
-0 chain-nudges sent, reconciliation clean. 1 real 🔼 (14778 — fixer opened PR
-#14779 15:14Z after tick-421's nudge; CI run 46441817885 queued); slangpy-1223
-🔼 was churn, excluded from real-updates. 2 CI rebase nudges sent (rhi-976 /
-rhi-989, ✅→✅⤵️ BEHIND again hours after tick-421 refreshes; both delivered
-17:13Z, direction=in verified). 22 escalates + cost_stopped 14589 unchanged.
-slang#14771 runner stall persists (run 46323900094 waiting 17.7h, 51 jobs).
-Auto-merge: slang#13542 re-armed + BEHIND, slangpy#934 dirty — both human PRs.
-GC 741 GB free (29.8%), REAP 9 / KEEP 121; coverage 16 ok / 2 paused, no
-gaps. Board delivered in 2 parts (msg2 carried all 32 inline rows — empty
-msg3 skipped, headers retitled 1/2, 2/2). State saved _meta.tick=422 (guard
-passed). Runbook "latest tick dir" pointer advanced tick418 → tick422 (419–421
-never advanced it).
+419–421 clean dead-ticks. Nudge flag (14780) false — our own bot Terminal filing
+(#14778 chain; #14548) → advisory:filed-only. 1 real 🔼 (14778 → draft PR
+#14779); 2 CI-rebase nudges sent+verified (rhi-976, rhi-989 BEHIND again);
+slang#14771 runner stall (17.7h) noted. Pointer → tick422 (419–421 never advanced
+it).
 
-## tick 425 (2026-12-02 02:00 gate nudge tick — redo of the aborted Dec-1 17:00 run)
+## tick 425 (12-02 02:00 gate, redo of the aborted Dec-1 17:00 attempt)
 
-The Dec-1 17:00Z tick-425 attempt died mid-run (payload+scan+runs done, no ci/board/state/
-tracker — state stayed at tick-424, no nudges sent; preserved as tick425-aborted/). This
-tick redid it fresh: tick425 = helpers copied from tick425-aborted (already tick425-pathed;
-since= 2026-12-01T04:00Z correct, kept), relaycheck.py T= re-dated to 2026-12-01T04:00:00Z
-(aborted run had missed it — still 2026-11-29), disp-overrides reset, lo-cache rebuilt from
-tick425-aborted/payload3.json + prev-la from its sessions.json → cached pull ~3 min, refetch
-0/0. Gate nudge flag (slang-14806) verified FALSE positive — fixer stood down 00:16Z because
-the maintainer reporter (skallweitNV) opened his own PR #14807 36 s after filing; bot
-stand-down comment on the issue; dispositioned `advisory:maintainer-driving`, re-scan
-must_nudge 1→0, 0 chain-nudges sent, reconciliation clean. 4 🆕 (14791, 14794 fix chains
-w/ draft PRs #14793/#14795; 14797 member-driven design ask, parked; 14806 as above). 2 real
-🔼 (14783 final head 11efca398, quick checks green; 14481 terminal-parked register-only);
-slangpy-1223 🔼 was CI-babysitter churn, excluded from real-updates. 1 CI-rebase nudge sent:
-rhi-989 PR #990 green-but-BEHIND again (rhi main moved 12-01 22:49Z; 0 waiting rhi runs) —
-pinned …-vfgn30, delivered 02:14Z, nudgedAt recorded. **Held the slang 14775/14782 BEHIND
-refreshes:** the slang yield-gate deadlock is back (~18 bot workflow_dispatch runs waiting on
-falcor-build-approval-gate, oldest Nov-25; 14783/14791/14794 ⏳ cells are gate-bound priority
-yields) — a merge-master would just enqueue more zombie dispatches; board carries the
-blocker + per-#13126/#13864 fixer-cancel recommendation. Auto-merge: 3 armed slang PRs (all
-human, REST fallback after a GraphQL 502) + slangpy#934. GC 732 GB free (29.5%), REAP 9 /
-KEEP 126, coverage fresh, no gaps. 22 retro-wave escalates + cost_stopped 14589 unchanged.
-Board delivered in 3 parts; state saved _meta.tick=425 (guard passed); tracker appended.
-Runbook "latest tick dir" pointer advanced tick422 → tick425 (423/424 never advanced it).
+Aborted attempt preserved as tick425-aborted/ (payload+scan done, no
+state/nudges); redo fresh off its caches. Nudge flag (14806) false — maintainer
+reporter opened his own PR #14807, fixer stood down → advisory:maintainer-driving.
+4 🆕 (14791/14794 fix chains w/ drafts #14793/#14795; 14797 member design ask,
+parked); 1 CI-rebase nudge (rhi-989 #5). **Held the slang 14775/14782 BEHIND
+refreshes: slang yield-gate deadlock** (~18 bot workflow_dispatch runs waiting
+on falcor-build-approval-gate, oldest Nov-25; 14783/14791/14794 ⏳ gate-bound
+priority yields — a merge-master would enqueue more zombies). Pointer → tick425
+(423/424 never advanced it).
 
-## tick 427 (2026-12-02 15:00 gate nudge tick)
+## tick 427 (12-02 15:00 gate)
 
-tick427 = tick426 helpers unchanged (tick426 has no history entry — clean same-shape
-tick; its state saved _meta.tick=426 correctly), paths repointed, since= reset to
-2026-12-02T05:00Z (tick 426's start; tick426 itself had left since= at 12-02T02:00 —
-a missed reset, harmless), relaycheck.py T= re-dated to 2026-12-02T05:00:00Z (also
-stale in tick426, still 12-01T04:00), disp-overrides reset. Clean cached tick
-(~25 min): gate nudge flag (slang-14814) verified FALSE positive — bot Terminal
-filing by the #14732 fix chain (side-find: direct ConstantBuffer<ParameterBlock<T>>
-space-0 layout; repro+root-cause, master 58de4a3cc2; #14548 self-echo) →
-dispositioned `advisory:filed-only`, re-scan must_nudge 1→0, 0 nudges sent,
-reconciliation clean. 3 real 🔼 (14732 author answered all 4 design asks → triage
-resolution + bot draft PR #14813; 14587 re-check r1 read-only, still parked;
-13571 month-old ci_failed = priority-yield, fixer handled); slangpy-1223 🔼 churn
-excluded. Yield-gate deadlock persists: 177 waiting slang runs, oldest bot
-workflow_dispatch 75h (#14771) → slang BEHIND refreshes held again (tick-425
-disposition); rhi queue clean, rhi-989 refresh #5 landed (green, BLOCKED on
-maintainer review). Auto-merge: 3 armed human PRs (slang#14805/#14711 behind,
-slangpy#934 dirty). GC 869 GB free (35.0%), REAP 8 / KEEP 115, no pressure. 22
-retro-wave escalates + cost_stopped 14589 unchanged. Board delivered in 3 parts
-(ids 84715/84717/84719); state saved _meta.tick=427 (guard passed, 0 dropped
-keys); tracker appended. Runbook "latest tick dir" pointer advanced tick425 →
-tick427 (426 never advanced it).
+Nudge flag (14814) false — bot Terminal filing (#14732 chain side-find;
+#14548) → advisory:filed-only. 3 real 🔼 (14732 design asks answered → draft
+PR #14813). Yield-gate deadlock persists (177 waiting runs, oldest bot dispatch
+75h) → slang BEHIND refreshes held again; rhi-989 refresh #5 green, BLOCKED on
+maintainer review. Pointer → tick427 (426 never advanced it).
 
-## tick 428 (2026-12-02 19:00 gate nudge tick)
+## tick 428 (12-02 19:00 gate)
 
-tick428 = tick427 helpers unchanged, paths repointed, since= reset to
-2026-12-02T15:00Z (tick 427's start), relaycheck.py T= re-dated to
-2026-12-02T15:00:00Z, disp-overrides reset, prev-la-blind rebuilt from
-tick427/sessions2.json. Clean cached tick (~30 min): gate nudge flag
-(slang-14641) verified REAL — @jkwak-work commented 18:23Z on draft PR
-#14643's issue (!mat should work; && needs short-circuit warning), our last
-outbound Nov-19 → chain-nudge sent to slang-fixer 19:09:49Z (maintainer words
-quoted verbatim; direction=in verified), re-scan must_nudge 1→0,
-reconciliation clean. **Yield-gate deadlock CLEARED** (queued 177→17, oldest
-real ~25h, no stuck bot dispatches) → released the tick-425 hold: 1 CI rebase
-nudge sent for 14775 (PR #14776 green-but-BEHIND) 19:20:27Z, delivered;
-14782's fixer self-re-dispatched (⏳); 14771 run 46323900094 still `waiting`
-3d (chronic, operator has it). 2 🆕 discovered mid-tick after the pull
-(14816 human-filed, already triaged+draft PR #14818 by sibling chain;
-14817 our own bot Terminal filing — filed-only per #14548, disposition in
-state; both hand-added to payload5 + titles re-fetched before final scan).
-8 real 🔼 (14641 nudge, 14687/14738/14782 fixer activity, 14742/14744/14752
-maintainer inbound, 5892 maintainer green-light). Relaycheck: 7 landed, 1
-NOT-FOUND (14744) — owned by active sibling Main answering on-GitHub, live.
-Auto-merge: 4 armed human PRs (slang#14805/#14711/#13542 behind, slangpy#934
-dirty); slang GraphQL 502s again → REST pulls auto_merge fallback. 22
-retro-wave escalates + cost_stopped 14589 unchanged. GC 901 GB free (36.4%),
-REAP 8 / KEEP 116, coverage 16 ok / 2 paused (known), no gaps. Board
-delivered in 3 parts (ids 85171/85173/85175); state saved _meta.tick=428
-(guard passed); tracker appended. Runbook "latest tick dir" pointer advanced
-tick427 → tick428.
+Nudge flag (14641) REAL — @jkwak-work commented on draft PR #14643's issue
+(!mat should work; && short-circuit warning) → chain-nudge sent to slang-fixer
+19:09:49Z, verified. **Yield-gate deadlock CLEARED** (queued 177→17) → released
+the tick-425 hold: CI-rebase nudge for 14775 (#14776 green-but-BEHIND) 19:20:27Z;
+14782 fixer self-re-dispatched. 2 🆕 found mid-tick after the pull (14816
+human-filed, sibling chain draft #14818; 14817 own bot Terminal filing →
+filed-only per #14548; both hand-added to payload5). 8 real 🔼 (incl. 5892
+maintainer green-light). Relaycheck: 7 landed, 1 NOT-FOUND (14744 — active
+sibling Main answering on-GitHub). Pointer → tick428.
 
-## tick 431 (2026-12-03 02:00 gate nudge tick)
+## tick 431 (12-03 02:00 gate)
 
-tick431 = tick430 helpers unchanged, paths repointed, since= reset to
-2026-12-03T00:00Z (tick 430's start), relaycheck.py T= re-dated to
-2026-12-03T00:00:00Z, disp-overrides reset {}, prev-la rebuilt from
-tick430/sessions2.json, lo-cache rebuilt from tick430/payload3.json (all
-2,631 chains incl. null-ts — warm-cache pull ~1 min, refetch fixed 0).
-Clean gate tick: the gate's nudge chain **slang-14782 was a tick-430
-repeat** — tick 430 sent the nudge (fixer replied 00:11:56Z "no action
-owed") but **never stamped nudgedAt in supervisor-state**, so the
-cooldown never armed and scan re-flagged it at 431. Dispositioned instead
-of re-nudging: advisory:maintainer-driving (swoods-nv APPROVED draft
-#14784 22:33Z; ready-flip on the 12-07 weekly list; CI ⏸️ yield-gate) →
-awaiting_human, re-scan must_nudge 1→0, reconciliation clean (0 sent == 0
-owed). 2 🔼 verified real (14782 disposition; 14821 fixer ack 00:17Z).
-Escalates 22 + cost_stopped 14589 unchanged; no postmortems (14670/14823
-closed by jkwak-work, closedByPullRequestsReferences empty → no
-postmortem per detect rule). **Lesson: a tick that sends a nudge MUST
-stamp nudgedAt on the chain's state entry (or record a disposition) the
-same tick — an unstamped nudge re-trips the gate every hour.** Runbook
-"latest tick dir" pointer advanced tick428 → tick431 (helpers unchanged
-through 429/430; 430 was the actual base). Board delivered in 3 parts
-(ids 86493/86495/86497); state saved _meta.tick=431 (guard passed);
-tracker appended (guard passed).
+Gate's nudge chain **14782 was a tick-430 repeat**: tick 430 sent the nudge
+(fixer replied "no action owed") but never stamped nudgedAt, so the cooldown
+never armed and scan re-flagged at 431 → dispositioned instead of re-nudging
+(advisory:maintainer-driving — swoods-nv APPROVED draft #14784 22:33Z;
+ready-flip on the 12-07 weekly list). Lesson moved to stable facts above. 2 🔼
+verified real (14782 disposition; 14821 fixer ack). Pointer → tick431 (helpers
+unchanged through 429/430; 430 was the actual base).
+
+## tick 432 (2026-12-03 13:00 gate nudge tick)
+
+tick432 = tick431 helpers unchanged, paths repointed, since= reset to
+2026-12-03T02:00Z (tick 431's start), disp-overrides reset {}, prev-la
+rebuilt from tick431/sessions2.json (11,083), lo-cache rebuilt from
+tick431/payload3.json (all 2,631 chains incl. 1,289 null-ts — keyed by
+the chain dict key, NOT a `threadId` field, the chain dicts carry no
+threadId field and keying on it collapses to one None entry). Warm-cache
+pull ~5 min, refetch fixed 1 (14834), refetch_none 0. Clean gate tick:
+the gate's nudge chain **slang-14834 was a true positive** — new
+skiminki-nv batch chain, fixer accepted 11:37Z ("build ETA 20 min") then
+silent ~1.6h past it. Nudge sent 13:12:46Z pinned to fixer aeeplu on the
+canonical key (copied from sessions list), landed seq 10 direction=in,
+nudgedAt stamped same tick, reconciliation clean (1 sent == 1 owed).
+3 🆕 (14832 draft #14835, 14833 draft #14836, 14834 as above). 7 🔼 all
+verified real: 14212 PR #14220 human-ready-flip 04:36Z; 14376 triage
+verdict no-dispatch (our own filing); 14055/14059/14200/14231/14232 our
+CI-failure webhook reports (priority-yield classifications, no code
+action). 2 fresh ✅⤵️ BEHIND rows HELD (14212 ready+green pre-review;
+rhi-989 rebased 12-02 per our nudge, rhi main moved again 13:09Z) — no
+yield-gate jam (queue 14, human PR CI + 2 May zombies). Auto-merge: 2
+armed (14826/14825) both MERGEABLE, nothing dirty. Escalates 22 +
+cost_stopped 14589 (no re-post) + cold 8 unchanged. GC 828 GB free
+(33.4%), REAP 9 / KEEP 98, coverage fresh, no gaps. Board delivered in 3
+parts (ids 87135/87137/87139); state saved _meta.tick=432 (guard passed);
+tracker appended (guard passed). Runbook "latest tick dir" pointer
+advanced tick431 → tick432.
+
+## tick 436 (12-03 22:00 gate nudge tick)
+
+tick436 = tick435 helpers unchanged, paths repointed, since= reset to
+2026-12-03T19:01 (tick 435 start, per its pre-state mtime), disp-overrides
+reset {}, prev-la from tick435/sessions2.json (11,116), lo-cache from
+tick435/payload3.json (all 2,636 chains). Warm pull ~5 min; refetch 0.
+Clean gate tick: the gate's 3 nudge chains (14843/14844/14845) were ALL
+TRUE-positive flags of our own nv-slang-bot filing batch (20:20–21Z, the
+#14671 staged split per #14883→#14683 direction) but FALSE-positive
+*nudges* — dispositioned advisory:filed-only after GitHub verification,
+re-scan → must_nudge 0, reconciliation clean. 4 🆕 incl. 14848 (Defender
+FP, triaged+parked, recheck armed); 3 🔼 verified real (14671/14840/
+rhi-1010). Paste-typo lesson recurrence (tick 362 family): the msg2 paste
+typed "#14883" for "#14683" in one cell despite the on-disk file being
+correct — caught by grepping the file vs the sent text, corrected inline
+in part 3. Auto-merge: #14825 BEHIND held (CI ⏳, only review DISMISSED);
+14826 + slangpy#934 human-owned. Escalates 22 + cost 14589 + cold 8
+unchanged. GC 817 GB (32.9%), REAP 8 / KEEP 83. Board 3 parts (88567/
+88569/88571); state _meta.tick=436; tracker appended (both guards OK).
+Runbook "latest tick dir" pointer advanced tick435 → tick436.
+

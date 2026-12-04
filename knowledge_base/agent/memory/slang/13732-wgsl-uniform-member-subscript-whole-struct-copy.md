@@ -37,12 +37,12 @@ re-verified 11-22: pure rebase onto 56dd72555 over the source-reorg, content ide
   [6278114155](https://github.com/shader-slang/slang/issues/13732#issuecomment-6278114155)
   (follow-up, edited in place at each verify; newest, names caf4c9c96 after the 11-22 PATCH).
 
-**State (last verified 2026-11-30 15:00Z):** PR #13734 OPEN, head `caf4c9c964177d784e0d7b8dc3ee91466f07088c`
+**State (last verified 2026-12-03 15:00Z):** PR #13734 OPEN, head `caf4c9c964177d784e0d7b8dc3ee91466f07088c`
 (unchanged since the 11-19 force-push; re-verified clean 11-22 — pure rebase, all claims re-hold; comment
 6278114155 PATCHed 11-22 15:39:41Z to name the head). `mergeable_state` behind. jkwak-work still the
 requested reviewer; no human maintainer review or comment; issue #13732 OPEN, assigned jkwak-work.
 **Parked on maintainer review; watch-only until merge or another head move; weekly dashboard rows — next
-12-03 (11-26 row sent; 11-30 one-shot fired = no change, no row; successor one-shot scheduled 2026-12-03T15:00Z).**
+12-10 (11-26 + 12-03 rows sent; 12-03 one-shot = no change; successor one-shot scheduled 2026-12-07T15:00Z, off-cadence no-change check).**
 
 **Side finding, unfiled, operator call:** on master, struct `storeCoherent<16, MemoryScope::Device>`
 through a `Big*` splits into member `OpStore`s with only `Aligned` — the coherent flags are lost (a

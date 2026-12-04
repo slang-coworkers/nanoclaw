@@ -125,3 +125,18 @@ reorder is now available. Held: no dispatch, no bot post (no bot mention; his PR
 line to orchestrator-dashboard. Re-chase `rechase-13527-dxc8644-d6da` (12-03 18:00Z) retargeted: DXC check done, remaining job is watching for
 the #13532 merge → Terminal, and any bot-mention comment since 7357603726. **Resume:** if a comment @-mentions nv-slang-bot. **Terminal** when
 #13532 merges or closes.
+
+**TERMINAL 2026-12-03 (Main, live-verified; postmortem saved 13:19Z).** jkwak-work merged his own
+**PR #13532** ("Update SM 6.10 vector InterlockedAccumulate emission for new DXC signature", head
+lineage `c91704bc`) — **merged 2026-12-03T05:45:56Z**; **issue #13527 CLOSED**. The wait resolved
+exactly as predicted: the November 2026 DXC release (v1.10.2611, 12-02) shipped both SM 6.10
+production support and the DXC#8644 `(Res, StartOffset, Vec)` reorder, lifting his merge hold. No
+bot dispatch ever needed — maintainer-owned end to end (#13498/#13411 precedent held). The
+retargeted re-chase's merge-watch job is satisfied; if its 18:00Z fire still runs, it finds
+terminal state. Chain closed.
+
+**12-03 18:01Z re-chase fire (this run): verified TERMINAL, closed out.** Live `gh api` confirms #13532
+merged 2026-12-03T05:45:56Z (head advanced to `9d8e76dc` — jkwak pushed the DXC-pin bump to
+`FetchDXC.cmake` before merging; coderabbitai[bot] reviewed that push 01:17Z, the only post-7357603726
+activity on either thread and no human/bot-mention comment) and #13527 closed 05:45:59Z. No comments
+> 7357603726 on #13527 or #13532 (issue or inline). Not re-armed. No dispatch, no bot post.

@@ -111,46 +111,35 @@ New dated entries go **here**. When this file nears 12 KB, condense the oldest "
     time; do not ask again, leave it to the operator.
 
 
-## 2026-11-01 -> 11-16: parked on maintainer review; no-change re-checks; auth outage
+## 2026-11-01 -> 12-03: no-change re-checks (condensed 2026-12-03)
 
-- 2026-11-01 15:00Z re-check: no change (OPEN at cb4ad5253a; `mergeStateStatus` BLOCKED, `mergeable`
-  MERGEABLE; full CI matrix SUCCESS; only activity a github-actions `deployed` event 10-30, actor
-  albertrodriguezclo). 11-05 and 11-08 15:00Z re-checks: no change (OPEN at cb4ad5253a, `BEHIND`,
-  52 checks pass, 1 pending `falcor-build-approval-gate` env gate, CodeRabbit skipping; jkwak-work
-  still the requested reviewer; no human maintainer review — newest review the author's at 10-28
-  15:04Z; no issue/PR/review comments or timeline events; 6278114155 unchanged since 10-29 15:22:35Z,
-  names cb4ad5253a; issue #13732 OPEN, assigned to jkwak-work). Dashboard rows were sent at the 7-day
-  mark (11-05) and the 14-day mark (11-08, marked unverified); none at 3/10-day marks.
-- 2026-11-16 04:40Z re-check (the 11-12 15:00Z fire, which ran 3.5 days late): **live read blocked, so
-  GitHub state is UNVERIFIED.** `gh` gets HTTP 401 Bad credentials (GH_TOKEN invalid); plain `curl`
-  through the proxy also 401; the slang-mcp GitHub tools return empty or error. A sibling Main session
-  posted the auth-down alert (OneCLI `app_not_connected`) at 04:41Z, dashboard seq 512357, so no second
-  alert was posted. The last verified state is still 11-08 15:00Z. I sent one dashboard row (thread
-  `gh-issue-shader-slang/slang-13732`) marked unverified, pointing to seq 512357 for the outage. The
-  successor one-shot re-check runs on 11-19 15:00Z (the 21-day mark); its prompt row (0): if auth is
-  still down, retry 1 day out with no dashboard row.
-
-## 2026-11-19 15:00Z - 21-day re-check (GitHub auth restored; case 2, nothing changed)
-- PR #13734: OPEN, not merged, head unchanged `cb4ad5253a`; `mergeable_state` now **dirty** (merge conflicts with master; 11-08 read was BEHIND) - master moved past a clean rebase. No new reviews (only coderabbitai[bot]/github-actions[bot]/author, all <=10-28), no issue/PR/review comments since 10-30, timeline silent since 10-30.
-- Issue #13732: OPEN, assigned jkwak-work. Comment 6278114155 updated_at 10-29T15:22:35Z, still names current head cb4ad5253a - no edit needed.
-- Side finding (storeCoherent<16,Device> through Big*): no operator answer in dashboard rows through 11-19 (asked 10-29 seq 65, 11-05 seq 511348); not re-asked, not filed, per standing rule.
-- Sent the weekly 21-day dashboard row (orchestrator-dashboard, thread gh-issue-shader-slang/slang-13732). Successor one-shot scheduled ~11-22; dashboard rows weekly only (next 11-26).
-
-## 2026-11-22 15:39Z - triager re-verify of head caf4c9c96: clean
-- Dispatched at the 11-22 15:00Z one-shot (head moved cb4ad5253a -> caf4c9c964177d784e0d7b8dc3ee91466f07088c, 11-19 force-push). Triager (msg 66, 15:40Z): comment 6278114155 PATCHed in place at 15:39:41Z naming the new head. Verdict: no problem found - pure rebase (same 8 commits, base 9a4817c881 -> 56dd72555 over the source/slang/ -> emission/|ir/|ir-passes/ reorg; range-diff 4 `=` + 4 `!` path-context-only, combined content identical to verified cb4ad5253a). All prior claims re-hold: repro + 12 variants member-only; attributed OpLoad flags identical to master at -O0/-O1; master still fails spirv-val on the coherent copy at -O0/-O1 while the PR passes; revert drill 3/5-with / 5/5-without validation; PR touched tests 12/12; subsets with validation on PR 1574/1574, master 2190/2190. Codex OUTPUT_REVIEW approved (2 rounds).
-- Side notes: master clone's `slangc -v` string is stale by design (sticky CMake cache var, code at HEAD 411af9b95) - triager logged a learning; wt-13734 rebuilt fresh at the new head, left clean at caf4c9c96.
-- Disposition: watch-only until #13734 merges or moves again; no fixer dispatch (reporter's own PR). No dashboard row this fire (next 11-26 weekly one-shot, which sends the row).
-
-## Re-check 2026-11-26 15:00Z — case 2: nothing changed (weekly row sent)
-
-- PR #13734 OPEN, head `caf4c9c96` unchanged (no pushes since 11-19 15:06:48Z; PR updated_at 11-19T15:06:56Z), `mergeable_state` behind, jkwak-work still the only requested reviewer. No reviews since 10-28 (last human reviews are the author's); no PR comments or timeline events since 2026-11-22T15:00Z; issue #13732 OPEN, updated_at 11-22T15:39:41Z (the triager's comment PATCH only).
-- Issue comment 6278114155: updated_at 11-22 15:39:41Z, names caf4c9c96 (cb4ad5253a also appears, in its head-history list) — the 11-22 triager dispatch is confirmed complete.
-- Weekly dashboard row sent 11-26 (cadence 11-26 → next 12-03); successor one-shot scheduled 2026-11-30T15:00Z (case-2 fire, no row).
-- Side finding (master storeCoherent split-member OpStores, probe scratch-13732/store-coh2.slang): still no operator answer — dashboard sess-1776713576150-9fon2n rows 11-20T18:23Z→11-26T14:55Z checked, no reply to the 10-29/11-05 asks. Not re-asked, not raised in the row.
-
-## Re-check 2026-11-30 15:00Z — case 2: nothing changed (no row)
-
-- PR #13734 OPEN, head `caf4c9c964177d784e0d7b8dc3ee91466f07088c` unchanged (PR updated_at still 11-19T15:06:56Z), `mergeable_state` behind, jkwak-work still the only requested reviewer. No new reviews (all listed reviews ≤10-28, none by a human maintainer); no PR comments since 11-26T15:00Z; no issue comments since 11-26T15:00Z; no timeline events after 11-26.
-- Issue comment 6278114155: updated_at still 11-22T15:39:41Z, still names caf4c9c96 (short SHA) — current-head naming holds, no edit needed.
-- Side finding (master storeCoherent split-member OpStores, probe scratch-13732/store-coh2.slang): still no operator answer — dashboard sess-1776713576150-9fon2n rows since 11-26T15:00Z checked (232 rows, seq 515215→515996, 11-24T03:32Z→11-30T14:43Z window; keyword scan coherent/storecoh/scratch-13732 = 0 hits; all rows bot traffic). Not re-asked, not raised anywhere.
-- Disposition: watch-only; no dashboard row this fire (off weekly cadence; next weekly row 12-03). Successor one-shot scheduled 2026-12-03T15:00Z with the same prompt.
+- 11-01 / 11-05 / 11-08 15:00Z: no change (OPEN at cb4ad5253a, `BEHIND`, full CI
+  green, no human maintainer review; dashboard rows sent at the 7-day (11-05) and
+  14-day (11-08, marked unverified) marks).
+- 11-16 04:40Z (the 11-12 fire, 3.5 days late): live read blocked — GitHub auth
+  outage (`gh`/curl 401 Bad credentials; OneCLI `app_not_connected`; a sibling Main
+  already posted the alert, dashboard seq 512357). Last verified state stayed
+  11-08; one unverified dashboard row sent pointing at the outage.
+- 11-19 15:00Z (21-day re-check, auth restored): nothing changed at cb4ad5253a,
+  but `mergeable_state` turned **dirty** (master moved past a clean rebase).
+  Weekly row sent.
+- 11-22 15:39Z (case-3 head move): head cb4ad5253a → **caf4c9c96** (11-19 15:06:48Z
+  force-push, 6 min after the 11-19 live read). Triager re-verified clean (pinned
+  sess-1792248984408-me86v2, msg 66): pure rebase onto 56dd72555 over the
+  source/slang/ reorg (same 8 commits, range-diff path-context only, content
+  identical to verified cb4ad5253a); all prior claims re-hold — attributed OpLoad
+  flags match master at -O0/-O1, master still fails spirv-val on the coherent
+  copy while the PR passes, revert drill 3/5-with / 5/5-without validation, PR
+  touched tests 12/12, subsets PR 1574/1574 / master 2190/2190, Codex OUTPUT_REVIEW
+  approved (2 rounds). Comment 6278114155 PATCHed 15:39:41Z to name caf4c9c96.
+  Watch-only, no fixer dispatch.
+- 11-26 / 11-30 15:00Z and 12-03 15:00Z: no change — head `caf4c9c96` unchanged
+  since 11-19, comment 6278114155 still names it, jkwak-work still the only
+  requested reviewer, no human review, no new comments or timeline activity.
+  Weekly dashboard rows sent 11-26 and 12-03; successor one-shot scheduled
+  2026-12-07T15:00Z (off-cadence no-row check); next weekly row 12-10.
+- Side finding (storeCoherent split-member OpStores, probe
+  scratch-13732/store-coh2.slang): re-checked at every reading through 12-03
+  (dashboard sess-1776713576150-9fon2n rows scanned, newest 400 at 12-03) —
+  still no operator answer to the 10-29/11-05 asks; not re-asked, not filed.
+  Canonical statement in the chain record.
