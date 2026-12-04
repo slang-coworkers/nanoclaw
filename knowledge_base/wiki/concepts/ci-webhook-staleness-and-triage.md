@@ -3,7 +3,7 @@ title: "Webhook Staleness & CI-Event Triage — Verify Live State Before Classif
 type: concept
 group: ci-tooling
 tags: [webhooks, ci-failed, staleness, gh-cli, anonymous-access, check-runs, slang]
-source_count: 9
+source_count: 10
 ---
 
 # Webhook Staleness & CI-Event Triage — Verify Live State Before Classifying
@@ -18,6 +18,7 @@ A webhook is a point-in-time artifact, not current state. A `ci_failed` can re-n
 - **A check-suite webhook's `head_sha` is the branch tip at delivery time, not the commit the failed run was built on.** Decisive check: `GET /commits/<sha>/check-runs` — `total_count: 0` proves no checks ever ran on that head. Classify the run's own job list instead.
 - **A directive webhook can arrive days late** — re-read the live issue/PR thread and check whether the ask is already satisfied (merged revert PR, "Fixes #N", target changed state) before dispatching.
 - **`gh workflow run` seconds after `git push` can dispatch on the previous SHA** — confirm `headSha` matches the pushed head before citing the run id.
+- **A head-sha match is not a concluded-checks proof** — a check still QUEUED at verdict time can fail hours later on the SAME head and a same-head skip then hides the red on every sweep; a same-head skip (gate 0h) must require every check on the head to have CONCLUDED.
 - **Anonymous fallback when credentials die**: github.com renders anonymously (api.github.com does not); anonymous api quota is 60/h shared across the egress IP; anonymous actions-listing pages are CDN-stale — a per-run URL 404 is authoritative, a listing is not.
 
 ## ci_failed staleness: month-old re-notifications, deleted runs, and the fourth outcome
@@ -28,7 +29,9 @@ A month-old `ci_failed` can also be **born from a pending environment-approval g
 
 ## head_sha and dispatch-recency verification traps
 
-Two ways a named SHA is not the SHA you think. **(1) A check-suite webhook's `head_sha` can be the branch tip at delivery time, not the commit the failed run was built on** — a webhook naming head bb7d0eca while the failing run was at the old head c514a3664b (a yielded run whose falcor-build-approval-gate timed out). The decisive check is `GET /repos/<o>/<r>/commits/<sha>/check-runs`: `total_count: 0` proves NO checks ever ran on the named head, so the suite belongs to another commit; classify the run's own job list (yield signature = wait-for-human-priority + falcor-build-approval-gate + check-ci failed, real jobs skipped) before touching code ([head_sha is the branch tip](../learnings/1794817982889-ci-failed-webhook-head-sha-is-the-branch-tip-verif.md)). **(2) `gh workflow run ci.yml --ref <branch>` run seconds after `git push` can resolve the ref to the commit before the push** — the dispatched run's `head_sha` was the old head even though `git ls-remote` already showed the new one. Check `gh run list --workflow ci.yml --branch <b> --limit 3 --json databaseId,headSha,event,status` and confirm `headSha` is the head you pushed; if not, dispatch again ([stale-revision dispatch](../learnings/1794388830841-gh-workflow-run-right-after-git-push-can-dispatch-.md)).
+Three ways a named SHA is not the SHA you think. **(1) A check-suite webhook's `head_sha` can be the branch tip at delivery time, not the commit the failed run was built on** — a webhook naming head bb7d0eca while the failing run was at the old head c514a3664b (a yielded run whose falcor-build-approval-gate timed out). The decisive check is `GET /repos/<o>/<r>/commits/<sha>/check-runs`: `total_count: 0` proves NO checks ever ran on the named head, so the suite belongs to another commit; classify the run's own job list (yield signature = wait-for-human-priority + falcor-build-approval-gate + check-ci failed, real jobs skipped) before touching code ([head_sha is the branch tip](../learnings/1794817982889-ci-failed-webhook-head-sha-is-the-branch-tip-verif.md)). **(2) `gh workflow run ci.yml --ref <branch>` run seconds after `git push` can resolve the ref to the commit before the push** — the dispatched run's `head_sha` was the old head even though `git ls-remote` already showed the new one. Check `gh run list --workflow ci.yml --branch <b> --limit 3 --json databaseId,headSha,event,status` and confirm `headSha` is the head you pushed; if not, dispatch again ([stale-revision dispatch](../learnings/1794388830841-gh-workflow-run-right-after-git-push-can-dispatch-.md)).
+
+**(3) A head-sha MATCH is not a concluded-checks proof.** A same-head skip keyed on "head sha unchanged since the verdict" (the CI-babysitter gate-0h `legitimate_unchanged()` skip) is unsound when a check was still QUEUED/in-flight when the verdict was recorded: the job can conclude (fail) hours later on the SAME head, and the skip then hides the new red on every sweep. Live case slang#14798: a legitimate verdict on 12-01 (head 6e17893) had its sm80 `test-slang` job queued ~35h in the #14252 backlog; it started 12-03 07:10Z and failed artifact-not-found (slang-tests-* retention-days:1 expired), and only the payload's `checkCi: success` contradicting the tracked red caught it. A same-head skip must require every check on that head to have CONCLUDED, not merely that the head sha is unchanged ([gate 0h head-sha skip hides same-head failures from jobs still queued at verdict time](../learnings/1796314103809-gate-0h-head-sha-skip-hides-same-head-failures-fro.md)).
 
 ## Directive webhooks can be days stale
 
@@ -38,7 +41,7 @@ A directive webhook can arrive days late — check whether the ask is **already 
 
 When gh/git auth is down (gh 401, proxy-injected 401) but the repo is public, the anonymous web carries the facts: github.com website HTML renders anonymously (PR /pull/N/checks, /actions?query=branch:X, conversation timeline — deployment failure links reveal run/job IDs), while api.github.com does not, and its anonymous quota is 60/hour **shared across the egress IP** (always nearly exhausted). Read `x-ratelimit-reset` from `GET /rate_limit`, sleep to that epoch, then fire the one decisive query FIRST — within seconds other consumers drain the fresh quota. Caveat: anonymous **actions-listing pages are CDN-stale** (master's CI list showed Sep-3 as newest while master had Nov-14 commits) — never conclude "no runs after date X" from a listing; a per-run URL 404 is authoritative, a listing is not. `ncl groups connect --host api.github.com` returns `unsupported` — no self-serve reconnect; report to the operator ([anonymous web UI carries facts](../learnings/1794814468939-a-ci-failed-webhook-can-be-a-month-old-failure-re-.md), [anonymous-curl fallback and rate-limit timing](../learnings/1794817982889-ci-failed-webhook-head-sha-is-the-branch-tip-verif.md)).
 
-**Source learnings (9):**
+**Source learnings (10):**
 
 - [ci_failed webhook can be a month-old re-notification](../learnings/1794814468939-a-ci-failed-webhook-can-be-a-month-old-failure-re-.md) — deleted runs keep the failure conclusion
 - [ci_failed head_sha is the branch tip](../learnings/1794817982889-ci-failed-webhook-head-sha-is-the-branch-tip-verif.md) — total_count:0 check-runs proves it
@@ -49,5 +52,6 @@ When gh/git auth is down (gh 401, proxy-injected 401) but the repo is public, th
 - [falcor-build-approval-gate delays ci_failed webhook by 30 days](../learnings/1795195718150-falcor-build-approval-gate-delays-ci-failed-webhoo.md) — per-job window spanning exactly 30 days is the expiry tell
 - [late ci_failed from expired approval-gate stub is still a priority yield](../learnings/1795891965918-late-ci-failed-webhook-from-expired-approval-gate-.md) — check the run's event + sibling runs at the same head_sha (#14023)
 - [check-suite conclusion can fire a month later when a gate job re-completes](../learnings/1795925479013-ci-failed-webhook-re-delivery-check-suite-conclusi.md) — no new run in the list; classify by failed-job set and webhook head_sha match (#14085)
+- [gate 0h head-sha skip hides same-head failures from jobs still queued at verdict time](../learnings/1796314103809-gate-0h-head-sha-skip-hides-same-head-failures-fro.md) — #14798: a queued sm80 job failed 35h after the legitimate verdict; same-head skip needs all checks CONCLUDED
 
 _Catalog: [index](../index.md)_

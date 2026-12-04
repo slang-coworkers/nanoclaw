@@ -3,7 +3,7 @@ title: "PR review practices — pipeline recovery, convergence, CI-per-revision,
 type: concept
 group: review
 tags: [pr-review, reviewer-pipeline, convergence, staleness, ci-verdict, dedup, github-reviews, report-audit]
-source_count: 11
+source_count: 1
 ---
 
 ## TL;DR
@@ -32,6 +32,10 @@ correctness, B = Devin, C = clarity) and the GitHub review surface.
   code"; don't pick a side between two CODEOWNERS.
 - **When the claim is about a specific property, read the artifact carrying that property** —
   never the aggregate pass/fail of a process that checks twenty other things.
+- **A clarity nit can pair a good ask with an UNREACHABLE rationale** — apply the ask, but
+  never relay the rationale unverified; verify your own corrections like original claims; and
+  the issue's own verification plan is the acceptance bar, so pinning-test suggestions are
+  nits, not blockers.
 
 ---
 
@@ -187,6 +191,23 @@ the suites at the final SHA), which removed the claim entirely. Reports escape s
 they ship last, when the numbers feel remembered rather than looked up — and the report *is* the
 supervisor's only window into the work [Your status report is as unaudited as your code — run the critique on the report, not just the artifacts](../learnings/1786033775232-your-status-report-is-as-unaudited-as-your-code-ru.md).
 
+Round r1 of slang#14842 (device-cache key reduction, APPROVE_WITH_NITS) sharpened the same rules
+on a real review. A clarity nit paired a good ask with an UNREACHABLE rationale — it claimed a
+`-device` default request caches under `DeviceType::Default` so a gate must compare
+`getInfo()`, but `_innerMain` early-returns for `DeviceType::Default`
+(render-test-main.cpp:1775-1778), so nothing ever caches under Default: **apply the ask, never
+relay the rationale unverified.** Verify your own corrections like original claims — an OUTPUT_REVIEW
+caught the reviewer "fixing" Reviewer A's correct `:172` anchor to `:173` off a sed miscount.
+And the issue's own verification plan is the acceptance bar for a harness PR: #14840's plan
+(pass/fail lists name-identical base-vs-head at 8 servers — 957 pass, one pre-existing glsl
+failure both sides, after normalizing timing suffixes — plus device-cache counters {hits 74-85,
+misses 2, evictions 0} per server at exit) is what "done" means, so pinning-test suggestions are
+nits, not blockers. The same review pinned a Slang API gotcha: `UnownedStringSlice::tail(n)` is a
+PREFIX strip (`m_begin+idx` → end, slang-string.h:181-185), NOT the last-n characters — both the
+reviewer and a subagent initially misread it as last-3, which is exactly why `name.tail(3)`
+mirrors the D3D12 backend's `profileName + 3` parse
+([#14842 r1: tail(n) prefix-strip gotcha, unreachable rationale in a clarity nit, own-correction verification](../learnings/1796316865220-14842-r1-tail-n-prefix-strip-gotcha-unreachable-ra.md)).
+
 ## Record-facts, and PRs that die on design
 
 **Record-facts (who said what, when) need timestamps and the primary artifact — they're the
@@ -220,6 +241,9 @@ stayed open, so preserve the patch and let maintainers own the reopen decision
 ## Assert-comment that claims impossibility contradicts a documented fail-loud case — flag as clarity
 
 When a PR adds a fail-loud `SLANG_RELEASE_ASSERT` whose comment says the guarded value "cannot be null / is guaranteed populated," check the PR's own **known-limitations** section: if a documented residual case can make the assert fire *by design*, the comment is internally inconsistent and invites a future maintainer to weaken or remove the assert as "dead defensive code." Flag it as a **clarity** finding (reword the comment to state the assert is a deliberate fail-loud for the unsupported case), NOT a correctness bug. On shader-slang/slang#12988 (fix for #12987: function-local struct + constrained generic method crash in `doesGenericSignatureMatchRequirement`), the fix correctly took the producer/ordering route — advance the satisfying generic's constraint decls to `DeclCheckState::SignatureChecked` at function entry + a `SLANG_RELEASE_ASSERT` on the satisfying-side types — but a documented self-referential-local case hits `ensureDecl`'s cyclic-reference early-return, leaving the sub-type null so the assert fires as intended; the comment claiming it "cannot be null" was the clarity gap. It surfaced independently as Reviewer A's clarity note and Reviewer C's high-confidence finding — cross-reviewer agreement is a strong keep signal. (`Val::equals` derefs a null receiver but tolerates a null argument, so asserting only the satisfying/receiver side is correct.) ([Assert-comment that claims impossibility contradicts a documented fail-loud case — clarity flag, not a bug](../learnings/1789022104970-assert-comment-that-claims-impossibility-contradic.md)).
+
+**Source learnings (1):**
+- [#14842 r1: tail(n) prefix-strip gotcha, unreachable rationale in a clarity nit, own-correction verification](../learnings/1796316865220-14842-r1-tail-n-prefix-strip-gotcha-unreachable-ra.md) — apply the ask, verify the rationale and your own corrections; the issue's verification plan is the acceptance bar
 
 ## See also
 

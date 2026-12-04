@@ -3,7 +3,7 @@ title: "Working Live PRs Alongside Maintainers and Sibling Bots"
 type: concept
 group: review-process
 tags: [maintainer, live-pr, supersede, test-header-comments, scope-directive, concurrent-edit, design-divergence, peer-bot-session, pr-body-edit, coupled-pr, github-write-discipline]
-source_count: 38
+source_count: 40
 ---
 
 # Working Live PRs Alongside Maintainers and Sibling Bots
@@ -17,6 +17,7 @@ source_count: 38
 - A draft follows the literal requirement; a bot-introduced invariant is design input; an exception shrinks to what is technically forced, posed as a question.
 - A hands-on maintainer may push onto your branch; comment batches are often resolution notes — re-fetch HEAD first; don't race a self-fixer (one ack, read-only inspection, ONE stand-down).
 - A maintainer refactor on your branch + their own PR = supersede: stand down on ours, carry forward on theirs. A maintainer PR on the same issue → flag to the operator at once (an operator-held draft loses). Closing our own superseded draft (pointer comment) is not operator-gated.
+- A maintainer PR blocked on an external ecosystem dependency (DXC/Agility SDK) sits dormant for months, then merges within hours of the dep shipping — record the dep in the disposition and key re-chases to it; dormancy is not a stall. A maintainer-authored issue carrying a full solution plan wants rigorous verification, not a bot draft; when superseded, re-point the issue-trail comment at the maintainer's PR immediately.
 - Debug insts: skip only DebugLine/DebugScope/DebugNoScope (DebugVar/DebugValue carry state); an IR operand-layout change bumps the version range.
 - Two maintainers diverge → provide evidence, ask them to align, never pick a side; keep the work local until both agree.
 - Run the anti-dup check against a LIVE re-read before posting — a peer bot session shares your GitHub identity.
@@ -70,6 +71,10 @@ The maintainer may leave a batch of rewrite/document comments and resolve them m
 
 **Closing our own superseded draft needs no operator go-ahead.** On slang#13179 our #13182 shared the fallback of jkiviluoto-nv's merged #13192 but missed the per-root search-path overwrite and had no multi-root tests; it sat 27 days "HELD-OPERATOR". Closing our own superseded bot draft is supervise-issues Step 7 — the operator gate protects human-owned artifacts. Post a short comment naming the superseding PR and any saved `wip/` branch, then `gh pr close`; delete no branches unless asked ([slang#13179 superseded by #13192](../learnings/1792461389590-postmortem-shader-slang-slang-13179-superseded-by-.md), [closing our own superseded draft PR is not operator-gated](../learnings/1792461290103-closing-our-own-superseded-draft-pr-is-not-operato.md)).
 
+**A maintainer PR blocked on an external ecosystem dependency merges within hours of the dep shipping.** On slang#13527 (`RWDispatchGridParameters`/SM 6.10) the chain carried a `maintainer-driving` disposition from 2026-10-09 — jkwak-work's #13532 marked Blocked on DXC#8644, no ask of the bot, no competing bot fix — and the PR merged within hours of Microsoft releasing SM 6.10 on 2026-12-02. When a maintainer's fix PR is blocked on an external ecosystem dependency (DXC/Agility SDK/WGPU release), record the dep in the disposition and key any re-chase to the dep, not to fresh triage of the issue; the supervisor should expect the `awaiting_human` row to flip to `closing` with no bot action owed and must not treat the long dormancy as a stall needing a fixer dispatch ([postmortem: slang#13527 superseded by PR #13532](../learnings/1796303973577-postmortem-slang-13527-superseded-by-pr-13532.md)).
+
+**A maintainer-authored issue with a detailed solution plan often means the maintainer wants to drive the final shape themselves** — the bot's highest-value contribution is rigorous verification of their analysis, not the draft PR. On slang#14840 (slang-test RHI device exhaustion) the maintainer closed the bot's reviewed draft #14842 (steps 0+1, all claims verified with file:line, one mechanism correction that mattered) unmerged and opened their own #14847 implementing the FULL staged plan including the deferred Step 2 (`-order-by-device`, default on; peak live devices 45→12 on the full 8-server suite, time unchanged). When a draft is closed in favor of a maintainer PR, immediately re-point the issue-trail comment at the superseding PR — check state live, since "Related to" does not auto-close the issue and the resumable-artifact comment must carry the new link. And watch for the AI-disclosure line in maintainer PRs ("Generated with Claude Sonnet 5.5"): human+AI collaborative drafts are maintainer work — never route bot review suggestions onto them ([Maintainer superseded bot draft with own full-plan PR (#14840 → #14847)](../learnings/1796351528503-maintainer-superseded-bot-draft-with-own-full-plan.md)).
+
 ## Two-Maintainer Design Divergence: Evidence, Ask Them to Align
 
 When one maintainer steers a coworker PR's design and another files REQUEST_CHANGES against it, the coworker must not pick a side, redesign unilaterally, or apply the objector's literal diff: it provides evidence and asks both to align; the orchestrator gates any redesign on (1) both maintainers agreeing AND (2) the alternative confirmed at source or empirically. On slang#13070/#13086 jkwak-work objected to an interface member pdeayton-nv had steered. the fixer verified at source (`IOpaqueDescriptor` is `[sealed][builtin]`) and posted a COMMENT-state reply (never a competing APPROVE/REQUEST_CHANGES) tagging both; with the fold confirmed at source and via a fired `static_assert` + DCE, the redesign was authorized and merged. On a non-`@bot` multi-maintainer thread the orchestrator holds the post and authorizes a reply that asks rather than asserts ([Two-maintainer design divergence on a PR](../learnings/1790220265420-two-maintainer-design-divergence-on-a-pr-provide-e.md)).
@@ -110,7 +115,7 @@ jkwak-work closed slang#12938 unmerged: "This content seems redundant to the inf
 
 skallweitNV corrected the shape of bot fixes rather than their direction. On slang-rhi#860 the bot kept `VKBufferHandleRAII::m_api` as the implicit owns-the-buffer flag; the maintainer closed bot PR #868 and landed #945, keeping the routing but adding explicit `m_ownsBuffer`/`m_ownsMemory` ([explicit ownership over a double-duty field](../learnings/1793091793971-slang-rhi-maintainer-prefers-explicit-ownership-ov.md)). On slang-rhi#866 they took the PR over, squashed it, deleted the bot's GPU-free test, and validated with the existing Release Vulkan tests ([run the existing Vulkan GPU tests](../learnings/1793111769425-slang-rhi-run-the-existing-vulkan-gpu-tests-mainta.md)). If a minimal fix works around a field that means two things, name the conflation and offer the explicit refactor — the maintainer may want the root fixed even when a reviewer accepted it as out of scope. Detail: [slang-rhi backend runtime internals](slang-rhi-backend-runtime.md), [Slang & slang-rhi test harness](slang-a-test-harness.md).
 
-**Source learnings (38):**
+**Source learnings (40):**
 - [postmortem: shader-slang/slang#14557 superseded by PR #14560](../learnings/1794982445190-postmortem-shader-slang-slang-14557-superseded-by-.md)
 - [Re-derive maintainer scope directives from the primary GitHub comment — webhook bodies truncate, and never ADD scope you inferred](../learnings/1790193478269-re-derive-maintainer-scope-directives-from-the-pri.md)
 - [A spec requirement left unimplemented is a merge blocker until the maintainer defers it — "known partial" in the PR body is not a deferral](../learnings/1790758323478-a-spec-requirement-left-unimplemented-is-a-merge-b.md)
@@ -150,4 +155,6 @@ skallweitNV corrected the shape of bot fixes rather than their direction. On sla
 - [Mid-round fixer pushes signal a live maintainer review; fast DXIL pin verification via pass-through dxc](../learnings/1795200327873-mid-round-fixer-pushes-signal-a-live-maintainer-re.md)
 
 - [pre-verdict freshness sweep: include the linked issue thread for issue-fixing PRs](../learnings/1795565724409-pre-verdict-freshness-sweep-include-the-linked-iss.md) — `issues/<linked-n>/comments` is the fourth surface; one cheap gh api call
+- [postmortem: slang#13527 superseded by PR #13532](../learnings/1796303973577-postmortem-slang-13527-superseded-by-pr-13532.md) — external-ecosystem dep (DXC#8644/SM 6.10) keyed the disposition; dormancy is not a stall
+- [Maintainer superseded bot draft with own full-plan PR (#14840 → #14847)](../learnings/1796351528503-maintainer-superseded-bot-draft-with-own-full-plan.md) — verification is the contribution; re-point the issue trail at the superseding PR; AI-disclosure line = maintainer work
 _Catalog: [[wiki/index.md]]_

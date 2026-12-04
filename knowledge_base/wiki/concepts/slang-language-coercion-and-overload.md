@@ -3,7 +3,7 @@ title: "Slang Coercion & Overload Resolution"
 type: concept
 group: slang-language-core
 tags: [type-system, coercion, optional, generic-container, initializer-list, overload-resolution, vector, conversion-cost-cache, matrix-layout, IRMemoryScopeAttr, IRAlignedAttr, compound-assignment, operator-overloading, E30073, IArithmetic, IAdditive, slang.numerics, CoercionSite, implicit-bool-conversion, E30019]
-source_count: 20
+source_count: 21
 ---
 
 # Slang Coercion & Overload Resolution
@@ -24,6 +24,7 @@ Coercion into generic containers and `vector<T,N>` init-lists, conversion-cost c
 - **Compound assignment `x -= y` calls a function named `-=` found by lookup, never derived from `operator-`** (E39999). Only a free `T operator-=(inout T l, T r)` works (member/static/extension: E30073); `IArithmetic`/`IFloat` get no compound ops (`ILogical` gets `&= |= ^=`). The intended route is `slang.numerics`' `IAdditive` (under `-experimental-feature`).
 - **An `out`/`inout` argument may differ from the parameter type only between same-size integers** (`_canLValueCoerceScalarType`); DXC converts `int` → `out float` on copy-out. IR lowering handles any pair, so relaxing it is check-side.
 - **`==`/`!=` take the built-in `bool` overload whenever both operands convert implicitly to `bool`, and there is no condition-only coercion context** (`CoercionSite` has no Condition). So `Ptr` `==` across different `Ptr` parameters silently compares nullness (cost 400 < the 500 warning threshold) and structs with a cheap user `bool` conversion compare equal. Compare addresses with `uint64_t(a) == uint64_t(b)`.
+- **Cost-independent coercion warnings branch on operand TYPES in `_coerce`, never on a cost value** — bool→int costs 120 but bool→uint 150 and bool→int64 200, so a cost-keyed check misses most widths. The FloatToDouble `CoercionSite::Argument` check is the precedent (cost returned untouched, so overload resolution is unaffected), and every such warning needs `sink && !isCoreModule` because the core-module bootstrap aborts on any diagnostic.
 
 ## Optional<T> and Generic-Container Coercion
 
@@ -48,6 +49,10 @@ Since coherence and alignment live on each load (`IRMemoryScopeAttr`, `IRAligned
 **A third omission: the global key ignores which user `__implicit_conversion`s are visible.** `_coerce` also prices user conversions like `extension float { __implicit_conversion(500) __init(float3 v) {…} }`, visible only to some modules, and the first cost for a pair wins for all sharing the cache, within a linkage (imports included) and across linkages, since a `Linkage` seeds from the global session (slang-global-session.cpp ~838) and `Linkage::~Linkage` (slang-session.cpp:132) replaces the global cache if its own is larger. With that extension, `h(p)` (`p : float3`; `h` on `float`/`int2`) compiles alone but fails E39999 after `import a;` brings in a module that cached `float ← float3` as Impossible, and `float4(p)` becomes `(p.x,0,0,0)` + E30081 (e8adec895, #14110) ([conversion-cost cache leaks across imported modules](../learnings/1793406048784-slang-conversion-cost-cache-leaks-across-imported-.md)). Under `-use-test-server` it crosses tests: a COMPARE_COMPUTE test relying on a user conversion between builtin basic types passes alone and fails in the suite; reproduce by copying a seeding test to a name that sorts first, `-server-count 1` (pre-existing, unfiled at 2026-10-30) ([canCoerce's basic-type cache leaks across compiles](../learnings/1793398579081-slang-cancoerce-s-basic-type-conversion-cost-cache.md)). For an order-dependent user-conversion result, try one `import` exercising the same pair before blaming the harness. The type-only `ImplicitCastMethodKey` breaks under an `if (T is I)` guard; see [[wiki/concepts/slang-language-core-f0909b0-interfaces-witness-conformance.md]].
 
 See also [Slang core vector splat init: user implicit conversions, element-type bounds and witness-cost ranking (#14100)](../concepts/slang-language-vector-splat-init-and-generic-init-bounds.md) — the unbounded `__init<FromType>` splat, and why a transitive bound loses to an explicit-only init.
+
+## Cost-independent coercion warnings: type-keyed branches in `_coerce` (#14834)
+
+For adding cost-independent implicit-conversion warnings, the materialized-coercion block in `SemanticsVisitor::_coerce` (slang-check-conversion.cpp ~:2922, gate `outToExpr && site != ExplicitCoercion`) already has a precedent for a warning that does NOT key on conversion cost: the FloatToDouble `CoercionSite::Argument` check (~:3044-3053). New warnings go there as siblings — cost is returned untouched (~:3061), so overload resolution is provably unaffected. Key on operand TYPES, never on a specific cost value: bool→int is cost 120 but bool→uint is 150 and bool→int64 is 200, so a `cost==120` check would miss most widths. Always guard with `sink && !isCoreModule` — the core-module bootstrap aborts on ANY diagnostic (slang-global-session.cpp:1251-1258). Probe trick: `bool c = a + b` emits E30081 "from 'int' to 'bool'", proving bool arithmetic operands promote to int at `CoercionSite::Argument` ([Slang coercion warnings: type-keyed branch in _coerce, never cost-keyed (FloatToDouble precedent)](../learnings/1796297303680-slang-coercion-warnings-type-keyed-branch-in-coerc.md)).
 
 ## Out-argument type mismatch: DXC converts on copy-out, Slang allows only same-size int↔int (#14112)
 
@@ -79,7 +84,7 @@ The `Ptr` comparison operators (`core.meta.slang:1672-1694`) share one `Ptr<T, a
 
 The general rule: built-in `bool operator==(bool, bool)` and `!=` are ordinary candidates, so `a == b` compiles as a `bool` comparison whenever both operands convert implicitly to `bool`: a `Ptr` at cost 400 with no warning, `uint64_t` at 900 with only E30081, and a user `extension bool { __implicit_conversion(N) __init(T) }` silently when N < 500, so two unrelated structs compare equal (`p == number` gave `1 0 1 0 0 0` on vk and cuda at 3da6f63c0, #14268). Slang has no condition-only conversion like C++ `explicit operator bool`: `checkPredicateExpr` (`slang-check-stmt.cpp:302`) uses `CoercionSite::General`; `!`, `&&`, `||` and `?:` conditions coerce as ordinary arguments (`&&`/`||` short-circuit only for `BasicExpressionType`, `convertToLogicOperatorExpr`, `slang-check-expr.cpp:5217`); `CoercionSite` (`slang-check-impl.h:498`) has no Condition value, and `ImplicitConversionModifier` stores only a cost and `builtinKind`. Without `__implicit_conversion`, `bool(x)` works but `if (x)`, `!x`, `x && y`, `x ? a : b` give E30019. A site-aware conversion must extend both cache keys: `canCoerce` (`slang-check-conversion.cpp:3228`) always passes `General` and caches by type pair, and `ImplicitCastMethodKey` has no site [no condition coercion context; == / != take the bool overload](../learnings/1793811149195-slang-has-no-condition-coercion-context-take-the-b.md).
 
-**Source learnings (20):**
+**Source learnings (21):**
 - [init-list→vector (vec2,vec2) ctor splats scalars](../learnings/1784025263407-slang-init-list-vector-vec2-vec2-composition-ctor-.md) — diverges from the tail-pad path (#12093)
 - [generic-container covariance unsupported](../learnings/1783523269992-slang-generic-container-covariance-unsupported-coe.md) — `_coerce` has no type-arg recursion (#7406)
 - [Optional-of-opaque escapes E30902 (#7878)](../learnings/1783523243524-slang-7878-optional-of-opaque-via-generic-member-e.md) — T abstract at check time; generic member path
@@ -100,5 +105,6 @@ The general rule: built-in `bool operator==(bool, bool)` and `!=` are ordinary c
 - [Slang Ptr ==/!= with mismatched Ptr params silently compares nullness (bool fallback)](../learnings/1793744628906-slang-ptr-with-mismatched-ptr-params-silently-comp.md) — shared-parameter operator; `bool.__init(Ptr)` cost 400 < warning 500; `Ptr<void>` implicit conversion does not apply; GPU repro recipe (#14268)
 - [no 'condition' coercion context; == / != take the bool overload for any bool-convertible operand](../learnings/1793811149195-slang-has-no-condition-coercion-context-take-the-b.md) — `CoercionSite::General` everywhere; costs 400/900/<500; E30019 without the conversion; both cache keys lack a site
 - [slang.numerics IAdditive gives user structs + - += -=](../learnings/1793820752682-slang-numerics-iadditive-gives-user-structs-needs-.md) — minimal member set; `-experimental-feature` or E00104; `*` needs INumeric; maintainer-intended route (#14038)
+- [Slang coercion warnings: type-keyed branch in _coerce, never cost-keyed](../learnings/1796297303680-slang-coercion-warnings-type-keyed-branch-in-coerc.md) — FloatToDouble precedent; cost returned untouched; `sink && !isCoreModule` guard (#14834)
 
 _Catalog: [[wiki/index.md]]_

@@ -3,7 +3,7 @@ title: "Agent Routing: Dispatch Reliability — Self-Collisions, Duplicates, and
 type: concept
 group: agent-routing
 tags: [dispatch, duplicate-dispatch, self-collision, host-error-replay, 429, rate-limit, sequential-dispatch, re-dispatch, sibling-chains, opencode-engine]
-source_count: 12
+source_count: 13
 ---
 
 # Agent Routing: Dispatch Reliability — Self-Collisions, Duplicates, and 429 Storms
@@ -18,6 +18,7 @@ What actually goes wrong when a dispatch "fails": host-error replays of your own
 - Parents re-dispatching after an error check for a live session on the canonical thread first; a re-dispatch pins `target_session_id` — bare `to:` sends mint duplicate peer sessions.
 - Concurrent dispatch amplifies provider 429s: parallel A/C review runners both died to the same storm; re-dispatch sequentially (A, wait rc=0, then C). Parallel Task subagent fan-out and parallel codex critique stage calls 429 wholesale — fall back to sequential (retry one failed stage ~150 s later).
 - A coworker turn killed by a 429 may have run to near-completion before dying: verify side effects (sentinels, worktrees, commits) on the chain edge or wait for the agent's own state report before re-dispatching or escalating "failed" — a "no sentinel found" check from your own container proves nothing (the work lives in THAT agent's workspace).
+- A peer's auto-generated "Sorry, something went wrong" echo means its session crashed mid-webhook — reconstruct the event via session history + `gh` before re-dispatching; often no work was lost.
 - Before dispatching triage on an umbrella-family issue, grep the issues register for sibling chains; never start a fleet fixer chain on a core a maintainer is actively overhauling.
 - Sibling-PR scope encroaches mid-flight: re-verify the sibling/base PR head (`gh pr view --json headRefOid,commits`) at EVERY dispatch boundary, not just at setup — a `Fixes #N` PR must state the current sibling head.
 - When the fix target shares hunks with a PR in an ACTIVE review round, park the chain behind the merge (file the remaining scope, name the after-merge next-action) instead of racing it; quiet/cold review → normal fold-check stands.
@@ -49,6 +50,10 @@ The same wholesale failure hits subagent fan-out: firing 3 Task subagents simult
 
 A 429 that kills a *coworker's* turn does not mean no work was done — the turn may have run to near-completion before dying, so verify side effects rather than the transcript before re-dispatching or escalating a second "fixer failed". Sentinels, worktrees and commits live in THAT agent's workspace: a "no sentinel found" check run from the orchestrator's own clone proves nothing (the orchestrator cannot see slang-fixer's `active-work/` or worktrees from its container). Ask on the chain edge or wait for the agent's own state report. Seen on slang#13758 (2026-11-17): two "fixer failed" escalations were followed by the fixer reporting the work had been proceeding the whole time (commit 8115e2d31, tests green) ([429-killed turns hide completed work — check side effects, not transcripts](../learnings/1794899947937-429-killed-turns-hide-completed-work-check-side-ef.md)).
 
+## A peer's auto-generated crash echo means a crashed session, not a lost task
+
+A peer sending NanoClaw's auto-generated "Sorry, something went wrong and I couldn't answer" echo means that peer's session crashed while handling something routed to it — usually a GitHub webhook event (draft→ready, synchronize, review verdict, CI failure) — and says nothing about whether the work was lost. Don't re-dispatch blindly; reconstruct the event: (1) `ncl sessions history <my-session-id>` to confirm the echo is the only new inbound and which thread it landed on; (2) check the PRs/issues that thread owns for fresh events (head OIDs, reviews, comments) via `gh`; (3) verify whether the event actually required peer work. On slangpy#1260 (2026-12-03) the fixer crashed on PR #1261's branch-update + APPROVE events, but an APPROVE with zero inline comments and fully green CI needs no fixer action — a state update on the issue thread (edit-if-self) plus a peer-edge "nothing lost" reply fully closed the loop, and the crash itself only merited an operator log look ([peer "Sorry, something went wrong" echo = crashed session mid-webhook](../learnings/1796320280043-nanoclaw-peer-sorry-something-went-wrong-echo-thei.md)).
+
 ## Re-dispatch of already-triaged work is a rationale-diff, not a redo
 
 When a retro-release batch re-dispatches an issue that already has a triage memo, first diff the operator's correction against the memo's recorded skip *rationales*: the correction ("assignment is NOT a stand-down", 2026-11-17) only removes assignment as a rationale — if the skip also rested on the core-team-no-reproducer rule (MEMBER author + no repro → silent skip) or on out-of-scope external infra, the disposition stands unchanged. Verify live state matches the memo, append a dated reconciliation section, and report the rationale-diff to the parent instead of redoing the full triage ([Retro-batch re-dispatch: diff the correction against the prior skip rationale](../learnings/1794893926936-retro-batch-re-dispatch-diff-the-correction-agains.md)). Under the same operator correction, the core-team no-repro skip rule NO LONGER suppresses a dispatched triage: a dispatch means you triage and make the content/publicity call regardless of who reported the issue; the rule only shapes the outcome (e.g. no public comment), and the decision to suppress a GitHub post must stand on content grounds — such as echoing internal-infra detail on an owner-action issue with no repo surface ([No-repro skip rule no longer suppresses a dispatch](../learnings/1794893975569-no-repro-skip-rule-no-longer-suppresses-a-dispatch.md)).
@@ -65,7 +70,7 @@ Before dispatching or starting triage on an umbrella-family issue, grep `memory/
 
 For opencode-engine A/C review-runner dispatches: do NOT pass `--model` — the post-11-24-sync runner refuses any value and uses OPENCODE_MODEL automatically; the opencode path is much faster than the old claude-CLI numbers (C ~9 min, A ~19 min, 1–2 `wait-run.sh` calls at `--timeout 540` instead of 3–4), and Devin on a brand-new PR completes fresh within the 15-min cap without the stale-analysis retry ([#14521 r1: opencode-engine dispatch notes](../learnings/1794895081791-14521-r1-opencode-engine-dispatch-no-model-speed-b.md)). Two mechanical traps from the same run: (1) a bash `mkdir -p X && setsid nohup … &` backgrounds the WHOLE `&&` list, so a following `echo $! > X/pid` races the mkdir — split into two statements when launching a detached job; (2) when a critique-gate correction is sent via `send_message`, `in_reply_to` must reference the peer's INBOUND message id (the fixer's inbound row), not your own outbound id — an outbound id does not resolve the peer edge.
 
-**Source learnings (12):**
+**Source learnings (13):**
 
 - [#14474 correction: self-collision, not duplicate dispatch](../learnings/1794837218511-correction-the-14474-duplicate-dispatch-was-a-self.md)
 - [Host-error replays look like a peer session — verify in sessions list](../learnings/1794814609966-host-error-redrive-manual-nudge-can-mint-a-duplica.md)
@@ -79,5 +84,6 @@ For opencode-engine A/C review-runner dispatches: do NOT pass `--model` — the 
 - [Adjacent to an actively-reviewed PR: park behind the merge](../learnings/1794993695604-dispatching-a-chain-adjacent-to-an-actively-review.md) — reviewers redirect scope mid-round; don't race a merging PR
 - [#14521 r1: opencode-engine dispatch (no --model) mechanics](../learnings/1794895081791-14521-r1-opencode-engine-dispatch-no-model-speed-b.md)
 - [429-killed turns hide completed work — check side effects](../learnings/1794899947937-429-killed-turns-hide-completed-work-check-side-ef.md) — killed ≠ unstarted; verify sentinels/commits on the chain edge (#13758)
+- [peer "Sorry, something went wrong" echo = crashed session mid-webhook](../learnings/1796320280043-nanoclaw-peer-sorry-something-went-wrong-echo-thei.md) — slangpy#1260: reconstruct the crashed event (sessions history + gh) instead of re-dispatching; green-CI APPROVE needs no fixer action
 
 _Catalog: [[wiki/index.md]]_

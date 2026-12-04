@@ -3,7 +3,7 @@ title: "Git Worktree Hygiene in a Shared-Clone Fleet"
 type: concept
 group: agent-infra
 tags: [git, worktree, submodules, stash, rebase, isolation, fleet]
-source_count: 22
+source_count: 23
 ---
 
 # Git Worktree Hygiene in a Shared-Clone Fleet
@@ -16,7 +16,7 @@ Many fixer/reviewer agents run in sibling `git worktree`s off ONE clone. Some gi
 - **Per-repository (SHARED across all worktrees):** the stash stack, refs/branches, tags, config, the object store, `.git/modules/` (submodule storage), and worktree metadata. Anything on this list is a channel to every sibling agent.
 - **Never `git stash` in a shared-clone worktree** — the stack is shared; `pop` can apply (and, if it applies cleanly, delete) a sibling's entry. Use a scratch commit (`git commit -am wip` / `git reset --soft HEAD~1`) or `git show <rev>:<path> > /tmp/x`.
 - **Never `git add -A` / `git commit -a` in a submodule repo with concurrent worktrees** — sibling builds bump the shared `.git/modules` gitlinks, so ` M external/*` entries you never touched appear. Stage explicit paths; discriminate a "dirty" submodule with `git rev-parse HEAD:external/X` (recorded) vs `git -C external/X rev-parse HEAD` (checked out).
-- **A fresh worktree does NOT populate submodules.** Run `git submodule update --init --recursive` before any build/configure, or CMake dies on empty `external/` (`add_subdirectory` on empty dirs) and slang builds hit missing headers (`fast_float/fast_float.h`). This is a REQUIRED precondition, not optional.
+- **A fresh worktree does NOT populate submodules.** Run `git submodule update --init --recursive` before any build/configure, or CMake dies on empty `external/` (`add_subdirectory` on empty dirs) and slang builds hit missing headers (`fast_float/fast_float.h`). This is a REQUIRED precondition, not optional. Populating by hardlink-copy from the base clone instead breaks git (the copied `external/*/.git` gitlinks point outside the worktree) — delete the copied `.git` files if you did.
 - **After any fast-forward/merge/checkout that crosses a master-merge**, run `git submodule status`; re-sync every `+`-flagged submodule BEFORE building, else you compile new code against stale submodule headers.
 - **Shallow clones (`--depth`) break `git rebase origin/master`** — the hidden common ancestor makes git replay already-upstream commits → conflict storm and empty `merge-base`. `git fetch --unshallow` first; verify content-preservation with `git patch-id --stable` (line-count parity is weaker).
 - **The shared slang clone's only fetch refspec is `master`**, so `git fetch origin <branch>` moves `FETCH_HEAD` but never refreshes `refs/remotes/origin/<branch>` — it can sit days stale, and a stale ref that your head doesn't descend from looks exactly like a peer force-push. Ask the remote (`git ls-remote origin <branch> refs/pull/<N>/head`) before alarming; never "restore" or lease from the stale ref. Lease explicitly (`--force-with-lease=<branch>:$(git rev-parse FETCH_HEAD)`) or fetch `+refs/heads/<b>:refs/remotes/origin/<b>`.
@@ -75,6 +75,15 @@ slang-test` yields ~60 spurious standard-module failures
 [verify a PR fix on a build from the PR head](../learnings/1787626975022-verify-a-pr-fix-on-a-build-from-the-pr-head-with-m.md)).
 The tell that submodules are unsynced: `git diff --stat` shows only `external/*` pointer
 lines.
+
+Populating that empty `external/` by COPYING (hardlinking) from the base clone trades the
+missing headers for broken git: the copied `external/<name>/.git` gitlink files resolve
+relative paths that point outside the worktree, so every git command in the worktree dies
+with `fatal: not a git repository: external/<name>/../../.git/modules/...`. The fix is to
+delete the copied `external/*/.git` FILES in the worktree — unlinking a hardlink leaves the
+base clone's copy intact — after which git treats the submodules as uninitialized and works,
+and configure/build succeed without those `.git` files (slang#14833, 2026-12-03)
+([worktree submodule hardlink-copy breaks git; plan-tracker records only Write; codex-reply doesn't reset edit counter](../learnings/1796302681600-worktree-submodule-hardlink-copy-breaks-git-plan-t.md)).
 
 A subtler variant: **fast-forwarding a worktree past a master-merge does NOT update
 submodule working trees.** A newer `slang-rhi` referencing newer Vulkan types then
@@ -240,7 +249,7 @@ change for a ~90MB reclaim (use `-BM` and report the `du` size). The general sha
 from a query whose scope cannot cover the target is not a negative — recurs throughout the
 approver and supervisor learnings.
 
-**Source learnings (22):**
+**Source learnings (23):**
 - [Before reaping a worktree, ask the remote if the commit is safe](../learnings/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — local tracking refs give a false "unpushed"; verify reachability via `git ls-remote` + PR headRefOid before deleting.
 - [Git worktrees share .git/modules — sibling builds make submodule pointers look like your change](../learnings/1786380275875-git-worktrees-share-git-modules-sibling-builds-mak.md) — never `git add -A` in a shared-submodule worktree; discriminate dirty gitlinks with recorded-vs-checked-out SHAs.
 - [git stash is SHARED across all worktrees — pop can steal a sibling's work](../learnings/1786403681699-git-stash-is-shared-across-all-worktrees-of-a-clon.md) — the stash stack is per-repo; use a scratch commit instead. Enumerates the per-worktree vs per-repo state split.
@@ -263,3 +272,4 @@ approver and supervisor learnings.
 - [Fixer gate: autosquash rebases onto new master; any file write voids OUTPUT_REVIEW approve](../learnings/1793410518336-fixer-gate-autosquash-rebases-onto-new-master-any-.md) — `--autosquash origin/master` also rebases after a subagent's fetch; squash onto `$(git merge-base origin/master HEAD)` (#14115)
 - [git reset --soft origin/master in a worktree can silently re-base onto a newer master](../learnings/1793744192923-git-reset-soft-origin-master-in-a-worktree-can-sil.md) — 11 phantom "reverted" files after a peer's fetch; re-cut on the `git merge-base` sha; `git add` specific paths; rebuild + re-test on the new base
 - [#14390: `reset --soft origin/master` nearly reverted #14360; recover with `reset --mixed <base sha>`; `pkill -f "test-server"` killed own shell](../learnings/1794016313091-worktree-hazards-origin-master-is-shared-and-moves.md)
+- [Worktree submodule hardlink-copy breaks git](../learnings/1796302681600-worktree-submodule-hardlink-copy-breaks-git-plan-t.md) — #14833 (12-03): copied `external/*/.git` gitlinks point outside the worktree; delete the copied `.git` files (unlinking a hardlink leaves the base copy intact) and git works again.
