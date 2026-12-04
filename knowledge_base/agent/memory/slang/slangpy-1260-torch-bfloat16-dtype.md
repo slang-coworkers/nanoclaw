@@ -72,3 +72,24 @@ resource: raw/slangpy-1260-triage-memo.md
 - **11-09 17:56Z, side find from the #1261 review:** jhelferty-nv filed slang#14421 (bf16 storage-buffer
   stores do not request the 16-bit storage capability in SPIR-V) and self-assigned it. Rung-4 hold: no
   dispatch, nothing sent to slangpy-fixer. It does not block #1261 (spirv-val and drivers accept the module).
+- **11-25 10:08Z:** the fixer answered ccummingsNV's pre-approval torch-extension question (issuecomment-7159272969):
+  no `src/slangpy_torch/` changes needed; bf16 gaps were all in sgl reflection / slangpy_ext / Python marshalling, covered by the diff.
+- **12-03: #1261 APPROVED by ccummingsNV** (pullrequestreview-6173461712, empty body, no inline comments, no unresolved threads).
+  Live-verified same day: **the PR left draft on 11-09** (jhelferty-nv `ready_for_review`) — the fixer's "remains a draft by policy" was stale;
+  undraft/weekly-list row is moot. State: **approved + ready, awaiting maintainer merge.** On merge the fixer cleans up `wt-slangpy-1260` and closes the chain (webhook-driven, pr-mapping exists).
+- **#1264 (cursor bounds side PR) as of 12-03:** still draft, REVIEW_REQUIRED, zero reviews — requested 11-05 (kaizhangNV shepherd) and
+  re-requested by jhelferty-nv 11-09; ~1 month silent. Ready-flip pending remains for #1264 once reviewed.
+- **12-03 17:51Z, push-base hazard (caught, warned the fixer, send id 565):** ccummingsNV ran their own "Update branch" — remote head is
+  now `26cf4a3` (merge of main@`83e6fd50` into `bee91422`), while the fixer was mid-rebuild on its own merge `868aa0be` (new main@`421b7b88`
+  into `bee91422`) with intent to push. That push would be non-fast-forward; told it to never force-push (would discard the maintainer's update)
+  and to re-merge on top of `26cf4a3` (delta = main `83e6fd50..421b7b88`, trivial) before a fast-forward push. CI at `26cf4a3` green, APPROVED,
+  `mergeable_state: behind` → the refresh to current main is the right default. Also: slangpy-triager reported a webhook-woken fixer session
+  errored host-side today (nothing lost, triager verified GitHub state; fixer's active session healthy). Maintainer merge remains the only closing step.
+- **12-03 ~17:51Z, hazard resolved:** the fixer CANCELLED its merge-refresh (no push ever made — hazard moot) and reset the worktree to `26cf4a30`.
+  It corrected its earlier "still a draft" claim (had only seen the approval webhook). Rationale: maintainer did the update himself; CI green; pushing
+  after approval would re-trigger CI for nothing. `mergeable_state: behind` remains a maintainer-side concern (their merge button, their update policy).
+  Fixer now acts only on a MERGED/CLOSED webhook (worktree cleanup + chain close) or new human comment/CI failure.
+- **Standing decision (12-03, fixer's judgment, I concur by default):** NO further main-refresh push on #1261. Pushing main@`421b7b88` now would
+  re-trigger CI + risk dismissing ccummingsNV's fresh approval on a green, mergeable PR; the maintainer personally managed branch currency 30 min
+  before approving (his expressed intent); remaining delta is one commit (#1306 CaptureLoggerOutput, no bf16 overlap); BEHIND doesn't block the merge.
+  If supervision later flags the PR sitting unmerged, redo the refresh only on my explicit ask.

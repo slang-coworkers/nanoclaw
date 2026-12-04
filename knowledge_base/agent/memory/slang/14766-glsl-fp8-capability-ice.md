@@ -35,3 +35,12 @@ does for cooperative-matrix usage — not emitter patches. Same family:
 direction → unblocks a fixer chain. Distinct from the same run's fp8 CUDA PTX
 failures (host driver baseline) and the coopmat capability-overclaim rows
 (filed separately).
+
+**New obligation (12-03, from #14837):** maintainer PR #14838 ("Run the fp8
+tests on the SM80+ CI tier", jkwak-work) retargeted the 3 fp8 test lines to
+`targets=all-glsl` with in-test TODO comments pointing here. **When a #14766
+fix chain lands GLSL fp8 support (or the capability-boundary rejection — then
+only if the tests are retargeted to run), its PR must revert the 3 retargets
+back to `targets=all` per those TODOs.** Chain #14837 verified pre-fix state on
+a fresh slang-test build (14:16, master f09b2bbfef): the 3 `(glsl)` legs fail
+E99999 exactly as this issue describes; `(cuda)`/`(vk)` pass.

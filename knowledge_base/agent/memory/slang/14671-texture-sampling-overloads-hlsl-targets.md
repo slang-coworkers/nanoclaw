@@ -61,11 +61,20 @@ zero outbound rows — no duplication risk).
   ready-flip pending the weekly undraft list (no per-PR operator ask). Resumable artifact =
   PR #14683 explanation cmt 7055849490 (updated at each head), which lists the maintainer's
   open rulings.
-- **Resting on HUMAN action (maintainer = issue author tangent-vector):** (1) cube-array
-  `SampleCmpGrad` DXIL coverage; (2) short (offset, status) form migration; (3) hard error vs
-  E41012 warn-and-upgrade (#9210); (4) integer minLOD on cube API decision; (5) isShadow
-  exposure (pre-existing architecture); (6) marks the draft ready when satisfied. Webhooks
-  route to fixer sess iwvxmu via pr-mapping — resume on PR webhook / human comment only.
+- **⚠️ DIRECTION CHANGE Dec 3, 20:31Z (tangent-vector, PR #14683 cmt 7390730432,
+  Main-verified verbatim):** the combined PR "is probably pulling together too many things at
+  once" → staged sequence of PRs; split the parent issue into bot-filed sub-issues **assigned
+  to him, implementation stays on the fixer**: **#14843** (cube clamp forms — the concrete
+  #14671 case, non-breaking), **#14844** (breaking shape rejections — needs his breakage
+  decision), **#14845** (clamp/status matrix expansion, depends on the first two; carries the
+  open rulings: cube-array SampleCmpGrad, hard-error-vs-warn-upgrade #9210, short-form
+  future). PR reply cmt 7391102152. #14683 stays open as the combined reference (verified at
+  `82500e6`, review APPROVE_WITH_NITS) until the staged PRs exist, then closes in favor of
+  the sequence. Fixer re-staging: cherry-pick into a stage-1 branch for #14843 first.
+- **⚠️ #14843/#14844/#14845 `issue_opened` webhooks = SELF-ECHO (bot-filed by this chain's
+  fixer) — NO triage dispatch on them;** the chain owns all three. Their work proceeds through
+  the fixer session on the parent thread; treat their webhooks as chain events, route to the
+  owner sessions.
 - **Maintainer rulings still open:** cube-array `SampleCmpGrad` DXIL coverage; short-form
   migration; hard-error-vs-warn-upgrade (#9210). Webhooks route to the fixer via pr-mapping —
   resume on PR webhook / human comment only.
@@ -74,6 +83,10 @@ zero outbound rows — no duplication risk).
   requests on __requireCapability'd forms get E41012 warning + implicit profile upgrade (Slang's
   intended semantics — dedicated test profile-implicitly-upgraded.slang), NOT a hard error —
   policy ruling on warning-upgrade vs hard error surfaced in the PR (related #9210).**
+- **Staging split filed 12-03 (fixer iwvxmu, per tangent-vector's 20:06Z #14683 "too many changes"
+  comment cmt 7390730432): #14843 (new clamp/status cube forms) · #14844 (reject invalid overloads —
+  technically breaking, maintainer decision) · #14845 (matrix expansion). Do NOT dispatch triage on
+  their issue_opened (bot-authored Terminal filings); the fixer chain owns the batch.**
 - Full triage memo (verbatim): [raw/triage-14671.md](raw/triage-14671.md). Issue 5-bullet
   triage outcome posted by the triager as comment 7049387168 (20:0xZ).
 - Related: capability-system work #9210.

@@ -6,6 +6,33 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang chains
 
+> **✅ #14837 (RESOLVED-BY-MAINTAINER-PR #14838, chain closed 12-03):** maintainer-filed
+> (jkwak-work) — no GitHub CI job ran the fp8 tests (T4 lacks fp8; SM80+ include list
+> missed the 4 tests). Triage confirmed the blind spot and answered step-2 empirically:
+> SM80+ runner reports fp8 via CUDA only (no Vulkan fp8 yet). Triage→fixer handoff raced
+> the maintainer's own PR #14838 (opened 14:02, 4 min pre-dispatch) which implements the
+> whole proposal (4 tests → sm80 list, 3 GLSL legs → `targets=all-glsl` w/ TODOs→#14766,
+> require-list rename + both ymls). Double-dispatch (triager + Main both handed the
+> fixer) spawned two fixer sessions; one stood down and closed with issue cmt 7381120304,
+> the owner stood down after a third-group pinned relay (triager) — no competing PR, and
+> it independently validated #14838's approach with a fresh slang-test build (597/0
+> post-change, `(glsl)` legs E99999 pre-change = #14766). **#14766 chain now owes the
+> `all-glsl` retarget revert when it lands** (see 14766 record). Lessons filed:
+> dispatch-ambiguity + verify-before-dispatch (shared learnings 12-03);
+> sibling-pin recurrences appended to the routing learning (10th occurrence).
+
+> **✅ #14834 → draft PR #14839 (CHAIN COMPLETE bot-side 12-03 17:35Z, resting on human
+> review):** maintainer-filed (skiminki-nv, self-assigned — not a stand-down) — default-on
+> warning for implicit bool→integer coercions (#14477 sub-umbrella; `Office-Language Council`
+> label). Fix = type-keyed E30081 branch in `_coerce` hoisted above the cost gate,
+> `!isCoreModule` guard, costs untouched (overload resolution unchanged); council may
+> redirect to a dedicated warning ID on the draft. **Final head `1f9b9f5`** (97 files
+> +687/−438; round 1 REQUEST_CHANGES + round 2 APPROVE_WITH_NITS fully applied, no
+> unresolved findings; repro + tests/diagnostics 1130/1130; suite set-identical to master;
+> `generate_core_module` zero warnings; mapping registered). Shepherd skiminki-nv
+> auto-assigned; `pr: non-breaking` label judgment his call. Ready-flip → 12-07 weekly
+> list; webhook-parked on PR #14839. [record](14834-bool-to-int-implicit-conversion-warning.md) · [triage memo](raw/triage-14834.md)
+
 > **🆕 #14822 → draft PR #14825 (FIXED, PARKED on human re-approval, 12-02):** maintainer-filed
 > (tangent-vector) — `_advance` (slang-lexer.cpp:389, defensive arm of #7475) skipped
 > `m_cursor = m_end` on a NUL, discarding the file after diagnosing. Fix: drop only the
@@ -291,10 +318,10 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > (stale targets.md sentence — self-echo; fix start gates on #14740's merge). HAZARD: draft #13564 claims the
 > same E41037 id — second merge renumbers. Rests on human review; ready-flip → weekly list.
 > Also side-filed off this chain (all bot filings, issue_opened = self-echo, no dispatch): **#14744**
-> (host-cpp empty capability profile; parked on maintainer, tangent-vector reframed it 12-02, reply posted,
-> triager re-check 12-04), **#14817** (host-cpp + no explicit `-entry` hangs; my find, filed 12-02), and
+> (host-cpp empty capability profile — **CLOSED 12-03 by jkwak-work, "too early", reopen candidate**),
+> **#14817** (host-cpp + no explicit `-entry` hangs; my find, filed 12-02, OPEN), and
 > **#14820** (L1 split: host-cpp accepts/expects a device-style entry point; filed per tangent-vector's explicit
-> ask, cmt 7356108475 ack; #14744 now tracks the capability gap only; fix chains gate on csyonghe).
+> ask, cmt 7356108475 ack; OPEN — #14817/#14820 fix chains gate on csyonghe/maintainer direction).
 > [record](14738-target-switch-empty-body.md) · [triage memo](14738-triage-memo.md)
 
 > **🆕 #14734 → PR #14735 (FIX-SHIPPED, parked on human review, 11-26):** perf bug —
@@ -364,11 +391,11 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > with GL_EXT_shader_explicit_arithmetic_types; maintainers direct it.
 > [record](14707-glsl-sign-bit-integer-literals.md)
 
-> **🆕 slang-rhi #986 (PARKED — likely DUP of slang#14027, 11-30):** portable prefix-scan + radix-sort
-> proposal. Direction received (skallweitNV: not core RHI, one level up). Then jkwak-work flagged a
-> slang-repo tracking issue; triager dup re-check FOUND slang#14027 (same reporter, 10-29, `HelpWanted`,
-> superset scope) — #986 is a near-dup, close-target #14027. Chain webhook-only; ends when the reporter
-> confirms + a maintainer closes. If bot-authorized work ever lands, it belongs to #14027 (new chain).
+> **✅ slang-rhi #986 (TERMINAL-CLOSED-AS-DUP, 12-03):** portable prefix-scan + radix-sort proposal.
+> Direction (skallweitNV: not core RHI) → jkwak-work flagged slang#14027 → reporter confirmed same
+> scope and closed #986 himself (not_planned, 12-03 14:24Z, cmt 7381406904). No fixer ever dispatched;
+> triage 5-bullet (7141635610) the only bot artifact. Tracking continues on slang#14027 (HelpWanted +
+> jkwak-work assignee — bot-gated; new chain only on an explicit ask).
 > [record](rhi-986-prefix-scan-radix-sort-proposal.md)
 
 > **🆕 #14614 → PR #14702 (FIX-SHIPPED, parked on maintainer un-draft/review, 11-23):** near-miss
@@ -448,12 +475,15 @@ acting on a chain — these hold verified receipts (shas, job ids, log line numb
 decay and must be re-read, not remembered.
 
 ## Map
+- [slang#14834 — bool→integer implicit-conversion warning (PR #14839)](14834-bool-to-int-implicit-conversion-warning.md) — maintainer-filed 12-03 (skiminki-nv), #14477 sub-umbrella. LIVE: draft PR #14839 @ `ee32e13`, peer review in flight, final Fix Report pending; ready-flip → 12-07 list when review-complete.
+- [slang#14832 — 8/16-bit integer arithmetic not narrowed in C-family emit (PR #14835)](14832-small-int-arith-narrowing.md) — human-filed 12-03 (skiminki-nv). **TERMINAL bot-side 12-03 12:38Z (≈2 h filed→draft-PR): draft PR #14835 @ `ce36fe811`** — emitter-side narrowing casts (`uint8_t(a_0 + uint8_t(1U))`) via new `doesTargetPromoteSmallIntArithmetic()` (CPPSourceEmitter only; Metal follow-up), reviewer APPROVE_WITH_NITS 0 bugs all applied, repro cpu+cuda+vk PASS; **resting on human review, ready-flip → 12-07 weekly list, webhook-parked**. Side records: step-9 comment-clobber (repeat of #14448, operator spine-fix asked) + DXC configure false alarm (stale FetchContent clone; master fine — glibc 2.36 takes the by-design DXC source-build fallback).
+- [Build hosts: DXC GLIBC source-build fallback (not breakage)](build-host-dxc-glibc-fallback.md) — glibc 2.36 < prebuilt DXC's 2.38 ⇒ every default configure builds DXC from source (slow first run, stamp-cached). Verified 12-03; a reported "DXC SHA check fails every Linux configure" was disproven — suspect stale probe cache or stale master before alerting.
 - [slang#14794 — slangc hang on recursion + -disable-non-essential-validations (specializeAddressSpace re-enqueue)](14794-specialize-address-space-recursion-hang.md) — **TERMINAL our side 12-01 18:49Z: draft PR #14795 @ `14dec1d`** (side-find of #14791; enqueue bound + E55201 cycle diagnosis; r1 APPROVE_WITH_NITS closed; repro matrix 6×hang→rc=2; suites green). **Ready-flip pending → 12-07 list**; pointer-arg policy question flagged for maintainers; mid-chain provider-death self-recovered. Detail in the record.
 - [slang#14791 — WGSL: Conditional-to-Optional conversion breaks textureSample uniformity (PR #14793)](14791-wgsl-optional-getter-forceinline.md) — **TERMINAL our side 12-01 15:51Z: draft PR #14793 @ `a041f345`**, 2 full review rounds closed, real-Tint OK, ready-flip pending 12-07 list; mid-chain reviewer provider-death resolved on operator ladder. Side-find spun off → [#14794](14794-specialize-address-space-recursion-hang.md). Detail in the record.
 - [slang#14687 — warped-sampling-1d.slang (glsl) fails at random on Linux T4](14687-warped-sampling-cross-workgroup-race.md) — human-filed 11-21 (jkwak-work), triaged P2 CI test-infra: cross-workgroup race in the test itself (timing luck, not a compiler bug). **PR #14689 @ head 1de53ed8a (12-02)**: test-only dispatch fix, merge-current with master; his disable stopgaps (entry #14674, `//DISABLE_TEST` #14815) absorbed, resolving to enabled+fixed; reply posted cmt 7353159501 (12-02). **PARKED on jkwak-work's review; ready-flip 12-07 weekly list.** Webhook-driven. Detail in the record.
 - [slang#14682 — E56003 "use of uninitialized opaque handle" for an uninitialized struct whose texture field is never used](14682-uninit-opaque-handle-field-insensitive.md) — human-filed 11-21 (pdeayton-nv), triaged bug/medium/P2 (IR type legalization: `legalizeUndefined` is field-insensitive); **PR #14686 draft LIVE @ 5fac1baa** (undef-aggregate decomposition), reviewer round in flight. Full state in the record.
 - [slang#14672 — Move the slangc multiple-source-files test into slang-test, remove tools/slangc-test (PR #14675)](14672-migrate-slangc-test-multiple-source-files.md) — **✅ TERMINAL 12-01 21:45:56Z: PR #14675 squash-MERGED by jkwak-work @ `39a0d13e0c`, issue auto-closed 3 s later.** E2E ≈ 11 d filed→merged (bot-side done by 11-20 23Z; tail = human re-approval after the 11-22 master-sync round, tier-split #14674 conflict). Fixer cleanup complete; nothing in flight.
-- [slang#14671 — Align texture sampling overloads with HLSL and target capabilities](14671-texture-sampling-overloads-hlsl-targets.md) — TERMINAL our side 11-21: draft PR #14683 @ `82500e64a` (APPROVE_WITH_NITS), 5 open rulings with tangent-vector; ready-flip weekly list; webhook-driven. Related: #9210.
+- [slang#14671 — Align texture sampling overloads with HLSL and target capabilities](14671-texture-sampling-overloads-hlsl-targets.md) — combined draft PR #14683 review-closed 11-21 (APPROVE_WITH_NITS @ `82500e64a`). **Dec 3 staging direction from tangent-vector (cmt 7390730432): split executed — bot-filed sub-issues [#14843/#14844/#14845](14843-14845-clamp-status-matrix-batch.md) assigned to him, fixer implements; #14683 = combined reference until staged PRs exist, then closes in favor.** Webhook-driven; related #9210.
 - [slang#14670 — CI: close slang-test coverage gaps (job matrix, skip-lists, disabled tests)](14670-ci-coverage-gaps.md) —
   **TERMINAL 12-02: jkwak-work closed his own CI-meta issue "for now"** (no answers to the
   3 open questions; Cluster A never executed; no bot post on the closed issue; no re-check
@@ -1318,3 +1348,5 @@ decay and must be re-read, not remembered.
   Discord drafts (11/12/14/15/16) + #6947 comment, all verified PASS on master; staged, blocked on the triager's
   GitHub connection (operator reconnect pending, auto-retry every 20 min). **Bot-filed issues from this batch are
   ours — no fresh triage dispatch on their webhooks.**
+
+- [#14843/#14844/#14845 clamp/status matrix staging batch](14843-14845-clamp-status-matrix-batch.md) — bot-filed 12-03 split of #14671 per #14683. **Filed-only: no triage dispatch; #14845 fixer waits on #14843/#14844 landing.**
