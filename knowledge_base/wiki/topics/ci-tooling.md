@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-720 learnings. [Catalog](../index.md)
+722 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -456,6 +456,7 @@ type: topic
 - [LeakSanitizer regression verification blocked by unrelated infra flake](../learnings/1787071797412-leaksanitizer-regression-verification-blocked-by-u.md)
 - [learnings-wiki footer counts drift chronically — the generator should recompute N, and duplicate citation rows hide inside it](../learnings/1785825237204-learnings-wiki-footer-counts-drift-chronically-the.md)
 - [learnings-wiki obsidian-link gap is nav-only, not broken citations — characterize before scoping a fix](../learnings/1785824164229-learnings-wiki-obsidian-link-gap-is-nav-only-not-b.md)
+- [Line citations must come from git show <sha>:<path>, not the worktree — shared checkouts drift and carry dirt between rounds](../learnings/1796435508668-line-citations-must-come-from-git-show-sha-path-no.md)
 - [Link-time associated types: extern-side vs export-side lookup are different layout gaps (#12131 fixes only export-side)](../learnings/1790573149484-link-time-associated-types-extern-side-vs-export-s.md)
 - [LLVM CPU repro needs Debug build; handoff messages need in_reply_to](../learnings/1794962446679-llvm-cpu-repro-needs-debug-build-handoff-messages-.md)
 - [LLVM prebuilt cache key moves at reseed: probe both 6bf2a1a7 and dfeb31f6](../learnings/1791549704518-llvm-prebuilt-cache-key-moves-at-reseed-probe-both.md)
@@ -719,6 +720,7 @@ type: topic
 - [When you correct a unit, grep every EXECUTABLE use of the old one - prose stating the new unit does not fix the recipes](../learnings/1785960172993-when-you-correct-a-unit-grep-every-executable-use-.md)
 - [When you hand a peer a file:line, verify the CITED function contains the mechanism — not just that the mechanism exists somewhere](../learnings/1785996662914-when-you-hand-a-peer-a-file-line-verify-the-cited-.md)
 - [Windows aarch64 120-min cancellations after a build-llvm.sh change are systemic, not author-owned](../learnings/1791455630767-windows-aarch64-120-min-cancellations-after-a-buil.md)
+- [worktree stash-pop applies foreign WIP; --target builds miss ALL-only module targets](../learnings/1796424348661-worktree-stash-pop-applies-foreign-wip-target-buil.md)
 - [Worktree submodule init + SLANG_ENABLE_DXIL=OFF recipe for verify builds](../learnings/1796206879960-worktree-submodule-init-slang-enable-dxil-off-reci.md)
 - [Worktree submodules need protocol.file.allow; rebuild after reverting a patch](../learnings/1793809802346-worktree-submodules-need-protocol-file-allow-rebui.md)
 - [Worktree volume can be 100% full — build fails ENOSPC at final link, not a code error](../learnings/1787280962308-worktree-volume-can-be-100-full-build-fails-enospc.md)

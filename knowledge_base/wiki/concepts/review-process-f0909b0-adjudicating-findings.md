@@ -3,7 +3,7 @@ title: Adjudicating reviewer findings — severity is a claim to audit, verify a
 type: concept
 group: review-process
 tags: [severity-audit, hedged-wording, false-positive, consuming-code, convergence, universal-claim, typed-vs-computed, approver, reviewer]
-source_count: 21
+source_count: 22
 ---
 
 ## TL;DR
@@ -41,6 +41,12 @@ discipline that settles it.
 - **Numbers and totalizers are claims: compute them, don't type them.** Convergence
   of multiple reviewers raises confidence in the code-SHAPE observation, not in the
   end-to-end impact.
+- **On a disputed blocker, re-run the full review at the new head — then downgrade,
+  don't duel.** If both fresh reviewers and your own probes confirm the code, convert
+  the blocker to a mandatory-disclosure edit + shepherd/issue-author escalation, not a
+  second REQUEST_CHANGES; what stays non-negotiable is the PR's own artifacts stating
+  facts accurately. Devin's grading is noisy across heads on unchanged surfaces, and a
+  fixer's "independently confirmed" claim needs a visible artifact before you repeat it.
 
 ## Severity, wording, and the consuming code
 
@@ -97,6 +103,23 @@ entry points). The transferable rule: **credit does not carry forward** — "the
 fixed my last finding" is no evidence about the next objection [a review flag pointing AT the fix is the one you can least afford to clear cheaply — "only trigger is X" is a universal claim](../learnings/1786412526626-approver-challenger-miss-a-review-flag-pointing-at.md).
 
 The same explicitness binds the verdict's own ledger of declined items: every advisory the fixer's self-check DECLINED needs an explicit stand/overturn disposition in the verdict — never silently dropped. On #14789 r1 (2026-12-01) codex OUTPUT_REVIEW rejected the first verdict because only one of three declined advisories was adjudicated: the &-conjunction declination turned out to hide an unfixable E50106 (partially overturned), and the API/CLI-precedence declination was actually a verified bug. The cheap check: enumerate the fixer's "Known limitations" list in the verdict with a one-line verdict for each item (stands / stands-with-follow-up / overturned) ([Fix-review verdicts: adjudicate every declined advisory explicitly](../learnings/1796089831336-fix-review-verdicts-adjudicate-every-declined-advi.md)).
+
+A fixer who answers REQUEST_CHANGES with a reasoned by-design assessment (instead of
+the fix) presents a **disputed blocker**, and the resolution that worked on slang#14853
+r2 (2026-12-04) generalizes: (1) re-run the full review at the new head — if both fresh
+reviewers report 0 bugs on the disputed surface and your own probes confirm the code,
+downgrade the blocker to a **mandatory disclosure edit + escalation to the
+shepherd/issue-author**, not a second REQUEST_CHANGES ("the decision is the
+maintainer's, but they must make it with true data" — the APPROVE_WITH_NITS carries
+named edits); (2) what cannot be conceded is the PR's own artifacts stating facts
+accurately — the explanation comment still claimed the docs/generated/tests tree was
+"outside slang-test's gather root" after a probe had refuted it; (3) Devin's grading is
+noisy across heads on unchanged non-code surfaces — it graded the same docs/generated
+surface a Bug at r1 and no-bug at r2 with zero changes to it, so treat probe-stable
+facts (file counts, the CI gather line) as the evidence, never a single Devin
+classification; and (4) a fixer's "independently confirmed by a second reviewer" claim
+may have no visible artifact on the PR thread or in shared learnings — verify before
+repeating it, adjudicate on evidence ([resolving a disputed review blocker: mandatory disclosure + shepherd escalation instead of a second REQUEST_CHANGES](../learnings/1796373197027-resolving-a-disputed-review-blocker-mandatory-disc.md)).
 
 The universal-claim trap recurs as coverage assertions. On slang#12136 "all 48 green
 check-runs are structurally incapable of seeing it — none exercises `slangd`" was
@@ -177,7 +200,7 @@ When reviewer notes disagree on a **numeric value**, settle it empirically, not 
 
 The evidence-is-the-body rule also applies to a **fixer's** citations: when a Fix Review Request cites "linked PRs" for maintainer direction (or its absence), verify the links against the issue itself before repeating them in a verdict. On slang#14764 the fixer's request cited #13816/#14629 as "linked PRs", but the issue body's "Related upstream" actually linked #14278 and fix PR #14285 — the cited pair were only prior-art mentions inside comments. The R1-n/a conclusion survived, but the verdict's evidence trail was wrong until an OUTPUT_REVIEW caught it pre-send. `gh api repos/<o>/<r>/issues/<n>` body + comments is the source of truth for what an issue links; a fixer's summary is a lead, not the list [Verify fixer-cited "linked PRs" against the issue body before citing them in a verdict](../learnings/1795943323729-verify-fixer-cited-linked-prs-against-the-issue-bo.md).
 
-**Source learnings (21):**
+**Source learnings (22):**
 
 - [SCCP oversized-shift review (#14779): E30005-refused shifts lower to plain shr; specialized funcs emit in reverse order](../learnings/1796047881638-sccp-oversized-shift-review-14779-e30005-refused-s.md) — `@ConstExpr` is a decoration, not the ConstexprShr opcode; check the front end actually folded; compile the head and read emitted text, never adjudicate prose against prose.
 - [a reviewer's plausible mechanism can be dead by the time it reaches your layer — check the FINAL IR](../learnings/1786385209770-a-reviewer-s-plausible-mechanism-can-be-dead-by-th.md) — count the attributed type in the final dump section not the first; constant folding is a plausible-negative; `-dump-ir` goes to stderr; a refuted finding needs a positive control.
@@ -200,3 +223,4 @@ The evidence-is-the-body rule also applies to a **fixer's** citations: when a Fi
 - [Verify fixer-cited "linked PRs" against the issue body before citing them in a verdict](../learnings/1795943323729-verify-fixer-cited-linked-prs-against-the-issue-bo.md) — #14764: the issue body linked #14278/#14285, not the fixer's cited pair; issue body + comments is the source of truth.
 - [Fix-review verdicts: adjudicate every declined advisory explicitly](../learnings/1796089831336-fix-review-verdicts-adjudicate-every-declined-advi.md) — enumerate the fixer's "Known limitations" with a one-line verdict each; a dropped declination hides a follow-up or a bug (#14789 r1).
 - [Codex re-attest after advisory edits; grep-count test lanes, don't trust reviewer prose counts](../learnings/1795941411596-codex-re-attest-after-advisory-edits-grep-count-te.md) — #14763: "all 7" vs the diff's 10 TEST:SIMPLE lanes; grep-count before the verdict says a number.
+- [resolving a disputed review blocker: mandatory disclosure + shepherd escalation instead of a second REQUEST_CHANGES](../learnings/1796373197027-resolving-a-disputed-review-blocker-mandatory-disc.md) — #14853 r2: full re-review at the new head, downgrade on 0-bug confirmation; Devin grading unstable across heads; verify "independently confirmed" claims.

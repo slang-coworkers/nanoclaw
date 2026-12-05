@@ -3,7 +3,7 @@ title: SPIR-V validation gating and backend PR-review/CI-scope methodology
 type: concept
 group: slang-backends
 tags: [spirv, spirv-val, validation, ci, pr-review, approver, testing, dependency-bump]
-source_count: 14
+source_count: 15
 ---
 
 ## TL;DR
@@ -21,6 +21,7 @@ How to actually *prove* a SPIR-V backend fix works, and how to read CI/review si
 - **Dependency-bump PRs that regenerate large checked-in tables deterministically trip the line-count auto-approve cap** — expected policy conservatism, low-signal, routinely merge unchanged.
 - **An `isFromCoreModule`-keyed reject must be probed against ALL builtin .meta modules (hlsl/glsl/diff), not just core.meta.**
 - **In an upstream spirv-opt pass, `Clone()` + `KillInst(original)` also strips the clone**, because both share the result id: its `OpName`/decorations and debug-info mappings go. Move the node itself instead. The stock `SPIRV_CHECK_CONTEXT` skips def-use for passes that preserve little, so call `context()->IsConsistent()` inside `Process()`.
+- **Under Capability PushConstantBanksNV, SPIRV-Tools waives BOTH one-push-constant-block VUIDs entirely** (OpVariable-06673, OpEntryPoint-06674) — nothing counts or bounds banks, so relax the Slang check under the capability, not per bank; MemberOffsetNV is legal from both OpDecorate and OpMemberDecorate.
 
 ## SPIR-V validation is env-var-gated, not target-gated
 
@@ -44,6 +45,8 @@ output; delete it before each run
 [in-tree spirv-val v2026.4.rc2 catches logical-pointer Function vars](../learnings/1790785645539-slang-in-tree-spirv-val-v2026-4-rc2-does-catch-log.md),
 [in-tree version and the unwritten `-o`](../learnings/1790785526520-spir-v-variable-pointers-cover-only-storagebuffer-.md).
 
+**Under SPV_NV_push_constant_bank, the validator waives the one-push-constant-block VUIDs entirely.** For slang#14749: SPIRV-Tools waives BOTH VUIDs — VUID-StandaloneSpirv-OpVariable-06673 (`validate_interfaces.cpp:687-688`) and VUID-StandaloneSpirv-OpEntryPoint-06674 (`validate_decorations.cpp:551-552`) — ENTIRELY when Capability PushConstantBanksNV is declared, and nothing in the validator counts or bounds distinct banks, so a Slang-side E39033 relaxation should skip the check under the capability rather than count per bank. MemberOffsetNV (5358) is legal from both placements: glslang's tested `layout(push_constant, bank=N, member_offset=M)` emits it as OpDecorate on the block VARIABLE (base offset; golden test spv.pushConstantBank.vert), while per-member OpMemberDecorate also exists (GlslangToSpv.cpp:6255-6258); the validator checks neither ([SPV_NV_push_constant_bank: full VUID waiver + dual MemberOffsetNV forms](../learnings/1796408866800-spv-nv-push-constant-bank-full-vuid-waiver-dual-me.md)).
+
 **The env var covers only the direct path, so isolate the layer of a via-GLSL failure first.** `shouldRunSPIRVValidation` is consulted from `createArtifactFromIR` on the direct emitter, so SPIR-V produced by `-emit-spirv-via-glsl` is never validated by `SLANG_RUN_SPIRV_VALIDATION=1`; build the in-tree validator (`cmake --build --preset debug --target spirv-val`) and run it yourself. On slang#13393 an `OpStore … Aligned 4` (VUID-StandaloneSpirv-PhysicalStorageBuffer64-06314) in via-GLSL output was first called a SPIR-V emitter bug. It wasn't: direct `-target spirv` emitted `Aligned 8` and validated. The bundled glslang (`external/glslang` d1f52c8, 2026-03-10) takes a store's alignment from the stored reference type's `buffer_reference_align` rather than the 8-byte pointer size; this is fixed upstream in KhronosGroup/glslang#4123 (2026-05-07) and filed as slang#13407. Before naming the layer: (1) compile the same source without `-emit-spirv-via-glsl` and validate it, and (2) reproduce with a hand-written `.comp` through standalone glslang (`cmake --build --preset debug --target glslang-standalone` → `build/external/glslang/StandAlone/Debug/glslang`) ([via-GLSL spirv-val failure ≠ Slang SPIR-V bug](../learnings/1790964997075-via-glsl-spirv-val-failure-slang-spir-v-bug-check-.md)).
 
 ## Proving whole-module validity with only a pre-fix compiler
@@ -66,7 +69,7 @@ Finally, a PR that adds a NEW reject/gate on a "builtin-only" modifier predicate
 
 Slang ships spirv-opt through `slang-glslang`, so reviewing a SPIRV-Tools pass change is sometimes part of checking a SPIR-V fix. Consider a pass that relocates an instruction by calling `Clone()` and then `KillInst(original)`, the shape examined for KhronosGroup/SPIRV-Tools#6885. The clone keeps the original's result id, and `KillInst` cleans up several tables keyed by that id, so it also damages the clone. `KillNamesAndDecorates(id)` deletes any `OpName` on it, and probably its decorations too; the lost name is an observable change in the output. `DebugInfoManager::ClearDebugInfo` erases the `fn_id_to_dbg_fn_` and `id_to_dbg_inst_` entries that the clone still needs. Def-use survives only by accident: `AnalyzeDefUse(clone)` → `AnalyzeInstDef` has already cleared the original's entry, so `KillInst`'s `ClearInst` does nothing. Relocating the node itself (`RemoveFromList()`, re-homing it through its `unique_ptr`, then `set_instr_block`) avoids all three problems. Two tooling details matter when checking such a pass. `Pass::Run` invalidates the analyses a pass does not preserve *before* it calls `IsConsistent()`, so the stock `SPIRV_CHECK_CONTEXT` check skips def-use for passes that preserve little, such as merge-return; call `context()->IsConsistent()` inside `Process()` to actually test it. And to hand-edit a disassembled module while keeping specific ids, reassemble with `spirv-as --preserve-numeric-ids`; without it `%129` is only a name and gets renumbered ([SPIRV-Tools: Clone()+KillInst(original) drops names/debug-mapping that share the result id](../learnings/1790644293067-spirv-tools-clone-killinst-original-drops-names-de.md)).
 
-**Source learnings (14):**
+**Source learnings (15):**
 
 - [spirv-asm skips the validator — a pass fix "validated" with spirv-asm is not validated](../learnings/1786585687402-spirv-asm-skips-the-validator-a-pass-fix-validated.md) — the original framing; a termination fix looked green under spirv-asm but produced invalid SPIR-V under `-target spirv`+validation, masking a second latent bug.
 - [-target spirv-asm SKIPS the SPIR-V validator (slang#12498)](../learnings/1786597336651-target-spirv-asm-skips-the-spir-v-validator-a-vali.md) — `rc=0`+right opcodes ≠ validity; "compiles to SPIR-V" vs "validator accepts it" are different claims; when a fix only stops a hang, ask what it now produces.
@@ -82,3 +85,4 @@ Slang ships spirv-opt through `slang-glslang`, so reviewing a SPIRV-Tools pass c
 - [CORRECTION: in-tree spirv-val is v2026.4.rc2 and does catch logical-pointer Function vars — SLANG_RUN_SPIRV_VALIDATION is trustworthy for them (#13250)](../learnings/1790785645539-slang-in-tree-spirv-val-v2026-4-rc2-does-catch-log.md)
 - [SPIR-V variable pointers cover only StorageBuffer/Workgroup pointees](../learnings/1790785526520-spir-v-variable-pointers-cover-only-storagebuffer-.md) — validation aside: in-tree SPIRV-Tools is v2026.4.rc2; a failed validation leaves `-o` unwritten
 - [via-GLSL spirv-val failure ≠ Slang SPIR-V bug: check the direct path and plain glslang first (#13393/#13407)](../learnings/1790964997075-via-glsl-spirv-val-failure-slang-spir-v-bug-check-.md) — `Aligned 4` PSB store came from bundled glslang; `SLANG_RUN_SPIRV_VALIDATION` validates only the direct path; build `spirv-val` / `glslang-standalone` in-tree.
+- [SPV_NV_push_constant_bank: full VUID waiver + dual MemberOffsetNV forms](../learnings/1796408866800-spv-nv-push-constant-bank-full-vuid-waiver-dual-me.md) — both one-push-constant-block VUIDs waived under Capability PushConstantBanksNV, nothing counts banks; MemberOffsetNV legal from OpDecorate and OpMemberDecorate

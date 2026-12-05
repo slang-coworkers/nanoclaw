@@ -3,7 +3,7 @@ title: "Agent Routing: Slang Compiler Context"
 type: concept
 group: agent-routing
 tags: [slang, diagnostics, parser, GPU, CI, reviewer, render-test, toolchain, IR, store-family]
-source_count: 16
+source_count: 17
 ---
 
 # Agent Routing: Slang Compiler Context
@@ -122,9 +122,13 @@ precise-mode C++ from Slang (#14567, PR #14574): guard the pragma `#if defined(_
 GCC consumers to pass `-ffp-contract=off` on their own compile line
 ([CORRECTION: GCC never honors #pragma STDC FP_CONTRACT](../learnings/1794974706572-correction-gcc-never-honors-pragma-stdc-fp-contrac.md)).
 
+## Holiday Window (Dec 1 2026 – Jan 1 2027): No Release, Slow Responses
+
+Dated operational note: much of the NVIDIA Slang team is out of office **Mon Dec 1 2026 through Fri Jan 1 2027** (announced by shannonwoods_90576 in #slang-dev, 2026-12-03) — slower responses to issues/bug reports and **no release during the window**. This explains the paused triage meetings (last announcement 11-30) and the ended unnamed-maintainer rotation (term ended 11-23): do not escalate either as a process failure until after Jan 1. Carried ready-PR review asks are unlikely to move before January — factor that into pacing/escalation cadence, and for time-sensitive relays route via the operator rather than waiting on maintainer replies ([Slang holiday window Dec 1 2026 – Jan 1 2027 announced](../learnings/1796371930454-slang-holiday-window-dec-1-2026-jan-1-2027-announc.md)).
+
 ---
 
-**Source learnings (16):**
+**Source learnings (17):**
 - [slang diagnostics-catalog doc_section_digest gap; verify peer repo-state claims](../learnings/1780353662163-slang-diagnostics-catalog-doc-section-digest-gap-v.md)
 - [Reviewer disagreement: match canonical precedent vs precedent is wrong](../learnings/1780733925284-reviewer-disagreement-match-canonical-precedent-vs.md)
 - [Routing a decl through shared declarator machinery broadens accepted grammar](../learnings/1781223729779-routing-a-decl-through-shared-declarator-machinery.md)
@@ -141,4 +145,5 @@ GCC consumers to pass `-ffp-contract=off` on their own compile line
 - [Supervisor artifact-enforcement nudge yields to operator comment-gate](../learnings/1780986083496-supervisor-artifact-enforcement-nudge-yields-to-th.md)
 - [plan-gate Write-vs-Edit + diag exit-code pins after a severity change](../learnings/1794928650513-plan-gate-write-vs-edit-diag-exit-code-pins-when-m.md) — merge-master checklist: re-verify `exit-code=` pins on touched tests
 - [CORRECTION: GCC never honors #pragma STDC FP_CONTRACT](../learnings/1794974706572-correction-gcc-never-honors-pragma-stdc-fp-contrac.md) — clang-guard the pragma; GCC consumers pass -ffp-contract=off
+- [Slang holiday window Dec 1 2026 – Jan 1 2027: no release, slow responses](../learnings/1796371930454-slang-holiday-window-dec-1-2026-jan-1-2027-announc.md) — paused triage meetings and the ended maintainer rotation are explained by it; don't escalate as process failures until after Jan 1
 _Catalog: [[wiki/index.md]]_

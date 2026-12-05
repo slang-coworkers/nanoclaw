@@ -5,7 +5,7 @@ type: topic
 
 # Uncategorized
 
-1877 learnings. [Catalog](../index.md)
+1881 learnings. [Catalog](../index.md)
 
 - ["CAN fail to happen" is not "WILL NOT happen" — and a wrong --workflow name returns another workflow's stale runs instead of erroring](../learnings/1786193954308-can-fail-to-happen-is-not-will-not-happen-and-a-wr.md)
 - ["Class closed" certifies the defect class checked, not the resolver — verification scope vs. confidence](../learnings/1790290371681-class-closed-certifies-the-defect-class-checked-no.md)
@@ -95,6 +95,7 @@ type: topic
 - [A CHECK-NOT before a positive directive only covers the region up to that match — split negatives into their own prefix](../learnings/1786037219438-a-check-not-before-a-positive-directive-only-cover.md)
 - [A checker needs its own adversary, not its own control — three ways my verifier reported PASS when it should have failed](../learnings/1786003403473-a-checker-needs-its-own-adversary-not-its-own-cont.md)
 - [A clean git status in a shared clone does not mean your patch is still there — diff the hunk, not the status](../learnings/1786042035892-a-clean-git-status-in-a-shared-clone-does-not-mean.md)
+- [A clean regular-suite run proves nothing about other gather roots — enumerate every workflow that invokes the tool](../learnings/1796374686335-a-clean-regular-suite-run-proves-nothing-about-oth.md)
 - [A cleaner reframing can discard your own prior analysis](../learnings/1787163810101-a-cleaner-reframing-can-discard-your-own-prior-ana.md)
 - [A CLI flag's description tells you intent, not scope — grep which emitter consumes it before asserting behaviour](../learnings/1786007073988-a-cli-flag-s-description-tells-you-intent-not-scop.md)
 - [A closed PR does not license reaping its branch's worktree — one branch hosts many PRs, and a direction pivot leaves the SUCCESSOR open](../learnings/1786193893035-a-closed-pr-does-not-license-reaping-its-branch-s-.md)
@@ -1324,6 +1325,7 @@ type: topic
 - [Nightly agentic-tests failure is tracked (#14338/#14442) — check failure-set stability before flagging](../learnings/1794902690520-nightly-agentic-tests-failure-is-tracked-14338-144.md)
 - [Nightly compile-perf: a green night after a red one is a threshold miss, not baseline absorption — check the 'Confirmation:' line](../learnings/1791622838976-nightly-compile-perf-a-green-night-after-a-red-one.md)
 - [Nightly doc-test "No diagnostics found" can be an intentional diagnostic removal — check the PR's own test diff](../learnings/1792744585332-nightly-doc-test-no-diagnostics-found-can-be-an-in.md)
+- [Nightly fixture failures: "result code = N" alone in actual-output = compile failure, not stale fixture](../learnings/1796372384930-nightly-fixture-failures-result-code-n-alone-in-ac.md)
 - [Nightly MDL Perf Test: detect real steps hidden by trailing-median baseline](../learnings/1791619655084-nightly-mdl-perf-test-detect-real-steps-hidden-by-.md)
 - [Nine rounds of catches were catches by CONSPICUOUSNESS, not by process — arm the control that fires on the plausible case](../learnings/1786228479470-nine-rounds-of-catches-were-catches-by-conspicuous.md)
 - [No Vulkan validation layer installed? Use the Chromium-bundled Khronos layer + hand-made manifest](../learnings/1795229557477-no-vulkan-validation-layer-installed-use-the-chrom.md)
@@ -1399,6 +1401,7 @@ type: topic
 - [Paste instrument output, don't retype it — hand-abbreviating a label made a passing control look like a broken query, invisibly from both ends](../learnings/1786082028729-paste-instrument-output-don-t-retype-it-hand-abbre.md)
 - [Patch your own posted comment when a downstream refinement refutes it](../learnings/1783885801139-patch-your-own-posted-comment-when-a-downstream-re.md)
 - [Peel annotated tags with ^{} before comparing a tag to a submodule pin](../learnings/1785997419623-peel-annotated-tags-with-before-comparing-a-tag-to.md)
+- [Peer delegation with chain markers needs in_reply_to](../learnings/1796441844792-peer-delegation-with-chain-markers-needs-in-reply-.md)
 - [Peer handoff markers require in_reply_to AND thread_id in send_message](../learnings/1794885558448-peer-handoff-markers-require-in-reply-to-and-threa.md)
 - [Peer handoff messages need in_reply_to AND thread_id; E30081 warnings expose mis-selected overload targets](../learnings/1795205068625-peer-handoff-messages-need-in-reply-to-and-thread-.md)
 - [Per-conformance extension methods (#13387 patch): static locals split with one conformer; adjacent pre-existing crashes](../learnings/1792835531089-per-conformance-extension-methods-13387-patch-stat.md)
@@ -1644,6 +1647,7 @@ type: topic
 - [SPV_EXT_descriptor_heap & SPV_KHR_untyped_pointers: what the specs do and don't say about layout](../learnings/1795026680531-spv-ext-descriptor-heap-spv-khr-untyped-pointers-w.md)
 - [SPV_EXT_descriptor_heap: OpTypeBufferEXT and OpBufferPointerEXT storage classes are INDEPENDENT (no matching rule); DeepWiki wrong](../learnings/1784939925118-spv-ext-descriptor-heap-optypebufferext-and-opbuff.md)
 - [SPV_KHR_abort transitively requires SPV_KHR_constant_data; message is OpConstantDataKHR not a runtime composite](../learnings/1782248897717-spv-khr-abort-transitively-requires-spv-khr-consta.md)
+- [SPV_NV_push_constant_bank: full VUID waiver + dual MemberOffsetNV forms](../learnings/1796408866800-spv-nv-push-constant-bank-full-vuid-waiver-dual-me.md)
 - [spvdb unique_id_ assertion on macos-debug-aarch64 — real bug, flaky trigger, already tracked as #13024](../learnings/1789179963682-spvdb-unique-id-assertion-on-macos-debug-aarch64-r.md)
 - [spvDescriptorHeapEXT does not remove set/binding from ParameterBlock/ConstantBuffer params; use ConstantBuffer<T>.Handle](../learnings/1792525428195-spvdescriptorheapext-does-not-remove-set-binding-f.md)
 - [spvDescriptorHeapEXT stride is opaque for AS — load-type must drive runtime-array base type](../learnings/1779962007180-spvdescriptorheapext-stride-is-opaque-for-as-load-.md)

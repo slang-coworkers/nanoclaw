@@ -3,7 +3,7 @@ title: "docs/generated nightly agentic suite: harness-rule fallout, building the
 type: concept
 group: slang-tooling
 tags: [slang-test, docs-generated, nightly, agentic-tests, exit-code, filecheck, triage, spirv-validation]
-source_count: 17
+source_count: 20
 ---
 
 ## TL;DR
@@ -16,8 +16,11 @@ source_count: 17
   only warnings/notes/info (incl. command-line warnings) → 0; a note that comes with an error
   stays -1; a command-line option error (`OptionsParser`) → 1.
 - **A harness-rule PR that sweeps only `tests/` breaks the nightly.** `docs/generated/tests/**`
-  runs only in the nightly agentic-tests job (not PR CI, not the merge queue), so the break
-  appears the next night (80 fixtures on 2026-11-05). Grep `docs/generated/tests/` too, and
+  is a SECOND slang-test gather root, run only in the nightly agentic-tests job (not PR CI, not
+  the merge queue), so the break appears the next night (80 fixtures on 2026-11-05; 151 files with
+  old-format target args on #14853). Enumerate every workflow that invokes the tool
+  (`grep -rn slang-test .github/workflows/`) before claiming nothing in-tree is affected — a green
+  run of suite A proves nothing about suite B's gather root. Grep `docs/generated/tests/` too, and
   measure the blast radius first with a one-file A/B: swap in the old
   `slang-test-main.cpp`, rebuild only slang-test, rerun, diff the failure sets.
 - **Branches cut before a harness rule break on merge with master**, even when the merge is clean.
@@ -25,6 +28,9 @@ source_count: 17
   `_meta/expected-failures.txt` print the same message but count as "failed expectedly".
 - **An exit-code-only failure prints no tool output.** "No E99999 in the CI log" proves
   nothing. Read `<fixture>[.N].actual`, or rerun the fixture locally with the nightly env.
+  In a `.actual`, `result code = N` alone with no emitted code = the target failed to COMPILE
+  (a real regression, #14809), not fixture drift; shape drift shows emitted code in the
+  scan window.
 - **Local repro matches CI exactly** in about 80-100 s on an incremental Release build:
   `SLANG_RUN_SPIRV_VALIDATION=1 SLANG_DISABLE_AVX512=1 slang-test -test-dir docs/generated/tests -use-test-server -server-count 4 -expected-failure-list docs/generated/tests/_meta/expected-failures.txt`.
 - **A blanket `exit-code=-1` masks real failures.** Of 80 broken fixtures, 58 were intended
@@ -84,6 +90,24 @@ does not exist, and DXC then builds from source on glibc 2.36); do not disable S
 (slang-test depends on it); the server target is `test-server`
 [one-file A/B measures a harness rule's nightly blast radius](../learnings/1794298561895-prove-a-slang-test-harness-rule-pr-s-nightly-blast.md).
 
+The same class struck again on #14853 (old-format target args → hard error, #14653): the fixer's
+"outside slang-test's gather root" claim was wrong because `docs/generated/tests` IS a second
+gather root — 151 gathered files carried enabled old-format
+`COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu|-dx12` lines, and a clean regular full-suite run
+only proves the regular suite does not gather them; the claim was used twice to dismiss a real
+bug. Before claiming a gather-time validation change affects nothing, enumerate EVERY workflow
+that invokes the tool (`grep -rn slang-test .github/workflows/`) and check each invocation's
+directory flags — a green run of suite A is evidence only about suite A's gather root
+([#14853: docs/generated/tests is a second gather root](../learnings/1796366212206-docs-generated-tests-is-a-second-slang-test-gather.md),
+[a clean regular-suite run proves nothing about other gather roots](../learnings/1796374686335-a-clean-regular-suite-run-proves-nothing-about-oth.md);
+corollary: never assess a "Bug" finding as by-design from a truncated reviewer attachment — get
+the full verdict or probe it). Scan mechanics for such a sweep: the gather suffix list
+(`.slang .slang.md .hlsl .fx .glsl .vert .frag`, slang-test-main.cpp ~7495) trims `.md`/`.yaml`
+hits (154 raw → 151 gathered files), and old-format args can be **colon-attached** (`:-cpu`, no
+space) — the scan pattern must admit `[:space:]:` before the dash or it silently misses whole
+populations. The generator's own `_meta` prompts still teach the old format, so regeneration
+would reintroduce it — fix the prompts too, and don't hand-edit the generated files.
+
 ## Building the fix set: intersect with `FAILED test:` lines
 
 A grep for `expected exit code ... is N` over the nightly log also catches fixtures listed in
@@ -122,6 +146,20 @@ and about 80 s with server-count 16. The `-test-dir` form does run the tests (a 
 prefix does not; see the generated-docs page). Each failure also prints "retry never produced a
 verdict" under `-use-test-server`; that line is harmless reporting noise
 [local repro and .actual tip](../learnings/1793866828932-docs-generated-nightly-exit-code-break-after-slang.md).
+
+The `.actual` content itself separates the two failure classes. If `actual-output` contains ONLY
+`result code = N` with no emitted code, the target failed to COMPILE — a genuine compiler
+regression, not the usual "intentional change staled the fixture" drift; shape drift shows emitted
+code in the scan window (with a `possible intended match here` pointing at real code). Verified
+12-04: PR #14809 (class fields through the class reference) broke GLSL/SPIR-V class-heap
+compilation (E99999 `unhandled type` / E99997 `field_address requires base to be an address`)
+while its PR CI stayed green because its tests were CPU-only. Fastest confirmation: build slangc
+at the suspect commit and its parent (incremental, ~10 min each on 64 cores with
+`-DSLANG_ENABLE_DXIL=OFF -DSLANG_ENABLE_DXC=OFF`; a worktree needs
+`git submodule update --init --recursive`) and diff on a minimal repro. For the log side, the
+GitHub job-logs API rejects agentic-tests logs ("terminal escape sequences") — use
+`gh run view <run> --log-failed` instead
+[`result code = N` alone in actual-output = compile failure, not stale fixture](../learnings/1796372384930-nightly-fixture-failures-result-code-n-alone-in-ac.md).
 
 ## Docs-only PRs: a green ci.yml verifies nothing
 
@@ -253,7 +291,7 @@ on its comment step ("at least one email address must be verified"). Stale
 `gh-readonly-queue/master` refs from months past (pr-10303, pr-10321, pr-12968) linger with old
 failing checks — only treat refs with recent check-run timestamps as live.
 
-**Source learnings (17):**
+**Source learnings (20):**
 - [slang-test exit-code rule (#14269) staled 80 nightly-only docs/generated fixtures](../learnings/1793866079028-slang-test-exit-code-rule-14269-staled-80-nightly-.md) — PR sweep covered `tests/` only; triage by FAILED set vs previous green nightly; Nightly Coverage Pages budget red
 - [Release-regression fixture lists for docs/generated nightlies include expected-failure rows — diff against FAILED lines](../learnings/1793866800949-release-regression-fixture-lists-for-docs-generate.md) — 89 messages vs 80 FAILED; `gh pr view --json files` caps at 100
 - [Nightly Slang Test: extract failing test names with "FAILED test: 'name'" pattern](../learnings/1795622585399-nightly-slang-test-extract-failing-test-names-with.md) — grep -oP lookbehind; 0 matches with FAILED: ≠ clean; comm-diff vs prior nightly
@@ -271,3 +309,6 @@ failing checks — only treat refs with recent check-run timestamps as live.
 - [slang fix#14771: draft-PR CI dispatch skips silently; generated-test bundles regen via mark-fresh](../learnings/1795986537428-slang-fix-14771-draft-pr-ci-dispatch-skips-silentl.md) — regen = `regenerate.py lint` + `mark-fresh` + commit `freshness.json` per `_meta/regenerate.md`; the tool is operator-driven
 - [Generated-doc regeneration must be the PR's last commit — the _meta freshness lint cannot detect intermediate-commit staleness](../learnings/1796035470750-generated-doc-regeneration-must-be-the-pr-s-last-c.md) — #14776: mid-round regen + 7-line comment growth shipped anchors 7 lines low; reviewer without chain memory re-raises resolved findings
 - [Generated-doc regeneration must run AFTER the final source edit (and two more #14776 traps)](../learnings/1796039088205-generated-doc-regeneration-must-run-after-the-fina.md) — mark-fresh against the exact commit; `IRLateRequireCapability` is side-effecting and survives DCE; capability-gated ctor → glsl = silent bad codegen
+- [docs/generated/tests is a second slang-test gather root — nightly breaks on tests/-scope rule flips (#14853)](../learnings/1796366212206-docs-generated-tests-is-a-second-slang-test-gather.md) — 151 gathered files with old-format lines; gather suffix list trims scan hits; colon-attached args (`:-cpu`) need `[:space:]:`-admitting patterns; fix `_meta` prompts too
+- [A clean regular-suite run proves nothing about other gather roots — enumerate every workflow that invokes the tool](../learnings/1796374686335-a-clean-regular-suite-run-proves-nothing-about-oth.md) — `grep -rn <tool> .github/workflows/`; green suite A ≠ suite B's gather root; never judge a "Bug" finding from a truncated attachment
+- [Nightly fixture failures: "result code = N" alone in actual-output = compile failure, not stale fixture](../learnings/1796372384930-nightly-fixture-failures-result-code-n-alone-in-ac.md) — #14809 broke GLSL/SPIR-V with green CPU-only PR CI; shape drift shows emitted code; job-logs API fails on agentic-tests logs, use `--log-failed`

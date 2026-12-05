@@ -3,7 +3,7 @@ title: "slang-test False Greens and Verification Discipline"
 type: concept
 group: slang-grab-bag
 tags: [slang-test, test-harness, test-server, false-green, verification, positive-control, negative-control, stale-binary, unit-test, verbosity, replay-collision, CI]
-source_count: 36
+source_count: 37
 ---
 
 # slang-test False Greens and Verification Discipline
@@ -14,6 +14,7 @@ How a green slang-test run can carry zero information (test-server false greens,
 
 - **Run `slang-test` from the repo root** (`-use-test-server -server-count 8`; `tests/x.slang`; `slang-unit-test-tool/`). **Never trust `$?`** (exit 0 seen on a FAILED test); parse `FAILED test:` / `% of tests passed`.
 - **Harness false greens:** before PR #11753 a test-server crash was reported PASSED (a test "failing after #11753" crashes the server); the retry path reported failures as passes (#11911) until PR #12453 merged 2026-08-12.
+- **Two silent-skip paths drop lanes with zero log entries** (#14864): an unregistered `//TEST(category)` sets `isEnabled=false` with no diagnostic, and a failed render-API probe (e.g. Metal on Linux) never synthesizes the per-target test — `targets=metal` is equally silent, so a lane that never ran is a false green. `-exclude` (category) is NOT `-exclude-prefix` (used by coverage scripts).
 - **Environment:** device caching defeats per-invocation debug-callback bridges; GPU-free tests of real RHI code use a real CPU device in a `gfx-unit-test`; an in-container startup crash is not a compiler failure if `slangc` works; suspect workload sizing for a flaky test. `-wgpu` rows run on the L40S only in a tree configured FRESH with `-DSLANG_EXCLUDE_DAWN=OFF` (plus `XDG_RUNTIME_DIR=/tmp`).
 - **Prove the relink** (`test_binary_mtime > build_start`): would this be green if my change were not compiled in?
 - **Drill on PR head + `origin/master`** when a related PR merged after the base; before claiming new master commits cannot affect a test, diff `tools/` and `slang-session.cpp`.
@@ -35,6 +36,8 @@ Before PR #11753 a unit test that crashed the test server was reported **PASSED*
 `slang-test` can crash at startup in-container while `slangc` runs fine: not a compiler failure, and direct `slangc -emit-spirv-via-glsl` works in a freshly-built worktree — the strongest local guard for GLSL-emit fixes. Beware a codex "revert-without-rebuild" false positive (old binary still on disk) ([CORRECTION: slangc -emit-spirv-via-glsl works in-container](../learnings/1782821382180-correction-slangc-emit-spirv-via-glsl-does-work-in.md)). Device caching silently defeats per-invocation debug-callback bridges: a cached device reuses the prior callback wiring, so a per-invocation regression goes green (from PR #11785) ([device caching](../learnings/1782862613084-device-caching-silently-defeats-per-invocation-deb.md)). A GPU-free regression test of **real** RHI device code (not a mock) creates a real CPU-backend device in a `gfx-unit-test` `SLANG_UNIT_TEST` ([real CPU device](../learnings/1782871389928-gpu-free-render-test-regression-via-a-real-cpu-dev.md)). Flaky `parallelGenericEntryPointCompile` (#11759) was over-diagnosed as a concurrency race; the maintainer's PR #11761 was a 4-line workload reduction ([postmortem](../learnings/1782519024579-postmortem-slang-11759-superseded-by-pr-11761-stre.md)).
 
 **`-wgpu` rows run locally only in a tree configured fresh with Dawn.** A default-preset build (`SLANG_EXCLUDE_DAWN=ON`) reports every `-wgpu` row `ignored`. A fresh tree configured with `cmake --preset default -DSLANG_EXCLUDE_DAWN=OFF` and run with `XDG_RUNTIME_DIR=/tmp` prints `Check wgpu,webgpu: Supported` on the L40S and gives real Tint + GPU runs; a tree reconfigured from excluded to OFF still reports `Not Supported` (that stale-cache state caused an earlier, now-corrected note that local wgpu rows never run). Dawn details: [WGSL on-GPU execution](slang-backends-wgsl-on-gpu-execution.md) ([-wgpu rows DO run](../learnings/1792790967029-correction-slang-test-wgpu-rows-do-run-locally-on-.md)).
+
+**slang-test has two silent-skip paths, and a silently skipped lane is a false green (#14864 triage).** (1) An unregistered `//TEST(category)` name sets `isEnabled=false` with no diagnostic (slang-test-main.cpp:360-367), and disabled multi-target `targets=` lines are dropped by both the expansion loop (:6776) and the source loop (:7407-7411) — zero log entries. (2) If a render API fails the cheap library probe (e.g. Metal on Linux), the per-target test is never synthesized either (options.cpp:759-767) — so `targets=metal` is equally silent, and "ignored with reason" reporting requires fixing that probe path, not just the category removal. Removal trap for anyone deleting options: `-exclude` (category exclude) and `-exclude-prefix` (used by `tools/coverage/run-coverage-windows.ps1`) are DIFFERENT options — a removal of `-exclude` that matches prefixes would break the coverage scripts ([two silent-skip paths; -exclude ≠ -exclude-prefix](../learnings/1796414437236-slang-test-has-two-silent-skip-paths-exclude-is-no.md)).
 
 ## Stale Binaries and Per-Hazard Positive Controls
 
@@ -107,7 +110,7 @@ Every new diagnostic test must FAIL on master or without the cause ([separate ca
 
 Skipped test, stale binary, vacuous assertion, inert `CHECK-NOT`, a row master already rejects: one bug, **present but not exercising**. Name the assertion that fails when only the defect is reintroduced, and control both directions (break each positive, expect RED; restore, confirm green).
 
-**Source learnings (36):**
+**Source learnings (37):**
 - [SPIR-V tests IGNORED without Vulkan](../learnings/1790009629117-spir-v-compile-only-tests-are-render-api-tagged-ve.md)
 - [spirv-val v2026.4.rc2](../learnings/1790785645539-slang-in-tree-spirv-val-v2026-4-rc2-does-catch-log.md)
 - [slang-test injects `-O0`](../learnings/1790037466327-slang-test-injects-o0-verifying-spir-v-logical-poi.md)
@@ -144,5 +147,6 @@ Skipped test, stale binary, vacuous assertion, inert `CHECK-NOT`, a row master a
 - [compare against a master binary (#12014)](../learnings/1793271336216-compare-a-compiler-fix-against-a-master-binary-not.md)
 - [new master commits: diff the harness (#14060)](../learnings/1793317790858-new-master-commits-don-t-affect-test-x-diff-the-te.md)
 - [entry-point-less precompile path: verify -incomplete-library SPIR-V blobs](../learnings/1795794536779-entry-point-less-precompile-path-verify-incomplete.md) — extract magic 0x07230203 from the .slang-module; linked output can repair the shape (#14741).
+- [slang-test has two silent-skip paths; -exclude is not -exclude-prefix](../learnings/1796414437236-slang-test-has-two-silent-skip-paths-exclude-is-no.md) — unregistered category and failed render-API probe both drop lanes silently (#14864); `-exclude` ≠ `-exclude-prefix` (coverage scripts)
 
 _Catalog: [[wiki/index.md]]_

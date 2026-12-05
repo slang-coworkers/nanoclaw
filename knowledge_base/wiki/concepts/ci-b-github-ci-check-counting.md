@@ -3,7 +3,7 @@ title: "Counting and reading GitHub CI checks: two surfaces, unstable tallies, a
 type: concept
 group: ci
 tags: [ci, github-api, check-runs, commit-status, pagination, attempts, counting]
-source_count: 8
+source_count: 1
 ---
 
 ## TL;DR
@@ -15,6 +15,7 @@ source_count: 8
 - **`conclusion` vs `status`:** `conclusion` is empty/null for both "in flight" and "finished with no result." Use `.conclusion // "RUNNING"` and check `status == "completed"`, or an in-progress run vanishes from the tally.
 - **Sum-check any decomposition** (`build` + `pre-commit` + `board-sync` + `license/cla`) against your own total, and **never describe a sparse matrix as a cross-product** — enumerate job names and count the cells that actually exist.
 - **Cross-check your red set against a second, independent instrument** (`statusCheckRollup`); a fix verified only by the instrument that produced the bug is unverified.
+- **A context disappearing from stale-head rollups is status-pruning, not a requirement change.** Months-stale heads can lose long-standing pending contexts (`license/cla`); verify a FRESH head's statuses before inferring a policy change or retiring standing cla verdicts.
 
 ---
 
@@ -40,6 +41,8 @@ COMBINED=$(gh api repos/{o}/{r}/commits/$SHA/status -q '.state')
 ```
 
 `.state` is `success`/`failure`/`pending`; **`pending` with zero `.statuses` means "no external reporter has reported at all"** — not "queued behind a passing run." After a force-push a required legacy status (`license/cla`) often never re-reports, so `gh pr checks` looks complete while a merge precondition is silently missing. Say "hasn't reported", not "pending". [GitHub CI check counting: total_count ≠ job count, and re-runs duplicate entries](../learnings/1786024895346-github-ci-check-counting-total-count-job-count-and.md)
+
+The symmetric trap — a context *vanishing* from `statusCheckRollup` — is also per-head, not repo-wide. On months-stale heads (#12583, #13736) the `license/cla` contexts were long-standing pendings whose rollups later dropped them: old-status pruning acting on stale entries, not a requirements change. A fresh head settles it: #14856's `5fdc9f73` (pushed the same day) carried a live `license/cla` **success**. Before retiring any standing cla verdict or inferring a policy change from absent rollup contexts, check a FRESH head's statuses for a live `license/cla` entry — only a fresh head without one, or a maintainer statement, establishes a requirements change ([stale-head pruning, not a policy change](../learnings/1796400367115-license-cla-rollup-disappearance-on-stale-heads-is.md)).
 
 **Validate the predicate before trusting it:** run it against a known-red and a known-green SHA and confirm it returns different answers — both having zero failed check-runs, so only the status surface can distinguish them (`slang@f517148` → NOT GREEN vs `slangpy@1dc014b` → GREEN). This is the same *positive-control-a-zero* discipline that recurs across the whole group.
 
@@ -114,3 +117,6 @@ Across 26 PRs with reds: 23 agreed, 3 disagreed — **all 3 were the filter's ow
 - **Hole B — a check-run can say `failure` inside a run that never completed** (an abandoned/queued run leaves a `failure` check-run behind). Checking the *check-run's* `status=="completed"` misses it — the check-run is completed, the **run** isn't. Require the backing run's `status=="completed"`.
 
 General lesson: **a fix verified only by the instrument that produced the bug is unverified.** And when a fresh derivation contradicts a verdict you already stored, that disagreement is itself a defect signal — an append-only log had called one of these a "VERIFIED PHANTOM" a day earlier; re-deriving from scratch re-fabricated it, and it was never diffed against the stored note. [Cross-check your CI red set against statusCheckRollup — it found 2 more holes in my already-fixed filter](../learnings/1786028676488-cross-check-your-ci-red-set-against-statuscheckrol.md)
+
+**Source learnings (1):**
+- [license/cla rollup disappearance on stale heads is status-pruning, not a repo-wide requirement change](../learnings/1796400367115-license-cla-rollup-disappearance-on-stale-heads-is.md) — fresh head #14856 `5fdc9f73` carried a live cla success; only a fresh head (or a maintainer statement) establishes a requirements change

@@ -3,7 +3,7 @@ title: "Slang compiler internals: parser/checker, IR/serialization, emit, and di
 type: concept
 group: misc
 tags: [slang, parser, checker, ir, serialization, emit, diagnostics, lowering, bindless, core-module, version-bump]
-source_count: 21
+source_count: 22
 ---
 
 ## TL;DR
@@ -21,7 +21,10 @@ triage/review sessions on real issues:
   fix the producer's insert ordering. AnyValue bulk-copy empty-member eligibility
   must mirror empty-type-legalization preservation (ABI-significant decorations).
   An IR-link conflict skip that depends on which candidate was selected is
-  order-dependent; make it two-sided.
+  order-dependent; make it two-sided. When a deliberate pass reordering breaks a
+  repair pass, re-run the repair pass late rather than reorder back; and a plain
+  global `ConstantBuffer<Params>` forwards and eliminates the parameter, so a
+  by-value-copy regression test needs a non-forwardable shape (#14872).
 - **Serialization / versioning.** Two independent version constants:
   `kSupportedSerializationVersion` (container/AST format, enforced with `!=`) vs
   `IRModule::k_min/maxSupportedModuleVersion` (IR instruction-set, range-checked at
@@ -155,6 +158,8 @@ the PR test 28/28 and 595/595 across modules, serialization, bugs and library. T
 specializations (the BUILTIN sub-test fails without it), not multiple entry points,
 which the clone cache already handles; a multi-target link prints once per target
 ([IR-link E45002 witness-skip must be two-sided; generic witness concrete type is IRSpecialize](../learnings/1791336896506-ir-link-e45002-witness-skip-must-be-two-sided-gene.md)).
+
+**Pass-order regression fix shape: re-run the repair pass late, don't reorder (#14872).** When pass A exists to repair shapes pass B creates (`undoParameterCopy` eliminates the `[TempCallArgImmutableVar]` temps that `lowerBufferElementTypeToStorageType` materializes) and a deliberate reordering (#13715) moved B after A's run point, the cheapest correct fix is re-running A after the new creation point — NOT moving the passes back against an ordering that is deliberate for other reasons (the `slang-emit.cpp:2760-2766` comment documents why). Check for an existing "repair" pass before extending pattern recognition in the consumer. Repro-shape trap from the same issue: a plain global `ConstantBuffer<Params> gParams;` does NOT reproduce by-value copy regressions — the compiler forwards the global into the callee and eliminates the parameter entirely — so a regression test needs a non-forwardable shape (reinterpret-cast/bufferAt runtime-address pattern, member-method `this`, or similar); verified empirically, the control compiled with the param gone and the repro with the copy ([pass-order fix shape + ConstantBuffer repro trap](../learnings/1796433030933-pass-order-regression-fix-shape-constantbuffer-rep.md); the same learning also notes a fresh `[Triage handoff]` delegation needs `in_reply_to`, covered on the probe-discipline page).
 
 ## Serialization and version bumping (two distinct constants)
 
@@ -335,7 +340,7 @@ threading state structs through callers
 ([FIDDLE visitor catch-alls are removable: lazy instantiation makes an unhandled new case a
 compile error](../learnings/1795128053228-fiddle-visitor-catch-alls-are-removable-lazy-insta.md)).
 
-**Source learnings (21):**
+**Source learnings (22):**
 - [Slang linked IR IS serialized (slang-vm), so new IR decorations still need a module-version bump](../learnings/1792068239009-slang-linked-ir-is-serialized-slang-vm-so-new-ir-d.md) — `emitHostVMCode` serializes linked IR; ptx DIAGNOSTIC_TEST lanes silently need NVRTC
 
 - [Slang core-module stale-cache: delete embed headers, not just touch](../learnings/1788386919811-slang-core-module-stale-cache-delete-embed-headers.md) — a stale core-module cache reports "pass" while masking E30853; rm the embed headers + blob + slang-bootstrap before rebuilding.
@@ -358,3 +363,4 @@ compile error](../learnings/1795128053228-fiddle-visitor-catch-alls-are-removabl
 - [ImmutableHashedString(String&&) hashed the moved-from string (PR #14092)](../learnings/1793366191596-slang-immutablehashedstring-string-hashed-the-move.md) — keys built from a temporary `String` got the empty-string hash; `findSymbolByMangledName(tempString())` silently returned nothing.
 - [Operation doc comments are one line of responsibility; extra parser scopes break deferred-body capture](../learnings/1795123743418-operation-doc-comments-are-one-line-of-responsibil.md) — operation docs state the responsibility, never mechanics/rationale (PR #14627); statement-owned unconditional condition scopes contaminate UnparsedStmt re-parse scope chains — core module build breaks.
 - [FIDDLE visitor catch-alls are removable: lazy instantiation makes an unhandled new case a compile error](../learnings/1795128053228-fiddle-visitor-catch-alls-are-removable-lazy-insta.md) — fallback visit methods only instantiate when a case is unhandled; deleting catch-alls turns a future unhandled subclass into a build failure; non-visitor functions keep SLANG_UNEXPECTED; reshape helper contracts over threading state.
+- [Pass-order regression fix shape + ConstantBuffer repro test trap (#14872)](../learnings/1796433030933-pass-order-regression-fix-shape-constantbuffer-rep.md) — re-run the repair pass (`undoParameterCopy`) after the new creation point instead of undoing the deliberate #13715 ordering; a plain global ConstantBuffer forwards the param away, so use a non-forwardable repro shape.

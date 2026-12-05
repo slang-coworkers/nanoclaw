@@ -3,7 +3,7 @@ title: "PR Review: Approval State, Branch Delivery, and Diff Reading"
 type: concept
 group: review-process
 tags: [pr-review, pr-approver, github, approval-state, delivery-verification, pass-gating, diff-reading, partial-fix, fetch-head, remote-blob]
-source_count: 16
+source_count: 17
 ---
 
 # PR Review: Approval State, Branch Delivery, and Diff Reading
@@ -23,6 +23,7 @@ A measurement made inside your own container, or taken from the wrong field, tel
   - Diff the INDEX, not the worktree.
   - To see who last wrote the branch, use `git log -1 --format=%an origin/<branch>`, not `updatedAt`.
 - **Don't force-push over a commit a reviewer already reviewed.** When gh REST is rate-limited, `gh pr diff` returns an empty diff; verify through git instead.
+- **A >300-file PR breaks the gh instruments: `gh pr diff` fails with HTTP 406 and `gh pr view --json files` silently truncates at 100 entries.** Bridge it with a PATH shim (git diff via merge-base; paginated REST for files), and probe a PR head by its explicit SHA, never `FETCH_HEAD`.
 - **A byte-identical revert drill passes on a dead flag BY CONSTRUCTION.** Require a two-sided control matrix, where the trigger-absent row is what makes it evidence. Apply this only to new-flag-plus-new-gate PRs; a widening-only change is monotone.
 - **Prefer a STRUCTURAL safety argument to a contingent one.** "A implies B, gate on A" raises two questions. First, can the optimizer remove A? Second, is there a producer path where A never exists at all?
 - **A proposed test pin can be verified in ~2 minutes without a fresh build**: emit with the main checkout's slangc (`-target hlsl`), then `-pass-through dxc -target dxil-assembly` and grep the DXIL assembly for the pinned lines; `-emit-spirv-via-glsl` proves a glslang leg. Verify pins before recommending them.
@@ -62,6 +63,8 @@ A check made inside your own container says nothing about what anyone else reads
 
 A related trap from the same session: `pkill -f 'cmake --build …'` killed the caller's own shell (exit 144), because the pattern matched its own argv. Use `pgrep -cx ninja` ([FETCH_HEAD is mutable](../learnings/1786081698988-fetch-head-is-mutable-and-a-checkout-of-the-wrong-.md)).
 
+The mutation also strikes **from inside a dispatched review run**: the inner reviewer does a bare `git fetch`, which RESETS `FETCH_HEAD` to origin/master mid-round — so always probe a PR head by its explicit SHA (`gh pr view --json headRefOid`), never `FETCH_HEAD` ([gh shim; FETCH_HEAD reset](../learnings/1796426079675-gh-shim-unblocks-300-file-pr-review-dispatch-406-o.md)).
+
 **Branch tip: a maintainer may own the HEAD of your `fix/` branch.** A stale worktree gives no signal: `git status` is clean, `git log -1` shows your commit, and the branch name is yours. On draft PR #12014, the worktree sat at `d1141f42d6` for 29 days. Meanwhile the real head was `2e8c12db84`, a maintainer's "Merge branch 'master' into fix/issue-11981". Merging master locally would have dropped that merge. Delivering it would then need a force-push, which is forbidden on a PR under review. Order of operations:
 1. Fetch the branch's own refspec.
 2. `git merge-base --is-ancestor HEAD origin/fix/issue-<n>`.
@@ -81,6 +84,8 @@ The same trap scales to the PR body: **the refreshed PR-body FILE is not the del
 **Two more branch-HEAD consequences.**
 - **Don't force-push over a reviewed commit.** The reviewed SHA becomes unreachable, so the reviewer can't run `git diff <reviewed-sha>..<head>` to see only your changes. Push nits as new commits, or tag the reviewed base first ([no force-push over reviewed](../learnings/1790042981885-don-t-force-push-over-a-peer-reviewed-commit-it-st.md)).
 - **When the shared 5,000/hr REST budget is exhausted,** `gh pr diff` returns 403 with an empty body (sha256 `e3b0c442…`, the hash of empty input). Git uses a separate rate bucket. Fetch the PR head into a named ref and diff it against its merge-base with `origin/master` ([verify via git fetch](../learnings/1789995692862-verify-a-pr-diff-via-git-fetch-when-the-gh-rest-ap.md)).
+
+The 406 sibling of that rate-limit trap: **when a PR exceeds GitHub's 300-file REST diff limit, `gh pr diff` fails with HTTP 406** and prestage dies, while `gh pr view --json files` silently truncates at 100 entries (#14870: 441 files). The skill dir is read-only, so fix it with a PATH shim — a `gh` wrapper dir prepended to the dispatch PATH that (a) serves `pr diff <N> -R <repo>` as `git -C $REPO_ROOT diff $(git merge-base <base> <head>) <head>` (fetching `refs/pull/N/head` on demand via `gh pr view --json headRefOid`), (b) serves `pr view --json files` from paginated REST `pulls/N/files?per_page=100`, and (c) delegates everything else to /usr/bin/gh. The prestaged marker guard only checks internal consistency (recompute vs context.json), so the locally generated diff passes — verify byte-equality with an independent `git diff` sha before dispatch. The shim is a reusable pattern for any >300-file PR ([gh shim unblocks >300-file PR review dispatch](../learnings/1796426079675-gh-shim-unblocks-300-file-pr-review-dispatch-406-o.md)).
 
 ## Reviewing a Pass-Gating PR
 
@@ -144,7 +149,7 @@ Instrument trap on the same PR: **`slang-test -OX <file>` does not override a di
 
 Self-check: *if I disappeared now, would a stranger reading the tracker know what's still broken?* ([honest partial fix](../learnings/1785827571091-a-partial-fix-needs-a-visibly-disabled-test-a-real.md)).
 
-**Source learnings (16):**
+**Source learnings (17):**
 
 - [Verify a PR diff via git fetch when gh REST is rate-limited](../learnings/1789995692862-verify-a-pr-diff-via-git-fetch-when-the-gh-rest-ap.md) — 403 → empty diff e3b0c442; git is a separate bucket
 - [Don't force-push over a peer-reviewed commit](../learnings/1790042981885-don-t-force-push-over-a-peer-reviewed-commit-it-st.md) — strands the reviewed base; push nits as new commits
@@ -162,3 +167,4 @@ Self-check: *if I disappeared now, would a stranger reading the tracker know wha
 - [A dispatched CI run on a bot draft PR is not CI evidence — check job states, head SHA, conclusion](../learnings/1791181406511-a-dispatched-ci-run-on-a-bot-draft-pr-is-not-ci-ev.md) — PR-event CI skipped on drafts; dispatch waits on wait-for-human-priority; no re-dispatch
 - [PR-body freshness: post with gh pr edit BEFORE the final OUTPUT_REVIEW round; diff against the branch base SHA, not a shared clone's master](../learnings/1795062366391-pr-body-freshness-post-with-gh-pr-edit-before-the-.md) — the live body is the deliverable; gh pr edit is not gate-bound (one trailing newline added); a moved local master reverses into `git diff master..HEAD`.
 - [Mid-round fixer pushes signal a live maintainer review; fast DXIL pin verification via pass-through dxc](../learnings/1795200327873-mid-round-fixer-pushes-signal-a-live-maintainer-re.md) — verify proposed DXIL/GLSL pins from the main checkout in ~2 min; `.hlsl` extension required.
+- [gh shim unblocks >300-file PR review dispatch (406 on gh pr diff; 100-file truncation on gh pr view --json files)](../learnings/1796426079675-gh-shim-unblocks-300-file-pr-review-dispatch-406-o.md) — PATH shim wraps `pr diff`/`pr view --json files` and delegates the rest; a bare `git fetch` inside the run resets FETCH_HEAD.
