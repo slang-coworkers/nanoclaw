@@ -11,7 +11,7 @@ Radeon) and implicit layers.
   can re-enable a layer, filter drivers or interpose on the loader);
 - ``VK_DRIVER_FILES`` names only the profile's own headless NVIDIA manifest
   (``libEGL_nvidia.so.0``, ``api_version`` from the toolkit's
-  ``/etc/vulkan/icd.d/nvidia_icd.json``, whose GLX library needs a display);
+  ``/etc/vulkan/icd.d/nvidia_icd.json``, which names the GLX library);
 - ``VK_LOADER_LAYERS_DISABLE=~implicit~`` turns off implicit layers (NVIDIA's,
   Mesa ``device_select``); explicit layers come only from a check's
   ``--gpu-layer-path`` (``VK_LAYER_PATH``);
@@ -51,10 +51,10 @@ from pathlib import Path
 from typing import Any
 
 NVIDIA_ICD = "/etc/vulkan/icd.d/nvidia_icd.json"  # injected by the container toolkit
-# The injected manifest points at libGLX_nvidia.so.0, which can't create a Vulkan
-# instance without a display ("Could not get vkCreateInstance ... Found no
-# drivers"). The headless entry point is the EGL library; the profile writes its
-# own manifest for it.
+# The injected manifest points at libGLX_nvidia.so.0. On 11-29 that failed here
+# ("Could not get vkCreateInstance ... Found no drivers"); on 12-04 it worked under
+# the same conditions, with no driver change between. The EGL library works
+# either way, so the profile writes its own manifest for it and pins that.
 HEADLESS_LIBRARY = "libEGL_nvidia.so.0"
 HEADLESS_ICD = "nvidia-headless-icd.json"
 NVIDIA_VENDOR = 0x10DE
