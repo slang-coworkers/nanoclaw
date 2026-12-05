@@ -100,6 +100,15 @@ GitHub. Scheduled the one-shot `rechase-slang-13674-r3` (ordinal 3 of 3, reserve
 `task-hygiene.py next` call) for 2026-12-04T07:00Z. r3 is the LAST re-chase: it must not schedule
 r4 — further movement arrives via webhook.
 
+**2026-12-04T07:00Z: re-chase r3 (me) — FINAL. Chain closed to timers.** Nothing has changed. The
+issue has 2 comments, the newest still skiminki-nv 6213400436 (2026-10-16); last updated 2026-10-21
+(milestone); still open, assigned tangent-vector, Q4 2026 (Fall), sub-issue of #13719. Timeline
+cross-references remain {#13615, #13720, #14380} — nothing newer than our own #14380 filing, no
+linked PR, no design direction. I posted nothing on GitHub and dispatched nothing. Per the r3
+mandate this is the LAST re-chase: **no r4 scheduled, no task-hygiene.py run** — future movement
+(new comment, PR, milestone/assignee change) arrives via webhook. #14380 remains filed-only, its fix
+gated on this issue's design.
+
 **2026-11-06T07:44Z: the triager filed (verified on GitHub).** It filed (a)+(b) as **#14380**,
 recorded in [14380-default-arg-caller-context](../slang/14380-default-arg-caller-context.md). That
 issue includes a new silent wrong-`this` case. (c) is a duplicate of open #10150, with fix PR #10854,

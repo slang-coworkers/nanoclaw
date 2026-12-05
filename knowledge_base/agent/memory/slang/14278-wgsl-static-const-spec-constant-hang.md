@@ -77,6 +77,16 @@ landed seq 56): merge master (never rebase), watch for a master-side const-over-
 with rule A, re-run the WGSL/spec-const verification set, push, [Report] + 5-bullet delta on the PR.
 Fixer cost ok; peer review intentionally not re-opened (test-only delta, reporter-requested).
 
+**12-04 03:29Z: CI flake on af6a7395e3 handled in flight (fixer [Report]; verified: run 46241500905
+`waiting`, no failed jobs).** `build-linux-release-gcc-wasm` died at apt-get (runner lock, exit 100,
+build never started) — pure infra; `check-ci` failed only as consequence. Run had been stuck "waiting"
+since 11-29 on the `falcor-build-approval-gate` (deliberate human approval queue, `environment: falcor-ci`,
+upstream policy for every non-draft PR — a maintainer approved the two 11-29 runs on 17ec284808, so
+precedent exists). Fixer cancelled the unsalvageable run and reran failed jobs; all kept green, wasm
+Setup green, only emscripten compile + the human falcor gate remain for check-ci. CI webhook cited the
+stale sha 9158ec2b — the live issue was on the current head (check live head, not webhook sha). No
+action owed unless a new ci_failed webhook arrives (2 rerun attempts left of 3).
+
 **11-29 08:33Z: [Fix Report] master-merge — done, receipts verified live.** Merge commit `af6a7395e3`
 (17ec2848 + master 247ed12a05, 113 commits), ZERO conflicts, all rule-A hunks intact, master's
 `isStaticConst` still pre-fix → no #14754 overlap. PR #14285 `mergeable_state=blocked` = awaiting

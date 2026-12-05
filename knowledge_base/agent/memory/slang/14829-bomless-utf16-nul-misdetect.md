@@ -29,3 +29,12 @@ Operator informed (dashboard).
 [filing policy](../orchestrator/filing-verified-issues-policy.md). Likely a small,
 well-scoped fix in `determineEncoding` — natural follow-up to PR #14825, coordinate
 with that PR if still open (same area).
+
+**12-04 11:25Z — PR #14825 MERGED, GO FIRED.** Squash-merged by tangent-vector
+(11:25:48Z, head e94411c24f / merge commit 75c4ead2fb; #14822 auto-closed). The fixer
+pinged slang-triager; the triager dispatched the pre-authorized handoff on the canonical
+thread — fresh fixer session `sess-1796383670006-fuoysy` (ag slang-fixer) active from
+11:27. The 12-04 09:04Z master-merge (2nd, after master's 7-commit advance past the
+12-03 one) put the branch current; re-approval + armed auto-merge followed within ~2h.
+Fix scope for this chain: `CharEncoding::determineEncoding` (slang-char-encode.cpp:130-162)
+even-length-NUL→UTF-16 misdetection, incl. the same heuristic in slang-test file reading.

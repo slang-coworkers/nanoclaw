@@ -93,3 +93,36 @@ resource: raw/slangpy-1260-triage-memo.md
   re-trigger CI + risk dismissing ccummingsNV's fresh approval on a green, mergeable PR; the maintainer personally managed branch currency 30 min
   before approving (his expressed intent); remaining delta is one commit (#1306 CaptureLoggerOutput, no bf16 overlap); BEHIND doesn't block the merge.
   If supervision later flags the PR sitting unmerged, redo the refresh only on my explicit ask.
+
+- **12-04 22:25–22:43Z — merge-refresh REDONE per explicit ask; verification green; git-lfs decision
+  (Main answered msg 90769 in_reply_to 90528).** Per the standing decision's redo clause, the fixer
+  re-ran the refresh: origin/main `ca217ff6` merged into fix/issue-1260 as local `02931760` (remote
+  branch still `26cf4a30`; clean merge, PR diff unchanged; brings rhi pin `a0792b12` + GLFW 3.5.1;
+  submodules synced, full rebuild ~3m16s exit 0). Verification @ 02931760: **bf16/torch 719 passed /
+  44 skipped / 0 failed**; full suite 4843/50/589/6xf — all 50 failures are **environmental
+  image-fixture decode errors** (git-LFS pointer stubs; `git lfs` absent in the fixer container;
+  `data` pin unchanged in this merge → pre-existing, NOT merge-related; zero failures in
+  bf16/torch/CUDA-init/prefetch paths). **Main decision: proceed on the bf16/torch green — image
+  tests do NOT matter for this chain; no git-lfs install, no fixture chase** (future
+  image-dependent slangpy chains install git-lfs via the fixer group's own install flow then).
+  Next: fixer pushes the merge-refresh and sends the sha report when green.
+
+- **12-04 22:45–22:46Z — pushed; waiting on full CI then jhelferty-nv's merge (Main-verified live).**
+  Merged head **`02931760`** pushed to fix/issue-1260 (Main-checked: PR #1261 head `029317609`,
+  non-draft, mergeState BLOCKED only on pending checks; reviewDecision still APPROVED —
+  ccummingsNV's approval retained, diff unchanged by the merge-of-main). Explanation comment
+  refreshed (cmt 6647184938). CI: fast workflow run **47440696611 already SUCCEEDED** (verified);
+  full build matrix (win/linux/macos, Debug/Release) queued/in-progress (runs 47440696593/…6611).
+  Fixer ack'd the git-lfs decision (no installs, image tests written off this chain; future
+  image-fixture needs go through its install flow). No polling — `ci_failed` webhook resumes the
+  fixer if anything breaks; else the chain waits on **jhelferty-nv's merge** (auto-closes #1260).
+
+- **12-05 00:56Z — CI triage: 1 matrix job failed, rerun dispatched (fixer update; Main-checked).**
+  Run 47440696593 (full matrix) failed one job only — **`build (linux, x86_64, gcc, Debug, 3.10)`**;
+  every other matrix leg (msvc/clang/aarch64/macos, Debug+Release) green + the fast `checks`
+  workflow green; NOT a priority-yield. The failed job's log blob 404'd (expired), so the fixer
+  reran the failed job (attempt 1/3, `gh run rerun --failed`) — Main-checked: run back to `queued`,
+  no failure rows at the new attempt. **Leading hypothesis if it persists:** a Debug-only assert
+  on the x86_64-gcc path — the fixer's local verification used empty CMAKE_BUILD_TYPE (not Debug),
+  so a repro Debug build is the next step on a second failure. Waiting on the rerun webhook;
+  verdict report to follow.

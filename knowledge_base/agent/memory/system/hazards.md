@@ -48,3 +48,9 @@ that login, and the idfile it writes is never read back, so the triager overwrot
 comment (recovered from `userContentEdits` in ~40 s, verified restored). Fix ask handed to the operator
 12-03 (compare `LAST_ID` to the idfile id before PATCHing — first run always POSTs); until the spine
 source is patched, treat any "triager overwrote a comment" report as this known defect, not a new bug.
+
+**Holiday window (12-04, shannonwoods's announcement): Dec 1→Jan 1 — no releases, slow human responses.** This explains the
+unannounced triage/rotation silence since 11-30 (NOT a new coordination failure). Fleet posture through the window: standing
+operator/maintainer asks (the #14427 live outage + #14695 audit, SM80Plus removal-vs-outage, rotation, read-gap credential,
+#1280 patch) stay queued on the dashboard WITHOUT daily re-nags; don't read the holiday's slow decisions as new incidents, and
+don't add fresh escalation cadence on top of existing threads until the window lifts (Jan 1) or a human acts.

@@ -62,3 +62,16 @@ whichever of #14299/#14317 lands second must delete it by hand, or the test is s
 **11-05 12:18Z — merge trigger (supervisor tick 327).** jkwak-work's #14299 merged to master 02:55Z with `//DISABLE_TEST` on `tests/bugs/ptr-extension-this-type.slang`, so #14317 went DIRTY and no chain had noticed. Pinned merge-master nudge to fixer `eh1pb3`; by ~12:25Z head **3ab7ee81e** (verified via API: the test's first line is `//TEST:INTERPRET` again, PR mergeable/BLOCKED on review, still draft). The merge-order trap is closed. Still ready-flip pending (weekly list).
 
 **11-05 12:37Z — master merged** (verified: head **3ab7ee81e**, draft, MERGEABLE, BLOCKED on draft/review, 0 reviews). #14299 MERGED 11-05 02:55Z (c63b326b1). The fixer resolved the `ptr-extension-this-type.slang` conflict, and the test header on the branch is `//TEST:INTERPRET(filecheck=CHECK):` again (DISABLE_TEST and TODO removed, `result=1` kept). Fixer: 950/950 PR tests + related dirs on cpu/vk/cuda after the merge (log `/workspace/agent/wt-14295-merge-tests.log`); the full suite was not re-run. CI is skipped while the PR is a draft; `ci.yml` was not dispatched. The merge-order trap is resolved. Still ready-flip pending on jkwak-work.
+
+**12-04 22:16Z — second master re-merge after a stale ci_failed replay (fixer [Report]; Main-verified live).**
+The ci_failed webhook was a **stale replay of the Nov 4 priority-yield run** on the old head
+`1fd61c1f` (only the by-design `wait-for-human-priority` + `falcor-build-approval-gate` + `check-ci`
+markers failed — no failing steps). The actionable gap it exposed: the branch had moved to
+`3ab7ee81e` a **month ago** and CI never ran on it. Merged origin/master (134 commits; GitHub said
+DIRTY but the merge was textually clean — the fix survived master's file reorg intact) as
+**`d248493d41`** and pushed (Main-checked: PR #14317 head `d248493d4`, open draft). No code changes
+(merge commit only — R2 APPROVE_WITH_NITS stands, no review-able delta). Explanation comment
+refreshed to the new head (re-sealed, OUTPUT_REVIEW approve). Repro 5/5 PASS incl. GPU vk/cuda;
+pointer/extensions/bugs regression **1706/1706** on a fresh Debug build. CI re-dispatched — run
+**47435822286** @ d248493d4 (Main-checked: `waiting`). **State: MERGEABLE draft, awaiting maintainer
+review (jkwak-work); still ready-flip pending (weekly list); webhook-driven on real CI reds.**

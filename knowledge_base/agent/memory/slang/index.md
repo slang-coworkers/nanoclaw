@@ -6,6 +6,49 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang chains
 
+> **🆕 #14872 → draft PR #14874 (fixer in flight 12-05):** external (minco3, high quality) —
+> v2026.21 CUDA/PTX regression from #13715: ConstantBuffer struct passed by value to `[noinline]` fn
+> gets copied to local memory (35 µs → 4384 µs). Triager reproduced on master 56102b998; root cause =
+> pass order — borrow pass no longer recognizes the buffer-lowering-materialized
+> `[TempCallArgImmutableVar]` load, and `undoParameterCopy` runs ~130 passes too early. Fix = re-run
+> undoParameterCopy late, placed *before* the borrow pass (fixer's IR-dump-backed deviation from the
+> triager's sketch; reviewer to interrogate). Draft PR #14874 @ `5727fce`, pr-mapped to fixer sess
+> 6qt3vb; verify + review pending; ready-flip → weekly list. Side-find `__constref` segfault = dup
+> #13656. [record](14872-constref-pass-order-cuda-copy.md)
+
+> **🆕 #14864 → draft PR #14870 (bot-side in flight 12-04):** maintainer-filed (jkwak-work) — staged
+> removal of the slang-test category feature (`//TEST(category)`, `TestCategorySet`, `-category`/
+> `-exclude`); silent-disable claims source-verified by triager. Fixer shipped one staged-commit PR
+> (8 commits, head `2582f38b` on master `c8a93878`; `-exclude-prefix` preserved; metal lines →
+> `targets=metal`; suite 16373/16376 with 3 pre-existing master fp8-cuda fails) — single-PR deviation
+> from PR1/2/3 accepted (PR1 alone can't be green; stacked PRs unmergeable mid-flight). Reviewer
+> verdict pending; then maintainer review; ready-flip → weekly list.
+> [record](14864-remove-test-categories.md)
+
+> **🆕 #14863 (follow-up draft, #14782 family):** stream-accuracy PR (`Closes #14786`, head
+> `81f4d6b158`, 7 files +218/−37) — bot-side review converged (round-2 APPROVE_WITH_NITS
+> applied, reviewer re-ran 731-test suite green); awaiting maintainer review, ready-flip
+> pending. `DumpIrStreamContract` pinning test cross-ref'd on #14787. #14788 (bundle regen)
+> queues after its merge. Root #14784 MERGED 12-04, #14782 auto-closed.
+> [record](14782-lowergenerics-doc-cleanup.md)
+
+> **✅ #14653 → draft PR #14853 (CHAIN COMPLETE bot-side 12-04 10:15Z, resting on human
+> review):** maintainer-filed (jkwak-work) — slang-test old-format target-arg warning flipped to a
+> hard error at final head `55e6026` (rule extracted into `checkTestLineTargets` + unit pin; 96
+> converted lines under tests/; the nightly's second gather root `docs/generated/tests` migrated —
+> 151 files + generator prompts — after r1's blocking find, post a by-design retraction; r2/r2b
+> APPROVE_WITH_NITS fully applied, reviewer close-out verified every item). Suite set-identical to
+> master; nightly-shape run 151 gather errors → zero. Shepherd jkwak-work (board-sync +
+> review-requested). Ready-flip → 12-07 weekly list (confirm CI run 47311394732 green); watch dx12
+> wave-broadcast leg + real nightly CI-side. Side-find (regenerate.py lint, pre-existing master)
+> routed to triager. [record](14653-slang-test-oldformat-target-arg-error.md)
+
+> **🆕 #14854 (filed-only, 12-04):** master regression — #14809 (class-reference field access, merged
+> 12-03) breaks class-heap allocation + field access on GLSL/SPIR-V (E99999/E99997, A/B-verified by the
+> TOT scan); fix-or-revert held with the operator (author csyonghe's natural first move). 3 nightly
+> names outside the #14442 ledger now classify under #14854.
+> [record](14854-14809-class-field-glsl-spirv.md)
+
 > **✅ #14837 (RESOLVED-BY-MAINTAINER-PR #14838, chain closed 12-03):** maintainer-filed
 > (jkwak-work) — no GitHub CI job ran the fp8 tests (T4 lacks fp8; SM80+ include list
 > missed the 4 tests). Triage confirmed the blind spot and answered step-2 empirically:
@@ -33,25 +76,24 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > auto-assigned; `pr: non-breaking` label judgment his call. Ready-flip → 12-07 weekly
 > list; webhook-parked on PR #14839. [record](14834-bool-to-int-implicit-conversion-warning.md) · [triage memo](raw/triage-14834.md)
 
-> **🆕 #14822 → draft PR #14825 (FIXED, PARKED on human re-approval, 12-02):** maintainer-filed
+> **✅ #14822 → PR #14825 (MERGED 12-04 11:25Z, CLOSED):** maintainer-filed
 > (tangent-vector) — `_advance` (slang-lexer.cpp:389, defensive arm of #7475) skipped
 > `m_cursor = m_end` on a NUL, discarding the file after diagnosing. Fix: drop only the
-> `c == 0` arm (Approach A), all bounds checks kept. Draft PR #14825 @ `1c0aa7e269`
-> (post-CI-formatting head; 4 files +37/−5, reviewer APPROVE_WITH_NITS fully applied, 3 raw-NUL fixtures green);
-> his first approval was auto-dismissed by the nit push — **awaiting re-approval, squash
-> auto-merge armed**, mergeState was BEHIND (merge master, never rebase). Side-find #14829
-> filed by the chain (bot-filed, NO triage dispatch on its issue_opened).
+> `c == 0` arm (Approach A), all bounds checks kept. Squash-merged by tangent-vector
+> (head e94411c24f, merge 75c4ead2fb) after the 12-04 09:04Z second master-merge put the
+> branch current — his re-approval + armed auto-merge landed ~2h later, ending a ~35h
+> stall; issue auto-closed. Side-find #14829 filed by the chain (bot-filed, NO triage
+> dispatch on its issue_opened).
 > [record](14822-embedded-nul-lexer-truncation.md)
 
-> **🆕 #14829 (BOT-FILED TERMINAL filing, filed-only, 12-02):** from the #14822/PR #14825
+> **▶ #14829 (bot-filed, 12-02; FIX CHAIN LIVE 12-04 11:27Z):** from the #14822/PR #14825
 > review chain — `CharEncoding::determineEncoding` (source/core/slang-char-encode.cpp:130-162)
 > guesses UTF-16 for ANY BOM-less even-length file with a lone NUL (one-NUL byte-pair test),
 > so embedded NULs in plain UTF-8 transcode to garbage instead of the new `illegal character (0x0)`
 > diagnostic — bounds #14822's fix (even-length files never reach it); same heuristic in
 > slang-test's file reading (why gh-14822-embedded-nul.slang pins odd length). Filer-verified,
-> `reproduced` label. Self-echo rule (#14548): NO triage dispatch on its `issue_opened`;
-> fixer start gates on operator/maintainer — natural small follow-up to PR #14825, coordinate
-> if still open. [record](14829-bomless-utf16-nul-misdetect.md)
+> `reproduced` label. On PR #14825's merge the pre-authorized GO fired: fixer session
+> `sess-1796383670006-fuoysy` active from 11:27 on canonical thread. [record](14829-bomless-utf16-nul-misdetect.md)
 
 > **✅ #14821 → draft PR #14828 (CHAIN FULLY CLOSED bot-side 12-03 00:07Z, resting on human review):**
 > maintainer-filed (tangent-vector, self-assigned — not a stand-down) — angle-bracket
@@ -127,11 +169,10 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > retracted; learning appended). Owner: fixer sess-1796072471854-ccxwrz.
 > [record](14783-conformance-id-attributes.md)
 
-> **🆕 #14782 (maintainer-APPROVED 12-02, awaiting merge):** swoods-nv docs issue — stale
-> `lowerGenerics` refs. Draft PR **#14784** head `839a919a7c` (pure sweep after his scope
-> CHANGES_REQUESTED) APPROVED by him 22:33Z (live-verified); merge is his. Stream-accuracy PR
-> (branch `fix/issue-14786`, head `3d89dbf850`, `Closes #14786`) stacked, opens on merge
-> webhook; #14788 after. Recheck 12-07; #14787 filed-only.
+> **#14782 (TERMINAL 12-04):** swoods-nv docs issue — stale `lowerGenerics` refs. **PR #14784
+> MERGED by swoods-nv 19:23:55Z** (squash → master `1e0029e348`; issue auto-closed via `Closes`).
+> **#14786 stream-accuracy unlock proceeding** (rebase fix/issue-14786 → draft PR → CI → [Fix
+> Report]); #14788 after; #14787 filed-only (maintainer signal watch). Triager recheck 12-07.
 > [record](14782-lowergenerics-doc-cleanup.md)
 
 > **🆕 #14788 (BOT-FILED TERMINAL filing, filed-only, 11-30):** from the #14782 fix chain (PR
@@ -475,6 +516,16 @@ acting on a chain — these hold verified receipts (shas, job ids, log line numb
 decay and must be re-read, not remembered.
 
 ## Map
+- [slang#14864 — remove the test category feature from slang-test](14864-remove-test-category-feature.md) —
+  maintainer (jkwak-work, self-assigned). **SHIPPED 12-05: draft PR #14870 @ `1b944b5378`** (12
+  commits, pr: non-breaking) — category syntax/registry/-category/-exclude deleted, failures loud
+  naming #14864 w/ line numbers (-exclude-prefix intact), `-api` scope kept via unit-tested
+  applyApiAvailability → unavailable targets Ignored w/ label, dxc-error.hlsl → plain TEST,
+  ~650 lines + docs/scripts swept, areas 9367/9370 (3 pre-existing fp8 only), unit 735/735. Two
+  REQUEST_CHANGES rounds handled (round-2 adjudicated bug fixed as prescribed; one seam declined
+  with justification). **Awaiting maintainer review; CI in bot priority-yield.** Episode: the
+  container's formatting.sh was a silent no-op (missing clang-format) — format applied in the final
+  commit; learning filed.
 - [slang#14834 — bool→integer implicit-conversion warning (PR #14839)](14834-bool-to-int-implicit-conversion-warning.md) — maintainer-filed 12-03 (skiminki-nv), #14477 sub-umbrella. LIVE: draft PR #14839 @ `ee32e13`, peer review in flight, final Fix Report pending; ready-flip → 12-07 list when review-complete.
 - [slang#14832 — 8/16-bit integer arithmetic not narrowed in C-family emit (PR #14835)](14832-small-int-arith-narrowing.md) — human-filed 12-03 (skiminki-nv). **TERMINAL bot-side 12-03 12:38Z (≈2 h filed→draft-PR): draft PR #14835 @ `ce36fe811`** — emitter-side narrowing casts (`uint8_t(a_0 + uint8_t(1U))`) via new `doesTargetPromoteSmallIntArithmetic()` (CPPSourceEmitter only; Metal follow-up), reviewer APPROVE_WITH_NITS 0 bugs all applied, repro cpu+cuda+vk PASS; **resting on human review, ready-flip → 12-07 weekly list, webhook-parked**. Side records: step-9 comment-clobber (repeat of #14448, operator spine-fix asked) + DXC configure false alarm (stale FetchContent clone; master fine — glibc 2.36 takes the by-design DXC source-build fallback).
 - [Build hosts: DXC GLIBC source-build fallback (not breakage)](build-host-dxc-glibc-fallback.md) — glibc 2.36 < prebuilt DXC's 2.38 ⇒ every default configure builds DXC from source (slow first run, stamp-cached). Verified 12-03; a reported "DXC SHA check fails every Linux configure" was disproven — suspect stale probe cache or stale master before alerting.
@@ -658,7 +709,10 @@ decay and must be re-read, not remembered.
 - [slang#14296 — `__trimFirst`/`__trimLast` value-pack queries fail inside `expand` (E39999/E30105)](14296-pack-query-in-expand-pattern.md) —
   maintainer-filed (jkwak-work) 11-04; TRIAGED P2; draft PR #14314, ready-flip pending (weekly list). Bot side find #14320 belongs to this chain: no dispatch.
 - [slang#14295 — extension members on `Ptr<T>`/`T*` not found on a pointer value (E30027)](14295-ptr-extension-instance-method-lookup.md) —
-  maintainer-filed (jkwak-work) 11-04; TRIAGED P2; draft PR #14317 (R2 APPROVE_WITH_NITS, master merged in 11-05). READY-FLIP PENDING on jkwak-work.
+  maintainer-filed (jkwak-work) 11-04; TRIAGED P2; draft PR #14317 (R2 APPROVE_WITH_NITS). **12-04:
+  second master re-merge @ `d248493d4`** after a stale Nov-4 ci_failed replay (branch sat a month
+  CI-less on 3ab7ee81e); merge-only, repro 5/5 + regression 1706/1706, CI run 47435822286 queued.
+  READY-FLIP PENDING on jkwak-work (weekly list).
 - [slang#14268 — mixed `Ptr` `==`/`!=` compares nullness via implicit Ptr→bool](14268-mixed-ptr-equality-nullness.md) —
   P2 silent wrong code, TRIAGED; PARKED on maintainer semantics (jkwak-work self-assigned, Q1 2027; joint with #14086), no fixer. Next re-check `t-f032cc` 11-14 16:00Z.
 - [slang#14294 — win-test-* (GCP-T4) runners lost at ~03:25Z / ~03:42Z UTC](14294-win-test-runner-loss-0325z.md) —
@@ -1350,3 +1404,5 @@ decay and must be re-read, not remembered.
   ours — no fresh triage dispatch on their webhooks.**
 
 - [#14843/#14844/#14845 clamp/status matrix staging batch](14843-14845-clamp-status-matrix-batch.md) — bot-filed 12-03 split of #14671 per #14683. **Filed-only: no triage dispatch; #14845 fixer waits on #14843/#14844 landing.**
+
+- [slang#14673 — runtime test coverage tracking goal](14673-runtime-test-coverage-parked.md) — triaged 11-20 (5-chain decomposition, no fixer chain per directive); both one-shot re-checks exhausted 12-04, no maintainer direction. **Operator decision escalated 12-04: (a) start coverage-audit tool unprompted, (b) keep waiting, (c) @jkwak-work nudge (triager rec). Awaiting operator on orchestrator-dashboard.**

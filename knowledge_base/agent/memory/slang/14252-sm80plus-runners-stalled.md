@@ -36,3 +36,17 @@ tags: [ci-infra, sm80plus, merge-queue]
   Since then the queue wait is 1–28 min, with one outlier: run 41888920166 (11-04 18:51:44Z→20:40:18Z, 1h49m, close to the
   ~2h merge-queue timeout). 11-05 waits are 5–20 min. **jkwak-work assigned themselves and jkiviluoto-nv 11-04 17:27Z**,
   milestone Q1 2027, no comment, so the issue is held under rung 4. No triager/fixer, no bot post, no timer. Resume on a human comment or close (webhook).
+- **Maintainer update 12-04 09:13Z (jkiviluoto-nv, comment 7407016159):** applied a **runner-placement
+  configuration change** intended to improve SM80Plus CI availability (hardware and max concurrency unchanged).
+  Monitoring the outstanding sm80 job — merge-group CI run 47265083768 (PR #14847, created 04:14:25Z), job
+  144820205119 `test-linux-release-gcc-x86_64-sm80 / test-slang` created 04:30:31Z — and subsequent jobs before
+  deciding whether to close. Leaving open pending verification; will follow up with observed results.
+- **Bot observation 09:15Z:** that job still `queued`, `runner_name` empty, wait already ~4h45m (prior worst observed
+  2h24m; previous evictions happened at ~2h). No merge-group run created after 04:14:25Z, so **no post-change
+  evidence exists yet** and PR #14847's queue entry is the sole pending one. Chain stays held by humans; no bot post,
+  no timer (maintainer's follow-up comment arrives as a webhook). Reported to `orchestrator-dashboard`.
+- **Verification update 12-04 (jkiviluoto-nv, comment 7407452036, ~09:40Z):** job 144820205119 started 09:23:14Z on
+  `linux-sm80plus-bf706de6` and **passed 09:30:50Z** (bot-confirmed); debug counterpart had already passed; merge-group
+  run 47265083768 (PR #14847) completed green. He is **leaving the issue open**: one recovery does not prove the
+  recurring queue delays are fixed; closure waits for repeated prompt starts of fresh SM80 jobs. Chain stays held —
+  no bot post, no dispatch, no timer.

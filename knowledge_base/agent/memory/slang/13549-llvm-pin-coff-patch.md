@@ -1,7 +1,7 @@
 ---
 type: chain
 title: slang#13549 — bump pinned LLVM to drop the ARM COFF patch
-description: OPEN, blocked upstream. llvm/llvm-project#229712 MERGED to main 10-26 (811ba37d61f4), but no LLVM release tag has it yet (re-verified 11-20 on jhelferty-nv's ask — not 23.1.6, release/23.x head f51e6963, no 24.x line) and no 23.x backport has been requested. Maintainer jkwak-work owns it (Q4 2026). Next one-shot re-chase rechase-slang-13549-r3-fda3 at 12-04 09:00Z (ordinal 3 of 3 — the cap; if it also comes up empty, the series is exhausted).
+description: OPEN, blocked upstream; PARKED 12-04 — re-chase series EXHAUSTED (task-hygiene cap 3/3). llvm/llvm-project#229712 MERGED to main 10-26 (811ba37d61f4), but no LLVM release tag has it (re-verified 12-04: not 23.1.7, release/23.x head 07d1eed7, no 24.x line) and no 23.x backport has been requested. Maintainer jkwak-work owns it (Q4 2026). No more scheduled re-chases; a maintainer comment or a new LLVM release tag reopens it via a normal webhook/triage path.
 tags: [slang, dependencies, llvm, parked-upstream]
 ---
 
@@ -54,3 +54,11 @@ backport of llvm/llvm-project#229712, and the issue asks us to bump the pin and 
   assigned, labels `dependencies`). Nothing posted (case (a)). task-hygiene allowed ordinal 3 of 3;
   scheduled `rechase-slang-13549-r3-fda3` for 12-04 09:00Z. Note: task-hygiene.py lives at
   `worktrees/nc-gate/container/skills/supervise-issues/scripts/`, not `tools/`.
+- **r3 re-chase (12-04): PARKED — series exhausted.** `llvmorg-23.1.7` is new but lacks
+  `read32AArch64LdrAddend` (raw-blob probe, HTTP 200 / 13860 bytes, 0 matches); the
+  `release/23.x` head moved to `07d1eed7` and still lacks it; no `llvmorg-24.*` tags, no
+  `release/24.x` branch. #13549 unchanged since 11-20T16:23Z (updatedAt 11-20T16:23:00Z) — no new
+  human comments, nothing routed. task-hygiene `next` refused ordinal 4 (cap 3, parked: true).
+  Chain is parked; the re-chase series is done. Reopen paths: a new maintainer comment on #13549
+  (webhook routes it to slang-triager), a new LLVM release tag containing 811ba37 or its
+  cherry-pick, or a maintainer-requested 23.x backport — none of which we poll for.

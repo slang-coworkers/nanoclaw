@@ -1,7 +1,7 @@
 ---
 type: project
 name: project_13457_discord_moderation_policy
-description: "slang#13457 (jkwak-work, 10-06): write a Discord community/moderation policy consistent with the Khronos CoC. Human governance work. jkwak reassigned it to swoods-nv 2 min after filing ('start the discussion when she is back') and said the LLM-written subtasks are optional -> NO dispatch, NO bot post."
+description: "slang#13457 (jkwak-work, 10-06): Discord community/moderation policy — human governance work, no dispatch. TERMINAL 12-04: swoods-nv closed it as covered (CoC already clear; Khronos-side moderator-guidelines discussion is hers)."
 ---
 
 # slang#13457: Discord community/moderation policy
@@ -36,6 +36,12 @@ Held, nothing dispatched or posted.
 
 **Resume** on a comment that mentions @nv-slang-bot (for example, asking for the doc-link PR once the policy exists).
 That arrives as a `pr_mention` webhook, so no re-chase timer is needed.
+
+**12-04, TERMINAL — maintainer closed.** swoods-nv ([7422206109](https://github.com/shader-slang/slang/issues/13457#issuecomment-7422206109)):
+the moderator role/actions policy is "clear in multiple places" (CoC text: moderators may Warn/Mute/Kick/Ban);
+she initiated a Khronos-side discussion on a moderator guidelines doc for proportionality, then **closed** the issue
+(live read confirms `state: closed`, still assigned to her). She chose close-as-covered over the CONTRIBUTING.md note.
+Nothing was asked of the bot; no dispatch, no post. Chain ends here — resume only on a new @nv-slang-bot mention.
 
 **11-17, triage comment posted; 11-24 re-check — terminal-parked.** The triager chain ran a triage pass and posted
 comment [6939367859](https://github.com/shader-slang/slang/issues/13457#issuecomment-6939367859) (2026-11-17):

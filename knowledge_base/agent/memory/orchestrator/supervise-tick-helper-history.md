@@ -207,3 +207,59 @@ unchanged. GC 817 GB (32.9%), REAP 8 / KEEP 83. Board 3 parts (88567/
 88569/88571); state _meta.tick=436; tracker appended (both guards OK).
 Runbook "latest tick dir" pointer advanced tick435 → tick436.
 
+
+## tick 437 (12-04 05:00 gate nudge tick)
+
+tick437 = tick436 helpers unchanged, paths repointed, since= reset to
+2026-12-03T22:02 (tick 436 pre-state mtime), disp-overrides reset {},
+nudged/real-updates reset [], notes carried (sibling Main sessions had
+already edited notes.json post-tick-436 with 12-04 01:4x–03:4x events —
+restored their richer 14256/14263/14277/14278 entries after an over-
+shallow overwrite; re-read copied notes BEFORE rewriting them), prev-la
+from tick436/sessions2.json (11,125), lo-cache from tick436/payload3.json
+(all 2,641 chains). Warm pull ~5 min; refetch 0; 11,131 sessions.
+Gate nudge #14653: TRUE flag, FALSE-positive *timing* — fixer mid-turn
+(re-check fired 03:18Z, handoff acked, codex PLAN_REVIEW approved, commits
+84d2d934/c9a0234b/5b65ca12 pushed by 03:53Z, slang-test live at 05:09Z;
+scan blind spot: pushed commits invisible while no PR). Nudge SENT anyway
+per the enforced 1-per-flagged-row invariant (harmless to a running
+container; delivery verified seq-6 05:14Z) and NO disposition persisted
+(false-positives page: advisory tokens never expire). Reconciliation clean
+(1 sent == 1 owed). 6 🔼 all verified real (14653/14256/14263/14277/14278/
+14840). 0 🆕. GC step gotcha: `find` exit 1 (a Permission-denied dir)
+broke the `&&` chain so wt-dirs.txt was never written — run the find with
+`2>/dev/null` and WITHOUT `&&` chaining to the while-loop (gc_resolve then
+fails FileNotFoundError). #14825 auto-merge: CI now green+settled but 0
+approvals → held merge-master nudge (blocked on human, not staleness).
+#13370 newly BEHIND = human PR (codex/resolve-link-time-payload),
+read-only-role chain — not ours. Escalates 22 + cost 14589 + cold 8
+unchanged. GC 909 GB (36.6%). Board 3 parts (89063/89065/89067); state
+_meta.tick=437; tracker appended (both guards OK). Runbook "latest tick
+dir" pointer advanced tick436 → tick437.
+
+## tick 441 (12-04 22:00 gate nudge tick)
+
+tick441 = tick440 helpers unchanged, paths repointed, since= reset to
+2026-12-04T18:00 (tick 440 start per its file mtimes), disp-overrides
+reset {}, nudged/real-updates reset [], notes carried + demoted, prev-la
+from tick440/sessions2.json (11,153), lo-cache from tick440/payload3.json
+(all 2,642 chains). Warm pull ~3 min; refetch 0; 11,160 sessions.
+Gate nudge #14864: TRUE flag, FALSE-positive *timing* — fixer mid-turn
+(commit 5129c16 pushed to fix/issue-14864 22:05:31Z, after the pull
+snapshot; pr-body written 21:46). Nudge SENT anyway per the enforced
+1-per-flagged-row invariant (tick-437 precedent; delivery verified seq-10
+22:15Z), NO disposition persisted. 1 CI-rebase nudge: slangpy-1260 —
+PR #1261 APPROVED but flipped BEHIND (slangpy main moved after 12-03);
+nudged slangpy-fixer 22:24Z so the maintainer merge unblocks (serves the
+standing escalation). Reconciliation clean (2 sent == 1 owed + 1 CI-lane).
+4 🔼 real (14295/14297/14749/14786); slangpy-1223 updated row folded as
+CI-babysitter parent-edge sweep (per false-positives table). #13994 PR
+#14856 MERGED 21:08Z (archived by sibling Main at 21:11Z before this
+tick); #14825 auto-merge MERGED 11:25Z → #14822 archived. Fresh BEHIND
+rows 14821/rhi-989 HELD (awaiting human review; tick-432 precedent).
+Escalates 23 unchanged (none new) + cost 14589 unchanged + cold 8
+unchanged. GC 894 GB (36.1%), REAP 13 / KEEP 96. Board 3 parts (90763/
+90765/90767); state _meta.tick=441; tracker appended (both guards OK).
+Runbook "latest tick dir" pointer advanced tick440 → tick441. Note:
+helper-history has NO tick-438..440 entries (sibling sessions ran them);
+entries resumed here.
