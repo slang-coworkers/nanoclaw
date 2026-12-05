@@ -31,6 +31,11 @@ operator/maintainer per the [filing policy](../orchestrator/filing-verified-issu
 (Orchestrator's) weekly operator list as a fixer-chain candidate. The #14782 chain's 2026-12-07
 one-shot recheck watches it for maintainer signal only; no dispatch from that chain.
 
+**Implementation coupling (12-04, #14863):** the stream-accuracy PR's `DumpIrStreamContract`
+pinning test pins the exact silent no-match behavior this issue proposes to change — cross-ref
+PATCHed onto this issue's status comment (7294254720): a future implementer must update the
+pinning test in the same change. Track #14863's merge before any fixer start.
+
 **My session `sess-1796078568803-uxf888` on the canonical thread `gh-issue-shader-slang/slang-14787`
 is the webhook bubble, not an owner.** No memory record exists yet for the #14782 chain itself
 (owned by sibling sessions; 4 active sessions on its thread at filing time).

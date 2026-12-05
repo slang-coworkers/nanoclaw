@@ -46,3 +46,8 @@ The triager was told: no `gh pr ready` until I relay an answer.
 ⚠️ **Downstream dependency (11-04 08:1xZ): #14300 (the #14290 fix) is held as a draft until #14293 merges.** When #14293
 merges, wake the #14300 fixer (`sess-1793766458765-6l1e8e`, thread `gh-issue-shader-slang/slang-14290`) to merge master,
 apply the saved SPIR-V/Vulkan lane patch, and send the ready-flip question again.
+
+**12-04 05:09Z, CI-failure webhook (fixer disposition):** `retry-yielded-bot-ci` re-ran the falcor jobs on run
+41777361628 and re-concluded the same priority-yield (`wait-for-human-priority` + aggregate `check-ci` + standing falcor
+gate; all build/test jobs skipped). Head `16cb5b9c` unchanged since 11-04, no human comments/reviews since. No action —
+do not re-investigate this run; state unchanged (draft, ready-flip pending → weekly list).

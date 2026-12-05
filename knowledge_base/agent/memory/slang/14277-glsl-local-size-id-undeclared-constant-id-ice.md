@@ -74,3 +74,15 @@ and Issue 6 rejects sizing the workgroup through `constant_id`. So it is a desig
 **Resume on:** a maintainer review or comment on #14284 (the webhook routes it to the fixer); CI red; a human comment on #14277/#14288/#14289.
 **11-05 11:36Z — dashboard asked to triage #14288.** Live check: **jkwak-work self-assigned #14288 and #14289 on 11-04 17:34Z (timeline actor = jkwak-work) and milestoned both to Q1 2027 (Winter).** Rung 4 hold applies: no triager or fixer dispatch, no bot post. I answered the dashboard directly: subsystem GLSL emit (`slang-emit-glsl.cpp` `local_size_*_id` layout), severity medium (silent dispatch/`gl_WorkGroupSize` mismatch on the GLSL / via-GLSL path only). The "my call later" fixer decision is **retired**: the issues are the maintainer's. Resume only on an @nv-slang-bot mention or an operator ask.
 - **11-05 11:36Z — the operator asked to triage #14289 (dashboard template).** Live state: on 11-04 17:34Z jkwak-work assigned the issue to themselves (`assigner` = jkwak-work) and set milestone Q1 2027. They did the same to #14288 at 17:34:34Z. Under rung 4 both are on hold: no dispatch and no bot post unless the maintainer @-mentions the bot or the operator asks for a fixer. I re-ran the repro on the local Release slangc (built 11-02): s2a gives `LocalSizeId` with `OpSpecConstant %int 0` and SpecId 3; s2b gives `LocalSize 8 1 1`, so both reproduce. Two separate `layout` statements (size, then id) also give default 0, so master has no workaround; #14284's B2 change (the default comes from the sibling size) may cover that case, but I have not verified it. Verdict sent to the dashboard: GLSL front end / parser, P3. #14284 is still a draft at `0945b18`.
+
+**12-04 03:32Z fixer progress — #14284 un-parked for branch maintenance.** The month-late CI-failure webhook for run 41767473258 was
+classified priority-yield (`priority-gate-yielded`; only `check-ci` failed, all other jobs skipped). The promised `ci-retry-yielded-bot`
+retry never fired in the month since, and master drift left the branch CONFLICTING. The fixer is merging origin/master (clean, no manual
+conflicts — merge, not rebase, per the #12194 rule) + a fresh rebuild to re-verify (~35 min ETA), then push + re-trigger CI.
+**12-04 03:44Z fixer `[Report]` — #14284 branch maintenance complete.** Merged origin/master cleanly (no manual conflicts, merge commit
+`f7b827d366`, no force-push); fresh rebuild: both repro tests PASS, GLSL suite 428/428. PR MERGEABLE again, `pr: non-breaking` intact;
+explanation comment refreshed for the new head. CI run 47261202013 re-dispatched and yielded to the priority gate again (expected for a
+bot PR — the "CI Retry Yielded Bot" workflow reruns it when CI quiets, aging force-runs ≤~8h); a red `check-ci` on a bot PR here is the
+yield, not actionable. Still held for maintainer review.
+**Resume on:** a maintainer review or comment on #14284 (the webhook routes it to the fixer); a webhook reporting a REAL CI failure
+(non-yield); a human comment on #14277/#14288/#14289.
