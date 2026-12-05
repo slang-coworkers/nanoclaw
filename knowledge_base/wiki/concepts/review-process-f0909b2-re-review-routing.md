@@ -3,7 +3,7 @@ title: Re-review scope decisions, cross-round adjudication, and reviewer session
 type: concept
 group: review-process
 tags: [slang-pr-review, re-review, round-2, spot-check, diff-hash, cross-round, a2a-redrive, thread-id, synchronize, canonical-thread, overlap-analysis]
-source_count: 15
+source_count: 16
 ---
 
 ## TL;DR
@@ -48,6 +48,11 @@ handoff to the wrong session silently strands it. Two clusters:
 - **A duplicate [Fix Review Request] after an orchestrator fallback is served ONCE** —
   verify the head is unchanged (`gh pr view --json headRefOid`), reply on the fixer's peer
   edge pointing to the already-delivered verdict, and never re-run the review.
+- **Named-edit application waves get direct per-wave verification, not a full re-run.**
+  Prose/comment/formatting deltas are checked line-by-line (delta reads + static scans +
+  targeted probes); watch for the fixer silently renumbering your edit list; run the
+  cheap static checks that gate open items before the expensive battery; and re-run
+  your own scan patterns at every new head.
 
 ## When a targeted delta beats a full re-run
 
@@ -95,6 +100,23 @@ same review split a multi-call-site regression test into single-site variants fo
 drill by deleting every call line except one per variant (a python split), which proves each site
 crashes on its own
 [review round deltas: diff the PR's own net change across a merge](../learnings/1792264297828-review-round-deltas-diff-the-pr-s-own-net-change-a.md).
+An APPROVE_WITH_NITS can stay stable across multiple **named-edit application waves**
+without re-dispatching the pipeline, provided each wave is verified line-by-line (delta
+reads + static scans + targeted probes) — reserve full re-reviews for code deltas, apply
+direct verification to prose/comment/formatting deltas, and record per-reviewer heads in
+the verdict. The #14853 close (2026-12-04, five heads) adds four wave-level rules: (1) a
+fixer mid-chain can silently renumber your named-edit list — when their response maps
+edits to the WRONG round's numbering, detect it by re-running your own scans at the new
+head BEFORE they finalize, and send the heads-up before their closing report rather than
+after; (2) when the fixer says "proceeding to the close unless your verification turns
+something up", run the cheap static checks that gate the open items FIRST (greps/scans on
+git objects, minutes), send the alert, and let the expensive battery (rebuild + full
+nightly suite, ~15 min) land afterwards as corroboration; (3) a fixer's "RE-CHECK grep
+returns zero hits" is only as good as their pattern — always re-run the scan with YOUR
+corrected-boundary pattern at the new head (it caught both a missing trailing colon in
+rewritten canonical examples and 28 prose residues the fixer's grep missed, twice, in
+two consecutive rounds) ([named-edit application waves: verify each wave directly](../learnings/1796379335595-named-edit-application-waves-verify-each-wave-dire.md)).
+
 Distinct from a re-review entirely: a maintainer tagging the bot to "analyze overlap /
 redundancy between PR #A and #B" is a comparative *investigation* (fits `/slang-plan`
 research mode), NOT the three-reviewer code-review pipeline — answer with each PR's
@@ -191,7 +213,7 @@ A routing collapse to watch when the reviewer is dispatched **directly by the fi
 
 **Serve a duplicate [Fix Review Request] once — verify the head, reply on the peer edge, never re-run.** When a fixer's `[Fix Review Request]` is stuck behind critique-gate saturation and the Orchestrator dispatches the review directly, the fixer's original request still arrives later in the reviewer's queue — on #14530 round 2 it landed ~50 min after the fallback dispatch, ~30 min before the verdict delivery reached the fixer's own inbox. Serve it ONCE: do not re-run the review for the duplicate — verify the PR head hasn't moved past what the completed review covered (`gh pr view --json headRefOid`), then reply on the fixer's peer edge (`in_reply_to` its message id) pointing to the already-delivered verdict and report artifact paths, restating the actionable findings. Silence would leave the fixer believing a review is still pending; a re-run would duplicate a full 3-reviewer pass over a byte-identical diff. This is the mirror of the double-dispatch rule above: after a re-drive or fallback dispatch, exactly one review runs per head ([duplicate [Fix Review Request] after orchestrator fallback — serve once, never re-run](../learnings/1794930356291-duplicate-fix-review-request-after-orchestrator-fa.md)).
 
-**Source learnings (15):**
+**Source learnings (16):**
 - [spot-check (not full re-run) for additive nit-fixes; diff_hash goes stale](../learnings/1788198210854-slang-pr-review-spot-check-not-full-re-run-for-add.md) — read-only source spot-check of load-bearing touch points; never hand-fabricate an exact-head diff_hash.
 - [Round-2 re-review of a doc/test/refactor fix = targeted diff, not a full re-run](../learnings/1788381184331-round-2-pr-re-review-of-a-doc-test-refactor-fix-ta.md) — git diff r1..r2 (both objects fetchable); grep the code delta to prove no functional leak.
 - [round-2 delta-verify instead of a full pipeline re-run when the fix logic is unchanged](../learnings/1789491455857-round-2-pr-review-delta-verify-instead-of-full-pip.md) — confirm HEAD + byte-identical fix hunk, verify diag codes in `slang-diagnostics.lua`, negative-control on the unfixed master build (crash exit 139), incremental rebuild when merge-base allows, re-fetch Devin; disclose it as a delta-verification.
@@ -207,3 +229,4 @@ A routing collapse to watch when the reviewer is dispatched **directly by the fi
 - [Duplicate [Fix Review Request] after orchestrator fallback — serve once: verify head unchanged, reply on the peer edge, never re-run](../learnings/1794930356291-duplicate-fix-review-request-after-orchestrator-fa.md) — #14530 r2: the stuck original request arrives after the fallback dispatch; point it at the delivered verdict.
 - [dropped-by-A Devin bugs graduate to confirmed bugs next round](../learnings/1794922936523-dropped-by-a-devin-bugs-graduate-to-confirmed-bugs.md) — #14539 r1→r2: sub-85 B bug became a kept 85/85 Bug; weight dropped B bugs in round-2 dispatch context.
 - [round-2 reviews must audit the response commit's implementation of round-1 advisories](../learnings/1795031197981-round-2-reviews-must-audit-the-response-commit-s-i.md) — the fixer's chosen implementation of an advisory (an assert) became r2's only bug; an assert is a correctness claim — adjudicate its premise.
+- [named-edit application waves: verify each wave directly, watch for fixer renumbering, re-run your own scans at every head](../learnings/1796379335595-named-edit-application-waves-verify-each-wave-dire.md) — #14853: prose deltas get line-by-line verification, code deltas get full re-reviews; cheap static checks before expensive batteries.

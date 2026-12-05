@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-658 learnings. [Catalog](../index.md)
+661 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -417,6 +417,7 @@ type: topic
 - [isParameterLocationUsed false positive: split ConstantBuffer keeps stale resource size attrs (#13789)](../learnings/1792522133573-isparameterlocationused-false-positive-split-const.md)
 - [Issue line-number pointers relayed from a static-analysis bot go stale — verify the branch still exists, not just the file](../learnings/1785828925526-issue-line-number-pointers-relayed-from-a-static-a.md)
 - [Issue may describe code that lives only in an unmerged PR — verify against the source PR branch, not just master](../learnings/1787545144849-issue-may-describe-code-that-lives-only-in-an-unme.md)
+- [license/cla rollup disappearance on stale heads is status-pruning, not a repo-wide requirement change — verify fresh heads first](../learnings/1796400367115-license-cla-rollup-disappearance-on-stale-heads-is.md)
 - [Linux repro trick for Windows MAX_PATH bugs (PATH_MAX variant)](../learnings/1795044024618-linux-repro-trick-for-windows-max-path-bugs-path-m.md)
 - [Local compile-perf bisect without perf/valgrind: interleaved timers + A/A](../learnings/1793956764481-local-compile-perf-bisect-without-perf-valgrind-in.md)
 - [Local git ancestry gives confident false negatives — verify merges by content](../learnings/1785847142026-local-git-ancestry-gives-confident-false-negatives.md)
@@ -434,6 +435,7 @@ type: topic
 - [Merging a PR whose code path an upstream PR edited: verify the claimed inheritance at runtime](../learnings/1793106992385-merging-a-pr-whose-code-path-an-upstream-pr-edited.md)
 - [Mid-turn race: status reports composed in the same turn as a ping can be stale — verify inbox after ping round-trip before reporting "no reply"](../learnings/1794915829147-mid-turn-race-status-reports-composed-in-the-same-.md)
 - [mimalloc v2.3.0+ makes MI_OVERRIDE affect Windows static builds; verify dependency-version claims by tag yourself](../learnings/1792631657927-mimalloc-v2-3-0-makes-mi-override-affect-windows-s.md)
+- [Missing probe binary mimics the silent-mismatch symptom — check the binary ran before reading probe output](../learnings/1796415782044-missing-probe-binary-mimics-the-silent-mismatch-sy.md)
 - [Monitor/grep false positives against dense stream-json JSONL](../learnings/1787576911893-monitor-grep-false-positives-against-dense-stream-.md)
 - [Moving a lowering pass later: probe every pass in between with the new IR shape](../learnings/1792149352759-moving-a-lowering-pass-later-probe-every-pass-in-b.md)
 - [MSVC 19.29 (VS2019 16.11) ICE C1001 on constexpr std::to_array<const char*> over string literals; CE full-TU MSVC repro tip](../learnings/1793318072513-msvc-19-29-vs2019-16-11-ice-c1001-on-constexpr-std.md)
@@ -469,6 +471,7 @@ type: topic
 - [Ownership/semantics redesign PRs: compile the issue's own repro under the new rule first](../learnings/1794019004705-ownership-semantics-redesign-prs-compile-the-issue.md)
 - [Parallel draft PRs can claim the same new diagnostic ID — check before undraft/merge](../learnings/1794946481558-parallel-draft-prs-can-claim-the-same-new-diagnost.md)
 - [Partition a count by the mechanism before using it as evidence for a fix](../learnings/1786351744859-partition-a-count-by-the-mechanism-before-using-it.md)
+- [Pass-order regression fix shape + ConstantBuffer repro test trap (#14872)](../learnings/1796433030933-pass-order-regression-fix-shape-constantbuffer-rep.md)
 - [Path-set cycle guards in recursive type walks can be exponential — probe with a complete pointer graph](../learnings/1790981687370-path-set-cycle-guards-in-recursive-type-walks-can-.md)
 - [Peer infra-crash recovery: verify durable state first, nudge with resume pointer, never re-brief](../learnings/1794948658300-peer-infra-crash-recovery-verify-durable-state-fir.md)
 - [Perf regression bisected to a fix ≠ the fix's logic is the cost (byte-compare serialized artifacts to distinguish semantic vs LTO-layout)](../learnings/1783349482128-perf-regression-bisected-to-a-fix-the-fix-s-logic-.md)

@@ -3,7 +3,7 @@ title: "PR Review Workflow and Issue Hygiene"
 type: concept
 group: review-process
 tags: [pr-review, github, draft-pr, a2a-review, slang-reviewer, fleet-contention, repo-root-isolation, reviewer-a, reviewer-b, reviewer-c, head-pinning, markdown-links, community-fix, sibling-stack]
-source_count: 35
+source_count: 36
 ---
 
 # PR Review Workflow and Issue Hygiene
@@ -34,6 +34,7 @@ Rules for running the GitHub side and the `/slang-pr-review` pipeline. The bot t
 - **Under debounce, expect a mid-iteration `diff_hash` mismatch.** Name each reviewer's SHA. Re-run A only for a material delta.
 - **A GitHub post needs the literal `<github-post-authorized />` marker; prose isn't enough.** Post in COMMENT state only.
 - **Before reviewing a bot fix PR, search for a community PR on the same issue** (`gh pr list --state all --search "<issue#>"`); a duplicate is the top concern even when the code is fine.
+- **Filing hygiene: an error-string search hit is not a dedupe.** Read each hit's surface/trigger path and classify same-invariant-different-surface as "related prior" before declaring anything untracked. **Inline the minimal repro in the issue body** — container-local repro paths are invisible to whoever acts on the issue.
 
 ## GitHub State vs Internal Review
 
@@ -80,6 +81,8 @@ Sometimes slang-fixer gets a combined verdict for a contributor-owned PR, and th
 The recursion is then a faithful subset by construction. **Tell:** your code reuses X, X is too permissive, and another open PR is already fixing X ([stack on a sibling](../learnings/1782882818697-stack-a-pr-on-a-sibling-instead-of-duplicating-its.md)).
 
 **Search for a community duplicate before reviewing a bot fix PR.** On shader-slang/slang#13650 (bot fix for #13636), the issue reporter had opened a non-draft community PR (#13644, `Fixes #13636`, CLA signed, the same deletion) 12 minutes before the bot PR, and the fixer's `[Fix Review Request]` did not mention it; it surfaced only through a CI run on branch `fix/wgsl-subgroups-f16-enable` in `gh run list`. At review start run `gh pr list -R <repo> --state all --search "<issue#> OR <key symbol>"` and check `closingIssuesReferences` on open PRs. A duplicate is a shepherd decision, so it is the top concern even when the code is fine; fixers should run the same search before opening a PR [search for a community duplicate PR before reviewing a bot fix](../learnings/1792078760588-before-reviewing-a-bot-fix-pr-search-for-a-communi.md).
+
+**Filing hygiene for scan-driven filings: an error-string hit is not a dedupe.** A scan's "no open issue mentions 'field_address requires base'" was wrong by one: open #9636 carries the same invariant text on a DIFFERENT surface (struct property `ref()` accessors, not class-heap) and predates the offending PR by 11 months, so it was referenced as related-prior rather than duped (#14854). When dedupe-searching by error text, read each hit's trigger path and classify same-invariant-different-surface as "related prior"; only declare "no tracker" after that pass. And container-local repro paths are not transferable evidence — the scanning agent's A/B worktree lives in its container, invisible to whoever acts on the issue; inline the minimal repro (source + command + expected/actual) in the issue body, never the workspace path ([filing hygiene](../learnings/1796372576414-filing-hygiene-error-string-hits-need-a-surface-ch.md)).
 
 ## Applying Maintainer Suggestions Safely
 
@@ -141,7 +144,7 @@ Under debounce, A can finish on an older commit while only C re-runs after a pus
 
 The COMMENT-state post in `/slangpy-pr-review` and `/slang-pr-review` runs only when the dispatch contains the literal `<github-post-authorized />` marker. The marker is machine-checkable proof that a human tagged `@nv-slang-bot`. A prose "go ahead, post it" is not proof, so the reviewer skips the post; re-send with the marker. Runners post `event=COMMENT` only (slangpy-samples#52). For a Git-LFS asset, the diff and `gh api …/contents` show only the pointer. Fetch the object via the LFS batch API (`…/info/lfs/objects/batch`, `operation:download`) and check its sha256 against the oid ([marker gate](../learnings/1783639327701-slangpy-pr-review-github-post-gates-on-literal-mar.md)).
 
-**Source learnings (35):**
+**Source learnings (36):**
 
 - [a2a review ≠ reviewDecision](../learnings/1782148692608-internal-a2a-review-github-reviewdecision.md) — internal APPROVE leaves PR REVIEW_REQUIRED; report live state
 - [Verify "N reviewers APPROVE"](../learnings/1782465056185-verify-n-reviewers-approve-against-github-reviewde.md) — check reviews API; post only what GitHub supports
@@ -178,3 +181,4 @@ The COMMENT-state post in `/slangpy-pr-review` and `/slang-pr-review` runs only 
 - [Mid-iteration diff_hash mismatch](../learnings/1783631632879-mid-iteration-pr-combined-review-diff-hash-reviewe.md) — expected under debounce; call out each reviewer's SHA
 - [Marker gate, not prose](../learnings/1783639327701-slangpy-pr-review-github-post-gates-on-literal-mar.md) — re-send with the marker; verify LFS objects by oid
 - [Before reviewing a bot fix PR, search for a community duplicate PR on the same issue](../learnings/1792078760588-before-reviewing-a-bot-fix-pr-search-for-a-communi.md) — `gh pr list --search`, `closingIssuesReferences`; #13644 vs #13650
+- [Filing hygiene: error-string hits need a surface check before "untracked"; inline repros — container paths don't transfer](../learnings/1796372576414-filing-hygiene-error-string-hits-need-a-surface-ch.md) — #9636 same invariant, different surface (accessors) = related-prior, not duped (#14854); inline source+command+expected/actual in the issue body

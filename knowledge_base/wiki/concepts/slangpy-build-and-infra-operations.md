@@ -3,7 +3,7 @@ title: "SlangPy Build from Source, Infra/Ops, downstream_args, and slangpy-sampl
 type: concept
 group: slangpy
 tags: [slangpy, build, infra, operations, downstream-args, samples, lfs]
-source_count: 34
+source_count: 35
 ---
 
 # SlangPy Build from Source, Infra/Ops, downstream_args, and slangpy-samples Review
@@ -17,7 +17,7 @@ Building and locally verifying SlangPy (native extension and C++ `sgl` layer) in
 - **GCC 12 Release `all` dies in `examples/tinybc` (`-Werror=restrict` false positive)**: build explicit targets; install `requirements-dev.txt` (libcst) first.
 - **The full C++ `sgl` build needs the `data` submodule's two git-LFS fonts** (verify byte sizes; stubs are ~131 B). **A stubgen failure aborts ninja before the `sgl_tests` link — a false green**: require `sgl_tests` and `libsgl.so` mtimes newer than a pre-build stamp.
 - **Verify cheaply:** single-TU C++ via its `compile_commands.json` entry + `-fsyntax-only`; pure Python on `DeviceType.cpu` with the checkout first on `PYTHONPATH` and the `.so` copied in (from an unbuilt worktree add `-o pythonpath=<built wt>`).
-- **A local full `pytest slangpy/tests` has ~50 git-lfs failures, and the main checkout's `.so` is often stale** (compare `git_version.h` with `git log -1`).
+- **A local full `pytest slangpy/tests` has ~50 git-lfs failures (LFS pointer stubs — infra, not a regression: install git-lfs + `git lfs pull` in `data`), and the main checkout's `.so` is often stale** (compare `git_version.h` with `git log -1`).
 - **Autodiff `.bwds()` repros run on `DeviceType.cpu`** (after #1136) with a private `atomics.slang` `InterlockedAddF32` patch, single-thread only.
 - **Re-probe the GPU every session before writing "CPU only"**: containers have an NVIDIA L40S; a really missing GPU is an infra report; bookworm lavapipe is not a fallback. CoopVec kernels compiled but did not run on driver 565.x (no `VK_NV_cooperative_vector`).
 - **`downstream_args` reach only DXC (d3d12) and NVRTC (cuda)**, silently dropped elsewhere; NVRTC runs at the first `kernel.dispatch(...)`, so tests must dispatch and expect `RuntimeError`.
@@ -52,7 +52,7 @@ Use the prebuilt venv `/workspace/agent/slangpy-main-build-venv/bin/python` (has
 Before calling a local `pytest slangpy/tests` failure a regression:
 
 1. **Missing dev deps.** The venv lacks `deepdiff` (and pytest-timeout, pytest-xdist, imageio), so collection aborts on `test_declrefs.py` and `test_shapes.py`: `pip install --target /tmp/deps deepdiff imageio`, delete the numpy it pulls in (it shadows the venv's), add `/tmp/deps` to `PYTHONPATH`. xdist is unnecessary (as of 2026-11-09 the xdist venv `tmp/venv-1258` is gone; venv-1189/1260/126 lack it): serial L40S runs from `/tmp` with `-o pythonpath=<worktree>` take ~83 s for `slangpy/tests/device --device-types vulkan,cuda`, ~84 s / ~121 s for `slangpy_tests` on Vulkan / CUDA, and two suites run side by side cleanly. The build interpreter is CMakeCache `Python_EXECUTABLE` (venv-1189). Absolute-path node ids with parametrize brackets (`...::test_x[...-DeviceType.cuda]`) are "not found" from `/tmp`; select with `--device-types cuda -k "<name> and <substr>"` ([serial L40S sweeps](../learnings/1794236077554-slangpy-local-l40s-test-sweeps-are-fast-serially-v.md)).
-2. **~50 failures are git-lfs pointers.** 51 of 53 `data/test_images/` files are 130-byte pointers, so `test_bitmap.py` (png_read_bit_depth, dds_read, dds_detect_format), `test_bc_codec.py::test_load_and_decode_dds` and every `test_texture_loader.py` variant fail ("Unknown file format!", "DDS file has invalid header"). Expected L40S vulkan+cuda tally: ~3633 passed / 50 failed / 599 skipped. In a worktree, copy real files from the main checkout's `data/`; 11 C++ `sgl_tests` fail the same way ([LFS pointers in fixer containers](../learnings/1793842659420-slangpy-torch-fallback-bridge-bf16-copy-path-only-.md)).
+2. **~50 failures are git-lfs pointers — infra, not a regression.** The `data` submodule's test images (png/jpg/dds/exr) are git-LFS-tracked and `git lfs` is NOT installed in the coworker container, so 51 of 53 `data/test_images/` files are 128-131-byte pointer stubs that fail magic-byte detection ("Unknown file format!", `bitmap.cpp:760`; "Unsupported source image type", `texture_loader.cpp:564`) — the same stubs fail regardless of HEAD, so never judge image-path tests before fixing the fixtures. Expected tally: `test_bitmap.py` (26), `test_bc_codec.py` (8), `test_texture_loader.py` (16) → L40S vulkan+cuda ~3633 passed / 50 failed / 599 skipped. Fix is infra: install git-lfs and `git lfs pull` in the `data` submodule (or, in a worktree, copy real files from the main checkout's `data/`); 11 C++ `sgl_tests` fail the same way ([LFS pointers in fixer containers](../learnings/1793842659420-slangpy-torch-fallback-bridge-bf16-copy-path-only-.md), [test-image fixtures are git-LFS pointer stubs](../learnings/1796424184016-slangpy-test-image-fixtures-are-git-lfs-pointer-st.md)).
 3. **The main checkout's native `.so` is often older than its Python sources.** A Sep 22 fixer `.so` under e7bb2242 lacked `_set_default_slang_include_paths` (conftest NameError); a reviewer `.so` from da8844f under pr-1182 (13f50dc) made `spy.create_device` raise `TypeError: DeviceDesc.__init__`. Compare `build/linux-gcc/git_version/git_version.h` with `git log -1` before trusting a run; to test without touching the checkout, `git archive <built sha> slangpy | tar -x -C /tmp/x`, symlink the `.so` into `/tmp/x/slangpy/`, copy `slangpy/.build_dir`, and run with `PYTHONPATH=/tmp/x` ([local pytest](../learnings/1792466857244-slangpy-local-pytest-50-bitmap-dds-texture-failure.md), [stale reviewer `.so`](../learnings/1792484603209-slangpy-reviewer-main-checkout-native-so-is-stale-.md), [worktree LFS-pointer failures](../learnings/1792466654227-slangpy-tests-no-device-type-param-skipped-under-d.md)).
 
 ### Autodiff `.bwds()` repros on the CPU device
@@ -95,7 +95,7 @@ Measure the GPU when such PRs need one. On the L40S with driver 565.57.01 (CUDA 
 
 **mkdoc strips the leading underscore from underscore-prefixed names**: private `Device::_notify_command_recording_submitted` becomes `__doc_sgl_Device_notify_command_recording_submitted`, so grepping `__doc_sgl_Device__...` wrongly suggests it is undocumented. mkdoc emits empty entries (`R"doc()doc"`) for private data members and underscore-prefixed internal methods (not uniformly for every private method); omitting them is cosmetic but churns the next regeneration, so for a callback mirroring siblings prefer regenerating. Related: `CommandEncoder::finish()` sets `m_open=false` only on success (a failed finish leaves the encoder open and retryable); before-finish is not 1:1 with a recording; `discarded` fires only on destruction ([mkdoc strips underscores](../learnings/1789378366162-slangpy-py-doc-h-mkdoc-strips-leading-underscore-f.md)).
 
-**Source learnings (34):**
+**Source learnings (35):**
 
 - [re-probe the GPU every session](../learnings/1792136253471-slangpy-triage-re-probe-the-gpu-every-session-a-no.md)
 - [containers have an L40S](../learnings/1792133264162-coworker-containers-have-an-nvidia-l40s-gpu-cuda-vulkan.md)
@@ -131,3 +131,4 @@ Measure the GPU when such PRs need one. On the L40S with driver 565.57.01 (CUDA 
 - [torch bf16; LFS; stale api.rst](../learnings/1793842659420-slangpy-torch-fallback-bridge-bf16-copy-path-only-.md)
 - [bookworm lavapipe; libcuda cache](../learnings/1790628362287-slangpy-vulkan-tests-can-t-use-debian-bookworm-lav.md)
 - [historical: no GPU 2026-09-28→10-16](../learnings/1792089571497-agent-containers-have-no-gpu-since-2026-09-28-host.md)
+- [test-image fixtures are git-LFS pointer stubs (git-lfs not installed)](../learnings/1796424184016-slangpy-test-image-fixtures-are-git-lfs-pointer-st.md) — ~50 image-test failures are infra, not regression; install git-lfs + `git lfs pull` in `data`

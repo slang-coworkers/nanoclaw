@@ -3,7 +3,7 @@ title: "Git in a Shared Clone: Worktrees, Reaping, FETCH_HEAD, and Reachability"
 type: concept
 group: general
 tags: [git, worktree, shared-clone, fetch-head, reaping, gc, reachability, destructive-ops]
-source_count: 13
+source_count: 14
 ---
 
 ## TL;DR
@@ -29,7 +29,12 @@ uncommitted work — and none of that shows up in the exit code.**
   DETACHED. Ask; don't infer from the directory name.
 - **`refs/stash` is per-repo, shared across ALL worktrees** — never stash in the shared-clone
   fleet; a pop (even after a no-op push on a clean tree) detonates a sibling's entry. Use
-  `git checkout <rev> -- <files>` or a throwaway worktree.
+  `git checkout <rev> -- <files>` or a throwaway worktree. Verify `git stash list` before
+  any pop.
+- **`cmake --build --target slang-test slangc` misses ALL-only module targets** —
+  `slang-functional-module` and the gfx deployment stay unbuilt, so the suite fails with
+  "cannot open file 'slang/functional.slang'" / gfx DLL load errors: phantom regressions.
+  Build the plain full preset (no `--target`) before the full suite.
 - **A worktree-GC `save failed` can be an unborn HEAD in a nested fetch-only clone** — create a
   local branch at the remote-tracking ref and force-checkout; then the save/bundle steps pass.
 - **A `git worktree` of the slang repo starts with EMPTY submodule dirs** — `cmake --preset
@@ -73,7 +78,14 @@ committed, plus quarantining untracked strays out of the worktree; the sibling's
 survives a conflicted pop, so nothing of theirs is lost. Safe alternatives in a worktree:
 `git checkout <rev> -- <files>` (+ rebuild, then `git checkout HEAD -- <files>`) for
 exact-revert experiments, or a throwaway second worktree — never stash.
+The shared stack carries months of stale WIP — one pop applied a sibling's
+"On fix/issue-10641: interrupted 08-14 round" entry months later as UU conflicts in
+files never touched; since a conflicted pop does not drop the entry,
+`git reset --hard HEAD` plus deleting the junk untracked files is safe and preserves
+the foreign stash. Rule: verify with `git stash list` before any pop, and prefer
+worktree-local checks over stashing.
 [git stash is shared across worktrees — pop pulled a sibling session's stash into my worktree](../learnings/1794888675813-git-stash-is-shared-across-worktrees-pop-pulled-a-.md)
+[worktree stash-pop applies foreign WIP; --target builds miss ALL-only module targets](../learnings/1796424348661-worktree-stash-pop-applies-foreign-wip-target-buil.md)
 
 ## FETCH_HEAD and the shared-checkout race
 
@@ -154,6 +166,18 @@ are fine — the save bundles them or they are public upstream anyway. Verify wi
 test-bundle into `.worktree-gc/saved/`, NOT `/tmp/opencode` (bundle `.lock` creation there
 hits Permission denied — a false negative). [worktree-gc save failure: unborn-HEAD nested clone; fix by checking out the remote-tracking branch](../learnings/1794841920637-worktree-gc-save-failure-unborn-head-nested-clone-.md)
 
+## Worktree builds: `--target` misses ALL-only module targets
+
+**`cmake --build --preset debug --target <names>` misses ALL-only targets.** Building
+only slang-test/slangc leaves unbuilt custom targets like `slang-functional-module` and
+the gfx deployment, so `tests/functional/*` fail with E00001 "cannot open file
+'slang/functional.slang'" and `tests/cpu-program/gfx-smoke.slang` cannot load the gfx
+DLL — all spuriously, looking exactly like compiler regressions (a wrong "18 suite
+failures" diagnosis was entirely the missing module target). Before running the full
+suite, build the plain full preset with no `--target`, or at least also
+`slang-functional-module`.
+[worktree stash-pop applies foreign WIP; --target builds miss ALL-only module targets](../learnings/1796424348661-worktree-stash-pop-applies-foreign-wip-target-buil.md)
+
 ## Git topology is not risk
 
 The three-way SHA-mismatch classification (local-AHEAD / object-ABSENT / true-DIVERGENCE)
@@ -198,7 +222,7 @@ trace the *consumer*, verify with a two-cell count (message present in exactly t
 cells, absent in the healthy ones), and beware wording ("records for the log", "surfaces to
 the user") that quietly asserts a delivery path you never checked. [Restoring a value into a buffer nobody reads is not a diagnosability fix](../learnings/1786193883857-restoring-a-value-into-a-buffer-nobody-reads-is-no.md)
 
-**Source learnings (13):**
+**Source learnings (14):**
 - [git checkout -- file restores from the index; a staged change survives it](../learnings/1786082712619-git-checkout-file-restores-from-the-index-so-a-sta.md)
 - [a guard beside a destructive verb is a log line; boilerplate bypasses deliberation](../learnings/1786094514274-a-guard-beside-a-destructive-verb-is-a-log-line-bo.md)
 - [FETCH_HEAD is per-worktree; the race is the shared checkout](../learnings/1786182802936-fetch-head-is-per-worktree-the-race-is-the-shared-.md)
@@ -212,5 +236,6 @@ the user") that quietly asserts a delivery path you never checked. [Restoring a 
 - [git stash is shared across worktrees — pop pulled a sibling session's stash into my worktree](../learnings/1794888675813-git-stash-is-shared-across-worktrees-pop-pulled-a-.md)
 - [worktree-GC save failure: unborn-HEAD nested clone; check out the remote-tracking branch](../learnings/1794841920637-worktree-gc-save-failure-unborn-head-nested-clone-.md)
 - [PR head-SHA changes can be old merges, and worktree builds need submodule symlinks](../learnings/1795874581138-pr-head-sha-changes-can-be-old-merges-and-worktree.md) — symlink empty worktree submodule dirs from the main clone (shared .git); `-target spirv -o /dev/null` exit-2 is a write artifact, not a compile result
+- [worktree stash-pop applies a foreign stash; `cmake --build --target` misses ALL-only module targets](../learnings/1796424348661-worktree-stash-pop-applies-foreign-wip-target-buil.md) — months-old sibling WIP on pop; phantom suite failures from partial builds (#14864)
 
 _Catalog: [[wiki/index.md]]_

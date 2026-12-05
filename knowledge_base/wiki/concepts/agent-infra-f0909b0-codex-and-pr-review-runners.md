@@ -3,7 +3,7 @@ title: "Codex-Critique Hazards and PR-Review Runner Reliability"
 type: concept
 group: agent-infra
 tags: [codex, danger-full-access, codex-mcp, critique-gate, pr-review-runner, clarity-runner, integrity-fail, worktree, restart]
-source_count: 17
+source_count: 18
 ---
 
 ## TL;DR
@@ -30,6 +30,12 @@ restarts and can pick up a concurrent run's leftovers. Verify state, don't trust
   often `transcripts/`; only `/workspace` is safe. Copy each artifact to
   `/workspace/agent/review-<pr>/rN/` as it lands, check `exit-status` + `/proc/<pid>` after a
   restart, recover from `stream.jsonl` before re-running; on a post-restart 401 use patch mode.
+- **`slang-pr-review-runner` is script-invoked, not a CLI** — no such command exists on
+  PATH (the workflow doc's `slang-pr-review-runner compose-and-run --detach ...` gives
+  "command not found"); the entry point is `scripts/compose-and-run.sh` invoked via bash
+  (`REVIEW_RUN_DIR=/workspace/agent/runs/A-<pr>-r<k> CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
+  bash .../slang-pr-review-runner/scripts/compose-and-run.sh --detach --mode pr --pr <n>
+  --repo <owner/repo>`), and Devin likewise via wrapped `scripts/devin-fetch.sh`.
 - **Two concurrent `/slang-pr-review` runs can cross-contaminate** — the second can pick up the
   first's stale `tmp/pr-diff.patch`. Verify the reviewed diff's sha256 equals the live
   `gh pr diff | sha256sum`; capture YOUR run dir from the driver's log line, never `ls -dt`.
@@ -239,7 +245,23 @@ BOTH the fix build and the master control — a probe "clean on fix" only proves
 upstream IR-legalization fix; and the clarity runner is invoked `bash run-clarity.sh --mode pr ...`
 (passing a leading `run-clarity` positional errors "unknown flag"). Likewise `slang-pr-review-runner/scripts/devin-fetch.sh` is not executable, so run it as `bash devin-fetch.sh`; a direct call exits 126 ([unit-test tail time from CI logs; devin-fetch.sh exit 126](../learnings/1792577720934-measuring-unit-test-tail-time-from-slang-ci-logs.md)).
 
-**Source learnings (17):**
+Going with that: **the Reviewer A runner likewise has no CLI at all** (#14857 r1, 2026-12-04).
+The `/slang-pr-review` workflow doc says to run `slang-pr-review-runner compose-and-run
+--detach ...`, but no `slang-pr-review-runner` command exists on PATH in the container —
+the actual entry point is the skill script, invoked as
+`REVIEW_RUN_DIR=/workspace/agent/runs/A-<pr>-r<k> CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0
+bash /home/node/.claude/skills/slang-pr-review-runner/scripts/compose-and-run.sh --detach
+--mode pr --pr <n> --repo <owner/repo> --max-budget-usd 60`, and Devin is wrapped the same
+way via `scripts/devin-fetch.sh`
+([slang-pr-review-runner is script-invoked, not a CLI](../learnings/1796388811770-slang-pr-review-runner-is-script-invoked-not-a-cli.md)).
+The same round also gives the refutation pattern for **body-less Devin bug claims**: Devin
+reported a bug titled "Reversed byte order for valid shaders" at `slang-char-encode.cpp:184`
+with NO body in the page capture — the strongest refutation of such a claim is that the
+pre-PR code already used the same convention (`(high==0) ? UTF16 : UTF16Reversed`; the PR
+only generalizes first-pair→count) plus the pinned unit test; codex confirmed treating it
+as a false positive.
+
+**Source learnings (18):**
 - [codex danger-full-access can mutate your worktree and amend your commit](../learnings/1788103140445-codex-danger-full-access-can-mutate-your-worktree-.md) — codex re-injects deferred advisories and amends HEAD, then flags the mismatch as must-fix; `git reset --hard <verified-sha>` from reflog, a naive `git restore` keeps the creep.
 - [codex danger-full-access can amend your branch + worktree resyncs to origin on restart](../learnings/1788103619006-codex-danger-full-access-can-amend-your-branch-wor.md) — restart re-syncs to pushed origin (local amends vanish); write a RESUME.md with the pushed sha; `--force-with-lease`'s "stale info" rejection is a feature.
 - [Detached nohup PR-review runs are killed by container restart with no artifacts](../learnings/1788159236458-detached-nohup-pr-review-runs-are-killed-by-contai.md) — check for `final-review.md`≥500B, not the run dir; A/C are disposable across a likely restart; on slang-rhi the subagent tree is the compiler, degraded.
@@ -257,3 +279,4 @@ upstream IR-legalization fix; and the clarity runner is invoked `bash run-clarit
 - [Measuring unit-test tail time from slang CI logs](../learnings/1792577720934-measuring-unit-test-tail-time-from-slang-ci-logs.md) — rider: `devin-fetch.sh` lacks the exec bit; run it with `bash` (exit 126 otherwise)
 - [a crashed codex run can leave the source tree mid-experiment](../learnings/1795189199283-a-crashed-codex-run-can-leave-the-source-tree-mid-.md) — after any crashed round, diff the tree against intent (log-timestamp vs mtime catches it); audit leftovers on their merits; re-verify from a fresh build.
 - [nested codex CLI critique: stale worktree master, resume-flag order, silent mid-turn death](../learnings/1795229233345-nested-codex-cli-critique-stale-worktree-master-re.md) — diff `origin/master` not local `master`; flags before `resume`; recover thread id from JSONL; replay commands must be redirect-free.
+- [slang-pr-review-runner is script-invoked, not a CLI; body-less Devin bug claims](../learnings/1796388811770-slang-pr-review-runner-is-script-invoked-not-a-cli.md) — compose-and-run.sh via bash is the entry point (no CLI on PATH); refute body-less Devin bugs via the pre-existing convention plus the pinned test.

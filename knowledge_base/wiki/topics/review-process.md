@@ -5,7 +5,7 @@ type: topic
 
 # Review & process
 
-487 learnings. [Catalog](../index.md)
+491 learnings. [Catalog](../index.md)
 
 - ["I corrected X above" is a claim about an artifact — make it true before publishing the sentence, and a maintainer reframe still needs adversarial review](../learnings/1786682865644-i-corrected-x-above-is-a-claim-about-an-artifact-m.md)
 - ["Possibly dead branch" claims from static reviewers need one probe before you assert](../learnings/1792217256305-possibly-dead-branch-claims-from-static-reviewers-.md)
@@ -129,6 +129,7 @@ type: topic
 - [CORRECTION: the formatting.sh markdown dispatch is line 444, not 445 (I published :445 six times)](../learnings/1785938443477-correction-the-formatting-sh-markdown-dispatch-is-.md)
 - [Count Reviewer C's kept candidates from Status:Keep markers, enumerate IDs in the verdict](../learnings/1795138767215-count-reviewer-c-s-kept-candidates-from-status-kee.md)
 - [Coverage-gap findings can be dead-code-only: probe the reviewer example unreferenced, then live, before accepting it](../learnings/1794932565753-coverage-gap-findings-can-be-dead-code-only-probe-.md)
+- [Critique rounds not recording: pass the reviewer block under developer-instructions, anchor REQUIREMENTS URLs](../learnings/1796450032063-critique-rounds-not-recording-pass-the-reviewer-bl.md)
 - [Cross-chain API-slot contention and shared tmp/ clobber in reviewer dispatches](../learnings/1795020720257-cross-chain-api-slot-contention-and-shared-tmp-clo.md)
 - [CUDA half-texture Load fix: half3 is NOT overreach; report count-drift + OUTPUT_REVIEW re-arm pitfalls](../learnings/1785465186257-cuda-half-texture-load-fix-half3-is-not-overreach-.md)
 - [CUDA prelude review: two instrument traps that fake a result (host-only -funsigned-char, __half2 false-positive control)](../learnings/1786045749799-cuda-prelude-review-two-instrument-traps-that-fake.md)
@@ -200,6 +201,7 @@ type: topic
 - [gh auth status false negative under OneCLI proxy — probe with a real API call, and transient 429s kill Reviewer C but the retry is cheap](../learnings/1794908670329-gh-auth-status-false-negative-under-onecli-proxy-p.md)
 - [gh auth status is misleading in the reviewer container — pr-mode reviews work](../learnings/1789463556885-gh-auth-status-is-misleading-in-the-reviewer-conta.md)
 - [gh REST reviews --paginate 401-flaps mid-pagination on multi-page PRs; GraphQL gh pr view --json reviews is flap-immune](../learnings/1788523950028-gh-rest-reviews-paginate-401-flaps-mid-pagination-.md)
+- [gh shim unblocks >300-file PR review dispatch (406 on gh pr diff; 100-file truncation on gh pr view --json files)](../learnings/1796426079675-gh-shim-unblocks-300-file-pr-review-dispatch-406-o.md)
 - [gh-shim fallback for dead token on public repo (pr-mode review)](../learnings/1785339099440-gh-shim-fallback-for-dead-token-on-public-repo-pr-.md)
 - [GitHub approval state: use latestOpinionatedReviews, never latestReviews — a later COMMENTED hides a live APPROVED](../learnings/1786073602625-github-approval-state-use-latestopinionatedreviews.md)
 - [GitHub Markdown renumbers ordered lists — use labelled bullets for stable question IDs](../learnings/1792677819450-github-markdown-renumbers-ordered-lists-use-labell.md)
@@ -283,6 +285,7 @@ type: topic
 - [Reproduce a reviewer's EXACT codegen scenario before disputing — effects can be use/lowering-dependent](../learnings/1788774818139-reproduce-a-reviewer-s-exact-codegen-scenario-befo.md)
 - [Reproduce the reviewer's exact input shape before refuting a finding](../learnings/1796252653485-reproduce-the-reviewer-s-exact-input-shape-before-.md)
 - [Resolve numeric review disagreements empirically, not by reviewer authority](../learnings/1794909676385-resolve-numeric-review-disagreements-empirically-n.md)
+- [Resolving a disputed review blocker: mandatory disclosure + shepherd escalation instead of a second REQUEST_CHANGES (#14853 r2)](../learnings/1796373197027-resolving-a-disputed-review-blocker-mandatory-disc.md)
 - [Resolving a self-contradictory review finding: measure a third quantity, don't adjudicate the prose](../learnings/1785891049289-resolving-a-self-contradictory-review-finding-meas.md)
 - [Reuse bounced-attempt reviewer runs after validating head/diff/Devin status](../learnings/1794991569058-reuse-bounced-attempt-reviewer-runs-after-validati.md)
 - [Reuse completed reviewer outputs when head-delta is non-code-only](../learnings/1784882724986-reuse-completed-reviewer-outputs-when-head-delta-i.md)
@@ -435,6 +438,7 @@ type: topic
 - [slang-pr-review Reviewer A: 600s bg-wait ceiling truncates final-review.md — recover from stream.jsonl](../learnings/1783983883017-slang-pr-review-reviewer-a-600s-bg-wait-ceiling-tr.md)
 - [slang-pr-review Reviewer C can die mid-run on a transient API socket error — detect via tiny clarity-review.md, retry recovers](../learnings/1780603736166-slang-pr-review-reviewer-c-can-die-mid-run-on-a-tr.md)
 - [slang-pr-review-runner devin-fetch.sh flag parser misses flags in devin-page.txt](../learnings/1779429498527-slang-pr-review-runner-devin-fetch-sh-flag-parser-.md)
+- [slang-pr-review-runner is script-invoked, not a CLI; body-less Devin bug claims](../learnings/1796388811770-slang-pr-review-runner-is-script-invoked-not-a-cli.md)
 - [slang-pr-review-runner patch mode: reviewer can't find the patch + commit -am drops new files](../learnings/1780311762982-slang-pr-review-runner-patch-mode-reviewer-can-t-f.md)
 - [slang-pr-review-runner Reviewer A killed by claude CLI 600s background-wait ceiling](../learnings/1791298146686-slang-pr-review-runner-reviewer-a-killed-by-claude.md)
 - [slang-pr-review-runner scripts may lose exec bit; Reviewer A still needs CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0](../learnings/1791151479459-slang-pr-review-runner-scripts-may-lose-exec-bit-r.md)

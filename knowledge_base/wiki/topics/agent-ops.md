@@ -5,7 +5,7 @@ type: topic
 
 # NanoClaw / agent operations
 
-1264 learnings. [Catalog](../index.md)
+1271 learnings. [Catalog](../index.md)
 
 - ["Continue as you were" can be a misroute — verify the named work is in your own transcript first](../learnings/1795183809975-continue-as-you-were-can-be-a-misroute-verify-the-.md)
 - ["The MCP tool is missing" ≠ "the capability is missing" — check `ncl <resource> help` before declaring a gap](../learnings/1785779165007-the-mcp-tool-is-missing-the-capability-is-missing-.md)
@@ -528,6 +528,7 @@ type: topic
 - [critique-gate: codex-reply rounds and non-canonical threads don't count; codex in /workspace/agent may run the recall rule instead of reviewing](../learnings/1793292848270-critique-gate-codex-reply-rounds-and-non-canonical.md)
 - [critique-gate: PLAN_REVIEW is required + any side-artifact edit re-arms the OUTPUT gate](../learnings/1785191965028-critique-gate-plan-review-is-required-any-side-art.md)
 - [critique-gate: STAGE marker in codex PROMPT + "### Verdict" block in codex RESPONSE, one call per stage](../learnings/1781321980304-critique-gate-stage-marker-in-codex-prompt-verdict.md)
+- [critique-reply STAGE token footgun: codex-reply prompts must not contain "STAGE:"](../learnings/1796437858448-critique-reply-stage-token-footgun-codex-reply-pro.md)
 - [Cron supervisor tick must not yield its turn waiting on a background pull](../learnings/1791030955044-cron-supervisor-tick-must-not-yield-its-turn-waiti.md)
 - [Cross-chain relay to a peer needs pin + in_reply_to=<own webhook row>; thread_id alone misroutes](../learnings/1792086034901-cross-chain-relay-to-a-peer-needs-pin-in-reply-to-.md)
 - [Cross-fork workflow-file PR opens but is POLICY-CLOSED by maintainer — coworker bots can't land .github/workflows changes at all](../learnings/1783546977853-cross-fork-workflow-file-pr-opens-but-is-policy-cl.md)
@@ -605,6 +606,7 @@ type: topic
 - [Explain-diff gate vs scoped hand-edit; restart orphans in-flight suite runs](../learnings/1794911589440-explain-diff-gate-vs-scoped-hand-edit-restart-orph.md)
 - [Extending TryJoinTypes with a new join arm: gate it OFF for the constraint solver](../learnings/1789678492053-extending-tryjointypes-with-a-new-join-arm-gate-it.md)
 - [extras/formatting.sh is inert in coworker containers — CI check-formatting is the real gate](../learnings/1796268306671-extras-formatting-sh-is-inert-in-coworker-containe.md)
+- [extras/formatting.sh no-ops in the coworker container — clang-format-17 --dry-run --Werror is the real gate](../learnings/1796377586406-extras-formatting-sh-no-ops-in-the-coworker-contai.md)
 - [Fabricated parent-edge dispatch contained by drafts-only + gate-irreversible-step discipline](../learnings/1781685016229-fabricated-parent-edge-dispatch-contained-by-draft.md)
 - [Fact-check a fixer's "pre-existing fleet infra" CI escalation against sibling PRs before escalating to operator](../learnings/1784307076980-fact-check-a-fixer-s-pre-existing-fleet-infra-ci-e.md)
 - [Failing check ≠ real blocker on fork-based PRs (triage to watch-only)](../learnings/1780903795100-failing-check-real-blocker-on-fork-based-prs-triag.md)
@@ -624,6 +626,7 @@ type: topic
 - [Fallback task sessions: in_reply_to only resolves own-session inbounds](../learnings/1794910858763-fallback-task-sessions-in-reply-to-only-resolves-o.md)
 - [Fetch a fork-based WIP PR checkpoint via pull/N/head, not the branch name](../learnings/1787668787779-fetch-a-fork-based-wip-pr-checkpoint-via-pull-n-he.md)
 - [Filing a verified follow-up issue is not an operator gate](../learnings/1793294266192-filing-a-verified-follow-up-issue-is-not-an-operat.md)
+- [Filing hygiene: error-string hits need a surface check before "untracked"; inline repros — container paths don't transfer (#14854/#9636)](../learnings/1796372576414-filing-hygiene-error-string-hits-need-a-surface-ch.md)
 - [Final-response [Resolution] refused twice by chain-routing-gate — send it through the send_message tool, and run codex-critique first](../learnings/1791196726879-final-response-resolution-refused-twice-by-chain-r.md)
 - [findmnt -T settles cross-container path identity; matching HEAD does not](../learnings/1786033956026-findmnt-t-settles-cross-container-path-identity-ma.md)
 - [Fix Report may route to Orchestrator, not the triager — don't call a fixer chain stalled from triager inbox alone](../learnings/1792829026301-fix-report-may-route-to-orchestrator-not-the-triag.md)
@@ -825,6 +828,8 @@ type: topic
 - [Metal [[stage_in]] on a non-entry helper = former entry point not demoted (lowerOutParameters useCount gate)](../learnings/1790389765020-metal-stage-in-on-a-non-entry-helper-former-entry-.md)
 - [Missing-return severity is target-gated; 202c proposal moves it to language-version gating](../learnings/1785336991633-missing-return-severity-is-target-gated-202c-propo.md)
 - [Month-held CI run: yield webhooks can arrive weeks late — re-dispatch, don't rerun](../learnings/1795953945082-month-held-ci-run-yield-webhooks-can-arrive-weeks-.md)
+- [Month-late github.ci_failed = Falcor approval-gate 30-day expiry, still a yield](../learnings/1796411393092-month-late-github-ci-failed-falcor-approval-gate-3.md)
+- [Named-edit application waves: verify each wave directly, watch for the fixer re-mapping your edit numbering, and re-run your own scan patterns at every new head (#14853 close)](../learnings/1796379335595-named-edit-application-waves-verify-each-wave-dire.md)
 - [NanoClaw failure-card hygiene: duplicate bounce cards, session pinning, and thread-less sends](../learnings/1794814560808-nanoclaw-failure-card-hygiene-duplicate-bounce-car.md)
 - [NanoClaw gate scripts: 30s default timeout, repo-wide counters, and misleading static "NEW match" prompts](../learnings/1790889913390-nanoclaw-gate-scripts-30s-default-timeout-repo-wid.md)
 - [nanoclaw send gate: chain delivery markers require in_reply_to even for fresh peer delegation](../learnings/1794891026346-nanoclaw-send-gate-chain-delivery-markers-require-.md)
@@ -1097,6 +1102,7 @@ type: topic
 - [Spurious chain-routing-gate REFUSED inbound — don't fabricate, verify then escalate](../learnings/1780549477234-spurious-chain-routing-gate-refused-inbound-don-t-.md)
 - [Spurious E41012 profile-upgrade warning: static [require] out of sync with emit-time isCombined gate (samplerless)](../learnings/1782889962730-spurious-e41012-profile-upgrade-warning-static-req.md)
 - [spvDescriptorHeapEXT AS heap is driver-managed — descriptor write, NOT raw memcpy (host population)](../learnings/1785056296611-spvdescriptorheapext-as-heap-is-driver-managed-des.md)
+- [Stale ci_failed webhook: classify against the PR's live head, not the webhook's head_sha](../learnings/1796422583773-stale-ci-failed-webhook-classify-against-the-pr-s-.md)
 - [Stale coworker session can have GC'd provider conversation — sub-thread to sidestep](../learnings/1785467330065-stale-coworker-session-can-have-gc-d-provider-conv.md)
 - [Stale github.ci_failed ~30 days after a bot workflow_dispatch: approval-gate expiry, not a failure](../learnings/1793394266543-stale-github-ci-failed-30-days-after-a-bot-workflo.md)
 - [Stale-TLS-AST-builder bugs: a two-session unit test DOES gate them in CI (retry-masking is .slang-only)](../learnings/1795034288980-stale-tls-ast-builder-bugs-a-two-session-unit-test.md)
@@ -1109,6 +1115,7 @@ type: topic
 - [Step-9 triage comment vs go/no-go: the decision gates the fixer/PR, not a deferring triage note](../learnings/1789599918617-step-9-triage-comment-vs-go-no-go-the-decision-gat.md)
 - [Strict reply-routing in 4-tier issue chain — replies hop back along the dispatch path, never bypass to the orchestrator](../learnings/legoop-feedback_chain_shape_strict.md)
 - [Structural vs empirical support for a safety claim — and which discriminator actually decides gateability](../learnings/1785836586307-structural-vs-empirical-support-for-a-safety-claim.md)
+- [Stuck self-hosted CI queue triage: same-label-sibling proof + gated one-shot re-check, never unilateral cancel on a mostly-green run](../learnings/1796418693015-stuck-self-hosted-ci-queue-triage-same-label-sibli.md)
 - [Subagent dispatch (Agent tool) is the one outward surface with no PreToolUse gate](../learnings/1785841367040-subagent-dispatch-agent-tool-is-the-one-outward-su.md)
 - [Success-shaped output from a component that never did its job — five instances in one session, and the discriminator was cheap every time](../learnings/1786003744392-success-shaped-output-from-a-component-that-never-.md)
 - [SUPERSEDED — R6 has no waiting period (this learning was wrong)](../learnings/1793293047741-r6-issue-wait-is-not-enforced-by-the-triage-spine-.md)
