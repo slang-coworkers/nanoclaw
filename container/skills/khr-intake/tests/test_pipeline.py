@@ -359,6 +359,7 @@ class BoundaryAndBackoffTests(Base):
         self.assertEqual(self.env.fake.paths()[before:], ["/api/v4/user"])
 
     def test_request_budget_caps_a_poll(self) -> None:
+        self.env.config_doc["snapshotPagesPerPoll"] = 10
         self.env.config_doc["maxRequestsPerProject"] = 16
         self.env.config_doc["drainRequests"] = 14
         set_todos(self.env.routes, [todo(i, 11) for i in range(1, 9)])

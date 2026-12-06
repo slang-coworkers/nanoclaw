@@ -192,6 +192,7 @@ class DiscoveryQueueTests(Base):
         self.assertEqual(it2.store.queue_size(), 0)
 
     def test_drain_keeps_its_reserved_budget(self) -> None:
+        self.env.config_doc["snapshotPagesPerPoll"] = 10
         self.env.config_doc["maxRequestsPerProject"] = 22
         self.env.config_doc["drainRequests"] = 20
         set_todos(self.env.routes, [todo(1, 11), todo(2, 12), todo(3, 13), todo(4, 14)])
@@ -246,16 +247,17 @@ class ResumableSnapshotTests(Base):
         self.env.config_doc["snapshotPagesPerPoll"] = 2
         set_todos(self.env.routes, [todo(1, 11)])
         it = self.intake()
-        # 15 discussions at 2 per page: 8 pages, so 4 polls.
-        for _ in range(3):
+        # 15 discussions at 2 per page: 8 pages. Two matching traversals
+        # are 16 pages, so 8 polls.
+        for _ in range(7):
             it.poll_once()
             self.assertEqual(self.env.sent, [])
             self.assertIsNone(it.store.get(PID, 11))
         it.poll_once()
         self.assertEqual(self.jobs(), ["p7-i5-n11"])
         reads = self.env.fake.paths().count("/api/v4/projects/7/issues/5/discussions")
-        self.assertEqual(reads, 8)  # no page read twice
-        self.assertEqual(it.store.snapshot_progress(PID, 11), (1, "[]"))
+        self.assertEqual(reads, 16)  # two traversals, no page read more often
+        self.assertEqual(it.store.snapshot_progress(PID, 11), (1, "[]", None))
 
     def test_page_budget_raises_pending(self) -> None:
         self.env.config_doc["snapshotPagesPerPoll"] = 1

@@ -759,6 +759,8 @@ class Intake:
             if self.stop:
                 return
             cand = _cand(row)
+            if (cand.project_id, cand.note_id) in self._dry_settled:
+                continue  # a dry run cannot delete durable queue rows
             thread = (cand.noteable_type, cand.noteable_iid)
             if thread in held:
                 continue
@@ -871,26 +873,54 @@ class Intake:
         return note
 
     def _discussions(self, cand: Candidate, base: str) -> list[dict[str, Any]]:
-        """Read the discussions, resuming across polls, bounded per poll."""
+        """Read a stable discussion snapshot, resuming across polls.
+
+        Pages are numbered by offset, so a discussion deleted from a page
+        already read moves a later one up onto it, and that one is missed.
+        So a snapshot counts only when two consecutive complete traversals
+        list the same discussion ids in the same order. Each page is saved as
+        it is read, with the previous traversal's ids, so a hold survives a
+        restart. A first traversal goes straight on to the second, within the
+        page budget; a mismatch holds the lane until the next poll.
+        """
         key = (cand.project_id, cand.note_id)
-        page, blob = self.store.snapshot_progress(*key)
+        page, blob, previous = self.store.snapshot_progress(*key)
         found: dict[str, dict[str, Any]] = {
             str(d.get("id")): d for d in json.loads(blob)
         }
+        if page == 0:
+            return list(found.values())
         fetched = 0
-        while page:
+        while True:
             if fetched >= self.config.snapshot_pages:
                 raise Pending(f"snapshot continues at page {page}")
-            items, page = self.gl.page(f"{base}/discussions", None, page)
+            items, next_page = self.gl.page(f"{base}/discussions", None, page)
             for d in items:
                 if isinstance(d, dict):
                     # A page shift can repeat a discussion: the latest copy wins.
                     found[str(d.get("id"))] = d
             fetched += 1
-            self.store.save_snapshot_progress(
-                *key, page, json.dumps(list(found.values()))
-            )
-        return list(found.values())
+            if next_page:
+                page = next_page
+                self.store.save_snapshot_progress(
+                    *key, page, json.dumps(list(found.values())), previous
+                )
+                continue
+            ids = json.dumps(list(found.keys()))
+            if previous is not None and previous == ids:
+                self.store.save_snapshot_progress(
+                    *key, 0, json.dumps(list(found.values())), previous
+                )
+                return list(found.values())
+            changed = previous is not None
+            # Start the next traversal; this one is what it must match.
+            previous, page, found = ids, 1, {}
+            self.store.save_snapshot_progress(*key, 1, "[]", previous)
+            if changed:
+                self.log(
+                    "snapshot-unstable", project=cand.project_id, note=cand.note_id
+                )
+                raise Pending("discussions changed between traversals; rescanning")
 
     def _earlier_unseen(
         self, cand: Candidate, discussions: list[dict[str, Any]]

@@ -391,6 +391,7 @@ class Env:
             "modelAliases": ["fast", "deep"],
             "dataDir": str(self.dir / "data"),
             "confirmTimeoutSeconds": 1,
+            "snapshotPagesPerPoll": 40,
             **config,
         }
 

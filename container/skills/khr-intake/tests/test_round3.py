@@ -163,6 +163,7 @@ class PersistedProjectInitTests(Base):
     """Issue 3: a fresh process spends its budget on the saved sweep."""
 
     def test_fresh_one_request_instances_make_progress(self) -> None:
+        self.env.config_doc["snapshotPagesPerPoll"] = 10
         self.env.config_doc["maxRequestsPerProject"] = 15
         self.env.config_doc["drainRequests"] = 14
         set_todos(self.env.routes, [todo(1, 11)])
@@ -182,6 +183,7 @@ class DrainFloorTests(Base):
     """Issue 4: option (a), a drain budget that one resolution segment fits in."""
 
     def test_reproduced_config_is_refused(self) -> None:
+        self.env.config_doc["snapshotPagesPerPoll"] = 10
         self.env.config_doc["maxRequestsPerProject"] = 2
         self.env.config_doc["drainRequests"] = 1
         with self.assertRaises(ConfigError) as cm:

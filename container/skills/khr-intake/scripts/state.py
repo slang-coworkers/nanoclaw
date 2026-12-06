@@ -20,8 +20,10 @@ Two work tables sit beside ``requests``:
   source writes each page's candidates in the same transaction as the cursor
   after that page, so a later failure never loses them. A key leaves the queue
   when its request reaches a final status.
-- ``snapshot_progress`` holds a partly read discussion list: the next page and
-  the discussions read so far. The next poll goes on from there.
+- ``snapshot_progress`` holds a partly read discussion list: the next page,
+  the discussions read so far, and the ordered discussion ids of the previous
+  complete traversal. A snapshot counts as stable (next page 0) only when two
+  consecutive complete traversals list the same ids in the same order. The next poll goes on from there.
 
 Request statuses:
 
@@ -112,6 +114,7 @@ CREATE TABLE IF NOT EXISTS snapshot_progress (
   note_id INTEGER NOT NULL,
   next_page INTEGER NOT NULL,
   discussions TEXT NOT NULL,
+  previous_ids TEXT,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (project_id, note_id)
 );
@@ -153,7 +156,9 @@ class Store:
         self.readonly = readonly
         # A read-only store (dry run) keeps queue and snapshot progress in memory.
         self._mem_queue: dict[tuple[int, int], dict[str, Any]] = {}
-        self._mem_progress: dict[tuple[int, int], tuple[int, str]] = {}
+        self._mem_progress: dict[tuple[int, int], tuple[int, str, str | None]] = {}
+        # Durable queue keys a dry run has handled (it cannot delete them).
+        self._mem_unqueued: set[tuple[int, int]] = set()
         self._mem_cursors: dict[tuple[int, str], str] = {}
         path = state_dir / DB_NAME
         if readonly:
@@ -171,11 +176,22 @@ class Store:
             self.db.execute("PRAGMA journal_mode=DELETE")
             self.db.execute("PRAGMA synchronous=FULL")
             self.db.executescript(_DDL)
+            self._add_missing_columns()
             if self.meta("schema") is None:
                 self.set_meta("schema", SCHEMA_VERSION)
         self.db.row_factory = sqlite3.Row
         if self.meta("schema") not in (None, SCHEMA_VERSION):
             raise StateError("intake state has an unknown schema version")
+
+    def _add_missing_columns(self) -> None:
+        """Columns added after a state file was first made (same schema version)."""
+        for table, column in (
+            ("requests", "injection_id"),
+            ("snapshot_progress", "previous_ids"),
+        ):
+            have = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
+            if column not in have:
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
 
     def close(self) -> None:
         self.db.close()
@@ -329,7 +345,15 @@ class Store:
                 self._mem_cursors[(scan[0], scan[1])] = scan[2]
             for c in cands:
                 key = (c.project_id, c.note_id)
-                if key not in self._mem_queue and self.get(*key) is None:
+                durable = self.db.execute(
+                    "SELECT 1 FROM discovery WHERE project_id = ? AND note_id = ?", key
+                ).fetchone()
+                if (
+                    key not in self._mem_queue
+                    and key not in self._mem_unqueued
+                    and durable is None
+                    and self.get(*key) is None
+                ):
                     self._mem_queue[key] = _cand_row(c, now_iso())
                     added += 1
             return added
@@ -354,15 +378,21 @@ class Store:
         return added
 
     def queued(self, project_id: int) -> list[dict[str, Any]]:
-        rows = [
-            dict(zip(r.keys(), tuple(r), strict=True))
-            for r in self.db.execute(
-                "SELECT * FROM discovery WHERE project_id = ?", (project_id,)
-            )
-        ]
-        rows += [r for k, r in self._mem_queue.items() if k[0] == project_id]
+        """The project's queue, one row per key, in lane and note order."""
+        rows: dict[tuple[int, int], dict[str, Any]] = {}
+        for r in self.db.execute(
+            "SELECT * FROM discovery WHERE project_id = ?", (project_id,)
+        ):
+            row = dict(zip(r.keys(), tuple(r), strict=True))
+            key = (row["project_id"], row["note_id"])
+            if key not in self._mem_unqueued:
+                rows[key] = row
+        for key, row in self._mem_queue.items():
+            if key[0] == project_id:
+                rows.setdefault(key, row)
         return sorted(
-            rows, key=lambda r: (r["noteable_type"], r["noteable_iid"], r["note_id"])
+            rows.values(),
+            key=lambda r: (r["noteable_type"], r["noteable_iid"], r["note_id"]),
         )
 
     def queue_size(self) -> int:
@@ -373,38 +403,59 @@ class Store:
     def unqueue(self, project_id: int, note_id: int) -> None:
         if self.readonly:
             self._mem_queue.pop((project_id, note_id), None)
+            self._mem_unqueued.add((project_id, note_id))
             return
         with self.tx():
             self._unqueue(project_id, note_id)
 
     # --- resumable discussion snapshots -----------------------------------------
 
-    def snapshot_progress(self, project_id: int, note_id: int) -> tuple[int, str]:
-        """(next page, discussions JSON) for a partly read snapshot, or (1, "[]")."""
+    def snapshot_progress(
+        self, project_id: int, note_id: int
+    ) -> tuple[int, str, str | None]:
+        """(next page, discussions JSON, previous traversal's ids JSON).
+
+        Next page 0 means a stable, complete snapshot. With no row:
+        ``(1, "[]", None)``.
+        """
         mem = self._mem_progress.get((project_id, note_id))
         if mem:
             return mem
         row = self.db.execute(
-            "SELECT next_page, discussions FROM snapshot_progress "
-            "WHERE project_id = ? AND note_id = ?",
+            "SELECT * FROM snapshot_progress WHERE project_id = ? AND note_id = ?",
             (project_id, note_id),
         ).fetchone()
-        return (int(row[0]), str(row[1])) if row else (1, "[]")
+        if row is None:
+            return (1, "[]", None)
+        # A read-only open of an older file may lack the column (no migration).
+        columns = set(row.keys())  # sqlite3.Row's `in` tests values, not names
+        previous = row["previous_ids"] if "previous_ids" in columns else None
+        return (int(row["next_page"]), str(row["discussions"]), previous)
 
     def save_snapshot_progress(
-        self, project_id: int, note_id: int, next_page: int, discussions: str
+        self,
+        project_id: int,
+        note_id: int,
+        next_page: int,
+        discussions: str,
+        previous_ids: str | None = None,
     ) -> None:
         if self.readonly:
-            self._mem_progress[(project_id, note_id)] = (next_page, discussions)
+            self._mem_progress[(project_id, note_id)] = (
+                next_page,
+                discussions,
+                previous_ids,
+            )
             return
         with self.tx():
             self.db.execute(
                 "INSERT INTO snapshot_progress(project_id, note_id, next_page, "
-                "discussions, updated_at) VALUES (?, ?, ?, ?, ?) "
+                "discussions, previous_ids, updated_at) VALUES (?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(project_id, note_id) DO UPDATE SET "
                 "next_page = excluded.next_page, discussions = excluded.discussions, "
+                "previous_ids = excluded.previous_ids, "
                 "updated_at = excluded.updated_at",
-                (project_id, note_id, next_page, discussions, now_iso()),
+                (project_id, note_id, next_page, discussions, previous_ids, now_iso()),
             )
 
     def clear_snapshot_progress(self, project_id: int, note_id: int) -> None:
