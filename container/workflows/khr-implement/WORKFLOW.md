@@ -5,7 +5,7 @@ type: workflow
 description: 'Run one khr job end to end: prepare, read guidance, change, validate with recorded evidence, final check, commit locally, report and finish. Never publishes.'
 requires: [code.read, code.edit, test.run, doc.edit]
 uses:
-  skills: [khr-job-prep, khr-repo-tools, khr-spec-authoring, khr-validation]
+  skills: [khr-job-prep, khr-repo-tools, khr-spec-authoring, khr-validation, khr-ste-writing]
 params:
   job: { type: string, required: true }
 produces:
@@ -42,6 +42,6 @@ produces:
    - then the focused CPU-only checks and tests (Focused tests);
    - optionally, after those, GPU-profile checks (GPU profile): `gpu_profile.py probe` once, then each check with `--resource gpu`, reported separately from the CPU results.
 6. **Final check:** apply the completeness invariant against every deliverable and guide.
-7. **Commit:** every changed worktree with the preset identity, leaving trees clean.
-8. **Report and finish:** write `report.json`, then run the `/khr-job-prep` finish step and reply in the thread with the outcome summary.
+7. **Commit:** every changed worktree with the preset identity, leaving trees clean. Write commit messages to the `/khr-ste-writing` rules.
+8. **Report and finish:** load `/khr-ste-writing`, write `report.json` to its rules, then run the `/khr-job-prep` finish step and reply in the thread with the outcome summary. The finish refuses prose with ASD-STE100 findings and names each field, line, rule and fix. Rewrite those fields and run the finish again.
 9. **Hand off (only if `khr-publisher` is one of your destinations):** for a `complete` outcome, run the `/khr-job-prep` package step, then `send_file(to="khr-publisher", path=<the tar>, text="KHR_PUBLISH_PACKAGE sha256=<hex>")` and end the turn. When its `KHR_PUBLISH={...}` reply arrives, reply in the thread with the MR links or the refusal. Without that destination, stop after step 8.

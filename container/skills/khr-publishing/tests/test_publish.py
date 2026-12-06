@@ -17,8 +17,10 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "scripts"))
 sys.path.insert(0, str(HERE.parents[1] / "khr-job-prep" / "scripts"))
 
+import khrjob
 import package_job
 import publish
+from khrjob import JobError
 from publish import PublishError
 
 IDENT = ("khrbotnv", "bot@example.invalid")
@@ -610,6 +612,52 @@ class PublishTest(unittest.TestCase):
         req = {"project_id": 7, "kind": "mr", "iid": 42}
         sha = retar(pkg, {"request.json": json.dumps(req).encode()})
         self.refused(pkg, sha, "404")
+
+    # --- writing (ASD-STE100) ---------------------------------------------------------
+
+    def test_non_ste_note_is_refused_before_any_gitlab_call(self) -> None:
+        self.f.note = (
+            "**Job status:** complete\n\n"
+            "It is imperative that reviewers ensure the robust new VU is checked.\n"
+        )
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "package text does not follow ASD-STE100", execute=True)
+        with self.assertRaises(PublishError) as ctx:
+            self.run_(pkg, sha, execute=True)
+        msg = str(ctx.exception)
+        self.assertIn("note.md line 3: unapproved word 'ensure': make sure", msg)
+        self.assertIn("note.md line 3: unapproved word 'robust'", msg)
+        self.assertEqual(self.api.calls, [])  # a local check: no network at all
+        self.assertEqual(self.f.remote_topic(), "")
+        self.assertEqual(self.api.notes, [])
+
+    def test_long_sentence_in_note_is_refused(self) -> None:
+        self.f.note = "**Job status:** complete\n\n" + " ".join(["word"] * 26) + ".\n"
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "note.md line 3: sentence has 26 words, max 25")
+
+    def test_non_ste_draft_title_is_refused(self) -> None:
+        pkg, sha = self.f.package(draftTitle="Draft: Leverage the new VUID")
+        self.refused(pkg, sha, "draftTitle line 1: unapproved word 'Leverage': use")
+        self.assertEqual(self.api.calls, [])
+
+    def test_missing_checker_refuses_the_package(self) -> None:
+        pkg, sha = self.f.package()
+        gone = (Path("/nonexistent/ste_check.py"),)
+        # main() reports a JobError as {"status": "refused"}.
+        with (
+            mock.patch.object(khrjob, "STE_CHECKER_PATHS", gone),
+            self.assertRaisesRegex(JobError, "STE writing checker .* is missing"),
+        ):
+            self.run_(pkg, sha, execute=True)
+        self.assertEqual(self.api.calls, [])
+        self.assertEqual(self.f.remote_topic(), "")
+
+    def test_posted_note_body_passes_the_checker(self) -> None:
+        pkg, sha = self.f.package()
+        self.run_(pkg, sha, execute=True)
+        check = khrjob.load_ste_checker()
+        self.assertEqual(check(self.api.notes[0]["body"]), [])
 
     def test_cli_has_no_manifest_override(self) -> None:
         with self.assertRaises(SystemExit):

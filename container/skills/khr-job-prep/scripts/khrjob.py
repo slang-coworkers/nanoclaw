@@ -3,19 +3,67 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 MAX_INSTRUCTIONS_BYTES = 1024 * 1024
 STATUS_MAX = 64
 
+# The ASD-STE100 checker of the khr-ste-writing skill. The first path is fixed
+# relative to these scripts (they resolve to /app/skills/<skill>/scripts in the
+# container, and to container/skills/<skill>/scripts in the repository); the
+# second is the container mount. There is no override and no way to skip it.
+STE_CHECKER_PATHS = (
+    Path(__file__).resolve().parents[2]
+    / "khr-ste-writing"
+    / "scripts"
+    / "ste_check.py",
+    Path("/app/skills/khr-ste-writing/scripts/ste_check.py"),
+)
+STE_SHOWN = 20  # findings listed in one refusal; the count names the rest
+SteCheck = Callable[[str], "list[tuple[int, str]]"]
+
 
 class JobError(RuntimeError):
     """A deterministic, reportable job failure."""
+
+
+def load_ste_checker() -> SteCheck:
+    """The skill's ``check_text``. A missing or broken checker fails closed."""
+    for path in STE_CHECKER_PATHS:
+        if not path.is_file():
+            continue
+        spec = importlib.util.spec_from_file_location("khr_ste_check", path)
+        if spec is None or spec.loader is None:
+            break
+        module = importlib.util.module_from_spec(spec)
+        try:
+            spec.loader.exec_module(module)
+        except (Exception, SystemExit) as exc:  # any import failure fails closed
+            raise JobError(f"the STE checker {path} does not load: {exc}") from exc
+        check = getattr(module, "check_text", None)
+        if callable(check):
+            return check
+        break
+    raise JobError(
+        "the STE writing checker (khr-ste-writing/scripts/ste_check.py) is missing "
+        "or has no check_text; the khr-ste-writing skill must be installed, and "
+        "the check is never skipped"
+    )
+
+
+def ste_findings(check: SteCheck, label: str, text: str) -> list[str]:
+    """Every ASD-STE100 finding in ``text``, each as ``<label> line N: <rule>: <fix>``.
+
+    Line numbers count from the first line of ``text``. ``check`` (from
+    ``load_ste_checker``) runs without a glossary table: khr has no glossary.
+    """
+    return [f"{label} line {n}: {msg}" for n, msg in check(text)]
 
 
 def now_iso() -> str:

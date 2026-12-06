@@ -22,6 +22,9 @@ Verification trusts nothing in the package:
   regular non-sparse files, bounded in count and size;
 - the outcome is ``complete`` with no incidents or problems, for well-formed job,
   change set and repositories (no duplicates);
+- ``note.md`` and the Draft MR title pass the ASD-STE100 checker of the
+  ``khr-ste-writing`` skill, the same check ``finish_job.py`` ran (a local check,
+  before any GitLab call; a missing checker refuses the package);
 - every changed repository is in the manifest and the job's project scope, with the
   derived ``khr/<job>/<repo>`` topic and the manifest's target-branch policy; both
   projects are private on GitLab and the note's issue or MR exists;
@@ -72,7 +75,16 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parents[2] / "khr-job-prep" / "scripts")
 )
 
-from khrjob import JobError, git_env, now_iso, read_json, write_json
+from khrjob import (
+    STE_SHOWN,
+    JobError,
+    git_env,
+    load_ste_checker,
+    now_iso,
+    read_json,
+    ste_findings,
+    write_json,
+)
 
 DEFAULT_MANIFEST = "/workspace/agent/khr-manifest.json"
 DEFAULT_ROOT = "/workspace/agent/publish"
@@ -252,6 +264,22 @@ def _json(members: dict[str, bytes], name: str) -> Any:
         return json.loads(members[name].decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise PublishError(f"{name} is not valid JSON") from exc
+
+
+def check_writing(note_text: str, draft_title: str) -> None:
+    """Refuse a note or Draft MR title with ASD-STE100 findings: nothing non-STE is posted."""
+    check = load_ste_checker()
+    findings = ste_findings(check, "note.md", note_text) + ste_findings(
+        check, "draftTitle", draft_title.removeprefix("Draft: ")
+    )
+    if findings:
+        shown = "; ".join(findings[:STE_SHOWN])
+        more = len(findings) - STE_SHOWN
+        raise PublishError(
+            "package text does not follow ASD-STE100: "
+            + shown
+            + (f" (+{more} more)" if more > 0 else "")
+        )
 
 
 def safe_note(text: str) -> str:
@@ -570,6 +598,7 @@ def verify(
         note_text = members["note.md"].decode("utf-8")
     except UnicodeDecodeError as exc:
         raise PublishError("note.md is not UTF-8") from exc
+    check_writing(note_text, outcome["draftTitle"])
     scope = manifest.get("jobRepositories", {}).get(str(pid))
     if scope is None:
         raise PublishError(f"project {pid} is not in the manifest's job scope")

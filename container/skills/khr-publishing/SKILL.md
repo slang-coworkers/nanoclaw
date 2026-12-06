@@ -35,6 +35,7 @@ Before any write, in one process under an exclusive lock, using the fixed instal
 
 - **The package.** It is read once, and its SHA-256 matches the message. The same bytes are extracted into a fresh directory. Only `outcome.json`, `request.json`, `note.md` and `<repo>.bundle` are allowed, as plain, non-sparse files within count and size limits.
 - **The outcome.** It is `complete`, with no incidents or problems.
+- **The writing.** `note.md` and the Draft MR title pass the ASD-STE100 checker of the `khr-ste-writing` skill, the same check `finish_job.py` ran. This is a local check, done before any GitLab call. If the checker is missing, the package is refused.
 - **Scope and policy.** Every changed repository is in the manifest and the job's project scope. Each has the derived `khr/<job>/<repo>` topic, and its target branch follows the manifest's policy. Both projects are private, and the note's issue or MR exists.
 - **The bundle.** It names exactly the topic at the outcome head. It is imported into a per-run quarantine repository that borrows the cache's objects. All checks and the push run there, and the quarantine is discarded on every exit, so a rejected bundle leaves nothing in the persistent cache.
 - **History.**
@@ -51,6 +52,6 @@ Every step is journaled in `publish-log.jsonl`, with the intent written and fsyn
 2. **MR preflight, before the push.** Every MR from the topic branch must be this publisher's own open Draft MR for the same target. A closed or merged one is never replaced.
 3. **Push** with `--force-with-lease` against the verified tip, or with "must not exist" for a new branch. The fast-forward check still applies.
 4. **MR.** Reuse the Draft MR, or create it.
-5. **Note.** Post `note.md` with quick-action lines (`/close`, `/ready`…) and HTML comments escaped, plus the MR links and a trailing marker. The thread is checked for the marker before any write, and a note that already carries it is never posted again.
+5. **Note.** Post `note.md` with quick-action lines (`/close`, `/ready`…) and HTML comments escaped, plus the MR links and a trailing marker. The thread is checked for the marker before any write, and a note with that marker is never posted again.
 
 Publishing needs `"publishEnabled": true` in the manifest **and** `KHR_PUBLISH_ENABLED=1`. These switches stop a bad *package*. The boundary against a misbehaving agent is the gateway, which holds the only write key.
