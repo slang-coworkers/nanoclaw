@@ -28,7 +28,15 @@ confirms the injection only when all of these hold:
      thread (for a ``dashboard`` channel with no such session, the agent
      group's session for that thread: the router's cross-channel fallback);
      ``shared``: the session of this messaging group with no thread;
-     ``agent-shared``: the agent group's sessions.
+     ``agent-shared``: the agent group's newest session (not a ``system:``
+     task lane);
+   - every lookup uses the filters and order of ``src/db/sessions.ts``
+     (``findSessionForAgent``, ``findSessionByAgentThread``,
+     ``findSessionByAgentGroup``): only ``status = 'active'`` sessions of the
+     sender's privilege (``sessionPrivilege``), one row each. So a closed
+     session or a session of the other privilege never stops the fallback.
+     The router's ``gh-issue``/``gh-pr`` thread collapse does not apply:
+     intake's threads are ``khr:…``.
 
 2. Its ``channel_type`` and ``platform_id`` are this line's, and its
    ``thread_id`` is the effective thread (NULL when threading is off).
@@ -118,6 +126,7 @@ class InboundConfirmer:
         channel_type: str,
         platform_id: str,
         policy: ThreadPolicy | None = None,
+        privilege: str = "open",
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
     ):
@@ -126,6 +135,9 @@ class InboundConfirmer:
         self.channel_type = channel_type
         self.platform_id = platform_id
         self.policy = policy or ThreadPolicy.for_channel(channel_type)
+        if privilege not in ("open", "closed"):
+            raise ValueError("privilege is open or closed")
+        self.privilege = privilege
         self.sleep = sleep
         self.clock = clock
 
@@ -158,33 +170,35 @@ class InboundConfirmer:
             mode = wiring["session_mode"] or "shared"
             if threads_on and mode != "agent-shared" and is_group:
                 mode = "per-thread"
-            group, mg = self.agent_group_id, wiring["mg"]
+            group, mg, priv = self.agent_group_id, wiring["mg"], self.privilege
+            # The lookups of src/db/sessions.ts, with their filters (active
+            # status, the sender's privilege) and their order, one row each.
             if mode == "agent-shared":
-                rows = db.execute(
-                    "SELECT id FROM sessions WHERE agent_group_id = ?", (group,)
-                ).fetchall()
-            elif mode == "per-thread":
+                # findSessionByAgentGroup
                 rows = db.execute(
                     "SELECT id FROM sessions WHERE agent_group_id = ? "
-                    "AND messaging_group_id = ? AND thread_id IS ?",
-                    (group, mg, effective),
+                    "AND status = 'active' AND NOT (messaging_group_id IS NULL "
+                    "AND thread_id IS NOT NULL AND thread_id LIKE 'system:%') "
+                    "AND privilege = ? ORDER BY created_at DESC LIMIT 1",
+                    (group, priv),
                 ).fetchall()
-                if (
-                    not rows
-                    and effective is not None
-                    and self.channel_type == "dashboard"
-                ):
+            else:
+                # findSessionForAgent; shared mode looks up with no thread.
+                lookup = None if mode == "shared" else effective
+                rows = db.execute(
+                    "SELECT id FROM sessions WHERE agent_group_id = ? "
+                    "AND messaging_group_id = ? AND thread_id IS ? "
+                    "AND status = 'active' AND privilege = ? LIMIT 1",
+                    (group, mg, lookup, priv),
+                ).fetchall()
+                if not rows and lookup is not None and self.channel_type == "dashboard":
+                    # The router's cross-channel fallback: findSessionByAgentThread.
                     rows = db.execute(
                         "SELECT id FROM sessions WHERE agent_group_id = ? "
-                        "AND thread_id = ?",
-                        (group, effective),
+                        "AND thread_id = ? AND status = 'active' AND privilege = ? "
+                        "ORDER BY created_at ASC, id ASC LIMIT 1",
+                        (group, lookup, priv),
                     ).fetchall()
-            else:
-                rows = db.execute(
-                    "SELECT id FROM sessions WHERE agent_group_id = ? "
-                    "AND messaging_group_id = ? AND thread_id IS NULL",
-                    (group, mg),
-                ).fetchall()
             return [str(r[0]) for r in rows], effective
         finally:
             db.close()

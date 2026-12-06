@@ -192,6 +192,7 @@ class FakeHost:
         is_group: int = 1,
         supports_threads: bool = True,
         declared_threads: bool = True,
+        privilege: str = "open",
     ):
         self.data_dir = data_dir
         self.agent_group = agent_group
@@ -202,6 +203,7 @@ class FakeHost:
         self.is_group = is_group
         self.supports_threads = supports_threads
         self.declared_threads = declared_threads
+        self.privilege = privilege
         data_dir.mkdir(parents=True)
         self.central = data_dir / "v2.db"
         db = sqlite3.connect(self.central)
@@ -212,7 +214,8 @@ class FakeHost:
             "messaging_group_id TEXT, agent_group_id TEXT, session_mode TEXT, "
             "threads INTEGER);"
             "CREATE TABLE sessions (id TEXT PRIMARY KEY, agent_group_id TEXT, "
-            "messaging_group_id TEXT, thread_id TEXT);"
+            "messaging_group_id TEXT, thread_id TEXT, status TEXT DEFAULT 'active', "
+            "privilege TEXT NOT NULL DEFAULT 'open', created_at TEXT NOT NULL);"
         )
         db.execute(
             "INSERT INTO messaging_groups VALUES ('mg-1', ?, ?, ?, ?)",
@@ -234,33 +237,72 @@ class FakeHost:
             mode = "per-thread"
         return mode, (thread if on else None)
 
+    def add_session(
+        self,
+        sid: str,
+        thread: str | None,
+        mg: str = "mg-1",
+        status: str = "active",
+        privilege: str = "open",
+        created_at: str = "2026-12-01T00:00:00Z",
+    ) -> Path:
+        """Plant a session row and its inbound.db (tests use it for old sessions)."""
+        db = sqlite3.connect(self.central)
+        db.execute(
+            "INSERT INTO sessions VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (sid, self.agent_group, mg, thread, status, privilege, created_at),
+        )
+        db.commit()
+        db.close()
+        return self._session_dir(sid)
+
     def session(self, thread: str | None, mode: str | None = None) -> Path:
-        """resolveSession: find or create the session dir for this line."""
+        """resolveSession (src/session-manager.ts) for the host's privilege."""
         mode = mode or self.effective(thread)[0]
         db = sqlite3.connect(self.central)
+        priv = self.privilege
         if mode == "agent-shared":
             row = db.execute(
-                "SELECT id FROM sessions WHERE agent_group_id = ?", (self.agent_group,)
+                "SELECT id FROM sessions WHERE agent_group_id = ? AND status = 'active' "
+                "AND privilege = ? ORDER BY created_at DESC LIMIT 1",
+                (self.agent_group, priv),
             ).fetchone()
-            key = None
         else:
             key = None if mode == "shared" else thread
             row = db.execute(
                 "SELECT id FROM sessions WHERE agent_group_id = ? "
-                "AND messaging_group_id = 'mg-1' AND thread_id IS ?",
-                (self.agent_group, key),
+                "AND messaging_group_id = 'mg-1' AND thread_id IS ? "
+                "AND status = 'active' AND privilege = ?",
+                (self.agent_group, key, priv),
             ).fetchone()
+            if row is None and key is not None:
+                # dashboard cross-channel fallback: findSessionByAgentThread
+                row = db.execute(
+                    "SELECT id FROM sessions WHERE agent_group_id = ? AND thread_id = ? "
+                    "AND status = 'active' AND privilege = ? "
+                    "ORDER BY created_at ASC, id ASC LIMIT 1",
+                    (self.agent_group, key, priv),
+                ).fetchone()
         if row is None:
             sid = f"sess-{len(db.execute('SELECT id FROM sessions').fetchall()) + 1}"
             create_key = thread if mode == "per-thread" else None
             db.execute(
-                "INSERT INTO sessions VALUES (?, ?, 'mg-1', ?)",
-                (sid, self.agent_group, create_key),
+                "INSERT INTO sessions VALUES (?, ?, 'mg-1', ?, 'active', ?, ?)",
+                (
+                    sid,
+                    self.agent_group,
+                    create_key,
+                    priv,
+                    datetime.now(timezone.utc).isoformat(),
+                ),
             )
             db.commit()
         else:
             sid = row[0]
         db.close()
+        return self._session_dir(sid)
+
+    def _session_dir(self, sid: str) -> Path:
         path = self.data_dir / "v2-sessions" / self.agent_group / sid
         if not path.exists():
             path.mkdir(parents=True)

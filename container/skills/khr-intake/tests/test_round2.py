@@ -147,7 +147,8 @@ class StrictConfirmationTests(Base):
             db.close()
             central = sqlite3.connect(self.env.dir / "data" / "v2.db")
             central.execute(
-                "INSERT INTO sessions VALUES ('sess-x', 'ag-2', 'mg-1', NULL)"
+                "INSERT INTO sessions VALUES ('sess-x', 'ag-2', 'mg-1', NULL, "
+                "'active', 'open', '2026-12-01T00:00:00Z')"
             )
             central.commit()
             central.close()

@@ -85,6 +85,7 @@ _CONFIG_KEYS = {
     "groupDir",
     "agentGroupId",
     "channelThreads",
+    "sessionPrivilege",
     "dataDir",
     "intervalSeconds",
     "maxRequestsPerProject",
@@ -164,6 +165,7 @@ class Config:
     group_dir: Path
     agent_group_id: str
     thread_policy: ThreadPolicy
+    session_privilege: str
     data_dir: Path
     interval: float = DEFAULT_INTERVAL
     max_requests: int = 200
@@ -362,6 +364,9 @@ def load_config(path: Path, root: Path | None) -> Config:
         policy = ThreadPolicy(
             threads["supportsThreads"], threads["dm"], threads["group"]
         )
+    privilege = doc.get("sessionPrivilege", "open")
+    if privilege not in ("open", "closed"):
+        raise ConfigError("sessionPrivilege must be open or closed")
     try:
         ReadOnlyGitLab(doc["gitlabUrl"], transport=lambda _url: ([], {}))
     except ReadOnlyError as exc:
@@ -381,6 +386,7 @@ def load_config(path: Path, root: Path | None) -> Config:
         group_dir=group_dir,
         agent_group_id=doc["agentGroupId"],
         thread_policy=policy,
+        session_privilege=privilege,
         data_dir=Path(doc.get("dataDir") or cli_socket.parent).expanduser(),
         interval=_number(doc, "intervalSeconds", DEFAULT_INTERVAL, 5),
         max_requests=max_requests,
@@ -576,6 +582,7 @@ class Intake:
             config.channel_type,
             config.platform_id,
             config.thread_policy,
+            config.session_privilege,
         )
         self.uid = os.getuid() if uid is None else uid
         self._users: dict[int, dict[str, Any]] = {}
