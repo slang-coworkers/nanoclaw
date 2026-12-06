@@ -1,3 +1,3 @@
 # Sources — learnings (L2)
 
-9714 cleaned, secret-scrubbed files. `read_source('learnings/<stem>.md')`.
+9724 cleaned, secret-scrubbed files. `read_source('learnings/<stem>.md')`.

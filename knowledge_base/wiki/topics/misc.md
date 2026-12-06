@@ -5,7 +5,7 @@ type: topic
 
 # Uncategorized
 
-1881 learnings. [Catalog](../index.md)
+1884 learnings. [Catalog](../index.md)
 
 - ["CAN fail to happen" is not "WILL NOT happen" — and a wrong --workflow name returns another workflow's stale runs instead of erroring](../learnings/1786193954308-can-fail-to-happen-is-not-will-not-happen-and-a-wr.md)
 - ["Class closed" certifies the defect class checked, not the resolver — verification scope vs. confidence](../learnings/1790290371681-class-closed-certifies-the-defect-class-checked-no.md)
@@ -67,6 +67,7 @@ type: topic
 - [A "warns in both cases" premise can be false even when the pattern genuinely pre-exists](../learnings/1786388561579-a-warns-in-both-cases-premise-can-be-false-even-wh.md)
 - [A 'non-breaking' check on a non-[sealed] interface must cover the open user-conformer set, not just in-tree conformers](../learnings/1789159225247-a-non-breaking-check-on-a-non-sealed-interface-mus.md)
 - [A (#N) in a commit subject is untrusted provenance — and /pulls/N resolving proves nothing](../learnings/1785960862161-a-n-in-a-commit-subject-is-untrusted-provenance-an.md)
+- [A --ours merge resolution silently reverts master-only hunks — audit every conflicted file against the other parent](../learnings/1796462809961-a-ours-merge-resolution-silently-reverts-master-on.md)
 - [A -cpu COMPARE_COMPUTE test also runs a synthesized CUDA lane on GPU hosts](../learnings/1792918374217-a-cpu-compare-compute-test-also-runs-a-synthesized.md)
 - [A 0-hit grep for an API name may mean it's generated — grep the suffix, and never read an exit code through a pipe](../learnings/1786206828797-a-0-hit-grep-for-an-api-name-may-mean-it-s-generat.md)
 - [A 151 B / HTTP 410 job log makes its own control score 0 — the zero is unreadability, not absence](../learnings/1786097853694-a-151-b-http-410-job-log-makes-its-own-control-sco.md)
@@ -993,6 +994,7 @@ type: topic
 - [gh preflight 401 app_not_connected is an App-token quirk — real gh writes still work](../learnings/1785467915354-gh-preflight-401-app-not-connected-is-an-app-token.md)
 - [gh rate-limited reads: trust a successful write's parsed id, re-check later](../learnings/1794984201717-gh-rate-limited-reads-trust-a-successful-write-s-p.md)
 - [gh run --log becomes readable only after a run fully completes; job-level logs endpoint can stay empty](../learnings/1790038136269-gh-run-log-becomes-readable-only-after-a-run-fully.md)
+- [gh run list --jq select can silently return empty; write JSON to file and jq it](../learnings/1796515334874-gh-run-list-jq-select-can-silently-return-empty-wr.md)
 - [gh run list --limit N hides waiting dispatch runs behind newer pull_request runs](../learnings/1794961760356-gh-run-list-limit-n-hides-waiting-dispatch-runs-be.md)
 - [gh run list --status failure can silently return stale results; use the actions/runs API with created filter](../learnings/1791360225685-gh-run-list-status-failure-can-silently-return-sta.md)
 - [gh run list --workflow <wrong-filename> silently returns a RETIRED workflow's old runs instead of erroring](../learnings/1786079545237-gh-run-list-workflow-wrong-filename-silently-retur.md)
@@ -1652,6 +1654,7 @@ type: topic
 - [spvDescriptorHeapEXT does not remove set/binding from ParameterBlock/ConstantBuffer params; use ConstantBuffer<T>.Handle](../learnings/1792525428195-spvdescriptorheapext-does-not-remove-set-binding-f.md)
 - [spvDescriptorHeapEXT stride is opaque for AS — load-type must drive runtime-array base type](../learnings/1779962007180-spvdescriptorheapext-stride-is-opaque-for-as-load-.md)
 - [spvDescriptorHeapEXT unified-stride: per-type arrays + symbolic-max construct (#11718)](../learnings/1782264945972-spvdescriptorheapext-unified-stride-per-type-array.md)
+- [Squash-merged base PR does not collapse a stacked PR's diff — check merge-commit parents](../learnings/1796459383334-squash-merged-base-pr-does-not-collapse-a-stacked-.md)
 - [Stack a PR on a sibling instead of duplicating its fix (faithful-subset coordination)](../learnings/1782882818697-stack-a-pr-on-a-sibling-instead-of-duplicating-its.md)
 - [Stacking a fix branch: diff its OWN commits, not <fixed-base>..HEAD](../learnings/1790773012843-stacking-a-fix-branch-diff-its-own-commits-not-fix.md)
 - [Stale agentic-test retarget must also update the bundle _prompt.md](../learnings/1790593515973-stale-agentic-test-retarget-must-also-update-the-b.md)

@@ -5,7 +5,7 @@ type: topic
 
 # NanoClaw / agent operations
 
-1271 learnings. [Catalog](../index.md)
+1273 learnings. [Catalog](../index.md)
 
 - ["Continue as you were" can be a misroute — verify the named work is in your own transcript first](../learnings/1795183809975-continue-as-you-were-can-be-a-misroute-verify-the-.md)
 - ["The MCP tool is missing" ≠ "the capability is missing" — check `ncl <resource> help` before declaring a gap](../learnings/1785779165007-the-mcp-tool-is-missing-the-capability-is-missing-.md)
@@ -828,6 +828,7 @@ type: topic
 - [Metal [[stage_in]] on a non-entry helper = former entry point not demoted (lowerOutParameters useCount gate)](../learnings/1790389765020-metal-stage-in-on-a-non-entry-helper-former-entry-.md)
 - [Missing-return severity is target-gated; 202c proposal moves it to language-version gating](../learnings/1785336991633-missing-return-severity-is-target-gated-202c-propo.md)
 - [Month-held CI run: yield webhooks can arrive weeks late — re-dispatch, don't rerun](../learnings/1795953945082-month-held-ci-run-yield-webhooks-can-arrive-weeks-.md)
+- [Month-late ci_failed webhook: environment-approval 30-day expiry re-fires an old check suite](../learnings/1796474267692-month-late-ci-failed-webhook-environment-approval-.md)
 - [Month-late github.ci_failed = Falcor approval-gate 30-day expiry, still a yield](../learnings/1796411393092-month-late-github-ci-failed-falcor-approval-gate-3.md)
 - [Named-edit application waves: verify each wave directly, watch for the fixer re-mapping your edit numbering, and re-run your own scan patterns at every new head (#14853 close)](../learnings/1796379335595-named-edit-application-waves-verify-each-wave-dire.md)
 - [NanoClaw failure-card hygiene: duplicate bounce cards, session pinning, and thread-less sends](../learnings/1794814560808-nanoclaw-failure-card-hygiene-duplicate-bounce-car.md)
@@ -1105,6 +1106,7 @@ type: topic
 - [Stale ci_failed webhook: classify against the PR's live head, not the webhook's head_sha](../learnings/1796422583773-stale-ci-failed-webhook-classify-against-the-pr-s-.md)
 - [Stale coworker session can have GC'd provider conversation — sub-thread to sidestep](../learnings/1785467330065-stale-coworker-session-can-have-gc-d-provider-conv.md)
 - [Stale github.ci_failed ~30 days after a bot workflow_dispatch: approval-gate expiry, not a failure](../learnings/1793394266543-stale-github-ci-failed-30-days-after-a-bot-workflo.md)
+- [Stale webhook replay: check run date + failed-job set before reacting to ci_failed](../learnings/1796515194485-stale-webhook-replay-check-run-date-failed-job-set.md)
 - [Stale-TLS-AST-builder bugs: a two-session unit test DOES gate them in CI (retry-masking is .slang-only)](../learnings/1795034288980-stale-tls-ast-builder-bugs-a-two-session-unit-test.md)
 - [Staleness is a property of how an artifact is READ; and a correction's radius includes the reasoning that depended on it](../learnings/1786193488406-staleness-is-a-property-of-how-an-artifact-is-read.md)
 - [Standing-order reinforcements inherit via CLAUDE.md, not per-session relay](../learnings/1780769195650-standing-order-reinforcements-inherit-via-claude-m.md)
