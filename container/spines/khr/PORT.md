@@ -219,7 +219,7 @@ Still to come: the full toolchain image.
   - State is SQLite, keyed by `(project_id, note_id)`, with the intent committed before injection. An interrupted injection becomes `needs-operator`, never a resend.
   - `import-handled` loads the source bot's `khr-handover/1` manifest. Handled requests are never injected; open ones are listed for the operator.
   - Discovery runs in sweeps over the four to-do lists, with the position saved per page. A queued request is released only after a complete sweep covers it, in note order per thread.
-  - A request is `injected` only after its unique injection token is found in the right session's `inbound.db` (read-only), on a waking row from the CLI sender. A sent but unconfirmed line becomes `needs-operator`, never a resend.
+  - A request is `injected` only after its unique injection token is found in the right session's `inbound.db` (read-only), on a waking row from the CLI sender. The session and thread follow the router's own thread policy and session mode. A sent but unconfirmed line becomes `needs-operator`, never a resend.
   - Staging starts at the host-owned agent group folder and walks every component below it by directory descriptors with `O_NOFOLLOW`.
   - At execution time, the first step of `khr-implement` runs `khr-intake/scripts/verify_source.py`. It re-reads the note and stops the job when the note was edited, deleted or is no longer eligible. A replay job (`replay-dry-run`) skips this check.
   - A handover manifest older than the last accepted one for its deployment is refused.

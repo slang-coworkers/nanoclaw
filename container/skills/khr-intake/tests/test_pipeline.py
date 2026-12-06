@@ -354,13 +354,13 @@ class BoundaryAndBackoffTests(Base):
         self.assertEqual(self.env.fake.paths()[before:], ["/api/v4/user"])
 
     def test_request_budget_caps_a_poll(self) -> None:
-        self.env.config_doc["maxRequestsPerProject"] = 3
-        set_todos(self.env.routes, [todo(1, 11)])
+        self.env.config_doc["maxRequestsPerProject"] = 16
+        self.env.config_doc["drainRequests"] = 14
+        set_todos(self.env.routes, [todo(i, 11) for i in range(1, 9)])
         it = self.intake()
         it.poll_once()
-        # identity check + discovery's share; nothing is released before a
-        # complete sweep, so drain spends nothing.
-        self.assertLessEqual(it.gl.requests, 1 + 3)
+        # identity check + the project's budget, never more.
+        self.assertLessEqual(it.gl.requests, 1 + 16)
         self.assertIn("budget-reached", [e["event"] for e in self.env.events()])
 
     def test_transient_error_holds_later_notes_of_the_thread(self) -> None:

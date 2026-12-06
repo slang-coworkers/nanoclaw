@@ -47,15 +47,18 @@ class ConfigTests(unittest.TestCase):
                 self.load()
         # The install's own (gitignored) group folder is where agents read jobs.
         self.env.config_doc["groupDir"] = str(REPO / "groups" / "khr")
-        self.env.config_doc["jobsDir"] = str(
-            REPO / "groups" / "khr" / "incoming" / "jobs"
-        )
-        config = self.load()
-        self.assertEqual(config.jobs_parts, ("incoming", "jobs"))
+        self.env.config_doc["jobsDir"] = str(REPO / "groups" / "khr" / "jobs")
+        self.assertEqual(self.load().jobs_parts, ("jobs",))
 
     def test_jobs_dir_must_be_under_the_anchor(self) -> None:
         group = self.env.dir / "group"
-        for jobs in (self.env.dir / "jobs", group, group / ".." / "jobs"):
+        for jobs in (
+            self.env.dir / "jobs",
+            group,
+            group / ".." / "jobs",
+            group / "incoming" / "jobs",  # the workflow reads <group>/jobs only
+            group / "jobs" / "more",
+        ):
             self.env.config_doc["jobsDir"] = str(jobs)
             with self.assertRaises(ConfigError, msg=str(jobs)):
                 self.load()

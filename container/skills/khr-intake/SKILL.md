@@ -20,7 +20,7 @@ For each configured project: **source → queue → resolve → gate → stage �
 3. **Resolve.** Intake drains the queue on its own share of the request budget. A queued request is released only after a complete sweep covers it (see "Discovery"), then in note order per issue or MR. It reads the issue or MR and the note itself by id (`GET …/notes/<id>`), then the discussions.
 4. **Gate.** Intake applies every rule in PORT.md's "Bounded-context rules" table to the re-read note.
 5. **Stage.** Intake writes `request.json`, `reference-context.md` and the discussion snapshot into `<jobsDir>/<job>/`. The agent sees them at `/workspace/agent/jobs/<job>/`.
-6. **Inject.** Intake sends one routed line over the CLI socket. The thread is the issue or MR, so follow-ups share one session, in note order.
+6. **Inject.** Intake sends one routed line over the CLI socket. The thread is the issue or MR. With threading on (the dashboard default), each issue or MR gets its own session, and follow-ups share it, in note order. With threading off, the router drops the thread and every request goes to one session.
 7. **Confirm.** Intake finds the line in the session's `inbound.db` before it records `injected` (see "Confirmation").
 
 | Script | Role |
@@ -68,14 +68,15 @@ One JSON file, install-local, **outside the repository checkout**. Intake refuse
 | `cliSocket`, `channelType`, `platformId` | where injected lines go: the install's `data/cli.sock` and the agent group's wired chat |
 | `stateDir` | intake state (mode 0700 directory, 0600 files) |
 | `groupDir` | the agent group's folder on the host: the trusted staging anchor. Its parent (`groups/`) and the folder itself must be owned by the host user; each poll checks this and stops with exit 2 if not |
-| `jobsDir` | the agent group's jobs directory on the host. It must be inside `groupDir`; it is checked by name only, never resolved |
+| `jobsDir` | the agent group's jobs directory on the host. It must be exactly `<groupDir>/jobs`, because the workflow reads `/workspace/agent/jobs/<job>`. It is checked by name only, never resolved |
+| `channelThreads` | the target channel's thread facts, which live in the adapter's code, not in the DB: `{"supportsThreads", "dm", "group"}` (booleans: the adapter's capability and its declared `threads` defaults). Optional for `dashboard`, whose adapter declares `supportsThreads: true` and no defaults, so all three are true. Required for any other `channelType` |
 | `agentGroupId` | the id of the agent group the lines go to. Confirmation looks only at its sessions |
 | `intervalSeconds` | poll interval, default 15 (minimum 5), with ±20 % jitter |
 | `maxRequestsPerProject` | GitLab request budget per project per poll, default 200 |
 | `maxPagesPerScan` | to-do pages read per poll, across the sweep, default 20 (100 per page) |
 | `doneIntervalSeconds` | the shortest time between the starts of two sweeps, default 10 (0 allowed) |
 | `modelAliases` | the `{model=…}` alias set, copied from the source bot's config. With none, every `{model=…}` block is rejected as `unknown-model`. A valid block is still rejected for now (see "Model overrides") |
-| `drainRequests` | the share of `maxRequestsPerProject` kept for draining the queue, default half. Discovery gets the rest, which must be at least 1 request per poll. Drain also gets what discovery did not use |
+| `drainRequests` | the share of `maxRequestsPerProject` kept for draining the queue, default half. It must be at least `snapshotPagesPerPoll + 4` (see "Errors and limits"). Discovery gets the rest, which must be at least 1 request per poll. Drain also gets what discovery did not use |
 | `snapshotPagesPerPoll` | discussion pages read per request per poll, default 10. A longer list is read over several polls; there is no upper limit |
 | `confirmTimeoutSeconds` | how long to wait for the line in `inbound.db`, default 30 |
 | `dataDir` | the install's `data/` directory, which holds `v2.db` and `v2-sessions/`. Default: the directory of `cliSocket` |
@@ -107,7 +108,7 @@ The CLI chat is `strict`, so `cli:local` must be a member of the agent group: `n
 The source bot may mark a to-do done within seconds. So `TodoSource` reads **both** `state=pending` and `state=done`, for `action=mentioned` and `action=directly_addressed`.
 
 - **Sweeps.** One sweep reads the four lists in a fixed order, each from page 1 to its end: pending mentioned, pending directly addressed, done mentioned, done directly addressed. Pending comes first, so a to-do that moves to done during the sweep is still found in a done list. No sort order is assumed.
-- **Progress.** The sweep position (list and page) is saved with each page. Each poll goes on from there, up to `maxPagesPerScan` pages and the discovery budget. So every list makes progress across polls, even with a discovery budget of 1 request.
+- **Progress.** The sweep position (list and page) and the project's path are saved in the state. The path is read once at the start of each sweep (a project can be renamed) and saved at once, so a fresh `poll --once` spends its budget on the lists, not on that lookup again. The sweep position is saved with each page. Each poll goes on from there, up to `maxPagesPerScan` pages and the discovery budget. So every list makes progress across polls, even with a discovery budget of 1 request.
 - **Coverage.** When the last list ends, the sweep is complete, and its start time is saved as `coveredUntil`. A new sweep starts no sooner than `doneIntervalSeconds` after the last one started.
 - **Release.** A queued request is released when a complete sweep started at least 30 s (a clock margin) after its to-do was created. A note created earlier has an earlier to-do, so that sweep has found it too. Within one issue or MR, requests are released in note-id order, and a lane stops at its first unreleased request. So a follow-up never runs before an earlier note that was found in a later poll.
 - A to-do must name the configured project, action and state. Its `target_url` must be on the configured host and name the project's issue or MR. A mismatch fails the project's poll.
@@ -141,7 +142,7 @@ Each request is injected at most once:
 1. If a row exists for the key, the candidate is skipped before any GitLab request.
 2. Just before injection, intake reads the note again. If the note was edited or deleted, or its author changed, the request is `superseded`.
 3. Intake commits an `intent` row.
-4. Intake stages the files (see "Staging safety"). If an I/O error stops staging, nothing was sent: it deletes the intent, and a later poll retries. An unsafe path or an existing `.injected` marker makes the row `needs-operator`.
+4. Intake stages the files (see "Staging safety"). If an I/O error stops staging, nothing was sent: it deletes the intent, and a later poll retries. Later notes of the same issue or MR wait for that retry, so note order holds. An unsafe path or an existing `.injected` marker makes the row `needs-operator`.
 5. Intake sends the line. If the socket is missing or refuses the connection, nothing was sent: it deletes the intent and backs off. Any other send failure may have sent part of the line: the row becomes `needs-operator`.
 6. Intake waits for the line in the session's `inbound.db` (see "Confirmation"). If it does not appear within `confirmTimeoutSeconds`, the row becomes `needs-operator`. The line is never sent again.
 7. Intake writes `.injected` in the job directory and commits `injected`.
@@ -156,11 +157,11 @@ A successful `sendall()` only says the bytes left intake. The CLI socket sends n
 
 Each injection has a unique id: 128 random bits as 32 hex characters. Intake stores it with the `intent` row, and the last line of the sent text is `khr-injection: <id>`. A row confirms the injection only when all of these are true:
 
-1. **The session.** It is in a session that the router would pick for this line. Intake reads `<dataDir>/v2.db` with `mode=ro`: the messaging group with the configured `channelType` and `platformId`, the wiring of `agentGroupId` to it, and the wiring's `session_mode`:
-   - `per-thread`: the session of this messaging group and thread. For a `dashboard` channel, if there is none, the agent group's session for this thread (the router's cross-channel fallback);
-   - `shared`: the session of this messaging group with no thread;
-   - `agent-shared`: the agent group's sessions.
-2. **The address.** Its `channel_type`, `platform_id` and `thread_id` are this line's.
+1. **The session.** It is in the session that the router picks for this line. Intake works this out as `src/router.ts` does (`routeInbound`, `deliverToAgent`, `resolveSession`). It reads `<dataDir>/v2.db` with `mode=ro`: the messaging group with the configured `channelType`, `platformId` and `instance` equal to the channel type; its `is_group`; and the wiring of `agentGroupId` to it (`session_mode` and the `threads` override). With `channelThreads`:
+   - **Threading** is on when the wiring's `threads` asks for it (NULL inherits the channel's declared default for a DM or a group chat) and the adapter supports threads (`resolveThreadPolicy`). When it is off, the router drops the thread: the effective thread is NULL.
+   - **Session mode** is the wiring's `session_mode`, but threading on in a group chat makes it `per-thread`, unless it is `agent-shared`.
+   - `per-thread`: the session of this messaging group and the effective thread. For a `dashboard` channel with no such session, the agent group's session for that thread (the router's cross-channel fallback). `shared`: the session of this messaging group with no thread. `agent-shared`: the agent group's sessions.
+2. **The address.** Its `channel_type` and `platform_id` are this line's, and its `thread_id` is the effective thread (NULL when threading is off).
 3. **A waking chat row.** `kind = 'chat'` and `trigger = 1`. A context-only row (`trigger = 0`) does not count.
 4. **The CLI sender.** Its content has `sender = "cli"` and `senderId = "cli:local"`, as `src/channels/cli.ts` writes them.
 5. **The token.** The last line of its text is exactly `khr-injection: <id>`. Quoted text, a token in the middle of a message, or an older message for the same job do not match.
@@ -227,6 +228,7 @@ The exporter branch also ships `khr-handover/scripts/validate_manifest.py`. The 
 
 - Per project: an error backs off for `min(900 s, 15 s × 2^failures)`. A `Retry-After` on a 429 extends that, up to one hour. Other projects go on.
 - A request budget (`maxRequestsPerProject`) caps every poll. Discovery and drain each have a share (`drainRequests`). Progress is saved, and the next poll goes on.
+- **Drain floor.** Resolving one request saves progress only per discussion page. Between two saves it needs at most `snapshotPagesPerPoll + 4` requests: the issue or MR, the note, the author, then either one discussion page, or the diff pages for an inline hunk (at most `snapshotPagesPerPoll`) plus the note again before injection. So `drainRequests` must be at least that (14 by default); a smaller value is refused at load, because a request could never finish.
 - After a transient error on a note, later notes on the same issue or MR wait for a later poll, to keep note order.
 - Only a 404 from the exact note lookup (`GET …/notes/<id>`) makes a request `superseded` (`deleted`). A note that is missing from the discussion listing but still exists is retried later, with a fresh snapshot.
 - A discussion list longer than `snapshotPagesPerPoll` pages is read over several polls. Later notes on the same thread wait meanwhile.

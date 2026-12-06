@@ -98,16 +98,16 @@ class TodoSource:
         self.done_interval = timedelta(seconds=done_interval_seconds)
         self.log = log
         self.now = now
-        self._paths: dict[int, str] = {}
         self._ignored: set[int] = set()
 
     def _project_path(self, project_id: int) -> str:
-        if project_id not in self._paths:
-            meta = self.gl.get(f"/api/v4/projects/{project_id}")
-            if not isinstance(meta, dict) or meta.get("id") != project_id:
-                raise GitLabError("project identity mismatch")
-            self._paths[project_id] = str(meta["path_with_namespace"])
-        return self._paths[project_id]
+        meta = self.gl.get(f"/api/v4/projects/{project_id}")
+        if not isinstance(meta, dict) or meta.get("id") != project_id:
+            raise GitLabError("project identity mismatch")
+        path = meta.get("path_with_namespace")
+        if not isinstance(path, str) or not path:
+            raise GitLabError("project has no path")
+        return path
 
     def _load(self, project_id: int, sink: Sink) -> dict[str, Any]:
         raw = sink.cursor(project_id, SWEEP)
@@ -116,6 +116,7 @@ class TodoSource:
         cur.setdefault("page", 1)
         cur.setdefault("startedAt", None)
         cur.setdefault("coveredUntil", None)
+        cur.setdefault("path", None)
         return cur
 
     def covered_until(self, project_id: int, sink: Sink) -> datetime | None:
@@ -135,14 +136,20 @@ class TodoSource:
         sooner than ``done_interval`` after the previous one started.
         """
         cur = self._load(project_id, sink)
-        path = self._project_path(project_id)
         for _ in range(self.max_pages):
             now = self.now()
             if cur["startedAt"] is None:
                 last = cur["coveredUntil"]
                 if last and now - parse_ts(last) < self.done_interval:
                     return
-                cur.update(step=0, page=1, startedAt=now.isoformat())
+                # A new sweep reads the project path again (it can be renamed).
+                cur.update(step=0, page=1, startedAt=now.isoformat(), path=None)
+            if cur["path"] is None:
+                # Saved at once, so a later poll or a fresh process spends its
+                # budget on the lists, not on this lookup again.
+                cur["path"] = self._project_path(project_id)
+                sink.enqueue([], (project_id, SWEEP, json.dumps(cur)))
+            path = cur["path"]
             state, action = SCANS[cur["step"]]
             params = {"project_id": project_id, "state": state, "action": action}
             batch, next_page = self.gl.page("/api/v4/todos", params, cur["page"])

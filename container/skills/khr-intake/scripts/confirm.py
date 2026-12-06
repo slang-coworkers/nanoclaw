@@ -9,19 +9,29 @@ Each injection carries a unique id. Intake stores it with the intent and ends
 the sent text with the line ``khr-injection: <id>`` (``token_line``). A row
 confirms the injection only when all of these hold:
 
-1. It is in a session that the router would pick for this line. Intake reads
-   the central DB (``<dataDir>/v2.db``): the messaging group with the
-   configured channel type and platform id, the wiring of the configured agent
-   group to it (``messaging_group_agents.session_mode``), and then the
-   sessions of that agent group:
+1. It is in the session that the router would pick for this line, worked
+   out as ``src/router.ts`` does (``routeInbound`` → ``deliverToAgent`` →
+   ``resolveSession``), from the central DB (``<dataDir>/v2.db``, read-only)
+   and the target channel's thread facts (``ThreadPolicy``):
 
-   - ``per-thread``: the session for this messaging group and thread (or, for
-     a ``dashboard`` channel, the agent group's session for this thread, as
-     the router's cross-channel fallback does);
-   - ``shared``: the session for this messaging group with no thread;
-   - ``agent-shared``: the agent group's sessions.
+   - the messaging group is the one with the configured channel type and
+     platform id, and ``instance`` equal to the channel type (intake sends no
+     instance);
+   - threading is on when the wiring's ``threads`` column (NULL inherits the
+     channel's declared default for a DM or a group chat) asks for it AND the
+     channel adapter supports threads (``resolveThreadPolicy``). When it is
+     off, the router drops the thread: the row's ``thread_id`` is NULL;
+   - the session mode is the wiring's ``session_mode``, except that
+     threading on in a group chat (``is_group`` not 0) makes it
+     ``per-thread`` unless it is ``agent-shared``;
+   - ``per-thread``: the session of this messaging group and the effective
+     thread (for a ``dashboard`` channel with no such session, the agent
+     group's session for that thread: the router's cross-channel fallback);
+     ``shared``: the session of this messaging group with no thread;
+     ``agent-shared``: the agent group's sessions.
 
-2. Its ``channel_type``, ``platform_id`` and ``thread_id`` are this line's.
+2. Its ``channel_type`` and ``platform_id`` are this line's, and its
+   ``thread_id`` is the effective thread (NULL when threading is off).
 3. It is a waking chat row: ``kind = 'chat'`` and ``trigger = 1``.
 4. Its content is the CLI channel's shape, sent by the CLI sender
    (``sender = 'cli'``, ``senderId = 'cli:local'``; src/channels/cli.ts).
@@ -40,6 +50,7 @@ import re
 import sqlite3
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -51,6 +62,34 @@ TOKEN_PREFIX = "khr-injection: "
 CLOCK_MARGIN = timedelta(seconds=5)
 _SAFE_ID = re.compile(r"^[A-Za-z0-9._:-]+$")
 _TOKEN = re.compile(r"^[0-9a-f]{32}$")
+
+
+@dataclass(frozen=True)
+class ThreadPolicy:
+    """The target channel's thread facts, which live in adapter code, not the DB.
+
+    ``supports_threads`` is the adapter's capability; ``dm`` and ``group`` are
+    its declared ``threads`` defaults (``ChannelDefaults``). An adapter with no
+    declaration falls back to its capability in both contexts
+    (``fallbackChannelDefaults``). The dashboard adapter declares
+    ``supportsThreads: true`` and no defaults, so all three are true.
+    """
+
+    supports_threads: bool
+    dm: bool
+    group: bool
+
+    @classmethod
+    def for_channel(cls, channel_type: str) -> ThreadPolicy:
+        if channel_type == "dashboard":
+            return cls(True, True, True)
+        raise ValueError(f"no known thread policy for channel {channel_type!r}")
+
+    def enabled(self, wiring_threads: int | None, is_group: bool) -> bool:
+        """``resolveThreadPolicy`` in src/channels/channel-defaults.ts."""
+        inherited = self.group if is_group else self.dm
+        wanted = inherited if wiring_threads is None else wiring_threads != 0
+        return wanted and self.supports_threads
 
 
 def token_line(injection_id: str) -> str:
@@ -78,6 +117,7 @@ class InboundConfirmer:
         agent_group_id: str,
         channel_type: str,
         platform_id: str,
+        policy: ThreadPolicy | None = None,
         sleep: Callable[[float], None] = time.sleep,
         clock: Callable[[], float] = time.monotonic,
     ):
@@ -85,50 +125,67 @@ class InboundConfirmer:
         self.agent_group_id = agent_group_id
         self.channel_type = channel_type
         self.platform_id = platform_id
+        self.policy = policy or ThreadPolicy.for_channel(channel_type)
         self.sleep = sleep
         self.clock = clock
 
-    def sessions(self, thread: str) -> list[str]:
-        """Session ids the router would use for a line to ``thread``."""
+    def route(self, thread: str) -> tuple[list[str], str | None]:
+        """(session ids, effective thread) for a line to ``thread``, as the router."""
         central = self.data_dir / "v2.db"
         if not central.is_file():
-            return []
+            return [], None
         db = _ro(central)
+        db.row_factory = sqlite3.Row
         try:
             wiring = db.execute(
-                "SELECT m.id, w.session_mode FROM messaging_groups m "
+                "SELECT m.id AS mg, m.is_group, w.session_mode, w.threads "
+                "FROM messaging_groups m "
                 "JOIN messaging_group_agents w ON w.messaging_group_id = m.id "
-                "WHERE m.channel_type = ? AND m.platform_id = ? "
+                "WHERE m.channel_type = ? AND m.platform_id = ? AND m.instance = ? "
                 "AND w.agent_group_id = ?",
-                (self.channel_type, self.platform_id, self.agent_group_id),
-            ).fetchall()
-            ids: list[str] = []
-            for mg, mode in wiring:
-                if mode == "per-thread":
+                (
+                    self.channel_type,
+                    self.platform_id,
+                    self.channel_type,
+                    self.agent_group_id,
+                ),
+            ).fetchone()
+            if wiring is None:
+                return [], None
+            is_group = bool(wiring["is_group"])
+            threads_on = self.policy.enabled(wiring["threads"], is_group)
+            effective = thread if threads_on else None
+            mode = wiring["session_mode"] or "shared"
+            if threads_on and mode != "agent-shared" and is_group:
+                mode = "per-thread"
+            group, mg = self.agent_group_id, wiring["mg"]
+            if mode == "agent-shared":
+                rows = db.execute(
+                    "SELECT id FROM sessions WHERE agent_group_id = ?", (group,)
+                ).fetchall()
+            elif mode == "per-thread":
+                rows = db.execute(
+                    "SELECT id FROM sessions WHERE agent_group_id = ? "
+                    "AND messaging_group_id = ? AND thread_id IS ?",
+                    (group, mg, effective),
+                ).fetchall()
+                if (
+                    not rows
+                    and effective is not None
+                    and self.channel_type == "dashboard"
+                ):
                     rows = db.execute(
                         "SELECT id FROM sessions WHERE agent_group_id = ? "
-                        "AND messaging_group_id = ? AND thread_id = ?",
-                        (self.agent_group_id, mg, thread),
+                        "AND thread_id = ?",
+                        (group, effective),
                     ).fetchall()
-                    if not rows and self.channel_type == "dashboard":
-                        rows = db.execute(
-                            "SELECT id FROM sessions WHERE agent_group_id = ? "
-                            "AND thread_id = ?",
-                            (self.agent_group_id, thread),
-                        ).fetchall()
-                elif mode == "agent-shared":
-                    rows = db.execute(
-                        "SELECT id FROM sessions WHERE agent_group_id = ?",
-                        (self.agent_group_id,),
-                    ).fetchall()
-                else:
-                    rows = db.execute(
-                        "SELECT id FROM sessions WHERE agent_group_id = ? "
-                        "AND messaging_group_id = ? AND thread_id IS NULL",
-                        (self.agent_group_id, mg),
-                    ).fetchall()
-                ids += [str(r[0]) for r in rows]
-            return ids
+            else:
+                rows = db.execute(
+                    "SELECT id FROM sessions WHERE agent_group_id = ? "
+                    "AND messaging_group_id = ? AND thread_id IS NULL",
+                    (group, mg),
+                ).fetchall()
+            return [str(r[0]) for r in rows], effective
         finally:
             db.close()
 
@@ -152,7 +209,8 @@ class InboundConfirmer:
         group = self.agent_group_id
         if not _SAFE_ID.match(group) or group in (".", ".."):
             return False
-        for session in self.sessions(thread):
+        sessions, effective = self.route(thread)
+        for session in sessions:
             if not _SAFE_ID.match(session) or session in (".", ".."):
                 continue
             path = self.data_dir / "v2-sessions" / group / session / "inbound.db"
@@ -166,8 +224,8 @@ class InboundConfirmer:
                 rows = db.execute(
                     "SELECT content, timestamp FROM messages_in WHERE kind = 'chat' "
                     "AND trigger = 1 AND channel_type = ? AND platform_id = ? "
-                    "AND thread_id = ? AND instr(content, ?) > 0",
-                    (self.channel_type, self.platform_id, thread, injection_id),
+                    "AND thread_id IS ? AND instr(content, ?) > 0",
+                    (self.channel_type, self.platform_id, effective, injection_id),
                 ).fetchall()
             except sqlite3.Error:
                 rows = []

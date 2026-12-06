@@ -54,7 +54,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import handover
 import staging
-from confirm import InboundConfirmer, token_line
+from confirm import InboundConfirmer, ThreadPolicy, token_line
 from context import find_hunk, position_of, reference_context, snapshot, split_budget
 from gitlab_read import BudgetExceeded, GitLabError, ReadOnlyError, ReadOnlyGitLab
 from mention import DEFAULT_MODEL_ALIASES, parse_mention
@@ -84,6 +84,7 @@ _CONFIG_KEYS = {
     "jobsDir",
     "groupDir",
     "agentGroupId",
+    "channelThreads",
     "dataDir",
     "intervalSeconds",
     "maxRequestsPerProject",
@@ -162,6 +163,7 @@ class Config:
     jobs_dir: Path
     group_dir: Path
     agent_group_id: str
+    thread_policy: ThreadPolicy
     data_dir: Path
     interval: float = DEFAULT_INTERVAL
     max_requests: int = 200
@@ -180,6 +182,25 @@ class Config:
     def jobs_parts(self) -> tuple[str, ...]:
         """The jobs dir as path components below the group folder (the anchor)."""
         return self.jobs_dir.relative_to(self.group_dir).parts
+
+
+def resolve_floor(snapshot_pages: int) -> int:
+    """The most GitLab requests one candidate spends between two checkpoints.
+
+    Only discussion pages are saved across polls. Everything else in one
+    ``handle()`` must fit in a single poll's drain budget:
+
+    - the issue or MR, the note by id, and the author (3 requests; after a
+      404 on the issue or MR, the note by id is the 2nd and last);
+    - one discussion page, so a resumed snapshot always advances (each page
+      is saved as it is read);
+    - or, once the snapshot is complete: the diff pages for an inline MR hunk
+      (at most ``snapshotPagesPerPoll``) and the note by id again just before
+      injection (1).
+
+    The larger of the two is 3 + snapshotPagesPerPoll + 1.
+    """
+    return snapshot_pages + 4
 
 
 def _pos_int(doc: dict[str, Any], key: str, default: int) -> int:
@@ -292,8 +313,9 @@ def load_config(path: Path, root: Path | None) -> Config:
         if not p.is_absolute() or p.name in ("", ".", "..") or ".." in p.parts:
             raise ConfigError(f"{key} must be an absolute path to a directory")
     # Lexical check only: nothing below the anchor is resolved.
-    if not jobs_dir.is_relative_to(group_dir) or jobs_dir == group_dir:
-        raise ConfigError("jobsDir must be inside groupDir (the staging anchor)")
+    if jobs_dir != group_dir / "jobs":
+        # The workflow reads /workspace/agent/jobs/<job>: <groupDir>/jobs on the host.
+        raise ConfigError("jobsDir must be exactly <groupDir>/jobs")
     cli_socket = Path(doc["cliSocket"]).expanduser()
     check_outside_repo(state_dir, "stateDir", root)
     check_outside_repo(group_dir, "groupDir", root, allow_groups=True)
@@ -305,11 +327,40 @@ def load_config(path: Path, root: Path | None) -> Config:
         raise ConfigError("modelAliases must be a list of names")
     max_requests = _pos_int(doc, "maxRequestsPerProject", 200)
     drain = _pos_int(doc, "drainRequests", max(1, max_requests // 2))
+    snapshot_pages = _pos_int(doc, "snapshotPagesPerPoll", 10)
+    if drain < resolve_floor(snapshot_pages):
+        # Resolution saves progress only per discussion page. The rest of it
+        # must fit in one poll's drain budget, or a request never finishes.
+        raise ConfigError(
+            f"drainRequests must be at least {resolve_floor(snapshot_pages)} "
+            "(snapshotPagesPerPoll + 4)"
+        )
     if max_requests - drain < 1:
         # Discovery needs at least one request per poll to advance the sweep.
         raise ConfigError(
             "drainRequests must leave discovery at least 1 request per poll "
             "(drainRequests < maxRequestsPerProject)"
+        )
+    threads = doc.get("channelThreads")
+    if threads is None:
+        try:
+            policy = ThreadPolicy.for_channel(doc["channelType"])
+        except ValueError:
+            raise ConfigError(
+                "channelThreads is required for this channelType: "
+                "{supportsThreads, dm, group} from the channel adapter"
+            ) from None
+    elif (
+        not isinstance(threads, dict)
+        or set(threads) != {"supportsThreads", "dm", "group"}
+        or not all(type(v) is bool for v in threads.values())
+    ):
+        raise ConfigError(
+            "channelThreads must be {supportsThreads, dm, group} booleans"
+        )
+    else:
+        policy = ThreadPolicy(
+            threads["supportsThreads"], threads["dm"], threads["group"]
         )
     try:
         ReadOnlyGitLab(doc["gitlabUrl"], transport=lambda _url: ([], {}))
@@ -329,12 +380,13 @@ def load_config(path: Path, root: Path | None) -> Config:
         jobs_dir=jobs_dir,
         group_dir=group_dir,
         agent_group_id=doc["agentGroupId"],
+        thread_policy=policy,
         data_dir=Path(doc.get("dataDir") or cli_socket.parent).expanduser(),
         interval=_number(doc, "intervalSeconds", DEFAULT_INTERVAL, 5),
         max_requests=max_requests,
         drain_requests=drain,
         max_pages=_pos_int(doc, "maxPagesPerScan", 20),
-        snapshot_pages=_pos_int(doc, "snapshotPagesPerPoll", 10),
+        snapshot_pages=snapshot_pages,
         done_interval=_nonneg_int(doc, "doneIntervalSeconds", 10),
         confirm_timeout=_number(doc, "confirmTimeoutSeconds", 30, 0),
         model_aliases=frozenset(a.lower() for a in aliases)
@@ -523,6 +575,7 @@ class Intake:
             config.agent_group_id,
             config.channel_type,
             config.platform_id,
+            config.thread_policy,
         )
         self.uid = os.getuid() if uid is None else uid
         self._users: dict[int, dict[str, Any]] = {}
@@ -970,6 +1023,8 @@ class Intake:
         except staging.UnsafePath as exc:
             return self._needs_operator(c, req.job, f"unsafe staging path: {exc}")
         except OSError as exc:
+            # Nothing was sent: retry later. Hold the lane meanwhile, so a
+            # later note of this issue or MR never runs before this one.
             self.store.delete_intent(c.project_id, c.note_id)
             self.log(
                 "stage-failed",
@@ -978,7 +1033,7 @@ class Intake:
                 job=req.job,
                 error=type(exc).__name__,
             )
-            return "errors"
+            raise Pending(f"staging failed: {type(exc).__name__}") from None
         # 3. Send.
         to = {
             "channelType": cfg.channel_type,

@@ -173,9 +173,12 @@ def set_todos(r: dict[str, Any], todos: list[dict]) -> None:
 class FakeHost:
     """The nanoclaw host side of injection: a central DB and session inbound.dbs.
 
-    ``accept(text, to)`` writes the routed line as the router does: a waking
-    ``chat`` row from the CLI sender, in the session that the wiring's session
-    mode picks. Set ``accepting = False`` to model a line the host dropped.
+    ``accept(text, to)`` writes the routed line as ``src/router.ts`` does for
+    a routed CLI event: thread policy (``resolveThreadPolicy``), session-mode
+    promotion in a group chat, ``resolveSession``, then a waking ``chat`` row
+    from the CLI sender. The router's rules are written out here on their own,
+    from the TypeScript, not shared with ``confirm.py``.
+    Set ``accepting = False`` to model a line the host dropped.
     """
 
     def __init__(
@@ -185,47 +188,74 @@ class FakeHost:
         platform_id: str,
         agent_group: str = "ag-1",
         session_mode: str = "shared",
+        threads: int | None = None,
+        is_group: int = 1,
+        supports_threads: bool = True,
+        declared_threads: bool = True,
     ):
         self.data_dir = data_dir
         self.agent_group = agent_group
         self.accepting = True
         self.seq = 0
+        self.mode = session_mode
+        self.threads = threads
+        self.is_group = is_group
+        self.supports_threads = supports_threads
+        self.declared_threads = declared_threads
         data_dir.mkdir(parents=True)
         self.central = data_dir / "v2.db"
         db = sqlite3.connect(self.central)
         db.executescript(
             "CREATE TABLE messaging_groups (id TEXT PRIMARY KEY, channel_type TEXT, "
-            "platform_id TEXT, instance TEXT);"
+            "platform_id TEXT, instance TEXT, is_group INTEGER DEFAULT 0);"
             "CREATE TABLE messaging_group_agents (id TEXT PRIMARY KEY, "
-            "messaging_group_id TEXT, agent_group_id TEXT, session_mode TEXT);"
+            "messaging_group_id TEXT, agent_group_id TEXT, session_mode TEXT, "
+            "threads INTEGER);"
             "CREATE TABLE sessions (id TEXT PRIMARY KEY, agent_group_id TEXT, "
             "messaging_group_id TEXT, thread_id TEXT);"
         )
         db.execute(
-            "INSERT INTO messaging_groups VALUES ('mg-1', ?, ?, ?)",
-            (channel_type, platform_id, channel_type),
+            "INSERT INTO messaging_groups VALUES ('mg-1', ?, ?, ?, ?)",
+            (channel_type, platform_id, channel_type, is_group),
         )
         db.execute(
-            "INSERT INTO messaging_group_agents VALUES ('w-1', 'mg-1', ?, ?)",
-            (agent_group, session_mode),
+            "INSERT INTO messaging_group_agents VALUES ('w-1', 'mg-1', ?, ?, ?)",
+            (agent_group, session_mode, threads),
         )
         db.commit()
         db.close()
-        self.mode = session_mode
 
-    def session(self, thread: str | None) -> Path:
-        """The session dir for a thread, created as the router would."""
-        key = thread if self.mode == "per-thread" else None
+    def effective(self, thread: str | None) -> tuple[str, str | None]:
+        """(session mode, thread id) after the router's thread policy."""
+        wanted = self.declared_threads if self.threads is None else self.threads != 0
+        on = wanted and self.supports_threads
+        mode = self.mode
+        if on and mode != "agent-shared" and self.is_group != 0:
+            mode = "per-thread"
+        return mode, (thread if on else None)
+
+    def session(self, thread: str | None, mode: str | None = None) -> Path:
+        """resolveSession: find or create the session dir for this line."""
+        mode = mode or self.effective(thread)[0]
         db = sqlite3.connect(self.central)
-        row = db.execute(
-            "SELECT id FROM sessions WHERE agent_group_id = ? AND thread_id IS ?",
-            (self.agent_group, key),
-        ).fetchone()
+        if mode == "agent-shared":
+            row = db.execute(
+                "SELECT id FROM sessions WHERE agent_group_id = ?", (self.agent_group,)
+            ).fetchone()
+            key = None
+        else:
+            key = None if mode == "shared" else thread
+            row = db.execute(
+                "SELECT id FROM sessions WHERE agent_group_id = ? "
+                "AND messaging_group_id = 'mg-1' AND thread_id IS ?",
+                (self.agent_group, key),
+            ).fetchone()
         if row is None:
             sid = f"sess-{len(db.execute('SELECT id FROM sessions').fetchall()) + 1}"
+            create_key = thread if mode == "per-thread" else None
             db.execute(
                 "INSERT INTO sessions VALUES (?, ?, 'mg-1', ?)",
-                (sid, self.agent_group, key),
+                (sid, self.agent_group, create_key),
             )
             db.commit()
         else:
@@ -253,10 +283,18 @@ class FakeHost:
         kind: str = "chat",
         when: str | None = None,
         session_thread: str | None = "same",
+        row_thread: str | None = "same",
     ) -> None:
-        """Write one messages_in row (tests use it to plant look-alike rows)."""
-        thread = to["threadId"] if session_thread == "same" else session_thread
-        path = self.session(thread) / "inbound.db"
+        """Write one messages_in row as the router would.
+
+        Tests override ``session_thread`` (which per-thread session) or
+        ``row_thread`` (the row's thread_id) to plant look-alike rows.
+        """
+        mode, thread = self.effective(to["threadId"])
+        if session_thread != "same":
+            path = self.session(session_thread, "per-thread") / "inbound.db"
+        else:
+            path = self.session(thread, mode) / "inbound.db"
         self.seq += 2
         db = sqlite3.connect(path)
         db.execute(
@@ -269,7 +307,7 @@ class FakeHost:
                 trigger,
                 to["platformId"],
                 to["channelType"],
-                to["threadId"],
+                thread if row_thread == "same" else row_thread,
                 json.dumps(content),
             ),
         )

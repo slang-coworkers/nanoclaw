@@ -26,15 +26,14 @@ class AncestorSwapTests(Base):
 
     def setUp(self) -> None:
         super().setUp()
-        group = self.env.dir / "group"
-        self.env.config_doc["jobsDir"] = str(group / "incoming" / "jobs")
         self.outside = self.env.dir / "outside"
         (self.outside / "jobs").mkdir(parents=True)
         set_todos(self.env.routes, [todo(1, 11)])
 
-    def test_swapped_intermediate_directory_needs_operator(self) -> None:
-        # The agent replaces <group>/incoming with a link to a place it chose.
-        (self.env.dir / "group" / "incoming").symlink_to(self.outside)
+    def test_swapped_jobs_directory_needs_operator(self) -> None:
+        # The agent replaces <group>/jobs, the first component below the
+        # anchor, with a link to a place it chose.
+        (self.env.dir / "group" / "jobs").symlink_to(self.outside / "jobs")
         it = self.intake()
         it.poll_once()
         row = it.store.get(PID, 11)
@@ -43,11 +42,11 @@ class AncestorSwapTests(Base):
         self.assertEqual(list((self.outside / "jobs").iterdir()), [])
         self.assertEqual(self.env.sent, [])
 
-    def test_real_intermediate_directory_works(self) -> None:
+    def test_real_jobs_directory_works(self) -> None:
         it = self.intake()
         it.poll_once()
         self.assertEqual(it.store.get(PID, 11)["status"], "injected")
-        job = self.env.dir / "group" / "incoming" / "jobs" / "p7-i5-n11"
+        job = self.env.dir / "group" / "jobs" / "p7-i5-n11"
         self.assertTrue((job / "request.json").is_file())
 
     def test_swapped_anchor_is_refused(self) -> None:
