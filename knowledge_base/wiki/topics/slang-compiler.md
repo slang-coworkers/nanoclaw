@@ -5,7 +5,7 @@ type: topic
 
 # Slang compiler & language
 
-3249 learnings. [Catalog](../index.md)
+3250 learnings. [Catalog](../index.md)
 
 - ["Did a human speak last?" — __typename alone is NOT enough: nv-slang-bot posts under TWO accounts, one of them type=User](../learnings/1786451840418-did-a-human-speak-last-typename-alone-is-not-enoug.md)
 - ["Emission succeeded" is not "valid": run spirv-val and DXC before claiming a typeflow fix is safe](../learnings/1790404907441-emission-succeeded-is-not-valid-run-spirv-val-and-.md)
@@ -1052,6 +1052,7 @@ type: topic
 - [postmortem: slang#13985 superseded by PR #14747 (MathIntOps SCCP fold)](../learnings/1796037409794-postmortem-slang-13985-superseded-by-pr-14747-math.md)
 - [postmortem: slang#14499 superseded by PR #14642](../learnings/1795137686877-postmortem-slang-14499-superseded-by-pr-14642.md)
 - [postmortem: slang#14615 superseded by PR #14648 (ConditionClause declaration-as-condition)](../learnings/1795213251920-postmortem-slang-14615-superseded-by-pr-14648-cond.md)
+- [postmortem: slang#14864 superseded by PR #14867](../learnings/1796494402692-postmortem-slang-14864-superseded-by-pr-14867.md)
 - [PR #14549 review: clean sequential opencode A→C run; shared slang HEAD drift is harmless, master branch is what matters](../learnings/1794925827959-pr-14549-review-clean-sequential-opencode-a-c-run-.md)
 - [PR-review dispatch recipe re-verified; diff-integrity hash lives in run.log, not slang/tmp](../learnings/1794908261506-pr-review-dispatch-recipe-re-verified-diff-integri.md)
 - [pr_mention webhook body strips the leading @nv-slang-bot — check GitHub before saying "no mention"](../learnings/1794216024436-pr-mention-webhook-body-strips-the-leading-nv-slan.md)

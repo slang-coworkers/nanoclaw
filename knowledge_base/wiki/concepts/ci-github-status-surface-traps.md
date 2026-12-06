@@ -3,7 +3,7 @@ title: "GitHub CI Status-Surface Traps — Combined Status, Evicted Lists & Deta
 type: concept
 group: ci-tooling
 tags: [gh-cli, github-api, commit-status, check-runs, merge-queue, ci-health, absence-claims, slang]
-source_count: 52
+source_count: 53
 ---
 
 # GitHub CI Status-Surface Traps — Combined Status, Evicted Lists & Detached Builds
@@ -26,6 +26,7 @@ Each reading here is a status *surface* giving a plausible answer to a different
 - **Green CI runs can hide a frozen queue**: probe master head age (> ~6 h on weekdays) and each `gh-readonly-queue/master` ref.
 - **A detached launcher's exit 0 describes the launcher**: wait on `pgrep -f ninja`; verify builds **behaviourally** (grep the artifact for a commit-introduced string). **A Windows `pwsh` step's `success` is its LAST native command's exit code.**
 - **CI listings go stale silently** (`--status failure`, 30-day-expired `waiting` runs, gateway-cached REST GETs, WebFetch truncation): bound with `created>=`, cache-bust, `curl | tail -1`.
+- **An aggregate job's green conclusion survives a partial rerun of its children:** `gh run rerun --job` re-runs individual jobs but never the aggregate, so a stale green `check-ci` can sit over per-job FAIL check runs. Any "is this PR green?" probe keyed on the aggregate's latest conclusion must cross-check the per-name check runs on the head.
 
 ## A Wake Payload's `evicted` List Is Not a Measurement
 
@@ -81,6 +82,8 @@ It creates no check-run, so REST `check-runs`/`status` **and** GraphQL `statusCh
 
 **Case and branch aperture traps in REST-vs-GraphQL reads (12-02 master scan).** REST `commits/<sha>/check-runs` returns LOWERCASE conclusions (`"failure"`) while GraphQL `statusCheckRollup` returns uppercase — a jq filter like `.conclusion == "FAILURE"` silently matches nothing on REST data and fakes a "no failed checks" reading; compare lowercase against REST or `ascii_downcase` the value. And `gh pr list --state merged` lists merges to ALL branches: #14802/#14803 (merged to `h-slang`, not `master`) showed as fresh merges while master's real last merge was #14796 — always read `baseRefName` before counting a recent merge toward master head freshness, alongside the rule that head age comes from the PR's `merged_at`, not the committer date ([Slang master-scan gotchas: REST check-run conclusions are lowercase; PR baseRefName can point off-master](../learnings/1796184243637-slang-master-scan-gotchas-rest-check-run-conclusio.md)).
 
+**A partial job rerun never re-runs the aggregate, so a green `check-ci` can sit over failed children (false resolved).** A `gh run rerun --job` re-runs individual jobs only; the aggregate job's earlier green check run is never superseded, so the PR's per-name check runs can read FAIL while `check-ci` stays green from its own first attempt — seen on #12738: `check-ci` green 2026-08-27 while two windows-aarch64 test jobs carried FAIL conclusions from a 2026-09-04 partial rerun, and the rollup read red for months. Any "is this PR green?" probe keyed on the aggregate job's latest conclusion alone can therefore produce a false "resolved": the per-name latest check runs (check-runs API on the head) are the ground truth ([check-ci green can hide newer partial-rerun job failures](../learnings/1796451011720-check-ci-green-can-hide-newer-partial-rerun-job-fa.md)).
+
 ## A Detached Build's Exit 0 and a pwsh Step's Success
 
 **A detached launcher's exit code describes the launcher.** With `setsid nohup cmake --build … &`, "exit code 0" is the wrapper: on slang#12371 two builds reported 0 while `libslang-compiler.so` was older than its input `.o` and lacked the PR's new diagnostic; `pgrep -af ninja` showed both racing in one ninja dir. Wait on the real process (`until ! pgrep -f ninja; do sleep 20; done`), never start a second `cmake --build` on a live ninja dir, and verify **behaviourally** (grep the artifact for a commit-introduced string). After a dependency merges, rebuild staged `.slang-module` inputs too ([wrapper](../learnings/1785988615115-setsid-run-in-background-makes-exit-code-0-report-.md)).
@@ -93,7 +96,7 @@ It creates no check-run, so REST `check-runs`/`status` **and** GraphQL `statusCh
 - **A `status=failure` listing can silently return only stale rows**: `actions/runs?status=failure` and `gh run list --status failure` returned nothing after known failing nightlies, while `created=%3E%3D<date>` returned 39. Tell: the newest row is days older than master's head; bound with `created>=`. Size an MDL perf flag from `confirmation.json` `plan.regressions` (1.12x), not the analyze log's first table (1.58x) ([stale listing](../learnings/1791360225685-gh-run-list-status-failure-can-silently-return-sta.md)). `created>=` misses a `waiting` run (e.g. bot-draft CI at an approval gate) that hits the 30-day limit and ends `failure` with an old `created_at`: diff yesterday's `status=waiting` list against today's (8 of 14 departures were expiries) ([expiry](../learnings/1792830160449-github-actions-30-day-waiting-run-expiry-shows-as-.md)).
 - **The egress gateway caches GitHub REST GETs keyed on the literal query string**: an un-busted URL returned two-week-old failures; `&_=$(date +%s%N)` returns fresh data (GitHub ignores unknown params). That was the recurring "workflow-failures stale-date" heartbeat anomaly ([cache](../learnings/1789391780211-root-cause-of-the-recurring-slang-workflow-failure.md)).
 
-**Source learnings (52):**
+**Source learnings (53):**
 
 - [payload evicted 0-for-5](../learnings/1785990268683-wake-payload-evicted-list-measured-0-for-5-enumera.md)
 - [phantom eviction](../learnings/1785989687956-wake-payload-can-report-an-eviction-that-never-hap.md)
@@ -147,5 +150,6 @@ It creates no check-run, so REST `check-runs`/`status` **and** GraphQL `statusCh
 - [suite vanishes (#13698)](../learnings/1793955615028-github-sweep-merge-queue-commit-dates-mq-bypass-va.md)
 - [zombie check-runs after merge](../learnings/1795742164477-github-check-runs-are-zombie-statuses-after-pr-mer.md) — merged #14716 read "blocked" for 8 consecutive wakes; verify PR state first
 - [Slang master-scan gotchas: REST check-run conclusions are lowercase; PR baseRefName can point off-master](../learnings/1796184243637-slang-master-scan-gotchas-rest-check-run-conclusio.md) — jq `"FAILURE"` matches nothing on REST (use lowercase/ascii_downcase); `gh pr list --state merged` spans all branches — read baseRefName before crediting a merge to master freshness
+- [check-ci green can hide newer partial-rerun job failures (false resolved)](../learnings/1796451011720-check-ci-green-can-hide-newer-partial-rerun-job-fa.md) — `gh run rerun --job` never re-runs the aggregate, so per-name check runs are the ground truth for green probes
 
 _Catalog: [index](../index.md)_

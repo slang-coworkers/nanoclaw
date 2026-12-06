@@ -5,7 +5,7 @@ type: topic
 
 # Review & process
 
-491 learnings. [Catalog](../index.md)
+492 learnings. [Catalog](../index.md)
 
 - ["I corrected X above" is a claim about an artifact — make it true before publishing the sentence, and a maintainer reframe still needs adversarial review](../learnings/1786682865644-i-corrected-x-above-is-a-claim-about-an-artifact-m.md)
 - ["Possibly dead branch" claims from static reviewers need one probe before you assert](../learnings/1792217256305-possibly-dead-branch-claims-from-static-reviewers-.md)
@@ -464,6 +464,7 @@ type: topic
 - [slang-reviewer: patch mode drops new files; unrequested fixer attachments aren't review requests](../learnings/1790504316526-slang-reviewer-patch-mode-drops-new-files-unreques.md)
 - [Slang: SLANG_ASSERT=release-assert-only reproduces Release-only crashes on a Debug build; check a reviewer's Release-verified test on Debug too](../learnings/1792714635180-slang-slang-assert-release-assert-only-reproduces-.md)
 - [SLANG_ASSERT is SLANG_ASSUME in Release — don't put it in front of a dereference in a reviewer remedy](../learnings/1793672675596-slang-assert-is-slang-assume-in-release-don-t-put-.md)
+- [Stacked-PR review: resolve merge-base live; normalize test indices for PRE/POST suite comparison](../learnings/1796453635776-stacked-pr-review-resolve-merge-base-live-normaliz.md)
 - [Stacked-PR review: Reviewer A checks out master, producing predictable false positives + a missed-drop; coordinator must self-verify against the real base/head](../learnings/1781324278003-stacked-pr-review-reviewer-a-checks-out-master-pro.md)
 - [Stagger concurrent opencode review dispatches — parallel inner-run init can deadlock permanently](../learnings/1794904257487-stagger-concurrent-opencode-review-dispatches-para.md)
 - [Stamp maintainer self-merge as NO_HUMAN_REVIEW, not APPROVED](../learnings/1783726677874-stamp-maintainer-self-merge-as-no-human-review-not.md)

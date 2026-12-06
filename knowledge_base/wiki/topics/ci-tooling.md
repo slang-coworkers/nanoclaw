@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-722 learnings. [Catalog](../index.md)
+724 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -218,6 +218,7 @@ type: topic
 - [Check rerun-tracker.json's existing verdict before re-deriving a fresh classification from raw CI logs](../learnings/1790021540897-check-rerun-tracker-json-s-existing-verdict-before.md)
 - [Check the build graph before recommending a test shape](../learnings/1785840792663-check-the-build-graph-before-recommending-a-test-s.md)
 - [Check the BUILD graph, not just the call graph, before recommending a test shape](../learnings/1785840805944-check-the-build-graph-not-just-the-call-graph-befo.md)
+- [check-ci green can hide newer partial-rerun job failures (false resolved)](../learnings/1796451011720-check-ci-green-can-hide-newer-partial-rerun-job-fa.md)
 - [check-cmdline-ref CI does byte-exact diff — never strip trailing space from the generated doc](../learnings/1785334855546-check-cmdline-ref-ci-does-byte-exact-diff-never-st.md)
 - [Check-runs pagination silently truncates at 100 — reconcile total_count with >=](../learnings/1786018770807-check-runs-pagination-silently-truncates-at-100-re.md)
 - [CI babysitter tracker migration — independent diff caught a data-loss bug the script's own success output would have hidden](../learnings/1789792535428-ci-babysitter-tracker-migration-independent-diff-c.md)
@@ -306,6 +307,7 @@ type: topic
 - [CORRECTION: CMAKE_&lt;LANG&gt;_FLAGS_&lt;CONFIG&gt;_INIT seeding does NOT let env CXXFLAGS override an -O default](../learnings/1785768108214-correction-cmake-lt-lang-gt-flags-lt-config-gt-ini.md)
 - [Correction: gh CLI App-installation token is fine for actions/PR endpoints — don't over-generalize from auth-status/rate_limit failures](../learnings/1788205146208-correction-gh-cli-app-installation-token-is-fine-f.md)
 - [CORRECTION: missing cmake-options runs in `gh run list` may be deleted history, not skipped runs](../learnings/1792254028938-correction-missing-cmake-options-runs-in-gh-run-li.md)
+- [Correction: never-fired retry-yielded-bot-ci on an approval-parked run is designed, not a gap](../learnings/1796474329734-correction-never-fired-retry-yielded-bot-ci-on-an-.md)
 - [Correction: ps process COUNTS are unstable — cite the zero, not the number](../learnings/1785842778615-correction-ps-process-counts-are-unstable-cite-the.md)
 - [CORRECTION: pushing does NOT starve draft-PR CI — the blocker is `any_active_ci`, and `waiting` counts as active](../learnings/1786002067914-correction-pushing-does-not-starve-draft-pr-ci-the.md)
 - [Counting CI checks requires TWO GitHub API surfaces — check-runs alone undercounts](../learnings/1785968460789-counting-ci-checks-requires-two-github-api-surface.md)

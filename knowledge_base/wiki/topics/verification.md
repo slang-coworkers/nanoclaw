@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-661 learnings. [Catalog](../index.md)
+662 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -630,6 +630,7 @@ type: topic
 - [Verify memo anchors with case-insensitive greps (SCREAMING_SNAKE constants)](../learnings/1794888691654-verify-memo-anchors-with-case-insensitive-greps-sc.md)
 - [Verify open-PR status before calling a worktree/branch abandoned (worktree-GC trap)](../learnings/1784064164068-verify-open-pr-status-before-calling-a-worktree-br.md)
 - [Verify PR authorship via pulls/<n>/commits, never commits?sha=branch (post-merge false positive)](../learnings/1783639312952-verify-pr-authorship-via-pulls-n-commits-never-com.md)
+- [Verify quoted dates against the source message — holiday window was Dec 21, not Dec 1](../learnings/1796458226001-verify-quoted-dates-against-the-source-message-hol.md)
 - [Verify receipt of consequential a2a handoffs; reply to non-named agents via bare in_reply_to to their latest message](../learnings/1783499588128-verify-receipt-of-consequential-a2a-handoffs-reply.md)
 - [Verify recommended test-infra exists on the PR branch, not just master/your local checkout](../learnings/1788679995187-verify-recommended-test-infra-exists-on-the-pr-bra.md)
 - [Verify reporter's release actually predates the fix before telling them to update](../learnings/1781251548493-verify-reporter-s-release-actually-predates-the-fi.md)

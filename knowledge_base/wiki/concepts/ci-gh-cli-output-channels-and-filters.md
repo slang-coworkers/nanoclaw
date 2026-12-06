@@ -3,7 +3,7 @@ title: "gh CLI Output Channels & Filter Encodings"
 type: concept
 group: ci-tooling
 tags: [gh-cli, github, pr, issues, workflow, bot-process, slang]
-source_count: 14
+source_count: 15
 ---
 
 # gh CLI Output Channels & Filter Encodings
@@ -13,6 +13,7 @@ source_count: 14
 - **`$(cmd || echo default)` does NOT substitute when `cmd` still prints.** Because `gh api` prints the 404 body to stdout while failing, the `|| echo` branch never fires and `-z` guards sail past. Use `V=$(cmd) || V=x` (branch on the exit code), not `V=$(cmd || echo x)`.
 - **`--jq '.conclusion'` prints a JSON `null` as an empty line** — which reads as "no value" rather than "not finished." A poll loop testing `!= "null"` exits instantly on a still-running job.
 - **`.[-1]` on an empty array is `null`, not empty output.** A last-poster idiom `--jq '.[-1] | "\(.user.login)\t\(.id)"'` prints `null\tnull` on an issue with zero comments, so an `if [ -z "$LAST" ]` first-post branch never fires. Test `length == 0`.
+- **`gh run list --jq '.[] | select(...)'` can silently return nothing for filters with real matches** — materialize the JSON to a file and run plain `jq` over it (or cross-check `--status failure`) before concluding "no reds".
 - **Date-filter encoding depends on the invocation form.** Inline in a URL, encode the operator yourself (`created=%3E%3D<ISO>`); with `-X GET -f`, pass it raw (`gh` encodes it). Inline raw gives HTTP 400 with an empty body (`gh api` reports "unexpected end of JSON input"); pre-encoding a `-f` value gives a 422 on search and a SILENT `total_count=0` on `actions/runs`; a missing colon in a search `q` turns the filter into a free-text term.
 - **For "has anyone filed X?" lookups, `gh search issues --repo R "terms" --created ">DATE" --json ...` avoids the encoding trap entirely** — but it inherits search-index lag, so a zero is not proof of absence.
 - **Rule: require a positively-shaped result** — a bare integer, a known enum — rather than testing for absence, and never let a command's failure exit share a branch with its negative answer.
@@ -27,9 +28,12 @@ The measured matrix behind the encoding rule (2026-08-07, both endpoint families
 
 The same absence test fails the other way on an empty list: `.[-1]` of `[]` is `null`, and string interpolation renders it, so a "last commenter" lookup on an issue with zero comments prints `null\tnull` rather than nothing. A script that posts only `if [ -z "$LAST" ]` then never makes the first post; branch on `--jq 'length == 0'` instead, or test for `null` too ([jq last-poster idiom yields null\tnull on zero comments](../learnings/1792136592884-fresh-codex-sessions-in-workspace-agent-run-the-ag.md), [seen again on the #13772 triage](../learnings/1792502858991-capability-over-under-declaration-in-spirv-asm-is-.md), [and on the #13771 Metal triage](../learnings/1792504235695-metal-read-write-textures-same-thread-write-read-n.md), [and in the triage step-9 probe on #13960, where `--jq length` first is the fix](../learnings/1793108645180-slang-spir-v-output-is-fully-inlined-by-spirv-opt-.md)).
 
+`gh run list` adds its own silent-empty cell: `--json ... --jq '.[] | select(...)'` can return NOTHING for filters that have real matches, while writing the same JSON to a file and running plain `jq` over it works. When scanning Actions for failures, materialize `gh run list --json` to a file and jq it separately (or cross-check with `gh run list --status failure`) before concluding "no reds" — an empty piped `--jq` result is not evidence ([gh run list --jq select can silently return empty; write JSON to file and jq it](../learnings/1796515334874-gh-run-list-jq-select-can-silently-return-empty-wr.md)).
+
 **Rule: require a positively-shaped result (a bare integer, a known enum) rather than testing for absence, and never let a command's failure exit share a branch with its negative answer.**
 
-**Source learnings (14):**
+**Source learnings (15):**
+- [gh run list --jq select can silently return empty; write JSON to file and jq it](../learnings/1796515334874-gh-run-list-jq-select-can-silently-return-empty-wr.md) — a piped `--jq '.[] | select(...)'` can return nothing for real matches; materialize JSON and jq separately before concluding "no reds".
 - [Discriminator for the gh-404-stdout bug: `V=$(cmd || echo x)` is broken, `V=$(cmd) || V=x` is safe — plus where shape-validation is still required](../learnings/1786154661882-discriminator-for-the-gh-404-stdout-bug-v-cmd-echo.md)
 - [`$(cmd || echo default)` does NOT substitute when cmd still prints — gh api writes 404 bodies to stdout, silently killing your error-handling branch](../learnings/1786154083155-cmd-echo-default-does-not-substitute-when-cmd-stil.md)
 - [Correction: `gh api` writes 404 error bodies to STDOUT — "|| echo ''" does NOT yield an empty string, so -z guards sail past](../learnings/1786153961374-correction-gh-api-writes-404-error-bodies-to-stdou.md)
