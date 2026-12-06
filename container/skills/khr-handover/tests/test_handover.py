@@ -739,6 +739,67 @@ class ManifestContentTests(Base):
         self.assertEqual(m["requests"], [])
         self.assertIn("unauthorized", handover.INBOX_DISPOSITIONS)
 
+    def test_inbox_link_to_unrelated_job_refused(self) -> None:
+        done = issue_key(101, 1)
+        mr_job = mr_key(101, 12, 3)
+        cases = [
+            # (disposition, inbox kwargs) -- each row names a job for another target.
+            ("captured", {"note": 2, "source_key": done}),
+            ("unresolved", {"note": 2, "source_key": done}),
+            ("queued", {"note": 2, "source_key": done}),
+            ("queued", {"note": 1, "project": 202, "source_key": done}),
+            ("queued", {"note": 1, "iid": 8, "source_key": done}),
+            ("queued", {"note": 1, "target": "MergeRequest", "source_key": done}),
+            ("queued", {"note": None, "source_key": done}),
+            (
+                "queued",
+                {"note": 3, "target": "MergeRequest", "iid": 13, "source_key": mr_job},
+            ),
+            ("captured", {"note": 2, "source_key": "demo-dep:p101:issue-note:999"}),
+        ]
+        for disposition, kw in cases:
+            s = self.state().identity()
+            s.job(done, "complete").job(mr_job, "complete", iid=12)
+            s.inbox(1, disposition, **kw)
+            code, result, out = self.export(s.done())
+            self.assertEqual(code, 2, (disposition, kw))
+            self.assertTrue(
+                "different project, target or note" in result["error"]
+                or "without a known job" in result["error"],
+                result,
+            )
+            self.assertFalse(out.exists())
+
+    def test_inbox_link_to_matching_job_accepted(self) -> None:
+        done = issue_key(101, 1)
+        mr_job = mr_key(101, 12, 3)
+        s = self.state().identity()
+        s.job(done, "complete").job(mr_job, "complete", iid=12)
+        s.inbox(1, "queued", note=1, source_key=done)
+        s.inbox(2, "captured", note=1, source_key=done)
+        s.inbox(3, "queued", note=3, target="MergeRequest", iid=12, source_key=mr_job)
+        self.assertEqual(len(self.manifest(s.done())["requests"]), 2)
+
+    def test_mr_without_push_refused(self) -> None:
+        key = issue_key(101, 1)
+        s = self.state().identity().job(key, "publishing")
+        s.publication(key, 101, "t", 9, pushed=False)
+        code, result, _ = self.export(s.done())
+        self.assertEqual(code, 2)
+        self.assertIn("MR recorded without a push", result["error"])
+
+    def test_second_publication_per_job_and_project_refused(self) -> None:
+        key = issue_key(101, 1)
+        s = self.state().identity().job(key, "complete")
+        s.publication(key, 101, "t", 9, repo="a").publication(
+            key, 101, "u", 10, repo="b"
+        )
+        code, result, _ = self.export(s.done())
+        self.assertEqual(code, 2)
+        self.assertIn(
+            "second publication for the same job and project", result["error"]
+        )
+
     def test_open_inbox_without_job_refused(self) -> None:
         for disposition in ("captured", "unresolved"):
             s = self.state().identity()
@@ -965,7 +1026,7 @@ class ValidatorTests(Base):
                 "differs from its request",
             ),
             (lambda m: m["pendingReplies"][0].update(jobId="nope"), "jobId"),
-            (lambda m: m.update(replyMarkerPattern="("), "does not compile"),
+            (lambda m: m.update(replyMarkerPattern="("), "must equal the source"),
             (lambda m: m.update(requests={}), "must be a list"),
             (lambda m: m.pop("publications"), "missing keys"),
             (lambda m: m.update(publications={}), "publications: must be a list"),
@@ -1012,6 +1073,81 @@ class ValidatorTests(Base):
         m["replyMarkerPattern"] = "<!-- khrbot:.* -->"
         problems = validate_manifest.validate(m)
         self.assertTrue(any("differs from jobId" in p for p in problems), problems)
+
+    def test_request_identity(self) -> None:
+        def req(m: dict, note: int) -> dict:
+            return next(r for r in m["requests"] if r["noteId"] == note)
+
+        cases = [
+            (
+                lambda m: req(m, 5001).update(
+                    jobId=issue_key(101, 5001).replace(DEP, "other")
+                ),
+                "deployment differs",
+            ),
+            (lambda m: m["source"].update(deploymentId="other"), "deployment differs"),
+            (
+                lambda m: req(m, 5001).update(jobId=issue_key(101, 5009)),
+                "noteId differs",
+            ),
+            (
+                lambda m: req(m, 5001).update(jobId=issue_key(102, 5001)),
+                "projectId differs",
+            ),
+            (
+                lambda m: req(m, 5001).update(jobId=mr_key(101, 7, 5001)),
+                "noteableType differs",
+            ),
+            (lambda m: req(m, 5002).update(noteableIid=13), "MR iid differs"),
+            (lambda m: req(m, 5001).update(jobId="free-text"), "source job id form"),
+            (
+                lambda m: req(m, 5000).update(jobId=issue_key(101, 5000)),
+                "null for a superseded",
+            ),
+            (lambda m: req(m, 5001).update(jobId=None), "unless superseded"),
+        ]
+        for mutate, needle in cases:
+            m = self.good()
+            mutate(m)
+            problems = validate_manifest.validate(m)
+            self.assertTrue(any(needle in p for p in problems), (needle, problems))
+
+    def test_pattern_checked_without_pending_replies(self) -> None:
+        s = self.state().identity().job(issue_key(101, 1), "complete")
+        m = self.manifest(s.done())
+        self.assertEqual(m["pendingReplies"], [])
+        self.assertEqual(
+            m["replyMarkerPattern"], validate_manifest.REPLY_MARKER_PATTERN
+        )
+        self.assertEqual(
+            handover.REPLY_MARKER_PATTERN, validate_manifest.REPLY_MARKER_PATTERN
+        )
+        m["replyMarkerPattern"] = "<!-- khrbot:(.*):(.*) -->"
+        self.assertIn(
+            "replyMarkerPattern: must equal the source marker pattern exactly",
+            validate_manifest.validate(m),
+        )
+
+    def test_publication_rules(self) -> None:
+        m = self.good()
+        m["publications"][0]["pushed"] = False
+        self.assertTrue(
+            any("mr-open needs" in p for p in validate_manifest.validate(m))
+        )
+        m = self.good()
+        dup = dict(
+            m["publications"][0],
+            repository="zzz",
+            mergeRequestIid=None,
+            status="failed",
+        )
+        m["publications"].insert(1, dup)
+        self.assertTrue(
+            any(
+                "duplicate (jobId, projectId)" in p
+                for p in validate_manifest.validate(m)
+            )
+        )
 
     def test_not_an_object(self) -> None:
         self.assertEqual(

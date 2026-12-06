@@ -51,7 +51,14 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from validate_manifest import SCHEMA, validate
+from validate_manifest import (
+    DEPLOYMENT,
+    ISSUE_JOB_ID,
+    MR_JOB_ID,
+    REPLY_MARKER_PATTERN,
+    SCHEMA,
+    validate,
+)
 
 # The exact schema the current source code creates: table -> columns.
 EXPECTED_SCHEMA: dict[str, tuple[str, ...]] = {
@@ -202,22 +209,10 @@ INBOX_DISPOSITIONS = {
 }
 INBOX_OPEN = {"captured", "unresolved"}
 
-_DEPLOYMENT = r"[A-Za-z0-9._-]+"
-_JOB_ID = (
-    rf"{_DEPLOYMENT}:p[0-9]+:(?:issue-note:[0-9]+"
-    r"|merge-request-discussion-note:[0-9]+:[0-9a-f]+:[0-9]+)"
-)
-# The source embeds "<!-- khrbot:<kind>:<job id> -->" in every reply and status
-# note. Group 1 is the kind, group 2 the job id. Portable to JavaScript.
-REPLY_MARKER_PATTERN = (
-    rf"<!-- khrbot:(ack|complete|failed|rejected|partial):({_JOB_ID}) -->"
-)
+# The job-id forms and the marker pattern are shared with the validator, which
+# requires the manifest to carry REPLY_MARKER_PATTERN exactly.
 _MARKER_RE = re.compile(REPLY_MARKER_PATTERN)
-_SAFE_ID = re.compile(_DEPLOYMENT)
-_ISSUE_KEY = re.compile(rf"({_DEPLOYMENT}):p([0-9]+):issue-note:([0-9]+)")
-_MR_KEY = re.compile(
-    rf"({_DEPLOYMENT}):p([0-9]+):merge-request-discussion-note:([0-9]+):([0-9a-f]+):([0-9]+)"
-)
+_SAFE_ID = re.compile(DEPLOYMENT)
 _SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _USERNAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 
@@ -318,14 +313,27 @@ def _parse_job_id(
 ) -> tuple[str, int, int, int | None, str | None]:
     """Return (deployment, projectId, noteId, mrIid, discussionId) from a source job id."""
     if kind == "issue-note":
-        m = _ISSUE_KEY.fullmatch(job_id)
+        m = ISSUE_JOB_ID.fullmatch(job_id)
         if m:
             return m[1], int(m[2]), int(m[3]), None, None
     elif kind == "merge-request-discussion-note":
-        m = _MR_KEY.fullmatch(job_id)
+        m = MR_JOB_ID.fullmatch(job_id)
         if m:
             return m[1], int(m[2]), int(m[5]), int(m[3]), m[4]
     raise ValueError("job id does not match its source kind")
+
+
+def _inbox_target(row: sqlite3.Row) -> tuple[int, str, int, int] | None:
+    """Return (projectId, targetType, targetIid, noteId) of a to-do, or None."""
+    target_type = str(row["target_type"])
+    iid = row["target_iid"]
+    if target_type not in ("Issue", "MergeRequest") or type(iid) is not int or iid <= 0:
+        return None
+    fragment = urllib.parse.urlsplit(str(row["target_url"])).fragment
+    anchor = re.fullmatch(r"note_([0-9]+)", fragment)
+    if not anchor:
+        return None
+    return row["project_id"], target_type, iid, int(anchor[1])
 
 
 def _aware(value: str) -> datetime | None:
@@ -403,6 +411,7 @@ def collect(conn: sqlite3.Connection) -> Collected:
             "projectId": project_id,
             "noteableType": noteable,
             "noteableIid": iid,
+            "noteId": note_id,
         }
         c.requests[key] = {
             "projectId": project_id,
@@ -486,6 +495,7 @@ def collect(conn: sqlite3.Connection) -> Collected:
 
     # Publications: one row per (job, target project). A continuation job may
     # use a different topic branch per repository.
+    seen_pubs: set[tuple[str, int]] = set()
     for row in conn.execute(
         "SELECT * FROM publications ORDER BY source_key, project_id, repository"
     ):
@@ -502,6 +512,17 @@ def collect(conn: sqlite3.Connection) -> Collected:
             continue
         if mr is not None and (type(mr) is not int or mr <= 0):
             c.errors.append(f"{where}: MR iid is not a positive integer")
+            continue
+        if (job_id, pub_project) in seen_pubs:
+            c.errors.append(f"{where}: second publication for the same job and project")
+            continue
+        seen_pubs.add((job_id, pub_project))
+        if (
+            mr is not None
+            and row["pushed_at"] is None
+            and not int(row["terminal_failure"] or 0)
+        ):
+            c.errors.append(f"{where}: MR recorded without a push")
             continue
         if any(not isinstance(v, str) or not v for v in texts.values()):
             c.errors.append(f"{where}: empty repository or branch name")
@@ -538,15 +559,29 @@ def collect(conn: sqlite3.Connection) -> Collected:
         if disposition not in INBOX_DISPOSITIONS:
             c.errors.append(f"{todo}: unknown inbox disposition {disposition[:40]!r}")
             continue
-        if disposition == "queued":
-            job_id = row["source_key"]
-            if job_id is None or str(job_id) not in jobs:
-                c.errors.append(f"{todo}: queued without a known job")
+        linked = row["source_key"]
+        if disposition == "queued" or (
+            disposition in INBOX_OPEN and linked is not None
+        ):
+            # A linked job must be the job for this exact to-do target.
+            job = jobs.get(str(linked)) if linked is not None else None
+            if job is None:
+                c.errors.append(f"{todo}: {disposition} without a known job")
+                continue
+            anchored = _inbox_target(row)
+            if anchored is None or anchored != (
+                job["projectId"],
+                job["noteableType"],
+                job["noteableIid"],
+                job["noteId"],
+            ):
+                c.errors.append(
+                    f"{todo}: linked job {str(linked)[:200]!r} is for a different "
+                    "project, target or note"
+                )
             continue
         if disposition in INBOX_OPEN:
-            job_id = row["source_key"]
-            if job_id is None or str(job_id) not in jobs:
-                c.open_inbox += 1
+            c.open_inbox += 1
             continue
         if disposition != "superseded":
             continue

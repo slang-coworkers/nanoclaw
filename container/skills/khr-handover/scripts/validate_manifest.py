@@ -14,17 +14,21 @@ The checks:
   exact, and nullable fields are null or the stated type;
 - ``stateSha256`` is 64 lowercase hex characters, ``exportedAt`` is UTC with a
   trailing ``Z``, and ``activationAfter`` carries a time zone;
-- ``replyMarkerPattern`` compiles, and every pending marker matches it in full;
+- ``replyMarkerPattern`` equals ``REPLY_MARKER_PATTERN`` exactly, whether or
+  not there are pending replies;
 - ``requests`` are sorted by (projectId, noteId) with no duplicate, and no job
-  id appears twice;
+  id appears twice. ``jobId`` is null exactly when the state is
+  ``superseded``. Otherwise it parses as a source job id whose deployment,
+  project, note type, note id and (for an MR) iid match the request and
+  ``source.deploymentId``;
 - ``pendingReplies`` are sorted by (projectId, jobId), and each one names a
-  request with the same project, noteable type and noteable iid. Group 2 of
-  ``replyMarkerPattern`` must capture exactly the ``jobId``;
-- ``publications`` are sorted by (jobId, projectId, repository) with no
-  duplicate, each names a request, ``status`` agrees with ``pushed`` and
-  ``mergeRequestIid``, and each request's ``topicBranch`` and
-  ``mergeRequestIid`` equal its trigger-project publication (or are null when
-  it has none).
+  request with the same project, noteable type and noteable iid. Each marker
+  matches the pattern in full, and group 2 equals its ``jobId``;
+- ``publications`` are sorted by (jobId, projectId, repository) with at most
+  one per (jobId, projectId). Each names a request. ``status`` agrees with
+  ``pushed`` and ``mergeRequestIid`` (``mr-open`` needs both). Each request's
+  ``topicBranch`` and ``mergeRequestIid`` equal its trigger-project
+  publication, or are null when it has none.
 """
 
 from __future__ import annotations
@@ -84,6 +88,53 @@ PUBLICATION_KEYS = {
 }
 PUBLICATION_STATUSES = ("pushed", "mr-open", "unpushed", "failed")
 OBJECT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+
+# Source job ids, shared with the exporter. Two forms:
+#   <deployment>:p<project>:issue-note:<note>
+#   <deployment>:p<project>:merge-request-discussion-note:<mr iid>:<discussion>:<note>
+DEPLOYMENT = r"[A-Za-z0-9._-]+"
+JOB_ID = (
+    rf"{DEPLOYMENT}:p[0-9]+:(?:issue-note:[0-9]+"
+    r"|merge-request-discussion-note:[0-9]+:[0-9a-f]+:[0-9]+)"
+)
+ISSUE_JOB_ID = re.compile(rf"({DEPLOYMENT}):p([0-9]+):issue-note:([0-9]+)")
+MR_JOB_ID = re.compile(
+    rf"({DEPLOYMENT}):p([0-9]+):merge-request-discussion-note:"
+    r"([0-9]+):([0-9a-f]+):([0-9]+)"
+)
+# The source ends every reply and status note with
+# "<!-- khrbot:<kind>:<job id> -->". Group 1 is the kind, group 2 the job id.
+# No named groups, so it also works in JavaScript. A manifest must carry
+# exactly this pattern.
+REPLY_MARKER_PATTERN = (
+    rf"<!-- khrbot:(ack|complete|failed|rejected|partial):({JOB_ID}) -->"
+)
+
+
+def parse_job_id(job_id: str) -> dict[str, Any] | None:
+    """Split a source job id, or return None when it has neither form."""
+    m = ISSUE_JOB_ID.fullmatch(job_id)
+    if m:
+        return {
+            "deploymentId": m[1],
+            "projectId": int(m[2]),
+            "noteableType": "Issue",
+            "noteableIid": None,
+            "noteId": int(m[3]),
+            "discussionId": None,
+        }
+    m = MR_JOB_ID.fullmatch(job_id)
+    if m:
+        return {
+            "deploymentId": m[1],
+            "projectId": int(m[2]),
+            "noteableType": "MergeRequest",
+            "noteableIid": int(m[3]),
+            "noteId": int(m[5]),
+            "discussionId": m[4],
+        }
+    return None
+
 
 SAFE_ID = re.compile(r"[A-Za-z0-9._-]+")
 SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -149,7 +200,33 @@ def _check_account(account: Any, out: list[str]) -> None:
         out.append("account.userId: must be a positive integer")
 
 
-def _check_request(index: int, req: Any, out: list[str]) -> bool:
+def _check_job_identity(
+    where: str, job: str, req: dict[str, Any], deployment: str | None, out: list[str]
+) -> bool:
+    parsed = parse_job_id(job)
+    if parsed is None:
+        out.append(f"{where}.jobId: does not have a source job id form")
+        return False
+    good = True
+    if deployment is not None and parsed["deploymentId"] != deployment:
+        out.append(f"{where}.jobId: deployment differs from source.deploymentId")
+        good = False
+    for key in ("projectId", "noteableType", "noteId"):
+        if parsed[key] != req[key]:
+            out.append(f"{where}.jobId: {key} differs from the request")
+            good = False
+    if (
+        parsed["noteableIid"] is not None
+        and parsed["noteableIid"] != req["noteableIid"]
+    ):
+        out.append(f"{where}.jobId: MR iid differs from the request")
+        good = False
+    return good
+
+
+def _check_request(
+    index: int, req: Any, deployment: str | None, out: list[str]
+) -> bool:
     where = f"requests[{index}]"
     if not _keys(req, REQUEST_KEYS, where, out):
         return False
@@ -167,8 +244,14 @@ def _check_request(index: int, req: Any, out: list[str]) -> bool:
     if req["state"] not in STATES:
         out.append(f"{where}.state: must be one of {list(STATES)}")
     job = req["jobId"]
-    if job is not None and (not isinstance(job, str) or not job):
-        out.append(f"{where}.jobId: must be null or a non-empty string")
+    if req["state"] == "superseded":
+        if job is not None:
+            out.append(f"{where}.jobId: must be null for a superseded request")
+    elif not isinstance(job, str) or not job:
+        out.append(f"{where}.jobId: must be a non-empty string unless superseded")
+        ok = False
+    elif ok:
+        ok = _check_job_identity(where, job, req, deployment, out)
     branch = req["topicBranch"]
     if branch is not None and (not isinstance(branch, str) or not branch):
         out.append(f"{where}.topicBranch: must be null or a non-empty string")
@@ -232,8 +315,8 @@ def _check_publication(index: int, pub: Any, out: list[str]) -> bool:
     status = pub["status"]
     if status not in PUBLICATION_STATUSES:
         out.append(f"{where}.status: must be one of {list(PUBLICATION_STATUSES)}")
-    elif status == "mr-open" and mr is None:
-        out.append(f"{where}.status: mr-open needs a mergeRequestIid")
+    elif status == "mr-open" and (mr is None or pub["pushed"] is not True):
+        out.append(f"{where}.status: mr-open needs a mergeRequestIid and pushed=true")
     elif status == "pushed" and (pub["pushed"] is not True or mr is not None):
         out.append(f"{where}.status: pushed needs pushed=true and no MR")
     elif status == "unpushed" and (pub["pushed"] is not False or mr is not None):
@@ -249,19 +332,19 @@ def validate(obj: Any) -> list[str]:
     if obj["schema"] != SCHEMA:
         out.append(f"schema: must be {SCHEMA!r}")
     _check_source(obj["source"], out)
+    source = obj["source"]
+    deployment = (
+        source["deploymentId"]
+        if isinstance(source, dict) and isinstance(source.get("deploymentId"), str)
+        else None
+    )
     if _aware_time(obj["activationAfter"]) is None:
         out.append("activationAfter: must be an ISO-8601 time with a time zone")
     _check_account(obj["account"], out)
 
-    pattern: re.Pattern[str] | None = None
-    raw_pattern = obj["replyMarkerPattern"]
-    if not isinstance(raw_pattern, str) or not raw_pattern:
-        out.append("replyMarkerPattern: must be a non-empty string")
-    else:
-        try:
-            pattern = re.compile(raw_pattern)
-        except re.error as exc:
-            out.append(f"replyMarkerPattern: does not compile ({exc})")
+    if obj["replyMarkerPattern"] != REPLY_MARKER_PATTERN:
+        out.append("replyMarkerPattern: must equal the source marker pattern exactly")
+    pattern = re.compile(REPLY_MARKER_PATTERN)
 
     requests = obj["requests"]
     by_job: dict[str, tuple[int, str, int]] = {}
@@ -272,7 +355,7 @@ def validate(obj: Any) -> list[str]:
     previous: tuple[int, int] | None = None
     seen_notes: set[tuple[int, int]] = set()
     for index, req in enumerate(requests):
-        if not _check_request(index, req, out):
+        if not _check_request(index, req, deployment, out):
             continue
         key = (req["projectId"], req["noteId"])
         if key in seen_notes:
@@ -316,17 +399,15 @@ def validate(obj: Any) -> list[str]:
         out.append("publications: must be a list")
         pubs = []
     previous_pub: tuple[str, int, str] | None = None
-    seen_pubs: set[tuple[str, int, str]] = set()
+    seen_pubs: set[tuple[str, int]] = set()
     trigger_pub: dict[str, tuple[Any, Any]] = {}
     for index, pub in enumerate(pubs):
         if not _check_publication(index, pub, out):
             continue
         key = (pub["jobId"], pub["projectId"], pub["repository"])
-        if key in seen_pubs:
-            out.append(
-                f"publications[{index}]: duplicate (jobId, projectId, repository)"
-            )
-        seen_pubs.add(key)
+        if key[:2] in seen_pubs:
+            out.append(f"publications[{index}]: duplicate (jobId, projectId)")
+        seen_pubs.add(key[:2])
         if previous_pub is not None and key < previous_pub:
             out.append(
                 f"publications[{index}]: not sorted by (jobId, projectId, repository)"
@@ -336,10 +417,6 @@ def validate(obj: Any) -> list[str]:
         if target is None:
             out.append(f"publications[{index}]: jobId has no request")
         elif target[0] == pub["projectId"]:
-            if pub["jobId"] in trigger_pub:
-                out.append(
-                    f"publications[{index}]: second publication in the trigger project"
-                )
             trigger_pub[pub["jobId"]] = (pub["topicBranch"], pub["mergeRequestIid"])
     for job, fields in request_pub.items():
         if fields != trigger_pub.get(job, (None, None)):

@@ -80,7 +80,7 @@ Any other job state is an error. The source treats `complete`, `failed` and `rej
   - `<deployment>:p<project>:issue-note:<note>` for an issue note;
   - `<deployment>:p<project>:merge-request-discussion-note:<mr iid>:<discussion>:<note>` for an MR discussion note.
 
-  The tool parses `noteId` from it. The tool checks that the project, iid and discussion agree with the row. A `superseded` request has a null `jobId`. Its note id comes from the exact `#note_<id>` anchor of the to-do target.
+  The tool parses `noteId` from it. The validator also parses it and checks the deployment, project, note type, note id and MR iid against the request. `jobId` is null exactly when the state is `superseded`. The tool checks that the project, iid and discussion agree with the row. A `superseded` request has a null `jobId`. Its note id comes from the exact `#note_<id>` anchor of the to-do target.
 - `replyNoteId` is the acceptance and status note id from `job_status`. The source does not record the note id of a final reply.
 - `topicBranch` and `mergeRequestIid` come from the job's publication in the request's own project (the trigger project). They are null when the job has no publication there. The top-level `publications` list holds every publication.
 
@@ -97,7 +97,7 @@ Each item holds `jobId`, `projectId`, `repository`, `topicBranch`, `targetBranch
 | `pushed_at` is set | `pushed` |
 | otherwise | `unpushed` |
 
-`mr-open` means the source recorded a Draft MR. The source does not record a later close or merge, so the intake must check the MR on GitLab before it acts on it.
+There is at most one item per (jobId, projectId). `mr-open` also needs `pushed` to be true. `mr-open` means the source recorded a Draft MR. The source does not record a later close or merge, so the intake must check the MR on GitLab before it acts on it.
 
 ## Pending replies and the marker
 
@@ -112,7 +112,7 @@ The source ends every reply and status note with this marker:
 <!-- khrbot:<kind>:<job id> -->
 ```
 
-`<kind>` is `ack` for the status note. For a final reply, it is `complete`, `failed` or `rejected`. The source queues a `partial` reply after a retryable publication failure. That row stays after a later success, so one job can have both a `partial` and a `complete` (or `failed`) reply. Before it posts, the source searches the thread for the marker, so a marker found on GitLab means "already posted". `replyMarkerPattern` matches this format. Group 1 is the kind and group 2 is exactly the job id. The validator compares group 2 with `jobId`. The pattern uses no named groups, so it works in Python and in JavaScript. The tool refuses a row whose marker differs from the format.
+`<kind>` is `ack` for the status note. For a final reply, it is `complete`, `failed` or `rejected`. The source queues a `partial` reply after a retryable publication failure. That row stays after a later success, so one job can have both a `partial` and a `complete` (or `failed`) reply. Before it posts, the source searches the thread for the marker, so a marker found on GitLab means "already posted". `replyMarkerPattern` matches this format. Group 1 is the kind and group 2 is exactly the job id. The validator compares group 2 with `jobId`. The pattern is one shared constant, `REPLY_MARKER_PATTERN` in `validate_manifest.py`. The exporter writes it, and the validator requires it exactly, also when there are no pending replies. The pattern uses no named groups, so it works in Python and in JavaScript. The tool refuses a row whose marker differs from the format.
 
 ## What it refuses
 
@@ -124,6 +124,9 @@ The source ends every reply and status note with this marker:
 - an orphan status, reply or publication row;
 - two jobs for one note, or a superseded item on a note that has a job;
 - a publication with an empty repository or branch name, a bad MR iid or a bad commit id;
+- a second publication for the same job and project (the source allows one);
+- a publication with an MR but no push, unless it is a terminal failure;
+- a `queued`, `captured` or `unresolved` inbox item linked to a job for another project, target type, target iid or note;
 - any `captured` or `unresolved` inbox item without a job. Let the source drain or resolve these items, then take a new backup;
 - a `--out` path inside this repository or any git checkout, an existing `--out` path, and a flag that differs from the state.
 
