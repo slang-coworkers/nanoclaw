@@ -2,11 +2,12 @@
 
     python3 khr_ste_check.py draft.md            # Markdown prose
     python3 khr_ste_check.py --title "Add it"    # a title, subject or status
+    python3 khr_ste_check.py --note note.md      # a rendered note, as publish checks it
     cat draft.md | python3 khr_ste_check.py --stdin
 
-It runs the vendored ``ste_check.py`` through the khr adapter in
-``khr-job-prep/scripts/khrjob.py``: headings, quotes, table cells and HTML text
-are checked, wrapped lines are joined, and code is exempt. Prints one finding
+It applies the khr allowlist in ``khr-job-prep/scripts/khrjob.py`` (plain
+sentences, ``- `` lists and inline code only), then runs the vendored
+``ste_check.py`` with wrapped lines joined and code exempt. Prints one finding
 per line; exits 1 on findings and 2 if the checker is missing.
 """
 
@@ -20,7 +21,13 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parents[2] / "khr-job-prep" / "scripts")
 )
 
-from khrjob import JobError, load_ste_checker, ste_findings, ste_title_findings
+from khrjob import (
+    JobError,
+    load_ste_checker,
+    note_findings,
+    ste_findings,
+    ste_title_findings,
+)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -30,6 +37,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("path", nargs="?")
     ap.add_argument("--stdin", action="store_true")
     ap.add_argument("--title", help="check this one-line text as a title")
+    ap.add_argument("--note", action="store_true", help="check a rendered note")
     args = ap.parse_args(argv)
     try:
         check = load_ste_checker()
@@ -43,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
             text = sys.stdin.read()
         else:
             text = Path(args.path).read_text(encoding="utf-8")
-        findings = ste_findings(check, "draft", text)
+        findings = (note_findings if args.note else ste_findings)(check, "draft", text)
     print("\n".join(findings) if findings else "STE: no findings")
     return 1 if findings else 0
 

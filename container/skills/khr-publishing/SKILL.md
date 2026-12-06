@@ -35,7 +35,7 @@ Before any write, in one process under an exclusive lock, using the fixed instal
 
 - **The package.** It is read once, and its SHA-256 matches the message. The same bytes are extracted into a fresh directory. Only `outcome.json`, `request.json`, `note.md` and `<repo>.bundle` are allowed, as plain, non-sparse files within count and size limits.
 - **The outcome.** It is `complete`, with no incidents or problems.
-- **The writing.** `note.md` and the Draft MR title pass the ASD-STE100 checker of the `khr-ste-writing` skill, the same check `finish_job.py` ran. This is a local check, done before any GitLab call. If the checker is missing, the package is refused.
+- **The writing.** The note as posted has the exact form of the finish template. Its prose and the Draft MR title pass the `khr-ste-writing` allowlist and ASD-STE100 checker. This is the same check that `finish_job.py` ran. This is a local check, done before any GitLab call. If the checker is missing, the package is refused.
 - **Scope and policy.** Every changed repository is in the manifest and the job's project scope. Each has the derived `khr/<job>/<repo>` topic, and its target branch follows the manifest's policy. Both projects are private, and the note's issue or MR exists.
 - **The bundle.** It names exactly the topic at the outcome head. It is imported into a per-run quarantine repository that borrows the cache's objects. All checks and the push run there, and the quarantine is discarded on every exit, so a rejected bundle leaves nothing in the persistent cache.
 - **History.**

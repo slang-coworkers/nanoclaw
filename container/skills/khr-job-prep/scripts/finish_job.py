@@ -4,8 +4,9 @@
 
 The agent's ``report.json`` is checked against ``report.schema.json``. Its prose
 (``summary``, each ``assumptions`` item, each ``repositories[].summary`` and
-``blockedReason``) must pass the ASD-STE100 checker of the ``khr-ste-writing``
-skill; a finding fails the finish with the field, line, rule and fix, and the
+``blockedReason``) may hold only plain sentences, ``- `` lists and inline code,
+and must pass the ASD-STE100 checker of the ``khr-ste-writing`` skill (both
+through the khrjob adapter); a finding fails the finish with the field, line, rule and fix, and the
 agent rewrites the text and runs the finish again. A missing checker fails the
 finish too: the check is never skipped. Then, for every prepared worktree, Git
 is authoritative:
@@ -45,6 +46,7 @@ from khrjob import (
     commit_message_findings,
     git,
     load_ste_checker,
+    note_findings,
     now_iso,
     read_json,
     reject_filters,
@@ -142,7 +144,8 @@ def check_report_prose(check: SteCheck, report: dict[str, Any]) -> None:
 
 def _code(text: str) -> str:
     """Generated values (paths, names, commands) as a code span: exempt from STE."""
-    return "`" + str(text).replace("`", "'").replace("\n", " ") + "`"
+    value = " ".join(str(text).replace("`", "'").split())
+    return "`" + (value or "?") + "`"
 
 
 def _indent(text: str) -> list[str]:
@@ -393,15 +396,14 @@ def finish(job_root: Path) -> dict[str, Any]:
         status = "no-change"
     reply = render_reply(request, report, repos, tests, status, incidents)
     note = render_reply(request, report, repos, tests, status, incidents, True)
-    rendered = ste_findings(check, "reply.md", reply) + ste_findings(
-        check, "note.md", note
+    rendered = note_findings(check, "reply.md", reply, False) + note_findings(
+        check, "note.md", note, True
     )
     if rendered:
         raise _ste_refusal(
             "the rendered reply",
             rendered,
-            "Find the report field that holds each named line and rewrite it "
-            "(code fences, lists and quotes can render differently from the field), "
+            "Find the report field that holds each named line and rewrite it, "
             "then run finish_job.py again. If a line holds only finish-step text, "
             "stop and report the findings in your reply.",
         )

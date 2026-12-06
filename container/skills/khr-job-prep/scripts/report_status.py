@@ -23,13 +23,17 @@ from khrjob import (
     load_ste_checker,
     now_iso,
     ste_title_findings,
+    truncate_title,
     write_json,
 )
 
 
 def clip(text: str) -> str:
+    """One line, cut with an ellipsis at a word boundary, never inside a code span."""
     line = " ".join(text.split())
-    return line if len(line) <= STATUS_MAX else line[: STATUS_MAX - 1] + "…"
+    return (
+        line if len(line) <= STATUS_MAX else truncate_title(line, STATUS_MAX - 1) + "…"
+    )
 
 
 def main(argv: list[str] | None = None) -> int:

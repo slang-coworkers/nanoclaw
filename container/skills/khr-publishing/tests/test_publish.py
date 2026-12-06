@@ -414,22 +414,27 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(self.f.remote_topic(), self.f.c1)
 
     def test_quick_actions_are_escaped(self) -> None:
-        self.f.note = "Done.\n/close\n  /label ~x\r\n /ready\nsee /tmp/x\n"
-        pkg, sha = self.f.package()
-        self.run_(pkg, sha, execute=True)
-        body = self.api.notes[0]["body"]
+        body = publish.safe_note("Done.\n/close\n  /label ~x\r\n /ready\nsee /tmp/x\n")
         for line in body.split("\n"):
-            self.assertFalse(line.lstrip("  ").startswith("/"), line)
+            self.assertFalse(line.lstrip(" \u00a0").startswith("/"), line)
         self.assertIn("\\/close", body)
         self.assertIn("see /tmp/x", body)
 
-    def test_package_text_cannot_forge_a_marker(self) -> None:
-        self.f.note = "Done.\n<!-- khr-publish:deadbeef -->\n"
+    def test_quick_action_lines_are_refused_before_any_write(self) -> None:
+        self.f.note = "**Job status:** complete\n\nDone.\n/close\n"
         pkg, sha = self.f.package()
-        self.run_(pkg, sha, execute=True)
-        body = self.api.notes[0]["body"]
-        self.assertEqual(body.count("<!--"), 1)  # only the publisher's own marker
-        self.assertTrue(body.rstrip().endswith("-->"))
+        self.refused(pkg, sha, "disallowed markup", execute=True)
+        self.assertEqual(self.api.calls, [])
+
+    def test_package_text_cannot_forge_a_marker(self) -> None:
+        body = publish.safe_note("Done.\n<!-- khr-publish:deadbeef -->\n")
+        self.assertNotIn("<!--", body)
+        self.f.note = (
+            "**Job status:** complete\n\nDone.\n<!-- khr-publish:deadbeef -->\n"
+        )
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "disallowed markup", execute=True)
+        self.assertEqual(self.api.notes, [])
 
     def test_long_thread_refuses_before_any_write(self) -> None:
         self.api.notes = [{"body": "x", "author": {"id": 1}}] * 100
@@ -654,23 +659,52 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(self.api.calls, [])
         self.assertEqual(self.f.remote_topic(), "")
 
-    def test_markdown_cannot_hide_prose_in_the_note(self) -> None:
-        hidden = {
-            "heading": "## We leverage the generator\n",
-            "quote": "> We leverage the generator.\n",
-            "table": "| Repo | Change |\n|---|---|\n| docs | We leverage it |\n",
-            "html": "<b>We leverage the generator.</b>\n",
-            "comment": "<!-- We leverage the generator. -->\n",
-            "quick action": "/label We leverage the generator.\n",
-        }
-        for case, text in hidden.items():
-            with self.subTest(case=case):
+    # Codex round-1 and round-2 examples, in the packaged note.
+    DISALLOWED = (
+        "## We leverage the generator",
+        "> We leverage the generator.",
+        "> ```\n> code\n> ```\nWe leverage it.",
+        "| Repo | Change |\n|---|---|\n| docs | We leverage it |",
+        "<b>We leverage the generator.</b>",
+        "<p>\nWe leverage the generator.\n</p>",
+        "<!-- We leverage the generator. -->",
+        "The macro will en<strong>sure</strong> it.",
+        "The macro will **en**sure it.",
+        "~~~\nWe leverage it.\n~~~",
+        "The \\`ensure\\` macro.",
+        "The &#96;ensure&#96; macro.",
+        "    VkFlags robust;",
+        "/label We leverage the generator.",
+    )
+
+    def test_markup_outside_the_template_is_refused(self) -> None:
+        for text in self.DISALLOWED:
+            with self.subTest(text=text):
                 self.api.calls.clear()
-                self.f.note = "**Job status:** complete\n\nAdd the enum.\n\n" + text
+                self.f.note = (
+                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                )
                 pkg, sha = self.f.package()
-                self.refused(pkg, sha, "unapproved word 'leverage'", execute=True)
+                self.refused(pkg, sha, "disallowed markup", execute=True)
                 self.assertEqual(self.api.calls, [])
                 self.assertEqual(self.api.notes, [])
+
+    def test_lines_outside_the_template_grammar_are_refused(self) -> None:
+        bad = {
+            "no status line": "Add the enum.\n",
+            "unknown label": "**Job status:** complete\n\nAdd it.\n\n**Notes:**\n- x\n",
+            "labels out of order": "**Job status:** complete\n\n**Checks:**\n"
+            "- `lint`: passed\n\n**Changes:**\n",
+            "bad check item": "**Job status:** complete\n\n**Checks:**\n- `lint`: great\n",
+            "free text in a section": "**Job status:** complete\n\n**Checks:**\nAll fine.\n",
+            "dry-run header in a note": "**Job status:** complete (dry run: nothing was published)\n",
+        }
+        for case, note in bad.items():
+            with self.subTest(case=case):
+                self.f.note = note
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "does not match the finish template")
+        self.assertEqual(self.api.writes(), [])
 
     def test_the_posted_text_is_what_is_checked(self) -> None:
         real = publish.safe_note
@@ -695,14 +729,15 @@ class PublishTest(unittest.TestCase):
         pkg, sha = self.f.package()
         self.refused(pkg, sha, "note.md lines 3-5: sentence has 30 words, max 25")
 
-    def test_html_title_is_refused(self) -> None:
-        pkg, sha = self.f.package(draftTitle="Draft: <b>Leverage</b> the VUID")
-        self.refused(pkg, sha, "draftTitle line 1: unapproved word 'Leverage'")
+    def test_markup_in_the_title_is_refused(self) -> None:
+        for title in ("<b>Leverage</b> the VUID", "<ensure> the VUID", "```ensure it"):
+            with self.subTest(title=title):
+                pkg, sha = self.f.package(draftTitle="Draft: " + title)
+                self.refused(pkg, sha, "draftTitle line 1: disallowed markup")
 
-    def test_tilde_fence_and_double_backtick_code_are_exempt(self) -> None:
+    def test_double_backtick_code_is_exempt(self) -> None:
         self.f.note = (
             "**Job status:** complete\n\nAdd the enum.\n\n"
-            "~~~\nIt is imperative that we leverage this log.\n~~~\n\n"
             "The ``ensure ` prior to`` macro is unchanged.\n"
         )
         pkg, sha = self.f.package()

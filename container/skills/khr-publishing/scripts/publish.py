@@ -22,10 +22,11 @@ Verification trusts nothing in the package:
   regular non-sparse files, bounded in count and size;
 - the outcome is ``complete`` with no incidents or problems, for well-formed job,
   change set and repositories (no duplicates);
-- the note as posted (``safe_note(note.md)``) and the Draft MR title pass the
-  ASD-STE100 checker of the ``khr-ste-writing`` skill, through the same khrjob
-  adapter ``finish_job.py`` uses (a local check, before any GitLab call; a
-  missing checker refuses the package);
+- the note as posted (``safe_note(note.md)``) matches the exact grammar that
+  ``finish_job.render_reply`` emits, its prose passes the khr STE allowlist and
+  the ASD-STE100 checker of the ``khr-ste-writing`` skill, and so does the Draft
+  MR title (the khrjob adapter, as in ``finish_job.py``; a local check, before
+  any GitLab call; a missing checker refuses the package);
 - every changed repository is in the manifest and the job's project scope, with the
   derived ``khr/<job>/<repo>`` topic and the manifest's target-branch policy; both
   projects are private on GitLab and the note's issue or MR exists;
@@ -84,9 +85,9 @@ from khrjob import (
     commit_message_findings,
     git_env,
     load_ste_checker,
+    note_findings,
     now_iso,
     read_json,
-    ste_findings,
     ste_title_findings,
     write_json,
 )
@@ -288,7 +289,7 @@ def check_writing(check: SteCheck, note_body: str, draft_title: str) -> None:
     ``note_body`` is the text that is posted: ``safe_note(note.md)``.
     """
     _refuse_writing(
-        ste_findings(check, "note.md", note_body)
+        note_findings(check, "note.md", note_body)
         + ste_title_findings(check, "draftTitle", draft_title.removeprefix("Draft: "))
     )
 

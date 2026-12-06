@@ -10,7 +10,7 @@ Text that other people read follows the `khr-ste-writing` skill (ASD-STE100):
 
 That covers the report prose, commit messages, Draft MR titles and descriptions, and any chat reply. Spec text and code inside the repositories follow each repository's own style guide instead.
 
-Read the skill once per job, before you write `report.json`. Put identifiers and spec terms in backticks.
+Read the skill once per job, before you write `report.json`. Report prose, commit messages, titles and status lines may hold only plain sentences, blank-line paragraph breaks, `- ` list items and inline code spans. Any other markup is refused: HTML, entities, backslash escapes, `*` `_` `~` emphasis, headings, quotes, tables, fences, indented code, links and images. Put identifiers and spec terms in backticks.
 
 `finish_job.py` runs the skill's checker on each prose field of the report and on each new commit message. It refuses the finish on any finding and names the field or commit, the line, the rule and the fix. Rewrite the named text and run the finish again.
 

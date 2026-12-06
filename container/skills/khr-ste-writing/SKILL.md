@@ -33,12 +33,9 @@ Load this skill before you write `report.json`, a commit message or a chat reply
 
 A refused finish writes nothing. Rewrite each named field in `report.json`, or reword each named commit, and run the finish again. Do not shorten text to empty fields, and do not move prose into `tests[].details` to avoid the check.
 
-All these steps use one adapter in `khr-job-prep/scripts/khrjob.py`. It checks the text that a reader sees:
+All these steps use one allowlist in `khr-job-prep/scripts/khrjob.py`. Report prose, commit messages, titles and status lines may hold only plain sentences, blank-line paragraph breaks, `- ` list items and inline code spans. Any other markup is refused: HTML, entities, backslash escapes, `*` `_` `~` emphasis, headings, quotes, tables, fences, indented code, links and images. Titles, commit subjects and status lines are one line, without lists. Put identifiers and code in backticks, and put code blocks in the diff.
 
-- Headings, `>` quotes, table cells and the text inside HTML tags and HTML comments are checked. Markdown does not hide prose.
-- Lines of one paragraph are joined. A sentence that wraps over three lines is one sentence.
-- Code is exempt: fenced blocks with ``` or `~~~`, and inline code with any number of backticks.
-- A finding in a paragraph names its first and last source lines, for example `summary lines 3-5`.
+The check then joins the lines of each paragraph, so a sentence that wraps over three lines is one sentence. A finding names its first and last source lines, for example `summary lines 3-5`. The publisher checks the job note against the exact form that the finish step renders.
 
 ## Limits
 
@@ -157,8 +154,8 @@ cat draft.md | python3 /app/skills/khr-ste-writing/scripts/khr_ste_check.py --st
 python3 /app/skills/khr-ste-writing/scripts/khr_ste_check.py --title "Add the VUIDs"
 ```
 
-`khr_ste_check.py` runs the vendored `ste_check.py` through the khr adapter, so its result is equal to the finish step. It exits 1 on findings. Each finding names the line, the rule and the fix. Use `--title` for a commit subject, a Draft MR title or a status line.
+`khr_ste_check.py` applies the same allowlist and then runs the vendored `ste_check.py`, so its result is equal to the finish step. It exits 1 on findings. Each finding names the line, the rule and the fix. Use `--title` for a commit subject, a Draft MR title or a status line, and `--note` for a rendered note.
 
-Do not run `ste_check.py` directly. It skips headings, tables, quotes and HTML lines, and it counts words per line, so it can pass text that the finish step refuses.
+Do not run `ste_check.py` directly. It does not apply the allowlist, and it counts words per line, so it can pass text that the finish step refuses.
 
 To check one report field, write it to a file and run the check on that file. The finish step checks each field as its own text, so line 1 is the first line of the field.

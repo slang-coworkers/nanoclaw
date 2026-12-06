@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -40,7 +41,7 @@ UNAPPROVED = "The change will ensure that the VUID is unique."
 NOUN_CLUSTER = "The Vulkan Memory Model Extension Chapter changes."
 
 GOOD_SUMMARY = (
-    "Add VK_EXT_example to the specification.\n\n"
+    "Add `VK_EXT_example` to the specification.\n\n"
     "The extension adds one structure and one valid-usage statement. "
     "The new VUID is `VUID-VkExampleInfoEXT-flags-01234`."
 )
@@ -49,6 +50,36 @@ GOOD_REPO_SUMMARY = (
     "The appendix and the extension chapter now describe the new structure, "
     "its flags member, its valid usage and the feature bit that enables it."
 )
+
+
+# Every Codex round-1 and round-2 example: refused as disallowed markup.
+DISALLOWED = {
+    "heading": "## We leverage the generator",
+    "setext heading": "We leverage the generator\n===",
+    "rule or frontmatter": "---\nWe leverage the generator.\n---",
+    "quote": "> We leverage the generator.",
+    "nested quote": "> > We leverage the generator.",
+    "table cell": "| Repo | Change |\n|---|---|\n| docs | We leverage it |",
+    "html": "<b>We leverage the generator.</b>",
+    "html block": "<p>\nWe leverage the generator.\n</p>",
+    "comment": "<!-- We leverage the generator. -->",
+    "tag in a word": "The macro will en<strong>sure</strong> it.",
+    "emphasis in a word": "The macro will **en**sure it.",
+    "underscore emphasis": "The _robust_ path.",
+    "tilde fence": "~~~\nIt is imperative that we leverage this.\n~~~",
+    "backtick fence": "```\nIt is imperative that we leverage this.\n```",
+    "fence in a quote": "> ```\n> code\n> ```\nWe leverage it.",
+    "escaped backtick": "The \\`ensure\\` macro.",
+    "entity backtick": "The &#96;ensure&#96; macro.",
+    "entity": "We use &lt;it&gt;.",
+    "unmatched backtick": "The `ensure macro.",
+    "indented code": "    VkFlags robust;",
+    "link": "See [the robust guide](https://example.invalid).",
+    "image": "![robust](x.png)",
+    "numbered list": "1. We leverage the generator.",
+    "quick action": "/label ~robust",
+    "identifier outside code": "Add VK_EXT_example.",
+}
 
 
 def write_ok_check(jr: Path, wt: Path) -> str:
@@ -100,8 +131,10 @@ class FinishWritingTests(unittest.TestCase):
         (jr / "report.json").write_text(json.dumps(rep))
         return finish_job.finish(jr)
 
-    def assert_clean(self, text: str) -> None:
-        self.assertEqual(self.check(text), [], text)
+    def assert_clean(self, text: str, publish_form: bool) -> None:
+        self.assertEqual(
+            khrjob.note_findings(self.check, "t", text, publish_form), [], text
+        )
 
     # --- the vendored checker ----------------------------------------------------
 
@@ -208,11 +241,11 @@ class FinishWritingTests(unittest.TestCase):
         )
         self.assertEqual(out["status"], "complete")
         self.assertEqual(
-            out["draftTitle"], "Draft: Add VK_EXT_example to the specification."
+            out["draftTitle"], "Draft: Add `VK_EXT_example` to the specification."
         )
         for name in ("reply.md", "note.md"):
             text = (jr / "result" / name).read_text()
-            self.assert_clean(text)
+            self.assert_clean(text, name == "note.md")
             self.assertIn(GOOD_REPO_SUMMARY[:40], text)
 
     def test_every_template_section_passes(self) -> None:
@@ -266,7 +299,7 @@ class FinishWritingTests(unittest.TestCase):
                     {}, rep, repos, tests, status, incidents, publish_form
                 )
                 with self.subTest(status=status, publish_form=publish_form):
-                    self.assert_clean(text)
+                    self.assert_clean(text, publish_form)
 
     def test_rendered_findings_refuse_before_any_write(self) -> None:
         jr, _ = self.job()
@@ -288,44 +321,82 @@ class FinishWritingTests(unittest.TestCase):
         self.assertFalse((jr / "outcome.json").exists())
         self.assertFalse((jr / "result").exists())
 
-    # --- the khrjob adapter: Markdown cannot hide prose ------------------------------
+    # --- the khrjob adapter: an allowlist -------------------------------------------
 
-    def test_markdown_cannot_hide_prose(self) -> None:
-        hidden = {
-            "heading": "## We leverage the generator",
-            "setext heading": "We leverage the generator\n===",
-            "quote": "> We leverage the generator.",
-            "nested quote": "> > We leverage the generator.",
-            "table cell": "| Repo | Change |\n|---|---|\n| docs | We leverage it |",
-            "html": "<b>We leverage the generator.</b>",
-            "html line": "<div>\nWe leverage the generator.\n</div>",
-            "comment": "<!-- We leverage the generator. -->",
-            "frontmatter": "---\nWe leverage the generator.\n---",
-        }
-        for i, (case, text) in enumerate(hidden.items()):
-            with self.subTest(case=case):
-                jr, _ = self.job(f"h{i}")
-                with self.assertRaisesRegex(
-                    JobError, r"- summary lines? [0-9-]+: unapproved word 'leverage'"
-                ):
-                    self.finish_with(jr, report(summary="Add the enum.\n\n" + text))
+    def test_disallowed_markup_is_refused_in_every_prose_field(self) -> None:
+        for i, (case, text) in enumerate(DISALLOWED.items()):
+            for field, over in (
+                ("summary", {"summary": "Add the enum.\n\n" + text}),
+                ("assumptions[0]", {"assumptions": [text]}),
+                ("blockedReason", {"blockedReason": text}),
+            ):
+                with self.subTest(case=case, field=field):
+                    jr, _ = self.job(f"h{i}-{field[:3]}")
+                    with self.assertRaises(JobError) as ctx:
+                        self.finish_with(jr, report(**over))
+                    msg = str(ctx.exception)
+                    self.assertRegex(
+                        msg, rf"- {re.escape(field)} line \d+: disallowed markup"
+                    )
+                    self.assertIn("put code in the diff", msg)
+                    self.assertFalse((jr / "result").exists())
 
-    def test_tilde_fences_and_multi_backtick_code_are_exempt(self) -> None:
-        jr, _ = self.job()
+    def test_disallowed_markup_in_a_repository_summary(self) -> None:
+        jr, wt = self.job()
+        self.agent_commit(wt)
+        rep = report(repositories=[{"path": str(wt), "summary": "> We leverage it."}])
+        with self.assertRaisesRegex(
+            JobError,
+            r"repositories\[0\]\.summary line 1: disallowed markup \(a quote\)",
+        ):
+            self.finish_with(jr, rep)
+
+    def test_legitimate_text_passes(self) -> None:
+        jr, wt = self.job()
+        self.agent_commit(wt)
         summary = (
-            "Add the enum.\n\n"
-            "~~~\nIt is imperative that we leverage this log.\n```\nstill code\n~~~\n\n"
-            "````\n~~~\nWe ensure it.\n````\n\n"
-            "The ``ensure ` prior to`` macro is unchanged."
+            "Add `VK_EXT_example` and `VUID-VkExampleInfoEXT-flags-01234`.\n\n"
+            "The ``ensure ` macro`` keeps its literal backtick, and the "
+            "``` `` ``` span holds two.\n"
+            "See https://example.invalid/a_b~c for the issue."
         )
-        out = self.finish_with(jr, report(summary=summary))
-        self.assertEqual(out["status"], "no-change")
-        # A tilde fence is closed only by a tilde fence: prose after it is checked.
-        jr2, _ = self.job("j2")
-        with self.assertRaisesRegex(JobError, "unapproved word 'leverage'"):
-            self.finish_with(
-                jr2, report(summary="Add it.\n\n~~~\ncode\n~~~\nWe leverage it.")
+        out = self.finish_with(
+            jr,
+            report(
+                summary=summary,
+                assumptions=[
+                    "The extension number is reserved.",
+                    "The CTS change follows:\n- in a separate job;\n- after review.",
+                ],
+                repositories=[{"path": str(wt), "summary": "Add `VkExampleInfoEXT`."}],
+            ),
+        )
+        self.assertEqual(out["status"], "complete")
+        for name in ("reply.md", "note.md"):
+            self.assertEqual(
+                khrjob.note_findings(
+                    self.check,
+                    name,
+                    (jr / "result" / name).read_text(),
+                    name == "note.md",
+                ),
+                [],
             )
+
+    def test_title_has_its_own_plain_text_check(self) -> None:
+        for text in ("<ensure> it", "```ensure it", "- Add it", "Add **it**", "a\nb"):
+            with self.subTest(text=text):
+                self.assertIn(
+                    "put code in the diff",
+                    " ".join(khrjob.ste_title_findings(self.check, "t", text)),
+                )
+        self.assertEqual(
+            khrjob.ste_title_findings(self.check, "t", "Utilize the VUIDs"),
+            ["t line 1: unapproved word 'Utilize': use"],
+        )
+        self.assertEqual(
+            khrjob.ste_title_findings(self.check, "t", "Add `ensureFoo()`"), []
+        )
 
     def test_wrapped_sentences_are_joined(self) -> None:
         wrapped = (
@@ -350,15 +421,6 @@ class FinishWritingTests(unittest.TestCase):
             JobError, r"- assumptions\[0\] lines 1-3: sentence has 30 words"
         ):
             self.finish_with(jr, report(assumptions=[wrapped]))
-
-    def test_title_has_its_own_plain_text_check(self) -> None:
-        self.assertEqual(
-            khrjob.ste_title_findings(self.check, "t", "# Utilize <b>it</b>"),
-            ["t line 1: unapproved word 'Utilize': use"],
-        )
-        self.assertEqual(
-            khrjob.ste_title_findings(self.check, "t", "Add `ensureFoo()`"), []
-        )
 
     # --- commit messages -------------------------------------------------------------
 

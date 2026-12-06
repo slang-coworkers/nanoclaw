@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hashlib
-import html
 import importlib.util
 import json
 import os
@@ -61,114 +60,63 @@ def load_ste_checker() -> SteCheck:
 
 # --- the khr enforcement adapter for the vendored STE checker ------------------
 #
-# ``check_text`` skips headings, quotes, table rows and HTML lines, counts words
-# per source line, and knows only ``` fences and single-backtick code. Text that
-# GitLab shows must not hide from it, so every khr check (finish, publish,
-# status) goes through ``ste_findings`` / ``ste_title_findings``. They turn the
-# text into what a reader sees, one paragraph per line, then call ``check_text``
-# on that and map each finding back to the source lines:
-#
-# - fenced code (``` or ~~~, any length) is dropped; inline code with any number
-#   of backticks becomes a placeholder code span;
-# - a heading, a table cell, and a ``>`` quote block are checked as text, each as
-#   its own paragraph;
-# - HTML tags are removed and the text of an HTML comment is kept; entities and
-#   Markdown backslash escapes are decoded (so ``safe_note`` output checks the
-#   same as its input);
-# - soft line breaks are joined, so a wrapped sentence counts as one sentence.
+# An allowlist, so the checked text is exactly the text GitLab displays. Prose
+# (report fields, commit bodies) may hold plain sentences, blank-line paragraph
+# breaks, `- ` list items and inline code spans with matching backtick runs.
+# Titles, commit subjects and status lines are one line of the same, without
+# lists. Anything else is refused as disallowed markup. Allowed text is then
+# checked with code spans as a placeholder, wrapped lines joined per paragraph,
+# and each finding mapped back to its source lines. The rendered note is checked
+# against the exact grammar render_reply emits (note_findings).
 
-_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
-_HEADING = re.compile(r"^ {0,3}#{1,6}(?:\s+|$)")
-_HEADING_CLOSE = re.compile(r"\s+#+\s*$")
-_RULE = re.compile(r"^ {0,3}([-*_])(?:\s*\1){2,}\s*$")
-_SETEXT = re.compile(r"^ {0,3}=+\s*$")
-_QUOTE = re.compile(r"^ {0,3}>\s?")
-_ITEM = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
-_TABLE_SEP = re.compile(r"^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$")
-_CELL_SPLIT = re.compile(r"(?<!\\)\|")
-INLINE_CODE = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)", re.DOTALL)
-_COMMENT = re.compile(r"<!--(.*?)(?:-->|$)", re.DOTALL)
-_TAG = re.compile(r"</?[A-Za-z][^<>]*>")
-_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
-_LEAD = re.compile(r"^[\s#|><]+")
+MARKUP_HELP = (
+    "prose fields allow plain sentences, `- ` lists and inline `code` only; "
+    "put code in the diff"
+)
+CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
+_URL = re.compile(r"https?://[^\s`<>\[\]]+")
+_TRAILER = re.compile(r"^[A-Z][A-Za-z0-9-]*: [^<>`]*<[^<>\s@]+@[^<>\s]+>$")
+_LINE_RULES = (
+    (re.compile(r"^(\t| {4,})\S"), "indented code"),
+    (re.compile(r"^ *#"), "a heading"),
+    (re.compile(r"^ *>"), "a quote"),
+    (re.compile(r"^ */"), "a line that starts with / (a GitLab quick action)"),
+    (re.compile(r"^ *(\d+[.)]|\+)( |$)"), "a list marker other than `- `"),
+    (re.compile(r"^ *(=+|-+) *$"), "a heading underline or rule"),
+)
+_CHAR_RULES = (
+    (re.compile(r"`"), "an unmatched backtick"),
+    (re.compile(r"[<>]"), "HTML or tag-like text"),
+    (re.compile(r"&#?[A-Za-z0-9]+;"), "an HTML entity"),
+    (re.compile(r"\\"), "a backslash escape"),
+    (re.compile(r"[*_~]"), "emphasis (`*`, `_` or `~`)"),
+    (re.compile(r"\|"), "a table"),
+    (re.compile(r"[\[\]]"), "a link or image"),
+)
+
+
+def _markup_errors(
+    label: str, lines: list[str], first_line: int, lists: bool
+) -> list[str]:
+    errs = []
+    for n, line in enumerate(lines, first_line):
+        bare = _URL.sub("url", CODE_SPAN.sub("code", line))
+        why = [w for rx, w in _LINE_RULES if rx.search(bare)]
+        if not lists and bare.lstrip(" ").startswith("- "):
+            why.append("a list item")
+        why += [w for rx, w in _CHAR_RULES if rx.search(bare)]
+        errs += [
+            f"{label} line {n}: disallowed markup ({w}): {MARKUP_HELP}" for w in why
+        ]
+    return errs
 
 
 def _visible(text: str) -> str:
-    """One block's text as a reader sees it, on one line, in check_text's terms."""
-    text = INLINE_CODE.sub(" `x` ", text)
-    text = html.unescape(text)
-    text = _COMMENT.sub(lambda m: " " + m.group(1) + " ", text)
-    text = _TAG.sub(" ", text)
-    text = _ESCAPE.sub(r"\1", text)
-    text = _LEAD.sub("", " ".join(text.split()))
-    return "" if _RULE.match(text) else text
-
-
-def _blocks(text: str) -> list[tuple[str, int, int]]:
-    """(visible text, first line, last line) for each paragraph-like block."""
-    blocks: list[tuple[str, int, int]] = []
-    cur: list[Any] | None = None  # [parts, first, last, quoted]
-    fence = ""
-
-    def flush() -> None:
-        nonlocal cur
-        if cur is not None:
-            blocks.append((" ".join(cur[0]), cur[1], cur[2]))
-            cur = None
-
-    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    for n, raw in enumerate(lines, 1):
-        if fence:
-            m = _FENCE.match(raw)
-            if (
-                m
-                and m.group(1)[0] == fence[0]
-                and len(m.group(1)) >= len(fence)
-                and not m.group(2).strip()
-            ):
-                fence = ""
-            continue
-        line, quoted = raw, False
-        m = _QUOTE.match(line)
-        while m:
-            line, quoted = line[m.end() :], True
-            m = _QUOTE.match(line)
-        m = _FENCE.match(line)
-        if m and not (m.group(1)[0] == "`" and "`" in m.group(2)):
-            flush()
-            fence = m.group(1)
-            continue
-        if not line.strip() or _RULE.match(line) or _SETEXT.match(line):
-            flush()
-            continue
-        if "|" in line and "-" in line and _TABLE_SEP.match(line):
-            flush()
-            continue
-        if _HEADING.match(line):
-            flush()
-            heading = _HEADING_CLOSE.sub("", _HEADING.sub("", line, count=1))
-            blocks.append((heading, n, n))
-            continue
-        if line.lstrip().startswith("|"):
-            flush()
-            row = INLINE_CODE.sub(" `x` ", line)
-            blocks += [(cell, n, n) for cell in _CELL_SPLIT.split(row) if cell.strip()]
-            continue
-        item = _ITEM.match(line)
-        if item or (cur is not None and cur[3] != quoted):
-            flush()
-        if item:
-            line = line[item.end() :]
-        if cur is None:
-            cur = [[line.strip()], n, n, quoted]
-        else:
-            cur[0].append(line.strip())
-            cur[2] = n
-    flush()
-    return blocks
+    return " ".join(CODE_SPAN.sub(" `x` ", text).split())
 
 
 def _run(check: SteCheck, label: str, blocks: list[tuple[str, int, int]]) -> list[str]:
+    """Run the checker on one line per block and map findings to source lines."""
     lines: list[str] = []
     where: list[tuple[int, int]] = []
     for text, first, last in blocks:
@@ -188,31 +136,147 @@ def _run(check: SteCheck, label: str, blocks: list[tuple[str, int, int]]) -> lis
     return out
 
 
+def _split_lines(text: str) -> list[str]:
+    return text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
+
+
 def ste_findings(
     check: SteCheck, label: str, text: str, first_line: int = 1
 ) -> list[str]:
-    """ASD-STE100 findings in Markdown ``text`` as ``<label> line N: <rule>: <fix>``.
+    """Allowlist errors, or else ASD-STE100 findings, in prose ``text``.
 
-    Line numbers count from ``first_line`` for the first line of ``text``.
-    ``check`` (from ``load_ste_checker``) runs without a glossary: khr has none.
+    Each is ``<label> line N: ...`` (or ``lines N-M`` for a wrapped paragraph),
+    counting ``first_line`` for the first line of ``text``. ``check`` (from
+    ``load_ste_checker``) runs without a glossary: khr has none.
     """
-    shift = first_line - 1
-    return _run(check, label, [(t, a + shift, b + shift) for t, a, b in _blocks(text)])
+    lines = _split_lines(text)
+    errs = _markup_errors(label, lines, first_line, lists=True)
+    if errs:
+        return errs
+    blocks: list[tuple[str, int, int]] = []
+    cur: list[Any] | None = None
+    for n, line in enumerate(lines, first_line):
+        stripped = line.strip()
+        item = stripped.startswith("- ")
+        if (not stripped or item) and cur is not None:
+            blocks.append((" ".join(cur[0]), cur[1], cur[2]))
+            cur = None
+        if not stripped:
+            continue
+        if item:
+            stripped = stripped[2:]
+        if cur is None:
+            cur = [[stripped], n, n]
+        else:
+            cur[0].append(stripped)
+            cur[2] = n
+    if cur is not None:
+        blocks.append((" ".join(cur[0]), cur[1], cur[2]))
+    return _run(check, label, blocks)
 
 
 def ste_title_findings(check: SteCheck, label: str, text: str) -> list[str]:
-    """Findings in a one-line plain-text title (Draft MR title, commit subject, status)."""
-    return _run(check, label, [(" ".join(text.split()), 1, 1)])
+    """The same for a one-line title (Draft MR title, commit subject, status line)."""
+    lines = _split_lines(text.strip())
+    if len(lines) > 1:
+        return [f"{label}: a title is one line: {MARKUP_HELP}"]
+    errs = _markup_errors(label, lines, 1, lists=False)
+    return errs or _run(check, label, [(lines[0], 1, 1)])
 
 
 def commit_message_findings(check: SteCheck, sha: str, message: str) -> list[str]:
-    """Findings in a full commit message: the subject as a title, the body as Markdown."""
-    lines = message.strip("\n").split("\n")
+    """A full commit message: the subject as a title, the body as prose.
+
+    A final paragraph of ``Key: Name <email>`` trailers (Signed-off-by and the
+    like) is metadata, not prose, and is not checked.
+    """
+    lines = _split_lines(message.strip("\n"))
     k = next((i for i, line in enumerate(lines) if not line.strip()), len(lines))
+    body = lines[k:]
+    last = max((i for i, line in enumerate(body) if not line.strip()), default=-1)
+    tail = [line for line in body[last + 1 :] if line.strip()]
+    if last >= 0 and tail and all(_TRAILER.match(line) for line in tail):
+        body = body[: last + 1]
     label = f"commit {sha[:12]}"
     return ste_title_findings(
         check, f"{label} subject", " ".join(lines[:k])
-    ) + ste_findings(check, f"{label} message", "\n".join(lines[k:]), k + 1)
+    ) + ste_findings(check, f"{label} message", "\n".join(body), k + 1)
+
+
+_STATUSES = "complete|complete-with-incidents|rejected|blocked|no-change"
+_CHECK_RESULTS = "passed|failed|infrastructure_error|timeout|skipped|not_run"
+_SECTION_ORDER = (
+    "Changes",
+    "Would publish",
+    "Checks",
+    "Assumptions",
+    "Problems found by the finish step",
+    "Blocked",
+)
+_LABEL = re.compile(r"^\*\*([A-Za-z ]+):\*\*$")
+_CODE = r"`[^`\n]+`"
+_CHANGE_ITEM = re.compile(rf"^- {_CODE}: Draft MR from {_CODE}, \d+ commit\(s\)\.$")
+_CHECK_ITEM = re.compile(rf"^- {_CODE}: ({_CHECK_RESULTS})( \(unverified\))?$")
+
+
+def note_findings(
+    check: SteCheck, label: str, text: str, publish_form: bool = True
+) -> list[str]:
+    """Check a rendered reply or note against the exact grammar render_reply emits.
+
+    The fixed labels, list items and code spans must be the template's own; the
+    embedded prose must pass the allowlist. Anything else is refused. The note
+    is then checked line for line, with the labels' bold markers removed.
+    """
+    lines = _split_lines(text.rstrip("\n"))
+    tail = "" if publish_form else r" \(dry run: nothing was published\)"
+    errs: list[str] = []
+
+    def bad(n: int, why: str) -> None:
+        errs.append(
+            f"{label} line {n}: {why}; the note does not match the finish template"
+        )
+
+    plain = list(lines)
+    if not re.fullmatch(rf"\*\*Job status:\*\* ({_STATUSES}){tail}", lines[0]):
+        bad(1, "the first line is not the job status")
+    plain[0] = lines[0].replace("**", "")
+    allowed = [
+        s
+        for s in _SECTION_ORDER
+        if s != ("Would publish" if publish_form else "Changes")
+    ]
+    section, item, seen = "summary", False, -1
+    for i in range(1, len(lines)):
+        line, n = lines[i], i + 1
+        m = _LABEL.match(line)
+        if m:
+            name = m.group(1)
+            if name not in allowed or allowed.index(name) <= seen:
+                bad(n, f"unexpected label {name!r}")
+            else:
+                seen = allowed.index(name)
+            plain[i] = f"{name}:"
+            section, item = name, False
+            continue
+        if section == "summary" or section == "Blocked" or not line.strip():
+            continue
+        if (
+            line.startswith("  ")
+            and item
+            and section in ("Changes", "Would publish", "Assumptions")
+        ):
+            plain[i] = line[2:]  # an item's own prose, indented by the template
+            continue
+        if section in ("Changes", "Would publish"):
+            item = bool(_CHANGE_ITEM.match(line))
+        elif section == "Checks":
+            item = bool(_CHECK_ITEM.match(line))
+        else:
+            item = line.startswith("- ")
+        if not item:
+            bad(n, f"a line that is not a {section} item")
+    return errs or ste_findings(check, label, "\n".join(plain))
 
 
 def truncate_title(text: str, limit: int) -> str:
@@ -224,7 +288,7 @@ def truncate_title(text: str, limit: int) -> str:
     text = text.strip()
     if len(text) <= limit:
         return text
-    spans = [m.span() for m in INLINE_CODE.finditer(text)]
+    spans = [m.span() for m in CODE_SPAN.finditer(text)]
 
     def outside(c: int) -> bool:
         return not any(a < c < b for a, b in spans)
