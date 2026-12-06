@@ -185,7 +185,9 @@ NOTEABLE_BY_KIND = {
     "issue-note": "Issue",
     "merge-request-discussion-note": "MergeRequest",
 }
-NOTIFICATION_KINDS = {"complete", "failed", "rejected"}
+# "partial" is queued after retryable publication failures and stays after a
+# later success; the job then also gets a "complete" or "failed" reply.
+NOTIFICATION_KINDS = {"complete", "failed", "rejected", "partial"}
 NOTIFICATION_STATES = {"pending", "sent"}
 INBOX_DISPOSITIONS = {
     "captured",
@@ -196,6 +198,7 @@ INBOX_DISPOSITIONS = {
     "historical",
     "not-command",
     "superseded",
+    "unauthorized",
 }
 INBOX_OPEN = {"captured", "unresolved"}
 
@@ -206,13 +209,16 @@ _JOB_ID = (
 )
 # The source embeds "<!-- khrbot:<kind>:<job id> -->" in every reply and status
 # note. Group 1 is the kind, group 2 the job id. Portable to JavaScript.
-REPLY_MARKER_PATTERN = rf"<!-- khrbot:(ack|complete|failed|rejected):({_JOB_ID}) -->"
+REPLY_MARKER_PATTERN = (
+    rf"<!-- khrbot:(ack|complete|failed|rejected|partial):({_JOB_ID}) -->"
+)
 _MARKER_RE = re.compile(REPLY_MARKER_PATTERN)
 _SAFE_ID = re.compile(_DEPLOYMENT)
 _ISSUE_KEY = re.compile(rf"({_DEPLOYMENT}):p([0-9]+):issue-note:([0-9]+)")
 _MR_KEY = re.compile(
     rf"({_DEPLOYMENT}):p([0-9]+):merge-request-discussion-note:([0-9]+):([0-9a-f]+):([0-9]+)"
 )
+_SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _USERNAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]*")
 
 MAX_STATE_BYTES = 4 << 30
@@ -343,6 +349,7 @@ class Collected:
         self.deployments: set[str] = set()
         self.metadata: dict[str, str] = {}
         self.inbox_accounts: set[int] = set()
+        self.open_inbox = 0
 
 
 def collect(conn: sqlite3.Connection) -> Collected:
@@ -477,56 +484,48 @@ def collect(conn: sqlite3.Connection) -> Collected:
                 )
             )
 
-    # Publications: topic branches and Draft MRs, one row per (job, target project).
-    pubs: dict[str, list[sqlite3.Row]] = {}
+    # Publications: one row per (job, target project). A continuation job may
+    # use a different topic branch per repository.
     for row in conn.execute(
-        "SELECT * FROM publications ORDER BY source_key, project_id"
+        "SELECT * FROM publications ORDER BY source_key, project_id, repository"
     ):
         job_id = str(row["source_key"])
         if target(job_id, "publications") is None:
             continue
-        pubs.setdefault(job_id, []).append(row)
+        where = f"job {job_id!r} publication in project {row['project_id']}"
+        pub_project = row["project_id"]
         mr = row["mr_iid"]
-        status = (
-            "mr-created"
-            if mr is not None
-            else "pushed-no-mr"
-            if row["pushed_at"] is not None
-            else "not-pushed"
-        )
+        sha = row["committed_sha"]
+        texts = {k: row[k] for k in ("repository", "topic_branch", "target_branch")}
+        if type(pub_project) is not int or pub_project <= 0:
+            c.errors.append(f"{where}: project id is not a positive integer")
+            continue
+        if mr is not None and (type(mr) is not int or mr <= 0):
+            c.errors.append(f"{where}: MR iid is not a positive integer")
+            continue
+        if any(not isinstance(v, str) or not v for v in texts.values()):
+            c.errors.append(f"{where}: empty repository or branch name")
+            continue
+        if sha is not None and not (isinstance(sha, str) and _SHA.fullmatch(sha)):
+            c.errors.append(f"{where}: committed sha is not a hex object id")
+            continue
         c.publications.append(
             {
                 "jobId": job_id,
-                "projectId": row["project_id"],
-                "topicBranch": str(row["topic_branch"]),
+                "projectId": pub_project,
+                "repository": texts["repository"],
+                "topicBranch": texts["topic_branch"],
+                "targetBranch": texts["target_branch"],
+                "committedSha": sha or None,
+                "pushed": row["pushed_at"] is not None,
                 "mergeRequestIid": mr,
-                "status": status,
-                "lastErrorRecorded": row["last_error"] is not None,
-                "terminalFailure": bool(row["terminal_failure"]),
+                "status": publication_status(row),
             }
         )
-    for job_id, rows in pubs.items():
         req = by_job[job_id]
-        branches = {str(r["topic_branch"]) for r in rows}
-        if len(branches) != 1 or "" in branches:
-            c.errors.append(
-                f"job {job_id!r}: publications disagree on the topic branch"
-            )
-            continue
-        req["topicBranch"] = branches.pop()
-        own = [r for r in rows if r["project_id"] == req["projectId"]]
-        if own and own[0]["mr_iid"] is not None:
-            mr = own[0]["mr_iid"]
-            if type(mr) is not int or mr <= 0:
-                c.errors.append(f"job {job_id!r}: MR iid is not a positive integer")
-                continue
+        if pub_project == req["projectId"]:
+            req["topicBranch"] = texts["topic_branch"]
             req["mergeRequestIid"] = mr
-        others = [r for r in rows if r["project_id"] != req["projectId"]]
-        if others:
-            c.warnings.append(
-                f"job {job_id!r}: {len(others)} publication(s) in other projects; "
-                "their MR iids are not in the manifest"
-            )
 
     # Inbox: superseded dispositions become requests without a job.
     for row in conn.execute(
@@ -543,6 +542,11 @@ def collect(conn: sqlite3.Connection) -> Collected:
             job_id = row["source_key"]
             if job_id is None or str(job_id) not in jobs:
                 c.errors.append(f"{todo}: queued without a known job")
+            continue
+        if disposition in INBOX_OPEN:
+            job_id = row["source_key"]
+            if job_id is None or str(job_id) not in jobs:
+                c.open_inbox += 1
             continue
         if disposition != "superseded":
             continue
@@ -588,10 +592,23 @@ def collect(conn: sqlite3.Connection) -> Collected:
             "mergeRequestIid": None,
             "_sourceState": "inbox:superseded",
         }
-    open_inbox = sum(c.inbox[d] for d in INBOX_OPEN)
-    if open_inbox:
-        c.warnings.append(f"{open_inbox} inbox item(s) captured but not yet resolved")
+    if c.open_inbox:
+        c.errors.append(
+            f"{c.open_inbox} inbox item(s) are captured or unresolved without a job; "
+            "let the source drain or resolve them first, then take a new backup"
+        )
     return c
+
+
+def publication_status(row: sqlite3.Row) -> str:
+    """Map source publication columns to the manifest status (see SKILL.md)."""
+    if int(row["terminal_failure"] or 0):
+        return "failed"
+    if row["mr_iid"] is not None:
+        return "mr-open"
+    if row["pushed_at"] is not None:
+        return "pushed"
+    return "unpushed"
 
 
 # --- building --------------------------------------------------------------
@@ -702,6 +719,10 @@ def build_manifest(
         "account": account,
         "requests": requests,
         "pendingReplies": pending,
+        "publications": sorted(
+            c.publications,
+            key=lambda p: (p["jobId"], p["projectId"], p["repository"]),
+        ),
         "replyMarkerPattern": REPLY_MARKER_PATTERN,
     }
     problems = validate(manifest)
@@ -809,8 +830,10 @@ def inspect(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
                 for p, job, _iid, _t, marker in sorted(c.pending)
             ],
             "publications": sorted(
-                c.publications, key=lambda p: (p["jobId"], p["projectId"])
+                c.publications,
+                key=lambda p: (p["jobId"], p["projectId"], p["repository"]),
             ),
+            "inboxWithoutJob": c.open_inbox,
         },
         "problems": c.errors,
         "warnings": c.warnings,

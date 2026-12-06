@@ -53,9 +53,9 @@ The schema must be exactly the one the current source code creates:
 | `metadata` | `inbox_deployment_id`, `inbox_account_id`, `inbox_activation_after`. No other key is allowed. |
 | `jobs` | one row per request: job id (`source_key`), source kind, project id, issue or MR iid, discussion id, state |
 | `job_status` | the acceptance note that the source edits through each milestone: marker, note id, desired `revision` and delivered `sent_revision` |
-| `notifications` | the outbox of final replies: kind, marker, `pending` or `sent` |
-| `publications` | the topic branch and Draft MR for each (job, target project) |
-| `inbox_notifications` | the to-do capture. `superseded` items become requests. `captured` and `unresolved` items are open. |
+| `notifications` | the outbox of replies: kind (`complete`, `failed`, `rejected`, `partial`), marker, `pending` or `sent` |
+| `publications` | the repository, topic branch, target branch, commit, push and Draft MR for each (job, target project) |
+| `inbox_notifications` | the to-do capture. `superseded` items become requests. A `captured` or `unresolved` item without a job stops the export. `queued` links to a job. `unauthorized`, `historical`, `not-command`, `unsupported` and `description-or-unanchored` are resolved and hold no work. |
 | `project_poll_state` | its presence only |
 
 The tool reads no other table or column. The source has no schema-version marker. So the tool names the schema by a fingerprint of its tables and columns, `khrbot-state/<12 hex>`.
@@ -82,8 +82,22 @@ Any other job state is an error. The source treats `complete`, `failed` and `rej
 
   The tool parses `noteId` from it. The tool checks that the project, iid and discussion agree with the row. A `superseded` request has a null `jobId`. Its note id comes from the exact `#note_<id>` anchor of the to-do target.
 - `replyNoteId` is the acceptance and status note id from `job_status`. The source does not record the note id of a final reply.
-- `topicBranch` is the job's topic branch. All publications of a job must name the same branch.
-- `mergeRequestIid` is the Draft MR in the request's own project. An MR in another project is listed by `inspect` and named in a warning. It is not in the manifest, because the contract has no field for its project.
+- `topicBranch` and `mergeRequestIid` come from the job's publication in the request's own project (the trigger project). They are null when the job has no publication there. The top-level `publications` list holds every publication.
+
+## Publications
+
+`publications` has one item per source publication row, for every project. It is sorted by (jobId, projectId, repository). A job may use a different topic branch in each repository: a continuation job keeps the existing branch of an earlier change. So the tool does not require one branch per job.
+
+Each item holds `jobId`, `projectId`, `repository`, `topicBranch`, `targetBranch`, `committedSha`, `pushed` (true when `pushed_at` is set) and `mergeRequestIid`. Its `status` comes from the source columns, in this order:
+
+| Source columns | `status` |
+|---|---|
+| `terminal_failure` = 1 | `failed` |
+| `mr_iid` is set | `mr-open` |
+| `pushed_at` is set | `pushed` |
+| otherwise | `unpushed` |
+
+`mr-open` means the source recorded a Draft MR. The source does not record a later close or merge, so the intake must check the MR on GitLab before it acts on it.
 
 ## Pending replies and the marker
 
@@ -98,7 +112,7 @@ The source ends every reply and status note with this marker:
 <!-- khrbot:<kind>:<job id> -->
 ```
 
-`<kind>` is `ack` for the status note. For a final reply, it is `complete`, `failed` or `rejected`. Before it posts, the source searches the thread for the marker, so a marker found on GitLab means "already posted". `replyMarkerPattern` matches this format. Group 1 is the kind and group 2 is the job id. The pattern uses no named groups, so it works in Python and in JavaScript. The tool refuses a row whose marker differs from the format.
+`<kind>` is `ack` for the status note. For a final reply, it is `complete`, `failed` or `rejected`. The source queues a `partial` reply after a retryable publication failure. That row stays after a later success, so one job can have both a `partial` and a `complete` (or `failed`) reply. Before it posts, the source searches the thread for the marker, so a marker found on GitLab means "already posted". `replyMarkerPattern` matches this format. Group 1 is the kind and group 2 is exactly the job id. The validator compares group 2 with `jobId`. The pattern uses no named groups, so it works in Python and in JavaScript. The tool refuses a row whose marker differs from the format.
 
 ## What it refuses
 
@@ -109,7 +123,8 @@ The source ends every reply and status note with this marker:
 - a job from another deployment id, or an inbox row from another account;
 - an orphan status, reply or publication row;
 - two jobs for one note, or a superseded item on a note that has a job;
-- publications of one job that name different topic branches;
+- a publication with an empty repository or branch name, a bad MR iid or a bad commit id;
+- any `captured` or `unresolved` inbox item without a job. Let the source drain or resolve these items, then take a new backup;
 - a `--out` path inside this repository or any git checkout, an existing `--out` path, and a flag that differs from the state.
 
 ## Output

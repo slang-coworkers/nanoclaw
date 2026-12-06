@@ -18,7 +18,13 @@ The checks:
 - ``requests`` are sorted by (projectId, noteId) with no duplicate, and no job
   id appears twice;
 - ``pendingReplies`` are sorted by (projectId, jobId), and each one names a
-  request with the same project, noteable type and noteable iid.
+  request with the same project, noteable type and noteable iid. Group 2 of
+  ``replyMarkerPattern`` must capture exactly the ``jobId``;
+- ``publications`` are sorted by (jobId, projectId, repository) with no
+  duplicate, each names a request, ``status`` agrees with ``pushed`` and
+  ``mergeRequestIid``, and each request's ``topicBranch`` and
+  ``mergeRequestIid`` equal its trigger-project publication (or are null when
+  it has none).
 """
 
 from __future__ import annotations
@@ -48,6 +54,7 @@ TOP_KEYS = {
     "account",
     "requests",
     "pendingReplies",
+    "publications",
     "replyMarkerPattern",
 }
 SOURCE_KEYS = {"deploymentId", "stateSha256", "exportedAt", "sourceSchema"}
@@ -64,6 +71,19 @@ REQUEST_KEYS = {
     "mergeRequestIid",
 }
 PENDING_KEYS = {"projectId", "noteableType", "noteableIid", "jobId", "marker"}
+PUBLICATION_KEYS = {
+    "jobId",
+    "projectId",
+    "repository",
+    "topicBranch",
+    "targetBranch",
+    "committedSha",
+    "pushed",
+    "mergeRequestIid",
+    "status",
+}
+PUBLICATION_STATUSES = ("pushed", "mr-open", "unpushed", "failed")
+OBJECT_ID = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 SAFE_ID = re.compile(r"[A-Za-z0-9._-]+")
 SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -177,10 +197,47 @@ def _check_pending(
     if not isinstance(marker, str) or not marker:
         out.append(f"{where}.marker: must be a non-empty string")
         return False
-    if pattern is not None and not pattern.fullmatch(marker):
-        out.append(f"{where}.marker: does not match replyMarkerPattern")
-    if isinstance(job, str) and job and job not in marker:
-        out.append(f"{where}.marker: does not name its jobId")
+    if pattern is not None:
+        match = pattern.fullmatch(marker)
+        if match is None:
+            out.append(f"{where}.marker: does not match replyMarkerPattern")
+        elif match.re.groups < 2 or match.group(2) != job:
+            out.append(f"{where}.marker: job id in the marker differs from jobId")
+    return ok
+
+
+def _check_publication(index: int, pub: Any, out: list[str]) -> bool:
+    where = f"publications[{index}]"
+    if not _keys(pub, PUBLICATION_KEYS, where, out):
+        return False
+    ok = True
+    if not isinstance(pub["jobId"], str) or not pub["jobId"]:
+        out.append(f"{where}.jobId: must be a non-empty string")
+        ok = False
+    if not _pos_int(pub["projectId"]):
+        out.append(f"{where}.projectId: must be a positive integer")
+        ok = False
+    for key in ("repository", "topicBranch", "targetBranch"):
+        if not isinstance(pub[key], str) or not pub[key]:
+            out.append(f"{where}.{key}: must be a non-empty string")
+            ok = False
+    sha = pub["committedSha"]
+    if sha is not None and (not isinstance(sha, str) or not OBJECT_ID.fullmatch(sha)):
+        out.append(f"{where}.committedSha: must be null or a hex object id")
+    if type(pub["pushed"]) is not bool:
+        out.append(f"{where}.pushed: must be a boolean")
+    mr = pub["mergeRequestIid"]
+    if mr is not None and not _pos_int(mr):
+        out.append(f"{where}.mergeRequestIid: must be null or a positive integer")
+    status = pub["status"]
+    if status not in PUBLICATION_STATUSES:
+        out.append(f"{where}.status: must be one of {list(PUBLICATION_STATUSES)}")
+    elif status == "mr-open" and mr is None:
+        out.append(f"{where}.status: mr-open needs a mergeRequestIid")
+    elif status == "pushed" and (pub["pushed"] is not True or mr is not None):
+        out.append(f"{where}.status: pushed needs pushed=true and no MR")
+    elif status == "unpushed" and (pub["pushed"] is not False or mr is not None):
+        out.append(f"{where}.status: unpushed needs pushed=false and no MR")
     return ok
 
 
@@ -208,6 +265,7 @@ def validate(obj: Any) -> list[str]:
 
     requests = obj["requests"]
     by_job: dict[str, tuple[int, str, int]] = {}
+    request_pub: dict[str, tuple[Any, Any]] = {}
     if not isinstance(requests, list):
         out.append("requests: must be a list")
         requests = []
@@ -228,6 +286,7 @@ def validate(obj: Any) -> list[str]:
             if job in by_job:
                 out.append(f"requests[{index}]: duplicate jobId")
             by_job[job] = (req["projectId"], req["noteableType"], req["noteableIid"])
+            request_pub[job] = (req["topicBranch"], req["mergeRequestIid"])
 
     pending = obj["pendingReplies"]
     if not isinstance(pending, list):
@@ -251,6 +310,43 @@ def validate(obj: Any) -> list[str]:
             out.append(f"pendingReplies[{index}]: jobId has no request")
         elif target != (item["projectId"], item["noteableType"], item["noteableIid"]):
             out.append(f"pendingReplies[{index}]: target differs from its request")
+
+    pubs = obj["publications"]
+    if not isinstance(pubs, list):
+        out.append("publications: must be a list")
+        pubs = []
+    previous_pub: tuple[str, int, str] | None = None
+    seen_pubs: set[tuple[str, int, str]] = set()
+    trigger_pub: dict[str, tuple[Any, Any]] = {}
+    for index, pub in enumerate(pubs):
+        if not _check_publication(index, pub, out):
+            continue
+        key = (pub["jobId"], pub["projectId"], pub["repository"])
+        if key in seen_pubs:
+            out.append(
+                f"publications[{index}]: duplicate (jobId, projectId, repository)"
+            )
+        seen_pubs.add(key)
+        if previous_pub is not None and key < previous_pub:
+            out.append(
+                f"publications[{index}]: not sorted by (jobId, projectId, repository)"
+            )
+        previous_pub = key
+        target = by_job.get(pub["jobId"])
+        if target is None:
+            out.append(f"publications[{index}]: jobId has no request")
+        elif target[0] == pub["projectId"]:
+            if pub["jobId"] in trigger_pub:
+                out.append(
+                    f"publications[{index}]: second publication in the trigger project"
+                )
+            trigger_pub[pub["jobId"]] = (pub["topicBranch"], pub["mergeRequestIid"])
+    for job, fields in request_pub.items():
+        if fields != trigger_pub.get(job, (None, None)):
+            out.append(
+                f"request {job!r}: topicBranch and mergeRequestIid differ from its "
+                "trigger-project publication"
+            )
     return out
 
 

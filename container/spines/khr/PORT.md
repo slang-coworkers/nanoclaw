@@ -271,7 +271,7 @@ At cutover, the new install takes over the source bot's account. It must not ans
 - the jobs;
 - the status notes (desired and delivered revision);
 - the outbox of final replies;
-- the publications (topic branch, Draft MR);
+- the publications (repository, topic branch, push, Draft MR), one per target project;
 - the to-do capture.
 
 **What it writes.** A `khr-handover/1` manifest, mode 0600, outside the repository:
@@ -279,6 +279,7 @@ At cutover, the new install takes over the source bot's account. It must not ans
 - the activation boundary and the account;
 - one request per source note: ids, state, status note id, topic branch and MR iid;
 - the pending replies, with their markers;
+- every publication, with a status: `failed`, `mr-open`, `pushed` or `unpushed`;
 - a regex for the source's reply marker, `<!-- khrbot:<kind>:<job id> -->`.
 
 It holds no request text, note bodies, errors, URLs or tokens. `validate_manifest.py` checks the contract. The intake side reuses it.
@@ -301,6 +302,7 @@ It holds no request text, note bodies, errors, URLs or tokens. `validate_manifes
 - a malformed or inconsistent job id;
 - an orphan row;
 - a duplicate note;
+- a captured or unresolved to-do that has no job (let the source drain first);
 - a foreign deployment or account;
 - a missing identity value without its flag, or a flag that differs from the state;
 - an output path inside a git checkout, or one that exists.

@@ -223,20 +223,36 @@ class State:
         )
         return self
 
-    def publication(self, key: str, project: int, branch: str, mr: int | None) -> State:
+    def publication(
+        self,
+        key: str,
+        project: int,
+        branch: str,
+        mr: int | None,
+        *,
+        repo: str = "repo",
+        pushed: bool = True,
+        terminal: int = 0,
+        target: str = "main",
+    ) -> State:
         self.db.execute(
             "INSERT INTO publications (source_key, project_id, repository, project_path,"
             " target_branch, base_commit, topic_branch, committed_sha, pushed_at, mr_iid, mr_url,"
-            " updated_at) VALUES (?, ?, 'repo', 'group/repo', 'main', ?, ?, ?, ?, ?, ?, ?)",
+            " last_error, terminal_failure, updated_at)"
+            " VALUES (?, ?, ?, 'group/repo', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 key,
                 project,
+                repo,
+                target,
                 "a" * 40,
                 branch,
                 "b" * 40,
-                NOW,
+                NOW if pushed else None,
                 mr,
                 f"https://git.example.invalid/mr/{mr}" if mr else None,
+                "SECRET ERROR" if terminal else None,
+                terminal,
                 NOW,
             ),
         )
@@ -337,10 +353,13 @@ class Base(unittest.TestCase):
         s.job(a, "complete").status(a, note_id=8001, revision=4, sent=4).reply(
             a, "complete", "sent"
         )
-        s.publication(a, 101, "codex/khrbot-demo-dep-a", 31)
-        s.publication(a, 303, "codex/khrbot-demo-dep-a", 77)
+        s.publication(a, 101, "codex/khrbot-demo-dep-a", 31, repo="spec")
+        # A continuation job keeps the existing branch of another repository.
+        s.publication(a, 303, "khr/earlier-topic", 77, repo="tools", target="dev")
         s.job(b, "publishing", iid=12).status(b, note_id=8002, revision=6, sent=5)
-        s.publication(b, 101, "codex/khrbot-demo-dep-b", 12)
+        s.publication(b, 101, "codex/khrbot-demo-dep-b", 12, repo="spec")
+        s.publication(b, 404, "codex/khrbot-demo-dep-b", None, repo="cts", pushed=False)
+        s.publication(b, 505, "codex/khrbot-demo-dep-b", None, repo="vvl", terminal=1)
         s.job(c, "failed", project=202, iid=3).status(
             c, note_id=None, revision=3, sent=0
         )
@@ -349,7 +368,8 @@ class Base(unittest.TestCase):
         s.inbox(1, "queued", note=5001, source_key=a)
         s.inbox(2, "superseded", note=5000)
         s.inbox(3, "historical", note=4000)
-        s.inbox(4, "captured", note=5004)
+        s.inbox(4, "unauthorized", note=5004)
+        s.inbox(5, "captured", note=5001, source_key=a)
         return s.done()
 
 
@@ -628,6 +648,112 @@ class ManifestContentTests(Base):
         self.assertNotIn(4000, by_note)
         self.assertNotIn(5004, by_note)
 
+    def test_publications(self) -> None:
+        m = self.manifest(self.full_state())
+        a, b = issue_key(101, 5001), mr_key(101, 12, 5002)
+        pubs = m["publications"]
+        keys = [(p["jobId"], p["projectId"], p["repository"]) for p in pubs]
+        self.assertEqual(keys, sorted(keys))
+        self.assertEqual(
+            [(p["jobId"], p["projectId"], p["status"]) for p in pubs],
+            [
+                (a, 101, "mr-open"),
+                (a, 303, "mr-open"),
+                (b, 101, "mr-open"),
+                (b, 404, "unpushed"),
+                (b, 505, "failed"),
+            ],
+        )
+        self.assertEqual(
+            pubs[1],
+            {
+                "jobId": a,
+                "projectId": 303,
+                "repository": "tools",
+                "topicBranch": "khr/earlier-topic",
+                "targetBranch": "dev",
+                "committedSha": "b" * 40,
+                "pushed": True,
+                "mergeRequestIid": 77,
+                "status": "mr-open",
+            },
+        )
+        self.assertFalse(pubs[3]["pushed"])
+        by_job = {r["jobId"]: r for r in m["requests"] if r["jobId"]}
+        self.assertEqual(by_job[a]["topicBranch"], "codex/khrbot-demo-dep-a")
+        self.assertEqual(by_job[a]["mergeRequestIid"], 31)
+        self.assertEqual(by_job[b]["mergeRequestIid"], 12)
+
+    def test_publication_status_mapping(self) -> None:
+        s = self.state().identity()
+        key = issue_key(101, 1)
+        s.job(key, "publishing")
+        s.publication(key, 101, "t1", None, repo="r1", pushed=False)
+        s.publication(key, 102, "t2", None, repo="r2", pushed=True)
+        s.publication(key, 103, "t3", 9, repo="r3", pushed=True)
+        s.publication(key, 104, "t4", 9, repo="r4", pushed=True, terminal=1)
+        m = self.manifest(s.done())
+        self.assertEqual(
+            [p["status"] for p in m["publications"]],
+            ["unpushed", "pushed", "mr-open", "failed"],
+        )
+        req = m["requests"][0]
+        self.assertEqual((req["topicBranch"], req["mergeRequestIid"]), ("t1", None))
+
+    def test_no_trigger_project_publication_leaves_nulls(self) -> None:
+        s = self.state().identity()
+        key = issue_key(101, 1)
+        s.job(key, "complete").publication(key, 707, "t", 4, repo="other")
+        m = self.manifest(s.done())
+        self.assertEqual(m["requests"][0]["topicBranch"], None)
+        self.assertEqual(m["requests"][0]["mergeRequestIid"], None)
+        self.assertEqual(len(m["publications"]), 1)
+
+    def test_partial_reply(self) -> None:
+        for partial, final, pending in (
+            ("pending", None, ["partial"]),
+            ("sent", None, []),
+            ("sent", "pending", ["complete"]),
+            ("pending", "sent", ["partial"]),
+        ):
+            s = self.state().identity()
+            key = issue_key(101, 1)
+            s.job(key, "complete" if final else "publishing").reply(
+                key, "partial", partial
+            )
+            if final:
+                s.reply(key, "complete", final)
+            m = self.manifest(s.done())
+            self.assertEqual(
+                [p["marker"] for p in m["pendingReplies"]],
+                [handover.marker_for(k, key) for k in pending],
+                (partial, final),
+            )
+            self.assertEqual(
+                m["requests"][0]["state"], "done" if final else "publish-pending"
+            )
+
+    def test_unauthorized_disposition_accepted(self) -> None:
+        s = self.state().identity().inbox(1, "unauthorized", note=55)
+        m = self.manifest(s.done())
+        self.assertEqual(m["requests"], [])
+        self.assertIn("unauthorized", handover.INBOX_DISPOSITIONS)
+
+    def test_open_inbox_without_job_refused(self) -> None:
+        for disposition in ("captured", "unresolved"):
+            s = self.state().identity()
+            s.inbox(1, disposition, note=55).inbox(2, disposition, note=56)
+            state = s.done()
+            code, result, out = self.export(state)
+            self.assertEqual(code, 2, disposition)
+            self.assertIn("2 inbox item(s) are captured or unresolved", result["error"])
+            self.assertIn("let the source drain or resolve them", result["error"])
+            self.assertFalse(out.exists())
+            code, summary = run(["inspect", "--state", str(state)])
+            self.assertEqual(code, 2)
+            self.assertEqual(summary["openWork"]["inboxWithoutJob"], 2)
+            self.assertEqual(summary["inboxByDisposition"], {disposition: 2})
+
     def test_pending_replies(self) -> None:
         m = self.manifest(self.full_state())
         self.assertEqual(
@@ -667,10 +793,9 @@ class ManifestContentTests(Base):
         )
         self.assertEqual(s["openWork"]["nonTerminalJobs"], [mr_key(101, 12, 5002)])
         self.assertEqual(len(s["openWork"]["pendingReplies"]), 3)
-        self.assertEqual(len(s["openWork"]["publications"]), 3)
+        self.assertEqual(len(s["openWork"]["publications"]), 5)
+        self.assertEqual(s["openWork"]["inboxWithoutJob"], 0)
         self.assertEqual(s["inboxByDisposition"]["captured"], 1)
-        self.assertTrue(any("other projects" in w for w in s["warnings"]))
-        self.assertTrue(any("not yet resolved" in w for w in s["warnings"]))
         self.assertEqual(s["problems"], [])
 
     def test_inspect_reports_problems(self) -> None:
@@ -789,6 +914,11 @@ class MarkerTests(unittest.TestCase):
         for marker in near:
             self.assertIsNone(self.rx.fullmatch(marker), marker)
 
+    def test_partial_kind(self) -> None:
+        marker = handover.marker_for("partial", issue_key(101, 1))
+        self.assertEqual(self.rx.fullmatch(marker).group(1), "partial")
+        self.assertIsNone(self.rx.fullmatch(marker.replace("partial", "partially")))
+
     def test_portable_syntax(self) -> None:
         self.assertNotIn("(?P", handover.REPLY_MARKER_PATTERN)
 
@@ -837,6 +967,29 @@ class ValidatorTests(Base):
             (lambda m: m["pendingReplies"][0].update(jobId="nope"), "jobId"),
             (lambda m: m.update(replyMarkerPattern="("), "does not compile"),
             (lambda m: m.update(requests={}), "must be a list"),
+            (lambda m: m.pop("publications"), "missing keys"),
+            (lambda m: m.update(publications={}), "publications: must be a list"),
+            (lambda m: m["publications"].reverse(), "not sorted"),
+            (
+                lambda m: m["publications"].append(dict(m["publications"][-1])),
+                "duplicate",
+            ),
+            (lambda m: m["publications"][0].update(status="open"), "status"),
+            (lambda m: m["publications"][0].update(pushed="yes"), "pushed"),
+            (lambda m: m["publications"][0].update(committedSha="xyz"), "committedSha"),
+            (lambda m: m["publications"][0].update(repository=""), "repository"),
+            (lambda m: m["publications"][0].update(extra=1), "unknown keys"),
+            (
+                lambda m: m["publications"][0].update(mergeRequestIid=None),
+                "mr-open needs",
+            ),
+            (lambda m: m["publications"][3].update(pushed=True), "unpushed needs"),
+            (
+                lambda m: m["publications"][0].update(jobId="nope"),
+                "jobId has no request",
+            ),
+            (lambda m: m["publications"][0].update(topicBranch="x"), "trigger-project"),
+            (lambda m: m["requests"][1].update(mergeRequestIid=999), "trigger-project"),
         ]
         for mutate, needle in cases:
             m = self.good()
@@ -844,6 +997,21 @@ class ValidatorTests(Base):
             problems = validate_manifest.validate(m)
             self.assertTrue(problems, needle)
             self.assertTrue(any(needle in p for p in problems), (needle, problems))
+
+    def test_marker_job_id_compared_exactly(self) -> None:
+        # A marker for job "...:12" must not satisfy a jobId that is a prefix of it.
+        s = self.state().identity()
+        short, long_ = issue_key(101, 12), issue_key(101, 123)
+        s.job(short, "queued").status(short, note_id=None, revision=1, sent=0)
+        s.job(long_, "queued")
+        m = self.manifest(s.done())
+        self.assertEqual(validate_manifest.validate(m), [])
+        m["pendingReplies"][0]["marker"] = handover.marker_for("ack", long_)
+        problems = validate_manifest.validate(m)
+        self.assertTrue(any("differs from jobId" in p for p in problems), problems)
+        m["replyMarkerPattern"] = "<!-- khrbot:.* -->"
+        problems = validate_manifest.validate(m)
+        self.assertTrue(any("differs from jobId" in p for p in problems), problems)
 
     def test_not_an_object(self) -> None:
         self.assertEqual(
