@@ -35,7 +35,9 @@ Rules:
   merge, so the state is unverified. Anything that acts on one must first
   check the MR on GitLab; that is publisher / go-live work;
 - each pending reply must name its request's project, issue or MR. Pending
-  replies are a snapshot: an import replaces every stored pending reply;
+  replies are a snapshot per deployment: an import replaces the stored
+  pending replies of its own ``source.deploymentId`` and no other's. Every
+  stored request, reply and publication records its deployment;
 - importing the same file again changes nothing.
 
 This is the consumer side of the contract. The exporter's validator
@@ -335,6 +337,7 @@ def apply(store: Store, doc: dict[str, Any]) -> dict[str, int]:
     }
     ts = now_iso()
     src = doc["source"]
+    dep = src["deploymentId"]  # every row this import writes belongs to it
     exported = parse_ts(src["exportedAt"])
     with store.tx() as db:
         # Manifests of one deployment apply in export order. The same snapshot
@@ -401,8 +404,9 @@ def apply(store: Store, doc: dict[str, Any]) -> dict[str, int]:
                     continue
                 db.execute(
                     "UPDATE requests SET handover_state = ?, handover_json = ?, "
-                    "updated_at = ? WHERE project_id = ? AND note_id = ?",
-                    (req["state"], blob, ts, *key),
+                    "handover_deployment = ?, updated_at = ? "
+                    "WHERE project_id = ? AND note_id = ?",
+                    (req["state"], blob, dep, ts, *key),
                 )
                 counts["alreadyInjected"] += 1
                 continue
@@ -417,11 +421,14 @@ def apply(store: Store, doc: dict[str, Any]) -> dict[str, int]:
             db.execute(
                 "INSERT INTO requests(project_id, note_id, noteable_type, noteable_iid, "
                 "origin, status, reason, job_id, handover_state, handover_json, "
-                "first_seen, updated_at) VALUES (?, ?, ?, ?, 'handover', ?, ?, ?, ?, ?, ?, ?) "
+                "handover_deployment, first_seen, updated_at) "
+                "VALUES (?, ?, ?, ?, 'handover', ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(project_id, note_id) DO UPDATE SET origin = 'handover', "
                 "status = excluded.status, reason = excluded.reason, job_id = excluded.job_id, "
                 "handover_state = excluded.handover_state, "
-                "handover_json = excluded.handover_json, updated_at = excluded.updated_at",
+                "handover_json = excluded.handover_json, "
+                "handover_deployment = excluded.handover_deployment, "
+                "updated_at = excluded.updated_at",
                 (
                     *key,
                     req["noteableType"],
@@ -431,21 +438,24 @@ def apply(store: Store, doc: dict[str, Any]) -> dict[str, int]:
                     req["jobId"],
                     req["state"],
                     blob,
+                    dep,
                     ts,
                     ts,
                 ),
             )
             store._unqueue(*key)
             counts["recorded"] += 1
-        # Pending replies are a snapshot: the newest manifest replaces them all.
-        db.execute("DELETE FROM pending_replies")
+        # Pending replies are a snapshot per deployment: the newest manifest of
+        # a deployment replaces that deployment's replies, and no other's.
+        db.execute("DELETE FROM pending_replies WHERE deployment_id = ?", (dep,))
         for rep in doc["pendingReplies"]:
             db.execute(
                 "INSERT INTO pending_replies(project_id, noteable_type, noteable_iid, "
-                "job_id, kind, marker) VALUES (?, ?, ?, ?, ?, ?) "
+                "job_id, kind, marker, deployment_id) VALUES (?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(project_id, job_id, kind) "
                 "DO UPDATE SET noteable_type = excluded.noteable_type, "
-                "noteable_iid = excluded.noteable_iid, marker = excluded.marker",
+                "noteable_iid = excluded.noteable_iid, marker = excluded.marker, "
+                "deployment_id = excluded.deployment_id",
                 (
                     rep["projectId"],
                     rep["noteableType"],
@@ -453,6 +463,7 @@ def apply(store: Store, doc: dict[str, Any]) -> dict[str, int]:
                     rep["jobId"],
                     _MARKER.fullmatch(rep["marker"]).group(1),
                     rep["marker"],
+                    dep,
                 ),
             )
         for pub in doc["publications"]:
@@ -460,14 +471,15 @@ def apply(store: Store, doc: dict[str, Any]) -> dict[str, int]:
             db.execute(
                 "INSERT INTO source_publications(job_id, project_id, repository, "
                 "topic_branch, target_branch, committed_sha, pushed, "
-                "merge_request_iid, status, imported_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "merge_request_iid, status, imported_at, deployment_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(job_id, project_id, repository) DO UPDATE SET "
                 "topic_branch = excluded.topic_branch, "
                 "target_branch = excluded.target_branch, "
                 "committed_sha = excluded.committed_sha, pushed = excluded.pushed, "
                 "merge_request_iid = excluded.merge_request_iid, "
-                "status = excluded.status, imported_at = excluded.imported_at",
+                "status = excluded.status, imported_at = excluded.imported_at, "
+                "deployment_id = excluded.deployment_id",
                 (
                     pub["jobId"],
                     pub["projectId"],
@@ -479,6 +491,7 @@ def apply(store: Store, doc: dict[str, Any]) -> dict[str, int]:
                     pub["mergeRequestIid"],
                     pub["status"],
                     ts,
+                    dep,
                 ),
             )
         counts["publications"] = len(doc["publications"])

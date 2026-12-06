@@ -42,6 +42,7 @@ Request statuses:
 from __future__ import annotations
 
 import fcntl
+import json
 import os
 import re
 import sqlite3
@@ -51,6 +52,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+_JOB_DEP = re.compile(r"([A-Za-z0-9._-]+):p[0-9]+:")  # a job id's deployment part
 _REPLY_KIND = re.compile(r"<!-- khrbot:([a-z]+):")  # a reply marker's kind
 
 SCHEMA_VERSION = "1"
@@ -72,6 +74,7 @@ CREATE TABLE IF NOT EXISTS requests (
   injection_id TEXT,
   handover_state TEXT,
   handover_json TEXT,
+  handover_deployment TEXT,
   first_seen TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (project_id, note_id)
@@ -101,6 +104,7 @@ CREATE TABLE IF NOT EXISTS pending_replies (
   job_id TEXT NOT NULL,
   kind TEXT NOT NULL,
   marker TEXT NOT NULL,
+  deployment_id TEXT,
   PRIMARY KEY (project_id, job_id, kind)
 );
 CREATE TABLE IF NOT EXISTS discovery (
@@ -133,6 +137,7 @@ CREATE TABLE IF NOT EXISTS source_publications (
   merge_request_iid INTEGER,
   status TEXT NOT NULL,
   imported_at TEXT NOT NULL,
+  deployment_id TEXT,
   PRIMARY KEY (job_id, project_id, repository)
 );
 """
@@ -180,7 +185,11 @@ class Store:
             self.db.execute("PRAGMA journal_mode=DELETE")
             self.db.execute("PRAGMA synchronous=FULL")
             self.db.executescript(_DDL)
-            self._add_missing_columns()
+            try:
+                self._add_missing_columns()
+            except StateError:
+                self.db.close()
+                raise
             if self.meta("schema") is None:
                 self.set_meta("schema", SCHEMA_VERSION)
         self.db.row_factory = sqlite3.Row
@@ -189,14 +198,18 @@ class Store:
 
     def _add_missing_columns(self) -> None:
         """Columns added after a state file was first made (same schema version)."""
+        self._rekey_pending_replies()
         for table, column in (
             ("requests", "injection_id"),
+            ("requests", "handover_deployment"),
             ("snapshot_progress", "previous_ids"),
+            ("pending_replies", "deployment_id"),
+            ("source_publications", "deployment_id"),
         ):
             have = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
             if column not in have:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
-        self._rekey_pending_replies()
+        self._backfill_deployments()
         # A snapshot completed before the stability check (round 6), or with
         # the older unfiltered evidence (a JSON list), has no usable
         # evidence that two traversals matched: read it again from page 1.
@@ -225,13 +238,79 @@ class Store:
                 "job_id TEXT NOT NULL, kind TEXT NOT NULL, marker TEXT NOT NULL, "
                 "PRIMARY KEY (project_id, job_id, kind))"
             )
-            for r in self.db.execute("SELECT * FROM pending_replies_old").fetchall():
+            for r in self.db.execute(
+                "SELECT project_id, noteable_type, noteable_iid, job_id, marker "
+                "FROM pending_replies_old"
+            ).fetchall():
                 m = _REPLY_KIND.match(str(r[4]))
                 self.db.execute(
-                    "INSERT OR REPLACE INTO pending_replies VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT OR REPLACE INTO pending_replies(project_id, noteable_type, "
+                    "noteable_iid, job_id, kind, marker) VALUES (?, ?, ?, ?, ?, ?)",
                     (r[0], r[1], r[2], r[3], m.group(1) if m else "unknown", r[4]),
                 )
             self.db.execute("DROP TABLE pending_replies_old")
+
+    def _backfill_deployments(self) -> None:
+        """Give handover rows saved before the deployment column their deployment.
+
+        A job id starts with its deployment (``<dep>:p<project>:…``), and an
+        import accepts a job id only when that part equals the manifest's
+        ``source.deploymentId``. So a row with a job id has exactly one
+        possible deployment; it must also be one that was imported. A handover
+        request without a job id (``superseded``) gets the deployment only
+        when exactly one deployment was ever imported. Anything else cannot be
+        determined, and the state file is refused rather than guessed.
+        """
+        imported = {
+            str(r[0])
+            for r in self.db.execute(
+                "SELECT DISTINCT deployment_id FROM handover_imports"
+            )
+        }
+        only = next(iter(imported)) if len(imported) == 1 else None
+
+        def owner(job_id: Any, where: str) -> str:
+            m = _JOB_DEP.match(str(job_id)) if job_id is not None else None
+            dep = m.group(1) if m else only
+            if dep is None or dep not in imported:
+                raise StateError(
+                    f"cannot tell which handover deployment owns a {where} row; "
+                    "the state file predates per-deployment handover data. "
+                    "Move it aside and import the manifests again"
+                )
+            return dep
+
+        updates: list[tuple[str, str, tuple[Any, ...]]] = []
+        for rowid, job in self.db.execute(
+            "SELECT rowid, job_id FROM pending_replies WHERE deployment_id IS NULL"
+        ):
+            updates.append(("pending_replies", owner(job, "pending reply"), (rowid,)))
+        for rowid, job in self.db.execute(
+            "SELECT rowid, job_id FROM source_publications WHERE deployment_id IS NULL"
+        ):
+            updates.append(("source_publications", owner(job, "publication"), (rowid,)))
+        for rowid, blob in self.db.execute(
+            "SELECT rowid, handover_json FROM requests "
+            "WHERE handover_json IS NOT NULL AND handover_deployment IS NULL"
+        ):
+            try:
+                job = json.loads(blob).get("jobId")
+            except (TypeError, ValueError, AttributeError):
+                job = None
+            updates.append(("requests", owner(job, "handover request"), (rowid,)))
+        if not updates:
+            return
+        column = {
+            "pending_replies": "deployment_id",
+            "source_publications": "deployment_id",
+            "requests": "handover_deployment",
+        }
+        with self.tx():
+            for table, dep, (rowid,) in updates:
+                self.db.execute(
+                    f"UPDATE {table} SET {column[table]} = ? WHERE rowid = ?",
+                    (dep, rowid),
+                )
 
     def close(self) -> None:
         self.db.close()

@@ -131,6 +131,17 @@ class PendingReplyMigrationTests(unittest.TestCase):
                 "INSERT INTO pending_replies VALUES (202, 'Issue', 3, ?, ?)",
                 (FAILED_JOB, f"<!-- khrbot:ack:{FAILED_JOB} -->"),
             )
+            db.execute(
+                "CREATE TABLE handover_imports (state_sha256 TEXT PRIMARY KEY, "
+                "deployment_id TEXT NOT NULL, exported_at TEXT NOT NULL, "
+                "source_schema TEXT NOT NULL, imported_at TEXT NOT NULL, "
+                "requests INTEGER NOT NULL)"
+            )
+            db.execute(
+                "INSERT INTO handover_imports VALUES "
+                "(?, 'demo-dep', '2030-02-01T00:00:00Z', 's', 'x', 5)",
+                ("c" * 64,),
+            )
             db.commit()
             db.close()
             store = Store(state)
@@ -140,7 +151,8 @@ class PendingReplyMigrationTests(unittest.TestCase):
                 ).fetchall()
                 self.assertEqual([tuple(r) for r in rows], [(FAILED_JOB, "ack")])
                 store.db.execute(
-                    "INSERT INTO pending_replies VALUES (202, 'Issue', 3, ?, "
+                    "INSERT INTO pending_replies(project_id, noteable_type, "
+                    "noteable_iid, job_id, kind, marker) VALUES (202, 'Issue', 3, ?, "
                     "'failed', ?)",
                     (FAILED_JOB, f"<!-- khrbot:failed:{FAILED_JOB} -->"),
                 )
