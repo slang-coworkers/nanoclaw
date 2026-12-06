@@ -39,7 +39,7 @@ Outside code spans and URLs, text may hold only letters, digits, spaces and the 
 
 Headings, quotes, tables, fences, indented code, tabs, nested lists and description lists are refused. A list item is a top-level `- ` item. A reference such as `#123` may start a line, and it counts as one word.
 
-A bare URL is shown as itself, so its words do not count. It must be a plain link: it starts after a space or `(`, and it holds only letters, digits and `/ . - % : @ ! $ ' ( ) , ; = ? #`. A URL with `_`, `&`, `~` or `*` is not a plain link; put it in backticks.
+A bare URL is shown as itself, so its words do not count. It must be a plain link: it starts after a space or `(`, and it holds only letters, digits and `/ . - % : @ ! $ ' ( ) , ; = ? #`. After the host, `_` is also allowed. A URL with `&`, `~` or `*`, or with `_` in the host, is not a plain link; put it in backticks.
 
 GitLab shows some URLs as a title, so the check refuses a URL with a `+` and a URL of a GitLab item. A URL of a GitLab item has `/-/` or a segment such as `issues`, `merge_requests`, `wikis` or `commit`. Write a GitLab item as a short reference (`#123`, `!45`, `group/project#123`), or put the URL in backticks. A mention such as `@jane.doe` counts as one word.
 

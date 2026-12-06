@@ -142,7 +142,8 @@ ROUND5 = {
 ROUND6 = {
     "entity after a URL": "See https://example.invalid/&ensure;.",
     "URL without a start boundary": "See xhttps://example.invalid/**robust**/.",
-    "underscore in a URL path": "See https://example.invalid/a_robust_path for it.",
+    "trailing underscore after a link": "See https://example.invalid/_robust_ for it.",
+    "underscore URL without a start boundary": "See xhttps://example.invalid/a_b for it.",
     "underscore in a URL host": "See https://ex_ample.invalid/a for it.",
     "tilde in a URL": "See https://example.invalid/~robust~ for it.",
     "nested list": "- Add the enum.\n  - Add the flag.",
@@ -169,6 +170,9 @@ VULKAN_PROSE = (
     "- Add the enum.\n- Run the tests (all of them).",
     "Did the build stop? Yes!",
     "#123 fixes the crash.",
+    "See https://registry.khronos.org/vulkan/specs/latest/man/html/VK_EXT_debug_utils.html for it.",
+    "Read https://registry.khronos.org/vulkan/specs/latest/man/html/VK_EXT_debug_utils.html.",
+    "See https://registry.khronos.org/vulkan/specs/latest/html/vkspec.html#VK_EXT_debug_utils now.",
     "See https://registry.khronos.org/vulkan/specs/latest/man/html/VkInstance.html.",
 )
 
@@ -614,7 +618,7 @@ class FinishWritingTests(unittest.TestCase):
     def test_list_items_and_urls_stay_allowed(self) -> None:
         for text in (
             "- Add `VK_EXT_example`.\n- Run the tests.",
-            "See https://example.invalid/a-b/c for the log.",
+            "See https://example.invalid/a_b/c for the log.",
             "Add `VUID-vkCmdDraw-None-02859` in `xml/vk.xml` and `gen_file.py`.",
             "See group/project#123 for the issue.",
         ):

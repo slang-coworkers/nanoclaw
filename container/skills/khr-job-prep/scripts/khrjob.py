@@ -79,14 +79,16 @@ MARKUP_HELP = (
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 # A bare URL is shown as itself only when it is a strict, plain token: it
 # starts a line or follows whitespace or "(", has a host of dotted
-# [A-Za-z0-9-] labels, and then holds only the characters of _URL_REST. A
+# [A-Za-z0-9-] labels, and then holds only the characters of its path class
+# ("_" is allowed after the host, never in it; a trailing "_" is trimmed and
+# checked as prose). A
 # URL-like text that fails this is not masked: the character allowlist and
 # the "not a plain link" finding see it.
 _URL_START = re.compile(r"https?://")
 _URL = re.compile(
-    r"https?://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?:[/:?#][A-Za-z0-9/.%:@!$'(),;=?#-]*)?"
+    r"https?://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?:[/:?#][A-Za-z0-9/._%:@!$'(),;=?#-]*)?"
 )
-_URL_TRAIL = ".,:;!?'"
+_URL_TRAIL = ".,:;!?_'\""
 # GitLab rewrites a URL with one of these path segments into reference text or
 # a title, so it is not shown as itself.
 _URL_ITEM_SEGMENTS = frozenset(
