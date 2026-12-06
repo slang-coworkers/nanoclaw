@@ -80,7 +80,10 @@ class GateTests(Base):
     def test_any_author_policy_still_rejects_bots_and_self(self) -> None:
         self.env.config_doc.pop("allowAuthorIds")
         self.env.config_doc["allowAnyAuthor"] = True
-        it = self.intake(dry_run=True)
+        it = self.intake()
+        it.check_state()
+        # n11 comes first on this thread: settle it, or n12 waits for it.
+        it.store.record(PID, 11, "Issue", 5, "injected")
         self.assertEqual(it.resolve(cand(12)).command, "delete everything")
         self.assertEqual(self.reason(14), "bot-author")
         self.assertEqual(self.reason(19), "self")
@@ -145,7 +148,9 @@ class DiscoveryTests(Base):
         set_todos(self.env.routes, self.todos())
         it = self.intake()
         totals = it.poll_once()
-        self.assertEqual(self.jobs(), ["p7-i5-n11", "p7-i5-n24", "p7-m8-n30"])
+        self.assertEqual(sorted(self.jobs()), ["p7-i5-n11", "p7-i5-n24", "p7-m8-n30"])
+        jobs = self.jobs()
+        self.assertLess(jobs.index("p7-i5-n11"), jobs.index("p7-i5-n24"))
         self.assertEqual(totals["injected"], 3)
         st = it.store
         self.assertEqual(st.get(PID, 12)["reason"], "unauthorized")

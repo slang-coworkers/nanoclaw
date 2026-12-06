@@ -66,6 +66,9 @@ MAX_BACKOFF = 900
 # A queued request is released only after a sweep that started at least this
 # long after its to-do was created (GitLab and host clocks may differ).
 RELEASE_MARGIN = timedelta(seconds=30)
+# Drain passes per poll. A pass runs again only when snapshot reconciliation
+# queued earlier notes; each pass settles them or holds their lane.
+MAX_DRAIN_PASSES = 3
 MODEL_OVERRIDE_REPLY = (
     "model overrides are not supported yet; the job runs on the default model "
     "only when no override is given"
@@ -588,6 +591,9 @@ class Intake:
         self._users: dict[int, dict[str, Any]] = {}
         self.boundary = config.activation_after
         self.would_inject: list[str] = []
+        self._found_earlier = False
+        # A dry run records no rows; it remembers what it settled here instead.
+        self._dry_settled: set[tuple[int, int]] = set()
         self.stop = False
 
     # -- preconditions --
@@ -739,6 +745,14 @@ class Intake:
         return True, min(m for m in marks if m is not None)
 
     def _drain(self, project_id: int, totals: dict[str, int]) -> None:
+        """Drain the queue. Runs again while snapshot reconciliation adds work."""
+        for _ in range(MAX_DRAIN_PASSES):
+            self._found_earlier = False
+            self._drain_pass(project_id, totals)
+            if not self._found_earlier or self.stop:
+                return
+
+    def _drain_pass(self, project_id: int, totals: dict[str, int]) -> None:
         held: set[tuple[str, int]] = set()
         gated, covered = self._coverage(project_id)
         for row in self.store.queued(project_id):
@@ -800,6 +814,7 @@ class Intake:
         self.log("rejected" if rej.status == "rejected" else rej.status, **fields)
         if self.dry_run:
             self.store.unqueue(cand.project_id, cand.note_id)
+            self._dry_settled.add((cand.project_id, cand.note_id))
             print(
                 f"skip p{cand.project_id} note {cand.note_id}: {rej.reason}",
                 file=self.out,
@@ -824,6 +839,7 @@ class Intake:
         req.finish()
         if self.dry_run:
             self.store.unqueue(cand.project_id, cand.note_id)
+            self._dry_settled.add((cand.project_id, cand.note_id))
             self.would_inject.append(req.job)
             print(
                 f"would stage {self.config.jobs_dir / req.job} and send to thread {req.thread}",
@@ -875,6 +891,53 @@ class Intake:
                 *key, page, json.dumps(list(found.values()))
             )
         return list(found.values())
+
+    def _earlier_unseen(
+        self, cand: Candidate, discussions: list[dict[str, Any]]
+    ) -> list[Candidate]:
+        """Earlier notes on this thread that may be requests and have no state row.
+
+        The same pre-checks as a to-do candidate (the thread, the boundary),
+        plus the cheap note-level ones: not a system note, not the bot's own,
+        and a mention of the account outside code and quotes. Each one is
+        queued and then passes every gate in ``resolve`` like any candidate.
+        """
+        out: list[Candidate] = []
+        for d in discussions:
+            for n in d.get("notes") or []:
+                nid = n.get("id")
+                if type(nid) is not int or nid >= cand.note_id or n.get("system"):
+                    continue
+                if (n.get("author") or {}).get("id") == self.config.user_id:
+                    continue
+                try:
+                    created = parse_ts(n.get("created_at"))
+                except (TypeError, ValueError):
+                    continue
+                if created < self.boundary:
+                    continue
+                if (
+                    self.store.get(cand.project_id, nid) is not None
+                    or (cand.project_id, nid) in self._dry_settled
+                ):
+                    continue
+                body = n.get("body") or ""
+                if (
+                    parse_mention(body, self.config.username, self.config.model_aliases)
+                    is None
+                ):
+                    continue
+                out.append(
+                    Candidate(
+                        cand.project_id,
+                        cand.noteable_type,
+                        cand.noteable_iid,
+                        nid,
+                        created,
+                        f"snapshot:{cand.note_id}",
+                    )
+                )
+        return sorted(out, key=lambda c: c.note_id)
 
     def resolve(self, cand: Candidate) -> Request:
         if cand.event_created_at < self.boundary:
@@ -941,6 +1004,21 @@ class Intake:
             self.store.clear_snapshot_progress(cand.project_id, cand.note_id)
             raise Pending("trigger missing from the discussion snapshot")
         discussion, _ = located[0]
+        missed = self._earlier_unseen(cand, discussions)
+        if missed:
+            # The to-do lists can skip an entry (pages are numbered by offset,
+            # and a to-do completed on page 1 moves the next one up). The
+            # snapshot cannot: queue every earlier request on this thread that
+            # intake has never seen, and run them first, in note-id order.
+            self.store.enqueue(missed)
+            self._found_earlier = True
+            self.log(
+                "snapshot-found-earlier",
+                project=cand.project_id,
+                note=cand.note_id,
+                earlier=[c.note_id for c in missed],
+            )
+            raise Pending("earlier requests on this thread are not settled yet")
 
         hunk = None
         position = position_of(note) if kind == "mr" else None

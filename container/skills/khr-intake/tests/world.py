@@ -87,7 +87,7 @@ def issue_notes() -> list[dict]:
         note(14, CI, "@bot from a bot"),
         note(15, ALICE, "`@bot` in code only"),
         note(16, ALICE, "@bot"),
-        note(17, ALICE, "@bot via an old to-do"),
+        note(17, ALICE, "@bot via an old to-do", when=BEFORE),
         {**note(18, ALICE, "@bot system"), "system": True},
         note(19, BOT, "@bot talking to myself"),
         note(20, ALICE, "@bot {model=deep} use the big model"),

@@ -158,7 +158,9 @@ class CliTests(unittest.TestCase):
         self.assertTrue(lines[0]["text"].startswith("/khr-implement job=p7-i5-n11"))
         code, out = self.run_cli("status")
         status = json.loads(out)
-        self.assertEqual(status["counts"], {"injected": 2})
+        # Injected n11 and n24; the gate fixtures between them on the thread
+        # were found through the snapshot and rejected.
+        self.assertEqual(status["counts"]["injected"], 2)
         self.assertIsNotNone(status["lastPoll"]["7"]["lastOk"])
         # Logs never carry note bodies.
         self.assertNotIn("add the new enum", self.env.log_out.getvalue())
