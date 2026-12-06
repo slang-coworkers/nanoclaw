@@ -988,6 +988,32 @@ class PublishTest(unittest.TestCase):
         pkg, sha = self.f.package()
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
 
+
+    # Codex round-7 examples, in the packaged note.
+    ROUND7 = (
+        "See https://example.invalid/`We leverage the robust generator`.",
+        "See www.example.invalid/`We leverage it`.",
+    )
+
+    def test_round7_markup_is_refused(self) -> None:
+        for text in self.ROUND7:
+            with self.subTest(text=text):
+                self.api.calls.clear()
+                self.f.note = (
+                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                )
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "disallowed markup", execute=True)
+                self.assertEqual(self.api.calls, [])
+
+    def test_root_url_and_subgroup_mention_are_verified(self) -> None:
+        self.f.note = (
+            "**Job status:** complete\n\nSee https://registry.khronos.org. "
+            "Ask @khronos/vulkan_reviewers (https://registry.khronos.org) for review.\n"
+        )
+        pkg, sha = self.f.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
     def test_posted_note_body_passes_the_checker(self) -> None:
         pkg, sha = self.f.package()
         self.run_(pkg, sha, execute=True)

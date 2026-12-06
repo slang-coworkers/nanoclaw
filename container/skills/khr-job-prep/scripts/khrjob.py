@@ -120,7 +120,8 @@ URL_HELP = (
     "or put the URL in backticks"
 )
 # A user or group mention; shown as itself and counted as one word.
-_MENTION = re.compile(r"(?<![\w@])@[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?")
+_MENTION_SEG = r"[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?"
+_MENTION = re.compile(rf"(?<![\w@])@{_MENTION_SEG}(?:/{_MENTION_SEG})*")
 # Identity trailers of a commit message: metadata, not prose.
 _IDENTITY_TRAILER = re.compile(
     r"(Signed-off-by|Co-authored-by|Co-Authored-By|Reviewed-by|Acked-by"
@@ -144,33 +145,42 @@ def _identity_trailer(line: str) -> bool:
     )
 
 
-def _url_tokens(text: str) -> list[tuple[int, int, bool]]:
-    """(start, end, plain) of each URL-like text, trimmed at the autolink end.
+# A URL candidate: the maximal non-whitespace run from a scheme or `www.`.
+_URL_CANDIDATE = re.compile(r"(?:https?://|ftp://|www\.)\S*")
 
-    ``plain`` is False for a URL that is not a strict plain token.
+
+def _url_tokens(text: str) -> list[tuple[int, int, str]]:
+    """(start, end, kind) of each URL candidate in ``text``.
+
+    ``kind`` is "plain" for a strict plain link (then ``end`` excludes the
+    trailing punctuation that the autolink does not take), "scheme" for an
+    ftp:// or www. link, and "not plain" for anything else (then the span is
+    the whole candidate, which is never masked).
     """
     spans = []
-    for m in _URL_START.finditer(text):
-        a = m.start()
-        if any(a < e for _, e, _ in spans):
+    for m in _URL_CANDIDATE.finditer(text):
+        a, cand = m.start(), m.group()
+        if not cand.startswith("http"):
+            spans.append((a, m.end(), "scheme"))
             continue
-        tok = _URL.match(text, a)
-        end = tok.end() if tok else a
-        stop = re.compile(r"\S*").match(text, a).end()  # where the token text ends
-        plain = bool(tok) and end == stop and (a == 0 or text[a - 1] in " (")
-        url = text[a:end] if plain else text[a:stop]
-        while plain and url and (
+        url = cand
+        while url and (
             url[-1] in _URL_TRAIL
             or (url[-1] == ")" and url.count(")") > url.count("("))
         ):
             url = url[:-1]
-        spans.append((a, a + len(url), plain))
+        plain = (
+            "`" not in cand
+            and bool(_URL.fullmatch(url))
+            and (a == 0 or text[a - 1] in " (")
+        )
+        spans.append((a, a + len(url), "plain") if plain else (a, m.end(), "not plain"))
     return spans
 
 
 def _bare_urls(text: str) -> list[tuple[int, int]]:
     """(start, end) of each plain bare URL."""
-    return [(a, b) for a, b, plain in _url_tokens(text) if plain]
+    return [(a, b) for a, b, kind in _url_tokens(text) if kind == "plain"]
 
 
 def _sub_urls(text: str, repl: str) -> str:
@@ -180,6 +190,7 @@ def _sub_urls(text: str, repl: str) -> str:
 
 
 _URL_NOT_PLAIN = "the URL is not a plain link; put it in backticks"
+_URL_SCHEME = "an ftp:// or www. link: use an https:// URL or put it in backticks"
 # Expanding references, checked also inside backticks in a commit message.
 _EXPANDING = re.compile(r"(?:[#!&%]|GL-)\d+\+")
 
@@ -193,9 +204,12 @@ def _item_url(url: str) -> bool:
 
 def _url_errors(text: str) -> list[str]:
     why = []
-    for a, b, plain in _url_tokens(text):
+    for a, b, kind in _url_tokens(text):
         url = text[a:b]
-        if not plain:
+        if kind == "scheme":
+            why.append(_URL_SCHEME)
+            continue
+        if kind == "not plain":
             why.append(_URL_NOT_PLAIN)
         if "+" in url:
             why.append(f"a URL with a `+` (GitLab expands it): {URL_HELP}")
@@ -288,9 +302,16 @@ def _scan_line(line: str, lists: bool, title: bool) -> tuple[list[str], bool, st
     # Only an item can have space here; the rest were stripped above.
     why += [w for rx, w in _START_RULES if rx.match(content)]
     most = _MAX_TITLE_TICKS if title else _MAX_TICKS
+    # A URL candidate is scanned first: a code span never starts inside one.
+    urls = {m.start(): m.end() for m in _URL_CANDIDATE.finditer(content)}
     visible, outside = [], []
     i = 0
     while i < len(content):
+        if i in urls:
+            visible.append(content[i : urls[i]])
+            outside.append(content[i : urls[i]])
+            i = urls[i]
+            continue
         ch = content[i]
         if ch == "\\":
             why.append("a backslash escape")

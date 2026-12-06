@@ -150,6 +150,15 @@ ROUND6 = {
     "nested list under prose": "Add the enum.\n - Add the flag.",
 }
 
+# Codex round-7 examples: each one passed the round-6 adapter.
+ROUND7 = {
+    "backtick after a URL": "See https://example.invalid/`We leverage the robust generator`.",
+    "backtick pair inside a URL": "See https://example.invalid/a`b` now.",
+    "www link with a backtick": "See www.example.invalid/`We leverage it`.",
+    "www link": "See www.example.invalid/a for it.",
+    "ftp link": "See ftp://example.invalid/a for it.",
+}
+
 # Normal note sentences that must pass the allowlist and the checker.
 VULKAN_PROSE = (
     "Add `VK_EXT_example` to `xml/vk.xml` and `chapters/example.adoc`.",
@@ -170,6 +179,10 @@ VULKAN_PROSE = (
     "- Add the enum.\n- Run the tests (all of them).",
     "Did the build stop? Yes!",
     "#123 fixes the crash.",
+    "See https://registry.khronos.org.",
+    "See the registry (https://registry.khronos.org) for the spec.",
+    "Ask @khronos/vulkan_reviewers for review.",
+    "Ask @khronos/vulkan-spec-reviewers or @a for review.",
     "See https://registry.khronos.org/vulkan/specs/latest/man/html/VK_EXT_debug_utils.html for it.",
     "Read https://registry.khronos.org/vulkan/specs/latest/man/html/VK_EXT_debug_utils.html.",
     "See https://registry.khronos.org/vulkan/specs/latest/html/vkspec.html#VK_EXT_debug_utils now.",
@@ -922,6 +935,41 @@ class FinishWritingTests(unittest.TestCase):
             ),
             [],
         )
+
+
+    # --- Codex round 7 ------------------------------------------------------------
+
+    def test_round7_markup_is_refused_by_finish(self) -> None:
+        for i, (case, text) in enumerate(ROUND7.items()):
+            with self.subTest(case=case):
+                jr, _ = self.job(f"r7-{i}")
+                with self.assertRaises(JobError) as ctx:
+                    self.finish_with(jr, report(summary="Add the enum.\n\n" + text))
+                msg = str(ctx.exception)
+                self.assertRegex(msg, r"- summary line \d+: disallowed markup")
+                if case.startswith(("www", "ftp")):
+                    self.assertIn("use an https:// URL or put it in backticks", msg)
+                else:
+                    self.assertIn("the URL is not a plain link; put it in backticks", msg)
+                self.assertFalse((jr / "result").exists())
+
+    def test_subgroup_mentions_are_one_word(self) -> None:
+        text = (
+            "Use the test log from @khronos/vulkan-spec-reviewers to check the result "
+            "on the target device with the default validation flags enabled."
+        )  # 20 words, imperative
+        self.assertEqual(khrjob.ste_findings(self.check, "f", text), [])
+        self.assertEqual(
+            khrjob.ste_findings(self.check, "f", text.replace("enabled", "enabled now")),
+            ["f line 1: sentence has 21 words, max 20: split it"],
+        )
+
+    def test_root_urls_keep_their_sentence_punctuation(self) -> None:
+        text = (
+            "Read the spec at https://registry.khronos.org. Then run the focused CTS "
+            "cases for the new extension on the CPU profile and then compare them."
+        )  # the period ends the first sentence: the second has 20 words
+        self.assertEqual(khrjob.ste_findings(self.check, "f", text), [])
 
     # --- the Draft MR title ------------------------------------------------------------
 
