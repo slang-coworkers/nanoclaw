@@ -8,9 +8,14 @@ without any change to gating, staging, state or injection.
 A source implements ``EventSource``:
 
 - ``name``: a short label used in logs;
-- ``poll(project_id)``: return the candidates it sees now for one project.
-  Returning a candidate again is harmless; the pipeline dedupes on
-  ``(project_id, note_id)`` before any GitLab request.
+- ``poll(project_id, sink)``: hand the candidates it sees for one project to
+  ``sink.enqueue(candidates, scan)``. The sink is the durable discovery queue:
+  one call stores the candidates and the optional scan cursor in one
+  transaction, so a candidate is never lost to a later failure. Handing a
+  candidate in again is harmless; the queue dedupes on ``(project_id, note_id)``.
+
+The pipeline drains the queue separately, with its own share of the request
+budget, whether or not the source finished.
 
 ``TodoSource`` reads the bot account's GitLab to-do list. It reads ``pending``
 and ``done`` to-dos, because the source bot may mark a to-do done within
@@ -47,10 +52,20 @@ class Candidate:
     origin: str  # for logs, for example "todo:pending:123"
 
 
+class Sink(Protocol):
+    readonly: bool
+
+    def enqueue(
+        self, cands: list[Candidate], scan: tuple[int, str, str] | None = None
+    ) -> int: ...
+
+    def poll_row(self, project_id: int, scan: str) -> Any: ...
+
+
 class EventSource(Protocol):
     name: str
 
-    def poll(self, project_id: int) -> list[Candidate]: ...
+    def poll(self, project_id: int, sink: Sink) -> None: ...
 
 
 def parse_ts(value: Any) -> datetime:
@@ -69,15 +84,12 @@ class TodoSource:
     def __init__(
         self,
         gl: ReadOnlyGitLab,
-        cursors: Any,
         max_pages: int = 5,
         done_interval_seconds: int = 15,
         log: Callable[..., None] = lambda *a, **k: None,
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
     ):
-        # ``cursors`` is the Store, or None for a dry run (every scan from page 1).
         self.gl = gl
-        self.cursors = cursors
         self.max_pages = max_pages
         self.done_interval = timedelta(seconds=done_interval_seconds)
         self.log = log
@@ -93,23 +105,24 @@ class TodoSource:
             self._paths[project_id] = str(meta["path_with_namespace"])
         return self._paths[project_id]
 
-    def poll(self, project_id: int) -> list[Candidate]:
+    def poll(self, project_id: int, sink: Sink) -> None:
         path = self._project_path(project_id)
-        found: dict[int, Candidate] = {}
         for state in TODO_STATES:
             for action in TODO_ACTIONS:
-                for todo in self._scan(project_id, state, action):
-                    cand = self._candidate(project_id, path, state, action, todo)
-                    if cand and cand.note_id not in found:
-                        found[cand.note_id] = cand
-        return sorted(found.values(), key=lambda c: c.note_id)
+                self._scan(project_id, path, state, action, sink)
 
-    def _scan(self, project_id: int, state: str, action: str) -> list[dict[str, Any]]:
-        """Read up to ``max_pages`` pages, resuming where the last scan stopped."""
+    def _scan(
+        self, project_id: int, path: str, state: str, action: str, sink: Sink
+    ) -> None:
+        """Read up to ``max_pages`` pages, resuming where the last scan stopped.
+
+        Each page's candidates and the cursor after it go to the sink together.
+        A dry run (read-only sink) starts at page 1 and saves no cursor.
+        """
         scan = f"todo:{state}:{action}"
         cursor: dict[str, Any] = {}
-        if self.cursors is not None:
-            row = self.cursors.poll_row(project_id, scan)
+        if not sink.readonly:
+            row = sink.poll_row(project_id, scan)
             cursor = json.loads(row["cursor"]) if row and row["cursor"] else {}
         page = int(cursor.get("page", 1))
         completed = cursor.get("completedAt")
@@ -120,21 +133,31 @@ class TodoSource:
             and completed
             and now - parse_ts(completed) < self.done_interval
         ):
-            return []
-        items: list[dict[str, Any]] = []
+            return
         params = {"project_id": project_id, "state": state, "action": action}
         for _ in range(self.max_pages):
             batch, next_page = self.gl.page("/api/v4/todos", params, page)
-            items.extend(batch)
+            # Validate the whole page before any of it is stored.
+            cands = [
+                c
+                for c in (
+                    self._candidate(project_id, path, state, action, t) for t in batch
+                )
+                if c is not None
+            ]
             page = next_page or 1
             if not next_page:
                 completed = now.isoformat()
-                break
-        if self.cursors is not None:
-            self.cursors.save_cursor(
-                project_id, scan, json.dumps({"page": page, "completedAt": completed})
+            sink.enqueue(
+                cands,
+                (
+                    project_id,
+                    scan,
+                    json.dumps({"page": page, "completedAt": completed}),
+                ),
             )
-        return items
+            if not next_page:
+                return
 
     def _ignore(self, todo_id: Any, project_id: int, reason: str) -> None:
         key = todo_id if isinstance(todo_id, int) else -1

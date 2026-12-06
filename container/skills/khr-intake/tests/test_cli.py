@@ -124,7 +124,11 @@ class CliTests(unittest.TestCase):
                         data = b""
                         while chunk := conn.recv(4096):
                             data += chunk
-                        lines.extend(json.loads(x) for x in data.decode().splitlines())
+                        for x in data.decode().splitlines():
+                            line = json.loads(x)
+                            lines.append(line)
+                            # The host routes the line into the session inbound.db.
+                            self.env.host.accept(line["text"], line["to"])
 
             thread = threading.Thread(target=serve, daemon=True)
             thread.start()

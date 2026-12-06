@@ -32,6 +32,8 @@ Rules:
   means the source recorded a Draft MR: it never records a later close or
   merge, so the state is unverified. Anything that acts on one must first
   check the MR on GitLab; that is publisher / go-live work;
+- each pending reply must name its request's project, issue or MR. Pending
+  replies are a snapshot: an import replaces every stored pending reply;
 - importing the same file again changes nothing.
 
 This is the consumer side of the contract. The exporter's validator
@@ -170,6 +172,7 @@ def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[st
         raise ManifestError("requests must be a list")
     seen: set[tuple[int, int]] = set()
     job_ids: set[str] = set()
+    by_job: dict[str, dict[str, Any]] = {}
     for i, req in enumerate(doc["requests"]):
         where = f"requests[{i}]"
         _keys(
@@ -201,6 +204,7 @@ def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[st
         if req["jobId"] is not None:
             _check_job_id(req, where, src["deploymentId"])
             job_ids.add(req["jobId"])
+            by_job[req["jobId"]] = req
         _int(req["replyNoteId"], f"{where}.replyNoteId", nullable=True)
         _str(req["topicBranch"], f"{where}.topicBranch", nullable=True)
         _int(req["mergeRequestIid"], f"{where}.mergeRequestIid", nullable=True)
@@ -230,6 +234,13 @@ def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[st
             )
         if marker.group(2) not in job_ids or marker.group(2) != rep["jobId"]:
             raise ManifestError(f"{where}.marker does not name the jobId of a request")
+        owner = by_job[rep["jobId"]]
+        if (rep["projectId"], rep["noteableType"], rep["noteableIid"]) != (
+            owner["projectId"],
+            owner["noteableType"],
+            owner["noteableIid"],
+        ):
+            raise ManifestError(f"{where} does not match its request's issue or MR")
         rkey = (rep["projectId"], rep["jobId"])
         if rkey in reply_keys:
             raise ManifestError(f"duplicate pending reply for job {rep['jobId']}")
@@ -386,7 +397,10 @@ def apply(store: Store, doc: dict[str, Any]) -> dict[str, int]:
                     ts,
                 ),
             )
+            store._unqueue(*key)
             counts["recorded"] += 1
+        # Pending replies are a snapshot: the newest manifest replaces them all.
+        db.execute("DELETE FROM pending_replies")
         for rep in doc["pendingReplies"]:
             db.execute(
                 "INSERT INTO pending_replies(project_id, noteable_type, noteable_iid, "

@@ -13,13 +13,15 @@ It never writes to GitLab. It does not mark to-dos done and posts nothing. Marki
 
 ## What one poll does
 
-For each configured project: **source → resolve → gate → stage → inject**.
+For each configured project: **source → queue → resolve → gate → stage → inject → confirm**.
 
-1. **Source.** An `EventSource` returns candidate notes. Today that is `TodoSource`, which reads the bot account's to-do list.
-2. **Resolve.** Intake reads the issue or MR and its discussions again, and finds the note by id.
-3. **Gate.** Intake applies every rule in PORT.md's "Bounded-context rules" table to the re-read note.
-4. **Stage.** Intake writes `request.json`, `reference-context.md` and the discussion snapshot into `<jobsDir>/<job>/`. The agent sees them at `/workspace/agent/jobs/<job>/`.
-5. **Inject.** Intake sends one routed line over the CLI socket. The thread is the issue or MR, so follow-ups share one session, in note order.
+1. **Source.** An `EventSource` finds candidate notes. Today that is `TodoSource`, which reads the bot account's to-do list.
+2. **Queue.** Each page's candidates go into the durable discovery queue, in the same transaction as the cursor after that page. A later failure in the poll never loses them.
+3. **Resolve.** Intake drains the queue on its own share of the request budget. It reads the issue or MR and the note itself by id (`GET …/notes/<id>`), then the discussions.
+4. **Gate.** Intake applies every rule in PORT.md's "Bounded-context rules" table to the re-read note.
+5. **Stage.** Intake writes `request.json`, `reference-context.md` and the discussion snapshot into `<jobsDir>/<job>/`. The agent sees them at `/workspace/agent/jobs/<job>/`.
+6. **Inject.** Intake sends one routed line over the CLI socket. The thread is the issue or MR, so follow-ups share one session, in note order.
+7. **Confirm.** Intake finds the line in the session's `inbound.db` before it records `injected` (see "Confirmation").
 
 | Script | Role |
 |---|---|
@@ -28,7 +30,10 @@ For each configured project: **source → resolve → gate → stage → inject*
 | `scripts/gitlab_read.py` | GitLab client that can only read: GET to `/api/v4` on one host, no redirects, no credentials, a request budget |
 | `scripts/mention.py` | Mention parser and the `{model=…}` block |
 | `scripts/context.py` | Reference context (20k cap, 50 labels, inline position plus a 4k hunk) and the discussion snapshot |
-| `scripts/state.py` | SQLite state and the single-instance lock |
+| `scripts/state.py` | SQLite state, the discovery queue, snapshot progress and the single-instance lock |
+| `scripts/staging.py` | Writes job files by directory descriptors, never through a symlink |
+| `scripts/confirm.py` | Read-only check that the host wrote the line to a session `inbound.db` |
+| `scripts/verify_source.py` | **Agent-side.** The first step of `khr-implement`: re-reads the note and stops a superseded job |
 | `scripts/handover.py` | Validation and import of the `khr-handover/1` manifest |
 
 ## Config
@@ -65,7 +70,11 @@ One JSON file, install-local, **outside the repository checkout**. Intake refuse
 | `maxRequestsPerProject` | GitLab request budget per project per poll, default 200 |
 | `maxPagesPerScan` | page cap per to-do scan, default 5 (100 per page) |
 | `doneIntervalSeconds` | how often a finished `done` scan starts again from page 1, default 15 |
-| `modelAliases` | the `{model=…}` alias set, copied from the source bot's config. With none, every `{model=…}` block is rejected as `unknown-model` |
+| `modelAliases` | the `{model=…}` alias set, copied from the source bot's config. With none, every `{model=…}` block is rejected as `unknown-model`. A valid block is still rejected for now (see "Model overrides") |
+| `drainRequests` | the share of `maxRequestsPerProject` kept for draining the queue, default half. It must be less than `maxRequestsPerProject`. Discovery uses the rest; drain also gets what discovery did not use |
+| `snapshotPagesPerPoll` | discussion pages read per request per poll, default 10. A longer list is read over several polls; there is no upper limit |
+| `confirmTimeoutSeconds` | how long to wait for the line in `inbound.db`, default 30 |
+| `dataDir` | the install's `data/` directory, which holds `v2.db` and `v2-sessions/`. Default: the directory of `cliSocket` |
 
 GitLab is reached only through the install's credential gateway. Set `HTTPS_PROXY` to the gateway proxy URL and `SSL_CERT_FILE` to its CA. The gateway's GitLab token must be read-only (`read_api`), and the gateway should also block write methods. Intake holds no token.
 
@@ -104,10 +113,10 @@ The source bot may mark a to-do done within seconds. So `TodoSource` reads **bot
 class EventSource(Protocol):
     name: str
 
-    def poll(self, project_id: int) -> list[Candidate]: ...
+    def poll(self, project_id: int, sink: Sink) -> None: ...
 ```
 
-`Candidate` is `(project_id, noteable_type, noteable_iid, note_id, event_created_at, origin)`. A source only proposes. Intake re-reads and gates every candidate, so a source decides nothing. A GitLab webhook source can be added later as a second `EventSource`, with no change to gating, staging, state or injection. The tests run a fake second source through the same pipeline.
+The source calls `sink.enqueue(candidates, cursor)` once per page. `Candidate` is `(project_id, noteable_type, noteable_iid, note_id, event_created_at, origin)`. A source only proposes. Intake re-reads and gates every candidate, so a source decides nothing. A GitLab webhook source can be added later as a second `EventSource`, with no change to gating, staging, state or injection. The tests run a fake second source through the same pipeline.
 
 ## State and crash safety
 
@@ -125,13 +134,52 @@ Each request is injected at most once:
 1. If a row exists for the key, the candidate is skipped before any GitLab request.
 2. Just before injection, intake reads the note again. If the note was edited or deleted, or its author changed, the request is `superseded`.
 3. Intake commits an `intent` row.
-4. Intake stages the files. If staging fails, nothing was sent: it deletes the intent, and a later poll retries.
+4. Intake stages the files (see "Staging safety"). If an I/O error stops staging, nothing was sent: it deletes the intent, and a later poll retries. An unsafe path or an existing `.injected` marker makes the row `needs-operator`.
 5. Intake sends the line. If the socket is missing or refuses the connection, nothing was sent: it deletes the intent and backs off. Any other send failure may have sent part of the line: the row becomes `needs-operator`.
-6. Intake writes `.injected` in the job directory and commits `injected`.
+6. Intake waits for the line in the session's `inbound.db` (see "Confirmation"). If it does not appear within `confirmTimeoutSeconds`, the row becomes `needs-operator`. The line is never sent again.
+7. Intake writes `.injected` in the job directory and commits `injected`.
 
-**Reconciliation.** At the start of every poll, under the lock, any `intent` row comes from a process that stopped between steps 3 and 6. It becomes `needs-operator` and is never sent again automatically. The operator checks the thread, then runs `dismiss`, or injects by hand. A job directory that already has `.injected` but no row also becomes `needs-operator`.
+**Reconciliation.** At the start of every poll, under the lock, any `intent` row comes from a process that stopped between steps 3 and 7. If its line is in `inbound.db`, it becomes `injected`. Otherwise it becomes `needs-operator` and is never sent again automatically. The operator checks the thread, then runs `dismiss`, or injects by hand.
 
-An edit after injection never re-runs a request; each new comment is a new job. The staged `request.json` carries `body_sha256`, `author.id` and `note_api_path`, so the agent can confirm at execution time that the note is unchanged (spine invariant `untrusted-context.md`).
+An edit after injection never re-runs a request; each new comment is a new job.
+
+## Confirmation
+
+A successful `sendall()` only says the bytes left intake. The CLI socket sends no acknowledgement. The host router writes each accepted line as a `messages_in` row in the session's `inbound.db`. So intake checks there, read-only:
+
+1. It opens `<dataDir>/v2.db` with `mode=ro` and finds the sessions of the messaging group with the configured `channelType` and `platformId`.
+2. It opens each `<dataDir>/v2-sessions/<agent group>/<session>/inbound.db` with `mode=ro`, and looks for a `messages_in` row on that channel and platform whose content holds `/khr-implement job=<job>`.
+3. It polls until the row appears or `confirmTimeoutSeconds` passes.
+
+Intake never writes to either database.
+
+## Staging safety
+
+The jobs directory is inside the agent's workspace, so the agent can plant a symlink where intake is about to write. Staging uses directory file descriptors:
+
+- The walk starts at the parent of `jobsDir`, which the host owns. Each lower directory opens with `O_DIRECTORY | O_NOFOLLOW`, relative to its parent, and must be owned by the host user.
+- Each file is written to a new random temp name with `O_CREAT | O_EXCL | O_NOFOLLOW`, then renamed over the target, relative to the directory descriptor. A rename replaces a planted symlink; it never writes through it. The `.injected` marker is written the same way.
+- A symlinked or wrongly owned directory, or a planted `.injected`, makes the request `needs-operator`. Nothing is written through it.
+
+## Execution-time check
+
+The staged `request.json` has a `fingerprint`: the GitLab URL, the note's API path, `body_sha256`, the author id and the bot account. The first step of `container/workflows/khr-implement/WORKFLOW.md` runs:
+
+```bash
+python3 /app/skills/khr-intake/scripts/verify_source.py --job /workspace/agent/jobs/<job>
+```
+
+It re-reads the note with GET only, through the gateway, and prints one line:
+
+- `KHR_SOURCE_OK` (exit 0): the body hash and author are the same, and the note is still eligible;
+- `KHR_SOURCE_SUPERSEDED reason=<deleted|edited|author-changed|ineligible>` (exit 3): the agent stops and replies that the request was superseded;
+- `KHR_SOURCE_UNVERIFIED reason=…` (exit 2): the check could not run; the agent reports `blocked`.
+
+Eligible means: not a system note, not written by the bot account, and not written by a bot user (spine invariant `untrusted-context.md`).
+
+## Model overrides
+
+A valid `{model=<alias>}` block is **rejected** today, with the reason `model-override-unsupported` and this reply text in the log: "model overrides are not supported yet; the job runs on the default model only when no override is given". This is a deliberate gap: the job runs on the group's default model, and there is no per-job model yet. Invalid syntax keeps its own rejection (`invalid-model-block`, `unknown-model`). See PORT.md.
 
 ## Handover manifest
 
@@ -145,7 +193,8 @@ An edit after injection never re-runs a request; each new comment is a new job. 
 - **Conflicts.** If intake already injected the key for a different issue or MR, the import is refused. For the same issue or MR, the injected record is kept and the handover state is added to it.
 - **Idempotent.** Importing the same file again changes nothing. A newer manifest updates handover rows, for example from `running` to `done`.
 - **Request identity.** A request's `jobId` is `<dep>:p<project>:issue-note:<note>` or `<dep>:p<project>:merge-request-discussion-note:<mr iid>:<discussion>:<note>`. Its project, note type (Issue ↔ `issue-note`, MergeRequest ↔ `merge-request-discussion-note`), note id and MR iid (equal to `noteableIid`) must match the request. In every `jobId` (requests, pending replies, publications), `<dep>` must equal `source.deploymentId`. A request's `jobId` is null exactly when the state is `superseded`.
-- **Reply markers.** `replyMarkerPattern` must equal the exporter's canonical pattern exactly (`REPLY_MARKER_PATTERN` in `handover.py`, kinds `ack`, `partial`, `complete`, `failed`, `rejected`). Each `pendingReplies[].marker` must fully match it, and its job-id capture must equal that reply's `jobId`, which must name a request. Both are stored for the publisher; `status` shows the count. Intake does not use them.
+- **Reply markers.** `replyMarkerPattern` must equal the exporter's canonical pattern exactly (`REPLY_MARKER_PATTERN` in `handover.py`, kinds `ack`, `partial`, `complete`, `failed`, `rejected`). Each `pendingReplies[].marker` must fully match it, and its job-id capture must equal that reply's `jobId`, which must name a request. The reply's `projectId`, `noteableType` and `noteableIid` must equal that request's. Both are stored for the publisher; `status` shows the count. Intake does not use them.
+- **Pending replies are replaced.** Each import replaces the stored pending replies with the manifest's, in the same transaction. A reply that a newer manifest no longer has is deleted.
 - `publications` is required and may be empty. Each item is `{jobId, projectId, repository, topicBranch, targetBranch, committedSha, pushed, mergeRequestIid, status}`, with `status` one of `pushed`, `mr-open`, `unpushed` or `failed`. Intake refuses a duplicate `(jobId, projectId)`, a list not sorted by `(jobId, projectId, repository)`, a `jobId` that names no request, and an `mr-open` item without `pushed: true` and an MR iid.
   - `status` lists the source bot's Draft MRs under `sourcePublications.draftMergeRequests` and its unpushed work under `sourcePublications.unpushed`.
   - **Intake never acts on publications.** `mr-open` only means that the source bot recorded a Draft MR. The source never records a later close or merge, so each one is labelled "recorded by source; state unverified". Anything that acts on one must first check the MR's real state on GitLab. That is publisher / go-live work.
@@ -155,9 +204,11 @@ The exporter branch also ships `khr-handover/scripts/validate_manifest.py`. The 
 ## Errors and limits
 
 - Per project: an error backs off for `min(900 s, 15 s × 2^failures)`. A `Retry-After` on a 429 extends that, up to one hour. Other projects go on.
-- A request budget (`maxRequestsPerProject`) caps every poll. Progress is saved, and the next poll goes on.
+- A request budget (`maxRequestsPerProject`) caps every poll. Discovery and drain each have a share (`drainRequests`). Progress is saved, and the next poll goes on.
 - After a transient error on a note, later notes on the same issue or MR wait for a later poll, to keep note order.
-- A 404 for a note is `superseded`.
+- Only a 404 from the exact note lookup (`GET …/notes/<id>`) makes a request `superseded` (`deleted`). A note that is missing from the discussion listing but still exists is retried later, with a fresh snapshot.
+- A discussion list longer than `snapshotPagesPerPoll` pages is read over several polls. Later notes on the same thread wait meanwhile.
+- Text before the mention is capped at half of the 20,000-character reference budget. The reference context gets the rest. The full text stays in the uncapped discussion snapshot.
 - In the daemon, a config or state refusal (changed boundary, wrong account, gateway identity mismatch) exits with code 2.
 
 Known limits:
@@ -165,6 +216,7 @@ Known limits:
 - In shadow mode the source bot can also **delete** a to-do after it marks it done. A to-do deleted between two polls (15 s) is not seen. A webhook source would close this gap.
 - Order is kept within one poll. A note found in a later poll than a newer note on the same thread is injected after it.
 - Staged job files are mode 0640, so the agent container can read them.
+- The diff for an inline MR hunk is read up to `snapshotPagesPerPoll` pages. A longer diff skips the hunk; the position is still given.
 
 ## Example systemd `--user` unit
 
@@ -199,4 +251,4 @@ Start with `systemctl --user daemon-reload && systemctl --user enable --now khr-
 python3 -m unittest discover -s container/skills/khr-intake/tests -t container/skills/khr-intake/tests
 ```
 
-They use an invented fake GitLab and a fake socket. No real project, host or account appears in this skill.
+They use an invented fake GitLab, a fake socket and a fake host data directory (`v2.db` plus one session `inbound.db`). No real project, host or account appears in this skill.

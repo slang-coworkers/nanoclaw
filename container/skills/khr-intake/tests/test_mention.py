@@ -38,6 +38,25 @@ class MentionTests(unittest.TestCase):
         self.assertIsNone(parse("> @bot go"))
         self.assertEqual(parse("> @bot no\n@bot yes").command, "yes")
 
+    def test_fence_closes_only_on_a_matching_run(self) -> None:
+        # Finding 5: a shorter run does not close a longer fence.
+        self.assertIsNone(parse("````\n```\n@bot go\n````"))
+        self.assertEqual(parse("````\n```\n````\n@bot go").command, "go")
+        # Backticks never close a tilde fence, nor tildes a backtick fence.
+        self.assertIsNone(parse("~~~\n```\n@bot go\n~~~"))
+        self.assertIsNone(parse("```\n~~~\n@bot go\n```"))
+        # A line with text after the run is not a closing fence.
+        self.assertIsNone(parse("```\n``` not closed\n@bot go\n```"))
+        self.assertEqual(parse("```\nx\n```  \n@bot go").command, "go")
+        # An unclosed fence runs to the end of the note.
+        self.assertIsNone(parse("```\n@bot go"))
+
+    def test_inline_code_across_lines(self) -> None:
+        self.assertIsNone(parse("see `code\n@bot go` here"))
+        self.assertIsNone(parse("``a\n@bot go\nb`` end"))
+        # A blank line ends the paragraph, so the span does not reach the mention.
+        self.assertEqual(parse("open `tick\n\n@bot go").command, "go")
+
     def test_empty_command_rejected(self) -> None:
         self.assertEqual(parse("@bot").rejected, "empty-command")
         self.assertEqual(parse("@bot ,  ").rejected, "empty-command")

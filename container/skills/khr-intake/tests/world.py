@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import sqlite3
 import sys
 import tempfile
 from datetime import datetime, timezone
@@ -169,8 +170,65 @@ def set_todos(r: dict[str, Any], todos: list[dict]) -> None:
             ]
 
 
+class FakeHost:
+    """The nanoclaw host side of injection: a central DB and one session inbound.db.
+
+    ``accept(text, to)`` writes the routed line as a ``messages_in`` row, as the
+    router does. Set ``accepting = False`` to model a line the host dropped.
+    """
+
+    def __init__(self, data_dir: Path, channel_type: str, platform_id: str):
+        self.data_dir = data_dir
+        self.accepting = True
+        session_dir = data_dir / "v2-sessions" / "ag-1" / "sess-1"
+        session_dir.mkdir(parents=True)
+        central = sqlite3.connect(data_dir / "v2.db")
+        central.executescript(
+            "CREATE TABLE messaging_groups (id TEXT PRIMARY KEY, channel_type TEXT, "
+            "platform_id TEXT, instance TEXT);"
+            "CREATE TABLE sessions (id TEXT PRIMARY KEY, agent_group_id TEXT, "
+            "messaging_group_id TEXT, thread_id TEXT);"
+        )
+        central.execute(
+            "INSERT INTO messaging_groups VALUES ('mg-1', ?, ?, ?)",
+            (channel_type, platform_id, channel_type),
+        )
+        central.execute("INSERT INTO sessions VALUES ('sess-1', 'ag-1', 'mg-1', NULL)")
+        central.commit()
+        central.close()
+        self.inbound = session_dir / "inbound.db"
+        db = sqlite3.connect(self.inbound)
+        db.execute(
+            "CREATE TABLE messages_in (id TEXT PRIMARY KEY, seq INTEGER, kind TEXT, "
+            "timestamp TEXT, status TEXT, platform_id TEXT, channel_type TEXT, "
+            "thread_id TEXT, content TEXT NOT NULL)"
+        )
+        db.commit()
+        db.close()
+        self.seq = 0
+
+    def accept(self, text: str, to: dict) -> None:
+        if not self.accepting:
+            return
+        self.seq += 2
+        db = sqlite3.connect(self.inbound)
+        db.execute(
+            "INSERT INTO messages_in VALUES (?, ?, 'chat', '', 'pending', ?, ?, ?, ?)",
+            (
+                f"m{self.seq}",
+                self.seq,
+                to["platformId"],
+                to["channelType"],
+                to["threadId"],
+                json.dumps({"text": text, "sender": "cli:local"}),
+            ),
+        )
+        db.commit()
+        db.close()
+
+
 class Env:
-    """Temp dirs, a config, a fake GitLab and a recording sender."""
+    """Temp dirs, a config, a fake GitLab, a fake host and a recording sender."""
 
     def __init__(self, allow: list[int] | None = None, **config: Any):
         self.tmp = tempfile.TemporaryDirectory()
@@ -180,6 +238,7 @@ class Env:
         self.sent: list[tuple[str, dict]] = []
         self.log_out = io.StringIO()
         self.out = io.StringIO()
+        self.host = FakeHost(self.dir / "data", "dashboard", "dashboard:khr")
         self.config_doc = {
             "gitlabUrl": URL,
             "account": {"username": "bot", "userId": BOT},
@@ -192,6 +251,8 @@ class Env:
             "stateDir": str(self.dir / "state"),
             "jobsDir": str(self.dir / "jobs"),
             "modelAliases": ["fast", "deep"],
+            "dataDir": str(self.dir / "data"),
+            "confirmTimeoutSeconds": 1,
             **config,
         }
 
@@ -215,6 +276,7 @@ class Env:
 
     def sender(self, text: str, to: dict) -> None:
         self.sent.append((text, to))
+        self.host.accept(text, to)
 
     def intake(
         self, dry_run: bool = False, sources: list | None = None, sender=None
@@ -225,11 +287,7 @@ class Env:
         log = self.log
 
         if sources is None:
-            sources = [
-                TodoSource(
-                    gl, None if dry_run else store, done_interval_seconds=15, log=log
-                )
-            ]
+            sources = [TodoSource(gl, done_interval_seconds=15, log=log)]
         return Intake(
             config,
             gl,

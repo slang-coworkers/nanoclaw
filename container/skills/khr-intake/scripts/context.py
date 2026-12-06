@@ -2,7 +2,8 @@
 
 Rules (container/spines/khr/PORT.md, "Bounded-context rules"):
 
-- reference context: at most 20,000 characters, at most 50 labels;
+- reference context: at most 20,000 characters, at most 50 labels. The text
+  before the mention counts against the same budget (at most half of it);
 - an inline MR note adds its file and line position plus the one matching diff
   hunk, at most 4,000 characters;
 - the discussion snapshot holds every thread and note with an id up to the
@@ -66,7 +67,9 @@ def reference_context(
     noteable: dict[str, Any],
     note: dict[str, Any],
     hunk: str | None = None,
+    max_chars: int = CONTEXT_MAX_CHARS,
 ) -> str:
+    """The reference context, at most ``max_chars`` characters."""
     labels = [
         str(x)[:200] for x in (noteable.get("labels") or []) if isinstance(x, str)
     ]
@@ -95,9 +98,26 @@ def reference_context(
                 parts.append(f"Matching diff hunk:\n{hunk[:HUNK_MAX_CHARS]}")
     parts.append(f"Description:\n{noteable.get('description') or ''}")
     text = "\n".join(parts)
-    if len(text) > CONTEXT_MAX_CHARS:
-        text = text[: CONTEXT_MAX_CHARS - len(_TRUNCATED)] + _TRUNCATED
-    return text
+    return cap(text, max_chars)
+
+
+def cap(text: str, max_chars: int) -> str:
+    """Cut ``text`` to ``max_chars`` characters, marking a cut."""
+    if len(text) <= max_chars:
+        return text
+    if max_chars <= len(_TRUNCATED):
+        return text[: max(0, max_chars)]
+    return text[: max_chars - len(_TRUNCATED)] + _TRUNCATED
+
+
+def split_budget(preceding: str, total: int = CONTEXT_MAX_CHARS) -> tuple[str, int]:
+    """Charge the text before the mention to the shared reference budget.
+
+    Returns the capped preceding text and what is left for the reference
+    context. The full text stays only in the uncapped snapshot file.
+    """
+    preceding = cap(preceding, total // 2)
+    return preceding, total - len(preceding)
 
 
 def snapshot(discussions: list[dict[str, Any]], trigger_id: int) -> dict[str, Any]:

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 
 import world
 from fake_gitlab import Status
-from intake import Rejected, SendNotStarted
+from intake import MODEL_OVERRIDE_REPLY, Rejected, SendNotStarted
 from sources import Candidate
 from state import StateError, Store, instance_lock, private_files
 from world import AFTER, BEFORE, PID, Env, set_todos, todo
@@ -64,7 +64,7 @@ class GateTests(Base):
         self.assertEqual(self.reason(21), "unknown-model")
         self.assertEqual(self.reason(22), "invalid-model-block")
         self.assertEqual(self.reason(23), "no-mention")
-        self.assertEqual(self.reason(999), "note-not-found")
+        self.assertEqual(self.reason(999), "deleted")
         self.assertEqual(self.reason(11, when=BEFORE), "historical")
 
     def test_authorization_uses_refetched_note_not_event(self) -> None:
@@ -85,9 +85,23 @@ class GateTests(Base):
         self.assertEqual(self.reason(14), "bot-author")
         self.assertEqual(self.reason(19), "self")
 
-    def test_model_alias(self) -> None:
-        req = self.intake(dry_run=True).resolve(cand(20))
-        self.assertEqual((req.command, req.model), ("use the big model", "deep"))
+    def test_valid_model_override_is_rejected_with_a_reply(self) -> None:
+        # Finding 9: valid syntax and a known alias, still refused for now.
+        with self.assertRaises(Rejected) as cm:
+            self.intake(dry_run=True).resolve(cand(20))
+        self.assertEqual(cm.exception.reason, "model-override-unsupported")
+        self.assertEqual(cm.exception.reply, MODEL_OVERRIDE_REPLY)
+        set_todos(self.env.routes, [todo(1, 20)])
+        it = self.intake()
+        it.poll_once()
+        self.assertEqual(self.env.sent, [])
+        self.assertEqual(it.store.get(PID, 20)["reason"], "model-override-unsupported")
+        replies = [
+            e.get("reply") for e in self.env.events() if e["event"] == "rejected"
+        ]
+        self.assertEqual(replies, [MODEL_OVERRIDE_REPLY])
+        # Invalid syntax keeps its own rejection.
+        self.assertEqual(self.reason(22), "invalid-model-block")
 
     def test_bounded_context_and_snapshot(self) -> None:
         req = self.intake(dry_run=True).resolve(cand(11))
@@ -198,7 +212,9 @@ class StagingTests(Base):
         self.assertEqual(req["command"], "add the new enum")
         self.assertEqual(req["mode"], "live-watch-only")
         self.assertEqual(req["author"]["id"], world.ALICE)
-        self.assertEqual(req["note_api_path"], "/api/v4/projects/7/issues/5/notes/11")
+        self.assertEqual(
+            req["fingerprint"]["note_api_path"], "/api/v4/projects/7/issues/5/notes/11"
+        )
         self.assertTrue((root / "issue-discussions.json").exists())
         self.assertTrue((root / ".injected").exists())
         self.assertTrue(
@@ -267,10 +283,16 @@ class DurabilityTests(Base):
 
     def test_edited_before_injection_is_superseded(self) -> None:
         path = "/api/v4/projects/7/issues/5/notes/11"
-        self.env.routes[path] = {
-            **self.env.routes[path],
-            "body": "@bot do something else",
-        }
+        original = self.env.routes[path]
+        reads = []
+
+        def edited_after_first_read() -> dict:
+            reads.append(1)
+            if len(reads) == 1:
+                return original
+            return {**original, "body": "@bot do something else"}
+
+        self.env.routes[path] = edited_after_first_read
         set_todos(self.env.routes, [todo(1, 11)])
         it = self.intake()
         it.poll_once()
@@ -384,8 +406,8 @@ class FakeWebhookSource:
     def __init__(self, cands: list[Candidate]):
         self.cands = cands
 
-    def poll(self, project_id: int) -> list[Candidate]:
-        return [c for c in self.cands if c.project_id == project_id]
+    def poll(self, project_id: int, sink) -> None:
+        sink.enqueue([c for c in self.cands if c.project_id == project_id])
 
 
 class SwappableSourceTests(Base):

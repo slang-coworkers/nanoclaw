@@ -32,7 +32,7 @@ Porting a mention-driven GitLab agent harness for Khronos spec and tooling work 
 | Immutability | an edited or deleted command is superseded at execution time, never re-run; each new comment is a new job |
 | History | no replay of notes before the activation boundary in live mode; replay mode instead runs only a selected window |
 | Status line | at most 64 characters, updated at most once a minute |
-| Model override | an optional leading `{model=…}` block from a fixed alias set; an invalid block rejects the job with a reply |
+| Model override | an optional leading `{model=…}` block from a fixed alias set; an invalid block rejects the job with a reply. **Live gap (deliberate):** intake also rejects every *valid* override, with the reply "model overrides are not supported yet; the job runs on the default model only when no override is given", until a per-job model exists (see "Live intake (watch-only)") |
 
 ## Ownership constraint
 
@@ -213,13 +213,17 @@ Still to come: the full toolchain image.
 `container/skills/khr-intake` is a host-side operator process, not an agent. It finds new requests and injects them through the operator CLI socket, as the replay tool did. It writes nothing to GitLab.
 
 - **Built.**
-  - A polling source behind a small `EventSource` interface: `poll(project_id) -> [Candidate]`. The only source today reads the bot account's to-do list, every 15 s by default (the source bot's interval), with jitter.
+  - A polling source behind a small `EventSource` interface: `poll(project_id, sink)`, where the sink is a durable discovery queue. The only source today reads the bot account's to-do list, every 15 s by default (the source bot's interval), with jitter.
   - It reads both `pending` and `done` to-dos, because the source bot may mark one done within seconds. The activation boundary bounds both: the to-do and the note must be at or after it.
   - Every candidate is re-read and passes the bounded-context rules above before staging. Authorization uses the re-read note's numeric author id.
   - State is SQLite, keyed by `(project_id, note_id)`, with the intent committed before injection. An interrupted injection becomes `needs-operator`, never a resend.
   - `import-handled` loads the source bot's `khr-handover/1` manifest. Handled requests are never injected; open ones are listed for the operator.
+  - A request is `injected` only after its line is found in the session's `inbound.db` (read-only). A sent but unconfirmed line becomes `needs-operator`, never a resend.
+  - Staging walks the agent-writable jobs directory by directory descriptors and never follows a symlink.
+  - At execution time, the first step of `khr-implement` runs `khr-intake/scripts/verify_source.py`. It re-reads the note and stops the job when the note was edited, deleted or is no longer eligible.
 - **Left for go-live.** Marking to-dos done is a GitLab write. It belongs to the publisher, behind the go-live gate below, not to intake.
 - **Webhook.** The earlier plan for GitLab webhook support in nv-main is now an optional later source. It would plug in as a second `EventSource`, with no change to gating, staging, state or injection.
+- **Known gap: model overrides.** A valid `{model=…}` block is rejected with a reply, because the job runs on the group's default model only. This is deliberate until a per-job model exists.
 - **Known gap.** In shadow mode the source bot may delete a to-do soon after marking it done. A to-do deleted between two polls is missed. A webhook source would close that gap.
 
 ## Coworkers and hand-offs

@@ -12,17 +12,23 @@ not mark to-dos done and posts nothing.
 
 One poll, for each configured project:
 
-    source -> resolve -> gate -> stage -> inject
+    source -> queue -> resolve -> gate -> stage -> inject -> confirm
 
-- source: candidate notes from an ``EventSource`` (today: the to-do list);
-- resolve: re-read the note from its issue or MR discussions;
+- source: an ``EventSource`` (today: the to-do list) puts candidate notes on a
+  durable discovery queue, page by page;
+- the queue is drained on its own share of the request budget;
+- resolve: read the note exactly, then the discussions (resumable across polls);
 - gate: the bounded-context rules in container/spines/khr/PORT.md;
-- stage: write the job inputs into the agent group's jobs directory;
-- inject: send one routed line over the install's CLI socket.
+- stage: write the job inputs into the agent group's jobs directory, through
+  directory descriptors that never follow a link;
+- inject: send one routed line over the install's CLI socket;
+- confirm: wait until the line is a ``messages_in`` row in the session's
+  ``inbound.db`` (read-only).
 
 Every request is keyed by ``(project_id, note_id)`` and injected at most once,
-even across crashes: the intent is committed before staging, and ``injected``
-after the send. A leftover intent becomes ``needs-operator``, never a resend.
+even across crashes. The intent is committed before staging; ``injected`` only
+after the confirmation. Anything uncertain becomes ``needs-operator``, never a
+resend.
 """
 
 from __future__ import annotations
@@ -46,7 +52,9 @@ from typing import Any, TextIO
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import handover
-from context import find_hunk, position_of, reference_context, snapshot
+import staging
+from confirm import InboundConfirmer
+from context import find_hunk, position_of, reference_context, snapshot, split_budget
 from gitlab_read import BudgetExceeded, GitLabError, ReadOnlyError, ReadOnlyGitLab
 from mention import DEFAULT_MODEL_ALIASES, parse_mention
 from sources import Candidate, EventSource, TodoSource, parse_ts
@@ -54,6 +62,10 @@ from state import StateError, Store, instance_lock, now_iso, row_dict
 
 DEFAULT_INTERVAL = 15
 MAX_BACKOFF = 900
+MODEL_OVERRIDE_REPLY = (
+    "model overrides are not supported yet; the job runs on the default model "
+    "only when no override is given"
+)
 _CONFIG_KEYS = {
     "gitlabUrl",
     "account",
@@ -66,10 +78,14 @@ _CONFIG_KEYS = {
     "platformId",
     "stateDir",
     "jobsDir",
+    "dataDir",
     "intervalSeconds",
     "maxRequestsPerProject",
+    "drainRequests",
     "maxPagesPerScan",
+    "snapshotPagesPerPoll",
     "doneIntervalSeconds",
+    "confirmTimeoutSeconds",
     "modelAliases",
 }
 
@@ -80,6 +96,10 @@ class ConfigError(ValueError):
 
 class SendNotStarted(OSError):
     """The socket could not be reached: nothing was sent."""
+
+
+class Pending(Exception):
+    """Not decided yet; retry the candidate on a later poll."""
 
 
 Sender = Callable[[str, dict[str, Any]], None]
@@ -133,16 +153,24 @@ class Config:
     platform_id: str
     state_dir: Path
     jobs_dir: Path
+    data_dir: Path
     interval: float = DEFAULT_INTERVAL
     max_requests: int = 200
+    drain_requests: int = 100
     max_pages: int = 5
+    snapshot_pages: int = 10
     done_interval: int = DEFAULT_INTERVAL
+    confirm_timeout: float = 30.0
     model_aliases: frozenset[str] = DEFAULT_MODEL_ALIASES
-    raw_activation: str = ""
 
     @property
     def account(self) -> dict[str, Any]:
         return {"username": self.username, "userId": self.user_id}
+
+    @property
+    def jobs_root(self) -> Path:
+        """The trusted root for staging: the jobs dir's parent, fully resolved."""
+        return self.jobs_dir.parent.resolve()
 
 
 def _pos_int(doc: dict[str, Any], key: str, default: int) -> int:
@@ -150,6 +178,17 @@ def _pos_int(doc: dict[str, Any], key: str, default: int) -> int:
     if type(value) is not int or value <= 0:
         raise ConfigError(f"{key} must be a positive integer")
     return value
+
+
+def _number(doc: dict[str, Any], key: str, default: float, minimum: float) -> float:
+    value = doc.get(key, default)
+    if (
+        not isinstance(value, (int, float))
+        or isinstance(value, bool)
+        or value < minimum
+    ):
+        raise ConfigError(f"{key} must be a number >= {minimum}")
+    return float(value)
 
 
 def load_config(path: Path, root: Path | None) -> Config:
@@ -218,8 +257,13 @@ def load_config(path: Path, root: Path | None) -> Config:
     for key in ("channelType", "platformId", "cliSocket", "stateDir", "jobsDir"):
         if not isinstance(doc[key], str) or not doc[key]:
             raise ConfigError(f"{key} must be a non-empty string")
+    if "dataDir" in doc and (not isinstance(doc["dataDir"], str) or not doc["dataDir"]):
+        raise ConfigError("dataDir must be a non-empty string")
     state_dir = Path(doc["stateDir"]).expanduser()
     jobs_dir = Path(doc["jobsDir"]).expanduser()
+    if not jobs_dir.is_absolute() or jobs_dir.name in ("", ".", ".."):
+        raise ConfigError("jobsDir must be an absolute path to a directory")
+    cli_socket = Path(doc["cliSocket"]).expanduser()
     check_outside_repo(state_dir, "stateDir", root)
     check_outside_repo(jobs_dir, "jobsDir", root, allow_groups=True)
     aliases = doc.get("modelAliases")
@@ -228,15 +272,12 @@ def load_config(path: Path, root: Path | None) -> Config:
         or not all(isinstance(a, str) and a for a in aliases)
     ):
         raise ConfigError("modelAliases must be a list of names")
-    interval = doc.get("intervalSeconds", DEFAULT_INTERVAL)
-    if (
-        not isinstance(interval, (int, float))
-        or isinstance(interval, bool)
-        or interval < 5
-    ):
-        raise ConfigError("intervalSeconds must be a number >= 5")
+    max_requests = _pos_int(doc, "maxRequestsPerProject", 200)
+    drain = _pos_int(doc, "drainRequests", max(1, max_requests // 2))
+    if drain >= max_requests:
+        raise ConfigError("drainRequests must be less than maxRequestsPerProject")
     try:
-        ReadOnlyGitLab(doc["gitlabUrl"], transport=lambda url: ([], {}))
+        ReadOnlyGitLab(doc["gitlabUrl"], transport=lambda _url: ([], {}))
     except ReadOnlyError as exc:
         raise ConfigError(str(exc)) from None
     return Config(
@@ -246,19 +287,22 @@ def load_config(path: Path, root: Path | None) -> Config:
         projects=list(projects),
         allow_author_ids=allowed,
         activation_after=activation,
-        cli_socket=Path(doc["cliSocket"]).expanduser(),
+        cli_socket=cli_socket,
         channel_type=doc["channelType"],
         platform_id=doc["platformId"],
         state_dir=state_dir,
         jobs_dir=jobs_dir,
-        interval=float(interval),
-        max_requests=_pos_int(doc, "maxRequestsPerProject", 200),
+        data_dir=Path(doc.get("dataDir") or cli_socket.parent).expanduser(),
+        interval=_number(doc, "intervalSeconds", DEFAULT_INTERVAL, 5),
+        max_requests=max_requests,
+        drain_requests=drain,
         max_pages=_pos_int(doc, "maxPagesPerScan", 5),
+        snapshot_pages=_pos_int(doc, "snapshotPagesPerPoll", 10),
         done_interval=_pos_int(doc, "doneIntervalSeconds", DEFAULT_INTERVAL),
+        confirm_timeout=_number(doc, "confirmTimeoutSeconds", 30, 0),
         model_aliases=frozenset(a.lower() for a in aliases)
         if aliases
         else DEFAULT_MODEL_ALIASES,
-        raw_activation=str(doc["activationAfter"]),
     )
 
 
@@ -318,11 +362,12 @@ class Request:
     discussion_id: str
     note: dict[str, Any]
     command: str
-    model: str | None
     preceding_text: str
     reference: str
     snapshot: dict[str, Any]
-    body_sha256: str = ""
+    body_sha256: str
+    gitlab_url: str
+    account: dict[str, Any]
     job: str = ""
     thread: str = ""
     files: dict[str, str] = field(default_factory=dict)
@@ -343,7 +388,6 @@ class Request:
             "iid": c.noteable_iid,
             "discussion_id": self.discussion_id,
             "note_id": c.note_id,
-            "note_api_path": f"{self.noteable_path}/notes/{c.note_id}",
             "note_created_at": self.note["created_at"],
             "author": {
                 "id": self.note["author"]["id"],
@@ -351,9 +395,17 @@ class Request:
             },
             "body_sha256": self.body_sha256,
             "command": self.command,
-            "model": self.model,
+            "model": None,
             "preceding_text": self.preceding_text,
             "mode": "live-watch-only",
+            # What verify_source.py re-checks at execution time.
+            "fingerprint": {
+                "gitlab_url": self.gitlab_url,
+                "note_api_path": f"{self.noteable_path}/notes/{c.note_id}",
+                "body_sha256": self.body_sha256,
+                "author_id": self.note["author"]["id"],
+                "account": self.account,
+            },
         }
         self.files = {
             "request.json": json.dumps(request, indent=2, sort_keys=True) + "\n",
@@ -370,23 +422,34 @@ class Request:
         where = (
             f"issue #{self.cand.noteable_iid}"
             if self.kind == "issue"
-            else (f"merge request !{self.cand.noteable_iid}")
+            else f"merge request !{self.cand.noteable_iid}"
         )
-        model = f" Model: {self.model}." if self.model else ""
         return (
             f"/khr-implement job={self.job}\n\n"
             f"Live request (watch-only: never publish) from "
             f"@{self.note['author'].get('username')} on project {self.cand.project_id} "
-            f"{where}.{model}\n"
+            f"{where}.\n"
             f"The request is in /workspace/agent/jobs/{self.job}/request.json."
         )
 
 
 class Rejected(Exception):
-    def __init__(self, reason: str, status: str = "rejected"):
+    def __init__(self, reason: str, status: str = "rejected", reply: str | None = None):
         super().__init__(reason)
         self.reason = reason
         self.status = status
+        self.reply = reply
+
+
+def _cand(row: dict[str, Any]) -> Candidate:
+    return Candidate(
+        project_id=int(row["project_id"]),
+        noteable_type=str(row["noteable_type"]),
+        noteable_iid=int(row["noteable_iid"]),
+        note_id=int(row["note_id"]),
+        event_created_at=parse_ts(row["event_created_at"]),
+        origin=str(row["origin"]),
+    )
 
 
 # --- the pipeline ------------------------------------------------------------------
@@ -403,6 +466,8 @@ class Intake:
         log: Callable[..., None],
         out: TextIO = sys.stdout,
         now: Callable[[], datetime] = lambda: datetime.now(timezone.utc),
+        confirmer: InboundConfirmer | None = None,
+        uid: int | None = None,
     ):
         self.config = config
         self.gl = gl
@@ -413,6 +478,10 @@ class Intake:
         self.log = log
         self.out = out
         self.now = now
+        self.confirmer = confirmer or InboundConfirmer(
+            config.data_dir, config.channel_type, config.platform_id
+        )
+        self.uid = os.getuid() if uid is None else uid
         self._users: dict[int, dict[str, Any]] = {}
         self.boundary = config.activation_after
         self.would_inject: list[str] = []
@@ -458,13 +527,16 @@ class Intake:
         totals = {"candidates": 0, "injected": 0, "rejected": 0, "errors": 0}
         self.check_state()
         if not self.dry_run:
-            for row in self.store.reconcile_intents():
+            settled = self.store.reconcile_intents(
+                lambda job: self.confirmer.confirmed(job, 0)
+            )
+            for row, status in settled:
                 self.log(
-                    "needs-operator",
+                    status,
                     project=row["project_id"],
                     note=row["note_id"],
                     job=row["job_id"],
-                    reason="interrupted between intent and done",
+                    reason="settled an interrupted injection",
                 )
         self.verify_identity()
         for project_id in self.config.projects:
@@ -472,20 +544,45 @@ class Intake:
                 break
             if not self.dry_run and self._backing_off(project_id):
                 continue
-            self.gl.set_budget(self.config.max_requests)
-            try:
-                for source in self.sources:
-                    self._project(project_id, source, totals)
-                if not self.dry_run:
-                    self.store.poll_ok(project_id)
-                self.log("poll-ok", project=project_id, requests=self.gl.requests)
-            except BudgetExceeded:
-                # Progress is saved; the next poll continues.
-                self.log("budget-reached", project=project_id)
-            except GitLabError as exc:
-                totals["errors"] += 1
-                self._failed(project_id, exc)
+            self._poll_project(project_id, totals)
         return totals
+
+    def _poll_project(self, project_id: int, totals: dict[str, int]) -> None:
+        cfg = self.config
+        failure: GitLabError | None = None
+        # 1. Discovery, on its share of the budget. Each page is queued durably.
+        self.gl.set_budget(cfg.max_requests - cfg.drain_requests)
+        for source in self.sources:
+            try:
+                source.poll(project_id, self.store)
+            except BudgetExceeded:
+                self.log("budget-reached", project=project_id, phase="discovery")
+                break
+            except GitLabError as exc:
+                failure = exc
+                self.log(
+                    "discovery-error",
+                    project=project_id,
+                    source=source.name,
+                    status=exc.status,
+                    error=str(exc),
+                )
+                break
+        # 2. Drain the queue on the reserved share, whatever discovery did.
+        self.gl.set_budget(cfg.drain_requests + max(0, self.gl.remaining or 0))
+        try:
+            self._drain(project_id, totals)
+        except BudgetExceeded:
+            self.log("budget-reached", project=project_id, phase="drain")
+        except GitLabError as exc:
+            failure = failure or exc
+        if failure is not None:
+            totals["errors"] += 1
+            self._failed(project_id, failure)
+            return
+        if not self.dry_run:
+            self.store.poll_ok(project_id)
+        self.log("poll-ok", project=project_id, requests=self.gl.requests)
 
     def _backing_off(self, project_id: int) -> bool:
         row = self.store.poll_row(project_id, "project")
@@ -510,35 +607,34 @@ class Intake:
         if not self.dry_run:
             self.store.poll_failed(project_id, str(exc), until)
 
-    def _project(
-        self, project_id: int, source: EventSource, totals: dict[str, int]
-    ) -> None:
-        cands = sorted(
-            source.poll(project_id),
-            key=lambda c: (c.noteable_type, c.noteable_iid, c.note_id),
-        )
+    def _drain(self, project_id: int, totals: dict[str, int]) -> None:
         held: set[tuple[str, int]] = set()
-        for cand in cands:
+        for row in self.store.queued(project_id):
             if self.stop:
                 return
+            cand = _cand(row)
             thread = (cand.noteable_type, cand.noteable_iid)
-            if (
-                thread in held
-                or self.store.get(cand.project_id, cand.note_id) is not None
-            ):
+            if thread in held:
+                continue
+            if self.store.get(cand.project_id, cand.note_id) is not None:
+                self.store.unqueue(cand.project_id, cand.note_id)
                 continue
             totals["candidates"] += 1
             try:
-                outcome = self.handle(cand, source.name)
+                outcome = self.handle(cand, cand.origin)
             except (BudgetExceeded, SendNotStarted):
                 raise
-            except GitLabError as exc:
-                if exc.status == 404:
-                    self._reject(
-                        cand, Rejected("note-not-found", "superseded"), source.name
-                    )
-                    continue
+            except Pending as why:
                 # Keep later notes of this thread for a later poll, in note order.
+                held.add(thread)
+                self.log(
+                    "pending",
+                    project=cand.project_id,
+                    note=cand.note_id,
+                    reason=str(why),
+                )
+                continue
+            except GitLabError as exc:
                 held.add(thread)
                 totals["errors"] += 1
                 self.log(
@@ -553,16 +649,18 @@ class Intake:
                 continue
             totals[outcome] += 1
 
-    def _reject(self, cand: Candidate, rej: Rejected, source: str) -> None:
-        self.log(
-            "rejected" if rej.status == "rejected" else rej.status,
-            project=cand.project_id,
-            note=cand.note_id,
-            reason=rej.reason,
-            source=source,
-            origin=cand.origin,
-        )
+    def _reject(self, cand: Candidate, rej: Rejected, origin: str) -> None:
+        fields: dict[str, Any] = {
+            "project": cand.project_id,
+            "note": cand.note_id,
+            "reason": rej.reason,
+            "origin": origin,
+        }
+        if rej.reply:
+            fields["reply"] = rej.reply
+        self.log("rejected" if rej.status == "rejected" else rej.status, **fields)
         if self.dry_run:
+            self.store.unqueue(cand.project_id, cand.note_id)
             print(
                 f"skip p{cand.project_id} note {cand.note_id}: {rej.reason}",
                 file=self.out,
@@ -577,22 +675,23 @@ class Intake:
             reason=rej.reason,
         )
 
-    def handle(self, cand: Candidate, source: str = "test") -> str:
+    def handle(self, cand: Candidate, origin: str = "test") -> str:
         """Resolve, gate, stage and inject one candidate. Returns a totals key."""
         try:
             req = self.resolve(cand)
         except Rejected as rej:
-            self._reject(cand, rej, source)
+            self._reject(cand, rej, origin)
             return "rejected"
         req.finish()
         if self.dry_run:
+            self.store.unqueue(cand.project_id, cand.note_id)
             self.would_inject.append(req.job)
             print(
                 f"would stage {self.config.jobs_dir / req.job} and send to thread {req.thread}",
                 file=self.out,
             )
             return "injected"
-        return self.inject(req, source)
+        return self.inject(req, origin)
 
     # -- resolve + gate --
 
@@ -604,6 +703,40 @@ class Intake:
             self._users[user_id] = user
         return self._users[user_id]
 
+    def _exact_note(self, base: str, note_id: int) -> dict[str, Any]:
+        """The trigger note by id. A 404 here is the only proof of deletion."""
+        try:
+            note = self.gl.get(f"{base}/notes/{note_id}")
+        except GitLabError as exc:
+            if exc.status == 404:
+                raise Rejected("deleted", "superseded") from None
+            raise
+        if not isinstance(note, dict) or note.get("id") != note_id:
+            raise GitLabError("note identity mismatch")
+        return note
+
+    def _discussions(self, cand: Candidate, base: str) -> list[dict[str, Any]]:
+        """Read the discussions, resuming across polls, bounded per poll."""
+        key = (cand.project_id, cand.note_id)
+        page, blob = self.store.snapshot_progress(*key)
+        found: dict[str, dict[str, Any]] = {
+            str(d.get("id")): d for d in json.loads(blob)
+        }
+        fetched = 0
+        while page:
+            if fetched >= self.config.snapshot_pages:
+                raise Pending(f"snapshot continues at page {page}")
+            items, page = self.gl.page(f"{base}/discussions", None, page)
+            for d in items:
+                if isinstance(d, dict):
+                    # A page shift can repeat a discussion: the latest copy wins.
+                    found[str(d.get("id"))] = d
+            fetched += 1
+            self.store.save_snapshot_progress(
+                *key, page, json.dumps(list(found.values()))
+            )
+        return list(found.values())
+
     def resolve(self, cand: Candidate) -> Request:
         if cand.event_created_at < self.boundary:
             raise Rejected("historical")
@@ -612,26 +745,21 @@ class Intake:
         kind = "issue" if cand.noteable_type == "Issue" else "mr"
         noun = "issues" if kind == "issue" else "merge_requests"
         base = f"/api/v4/projects/{cand.project_id}/{noun}/{cand.noteable_iid}"
-        noteable = self.gl.get(base)
+        try:
+            noteable = self.gl.get(base)
+        except GitLabError as exc:
+            if exc.status != 404:
+                raise
+            self._exact_note(base, cand.note_id)  # confirms the deletion
+            raise GitLabError("issue or merge request not readable") from None
         if (
             not isinstance(noteable, dict)
             or noteable.get("project_id") != cand.project_id
             or noteable.get("iid") != cand.noteable_iid
         ):
             raise GitLabError("issue or merge request identity mismatch")
-        discussions = list(self.gl.paged(f"{base}/discussions"))
-        located = [
-            (d, n)
-            for d in discussions
-            for n in (d.get("notes") or [])
-            if n.get("id") == cand.note_id
-        ]
-        if not located:
-            raise Rejected("note-not-found", "superseded")
-        if len(located) != 1:
-            raise Rejected("note-ambiguous")
-        discussion, note = located[0]
-        # The gate: always the re-fetched note, never the event's actor.
+        # The gate: always the exactly re-read note, never the event's actor.
+        note = self._exact_note(base, cand.note_id)
         if note.get("system"):
             raise Rejected("system-note")
         try:
@@ -657,43 +785,61 @@ class Intake:
             raise Rejected("no-mention")
         if mention.rejected:
             raise Rejected(mention.rejected)
+        if mention.model is not None:
+            # Valid syntax, deliberately refused until a per-job model exists.
+            raise Rejected("model-override-unsupported", reply=MODEL_OVERRIDE_REPLY)
+
+        discussions = self._discussions(cand, base)
+        located = [
+            (d, n)
+            for d in discussions
+            for n in (d.get("notes") or [])
+            if n.get("id") == cand.note_id
+        ]
+        if len(located) != 1:
+            # The note exists (read above), so the listing is inconsistent:
+            # pages moved while we read them. Start the snapshot again later.
+            self.store.clear_snapshot_progress(cand.project_id, cand.note_id)
+            raise Pending("trigger missing from the discussion snapshot")
+        discussion, _ = located[0]
+
         hunk = None
         position = position_of(note) if kind == "mr" else None
         if position:
             try:
-                hunk = find_hunk(list(self.gl.paged(f"{base}/diffs")), position)
+                diffs = list(
+                    self.gl.paged(f"{base}/diffs", max_pages=self.config.snapshot_pages)
+                )
+                hunk = find_hunk(diffs, position)
             except BudgetExceeded:
                 raise
             except GitLabError as exc:
                 if exc.status is not None:
                     raise
                 self.log("hunk-skipped", project=cand.project_id, note=cand.note_id)
-        req = Request(
+        preceding, budget = split_budget(mention.context)
+        return Request(
             cand=cand,
             kind=kind,
             noteable_path=base,
             discussion_id=str(discussion.get("id")),
             note=note,
             command=mention.command or "",
-            model=mention.model,
-            preceding_text=mention.context,
-            reference=reference_context(kind, noteable, note, hunk),
+            preceding_text=preceding,
+            reference=reference_context(kind, noteable, note, hunk, max_chars=budget),
             snapshot=snapshot(discussions, cand.note_id),
             body_sha256=hashlib.sha256(body.encode("utf-8")).hexdigest(),
+            gitlab_url=self.config.gitlab_url,
+            account=self.config.account,
         )
-        return req
 
-    # -- stage + inject --
+    # -- stage + inject + confirm --
 
     def _unchanged(self, req: Request) -> str | None:
         """Re-read the note just before injection. Returns a supersede reason."""
         try:
-            note = self.gl.get(f"{req.noteable_path}/notes/{req.cand.note_id}")
-        except GitLabError as exc:
-            if exc.status == 404:
-                return "deleted"
-            raise
-        if not isinstance(note, dict):
+            note = self._exact_note(req.noteable_path, req.cand.note_id)
+        except Rejected:
             return "deleted"
         body = note.get("body") or ""
         if hashlib.sha256(body.encode("utf-8")).hexdigest() != req.body_sha256:
@@ -702,32 +848,25 @@ class Intake:
             return "author-changed"
         return None
 
-    def inject(self, req: Request, source: str) -> str:
+    def _needs_operator(self, c: Candidate, job: str, reason: str) -> str:
+        self.store.set_status(c.project_id, c.note_id, "needs-operator", reason=reason)
+        self.log(
+            "needs-operator",
+            project=c.project_id,
+            note=c.note_id,
+            job=job,
+            reason=reason,
+        )
+        return "errors"
+
+    def inject(self, req: Request, origin: str) -> str:
         c = req.cand
+        cfg = self.config
         changed = self._unchanged(req)
         if changed:
-            self._reject(c, Rejected(changed, "superseded"), source)
+            self._reject(c, Rejected(changed, "superseded"), origin)
             return "rejected"
-        job_root = self.config.jobs_dir / req.job
-        if (job_root / ".injected").exists():
-            self.store.record(
-                c.project_id,
-                c.note_id,
-                c.noteable_type,
-                c.noteable_iid,
-                "needs-operator",
-                reason="job already staged outside this state",
-                job_id=req.job,
-            )
-            self.log(
-                "needs-operator",
-                project=c.project_id,
-                note=c.note_id,
-                job=req.job,
-                reason="job already staged outside this state",
-            )
-            return "errors"
-        # 1. Intent first.
+        # 1. Intent first. The key stays queued until a final status.
         self.store.record(
             c.project_id,
             c.note_id,
@@ -738,16 +877,19 @@ class Intake:
             data_sha256=req.data_sha256(),
         )
         self.log(
-            "intent",
-            project=c.project_id,
-            note=c.note_id,
-            job=req.job,
-            source=source,
-            origin=c.origin,
+            "intent", project=c.project_id, note=c.note_id, job=req.job, origin=origin
         )
-        # 2. Stage. Nothing is sent yet, so a failure here can be retried.
+        # 2. Stage, never following a link. Nothing is sent yet.
         try:
-            stage(job_root, req.files)
+            staging.stage(
+                cfg.jobs_root, cfg.jobs_dir.name, req.job, req.files, self.uid
+            )
+        except staging.AlreadyStaged:
+            return self._needs_operator(
+                c, req.job, "job already staged outside this state"
+            )
+        except staging.UnsafePath as exc:
+            return self._needs_operator(c, req.job, f"unsafe staging path: {exc}")
         except OSError as exc:
             self.store.delete_intent(c.project_id, c.note_id)
             self.log(
@@ -760,8 +902,8 @@ class Intake:
             return "errors"
         # 3. Send.
         to = {
-            "channelType": self.config.channel_type,
-            "platformId": self.config.platform_id,
+            "channelType": cfg.channel_type,
+            "platformId": cfg.platform_id,
             "threadId": req.thread,
         }
         try:
@@ -779,28 +921,25 @@ class Intake:
             raise
         except OSError as exc:
             # Part of the line may have gone out. Never resend it automatically.
-            self.store.set_status(
-                c.project_id,
-                c.note_id,
-                "needs-operator",
-                reason=f"send failed: {type(exc).__name__}",
+            return self._needs_operator(
+                c, req.job, f"send failed: {type(exc).__name__}"
             )
+        # 4. Confirm in the session's inbound.db before calling it injected.
+        if not self.confirmer.confirmed(req.job, cfg.confirm_timeout):
+            return self._needs_operator(
+                c, req.job, "sent but not confirmed in the session inbound.db"
+            )
+        try:
+            staging.mark_injected(
+                cfg.jobs_root, cfg.jobs_dir.name, req.job, now_iso(), self.uid
+            )
+        except OSError as exc:
             self.log(
-                "needs-operator",
+                "marker-failed",
                 project=c.project_id,
-                note=c.note_id,
                 job=req.job,
-                reason="send failed",
                 error=type(exc).__name__,
             )
-            return "errors"
-        # 4. Done.
-        try:
-            marker = job_root / ".injected"
-            marker.write_text(now_iso() + "\n", encoding="utf-8")
-            marker.chmod(0o640)
-        except OSError:
-            pass
         self.store.set_status(c.project_id, c.note_id, "injected")
         self.log(
             "injected",
@@ -808,23 +947,9 @@ class Intake:
             note=c.note_id,
             job=req.job,
             thread=req.thread,
-            source=source,
+            origin=origin,
         )
         return "injected"
-
-
-def stage(job_root: Path, files: dict[str, str]) -> None:
-    job_root.mkdir(parents=True, exist_ok=True, mode=0o750)
-    for name, content in files.items():
-        path = job_root / name
-        tmp = job_root / f".{name}.tmp"
-        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o640)
-        with os.fdopen(fd, "w", encoding="utf-8") as fh:
-            fh.write(content)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.chmod(tmp, 0o640)
-        os.replace(tmp, path)
 
 
 # --- commands ----------------------------------------------------------------------
@@ -836,7 +961,6 @@ def build(
     gl = ReadOnlyGitLab(config.gitlab_url, transport=transport)
     source = TodoSource(
         gl,
-        None if sender is None else store,
         max_pages=config.max_pages,
         done_interval_seconds=config.done_interval,
         log=log,
@@ -952,7 +1076,11 @@ def source_publications(store: Store) -> dict[str, Any]:
         "draftMergeRequests": [
             {**r, "note": UNVERIFIED} for r in rows if r["status"] == "mr-open"
         ],
-        "unpushed": [r for r in rows if r["status"] == "unpushed" or not r["pushed"]],
+        "unpushed": [
+            {**r, "note": UNVERIFIED}
+            for r in rows
+            if r["status"] == "unpushed" or not r["pushed"]
+        ],
     }
 
 
@@ -971,6 +1099,7 @@ def cmd_status(config: Config, out: TextIO) -> int:
         report = {
             "activationAfter": store.meta("activation_after"),
             "counts": store.counts(),
+            "queued": store.queue_size(),
             "lastPoll": polls,
             "needsOperator": [
                 {

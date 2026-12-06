@@ -302,6 +302,29 @@ class HandoverTests(unittest.TestCase):
         self.assertEqual(self.import_(newer)[0], 0)
         self.assertEqual(self.status()["handoverOpen"], [])
 
+    def test_pending_reply_must_match_its_request(self) -> None:
+        # Finding 10: the reply's project and thread must be its request's.
+        for field, value in (
+            ("projectId", 8),
+            ("noteableType", "MergeRequest"),
+            ("noteableIid", 6),
+        ):
+            doc = copy.deepcopy(GOOD)
+            doc["pendingReplies"][0][field] = value
+            with self.subTest(field):
+                self.refused(doc)
+
+    def test_newer_manifest_drops_pending_replies_it_no_longer_has(self) -> None:
+        # Finding 11: a newer manifest replaces the pending-reply set.
+        self.import_(GOOD)
+        self.assertEqual(self.status()["pendingReplies"], 1)
+        newer = copy.deepcopy(GOOD)
+        newer["source"]["exportedAt"] = "2026-11-21T00:00:00Z"
+        newer["source"]["stateSha256"] = "b" * 64
+        newer["pendingReplies"] = []
+        self.assertEqual(self.import_(newer)[0], 0, self.env.log_out.getvalue())
+        self.assertEqual(self.status()["pendingReplies"], 0)
+
     def test_adopts_boundary(self) -> None:
         self.import_(GOOD)
         self.assertEqual(self.status()["activationAfter"], "2026-11-20T00:00:00+00:00")

@@ -14,6 +14,15 @@ Durability: ``journal_mode=DELETE`` and ``synchronous=FULL``, so a committed
 transaction is on disk before the call returns. The file and its rollback
 journal are created with mode 0600.
 
+Two work tables sit beside ``requests``:
+
+- ``discovery`` is the durable queue, keyed ``(project_id, note_id)``. A
+  source writes each page's candidates in the same transaction as the cursor
+  after that page, so a later failure never loses them. A key leaves the queue
+  when its request reaches a final status.
+- ``snapshot_progress`` holds a partly read discussion list: the next page and
+  the discussions read so far. The next poll goes on from there.
+
 Request statuses:
 
 | status | meaning |
@@ -21,7 +30,7 @@ Request statuses:
 | ``rejected`` | a rule rejected it (``reason`` says which); never injected |
 | ``superseded`` | the note changed or was deleted before injection |
 | ``intent`` | injection started; only seen while the process runs |
-| ``injected`` | staged and sent once |
+| ``injected`` | staged, sent once and found in the session inbound.db |
 | ``needs-operator`` | injection may or may not have happened; never retried |
 | ``dismissed`` | an operator closed a ``needs-operator`` item |
 | ``handover-done`` | the source bot finished it (terminal); ignored forever |
@@ -87,6 +96,24 @@ CREATE TABLE IF NOT EXISTS pending_replies (
   marker TEXT NOT NULL,
   PRIMARY KEY (project_id, job_id)
 );
+CREATE TABLE IF NOT EXISTS discovery (
+  project_id INTEGER NOT NULL,
+  note_id INTEGER NOT NULL,
+  noteable_type TEXT NOT NULL,
+  noteable_iid INTEGER NOT NULL,
+  event_created_at TEXT NOT NULL,
+  origin TEXT NOT NULL,
+  queued_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, note_id)
+);
+CREATE TABLE IF NOT EXISTS snapshot_progress (
+  project_id INTEGER NOT NULL,
+  note_id INTEGER NOT NULL,
+  next_page INTEGER NOT NULL,
+  discussions TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, note_id)
+);
 CREATE TABLE IF NOT EXISTS source_publications (
   job_id TEXT NOT NULL,
   project_id INTEGER NOT NULL,
@@ -123,6 +150,9 @@ class Store:
     def __init__(self, state_dir: Path, readonly: bool = False):
         self.state_dir = state_dir
         self.readonly = readonly
+        # A read-only store (dry run) keeps queue and snapshot progress in memory.
+        self._mem_queue: dict[tuple[int, int], dict[str, Any]] = {}
+        self._mem_progress: dict[tuple[int, int], tuple[int, str]] = {}
         path = state_dir / DB_NAME
         if readonly:
             if path.exists():
@@ -196,9 +226,14 @@ class Store:
         job_id: str | None = None,
         data_sha256: str | None = None,
     ) -> None:
-        """Insert a new intake row. Fails if the key already exists."""
+        """Insert a new intake row. Fails if the key already exists.
+
+        Any status but ``intent`` also takes the key off the discovery queue.
+        """
         ts = now_iso()
         with self.tx():
+            if status != "intent":
+                self._unqueue(project_id, note_id)
             self.db.execute(
                 "INSERT INTO requests(project_id, note_id, noteable_type, noteable_iid, "
                 "origin, status, reason, job_id, data_sha256, first_seen, updated_at) "
@@ -221,6 +256,7 @@ class Store:
         self, project_id: int, note_id: int, status: str, reason: str | None = None
     ) -> None:
         with self.tx():
+            self._unqueue(project_id, note_id)
             self.db.execute(
                 "UPDATE requests SET status = ?, reason = COALESCE(?, reason), "
                 "updated_at = ? WHERE project_id = ? AND note_id = ?",
@@ -236,20 +272,143 @@ class Store:
                 (project_id, note_id),
             )
 
-    def reconcile_intents(self) -> list[sqlite3.Row]:
-        """Turn every leftover ``intent`` into ``needs-operator``. Call under the lock."""
+    def reconcile_intents(
+        self, confirmed: Any = lambda job: False
+    ) -> list[tuple[sqlite3.Row, str]]:
+        """Settle every leftover ``intent``. Call under the lock.
+
+        An intent whose line the host already accepted (``confirmed(job)``)
+        becomes ``injected``. Every other one becomes ``needs-operator``.
+        """
         rows = self.db.execute(
             "SELECT * FROM requests WHERE status = 'intent'"
         ).fetchall()
-        if rows:
-            with self.tx():
-                self.db.execute(
-                    "UPDATE requests SET status = 'needs-operator', "
-                    "reason = 'interrupted between intent and done', updated_at = ? "
-                    "WHERE status = 'intent'",
-                    (now_iso(),),
+        settled = []
+        for row in rows:
+            ok = bool(row["job_id"]) and confirmed(row["job_id"])
+            status = "injected" if ok else "needs-operator"
+            reason = (
+                "confirmed after an interruption"
+                if ok
+                else "interrupted between intent and done"
+            )
+            self.set_status(row["project_id"], row["note_id"], status, reason)
+            settled.append((row, status))
+        return settled
+
+    # --- discovery queue --------------------------------------------------------
+
+    def _unqueue(self, project_id: int, note_id: int) -> None:
+        self.db.execute(
+            "DELETE FROM discovery WHERE project_id = ? AND note_id = ?",
+            (project_id, note_id),
+        )
+        self.db.execute(
+            "DELETE FROM snapshot_progress WHERE project_id = ? AND note_id = ?",
+            (project_id, note_id),
+        )
+
+    def enqueue(
+        self,
+        cands: list[Any],
+        scan: tuple[int, str, str] | None = None,
+    ) -> int:
+        """Queue candidates and save a scan cursor in one transaction.
+
+        A key that is already queued or already has a request row is skipped.
+        Returns the number newly queued.
+        """
+        added = 0
+        if self.readonly:
+            for c in cands:
+                key = (c.project_id, c.note_id)
+                if key not in self._mem_queue and self.get(*key) is None:
+                    self._mem_queue[key] = _cand_row(c, now_iso())
+                    added += 1
+            return added
+        ts = now_iso()
+        with self.tx():
+            for c in cands:
+                if self.get(c.project_id, c.note_id) is not None:
+                    continue
+                cur = self.db.execute(
+                    "INSERT OR IGNORE INTO discovery(project_id, note_id, noteable_type, "
+                    "noteable_iid, event_created_at, origin, queued_at) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    tuple(_cand_row(c, ts).values()),
                 )
-        return rows
+                added += cur.rowcount
+            if scan is not None:
+                self.db.execute(
+                    "INSERT INTO poll_state(project_id, scan, cursor) VALUES (?, ?, ?) "
+                    "ON CONFLICT(project_id, scan) DO UPDATE SET cursor = excluded.cursor",
+                    scan,
+                )
+        return added
+
+    def queued(self, project_id: int) -> list[dict[str, Any]]:
+        rows = [
+            dict(zip(r.keys(), tuple(r), strict=True))
+            for r in self.db.execute(
+                "SELECT * FROM discovery WHERE project_id = ?", (project_id,)
+            )
+        ]
+        rows += [r for k, r in self._mem_queue.items() if k[0] == project_id]
+        return sorted(
+            rows, key=lambda r: (r["noteable_type"], r["noteable_iid"], r["note_id"])
+        )
+
+    def queue_size(self) -> int:
+        return self.db.execute("SELECT COUNT(*) FROM discovery").fetchone()[0] + len(
+            self._mem_queue
+        )
+
+    def unqueue(self, project_id: int, note_id: int) -> None:
+        if self.readonly:
+            self._mem_queue.pop((project_id, note_id), None)
+            return
+        with self.tx():
+            self._unqueue(project_id, note_id)
+
+    # --- resumable discussion snapshots -----------------------------------------
+
+    def snapshot_progress(self, project_id: int, note_id: int) -> tuple[int, str]:
+        """(next page, discussions JSON) for a partly read snapshot, or (1, "[]")."""
+        mem = self._mem_progress.get((project_id, note_id))
+        if mem:
+            return mem
+        row = self.db.execute(
+            "SELECT next_page, discussions FROM snapshot_progress "
+            "WHERE project_id = ? AND note_id = ?",
+            (project_id, note_id),
+        ).fetchone()
+        return (int(row[0]), str(row[1])) if row else (1, "[]")
+
+    def save_snapshot_progress(
+        self, project_id: int, note_id: int, next_page: int, discussions: str
+    ) -> None:
+        if self.readonly:
+            self._mem_progress[(project_id, note_id)] = (next_page, discussions)
+            return
+        with self.tx():
+            self.db.execute(
+                "INSERT INTO snapshot_progress(project_id, note_id, next_page, "
+                "discussions, updated_at) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT(project_id, note_id) DO UPDATE SET "
+                "next_page = excluded.next_page, discussions = excluded.discussions, "
+                "updated_at = excluded.updated_at",
+                (project_id, note_id, next_page, discussions, now_iso()),
+            )
+
+    def clear_snapshot_progress(self, project_id: int, note_id: int) -> None:
+        if self.readonly:
+            self._mem_progress.pop((project_id, note_id), None)
+            return
+        with self.tx():
+            self.db.execute(
+                "DELETE FROM snapshot_progress WHERE project_id = ? AND note_id = ?",
+                (project_id, note_id),
+            )
 
     def by_status(self, *statuses: str) -> list[sqlite3.Row]:
         marks = ",".join("?" * len(statuses))
@@ -308,6 +467,18 @@ class Store:
             )
         row = self.poll_row(project_id, "project")
         return int(row["failures"]) if row else 1
+
+
+def _cand_row(c: Any, ts: str) -> dict[str, Any]:
+    return {
+        "project_id": c.project_id,
+        "note_id": c.note_id,
+        "noteable_type": c.noteable_type,
+        "noteable_iid": c.noteable_iid,
+        "event_created_at": c.event_created_at.isoformat(),
+        "origin": c.origin,
+        "queued_at": ts,
+    }
 
 
 @contextmanager
