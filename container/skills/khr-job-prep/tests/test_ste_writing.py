@@ -138,6 +138,17 @@ ROUND5 = {
     "description list in an item": "- Step\n- : Run it.",
 }
 
+# Codex round-6 examples: each one passed the round-5 adapter.
+ROUND6 = {
+    "entity after a URL": "See https://example.invalid/&ensure;.",
+    "URL without a start boundary": "See xhttps://example.invalid/**robust**/.",
+    "underscore in a URL path": "See https://example.invalid/a_robust_path for it.",
+    "underscore in a URL host": "See https://ex_ample.invalid/a for it.",
+    "tilde in a URL": "See https://example.invalid/~robust~ for it.",
+    "nested list": "- Add the enum.\n  - Add the flag.",
+    "nested list under prose": "Add the enum.\n - Add the flag.",
+}
+
 # Normal note sentences that must pass the allowlist and the checker.
 VULKAN_PROSE = (
     "Add `VK_EXT_example` to `xml/vk.xml` and `chapters/example.adoc`.",
@@ -150,13 +161,15 @@ VULKAN_PROSE = (
     "Ask @user for the log at https://ci.example.invalid/logs/42.",
     "Ask @john_smith or @jane.doe for the log.",
     "Read the spec at https://registry.khronos.org/vulkan/specs/. Then add the enum.",
-    "See the guide (https://example.invalid/a_(b)) for the steps.",
+    "See the guide (https://example.invalid/a-(b)) for the steps.",
     "Mail the log to ann@example.com today.",
     "The `C++` bindings and the ``a`b`` macro are unchanged.",
     "Use the value -1.0 or +2 for the bound.",
     "The reviewer said: \u201cthe change is correct\u201d, and it\u2019s done.",
     "- Add the enum.\n- Run the tests (all of them).",
     "Did the build stop? Yes!",
+    "#123 fixes the crash.",
+    "See https://registry.khronos.org/vulkan/specs/latest/man/html/VkInstance.html.",
 )
 
 
@@ -440,7 +453,7 @@ class FinishWritingTests(unittest.TestCase):
             "Add `VK_EXT_example` and `VUID-VkExampleInfoEXT-flags-01234`.\n\n"
             "The ``ensure ` macro`` keeps its literal backtick, and the "
             "``` `` ``` span holds two.\n"
-            "See https://example.invalid/a_b~c for the issue."
+            "See https://example.invalid/a-b.c for the issue."
         )
         out = self.finish_with(
             jr,
@@ -601,7 +614,7 @@ class FinishWritingTests(unittest.TestCase):
     def test_list_items_and_urls_stay_allowed(self) -> None:
         for text in (
             "- Add `VK_EXT_example`.\n- Run the tests.",
-            "See https://example.invalid/a_b/c for the log.",
+            "See https://example.invalid/a-b/c for the log.",
             "Add `VUID-vkCmdDraw-None-02859` in `xml/vk.xml` and `gen_file.py`.",
             "See group/project#123 for the issue.",
         ):
@@ -828,6 +841,83 @@ class FinishWritingTests(unittest.TestCase):
                     ),
                     [],
                 )
+
+
+    # --- Codex round 6 ------------------------------------------------------------
+
+    def test_round6_markup_is_refused_by_finish(self) -> None:
+        for i, (case, text) in enumerate(ROUND6.items()):
+            with self.subTest(case=case):
+                jr, _ = self.job(f"r6-{i}")
+                with self.assertRaises(JobError) as ctx:
+                    self.finish_with(jr, report(summary="Add the enum.\n\n" + text))
+                msg = str(ctx.exception)
+                self.assertRegex(msg, r"- summary line \d+: disallowed markup")
+                if "URL" in case:
+                    self.assertIn("the URL is not a plain link; put it in backticks", msg)
+                self.assertFalse((jr / "result").exists())
+
+    def test_nested_list_in_an_assumption_is_refused(self) -> None:
+        jr, _ = self.job()
+        with self.assertRaisesRegex(
+            JobError, r"assumptions\[0\] line 2: disallowed markup \(a nested list"
+        ):
+            self.finish_with(
+                jr, report(assumptions=["- Add the enum.\n  - Add the flag."])
+            )
+
+    def test_reference_at_line_start_is_not_a_heading(self) -> None:
+        jr, _ = self.job()
+        out = self.finish_with(
+            jr, report(assumptions=["#123 fixes the crash.", "!45 adds the flag."])
+        )
+        self.assertIn(out["status"], ("no-change", "complete"))
+        for text in ("# The crash is fixed.", "### The crash is fixed.", "#"):
+            with self.subTest(text=text):
+                self.assertIn(
+                    "a heading", "\n".join(khrjob.ste_findings(self.check, "f", text))
+                )
+
+    def test_references_are_one_word(self) -> None:
+        text = (
+            "Use the test log from KhronosGroup/Vulkan-Docs#123 to check the result "
+            "on the target device with the default validation flags enabled."
+        )  # 20 words, imperative
+        self.assertEqual(khrjob.ste_findings(self.check, "f", text), [])
+        self.assertEqual(
+            khrjob.ste_findings(self.check, "f", text.replace("enabled", "enabled now")),
+            ["f line 1: sentence has 21 words, max 20: split it"],
+        )
+
+    def test_commit_backticks_do_not_protect_expanding_references(self) -> None:
+        jr, wt = self.job()
+        sha = self.commit_msg(wt, "Add the enum\n\nSee `#123+`.")
+        rep = report(repositories=[{"path": str(wt), "summary": "Add the enum."}])
+        with self.assertRaisesRegex(
+            JobError, f"commit {sha[:12]} line 3: a reference that GitLab expands"
+        ):
+            self.finish_with(jr, rep)
+        for msg in (
+            "Add `#12+` now",
+            "Add the enum\n\nSee `GL-12+`.",
+            "Add the enum\n\nSee `!4+s`.",
+            "Add the enum\n\nSee `group/project&7+`.",
+            "Add the enum\n\nSee `%3+`.",
+            "Add the enum\n\nSee `https://gitlab.example/g/p/-/issues/1`.",
+            "Add the enum\n\nSee `https://gitlab.example/g/p/wikis/home`.",
+        ):
+            with self.subTest(msg=msg):
+                self.assertRegex(
+                    "\n".join(khrjob.commit_message_findings(self.check, "a" * 40, msg)),
+                    "also inside backticks",
+                )
+        # Code is still exempt from the word rules in a commit message.
+        self.assertEqual(
+            khrjob.commit_message_findings(
+                self.check, "a" * 40, "Add the enum\n\nThe `ensure` and `#123` code stays."
+            ),
+            [],
+        )
 
     # --- the Draft MR title ------------------------------------------------------------
 

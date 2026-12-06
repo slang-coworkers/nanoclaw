@@ -77,11 +77,16 @@ MARKUP_HELP = (
 )
 # Used only to find code spans in an already-validated title (truncate_title).
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
-# A bare URL (a GFM autolink) is shown as itself. It never holds a backslash or
-# a backtick, so it cannot hide an escape or a code delimiter. Trailing
-# punctuation and an unmatched `)` are not part of it (see _bare_urls).
-_URL = re.compile(r"https?://[^\s`\\<>\[\]]+")
-_URL_TRAIL = ".,:;!?*_~'\""
+# A bare URL is shown as itself only when it is a strict, plain token: it
+# starts a line or follows whitespace or "(", has a host of dotted
+# [A-Za-z0-9-] labels, and then holds only the characters of _URL_REST. A
+# URL-like text that fails this is not masked: the character allowlist and
+# the "not a plain link" finding see it.
+_URL_START = re.compile(r"https?://")
+_URL = re.compile(
+    r"https?://[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?:[/:?#][A-Za-z0-9/.%:@!$'(),;=?#-]*)?"
+)
+_URL_TRAIL = ".,:;!?'"
 # GitLab rewrites a URL with one of these path segments into reference text or
 # a title, so it is not shown as itself.
 _URL_ITEM_SEGMENTS = frozenset(
@@ -137,18 +142,33 @@ def _identity_trailer(line: str) -> bool:
     )
 
 
-def _bare_urls(text: str) -> list[tuple[int, int]]:
-    """(start, end) of each bare URL, trimmed at the GFM autolink boundaries."""
+def _url_tokens(text: str) -> list[tuple[int, int, bool]]:
+    """(start, end, plain) of each URL-like text, trimmed at the autolink end.
+
+    ``plain`` is False for a URL that is not a strict plain token.
+    """
     spans = []
-    for m in _URL.finditer(text):
-        url = m.group()
-        while url and (
+    for m in _URL_START.finditer(text):
+        a = m.start()
+        if any(a < e for _, e, _ in spans):
+            continue
+        tok = _URL.match(text, a)
+        end = tok.end() if tok else a
+        stop = re.compile(r"\S*").match(text, a).end()  # where the token text ends
+        plain = bool(tok) and end == stop and (a == 0 or text[a - 1] in " (")
+        url = text[a:end] if plain else text[a:stop]
+        while plain and url and (
             url[-1] in _URL_TRAIL
             or (url[-1] == ")" and url.count(")") > url.count("("))
         ):
             url = url[:-1]
-        spans.append((m.start(), m.start() + len(url)))
+        spans.append((a, a + len(url), plain))
     return spans
+
+
+def _bare_urls(text: str) -> list[tuple[int, int]]:
+    """(start, end) of each plain bare URL."""
+    return [(a, b) for a, b, plain in _url_tokens(text) if plain]
 
 
 def _sub_urls(text: str, repl: str) -> str:
@@ -157,22 +177,34 @@ def _sub_urls(text: str, repl: str) -> str:
     return text
 
 
+_URL_NOT_PLAIN = "the URL is not a plain link; put it in backticks"
+# Expanding references, checked also inside backticks in a commit message.
+_EXPANDING = re.compile(r"(?:[#!&%]|GL-)\d+\+")
+
+
+def _item_url(url: str) -> bool:
+    """A URL that GitLab rewrites into reference text or a title."""
+    path = url.split("://", 1)[1].partition("/")[2]
+    path = re.split(r"[?#]", path, maxsplit=1)[0]
+    return bool(_URL_ITEM_SEGMENTS & set(path.split("/")))
+
+
 def _url_errors(text: str) -> list[str]:
     why = []
-    for a, b in _bare_urls(text):
+    for a, b, plain in _url_tokens(text):
         url = text[a:b]
-        path = url.split("://", 1)[1].partition("/")[2]
-        path = re.split(r"[?#]", path, maxsplit=1)[0]
+        if not plain:
+            why.append(_URL_NOT_PLAIN)
         if "+" in url:
             why.append(f"a URL with a `+` (GitLab expands it): {URL_HELP}")
-        if _URL_ITEM_SEGMENTS & set(path.split("/")):
+        if _item_url(url):
             why.append(f"a URL of a GitLab item (GitLab shows a title): {URL_HELP}")
     return why
 
 
 # Checked on the content after the indentation and any `- ` marker.
 _START_RULES = (
-    (re.compile(r"#"), "a heading"),
+    (re.compile(r"#{1,6}(\s|$)"), "a heading"),
     (re.compile(r">"), "a quote"),
     (re.compile(r"/"), "a line that starts with / (a GitLab quick action)"),
     (
@@ -248,6 +280,8 @@ def _scan_line(line: str, lists: bool, title: bool) -> tuple[list[str], bool, st
     if item:
         if not lists:
             why.append("a list item")
+        elif lead:
+            why.append("a nested list (only top-level `- ` items)")
         content = content[2:]
     # Only an item can have space here; the rest were stripped above.
     why += [w for rx, w in _START_RULES if rx.match(content)]
@@ -315,7 +349,8 @@ def _markup_errors(
 
 def _visible(text: str) -> str:
     text = _sub_urls(" ".join(text.split()), "url")
-    text = _NUMBER.sub("num", _MENTION.sub("user", text))
+    text = _REFERENCE.sub("ref", _MENTION.sub("user", text))
+    text = _NUMBER.sub("num", text)
     if text.startswith(_CHECKER_SKIPS):
         # The allowlist makes this impossible; never let the checker skip text.
         raise JobError(f"internal: normalized text starts with markup: {text[:40]!r}")
@@ -405,9 +440,34 @@ def commit_message_findings(check: SteCheck, sha: str, message: str) -> list[str
             for line in body[last + 1 :]
         ]
     label = f"commit {sha[:12]}"
-    return ste_title_findings(
-        check, f"{label} subject", " ".join(lines[:k])
-    ) + ste_findings(check, f"{label} message", "\n".join(body), k + 1)
+    return (
+        _commit_reference_errors(label, lines[:k] + body)
+        + ste_title_findings(check, f"{label} subject", " ".join(lines[:k]))
+        + ste_findings(check, f"{label} message", "\n".join(body), k + 1)
+    )
+
+
+def _commit_reference_errors(label: str, lines: list[str]) -> list[str]:
+    """GitLab renders a commit message without Markdown: backticks protect nothing.
+
+    So expanding references and GitLab item URLs are refused in the whole
+    message, also inside code spans. The word rules still skip code spans.
+    """
+    errs = []
+    for n, line in enumerate(lines, 1):
+        why = []
+        if _EXPANDING.search(line):
+            why.append("a reference that GitLab expands")
+        for url in re.findall(r"https?://[^\s`]+", line):
+            if "+" in url or _item_url(url):
+                why.append("a URL of a GitLab item")
+        errs += [
+            f"{label} line {n}: {w}, also inside backticks: a commit message has "
+            "no Markdown; write a GitLab item as a short reference (#123, !45, "
+            "group/project#123) without a `+`"
+            for w in dict.fromkeys(why)
+        ]
+    return errs
 
 
 _STATUSES = "complete|complete-with-incidents|rejected|blocked|no-change"

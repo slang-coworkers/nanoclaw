@@ -954,6 +954,40 @@ class PublishTest(unittest.TestCase):
         pkg, sha = self.f.package(head=c3)
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
 
+
+    # Codex round-6 examples, in the packaged note and in a commit.
+    ROUND6 = (
+        "See https://example.invalid/&ensure;.",
+        "See xhttps://example.invalid/**robust**/.",
+        "- Add the enum.\n  - Add the flag.",
+    )
+
+    def test_round6_markup_is_refused(self) -> None:
+        for text in self.ROUND6:
+            with self.subTest(text=text):
+                self.api.calls.clear()
+                self.f.note = (
+                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                )
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "disallowed markup", execute=True)
+                self.assertEqual(self.api.calls, [])
+
+    def test_commit_backticks_do_not_protect_references(self) -> None:
+        c3 = commit(self.f.wt, "spec.adoc", "v4\n", msg="Add the enum\n\nSee `#123+`.")
+        pkg, sha = self.f.package(head=c3)
+        self.refused(pkg, sha, f"docs: commit {c3[:12]} line 3: a reference")
+        self.assertEqual(self.api.writes(), [])
+
+    def test_reference_at_line_start_is_verified(self) -> None:
+        self.f.note = (
+            "**Job status:** complete\n\n#123 fixes the crash.\n\n"
+            "Use the test log from KhronosGroup/Vulkan-Docs#123 to check the result "
+            "on the target device with the default validation flags enabled.\n"
+        )
+        pkg, sha = self.f.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
     def test_posted_note_body_passes_the_checker(self) -> None:
         pkg, sha = self.f.package()
         self.run_(pkg, sha, execute=True)
