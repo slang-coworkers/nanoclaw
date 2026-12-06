@@ -142,3 +142,11 @@ The [Fix Review Request] went to slang-reviewer, and the fixer sends its [Fix Re
 - Weekly un-draft list 11-09 09:06Z (dashboard seq 511974): 25 rows, sorted P1/regression first then oldest. **#14221 was not on it**: the 25-row cap rolled about 55 newer drafts over.
   No operator "un-draft all" or PR-number answer since. The chain record now names it as a review-complete draft that belongs on the 11-16 list.
 - No r3 scheduled: nothing is pending from the fixer or a maintainer. Parked with no timer; the weekly list carries it.
+
+## 2026-12-05
+
+### 12-05 16:47Z: CI run 42067743915 concluded — priority yield, cosmetic red only
+
+- slang-fixer CI webhook (msg 94): the run gated since 11-05 ended with every build/test job `skipped`; the only failed jobs are the priority gates (`wait-for-human-priority`, `falcor-build-approval-gate`, downstream `check-ci`) — the known held-draft yield pattern (same as #14795's gate note). Fixer correctly did no rerun and no edit; `retry-yielded-bot-ci` re-runs it once CI is quiet. PR unchanged: OPEN DRAFT, head c429a3999, parked on the operator un-draft decision (weekly list).
+- **12-07 list verifier: red check-ci on #14221 at this head is the yield gate, not a code failure — do not drop or flag the row for it.**
+- Not reported to the operator (known pattern, not a new fact; no infra alert).

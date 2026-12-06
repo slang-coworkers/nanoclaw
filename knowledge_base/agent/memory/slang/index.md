@@ -6,24 +6,40 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang chains
 
-> **🆕 #14872 → draft PR #14874 (fixer in flight 12-05):** external (minco3, high quality) —
-> v2026.21 CUDA/PTX regression from #13715: ConstantBuffer struct passed by value to `[noinline]` fn
-> gets copied to local memory (35 µs → 4384 µs). Triager reproduced on master 56102b998; root cause =
-> pass order — borrow pass no longer recognizes the buffer-lowering-materialized
-> `[TempCallArgImmutableVar]` load, and `undoParameterCopy` runs ~130 passes too early. Fix = re-run
-> undoParameterCopy late, placed *before* the borrow pass (fixer's IR-dump-backed deviation from the
-> triager's sketch; reviewer to interrogate). Draft PR #14874 @ `5727fce`, pr-mapped to fixer sess
-> 6qt3vb; verify + review pending; ready-flip → weekly list. Side-find `__constref` segfault = dup
-> #13656. [record](14872-constref-pass-order-cuda-copy.md)
+> **✅ #14882 (resolved-elsewhere, 12-05):** human (ippqw5) self-filed with own fix PR
+> **#14878** (non-draft) already open — restricts the `m_needVariablePointer` fast path
+> in `legalizeCall` to StorageBuffer/GroupShared. NO dispatch (triage would restate the
+> body; fixer would duplicate the PR); re-open only on a bot mention or #14878 closing
+> unmerged. [record](14882-spirv-variable-pointers-call-arg.md)
 
-> **🆕 #14864 → draft PR #14870 (bot-side in flight 12-04):** maintainer-filed (jkwak-work) — staged
-> removal of the slang-test category feature (`//TEST(category)`, `TestCategorySet`, `-category`/
-> `-exclude`); silent-disable claims source-verified by triager. Fixer shipped one staged-commit PR
-> (8 commits, head `2582f38b` on master `c8a93878`; `-exclude-prefix` preserved; metal lines →
-> `targets=metal`; suite 16373/16376 with 3 pre-existing master fp8-cuda fails) — single-PR deviation
-> from PR1/2/3 accepted (PR1 alone can't be green; stacked PRs unmergeable mid-flight). Reviewer
-> verdict pending; then maintainer review; ready-flip → weekly list.
-> [record](14864-remove-test-categories.md)
+> **✅ #14875 → draft PR #14877 (CHAIN COMPLETE bot-side 12-05 09:26Z, resting on human
+> review):** maintainer-filed (jkwak-work) — replace `DIAGNOSTIC_TEST` with `TEST` in slang-test.
+> r1 REQUEST_CHANGES (8 gaps) + r2 APPROVE_WITH_NITS both fully applied; final head `5753321b37`
+> (22 commits, diff collapsed to the rename layer after #14867 squash-merged; master-merge --ours
+> silently dropped half of #14876 — caught by codex CODE_REVIEW, not the green suite, restored).
+> Suite 16,360 passed + identical 21 pre-existing failures; unit 735/735; silent-skip class
+> closed + pinned by 4 keyword tests (one end-to-end). Maintainer review pending; ready-flip →
+> weekly undraft list. [record](14875-diagnostic-test-to-test.md)
+
+> **✅ #14872 → draft PR #14874 (CHAIN COMPLETE bot-side 12-05 04:39Z, resting on human
+> review):** external (minco3, high quality) — v2026.21 CUDA/PTX regression from #13715:
+> ConstantBuffer struct passed by value to `[noinline]` fn copied to local memory (35 µs →
+> 4384 µs). Fix: one-line late `undoParameterCopy` re-run before the borrow pass
+> (slang-emit.cpp, CPU/CUDA/Metal gate; placement deviation adjudicated CORRECT and pinned by
+> an A/B SNAPSHOT arm); 6-arm filecheck test, Metal genuinely reproduces at base. Review
+> converged R1→R2 (APPROVE_WITH_NITS, nits applied, no further round); PTX st.local 85→0;
+> suite clean but 3 pre-existing fp8 PTX-JIT master fails. Chain-owned follow-up: mutable-source
+> immutability guard (unreached, producer-side, own PR; no dispatch). Ready-flip → weekly list.
+> [record](14872-constref-pass-order-cuda-copy.md)
+
+> **✅ #14864 (SUPERSEDED-BY-MAINTAINER-PR #14867, chain closed 12-05):** maintainer-filed
+> (jkwak-work) — staged removal of the slang-test category feature. Our draft PR #14870 (head
+> `2582f38b`, single staged-commit deviation accepted; `-exclude-prefix` preserved; suite 16373/16376
+> w/ 3 pre-existing master fp8-cuda fails) was closed unmerged 03:47Z after the maintainer opened his
+> own #14867 (`Fixes #14864`, head `9439d4f54`) — #14837 race pattern. Bot stood down; implementation
+> preserved on branch `fix/issue-14864` (head `1b944b5378`, peer-APPROVE). One design divergence on
+> #14867 (DIAGNOSTIC_TEST reading backends from -target/-pass-through, adjudicated over-reach in our
+> review) handed to the operator, not posted. [record](14864-remove-test-categories.md)
 
 > **🆕 #14863 (follow-up draft, #14782 family):** stream-accuracy PR (`Closes #14786`, head
 > `81f4d6b158`, 7 files +218/−37) — bot-side review converged (round-2 APPROVE_WITH_NITS
@@ -517,15 +533,11 @@ decay and must be re-read, not remembered.
 
 ## Map
 - [slang#14864 — remove the test category feature from slang-test](14864-remove-test-category-feature.md) —
-  maintainer (jkwak-work, self-assigned). **SHIPPED 12-05: draft PR #14870 @ `1b944b5378`** (12
-  commits, pr: non-breaking) — category syntax/registry/-category/-exclude deleted, failures loud
-  naming #14864 w/ line numbers (-exclude-prefix intact), `-api` scope kept via unit-tested
-  applyApiAvailability → unavailable targets Ignored w/ label, dxc-error.hlsl → plain TEST,
-  ~650 lines + docs/scripts swept, areas 9367/9370 (3 pre-existing fp8 only), unit 735/735. Two
-  REQUEST_CHANGES rounds handled (round-2 adjudicated bug fixed as prescribed; one seam declined
-  with justification). **Awaiting maintainer review; CI in bot priority-yield.** Episode: the
-  container's formatting.sh was a silent no-op (missing clang-format) — format applied in the final
-  commit; learning filed.
+  maintainer (jkwak-work, self-assigned). **SUPERSEDED 12-05: his own PR #14867 MERGED 06:26Z**
+  (issue closed); our shipped draft PR #14870 @ `1b944b5378` (12 commits, two REQUEST_CHANGES rounds
+  handled, areas 9367/9370, unit 735/735) **closed unmerged 03:47:35Z** as superseded — same
+  takeover pattern as #14661/#14557. Chain TERMINAL. Episode: container's formatting.sh was a
+  silent no-op (missing clang-format) — learning filed.
 - [slang#14834 — bool→integer implicit-conversion warning (PR #14839)](14834-bool-to-int-implicit-conversion-warning.md) — maintainer-filed 12-03 (skiminki-nv), #14477 sub-umbrella. LIVE: draft PR #14839 @ `ee32e13`, peer review in flight, final Fix Report pending; ready-flip → 12-07 list when review-complete.
 - [slang#14832 — 8/16-bit integer arithmetic not narrowed in C-family emit (PR #14835)](14832-small-int-arith-narrowing.md) — human-filed 12-03 (skiminki-nv). **TERMINAL bot-side 12-03 12:38Z (≈2 h filed→draft-PR): draft PR #14835 @ `ce36fe811`** — emitter-side narrowing casts (`uint8_t(a_0 + uint8_t(1U))`) via new `doesTargetPromoteSmallIntArithmetic()` (CPPSourceEmitter only; Metal follow-up), reviewer APPROVE_WITH_NITS 0 bugs all applied, repro cpu+cuda+vk PASS; **resting on human review, ready-flip → 12-07 weekly list, webhook-parked**. Side records: step-9 comment-clobber (repeat of #14448, operator spine-fix asked) + DXC configure false alarm (stale FetchContent clone; master fine — glibc 2.36 takes the by-design DXC source-build fallback).
 - [Build hosts: DXC GLIBC source-build fallback (not breakage)](build-host-dxc-glibc-fallback.md) — glibc 2.36 < prebuilt DXC's 2.38 ⇒ every default configure builds DXC from source (slow first run, stamp-cached). Verified 12-03; a reported "DXC SHA check fails every Linux configure" was disproven — suspect stale probe cache or stale master before alerting.

@@ -1,7 +1,7 @@
 ---
 type: project
 title: "slang#14864 — remove the test category feature from slang-test"
-description: "Maintainer issue (jkwak-work, self-assigned): remove slang-test's category feature entirely. SHIPPED 12-05: draft PR #14870 @ 1b944b5378 (12 commits, pr: non-breaking) after two REQUEST_CHANGES rounds — round-2's adjudicated bug (round-1 -pass-through capture over-reaching, falsely ignoring front-end diagnostics) fixed as prescribed (revert + dxc-error → plain TEST); one seam declined with justification; areas 9367/9370 (3 pre-existing fp8 only), unit 735/735. Awaiting maintainer review; CI in bot priority-yield. Episode: container's formatting.sh was a silent no-op (unversioned clang-format missing) — clang-format applied in the final commit; learning filed."
+description: "Maintainer issue (jkwak-work, self-assigned): remove slang-test's category feature entirely. SUPERSEDED 12-05: jkwak-work's own PR #14867 merged 06:26Z (issue closed); our shipped draft PR #14870 @ 1b944b5378 (12 commits, two REQUEST_CHANGES rounds handled) closed unmerged 03:47:35Z as superseded. Chain TERMINAL. Episode: container's formatting.sh was a silent no-op (missing clang-format) — learning filed."
 ---
 
 **Issue #14864** (jkwak-work, maintainer, self-assigned, open): "Remove the test category feature
@@ -68,3 +68,10 @@ bot priority-yield state.** 12 commits:
   delta line-by-line instead of a round 3. Explanation comment + issue 5-bullet refreshed for the
   head.
 - **State: FIXED, resting on maintainer review of PR #14870; webhook-driven; no timers.**
+
+**12-05 — SUPERSEDED (Main, live-verified; postmortem saved 18:13Z).** jkwak-work had his own
+implementation in flight: **PR #14867** (same title, head `64363880b`) — **merged
+2026-12-05T06:26:09Z**, closing **issue #14864**. Our draft **#14870 closed UNMERGED @
+03:47:35Z** (~2 h after our ship report) as superseded. Same maintainer-takeover pattern as
+#14661/#14557/#13527: the assignee shipped his own version while our chain delivered ours.
+Chain TERMINAL; nothing bot-actionable.

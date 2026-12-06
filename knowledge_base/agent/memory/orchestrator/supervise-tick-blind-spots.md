@@ -45,3 +45,4 @@ and go in the matching subtopic file, not here.
 9. Open bot draft whose target issue closed under it.
 15. A merged PR fires a resume trigger that lives only in chain memory.
 16. The reporter's own fix PR lands after dispatch.
+21. Fixer mid-turn, no PR yet: commits pushed to the branch are invisible to scan (nudge sent anyway, no disposition).
