@@ -267,6 +267,8 @@ def reconcile_tests(
 
 def draft_title(summary: str) -> str:
     first = summary.strip().splitlines()[0] if summary.strip() else "khr change"
+    # A summary may start with a `- ` list; a title has no list marker.
+    first = re.sub(r"^-\s+", "", first)
     first = re.sub(
         r"^\s*((draft|wip)\s*:\s*|\[(draft|wip)\]\s*|khr(bot)?\s*:\s*)+",
         "",

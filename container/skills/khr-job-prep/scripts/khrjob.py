@@ -194,7 +194,9 @@ _URL_SCHEME = "an ftp:// or www. link: use an https:// URL or put it in backtick
 # Expanding references, checked also inside backticks in a commit message.
 _EXPANDING = re.compile(r"(?:[#!&%]|GL-)\d+\+")
 # GitLab turns `:name:` into an emoji, also inside a URL; a literal emoji is refused.
-_EMOJI = re.compile(r":[A-Za-z0-9_+-]+:")
+# Same boundary as GitLab's emoji filter: no letter, digit or ':' on either side,
+# so 12:30:00 and vk::raii::Device are not emoji.
+_EMOJI = re.compile(r"(?<![A-Za-z0-9:]):[A-Za-z0-9_+-]+:(?![A-Za-z0-9:])")
 
 
 def _item_url(url: str) -> bool:

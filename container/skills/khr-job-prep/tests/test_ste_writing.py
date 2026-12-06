@@ -994,7 +994,7 @@ class FinishWritingTests(unittest.TestCase):
     def test_round9_emoji_shortcodes_are_refused(self) -> None:
         for text in (
             "The build passed :thumbsup:.",
-            "See https://example.invalid/a:thumbsup:b for it.",
+            "See https://example.invalid/a/:thumbsup:/b for it.",
         ):
             with self.subTest(text=text):
                 self.assertIn(
@@ -1014,10 +1014,25 @@ class FinishWritingTests(unittest.TestCase):
                 )
             ),
         )
+        # GitLab's boundary: a time or a C++ namespace is not an emoji.
+        for text in ("The build passed at 12:30:00 today.", "Use `vk::raii::Device` now."):
+            with self.subTest(text=text):
+                self.assertEqual(khrjob.ste_findings(self.check, "f", text), [])
+        self.assertEqual(
+            khrjob.commit_message_findings(
+                self.check, "a" * 40, "Add it\n\nUse `vk::raii::Device` for the test."
+            ),
+            [],
+        )
         # Inside a code span in a note, the shortcode is code.
         self.assertEqual(
             khrjob.ste_findings(self.check, "f", "The macro is `:tada:` now."), []
         )
+
+    def test_round10_list_summary_gives_a_plain_title(self) -> None:
+        title = finish_job.draft_title("- Add the VUID.\n- Run the CTS cases.")
+        self.assertEqual(title, "Draft: Add the VUID.")
+        self.assertEqual(khrjob.ste_title_findings(self.check, "t", title), [])
 
     def test_round9_sentence_start_placeholder_adds_no_noun_cluster(self) -> None:
         for text in (
