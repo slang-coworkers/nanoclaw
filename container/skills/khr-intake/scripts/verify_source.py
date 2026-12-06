@@ -11,7 +11,9 @@ prints one line:
 - ``KHR_SOURCE_SUPERSEDED reason=<deleted|edited|author-changed|ineligible>``
   (exit 3): stop and reply that the request was superseded;
 - ``KHR_SOURCE_UNVERIFIED reason=<...>`` (exit 2): the check could not run;
-  stop and report ``blocked``. Never run the job unverified;
+  stop and report ``blocked``. Never run the job unverified. A note 404 is
+  ``deleted`` only when its issue or MR is readable; a 401, 403 or 404 on the
+  issue or MR is ``reason=source-unavailable`` (no access is not deletion);
 - ``KHR_SOURCE_REPLAY`` (exit 0): a replay job (``source`` or ``mode`` is
   exactly ``replay-dry-run``). Replay runs a past note that was selected on
   purpose, so there is no live note to check. Continue.
@@ -40,6 +42,14 @@ from gitlab_read import GitLabError, ReadOnlyError, ReadOnlyGitLab
 REPLAY = "replay-dry-run"
 
 
+class SourceUnavailable(Exception):
+    """The issue or MR cannot be read: no access, which is not deletion."""
+
+    def __init__(self, status: int | None):
+        super().__init__(f"source unavailable (HTTP {status})")
+        self.status = status
+
+
 def _fail(out: TextIO, tag: str, reason: str, code: int) -> int:
     print(f"{tag} reason={reason}", file=out)
     return code
@@ -47,12 +57,24 @@ def _fail(out: TextIO, tag: str, reason: str, code: int) -> int:
 
 def verify(fp: dict[str, Any], gl: ReadOnlyGitLab) -> str | None:
     """Return None when the note is unchanged and eligible, else the reason."""
+    path = str(fp["note_api_path"])
     try:
-        note = gl.get(str(fp["note_api_path"]))
+        note = gl.get(path)
     except GitLabError as exc:
-        if exc.status == 404:
-            return "deleted"
-        raise
+        if exc.status != 404:
+            raise
+        # GitLab answers 404 for "no access" too. Only a readable issue or
+        # MR proves that the note was deleted; otherwise the check cannot run.
+        parent, sep, _ = path.rpartition("/notes/")
+        if not sep:
+            raise
+        try:
+            gl.get(parent)
+        except GitLabError as inner:
+            if inner.status in (401, 403, 404):
+                raise SourceUnavailable(inner.status) from None
+            raise
+        return "deleted"
     if not isinstance(note, dict):
         return "deleted"
     body = note.get("body") or ""
@@ -87,6 +109,8 @@ def main(
         gl = ReadOnlyGitLab(str(fp["gitlab_url"]), transport=transport)
         gl.set_budget(4)
         reason = verify(fp, gl)
+    except SourceUnavailable:
+        return _fail(out, "KHR_SOURCE_UNVERIFIED", "source-unavailable", 2)
     except (OSError, ValueError, KeyError, TypeError):
         return _fail(out, "KHR_SOURCE_UNVERIFIED", "bad-request-json", 2)
     except (GitLabError, ReadOnlyError) as exc:

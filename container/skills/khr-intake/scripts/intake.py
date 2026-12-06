@@ -69,6 +69,8 @@ RELEASE_MARGIN = timedelta(seconds=30)
 # Drain passes per poll. A pass runs again only when snapshot reconciliation
 # queued earlier notes; each pass settles them or holds their lane.
 MAX_DRAIN_PASSES = 3
+# A parent issue or MR with these statuses is unavailable, not deleted.
+UNAVAILABLE = frozenset({401, 403, 404})
 DRAIN_CURSOR = "drain-cursor"  # poll_state scan: the last lane served
 MODEL_OVERRIDE_REPLY = (
     "model overrides are not supported yet; the job runs on the default model "
@@ -196,8 +198,9 @@ def resolve_floor(snapshot_pages: int) -> int:
     Only discussion pages are saved across polls. Everything else in one
     ``handle()`` must fit in a single poll's drain budget:
 
-    - the issue or MR, the note by id, and the author (3 requests; after a
-      404 on the issue or MR, the note by id is the 2nd and last);
+    - the issue or MR, the note by id, and the author (3 requests; a 404 on
+      the issue or MR ends it after 1; a 404 on the note reads the issue or
+      MR again and ends it after 3);
     - one discussion page, so a resumed snapshot always advances (each page
       is saved as it is read);
     - or, once the snapshot is complete: the diff pages for an inline MR hunk
@@ -910,14 +913,48 @@ class Intake:
             self._users[user_id] = user
         return self._users[user_id]
 
-    def _exact_note(self, base: str, note_id: int) -> dict[str, Any]:
-        """The trigger note by id. A 404 here is the only proof of deletion."""
+    def _parent(self, base: str, cand: Candidate) -> dict[str, Any]:
+        """The issue or MR. No access is not deletion: hold, never terminal.
+
+        GitLab answers 404 for "no access" as well as for "not there", and
+        401 or 403 when a token is swapped or a project turns private. So a
+        parent that cannot be read makes the source unavailable: the request
+        stays queued, the lane is held, and a later poll tries again.
+        """
+        try:
+            noteable = self.gl.get(base)
+        except GitLabError as exc:
+            if exc.status in UNAVAILABLE:
+                self.log(
+                    "source-unavailable",
+                    project=cand.project_id,
+                    note=cand.note_id,
+                    status=exc.status,
+                )
+                raise Pending(f"source-unavailable (HTTP {exc.status})") from None
+            raise
+        if (
+            not isinstance(noteable, dict)
+            or noteable.get("project_id") != cand.project_id
+            or noteable.get("iid") != cand.noteable_iid
+        ):
+            raise GitLabError("issue or merge request identity mismatch")
+        return noteable
+
+    def _exact_note(self, base: str, cand: Candidate) -> dict[str, Any]:
+        """The trigger note by id.
+
+        A 404 proves deletion only while the issue or MR is readable: the
+        parent is read again at once, and an unreadable parent holds instead.
+        """
+        note_id = cand.note_id
         try:
             note = self.gl.get(f"{base}/notes/{note_id}")
         except GitLabError as exc:
-            if exc.status == 404:
-                raise Rejected("deleted", "superseded") from None
-            raise
+            if exc.status != 404:
+                raise
+            self._parent(base, cand)  # raises Pending when access is gone
+            raise Rejected("deleted", "superseded") from None
         if not isinstance(note, dict) or note.get("id") != note_id:
             raise GitLabError("note identity mismatch")
         return note
@@ -1038,21 +1075,9 @@ class Intake:
         kind = "issue" if cand.noteable_type == "Issue" else "mr"
         noun = "issues" if kind == "issue" else "merge_requests"
         base = f"/api/v4/projects/{cand.project_id}/{noun}/{cand.noteable_iid}"
-        try:
-            noteable = self.gl.get(base)
-        except GitLabError as exc:
-            if exc.status != 404:
-                raise
-            self._exact_note(base, cand.note_id)  # confirms the deletion
-            raise GitLabError("issue or merge request not readable") from None
-        if (
-            not isinstance(noteable, dict)
-            or noteable.get("project_id") != cand.project_id
-            or noteable.get("iid") != cand.noteable_iid
-        ):
-            raise GitLabError("issue or merge request identity mismatch")
+        noteable = self._parent(base, cand)
         # The gate: always the exactly re-read note, never the event's actor.
-        note = self._exact_note(base, cand.note_id)
+        note = self._exact_note(base, cand)
         if note.get("system"):
             raise Rejected("system-note")
         try:
@@ -1146,7 +1171,7 @@ class Intake:
     def _unchanged(self, req: Request) -> str | None:
         """Re-read the note just before injection. Returns a supersede reason."""
         try:
-            note = self._exact_note(req.noteable_path, req.cand.note_id)
+            note = self._exact_note(req.noteable_path, req.cand)
         except Rejected:
             return "deleted"
         body = note.get("body") or ""
