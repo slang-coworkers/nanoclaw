@@ -1,0 +1,198 @@
+---
+name: khr-intake
+license: MIT
+description: 'Host-side live intake for the khr install, watch-only: poll the bot account''s GitLab to-do list (GET only), apply the mention, authorization and bounded-context rules, stage each new request and inject it once over the install''s CLI socket. Also imports the source bot''s handover manifest. An operator process on the install host, never run by an agent; it never writes to GitLab.'
+provides: []
+---
+
+# khr intake (live, watch-only)
+
+**This is a host-side operator component.** It runs as a long-lived process on the install host, next to the nanoclaw host process. It does not run inside an agent container, and no coworker type lists it.
+
+It never writes to GitLab. It does not mark to-dos done and posts nothing. Marking to-dos done belongs to the publisher, behind the go-live gate (`container/spines/khr/PORT.md`).
+
+## What one poll does
+
+For each configured project: **source → resolve → gate → stage → inject**.
+
+1. **Source.** An `EventSource` returns candidate notes. Today that is `TodoSource`, which reads the bot account's to-do list.
+2. **Resolve.** Intake reads the issue or MR and its discussions again, and finds the note by id.
+3. **Gate.** Intake applies every rule in PORT.md's "Bounded-context rules" table to the re-read note.
+4. **Stage.** Intake writes `request.json`, `reference-context.md` and the discussion snapshot into `<jobsDir>/<job>/`. The agent sees them at `/workspace/agent/jobs/<job>/`.
+5. **Inject.** Intake sends one routed line over the CLI socket. The thread is the issue or MR, so follow-ups share one session, in note order.
+
+| Script | Role |
+|---|---|
+| `scripts/intake.py` | Config, the pipeline, staging, injection and the commands |
+| `scripts/sources.py` | `Candidate`, the `EventSource` interface and `TodoSource` |
+| `scripts/gitlab_read.py` | GitLab client that can only read: GET to `/api/v4` on one host, no redirects, no credentials, a request budget |
+| `scripts/mention.py` | Mention parser and the `{model=…}` block |
+| `scripts/context.py` | Reference context (20k cap, 50 labels, inline position plus a 4k hunk) and the discussion snapshot |
+| `scripts/state.py` | SQLite state and the single-instance lock |
+| `scripts/handover.py` | Validation and import of the `khr-handover/1` manifest |
+
+## Config
+
+One JSON file, install-local, **outside the repository checkout**. Intake refuses a config file, `stateDir` or `jobsDir` inside the checkout. The one exception is `jobsDir` under `<checkout>/groups/`, which is the install's gitignored per-group data that the agent mounts. Unknown keys are refused. All values below are examples.
+
+```json
+{
+  "gitlabUrl": "https://gitlab.example.org",
+  "account": {"username": "example-bot", "userId": 1234},
+  "projects": [101, 102],
+  "allowAuthorIds": [11, 12],
+  "activationAfter": "2026-12-01T00:00:00Z",
+  "cliSocket": "/home/op/khr-install/data/cli.sock",
+  "channelType": "dashboard",
+  "platformId": "dashboard:khrbotnv",
+  "stateDir": "/home/op/.local/state/khr-intake",
+  "jobsDir": "/home/op/khr-install/groups/khrbotnv/jobs",
+  "intervalSeconds": 15
+}
+```
+
+| Key | Meaning |
+|---|---|
+| `gitlabUrl` | `https://<host>`, no path |
+| `account` | the bot account's username (no `@`) and numeric id. Each poll checks them against `GET /api/v4/user` through the gateway |
+| `projects` | numeric project ids only |
+| `allowAuthorIds` | numeric ids of the authors who may run commands. To accept any human author instead, leave it out and set `"allowAnyAuthor": true`. One of the two is required. Bots and the bot account are always rejected |
+| `activationAfter` | ISO-8601 with a timezone, required. Both the to-do and the note must be at or after it. It cannot change once state exists |
+| `cliSocket`, `channelType`, `platformId` | where injected lines go: the install's `data/cli.sock` and the agent group's wired chat |
+| `stateDir` | intake state (mode 0700 directory, 0600 files) |
+| `jobsDir` | the agent group's jobs directory on the host |
+| `intervalSeconds` | poll interval, default 15 (minimum 5), with ±20 % jitter |
+| `maxRequestsPerProject` | GitLab request budget per project per poll, default 200 |
+| `maxPagesPerScan` | page cap per to-do scan, default 5 (100 per page) |
+| `doneIntervalSeconds` | how often a finished `done` scan starts again from page 1, default 15 |
+| `modelAliases` | the `{model=…}` alias set, copied from the source bot's config. With none, every `{model=…}` block is rejected as `unknown-model` |
+
+GitLab is reached only through the install's credential gateway. Set `HTTPS_PROXY` to the gateway proxy URL and `SSL_CERT_FILE` to its CA. The gateway's GitLab token must be read-only (`read_api`), and the gateway should also block write methods. Intake holds no token.
+
+## Commands
+
+```bash
+I=container/skills/khr-intake/scripts/intake.py
+python3 -I $I --config <config> poll --dry-run        # list what would be injected; write and send nothing
+python3 -I $I --config <config> poll --once           # one poll
+python3 -I $I --config <config> poll                  # daemon loop
+python3 -I $I --config <config> import-handled --manifest <handover.json>
+python3 -I $I --config <config> status
+python3 -I $I --config <config> dismiss --project-id P --note-id N [--reason TEXT]
+```
+
+- `--dry-run` opens the state read-only (or not at all) and does not take the lock. It still reads GitLab.
+- `status` prints JSON: the counts per status, the last poll per project, the `needs-operator` and `handover-open` items, the imports and the number of pending replies.
+- `dismiss` closes a `needs-operator` item after the operator has checked its thread. It never sends anything.
+- Every event is one JSON line on stderr. Lines carry ids, statuses and reasons, never note bodies, response bodies or tokens.
+- Exit codes: 0 success, 1 a GitLab or socket failure, 2 a refusal (config, state, manifest).
+
+The CLI chat is `strict`, so `cli:local` must be a member of the agent group: `ncl members add --user cli:local --group <id>`.
+
+## Discovery: pending and done to-dos
+
+The source bot may mark a to-do done within seconds. So `TodoSource` reads **both** `state=pending` and `state=done`, for `action=mentioned` and `action=directly_addressed`.
+
+- Each scan reads at most `maxPagesPerScan` pages and saves its page. The next poll goes on from there, then starts again at page 1. No sort order is assumed.
+- A to-do must name the configured project, action and state. Its `target_url` must be on the configured host and name the project's issue or MR. A mismatch fails the project's poll.
+- A to-do without a `#note_<id>` anchor is a mention in a description. It is logged once and ignored.
+- The activation boundary bounds both lists: the to-do's `created_at` and the re-read note's `created_at` must both be at or after it.
+
+## The source interface
+
+```python
+class EventSource(Protocol):
+    name: str
+
+    def poll(self, project_id: int) -> list[Candidate]: ...
+```
+
+`Candidate` is `(project_id, noteable_type, noteable_iid, note_id, event_created_at, origin)`. A source only proposes. Intake re-reads and gates every candidate, so a source decides nothing. A GitLab webhook source can be added later as a second `EventSource`, with no change to gating, staging, state or injection. The tests run a fake second source through the same pipeline.
+
+## State and crash safety
+
+State is one SQLite file, `<stateDir>/intake.sqlite3`, through the standard library. Why SQLite and not a jsonl journal:
+
+- the key `(project_id, note_id)` is a primary key, so the database refuses a second row for one request;
+- `import-handled` writes many rows and the boundary in one transaction: all or nothing;
+- poll cursors and backoff change every poll. They are single rows updated in place, so there is nothing to compact;
+- `status` reads a consistent view while the daemon runs.
+
+It uses `journal_mode=DELETE` and `synchronous=FULL`, so a commit is on disk before the call returns. The process runs with umask 077. The database, its journal and the lock are mode 0600. `<stateDir>/intake.lock` holds an exclusive `flock` for `poll`, `import-handled` and `dismiss`; a second process exits at once.
+
+Each request is injected at most once:
+
+1. If a row exists for the key, the candidate is skipped before any GitLab request.
+2. Just before injection, intake reads the note again. If the note was edited or deleted, or its author changed, the request is `superseded`.
+3. Intake commits an `intent` row.
+4. Intake stages the files. If staging fails, nothing was sent: it deletes the intent, and a later poll retries.
+5. Intake sends the line. If the socket is missing or refuses the connection, nothing was sent: it deletes the intent and backs off. Any other send failure may have sent part of the line: the row becomes `needs-operator`.
+6. Intake writes `.injected` in the job directory and commits `injected`.
+
+**Reconciliation.** At the start of every poll, under the lock, any `intent` row comes from a process that stopped between steps 3 and 6. It becomes `needs-operator` and is never sent again automatically. The operator checks the thread, then runs `dismiss`, or injects by hand. A job directory that already has `.injected` but no row also becomes `needs-operator`.
+
+An edit after injection never re-runs a request; each new comment is a new job. The staged `request.json` carries `body_sha256`, `author.id` and `note_api_path`, so the agent can confirm at execution time that the note is unchanged (spine invariant `untrusted-context.md`).
+
+## Handover manifest
+
+`import-handled --manifest PATH` reads a `khr-handover/1` file from the source bot's exporter.
+
+- **Strict validation.** Intake refuses: an unknown schema; a missing or unknown field; a wrong type or state; a duplicate `(projectId, noteId)` or pending reply; an invalid `replyMarkerPattern`; an account that differs from the config; and an `activationAfter` that differs from the config. Nothing is written on a refusal.
+- **Boundary.** The manifest's `activationAfter` becomes the state's boundary. Set the config's `activationAfter` to the same instant first. If the state already has a different boundary, the import is refused.
+- **Requests.** Every request is recorded as seen:
+  - `done`, `failed`, `rejected` and `superseded` become `handover-done` and are ignored forever;
+  - `queued`, `running` and `publish-pending` become `handover-open`. They are never injected automatically, and `status` lists them.
+- **Conflicts.** If intake already injected the key for a different issue or MR, the import is refused. For the same issue or MR, the injected record is kept and the handover state is added to it.
+- **Idempotent.** Importing the same file again changes nothing. A newer manifest updates handover rows, for example from `running` to `done`.
+- `pendingReplies` and `replyMarkerPattern` are stored for the publisher. `status` shows the count.
+
+The exporter branch also ships `khr-handover/scripts/validate_manifest.py`. The two validators can be unified after both branches merge.
+
+## Errors and limits
+
+- Per project: an error backs off for `min(900 s, 15 s × 2^failures)`. A `Retry-After` on a 429 extends that, up to one hour. Other projects go on.
+- A request budget (`maxRequestsPerProject`) caps every poll. Progress is saved, and the next poll goes on.
+- After a transient error on a note, later notes on the same issue or MR wait for a later poll, to keep note order.
+- A 404 for a note is `superseded`.
+- In the daemon, a config or state refusal (changed boundary, wrong account, gateway identity mismatch) exits with code 2.
+
+Known limits:
+
+- In shadow mode the source bot can also **delete** a to-do after it marks it done. A to-do deleted between two polls (15 s) is not seen. A webhook source would close this gap.
+- Order is kept within one poll. A note found in a later poll than a newer note on the same thread is injected after it.
+- Staged job files are mode 0640, so the agent container can read them.
+
+## Example systemd `--user` unit
+
+This is documentation only. Nothing installs it.
+
+```ini
+# ~/.config/systemd/user/khr-intake.service
+[Unit]
+Description=khr live intake (watch-only)
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/khr-install
+Environment=HTTPS_PROXY=http://127.0.0.1:<gateway proxy port>
+Environment=SSL_CERT_FILE=%h/khr-install/data/<gateway CA>.pem
+ExecStart=/usr/bin/python3 -I container/skills/khr-intake/scripts/intake.py --config %h/.config/khr-intake/config.json poll
+Restart=on-failure
+RestartSec=60
+UMask=0077
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target
+```
+
+Start with `systemctl --user daemon-reload && systemctl --user enable --now khr-intake`. Logs: `journalctl --user -u khr-intake`.
+
+## Tests
+
+```bash
+python3 -m unittest discover -s container/skills/khr-intake/tests -t container/skills/khr-intake/tests
+```
+
+They use an invented fake GitLab and a fake socket. No real project, host or account appears in this skill.

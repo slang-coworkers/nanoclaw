@@ -1,0 +1,325 @@
+"""Durable intake state: one SQLite file in the state directory.
+
+Why SQLite (standard library ``sqlite3``) and not a jsonl journal:
+
+- the key ``(project_id, note_id)`` is a PRIMARY KEY, so the database itself
+  refuses a second row for the same request;
+- ``import-handled`` writes hundreds of rows and the boundary in one
+  transaction: it applies fully or not at all;
+- poll cursors and per-project backoff change every poll. A journal would need
+  compaction; here they are single rows updated in place;
+- ``status`` reads a consistent view while the daemon runs.
+
+Durability: ``journal_mode=DELETE`` and ``synchronous=FULL``, so a committed
+transaction is on disk before the call returns. The file and its rollback
+journal are created with mode 0600.
+
+Request statuses:
+
+| status | meaning |
+|---|---|
+| ``rejected`` | a rule rejected it (``reason`` says which); never injected |
+| ``superseded`` | the note changed or was deleted before injection |
+| ``intent`` | injection started; only seen while the process runs |
+| ``injected`` | staged and sent once |
+| ``needs-operator`` | injection may or may not have happened; never retried |
+| ``dismissed`` | an operator closed a ``needs-operator`` item |
+| ``handover-done`` | the source bot finished it (terminal); ignored forever |
+| ``handover-open`` | the source bot had it open; never injected automatically |
+"""
+
+from __future__ import annotations
+
+import fcntl
+import os
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+SCHEMA_VERSION = "1"
+DB_NAME = "intake.sqlite3"
+LOCK_NAME = "intake.lock"
+
+_DDL = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS requests (
+  project_id INTEGER NOT NULL,
+  note_id INTEGER NOT NULL,
+  noteable_type TEXT NOT NULL,
+  noteable_iid INTEGER NOT NULL,
+  origin TEXT NOT NULL,
+  status TEXT NOT NULL,
+  reason TEXT,
+  job_id TEXT,
+  data_sha256 TEXT,
+  handover_state TEXT,
+  handover_json TEXT,
+  first_seen TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (project_id, note_id)
+);
+CREATE TABLE IF NOT EXISTS poll_state (
+  project_id INTEGER NOT NULL,
+  scan TEXT NOT NULL,
+  cursor TEXT,
+  last_ok TEXT,
+  last_error TEXT,
+  failures INTEGER NOT NULL DEFAULT 0,
+  retry_after TEXT,
+  PRIMARY KEY (project_id, scan)
+);
+CREATE TABLE IF NOT EXISTS handover_imports (
+  state_sha256 TEXT PRIMARY KEY,
+  deployment_id TEXT NOT NULL,
+  exported_at TEXT NOT NULL,
+  source_schema TEXT NOT NULL,
+  imported_at TEXT NOT NULL,
+  requests INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS pending_replies (
+  project_id INTEGER NOT NULL,
+  noteable_type TEXT NOT NULL,
+  noteable_iid INTEGER NOT NULL,
+  job_id TEXT NOT NULL,
+  marker TEXT NOT NULL,
+  PRIMARY KEY (project_id, job_id)
+);
+"""
+
+
+class StateError(RuntimeError):
+    """The state cannot be used as asked (lock held, boundary changed, ...)."""
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+def _touch_private(path: Path) -> None:
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    os.close(fd)
+    os.chmod(path, 0o600)
+
+
+class Store:
+    """The intake database. ``readonly`` opens an existing file, or an empty memory DB."""
+
+    def __init__(self, state_dir: Path, readonly: bool = False):
+        self.state_dir = state_dir
+        self.readonly = readonly
+        path = state_dir / DB_NAME
+        if readonly:
+            if path.exists():
+                self.db = sqlite3.connect(
+                    f"file:{path}?mode=ro", uri=True, isolation_level=None
+                )
+            else:
+                self.db = sqlite3.connect(":memory:", isolation_level=None)
+                self.db.executescript(_DDL)
+        else:
+            state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+            _touch_private(path)
+            self.db = sqlite3.connect(path, isolation_level=None)
+            self.db.execute("PRAGMA journal_mode=DELETE")
+            self.db.execute("PRAGMA synchronous=FULL")
+            self.db.executescript(_DDL)
+            if self.meta("schema") is None:
+                self.set_meta("schema", SCHEMA_VERSION)
+        self.db.row_factory = sqlite3.Row
+        if self.meta("schema") not in (None, SCHEMA_VERSION):
+            raise StateError("intake state has an unknown schema version")
+
+    def close(self) -> None:
+        self.db.close()
+
+    @contextmanager
+    def tx(self) -> Iterator[sqlite3.Connection]:
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            yield self.db
+        except BaseException:
+            self.db.execute("ROLLBACK")
+            raise
+        self.db.execute("COMMIT")
+
+    # --- meta -------------------------------------------------------------------
+
+    def meta(self, key: str) -> str | None:
+        row = self.db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return None if row is None else row[0]
+
+    def set_meta(self, key: str, value: str) -> None:
+        self.db.execute(
+            "INSERT INTO meta(key, value) VALUES (?, ?) "
+            "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            (key, value),
+        )
+
+    def has_state(self) -> bool:
+        for table in ("requests", "poll_state", "handover_imports"):
+            if self.db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone():
+                return True
+        return self.meta("activation_after") is not None
+
+    # --- requests ---------------------------------------------------------------
+
+    def get(self, project_id: int, note_id: int) -> sqlite3.Row | None:
+        return self.db.execute(
+            "SELECT * FROM requests WHERE project_id = ? AND note_id = ?",
+            (project_id, note_id),
+        ).fetchone()
+
+    def record(
+        self,
+        project_id: int,
+        note_id: int,
+        noteable_type: str,
+        noteable_iid: int,
+        status: str,
+        reason: str | None = None,
+        job_id: str | None = None,
+        data_sha256: str | None = None,
+    ) -> None:
+        """Insert a new intake row. Fails if the key already exists."""
+        ts = now_iso()
+        with self.tx():
+            self.db.execute(
+                "INSERT INTO requests(project_id, note_id, noteable_type, noteable_iid, "
+                "origin, status, reason, job_id, data_sha256, first_seen, updated_at) "
+                "VALUES (?, ?, ?, ?, 'intake', ?, ?, ?, ?, ?, ?)",
+                (
+                    project_id,
+                    note_id,
+                    noteable_type,
+                    noteable_iid,
+                    status,
+                    reason,
+                    job_id,
+                    data_sha256,
+                    ts,
+                    ts,
+                ),
+            )
+
+    def set_status(
+        self, project_id: int, note_id: int, status: str, reason: str | None = None
+    ) -> None:
+        with self.tx():
+            self.db.execute(
+                "UPDATE requests SET status = ?, reason = COALESCE(?, reason), "
+                "updated_at = ? WHERE project_id = ? AND note_id = ?",
+                (status, reason, now_iso(), project_id, note_id),
+            )
+
+    def delete_intent(self, project_id: int, note_id: int) -> None:
+        """Remove an intent when nothing was sent, so a later poll can retry it."""
+        with self.tx():
+            self.db.execute(
+                "DELETE FROM requests WHERE project_id = ? AND note_id = ? "
+                "AND status = 'intent'",
+                (project_id, note_id),
+            )
+
+    def reconcile_intents(self) -> list[sqlite3.Row]:
+        """Turn every leftover ``intent`` into ``needs-operator``. Call under the lock."""
+        rows = self.db.execute(
+            "SELECT * FROM requests WHERE status = 'intent'"
+        ).fetchall()
+        if rows:
+            with self.tx():
+                self.db.execute(
+                    "UPDATE requests SET status = 'needs-operator', "
+                    "reason = 'interrupted between intent and done', updated_at = ? "
+                    "WHERE status = 'intent'",
+                    (now_iso(),),
+                )
+        return rows
+
+    def by_status(self, *statuses: str) -> list[sqlite3.Row]:
+        marks = ",".join("?" * len(statuses))
+        return self.db.execute(
+            f"SELECT * FROM requests WHERE status IN ({marks}) "
+            "ORDER BY project_id, note_id",
+            statuses,
+        ).fetchall()
+
+    def counts(self) -> dict[str, int]:
+        return {
+            row[0]: row[1]
+            for row in self.db.execute(
+                "SELECT status, COUNT(*) FROM requests GROUP BY status ORDER BY status"
+            )
+        }
+
+    # --- poll state -------------------------------------------------------------
+
+    def poll_row(self, project_id: int, scan: str) -> sqlite3.Row | None:
+        return self.db.execute(
+            "SELECT * FROM poll_state WHERE project_id = ? AND scan = ?",
+            (project_id, scan),
+        ).fetchone()
+
+    def poll_rows(self) -> list[sqlite3.Row]:
+        return self.db.execute(
+            "SELECT * FROM poll_state ORDER BY project_id, scan"
+        ).fetchall()
+
+    def save_cursor(self, project_id: int, scan: str, cursor: str) -> None:
+        with self.tx():
+            self.db.execute(
+                "INSERT INTO poll_state(project_id, scan, cursor) VALUES (?, ?, ?) "
+                "ON CONFLICT(project_id, scan) DO UPDATE SET cursor = excluded.cursor",
+                (project_id, scan, cursor),
+            )
+
+    def poll_ok(self, project_id: int) -> None:
+        with self.tx():
+            self.db.execute(
+                "INSERT INTO poll_state(project_id, scan, last_ok, failures) "
+                "VALUES (?, 'project', ?, 0) ON CONFLICT(project_id, scan) DO UPDATE "
+                "SET last_ok = excluded.last_ok, failures = 0, retry_after = NULL",
+                (project_id, now_iso()),
+            )
+
+    def poll_failed(self, project_id: int, error: str, retry_after: str) -> int:
+        with self.tx():
+            self.db.execute(
+                "INSERT INTO poll_state(project_id, scan, last_error, failures, retry_after) "
+                "VALUES (?, 'project', ?, 1, ?) ON CONFLICT(project_id, scan) DO UPDATE "
+                "SET last_error = excluded.last_error, failures = failures + 1, "
+                "retry_after = excluded.retry_after",
+                (project_id, error[:300], retry_after),
+            )
+        row = self.poll_row(project_id, "project")
+        return int(row["failures"]) if row else 1
+
+
+@contextmanager
+def instance_lock(state_dir: Path) -> Iterator[None]:
+    """Hold the single-instance lock for the state directory, or fail at once."""
+    state_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    path = state_dir / LOCK_NAME
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        os.chmod(path, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise StateError("another intake process holds the state lock") from None
+        yield
+    finally:
+        os.close(fd)
+
+
+def private_files(state_dir: Path) -> dict[str, int]:
+    """Mode bits of every file in the state dir (for checks and tests)."""
+    return {
+        p.name: p.stat().st_mode & 0o777 for p in state_dir.iterdir() if p.is_file()
+    }
+
+
+def row_dict(row: sqlite3.Row | None) -> dict[str, Any] | None:
+    return None if row is None else dict(zip(row.keys(), tuple(row), strict=True))

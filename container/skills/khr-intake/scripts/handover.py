@@ -1,0 +1,311 @@
+"""Consume the source bot's handover manifest (schema ``khr-handover/1``).
+
+``validate`` checks the whole file strictly and returns it parsed. ``apply``
+writes it into the intake state in one transaction. Nothing is written when
+any check fails.
+
+Rules:
+
+- an unknown schema, an unknown or missing field, a wrong type, or a duplicate
+  ``(projectId, noteId)`` refuses the file;
+- the account must equal the configured account;
+- the manifest's ``activationAfter`` becomes the intake boundary. It must equal
+  the configured boundary and any boundary already in the state;
+- every request is recorded as seen. Terminal states are ignored forever.
+  Non-terminal states become ``handover-open``: never injected automatically,
+  and listed by ``status``;
+- a key that intake already injected must name the same issue or MR. Otherwise
+  the file is refused;
+- importing the same file again changes nothing.
+
+This is the consumer side of the contract. The exporter's validator
+(``khr-handover/scripts/validate_manifest.py``) lives on another branch; the two
+can be unified after both merge.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from datetime import datetime
+from typing import Any
+
+from sources import parse_ts
+from state import StateError, Store, now_iso
+
+SCHEMA = "khr-handover/1"
+TERMINAL = frozenset({"done", "failed", "rejected", "superseded"})
+OPEN = frozenset({"queued", "running", "publish-pending"})
+NOTEABLE = frozenset({"Issue", "MergeRequest"})
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+_ISO_Z = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z")
+
+
+class ManifestError(ValueError):
+    pass
+
+
+def _keys(obj: Any, where: str, required: set[str]) -> dict[str, Any]:
+    if not isinstance(obj, dict):
+        raise ManifestError(f"{where} must be an object")
+    missing = required - obj.keys()
+    extra = obj.keys() - required
+    if missing:
+        raise ManifestError(f"{where} lacks {sorted(missing)}")
+    if extra:
+        raise ManifestError(f"{where} has unknown fields {sorted(extra)}")
+    return obj
+
+
+def _int(value: Any, where: str, nullable: bool = False) -> int | None:
+    if value is None and nullable:
+        return None
+    if type(value) is not int or value <= 0:
+        raise ManifestError(f"{where} must be a positive integer")
+    return value
+
+
+def _str(value: Any, where: str, nullable: bool = False) -> str | None:
+    if value is None and nullable:
+        return None
+    if not isinstance(value, str) or not value:
+        raise ManifestError(f"{where} must be a non-empty string")
+    return value
+
+
+def _ts(value: Any, where: str) -> datetime:
+    try:
+        return parse_ts(_str(value, where))
+    except (TypeError, ValueError):
+        raise ManifestError(f"{where} must be ISO-8601 with a timezone") from None
+
+
+def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[str, Any]:
+    try:
+        doc = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise ManifestError("manifest is not UTF-8 JSON") from None
+    if not isinstance(doc, dict) or doc.get("schema") != SCHEMA:
+        raise ManifestError(f"unknown manifest schema (want {SCHEMA})")
+    _keys(
+        doc,
+        "manifest",
+        {
+            "schema",
+            "source",
+            "activationAfter",
+            "account",
+            "requests",
+            "pendingReplies",
+            "replyMarkerPattern",
+        },
+    )
+    src = _keys(
+        doc["source"],
+        "source",
+        {"deploymentId", "stateSha256", "exportedAt", "sourceSchema"},
+    )
+    _str(src["deploymentId"], "source.deploymentId")
+    _str(src["sourceSchema"], "source.sourceSchema")
+    if not isinstance(src["stateSha256"], str) or not _HEX64.fullmatch(
+        src["stateSha256"]
+    ):
+        raise ManifestError("source.stateSha256 must be 64 lowercase hex characters")
+    if not isinstance(src["exportedAt"], str) or not _ISO_Z.fullmatch(
+        src["exportedAt"]
+    ):
+        raise ManifestError("source.exportedAt must be ISO-8601 UTC ending in Z")
+    activation = _ts(doc["activationAfter"], "activationAfter")
+    if activation != boundary:
+        raise ManifestError(
+            "manifest activationAfter differs from the configured boundary; "
+            "set the config's activationAfter to the manifest value"
+        )
+    acct = _keys(doc["account"], "account", {"username", "userId"})
+    if acct["username"] != account["username"] or acct["userId"] != account["userId"]:
+        raise ManifestError("manifest account differs from the configured account")
+
+    if not isinstance(doc["requests"], list):
+        raise ManifestError("requests must be a list")
+    seen: set[tuple[int, int]] = set()
+    for i, req in enumerate(doc["requests"]):
+        where = f"requests[{i}]"
+        _keys(
+            req,
+            where,
+            {
+                "projectId",
+                "noteableType",
+                "noteableIid",
+                "noteId",
+                "jobId",
+                "state",
+                "replyNoteId",
+                "topicBranch",
+                "mergeRequestIid",
+            },
+        )
+        _int(req["projectId"], f"{where}.projectId")
+        _int(req["noteId"], f"{where}.noteId")
+        key = (req["projectId"], req["noteId"])
+        if req["noteableType"] not in NOTEABLE:
+            raise ManifestError(f"{where}.noteableType must be Issue or MergeRequest")
+        _int(req["noteableIid"], f"{where}.noteableIid")
+        _str(req["jobId"], f"{where}.jobId", nullable=True)
+        if req["state"] not in TERMINAL | OPEN:
+            raise ManifestError(f"{where}.state is not a known state")
+        _int(req["replyNoteId"], f"{where}.replyNoteId", nullable=True)
+        _str(req["topicBranch"], f"{where}.topicBranch", nullable=True)
+        _int(req["mergeRequestIid"], f"{where}.mergeRequestIid", nullable=True)
+        if key in seen:
+            raise ManifestError(f"duplicate request for project {key[0]} note {key[1]}")
+        seen.add(key)
+
+    if not isinstance(doc["pendingReplies"], list):
+        raise ManifestError("pendingReplies must be a list")
+    reply_keys: set[tuple[int, str]] = set()
+    for i, rep in enumerate(doc["pendingReplies"]):
+        where = f"pendingReplies[{i}]"
+        _keys(
+            rep, where, {"projectId", "noteableType", "noteableIid", "jobId", "marker"}
+        )
+        _int(rep["projectId"], f"{where}.projectId")
+        if rep["noteableType"] not in NOTEABLE:
+            raise ManifestError(f"{where}.noteableType must be Issue or MergeRequest")
+        _int(rep["noteableIid"], f"{where}.noteableIid")
+        _str(rep["jobId"], f"{where}.jobId")
+        _str(rep["marker"], f"{where}.marker")
+        rkey = (rep["projectId"], rep["jobId"])
+        if rkey in reply_keys:
+            raise ManifestError(f"duplicate pending reply for job {rep['jobId']}")
+        reply_keys.add(rkey)
+
+    pattern = doc["replyMarkerPattern"]
+    _str(pattern, "replyMarkerPattern")
+    try:
+        re.compile(pattern)
+    except re.error:
+        raise ManifestError("replyMarkerPattern is not a valid regex") from None
+    doc["_activation"] = activation
+    doc["_sha256"] = hashlib.sha256(raw).hexdigest()
+    return doc
+
+
+def apply(store: Store, doc: dict[str, Any]) -> dict[str, int]:
+    """Write a validated manifest into the state. Call under the instance lock."""
+    activation: datetime = doc["_activation"]
+    counts = {
+        "recorded": 0,
+        "unchanged": 0,
+        "open": 0,
+        "terminal": 0,
+        "alreadyInjected": 0,
+    }
+    ts = now_iso()
+    with store.tx() as db:
+        stored = store.meta("activation_after")
+        if stored is not None and parse_ts(stored) != activation:
+            raise StateError("state already has a different activation boundary")
+        account_id = store.meta("account_id")
+        if account_id is not None and account_id != str(doc["account"]["userId"]):
+            raise StateError("state belongs to another account")
+        for req in doc["requests"]:
+            key = (req["projectId"], req["noteId"])
+            open_ = req["state"] in OPEN
+            counts["open" if open_ else "terminal"] += 1
+            blob = json.dumps(req, sort_keys=True)
+            row = store.get(*key)
+            if row is not None and (
+                row["noteable_type"] != req["noteableType"]
+                or row["noteable_iid"] != req["noteableIid"]
+            ):
+                raise StateError(
+                    f"project {key[0]} note {key[1]} is already recorded for a "
+                    "different issue or merge request"
+                )
+            if (
+                row is not None
+                and row["origin"] == "intake"
+                and row["status"]
+                in (
+                    "intent",
+                    "injected",
+                    "needs-operator",
+                    "dismissed",
+                )
+            ):
+                # Intake already sent it. Keep that record, add the handover facts.
+                if row["handover_json"] == blob:
+                    counts["unchanged"] += 1
+                    continue
+                db.execute(
+                    "UPDATE requests SET handover_state = ?, handover_json = ?, "
+                    "updated_at = ? WHERE project_id = ? AND note_id = ?",
+                    (req["state"], blob, ts, *key),
+                )
+                counts["alreadyInjected"] += 1
+                continue
+            status = "handover-open" if open_ else "handover-done"
+            if (
+                row is not None
+                and row["handover_json"] == blob
+                and row["status"] == status
+            ):
+                counts["unchanged"] += 1
+                continue
+            db.execute(
+                "INSERT INTO requests(project_id, note_id, noteable_type, noteable_iid, "
+                "origin, status, reason, job_id, handover_state, handover_json, "
+                "first_seen, updated_at) VALUES (?, ?, ?, ?, 'handover', ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(project_id, note_id) DO UPDATE SET origin = 'handover', "
+                "status = excluded.status, reason = excluded.reason, job_id = excluded.job_id, "
+                "handover_state = excluded.handover_state, "
+                "handover_json = excluded.handover_json, updated_at = excluded.updated_at",
+                (
+                    *key,
+                    req["noteableType"],
+                    req["noteableIid"],
+                    status,
+                    f"source bot state {req['state']}",
+                    req["jobId"],
+                    req["state"],
+                    blob,
+                    ts,
+                    ts,
+                ),
+            )
+            counts["recorded"] += 1
+        for rep in doc["pendingReplies"]:
+            db.execute(
+                "INSERT INTO pending_replies(project_id, noteable_type, noteable_iid, "
+                "job_id, marker) VALUES (?, ?, ?, ?, ?) ON CONFLICT(project_id, job_id) "
+                "DO UPDATE SET noteable_type = excluded.noteable_type, "
+                "noteable_iid = excluded.noteable_iid, marker = excluded.marker",
+                (
+                    rep["projectId"],
+                    rep["noteableType"],
+                    rep["noteableIid"],
+                    rep["jobId"],
+                    rep["marker"],
+                ),
+            )
+        if stored is None:
+            store.set_meta("activation_after", activation.isoformat())
+        if account_id is None:
+            store.set_meta("account_id", str(doc["account"]["userId"]))
+        store.set_meta("reply_marker_pattern", doc["replyMarkerPattern"])
+        src = doc["source"]
+        db.execute(
+            "INSERT OR IGNORE INTO handover_imports(state_sha256, deployment_id, "
+            "exported_at, source_schema, imported_at, requests) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                src["stateSha256"],
+                src["deploymentId"],
+                src["exportedAt"],
+                src["sourceSchema"],
+                ts,
+                len(doc["requests"]),
+            ),
+        )
+    return counts

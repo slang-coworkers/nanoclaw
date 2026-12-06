@@ -39,8 +39,8 @@ Porting a mention-driven GitLab agent harness for Khronos spec and tooling work 
 `src/**`, `container/agent-runner/**`, `scripts/**`, `.github/**` and `docs/**` belong to nv-main. So:
 
 - **Dry phase: no nv-main change.** Requests are injected through an existing generic inbound route (the operator CLI socket) by throwaway replay tooling kept outside the repository. That tool applies the mention, authorization and bounded-context rules above before injecting. The agent fetches GitLab context through the gateway.
-- **Live phase: one generic nv-main pull request.** GitLab webhook support next to the GitHub path: secret check, `webhook_inbox` trust `gitlab`, note-event parsing, mention gate. Nothing Khronos-specific. It needs a separate owner decision.
-- A path-guard list for this branch (`.github/nv-path-guard/nv-khr.txt`) is also nv-main-owned. It is proposed as part of that same nv-main pull request.
+- **Live phase: host-side polling intake, no nv-main change.** `khr-intake` polls the bot account's to-do list and injects through the same CLI socket (see "Live intake (watch-only)"). GitLab webhook support in nv-main (secret check, `webhook_inbox` trust `gitlab`, note-event parsing, mention gate) is now an optional later event source, not the live path. It would still need a separate owner decision.
+- A path-guard list for this branch (`.github/nv-path-guard/nv-khr.txt`) is also nv-main-owned. It is proposed with the next nv-main pull request khr needs (go-live item 1 already needs one).
 
 ## Parity checklist (dry run, zero writes)
 
@@ -106,7 +106,7 @@ Porting a mention-driven GitLab agent harness for Khronos spec and tooling work 
 ## Phases
 
 - P0: scaffold (this commit) and the install plan.
-- P1: intake for the dry run. Past requests are replayed through the operator CLI socket by throwaway tooling kept **outside the repository**. Live intake comes with the GitLab webhook (P6).
+- P1: intake for the dry run. Past requests are replayed through the operator CLI socket by throwaway tooling kept **outside the repository**. Live intake is the host-side `khr-intake` poller (see "Live intake (watch-only)").
 - P2: spine and workflow detail, Codex settings.
 - P3: job preparation and the results sink (`khr-job-prep`), the first check wrapper (`khr-validation/scripts/run_check.py`), and instructions ported to lego pieces (see the source map).
 - P4: image and validation.
@@ -207,6 +207,20 @@ P4.4 (GPU profile): a deliberate extension beyond khrbotnv, which forbids GPU us
 Scope: VVL tests on the NVIDIA ICD (incl. GPU-AV), focused deqp-vk case lists, and repositories' own headless targets. If OS isolation is wanted later, it needs a per-agent-group GPU setting in core (a generic nv-main change).
 
 Still to come: the full toolchain image.
+
+## Live intake (watch-only)
+
+`container/skills/khr-intake` is a host-side operator process, not an agent. It finds new requests and injects them through the operator CLI socket, as the replay tool did. It writes nothing to GitLab.
+
+- **Built.**
+  - A polling source behind a small `EventSource` interface: `poll(project_id) -> [Candidate]`. The only source today reads the bot account's to-do list, every 15 s by default (the source bot's interval), with jitter.
+  - It reads both `pending` and `done` to-dos, because the source bot may mark one done within seconds. The activation boundary bounds both: the to-do and the note must be at or after it.
+  - Every candidate is re-read and passes the bounded-context rules above before staging. Authorization uses the re-read note's numeric author id.
+  - State is SQLite, keyed by `(project_id, note_id)`, with the intent committed before injection. An interrupted injection becomes `needs-operator`, never a resend.
+  - `import-handled` loads the source bot's `khr-handover/1` manifest. Handled requests are never injected; open ones are listed for the operator.
+- **Left for go-live.** Marking to-dos done is a GitLab write. It belongs to the publisher, behind the go-live gate below, not to intake.
+- **Webhook.** The earlier plan for GitLab webhook support in nv-main is now an optional later source. It would plug in as a second `EventSource`, with no change to gating, staging, state or injection.
+- **Known gap.** In shadow mode the source bot may delete a to-do soon after marking it done. A to-do deleted between two polls is missed. A webhook source would close that gap.
 
 ## Coworkers and hand-offs
 
