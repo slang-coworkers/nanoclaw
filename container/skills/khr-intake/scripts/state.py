@@ -197,12 +197,14 @@ class Store:
             if column not in have:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
         self._rekey_pending_replies()
-        # A snapshot completed before the stability check (round 6) has no
+        # A snapshot completed before the stability check (round 6), or with
+        # the older unfiltered evidence (a JSON list), has no usable
         # evidence that two traversals matched: read it again from page 1.
         with self.tx():
             self.db.execute(
                 "DELETE FROM snapshot_progress "
-                "WHERE next_page = 0 AND previous_ids IS NULL"
+                "WHERE next_page = 0 AND (previous_ids IS NULL "
+                "OR previous_ids NOT LIKE '{%')"
             )
 
     def _rekey_pending_replies(self) -> None:

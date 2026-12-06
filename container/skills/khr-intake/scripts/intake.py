@@ -543,6 +543,26 @@ class Rejected(Exception):
         self.reply = reply
 
 
+def _evidence(found: dict[str, dict[str, Any]], note_id: int) -> str:
+    """The ordered ids of the discussions that hold a note with id <= note_id.
+
+    This is what two traversals must agree on. A discussion with no readable
+    note ids counts, so that nothing earlier is left out. The JSON object form
+    tells it apart from the older unfiltered list, which is not evidence.
+    """
+    ids = []
+    for did, d in found.items():
+        notes = d.get("notes")
+        note_ids = [
+            n.get("id")
+            for n in (notes if isinstance(notes, list) else [])
+            if isinstance(n, dict) and isinstance(n.get("id"), int)
+        ]
+        if not note_ids or min(note_ids) <= note_id:
+            ids.append(did)
+    return json.dumps({"upTo": note_id, "ids": ids})
+
+
 def _cand(row: dict[str, Any]) -> Candidate:
     return Candidate(
         project_id=int(row["project_id"]),
@@ -908,20 +928,26 @@ class Intake:
         Pages are numbered by offset, so a discussion deleted from a page
         already read moves a later one up onto it, and that one is missed.
         So a snapshot counts only when two consecutive complete traversals
-        list the same discussion ids in the same order. Each page is saved as
-        it is read, with the previous traversal's ids, so a hold survives a
-        restart. A first traversal goes straight on to the second, within the
-        page budget; a mismatch holds the lane until the next poll.
+        list the same discussion ids in the same order. Only discussions that
+        hold a note with id <= the trigger count (``_evidence``): comments
+        added after the trigger are not part of its snapshot, so they never
+        cause a mismatch, while a missed earlier discussion still does. Each
+        page is saved as it is read, with the previous traversal's evidence,
+        so a hold survives a restart. A first traversal goes straight on to
+        the second, within the page budget; a mismatch holds the lane until
+        the next poll.
         """
         key = (cand.project_id, cand.note_id)
         page, blob, previous = self.store.snapshot_progress(*key)
+        if previous is not None and not previous.startswith("{"):
+            previous = None  # the older, unfiltered form: no evidence
         found: dict[str, dict[str, Any]] = {
             str(d.get("id")): d for d in json.loads(blob)
         }
         if page == 0:
             # Complete only with evidence: the saved ids of the matching
             # traversal. A row without it (an older state file) starts over.
-            if previous is not None and previous == json.dumps(list(found.keys())):
+            if previous is not None and previous == _evidence(found, cand.note_id):
                 return list(found.values())
             page, found, previous = 1, {}, None
             self.store.save_snapshot_progress(*key, 1, "[]", None)
@@ -941,7 +967,7 @@ class Intake:
                     *key, page, json.dumps(list(found.values())), previous
                 )
                 continue
-            ids = json.dumps(list(found.keys()))
+            ids = _evidence(found, cand.note_id)
             if previous is not None and previous == ids:
                 self.store.save_snapshot_progress(
                     *key, 0, json.dumps(list(found.values())), previous

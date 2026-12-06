@@ -13,6 +13,7 @@ import unittest
 from pathlib import Path
 
 import handover
+from intake import _evidence
 from state import DB_NAME, Store
 from test_pipeline import Base
 from world import PID, set_todos, todo
@@ -158,7 +159,7 @@ class DryRunClearTests(Base):
         # crashed after saving it and before clearing it.
         listing = self.env.routes[f"/api/v4/projects/{PID}/issues/5/discussions"]
         bad = [d for d in listing if d["id"] != "d24"]
-        ids = json.dumps([d["id"] for d in bad])
+        ids = _evidence({d["id"]: d for d in bad}, 24)
         it.store.save_snapshot_progress(PID, 24, 0, json.dumps(bad), ids)
         it.store.close()
         self.stores.remove(it.store)

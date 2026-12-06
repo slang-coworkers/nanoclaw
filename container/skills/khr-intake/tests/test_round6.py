@@ -22,7 +22,7 @@ class StableSnapshotTests(Base):
         self.env.config_doc["snapshotPagesPerPoll"] = 1  # one page per poll
         # 100 plain discussions, then n150 (101st) and n160 (102nd, the
         # trigger). Only n160 has a to-do.
-        notes = [note(1000 + i, ALICE, f"plain comment {i}") for i in range(100)]
+        notes = [note(40 + i, ALICE, f"plain comment {i}") for i in range(100)]
         notes += [
             note(150, ALICE, "@bot first request"),
             note(160, ALICE, "@bot second"),
@@ -54,9 +54,9 @@ class StableSnapshotTests(Base):
         if query.get("page") == ["1"]:
             self.page_one_reads += 1
         elif self.page_one_reads == 1 and not self.deleted:
-            # Page 1 was read once; d1000 goes before page 2 is served.
+            # Page 1 was read once; d40 goes before page 2 is served.
             self.deleted = True
-            self.discussions = [d for d in self.discussions if d["id"] != "d1000"]
+            self.discussions = [d for d in self.discussions if d["id"] != "d40"]
         return self.discussions
 
     def test_deleted_discussion_cannot_reorder_requests(self) -> None:
@@ -91,8 +91,8 @@ class StableSnapshotTests(Base):
             it.poll_once()
         self.assertEqual(self.env.sent, [])
         self.assertIsNone(it.store.get(PID, 160))
-        ids = json.loads(it.store.snapshot_progress(PID, 160)[2])
-        self.assertEqual(len(ids), 102)
+        evidence = json.loads(it.store.snapshot_progress(PID, 160)[2])
+        self.assertEqual(len(evidence["ids"]), 102)
 
 
 class DryRunDedupeTests(Base):
