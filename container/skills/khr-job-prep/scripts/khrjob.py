@@ -382,6 +382,12 @@ def _scan_line(line: str, lists: bool, title: bool) -> tuple[list[str], bool, st
             why.append("an unmatched backtick")
             i = j
             continue
+        if title and "`" in content[j:k]:
+            # GitLab's title filter pairs single backticks: text between inner
+            # backticks shows as prose.
+            why.append("a backtick inside a title code span")
+            i = k + n
+            continue
         visible.append(" `x` ")
         outside.append(" ")
         i = k + n

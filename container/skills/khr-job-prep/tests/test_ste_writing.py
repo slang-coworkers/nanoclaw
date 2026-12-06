@@ -1029,6 +1029,20 @@ class FinishWritingTests(unittest.TestCase):
             khrjob.ste_findings(self.check, "f", "The macro is `:tada:` now."), []
         )
 
+    def test_round11_backticks_inside_a_title_span_are_refused(self) -> None:
+        title = finish_job.draft_title("Fix `vkFoo ```ensure``` vkBar`.")
+        self.assertIn(
+            "a backtick inside a title code span",
+            " ".join(khrjob.ste_title_findings(self.check, "t", title)),
+        )
+        jr, _ = self.job("r11")
+        with self.assertRaises(JobError):
+            self.finish_with(jr, report(summary="Fix `vkFoo ```ensure``` vkBar`."))
+        # A plain single-backtick span in a title still passes.
+        self.assertEqual(
+            khrjob.ste_title_findings(self.check, "t", "Draft: Fix `vkFoo` and `vkBar`"), []
+        )
+
     def test_round10_list_summary_gives_a_plain_title(self) -> None:
         title = finish_job.draft_title("- Add the VUID.\n- Run the CTS cases.")
         self.assertEqual(title, "Draft: Add the VUID.")

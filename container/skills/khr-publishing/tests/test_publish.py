@@ -730,7 +730,12 @@ class PublishTest(unittest.TestCase):
         self.refused(pkg, sha, "note.md lines 3-5: sentence has 30 words, max 25")
 
     def test_markup_in_the_title_is_refused(self) -> None:
-        for title in ("<b>Leverage</b> the VUID", "<ensure> the VUID", "```ensure it"):
+        for title in (
+            "<b>Leverage</b> the VUID",
+            "<ensure> the VUID",
+            "```ensure it",
+            "Fix `vkFoo ```ensure``` vkBar`",
+        ):
             with self.subTest(title=title):
                 pkg, sha = self.f.package(draftTitle="Draft: " + title)
                 self.refused(pkg, sha, "draftTitle line 1: disallowed markup")
