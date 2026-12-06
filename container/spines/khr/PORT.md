@@ -258,3 +258,51 @@ The pieces are in this branch. None of them can write until the operator complet
 
    Everything else is blocked, including approve, merge, `PUT` and `DELETE`. Optionally, approval-gate the `POST`s (see above).
 4. Set `KHR_PUBLISH_ENABLED=1` in the publisher's container env. Do one supervised publish to a scratch private project before any real one.
+
+## Takeover: history import
+
+At cutover, the new install takes over the source bot's account. It must not answer a request twice, and it must know which work is still open. `khr-handover/scripts/handover.py` is a host-side operator tool for this. No agent runs it.
+
+**When.** Drain the source worker. Stop the service. Take a state backup with the bot's `backup-state` command. Then run `handover.py inspect` on the backup, read the problems, and run `handover.py export`.
+
+**What it reads.** One SQLite backup. The tool hashes it once (SHA-256) and parses that exact copy, read-only and immutable, after `integrity_check` returns `ok`. It uses:
+
+- the metadata keys for the deployment, the account id and the activation boundary;
+- the jobs;
+- the status notes (desired and delivered revision);
+- the outbox of final replies;
+- the publications (topic branch, Draft MR);
+- the to-do capture.
+
+**What it writes.** A `khr-handover/1` manifest, mode 0600, outside the repository:
+
+- the activation boundary and the account;
+- one request per source note: ids, state, status note id, topic branch and MR iid;
+- the pending replies, with their markers;
+- a regex for the source's reply marker, `<!-- khrbot:<kind>:<job id> -->`.
+
+It holds no request text, note bodies, errors, URLs or tokens. `validate_manifest.py` checks the contract. The intake side reuses it.
+
+**State mapping.**
+
+| Source | Manifest |
+|---|---|
+| `complete` / `failed` / `rejected` | `done` / `failed` / `rejected` |
+| `queued` | `queued` |
+| `claimed`, `preparing`, `running` | `running` |
+| `publishing` | `publish-pending` |
+| inbox disposition `superseded` | `superseded` (no job) |
+
+**What it refuses:**
+
+- a corrupt file;
+- a schema other than the one the current source code creates;
+- an unknown state, kind or disposition;
+- a malformed or inconsistent job id;
+- an orphan row;
+- a duplicate note;
+- a foreign deployment or account;
+- a missing identity value without its flag, or a flag that differs from the state;
+- an output path inside a git checkout, or one that exists.
+
+It never guesses a value. See `khr-handover/SKILL.md`.
