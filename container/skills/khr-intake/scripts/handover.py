@@ -16,8 +16,16 @@ Rules:
   and listed by ``status``;
 - a key that intake already injected must name the same issue or MR. Otherwise
   the file is refused;
+- a request's ``jobId`` is ``<dep>:p<project>:issue-note:<note>`` or
+  ``<dep>:p<project>:merge-request-discussion-note:<mr>:<discussion>:<note>``
+  and must match the request's project, note type, note id and MR iid. It is
+  null exactly when the state is ``superseded``;
+- ``replyMarkerPattern`` must equal ``REPLY_MARKER_PATTERN`` exactly. Each
+  pending reply's marker must fully match it, and its job id must equal the
+  reply's ``jobId`` and name a request;
 - ``publications`` (required, may be empty, sorted by jobId, projectId,
-  repository) are the source bot's records of pushes and Draft MRs. They are
+  repository; (jobId, projectId) unique; each jobId names a request;
+  ``mr-open`` needs ``pushed`` and an MR iid) are the source bot's records of pushes and Draft MRs. They are
   stored so ``status`` can list them, and never acted on. ``mr-open`` only
   means the source recorded a Draft MR: it never records a later close or
   merge, so the state is unverified. Anything that acts on one must first
@@ -56,6 +64,17 @@ PUBLICATION_FIELDS = {
     "mergeRequestIid",
     "status",
 }
+# The exporter's constant. The manifest must carry exactly this string.
+REPLY_MARKER_PATTERN = (
+    r"<!-- khrbot:(ack|partial|complete|failed|rejected):"
+    r"([A-Za-z0-9._-]+:p[0-9]+:(?:issue-note:[0-9]+"
+    r"|merge-request-discussion-note:[0-9]+:[0-9a-f]+:[0-9]+)) -->"
+)
+_MARKER = re.compile(REPLY_MARKER_PATTERN)
+_JOB_ID = re.compile(
+    r"[A-Za-z0-9._-]+:p(?P<pid>[0-9]+):(?:issue-note:(?P<inote>[0-9]+)"
+    r"|merge-request-discussion-note:(?P<mr>[0-9]+):[0-9a-f]+:(?P<mnote>[0-9]+))"
+)
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _ISO_Z = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z")
 
@@ -148,6 +167,7 @@ def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[st
     if not isinstance(doc["requests"], list):
         raise ManifestError("requests must be a list")
     seen: set[tuple[int, int]] = set()
+    job_ids: set[str] = set()
     for i, req in enumerate(doc["requests"]):
         where = f"requests[{i}]"
         _keys(
@@ -174,6 +194,11 @@ def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[st
         _str(req["jobId"], f"{where}.jobId", nullable=True)
         if req["state"] not in TERMINAL | OPEN:
             raise ManifestError(f"{where}.state is not a known state")
+        if (req["jobId"] is None) != (req["state"] == "superseded"):
+            raise ManifestError(f"{where}.jobId must be null exactly when superseded")
+        if req["jobId"] is not None:
+            _check_job_id(req, where)
+            job_ids.add(req["jobId"])
         _int(req["replyNoteId"], f"{where}.replyNoteId", nullable=True)
         _str(req["topicBranch"], f"{where}.topicBranch", nullable=True)
         _int(req["mergeRequestIid"], f"{where}.mergeRequestIid", nullable=True)
@@ -195,25 +220,44 @@ def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[st
         _int(rep["noteableIid"], f"{where}.noteableIid")
         _str(rep["jobId"], f"{where}.jobId")
         _str(rep["marker"], f"{where}.marker")
+        marker = _MARKER.fullmatch(rep["marker"])
+        if not marker:
+            raise ManifestError(
+                f"{where}.marker does not match the reply marker pattern"
+            )
+        if marker.group(2) not in job_ids or marker.group(2) != rep["jobId"]:
+            raise ManifestError(f"{where}.marker does not name the jobId of a request")
         rkey = (rep["projectId"], rep["jobId"])
         if rkey in reply_keys:
             raise ManifestError(f"duplicate pending reply for job {rep['jobId']}")
         reply_keys.add(rkey)
 
-    _publications(doc["publications"])
+    _publications(doc["publications"], job_ids)
 
-    pattern = doc["replyMarkerPattern"]
-    _str(pattern, "replyMarkerPattern")
-    try:
-        re.compile(pattern)
-    except re.error:
-        raise ManifestError("replyMarkerPattern is not a valid regex") from None
+    if doc["replyMarkerPattern"] != REPLY_MARKER_PATTERN:
+        raise ManifestError("replyMarkerPattern is not the canonical pattern")
     doc["_activation"] = activation
     doc["_sha256"] = hashlib.sha256(raw).hexdigest()
     return doc
 
 
-def _publications(items: Any) -> None:
+def _check_job_id(req: dict[str, Any], where: str) -> None:
+    """The job id must name this request's project, note type, note and MR."""
+    m = _JOB_ID.fullmatch(req["jobId"])
+    if not m:
+        raise ManifestError(f"{where}.jobId is not a source job id")
+    is_issue = m.group("inote") is not None
+    note = int(m.group("inote") or m.group("mnote"))
+    if (
+        int(m.group("pid")) != req["projectId"]
+        or is_issue != (req["noteableType"] == "Issue")
+        or note != req["noteId"]
+        or (not is_issue and int(m.group("mr")) != req["noteableIid"])
+    ):
+        raise ManifestError(f"{where}.jobId does not match the request")
+
+
+def _publications(items: Any, job_ids: set[str]) -> None:
     """Validate the source bot's publication records. Intake never acts on them."""
     if not isinstance(items, list):
         raise ManifestError("publications must be a list")
@@ -232,13 +276,15 @@ def _publications(items: Any) -> None:
         _int(pub["mergeRequestIid"], f"{where}.mergeRequestIid", nullable=True)
         if pub["status"] not in PUBLICATION_STATUS:
             raise ManifestError(f"{where}.status is not a known status")
-        if pub["status"] == "mr-open" and pub["mergeRequestIid"] is None:
-            raise ManifestError(f"{where}: mr-open needs mergeRequestIid")
-        if pub["status"] == "unpushed" and pub["pushed"]:
-            raise ManifestError(f"{where}: unpushed but pushed is true")
+        if pub["status"] == "mr-open" and (
+            not pub["pushed"] or pub["mergeRequestIid"] is None
+        ):
+            raise ManifestError(f"{where}: mr-open needs pushed=true and an MR iid")
+        if pub["jobId"] not in job_ids:
+            raise ManifestError(f"{where}.jobId does not name a request")
         keys.append((pub["jobId"], pub["projectId"], pub["repository"]))
-    if len(set(keys)) != len(keys):
-        raise ManifestError("duplicate publication (jobId, projectId, repository)")
+    if len({k[:2] for k in keys}) != len(keys):
+        raise ManifestError("duplicate publication (jobId, projectId)")
     if keys != sorted(keys):
         raise ManifestError(
             "publications must be sorted by (jobId, projectId, repository)"

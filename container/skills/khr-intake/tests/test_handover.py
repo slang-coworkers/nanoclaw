@@ -6,8 +6,13 @@ import json
 import unittest
 
 import world
+from handover import REPLY_MARKER_PATTERN
 from intake import main
 from world import PID, Env, set_todos, todo
+
+J11 = "dep-1:p7:issue-note:11"
+J24 = "dep-1:p7:issue-note:24"
+J30 = "dep-1:p7:merge-request-discussion-note:8:abc123:30"
 
 GOOD = {
     "schema": "khr-handover/1",
@@ -25,7 +30,7 @@ GOOD = {
             "noteableType": "Issue",
             "noteableIid": 5,
             "noteId": 11,
-            "jobId": "j11",
+            "jobId": J11,
             "state": "done",
             "replyNoteId": 40,
             "topicBranch": "khr/j11",
@@ -36,7 +41,7 @@ GOOD = {
             "noteableType": "Issue",
             "noteableIid": 5,
             "noteId": 24,
-            "jobId": "j24",
+            "jobId": J24,
             "state": "running",
             "replyNoteId": None,
             "topicBranch": None,
@@ -47,8 +52,19 @@ GOOD = {
             "noteableType": "MergeRequest",
             "noteableIid": 8,
             "noteId": 30,
-            "jobId": None,
+            "jobId": J30,
             "state": "rejected",
+            "replyNoteId": None,
+            "topicBranch": None,
+            "mergeRequestIid": None,
+        },
+        {
+            "projectId": PID,
+            "noteableType": "Issue",
+            "noteableIid": 5,
+            "noteId": 12,
+            "jobId": None,
+            "state": "superseded",
             "replyNoteId": None,
             "topicBranch": None,
             "mergeRequestIid": None,
@@ -59,13 +75,13 @@ GOOD = {
             "projectId": PID,
             "noteableType": "Issue",
             "noteableIid": 5,
-            "jobId": "j24",
-            "marker": "<!-- m:j24 -->",
+            "jobId": J24,
+            "marker": f"<!-- khrbot:partial:{J24} -->",
         }
     ],
     "publications": [
         {
-            "jobId": "j11",
+            "jobId": J11,
             "projectId": PID,
             "repository": "docs",
             "topicBranch": "khr/j11/docs",
@@ -76,7 +92,7 @@ GOOD = {
             "status": "mr-open",
         },
         {
-            "jobId": "j24",
+            "jobId": J24,
             "projectId": PID,
             "repository": "docs",
             "topicBranch": "khr/j24/docs",
@@ -87,8 +103,8 @@ GOOD = {
             "status": "unpushed",
         },
         {
-            "jobId": "j24",
-            "projectId": PID,
+            "jobId": J24,
+            "projectId": 8,
             "repository": "tools",
             "topicBranch": "khr/j24/tools",
             "targetBranch": "main",
@@ -98,7 +114,7 @@ GOOD = {
             "status": "pushed",
         },
     ],
-    "replyMarkerPattern": r"<!--\s*m:(final|partial):[a-z0-9]+\s*-->",
+    "replyMarkerPattern": REPLY_MARKER_PATTERN,
 }
 
 
@@ -138,9 +154,9 @@ class HandoverTests(unittest.TestCase):
     def test_import_then_poll_never_injects_handled_or_open(self) -> None:
         code, out = self.import_(GOOD)
         self.assertEqual(code, 0, self.env.log_out.getvalue())
-        self.assertEqual(json.loads(out)["recorded"], 3)
+        self.assertEqual(json.loads(out)["recorded"], 4)
         status = self.status()
-        self.assertEqual(status["counts"], {"handover-done": 2, "handover-open": 1})
+        self.assertEqual(status["counts"], {"handover-done": 3, "handover-open": 1})
         self.assertEqual([r["note_id"] for r in status["handoverOpen"]], [24])
         self.assertEqual(status["pendingReplies"], 1)
         set_todos(
@@ -200,13 +216,68 @@ class HandoverTests(unittest.TestCase):
         self.refused(extra)
         self.assertFalse(self.env.state_dir.exists())
 
+    def test_contract_refusals(self) -> None:
+        def mutate(fn) -> dict:
+            doc = copy.deepcopy(GOOD)
+            fn(doc)
+            return doc
+
+        def req(i: int, **kw):
+            return lambda d: d["requests"][i].update(kw)
+
+        cases = {
+            "pattern differs": lambda d: d.update(
+                replyMarkerPattern=r"<!-- m:(\w+) -->"
+            ),
+            "job id unparsable": req(0, jobId="j11"),
+            "job id wrong project": req(0, jobId="dep-1:p8:issue-note:11"),
+            "job id wrong note": req(0, jobId="dep-1:p7:issue-note:12"),
+            "job id wrong type": req(
+                0, jobId="dep-1:p7:merge-request-discussion-note:5:abc:11"
+            ),
+            "job id wrong MR iid": req(
+                2, jobId="dep-1:p7:merge-request-discussion-note:9:abc123:30"
+            ),
+            "MR job id on issue": req(2, noteableType="Issue"),
+            "null job id not superseded": req(0, jobId=None),
+            "superseded with job id": req(3, jobId="dep-1:p7:issue-note:12"),
+            "marker not matching": lambda d: d["pendingReplies"][0].update(
+                marker=f"<!-- khrbot:shipped:{J24} -->"
+            ),
+            "marker names another job": lambda d: d["pendingReplies"][0].update(
+                marker=f"<!-- khrbot:partial:{J11} -->"
+            ),
+            "marker job not a request": lambda d: d["pendingReplies"][0].update(
+                jobId="dep-1:p7:issue-note:99",
+                marker="<!-- khrbot:partial:dep-1:p7:issue-note:99 -->",
+            ),
+            "publication job not a request": lambda d: d["publications"][2].update(
+                jobId="dep-1:p7:issue-note:99"
+            ),
+            "publication duplicate job and project": lambda d: d["publications"][
+                2
+            ].update(projectId=PID),
+            "mr-open not pushed": lambda d: d["publications"][0].update(pushed=False),
+        }
+        for name, fn in cases.items():
+            with self.subTest(name):
+                self.refused(mutate(fn))
+        self.assertFalse(self.env.state_dir.exists())
+
+    def test_every_marker_kind_accepted(self) -> None:
+        for kind in ("ack", "partial", "complete", "failed", "rejected"):
+            doc = copy.deepcopy(GOOD)
+            doc["pendingReplies"][0]["marker"] = f"<!-- khrbot:{kind}:{J24} -->"
+            with self.subTest(kind):
+                self.assertEqual(self.import_(doc)[0], 0, self.env.log_out.getvalue())
+
     def test_idempotent(self) -> None:
         self.import_(GOOD)
         code, out = self.import_(GOOD)
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out)["unchanged"], 3)
+        self.assertEqual(json.loads(out)["unchanged"], 4)
         self.assertEqual(
-            self.status()["counts"], {"handover-done": 2, "handover-open": 1}
+            self.status()["counts"], {"handover-done": 3, "handover-open": 1}
         )
 
     def test_newer_manifest_closes_an_open_item(self) -> None:
