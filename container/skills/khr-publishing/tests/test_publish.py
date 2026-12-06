@@ -874,6 +874,52 @@ class PublishTest(unittest.TestCase):
         pkg, sha = self.f.package()
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
 
+
+    # Codex round-4 examples, in the packaged note.
+    ROUND4 = (
+        "The change will $en{su}re$ it.",
+        "See #123++ for the issue.",
+        "See GL-123+ for the issue.",
+        "See %123 for the release.",
+        "See https://gitlab.example/g/p/-/milestones/12 for it.",
+        "This uses " + "`" * 81 + "the robust path" + "`" * 81 + ".",
+    )
+
+    def test_round4_markup_is_refused(self) -> None:
+        for text in self.ROUND4:
+            with self.subTest(text=text):
+                self.api.calls.clear()
+                self.f.note = (
+                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                )
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "disallowed markup", execute=True)
+                self.assertEqual(self.api.calls, [])
+
+    def test_normal_vulkan_note_is_verified(self) -> None:
+        self.f.note = (
+            "**Job status:** complete\n\n"
+            "Add `VUID-vkCmdDraw-None-02859` to `xml/vk.xml`. "
+            "See group/project#123 and !45 for the review.\n\n"
+            "The CTS runs on Vulkan 1.3.280 at 12.5% load. Ask @user for the log "
+            "at https://gitlab.example/g/p/-/jobs/42. The `C++` code is unchanged.\n\n"
+            "**Assumptions:**\n- The extension number is reserved.\n"
+            "- The value -1.0 is the minimum.\n"
+        )
+        pkg, sha = self.f.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
+    def test_unicode_identity_trailer_is_accepted(self) -> None:
+        c3 = commit(
+            self.f.wt,
+            "spec.adoc",
+            "v4\n",
+            msg="Add the enum\n\nThe generator assigns the VUID.\n\n"
+            "Co-authored-by: Jos\u00e9 Silva <jose@example.com>",
+        )
+        pkg, sha = self.f.package(head=c3)
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
     def test_posted_note_body_passes_the_checker(self) -> None:
         pkg, sha = self.f.package()
         self.run_(pkg, sha, execute=True)

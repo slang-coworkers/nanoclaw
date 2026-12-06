@@ -64,7 +64,8 @@ def load_ste_checker() -> SteCheck:
 # (report fields, commit bodies) may hold plain sentences, blank-line paragraph
 # breaks, `- ` list items and inline code spans with matching backtick runs.
 # Titles, commit subjects and status lines are one line of the same, without
-# lists. Anything else is refused as disallowed markup. Allowed text is then
+# lists. Outside code spans and URLs, only a fixed set of characters is
+# allowed (_PLAIN, plus references and numbers). Anything else is refused. Allowed text is then
 # checked with code spans as a placeholder, wrapped lines joined per paragraph,
 # and each finding mapped back to its source lines. The rendered note is checked
 # against the exact grammar render_reply emits (note_findings).
@@ -78,11 +79,14 @@ CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
 # A bare URL is shown as itself. It never holds a backslash or a backtick, so
 # it cannot hide an escape or a code delimiter.
 _URL = re.compile(r"https?://[^\s`\\<>\[\]]+")
+# GitLab shows these URLs as the title of the object, not as the URL.
+_URL_EXPANDS = re.compile(r"/milestones/|\+s?$")
 # Identity trailers of a commit message: metadata, not prose.
 _IDENTITY_TRAILER = re.compile(
-    r"^(Signed-off-by|Co-authored-by|Co-Authored-By|Reviewed-by|Acked-by"
-    r"|Tested-by|Reported-by): [A-Za-z0-9][A-Za-z0-9 .'-]{0,99} "
-    r"<[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+>$"
+    r"(Signed-off-by|Co-authored-by|Co-Authored-By|Reviewed-by|Acked-by"
+    r"|Tested-by|Reported-by): "
+    r"[^\W_](?:[^\W_]|[ .'’-]){0,99} "
+    r"<[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+>"
 )
 # Checked on the content after the indentation and any `- ` marker.
 _START_RULES = (
@@ -97,27 +101,54 @@ _START_RULES = (
     (re.compile(r"(`{3,}|~{3,}|-{3,})"), "a code fence or rule"),
     (re.compile(r"\s"), "extra space after the list marker"),
 )
-# Checked on the text outside code spans, before URLs are masked.
-_RAW_RULES = (
-    (re.compile(r"\{[+-]|[+-]\}|\[[+-]|[+-]\]"), "GitLab inline-diff markup"),
-    (re.compile(r"\$\$"), "math"),
-    (re.compile(r"[#!&/][0-9]+\+s?(?![\w+])"), "a reference that GitLab expands"),
+# An issue or MR reference shows as itself (no `+` expansion after it).
+_REFERENCE = re.compile(
+    r"(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)?[#!][0-9]+(?![+A-Za-z0-9])"
 )
-# Checked on the text outside code spans, after URLs are masked.
-_CHAR_RULES = (
-    (re.compile(r"[<>]"), "HTML or tag-like text"),
-    (re.compile(r"&#?[A-Za-z0-9]+;"), "an HTML entity"),
-    (re.compile(r"[*_~]"), "emphasis (`*`, `_` or `~`)"),
-    (re.compile(r"\|"), "a table"),
-    (re.compile(r"\t"), "a tab"),
-    (re.compile(r"[\[\]]"), "a link or image"),
-)
-# Numbers and versions are one word each: 1.3.280, v1.4, 0x1F, 12.5%.
+# Numbers and versions are one word each: 1.3.280, v1.4, 0x1F, 12.5%, -1.0, +2.
 _NUMBER = re.compile(
-    r"(?<![\w.%-])(?:0[xX][0-9A-Fa-f]+|[vV]?\d+(?:\.\d+)+%?|\d+%)(?![\w%])"
+    r"(?<![\w.%+-])[+-]?(?:0[xX][0-9A-Fa-f]+|[vV]?\d+(?:\.\d+)*%?)(?![\w%+])"
 )
+# Outside code spans, URLs, references and numbers, only these characters.
+_PLAIN = frozenset(" .,;:?!'\"()/-@\u2018\u2019\u201c\u201d\u2026")
+_CHAR_NAMES = {
+    "<": "HTML or tag-like text",
+    ">": "HTML or tag-like text",
+    "&": "an HTML entity",
+    "*": "emphasis",
+    "_": "emphasis",
+    "~": "emphasis",
+    "|": "a table",
+    "[": "a link or image",
+    "]": "a link or image",
+    "$": "math",
+    "{": "inline-diff markup",
+    "}": "inline-diff markup",
+    "+": "a reference that GitLab expands",
+    "%": "a milestone reference",
+    "#": "a reference or heading",
+    "\t": "a tab",
+}
+# Code-span delimiter runs: GitLab shows longer runs as plain text.
+_MAX_TICKS, _MAX_TITLE_TICKS = 3, 1
 # check_text skips a line that starts with one of these; none may reach it.
 _CHECKER_SKIPS = ("#", "|", ">", "<", "```", "---")
+
+
+def _plain_errors(raw: str) -> list[str]:
+    """Reasons to refuse ``raw``, the text of a line outside code spans."""
+    why: list[str] = []
+    for m in _URL.finditer(raw):
+        if _URL_EXPANDS.search(m.group()):
+            why.append("a URL that GitLab shows as a title (milestone or `+`)")
+    rest = _URL.sub(" ", raw)
+    rest = _REFERENCE.sub(" ", rest)
+    rest = _NUMBER.sub(" ", rest)
+    for ch in dict.fromkeys(rest):
+        if not (ch.isalnum() or ch in _PLAIN):
+            name = _CHAR_NAMES.get(ch, "a character outside the allowlist")
+            why.append(f"the character {ch!r}: {name}")
+    return why
 
 
 def _scan_line(line: str, lists: bool, title: bool) -> tuple[list[str], bool, str]:
@@ -139,6 +170,7 @@ def _scan_line(line: str, lists: bool, title: bool) -> tuple[list[str], bool, st
         content = content[2:]
     # Only an item can have space here; the rest were stripped above.
     why += [w for rx, w in _START_RULES if rx.match(content)]
+    most = _MAX_TITLE_TICKS if title else _MAX_TICKS
     visible, outside = [], []
     i = 0
     while i < len(content):
@@ -156,8 +188,12 @@ def _scan_line(line: str, lists: bool, title: bool) -> tuple[list[str], bool, st
         while j < len(content) and content[j] == "`":
             j += 1
         n = j - i
-        if title and n > 1:
-            why.append("a run of two or more backticks (titles allow single-backtick code)")
+        if n > most:
+            why.append(
+                f"a run of {n} backticks (code spans use 1 to {most})"
+                if most > 1
+                else "a run of two or more backticks (titles allow single-backtick code)"
+            )
             i = j
             continue
         k = j
@@ -175,17 +211,10 @@ def _scan_line(line: str, lists: bool, title: bool) -> tuple[list[str], bool, st
             why.append("an unmatched backtick")
             i = j
             continue
-        before = content[i - 1] if i else ""
-        after = content[k + n] if k + n < len(content) else ""
-        if "$" in (before, after):
-            why.append("math")
         visible.append(" `x` ")
         outside.append(" ")
         i = k + n
-    raw = "".join(outside)
-    why += [w for rx, w in _RAW_RULES if rx.search(raw)]
-    masked = _URL.sub("url", raw)
-    why += [w for rx, w in _CHAR_RULES if rx.search(masked)]
+    why += _plain_errors("".join(outside))
     return list(dict.fromkeys(why)), item, "".join(visible)
 
 
@@ -290,7 +319,8 @@ def commit_message_findings(check: SteCheck, sha: str, message: str) -> list[str
     last = max((i for i, line in enumerate(body) if not line.strip()), default=-1)
     if last >= 0:
         body = body[: last + 1] + [
-            "" if _IDENTITY_TRAILER.match(line) else line for line in body[last + 1 :]
+            "" if _IDENTITY_TRAILER.fullmatch(line) else line
+            for line in body[last + 1 :]
         ]
     label = f"commit {sha[:12]}"
     return ste_title_findings(

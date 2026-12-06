@@ -221,7 +221,8 @@ Deterministic scripts enforce the rules, not a hook, because khr runs Codex only
 - `publish.py` checks the note as posted, the Draft MR title, and each commit message from the quarantined objects, before any write. A package with findings is refused, so nothing that is not STE is posted.
 - `report_status.py` refuses a status line with findings.
 - A missing checker fails all three scripts. They never skip the check.
-- All three use one allowlist in `khrjob.py`, so the checked text is the displayed text. Report prose, commit messages, titles and status lines may hold only plain sentences, blank-line paragraph breaks, `- ` list items and inline code spans. Any other markup is refused: HTML, entities, backslash escapes, `*` `_` `~` emphasis, headings, quotes, tables, fences, indented code, links and images. The publisher checks the note against the exact form of the finish template. The vendored checker stays verbatim.
+- All three use one allowlist in `khrjob.py`, so the checked text is the displayed text. Report prose, commit messages, titles and status lines may hold only plain sentences, blank-line paragraph breaks, `- ` list items and inline code spans. Other markup is refused. Outside code spans and URLs, text may hold only letters, digits, spaces, plain punctuation and issue or MR references. Each other character is refused by name (see `/khr-ste-writing`).
+- The publisher checks the note against the exact form of the finish template. The vendored checker stays verbatim.
 
 The shadow comparison with the source harness must compare substance, not wording:
 

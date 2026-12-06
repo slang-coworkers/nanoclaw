@@ -35,9 +35,9 @@ A refused finish writes nothing. Rewrite each named field in `report.json`, or r
 
 All these steps use one allowlist in `khr-job-prep/scripts/khrjob.py`. Report prose, commit messages, titles and status lines may hold only plain sentences, blank-line paragraph breaks, `- ` list items and inline code spans.
 
-Any other markup is refused. That includes HTML, entities, backslash escapes, `*` `_` `~` emphasis, headings, quotes, tables, fences and indented code. It also includes tabs, nested lists, links, images, math, inline-diff markup and references that GitLab expands (`#123+`). Put identifiers and code in backticks, and put code blocks in the diff.
+Outside code spans and URLs, text may hold only letters, digits, spaces and the characters `. , ; : ? ! ' " ( ) / - @`. Curly quotes are also allowed. A `#` or `!` is allowed only in an issue or MR reference such as `group/project#123` or `!45`, and a `%` only after a number such as `12.5%`. The check refuses each other character and names it, for example `$`, `+`, `*`, `_`, `~`, `<`, `[`, `{`, `|`, `&` and `=`. Put identifiers and code in backticks, and put code blocks in the diff.
 
-Titles, commit subjects and status lines are one line, without lists, and their code spans use one backtick.
+Headings, quotes, tables, fences, indented code, tabs and nested lists are refused. So is a URL of a milestone or a URL that ends in `+`. A code span uses 1 to 3 backticks. Titles, commit subjects and status lines are one line, without lists, and their code spans use one backtick.
 
 In a commit message, only the identity trailers (`Signed-off-by`, `Co-authored-by`, `Reviewed-by`, `Acked-by`, `Tested-by`, `Reported-by`) with the value `Name <email>` are not checked.
 
@@ -53,7 +53,7 @@ The check then joins the lines of each paragraph, so a sentence that wraps over 
 | Noun cluster (nouns in a row) | 3 words; split longer ones with "of" or a verb |
 | Instructions in one sentence | 1, unless the actions are simultaneous |
 
-Words inside backticks, URLs and identifiers do not count. A number or a version, for example 1.3.280, v1.4 or 12.5%, counts as one word.
+Words inside backticks, URLs and identifiers do not count. A number or a version, for example 1.3.280, v1.4, -1.0 or 12.5%, counts as one word.
 
 The check counts the words of a whole sentence, also when the sentence wraps over several lines.
 

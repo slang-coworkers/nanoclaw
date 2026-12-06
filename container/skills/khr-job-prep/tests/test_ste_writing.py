@@ -105,6 +105,39 @@ VERSIONED_INSTRUCTION = "Run the CTS cases on Vulkan 1.3.280 and v1.4 at 12.5% l
 VERSIONED_STATEMENT = "The CTS cases ran on Vulkan 1.3.280 and v1.4 at 12.5% load with mask 0x1F"
 
 
+# Codex round-4 examples: each one passed the round-3 adapter.
+ROUND4 = {
+    "single-dollar math": "The change will $en{su}re$ it.",
+    "math over two lines": "The change will $en{su}\nre$ it.",
+    "reference with ++": "See #123++ for the issue.",
+    "GL- alias": "See GL-123+ for the issue.",
+    "milestone reference": "See %123 for the release.",
+    "milestone URL": "See https://gitlab.example/g/p/-/milestones/12 for it.",
+    "URL ending in +s": "See https://gitlab.example/g/p/-/issues/12+s for it.",
+    "81 backticks": "This uses " + "`" * 81 + "the robust path" + "`" * 81 + ".",
+    "4 backticks": "This uses ````the robust path```` here.",
+    "caret": "The value is 2^3 here.",
+    "equals": "The value is a = b here.",
+    "ampersand": "The R&D team owns it.",
+}
+# Normal note sentences that must pass the allowlist and the checker.
+VULKAN_PROSE = (
+    "Add `VK_EXT_example` to `xml/vk.xml` and `chapters/example.adoc`.",
+    "Add `VUID-vkCmdDraw-None-02859` for the new flag.",
+    "The `vk_layer_settings.txt` file and `gen_vk.py` are unchanged.",
+    "See group/project#123 and !45 for the review.",
+    "See `my_group/my-project#7` for the first change.",
+    "The CTS runs on Vulkan 1.3.280 and SPIR-V 1.6.",
+    "The test covers 12.5% of the cases with mask 0x1F.",
+    "Ask @user for the log at https://gitlab.example/g/p/-/jobs/42.",
+    "The `C++` bindings and the ``a`b`` macro are unchanged.",
+    "Use the value -1.0 or +2 for the bound.",
+    "The reviewer said: \u201cthe change is correct\u201d, and it\u2019s done.",
+    "- Add the enum.\n- Run the tests (all of them).",
+    "Did the build stop? Yes!",
+)
+
+
 def padded(head: str, words: int) -> str:
     return head + " now" * (words - len(head.split())) + "."
 
@@ -624,6 +657,98 @@ class FinishWritingTests(unittest.TestCase):
         jr, _ = self.job()
         out = self.finish_with(jr, report(summary=example))
         self.assertIn(out["status"], ("no-change", "complete"))
+
+
+    # --- Codex round 4: a character allowlist ---------------------------------------
+
+    def test_round4_markup_is_refused_by_finish(self) -> None:
+        for i, (case, text) in enumerate(ROUND4.items()):
+            with self.subTest(case=case):
+                jr, _ = self.job(f"r4-{i}")
+                with self.assertRaises(JobError) as ctx:
+                    self.finish_with(jr, report(summary="Add the enum.\n\n" + text))
+                self.assertRegex(str(ctx.exception), r"- summary line \d+: disallowed markup")
+                self.assertFalse((jr / "result").exists())
+
+    def test_each_refused_character_is_named(self) -> None:
+        for text, ch in (("a $ b.", "$"), ("a + b.", "+"), ("50% and %7.", "%"), ("a ^ b.", "^")):
+            with self.subTest(ch=ch):
+                self.assertIn(
+                    f"the character {ch!r}",
+                    "\n".join(khrjob.ste_findings(self.check, "f", text)),
+                )
+
+    def test_normal_vulkan_prose_passes(self) -> None:
+        for text in VULKAN_PROSE:
+            with self.subTest(text=text):
+                self.assertEqual(khrjob.ste_findings(self.check, "f", text), [])
+        jr, _ = self.job()
+        out = self.finish_with(jr, report(summary="\n\n".join(VULKAN_PROSE)))
+        self.assertIn(out["status"], ("no-change", "complete"))
+        for name in ("reply.md", "note.md"):
+            self.assert_clean((jr / "result" / name).read_text(), name == "note.md")
+
+    def test_signed_numbers_are_one_word(self) -> None:
+        text = (
+            "Use the minimum depth value -1.0 for the viewport bounds test on the "
+            "target device with the default validation flags."
+        )  # 20 words, imperative
+        self.assertEqual(khrjob.ste_findings(self.check, "f", text), [])
+        self.assertEqual(
+            khrjob.ste_findings(self.check, "f", text.replace("-1.0", "-1.0 now")),
+            ["f line 1: sentence has 21 words, max 20: split it"],
+        )
+        for n in ("+2", "-0x1F", "-12.5%"):
+            with self.subTest(n=n):
+                self.assertEqual(
+                    khrjob.ste_findings(self.check, "f", text.replace("-1.0", n)), []
+                )
+
+    def test_unicode_identity_trailer_is_exempt(self) -> None:
+        jr, wt = self.job()
+        self.commit_msg(
+            wt,
+            "Add the check\n\nThe generator assigns the VUID.\n\n"
+            "Co-authored-by: Jos\u00e9 Silva <jose@example.com>\n"
+            "Signed-off-by: \u674e\u96f7 <li@example.com>",
+        )
+        out = self.finish_with(
+            jr, report(repositories=[{"path": str(wt), "summary": "Add the VUID."}])
+        )
+        self.assertEqual(out["status"], "complete")
+        for bad in (
+            "Co-authored-by: Jos\u00e9\x07 Silva <jose@example.com>",
+            "Co-authored-by: Jos\u00e9 Silva <jose@example.com> extra",
+            "Co-authored-by: <jose@example.com>",
+            "Co-authored-by: _x <jose@example.com>",
+        ):
+            with self.subTest(bad=bad):
+                self.assertNotEqual(
+                    khrjob.commit_message_findings(
+                        self.check, "a" * 40, "Add it\n\nAdd it.\n\n" + bad
+                    ),
+                    [],
+                )
+
+    def test_assumption_that_is_a_list_keeps_its_items(self) -> None:
+        jr, _ = self.job()
+        listed = "- The extension number is reserved.\n- The CTS change is separate."
+        out = self.finish_with(
+            jr,
+            report(
+                assumptions=[
+                    listed,
+                    "The VVL change is not needed.\n- It has no new VUIDs.",
+                    "- The enum is new.\n  It has no alias.",
+                ]
+            ),
+        )
+        self.assertIn(out["status"], ("no-change", "complete"))
+        for name in ("reply.md", "note.md"):
+            text = (jr / "result" / name).read_text()
+            self.assertIn("**Assumptions:**\n" + listed + "\n", text)
+            self.assertNotIn("- - ", text)
+            self.assert_clean(text, name == "note.md")
 
     # --- the Draft MR title ------------------------------------------------------------
 

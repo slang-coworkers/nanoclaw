@@ -320,9 +320,15 @@ def render_reply(
     if report.get("assumptions"):
         lines.append("**Assumptions:**")
         for a in report["assumptions"]:
-            first, *rest = a.strip().split("\n")
-            lines.append(f"- {first}")
-            lines += [("  " + line) if line.strip() else "" for line in rest]
+            # An assumption that already is a `- ` list keeps its own items.
+            listed = a.strip().startswith("- ")
+            for k, line in enumerate(a.strip().split("\n")):
+                if k == 0 and not listed:
+                    lines.append(f"- {line}")
+                elif listed and line.startswith("- "):
+                    lines.append(line)
+                else:
+                    lines.append(("  " + line) if line.strip() else "")
         lines.append("")
     problems = [p for r in repos for p in r["problems"]] + incidents
     if problems:
