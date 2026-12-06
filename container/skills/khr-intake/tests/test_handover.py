@@ -258,6 +258,21 @@ class HandoverTests(unittest.TestCase):
                 2
             ].update(projectId=PID),
             "mr-open not pushed": lambda d: d["publications"][0].update(pushed=False),
+            "request job id from another deployment": req(
+                0, jobId="dep-2:p7:issue-note:11"
+            ),
+            "manifest from another deployment": lambda d: d["source"].update(
+                deploymentId="dep-2"
+            ),
+            "pending reply from another deployment": lambda d: d["pendingReplies"][
+                0
+            ].update(
+                jobId="dep-2:p7:issue-note:24",
+                marker="<!-- khrbot:partial:dep-2:p7:issue-note:24 -->",
+            ),
+            "publication from another deployment": lambda d: d["publications"][
+                2
+            ].update(jobId="dep-2:p7:issue-note:24"),
         }
         for name, fn in cases.items():
             with self.subTest(name):

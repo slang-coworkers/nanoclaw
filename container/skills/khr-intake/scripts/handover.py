@@ -18,7 +18,9 @@ Rules:
   the file is refused;
 - a request's ``jobId`` is ``<dep>:p<project>:issue-note:<note>`` or
   ``<dep>:p<project>:merge-request-discussion-note:<mr>:<discussion>:<note>``
-  and must match the request's project, note type, note id and MR iid. It is
+  and must match the request's project, note type, note id and MR iid.
+  ``<dep>`` in every job id (requests, pending replies, publications) must
+  equal ``source.deploymentId``. A request's job id is
   null exactly when the state is ``superseded``;
 - ``replyMarkerPattern`` must equal ``REPLY_MARKER_PATTERN`` exactly. Each
   pending reply's marker must fully match it, and its job id must equal the
@@ -72,7 +74,7 @@ REPLY_MARKER_PATTERN = (
 )
 _MARKER = re.compile(REPLY_MARKER_PATTERN)
 _JOB_ID = re.compile(
-    r"[A-Za-z0-9._-]+:p(?P<pid>[0-9]+):(?:issue-note:(?P<inote>[0-9]+)"
+    r"(?P<dep>[A-Za-z0-9._-]+):p(?P<pid>[0-9]+):(?:issue-note:(?P<inote>[0-9]+)"
     r"|merge-request-discussion-note:(?P<mr>[0-9]+):[0-9a-f]+:(?P<mnote>[0-9]+))"
 )
 _HEX64 = re.compile(r"[0-9a-f]{64}")
@@ -197,7 +199,7 @@ def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[st
         if (req["jobId"] is None) != (req["state"] == "superseded"):
             raise ManifestError(f"{where}.jobId must be null exactly when superseded")
         if req["jobId"] is not None:
-            _check_job_id(req, where)
+            _check_job_id(req, where, src["deploymentId"])
             job_ids.add(req["jobId"])
         _int(req["replyNoteId"], f"{where}.replyNoteId", nullable=True)
         _str(req["topicBranch"], f"{where}.topicBranch", nullable=True)
@@ -219,6 +221,7 @@ def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[st
             raise ManifestError(f"{where}.noteableType must be Issue or MergeRequest")
         _int(rep["noteableIid"], f"{where}.noteableIid")
         _str(rep["jobId"], f"{where}.jobId")
+        _check_dep(rep["jobId"], where, src["deploymentId"])
         _str(rep["marker"], f"{where}.marker")
         marker = _MARKER.fullmatch(rep["marker"])
         if not marker:
@@ -232,7 +235,7 @@ def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[st
             raise ManifestError(f"duplicate pending reply for job {rep['jobId']}")
         reply_keys.add(rkey)
 
-    _publications(doc["publications"], job_ids)
+    _publications(doc["publications"], job_ids, src["deploymentId"])
 
     if doc["replyMarkerPattern"] != REPLY_MARKER_PATTERN:
         raise ManifestError("replyMarkerPattern is not the canonical pattern")
@@ -241,11 +244,19 @@ def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[st
     return doc
 
 
-def _check_job_id(req: dict[str, Any], where: str) -> None:
-    """The job id must name this request's project, note type, note and MR."""
-    m = _JOB_ID.fullmatch(req["jobId"])
+def _check_dep(job_id: str, where: str, deployment: str) -> re.Match[str]:
+    """A job id must parse and its ``<dep>`` part must equal source.deploymentId."""
+    m = _JOB_ID.fullmatch(job_id)
     if not m:
         raise ManifestError(f"{where}.jobId is not a source job id")
+    if m.group("dep") != deployment:
+        raise ManifestError(f"{where}.jobId names another deployment")
+    return m
+
+
+def _check_job_id(req: dict[str, Any], where: str, deployment: str) -> None:
+    """The job id must name this deployment and this request's project, note type, note and MR."""
+    m = _check_dep(req["jobId"], where, deployment)
     is_issue = m.group("inote") is not None
     note = int(m.group("inote") or m.group("mnote"))
     if (
@@ -257,7 +268,7 @@ def _check_job_id(req: dict[str, Any], where: str) -> None:
         raise ManifestError(f"{where}.jobId does not match the request")
 
 
-def _publications(items: Any, job_ids: set[str]) -> None:
+def _publications(items: Any, job_ids: set[str], deployment: str) -> None:
     """Validate the source bot's publication records. Intake never acts on them."""
     if not isinstance(items, list):
         raise ManifestError("publications must be a list")
@@ -266,6 +277,7 @@ def _publications(items: Any, job_ids: set[str]) -> None:
         where = f"publications[{i}]"
         _keys(pub, where, PUBLICATION_FIELDS)
         _str(pub["jobId"], f"{where}.jobId")
+        _check_dep(pub["jobId"], where, deployment)
         _int(pub["projectId"], f"{where}.projectId")
         _str(pub["repository"], f"{where}.repository")
         _str(pub["topicBranch"], f"{where}.topicBranch")
