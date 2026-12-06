@@ -38,6 +38,7 @@ import hashlib
 import json
 import os
 import random
+import secrets
 import signal
 import socket
 import stat
@@ -53,7 +54,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import handover
 import staging
-from confirm import InboundConfirmer
+from confirm import InboundConfirmer, token_line
 from context import find_hunk, position_of, reference_context, snapshot, split_budget
 from gitlab_read import BudgetExceeded, GitLabError, ReadOnlyError, ReadOnlyGitLab
 from mention import DEFAULT_MODEL_ALIASES, parse_mention
@@ -62,6 +63,9 @@ from state import StateError, Store, instance_lock, now_iso, row_dict
 
 DEFAULT_INTERVAL = 15
 MAX_BACKOFF = 900
+# A queued request is released only after a sweep that started at least this
+# long after its to-do was created (GitLab and host clocks may differ).
+RELEASE_MARGIN = timedelta(seconds=30)
 MODEL_OVERRIDE_REPLY = (
     "model overrides are not supported yet; the job runs on the default model "
     "only when no override is given"
@@ -78,6 +82,8 @@ _CONFIG_KEYS = {
     "platformId",
     "stateDir",
     "jobsDir",
+    "groupDir",
+    "agentGroupId",
     "dataDir",
     "intervalSeconds",
     "maxRequestsPerProject",
@@ -122,11 +128,12 @@ def check_outside_repo(
     """Refuse confidential paths inside the checkout.
 
     ``allow_groups`` permits ``<checkout>/groups/``: the install's per-group
-    data, which the checkout's .gitignore excludes and the agent mounts.
+    data, which the checkout's .gitignore excludes and the agent mounts. With
+    it, only the parent is resolved: the path itself may be agent-writable.
     """
     if root is None:
         return
-    resolved = path.resolve()
+    resolved = path.parent.resolve() / path.name if allow_groups else path.resolve()
     if not resolved.is_relative_to(root):
         return
     if (
@@ -153,13 +160,15 @@ class Config:
     platform_id: str
     state_dir: Path
     jobs_dir: Path
+    group_dir: Path
+    agent_group_id: str
     data_dir: Path
     interval: float = DEFAULT_INTERVAL
     max_requests: int = 200
     drain_requests: int = 100
-    max_pages: int = 5
+    max_pages: int = 20
     snapshot_pages: int = 10
-    done_interval: int = DEFAULT_INTERVAL
+    done_interval: int = 10
     confirm_timeout: float = 30.0
     model_aliases: frozenset[str] = DEFAULT_MODEL_ALIASES
 
@@ -168,15 +177,22 @@ class Config:
         return {"username": self.username, "userId": self.user_id}
 
     @property
-    def jobs_root(self) -> Path:
-        """The trusted root for staging: the jobs dir's parent, fully resolved."""
-        return self.jobs_dir.parent.resolve()
+    def jobs_parts(self) -> tuple[str, ...]:
+        """The jobs dir as path components below the group folder (the anchor)."""
+        return self.jobs_dir.relative_to(self.group_dir).parts
 
 
 def _pos_int(doc: dict[str, Any], key: str, default: int) -> int:
     value = doc.get(key, default)
     if type(value) is not int or value <= 0:
         raise ConfigError(f"{key} must be a positive integer")
+    return value
+
+
+def _nonneg_int(doc: dict[str, Any], key: str, default: int) -> int:
+    value = doc.get(key, default)
+    if type(value) is not int or value < 0:
+        raise ConfigError(f"{key} must be a non-negative integer")
     return value
 
 
@@ -212,6 +228,8 @@ def load_config(path: Path, root: Path | None) -> Config:
         "platformId",
         "stateDir",
         "jobsDir",
+        "groupDir",
+        "agentGroupId",
     ):
         if key not in doc:
             raise ConfigError(f"config lacks {key}")
@@ -254,18 +272,31 @@ def load_config(path: Path, root: Path | None) -> Config:
         activation = parse_ts(doc["activationAfter"])
     except (TypeError, ValueError):
         raise ConfigError("activationAfter must be ISO-8601 with a timezone") from None
-    for key in ("channelType", "platformId", "cliSocket", "stateDir", "jobsDir"):
+    for key in (
+        "channelType",
+        "platformId",
+        "cliSocket",
+        "stateDir",
+        "jobsDir",
+        "groupDir",
+        "agentGroupId",
+    ):
         if not isinstance(doc[key], str) or not doc[key]:
             raise ConfigError(f"{key} must be a non-empty string")
     if "dataDir" in doc and (not isinstance(doc["dataDir"], str) or not doc["dataDir"]):
         raise ConfigError("dataDir must be a non-empty string")
     state_dir = Path(doc["stateDir"]).expanduser()
     jobs_dir = Path(doc["jobsDir"]).expanduser()
-    if not jobs_dir.is_absolute() or jobs_dir.name in ("", ".", ".."):
-        raise ConfigError("jobsDir must be an absolute path to a directory")
+    group_dir = Path(doc["groupDir"]).expanduser()
+    for key, p in (("jobsDir", jobs_dir), ("groupDir", group_dir)):
+        if not p.is_absolute() or p.name in ("", ".", "..") or ".." in p.parts:
+            raise ConfigError(f"{key} must be an absolute path to a directory")
+    # Lexical check only: nothing below the anchor is resolved.
+    if not jobs_dir.is_relative_to(group_dir) or jobs_dir == group_dir:
+        raise ConfigError("jobsDir must be inside groupDir (the staging anchor)")
     cli_socket = Path(doc["cliSocket"]).expanduser()
     check_outside_repo(state_dir, "stateDir", root)
-    check_outside_repo(jobs_dir, "jobsDir", root, allow_groups=True)
+    check_outside_repo(group_dir, "groupDir", root, allow_groups=True)
     aliases = doc.get("modelAliases")
     if aliases is not None and (
         not isinstance(aliases, list)
@@ -274,8 +305,12 @@ def load_config(path: Path, root: Path | None) -> Config:
         raise ConfigError("modelAliases must be a list of names")
     max_requests = _pos_int(doc, "maxRequestsPerProject", 200)
     drain = _pos_int(doc, "drainRequests", max(1, max_requests // 2))
-    if drain >= max_requests:
-        raise ConfigError("drainRequests must be less than maxRequestsPerProject")
+    if max_requests - drain < 1:
+        # Discovery needs at least one request per poll to advance the sweep.
+        raise ConfigError(
+            "drainRequests must leave discovery at least 1 request per poll "
+            "(drainRequests < maxRequestsPerProject)"
+        )
     try:
         ReadOnlyGitLab(doc["gitlabUrl"], transport=lambda _url: ([], {}))
     except ReadOnlyError as exc:
@@ -292,13 +327,15 @@ def load_config(path: Path, root: Path | None) -> Config:
         platform_id=doc["platformId"],
         state_dir=state_dir,
         jobs_dir=jobs_dir,
+        group_dir=group_dir,
+        agent_group_id=doc["agentGroupId"],
         data_dir=Path(doc.get("dataDir") or cli_socket.parent).expanduser(),
         interval=_number(doc, "intervalSeconds", DEFAULT_INTERVAL, 5),
         max_requests=max_requests,
         drain_requests=drain,
-        max_pages=_pos_int(doc, "maxPagesPerScan", 5),
+        max_pages=_pos_int(doc, "maxPagesPerScan", 20),
         snapshot_pages=_pos_int(doc, "snapshotPagesPerPoll", 10),
-        done_interval=_pos_int(doc, "doneIntervalSeconds", DEFAULT_INTERVAL),
+        done_interval=_nonneg_int(doc, "doneIntervalSeconds", 10),
         confirm_timeout=_number(doc, "confirmTimeoutSeconds", 30, 0),
         model_aliases=frozenset(a.lower() for a in aliases)
         if aliases
@@ -370,11 +407,13 @@ class Request:
     account: dict[str, Any]
     job: str = ""
     thread: str = ""
+    injection_id: str = ""
     files: dict[str, str] = field(default_factory=dict)
 
     def finish(self) -> None:
         c = self.cand
         self.job = job_id(c.project_id, self.kind, c.noteable_iid, c.note_id)
+        self.injection_id = secrets.token_hex(16)
         self.thread = thread_id(c.project_id, self.kind, c.noteable_iid)
         request = {
             "source_key": f"live:p{c.project_id}:"
@@ -429,7 +468,8 @@ class Request:
             f"Live request (watch-only: never publish) from "
             f"@{self.note['author'].get('username')} on project {self.cand.project_id} "
             f"{where}.\n"
-            f"The request is in /workspace/agent/jobs/{self.job}/request.json."
+            f"The request is in /workspace/agent/jobs/{self.job}/request.json.\n"
+            f"{token_line(self.injection_id)}"
         )
 
 
@@ -479,7 +519,10 @@ class Intake:
         self.out = out
         self.now = now
         self.confirmer = confirmer or InboundConfirmer(
-            config.data_dir, config.channel_type, config.platform_id
+            config.data_dir,
+            config.agent_group_id,
+            config.channel_type,
+            config.platform_id,
         )
         self.uid = os.getuid() if uid is None else uid
         self._users: dict[int, dict[str, Any]] = {}
@@ -527,8 +570,23 @@ class Intake:
         totals = {"candidates": 0, "injected": 0, "rejected": 0, "errors": 0}
         self.check_state()
         if not self.dry_run:
+            try:
+                staging.check_anchor(self.config.group_dir, self.uid)
+            except (staging.UnsafePath, OSError) as exc:
+                raise StateError(
+                    f"groupDir is not a safe staging anchor: {exc}"
+                ) from None
             settled = self.store.reconcile_intents(
-                lambda job: self.confirmer.confirmed(job, 0)
+                lambda row: self.confirmer.confirmed(
+                    row["injection_id"],
+                    thread_id(
+                        row["project_id"],
+                        "issue" if row["noteable_type"] == "Issue" else "mr",
+                        row["noteable_iid"],
+                    ),
+                    parse_ts(row["first_seen"]),
+                    0,
+                )
             )
             for row, status in settled:
                 self.log(
@@ -607,14 +665,35 @@ class Intake:
         if not self.dry_run:
             self.store.poll_failed(project_id, str(exc), until)
 
+    def _coverage(self, project_id: int) -> tuple[bool, datetime | None]:
+        """(gated, covered until). Ungated when no source reports sweeps."""
+        marks = [
+            s.covered_until(project_id, self.store)
+            for s in self.sources
+            if hasattr(s, "covered_until")
+        ]
+        if not marks:
+            return False, None
+        if any(m is None for m in marks):
+            return True, None
+        return True, min(m for m in marks if m is not None)
+
     def _drain(self, project_id: int, totals: dict[str, int]) -> None:
         held: set[tuple[str, int]] = set()
+        gated, covered = self._coverage(project_id)
         for row in self.store.queued(project_id):
             if self.stop:
                 return
             cand = _cand(row)
             thread = (cand.noteable_type, cand.noteable_iid)
             if thread in held:
+                continue
+            if gated and (
+                covered is None or covered < cand.event_created_at + RELEASE_MARGIN
+            ):
+                # Not yet covered by a complete sweep: an earlier note of this
+                # thread may still be undiscovered. Hold the lane, in note order.
+                held.add(thread)
                 continue
             if self.store.get(cand.project_id, cand.note_id) is not None:
                 self.store.unqueue(cand.project_id, cand.note_id)
@@ -875,15 +954,15 @@ class Intake:
             "intent",
             job_id=req.job,
             data_sha256=req.data_sha256(),
+            injection_id=req.injection_id,
         )
+        intent_at = self.now()
         self.log(
             "intent", project=c.project_id, note=c.note_id, job=req.job, origin=origin
         )
         # 2. Stage, never following a link. Nothing is sent yet.
         try:
-            staging.stage(
-                cfg.jobs_root, cfg.jobs_dir.name, req.job, req.files, self.uid
-            )
+            staging.stage(cfg.group_dir, cfg.jobs_parts, req.job, req.files, self.uid)
         except staging.AlreadyStaged:
             return self._needs_operator(
                 c, req.job, "job already staged outside this state"
@@ -925,13 +1004,15 @@ class Intake:
                 c, req.job, f"send failed: {type(exc).__name__}"
             )
         # 4. Confirm in the session's inbound.db before calling it injected.
-        if not self.confirmer.confirmed(req.job, cfg.confirm_timeout):
+        if not self.confirmer.confirmed(
+            req.injection_id, req.thread, intent_at, cfg.confirm_timeout
+        ):
             return self._needs_operator(
                 c, req.job, "sent but not confirmed in the session inbound.db"
             )
         try:
             staging.mark_injected(
-                cfg.jobs_root, cfg.jobs_dir.name, req.job, now_iso(), self.uid
+                cfg.group_dir, cfg.jobs_parts, req.job, now_iso(), self.uid
             )
         except OSError as exc:
             self.log(

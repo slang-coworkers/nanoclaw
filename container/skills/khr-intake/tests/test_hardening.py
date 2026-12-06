@@ -17,7 +17,15 @@ import world
 from context import CONTEXT_MAX_CHARS
 from fake_gitlab import FakeGitLab, Status
 from intake import Pending
+from state import StateError
 from test_pipeline import Base, cand
+
+TOKEN = "0123456789abcdef0123456789abcdef"
+TO = {
+    "channelType": "dashboard",
+    "platformId": "dashboard:khr",
+    "threadId": "khr:p7:issue:5",
+}
 from world import PID, note, set_todos, todo
 
 
@@ -90,13 +98,12 @@ class StagingSymlinkTests(Base):
         self.assertEqual(self.env.sent, [])
         self.untouched()
 
-    def test_wrong_owner_needs_operator(self) -> None:
+    def test_wrong_owner_is_refused(self) -> None:
         it = self.intake()
         it.uid = os.getuid() + 1
-        it.poll_once()
-        status, reason = self.status(it)
-        self.assertEqual(status, "needs-operator")
-        self.assertIn("not owned by the host user", reason)
+        with self.assertRaises(StateError) as cm:
+            it.poll_once()
+        self.assertIn("not owned by the host user", str(cm.exception))
         self.assertEqual(self.env.sent, [])
 
 
@@ -126,15 +133,12 @@ class ConfirmationTests(Base):
     def test_interrupted_intent_found_in_inbound_is_injected(self) -> None:
         it = self.intake()
         it.check_state()
-        it.store.record(PID, 11, "Issue", 5, "intent", job_id="p7-i5-n11")
+        it.store.record(
+            PID, 11, "Issue", 5, "intent", job_id="p7-i5-n11", injection_id=TOKEN
+        )
         it.store.close()
         self.env.host.accept(
-            "/khr-implement job=p7-i5-n11\n\nbody",
-            {
-                "channelType": "dashboard",
-                "platformId": "dashboard:khr",
-                "threadId": "t",
-            },
+            f"/khr-implement job=p7-i5-n11\n\nbody\nkhr-injection: {TOKEN}", TO
         )
         set_todos(self.env.routes, [todo(1, 11)])
         it2 = self.intake()
@@ -160,10 +164,17 @@ class DiscoveryQueueTests(Base):
 
     def test_later_scan_failure_keeps_earlier_candidates(self) -> None:
         set_todos(self.env.routes, [todo(1, 11)])
-        self.env.routes[world.todo_key("done", "mentioned")] = Status(429)
+        key = world.todo_key("done", "mentioned")
+        self.env.routes[key] = Status(429)
         it = self.intake()
         totals = it.poll_once()
         self.assertEqual(totals["errors"], 1)
+        # Queued, not lost; released only after a complete sweep.
+        self.assertEqual(it.store.queue_size(), 1)
+        self.assertEqual(self.env.sent, [])
+        self.env.routes[key] = []
+        it.store.poll_ok(PID)  # end the backoff
+        it.poll_once()
         self.assertEqual(self.jobs(), ["p7-i5-n11"])
 
     def test_queue_survives_a_restart(self) -> None:
@@ -185,7 +196,8 @@ class DiscoveryQueueTests(Base):
         self.env.config_doc["drainRequests"] = 20
         set_todos(self.env.routes, [todo(1, 11), todo(2, 12), todo(3, 13), todo(4, 14)])
         it = self.intake()
-        it.poll_once()
+        for _ in range(6):
+            it.poll_once()
         events = self.env.events()
         self.assertIn(
             ("budget-reached", "discovery"),

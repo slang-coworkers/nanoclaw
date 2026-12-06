@@ -325,7 +325,36 @@ def apply(store: Store, doc: dict[str, Any]) -> dict[str, int]:
         "alreadyInjected": 0,
     }
     ts = now_iso()
+    src = doc["source"]
+    exported = parse_ts(src["exportedAt"])
     with store.tx() as db:
+        # Manifests of one deployment apply in export order. The same snapshot
+        # again changes nothing; an older one is refused before any change.
+        latest = max(
+            (
+                (parse_ts(r[1]), r[0])
+                for r in db.execute(
+                    "SELECT state_sha256, exported_at FROM handover_imports "
+                    "WHERE deployment_id = ?",
+                    (src["deploymentId"],),
+                )
+            ),
+            default=None,
+        )
+        if latest is not None:
+            if exported < latest[0]:
+                raise StateError(
+                    "manifest is older than the last accepted one for this deployment"
+                )
+            if exported == latest[0]:
+                if src["stateSha256"] != latest[1]:
+                    raise StateError(
+                        "manifest has the exportedAt of the last accepted one "
+                        "but another stateSha256"
+                    )
+                counts["unchanged"] = len(doc["requests"])
+                counts["publications"] = len(doc["publications"])
+                return counts
         stored = store.meta("activation_after")
         if stored is not None and parse_ts(stored) != activation:
             raise StateError("state already has a different activation boundary")
@@ -447,9 +476,8 @@ def apply(store: Store, doc: dict[str, Any]) -> dict[str, int]:
         if account_id is None:
             store.set_meta("account_id", str(doc["account"]["userId"]))
         store.set_meta("reply_marker_pattern", doc["replyMarkerPattern"])
-        src = doc["source"]
         db.execute(
-            "INSERT OR IGNORE INTO handover_imports(state_sha256, deployment_id, "
+            "INSERT OR REPLACE INTO handover_imports(state_sha256, deployment_id, "
             "exported_at, source_schema, imported_at, requests) VALUES (?, ?, ?, ?, ?, ?)",
             (
                 src["stateSha256"],

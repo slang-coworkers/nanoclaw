@@ -298,6 +298,8 @@ class HandoverTests(unittest.TestCase):
     def test_newer_manifest_closes_an_open_item(self) -> None:
         self.import_(GOOD)
         newer = copy.deepcopy(GOOD)
+        newer["source"]["exportedAt"] = "2026-11-21T00:00:00Z"
+        newer["source"]["stateSha256"] = "b" * 64
         newer["requests"][1]["state"] = "done"
         self.assertEqual(self.import_(newer)[0], 0)
         self.assertEqual(self.status()["handoverOpen"], [])

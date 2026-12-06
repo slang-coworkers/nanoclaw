@@ -64,6 +64,7 @@ CREATE TABLE IF NOT EXISTS requests (
   reason TEXT,
   job_id TEXT,
   data_sha256 TEXT,
+  injection_id TEXT,
   handover_state TEXT,
   handover_json TEXT,
   first_seen TEXT NOT NULL,
@@ -153,6 +154,7 @@ class Store:
         # A read-only store (dry run) keeps queue and snapshot progress in memory.
         self._mem_queue: dict[tuple[int, int], dict[str, Any]] = {}
         self._mem_progress: dict[tuple[int, int], tuple[int, str]] = {}
+        self._mem_cursors: dict[tuple[int, str], str] = {}
         path = state_dir / DB_NAME
         if readonly:
             if path.exists():
@@ -225,6 +227,7 @@ class Store:
         reason: str | None = None,
         job_id: str | None = None,
         data_sha256: str | None = None,
+        injection_id: str | None = None,
     ) -> None:
         """Insert a new intake row. Fails if the key already exists.
 
@@ -236,8 +239,9 @@ class Store:
                 self._unqueue(project_id, note_id)
             self.db.execute(
                 "INSERT INTO requests(project_id, note_id, noteable_type, noteable_iid, "
-                "origin, status, reason, job_id, data_sha256, first_seen, updated_at) "
-                "VALUES (?, ?, ?, ?, 'intake', ?, ?, ?, ?, ?, ?)",
+                "origin, status, reason, job_id, data_sha256, injection_id, "
+                "first_seen, updated_at) "
+                "VALUES (?, ?, ?, ?, 'intake', ?, ?, ?, ?, ?, ?, ?)",
                 (
                     project_id,
                     note_id,
@@ -247,6 +251,7 @@ class Store:
                     reason,
                     job_id,
                     data_sha256,
+                    injection_id,
                     ts,
                     ts,
                 ),
@@ -273,11 +278,11 @@ class Store:
             )
 
     def reconcile_intents(
-        self, confirmed: Any = lambda job: False
+        self, confirmed: Any = lambda row: False
     ) -> list[tuple[sqlite3.Row, str]]:
         """Settle every leftover ``intent``. Call under the lock.
 
-        An intent whose line the host already accepted (``confirmed(job)``)
+        An intent whose line the host already accepted (``confirmed(row)``)
         becomes ``injected``. Every other one becomes ``needs-operator``.
         """
         rows = self.db.execute(
@@ -285,7 +290,7 @@ class Store:
         ).fetchall()
         settled = []
         for row in rows:
-            ok = bool(row["job_id"]) and confirmed(row["job_id"])
+            ok = bool(row["injection_id"]) and confirmed(row)
             status = "injected" if ok else "needs-operator"
             reason = (
                 "confirmed after an interruption"
@@ -320,6 +325,8 @@ class Store:
         """
         added = 0
         if self.readonly:
+            if scan is not None:
+                self._mem_cursors[(scan[0], scan[1])] = scan[2]
             for c in cands:
                 key = (c.project_id, c.note_id)
                 if key not in self._mem_queue and self.get(*key) is None:
@@ -433,6 +440,13 @@ class Store:
             "SELECT * FROM poll_state WHERE project_id = ? AND scan = ?",
             (project_id, scan),
         ).fetchone()
+
+    def cursor(self, project_id: int, scan: str) -> str | None:
+        """A scan's saved cursor JSON (a dry run's lives in memory)."""
+        if (project_id, scan) in self._mem_cursors:
+            return self._mem_cursors[(project_id, scan)]
+        row = self.poll_row(project_id, scan)
+        return row["cursor"] if row else None
 
     def poll_rows(self) -> list[sqlite3.Row]:
         return self.db.execute(

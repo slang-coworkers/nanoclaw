@@ -171,60 +171,114 @@ def set_todos(r: dict[str, Any], todos: list[dict]) -> None:
 
 
 class FakeHost:
-    """The nanoclaw host side of injection: a central DB and one session inbound.db.
+    """The nanoclaw host side of injection: a central DB and session inbound.dbs.
 
-    ``accept(text, to)`` writes the routed line as a ``messages_in`` row, as the
-    router does. Set ``accepting = False`` to model a line the host dropped.
+    ``accept(text, to)`` writes the routed line as the router does: a waking
+    ``chat`` row from the CLI sender, in the session that the wiring's session
+    mode picks. Set ``accepting = False`` to model a line the host dropped.
     """
 
-    def __init__(self, data_dir: Path, channel_type: str, platform_id: str):
+    def __init__(
+        self,
+        data_dir: Path,
+        channel_type: str,
+        platform_id: str,
+        agent_group: str = "ag-1",
+        session_mode: str = "shared",
+    ):
         self.data_dir = data_dir
+        self.agent_group = agent_group
         self.accepting = True
-        session_dir = data_dir / "v2-sessions" / "ag-1" / "sess-1"
-        session_dir.mkdir(parents=True)
-        central = sqlite3.connect(data_dir / "v2.db")
-        central.executescript(
+        self.seq = 0
+        data_dir.mkdir(parents=True)
+        self.central = data_dir / "v2.db"
+        db = sqlite3.connect(self.central)
+        db.executescript(
             "CREATE TABLE messaging_groups (id TEXT PRIMARY KEY, channel_type TEXT, "
             "platform_id TEXT, instance TEXT);"
+            "CREATE TABLE messaging_group_agents (id TEXT PRIMARY KEY, "
+            "messaging_group_id TEXT, agent_group_id TEXT, session_mode TEXT);"
             "CREATE TABLE sessions (id TEXT PRIMARY KEY, agent_group_id TEXT, "
             "messaging_group_id TEXT, thread_id TEXT);"
         )
-        central.execute(
+        db.execute(
             "INSERT INTO messaging_groups VALUES ('mg-1', ?, ?, ?)",
             (channel_type, platform_id, channel_type),
         )
-        central.execute("INSERT INTO sessions VALUES ('sess-1', 'ag-1', 'mg-1', NULL)")
-        central.commit()
-        central.close()
-        self.inbound = session_dir / "inbound.db"
-        db = sqlite3.connect(self.inbound)
         db.execute(
-            "CREATE TABLE messages_in (id TEXT PRIMARY KEY, seq INTEGER, kind TEXT, "
-            "timestamp TEXT, status TEXT, platform_id TEXT, channel_type TEXT, "
-            "thread_id TEXT, content TEXT NOT NULL)"
+            "INSERT INTO messaging_group_agents VALUES ('w-1', 'mg-1', ?, ?)",
+            (agent_group, session_mode),
         )
         db.commit()
         db.close()
-        self.seq = 0
+        self.mode = session_mode
 
-    def accept(self, text: str, to: dict) -> None:
-        if not self.accepting:
-            return
+    def session(self, thread: str | None) -> Path:
+        """The session dir for a thread, created as the router would."""
+        key = thread if self.mode == "per-thread" else None
+        db = sqlite3.connect(self.central)
+        row = db.execute(
+            "SELECT id FROM sessions WHERE agent_group_id = ? AND thread_id IS ?",
+            (self.agent_group, key),
+        ).fetchone()
+        if row is None:
+            sid = f"sess-{len(db.execute('SELECT id FROM sessions').fetchall()) + 1}"
+            db.execute(
+                "INSERT INTO sessions VALUES (?, ?, 'mg-1', ?)",
+                (sid, self.agent_group, key),
+            )
+            db.commit()
+        else:
+            sid = row[0]
+        db.close()
+        path = self.data_dir / "v2-sessions" / self.agent_group / sid
+        if not path.exists():
+            path.mkdir(parents=True)
+            idb = sqlite3.connect(path / "inbound.db")
+            idb.execute(
+                "CREATE TABLE messages_in (id TEXT PRIMARY KEY, seq INTEGER, "
+                "kind TEXT NOT NULL, timestamp TEXT NOT NULL, status TEXT, "
+                "trigger INTEGER NOT NULL DEFAULT 1, platform_id TEXT, "
+                "channel_type TEXT, thread_id TEXT, content TEXT NOT NULL)"
+            )
+            idb.commit()
+            idb.close()
+        return path
+
+    def write(
+        self,
+        to: dict,
+        content: dict,
+        trigger: int = 1,
+        kind: str = "chat",
+        when: str | None = None,
+        session_thread: str | None = "same",
+    ) -> None:
+        """Write one messages_in row (tests use it to plant look-alike rows)."""
+        thread = to["threadId"] if session_thread == "same" else session_thread
+        path = self.session(thread) / "inbound.db"
         self.seq += 2
-        db = sqlite3.connect(self.inbound)
+        db = sqlite3.connect(path)
         db.execute(
-            "INSERT INTO messages_in VALUES (?, ?, 'chat', '', 'pending', ?, ?, ?, ?)",
+            "INSERT INTO messages_in VALUES (?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?)",
             (
                 f"m{self.seq}",
                 self.seq,
+                kind,
+                when or datetime.now(timezone.utc).isoformat(),
+                trigger,
                 to["platformId"],
                 to["channelType"],
                 to["threadId"],
-                json.dumps({"text": text, "sender": "cli:local"}),
+                json.dumps(content),
             ),
         )
         db.commit()
         db.close()
+
+    def accept(self, text: str, to: dict) -> None:
+        if self.accepting:
+            self.write(to, {"text": text, "sender": "cli", "senderId": "cli:local"})
 
 
 class Env:
@@ -239,6 +293,7 @@ class Env:
         self.log_out = io.StringIO()
         self.out = io.StringIO()
         self.host = FakeHost(self.dir / "data", "dashboard", "dashboard:khr")
+        (self.dir / "group").mkdir()
         self.config_doc = {
             "gitlabUrl": URL,
             "account": {"username": "bot", "userId": BOT},
@@ -249,7 +304,10 @@ class Env:
             "channelType": "dashboard",
             "platformId": "dashboard:khr",
             "stateDir": str(self.dir / "state"),
-            "jobsDir": str(self.dir / "jobs"),
+            "groupDir": str(self.dir / "group"),
+            "jobsDir": str(self.dir / "group" / "jobs"),
+            "agentGroupId": "ag-1",
+            "doneIntervalSeconds": 0,
             "modelAliases": ["fast", "deep"],
             "dataDir": str(self.dir / "data"),
             "confirmTimeoutSeconds": 1,
@@ -287,7 +345,14 @@ class Env:
         log = self.log
 
         if sources is None:
-            sources = [TodoSource(gl, done_interval_seconds=15, log=log)]
+            sources = [
+                TodoSource(
+                    gl,
+                    max_pages=config.max_pages,
+                    done_interval_seconds=config.done_interval,
+                    log=log,
+                )
+            ]
         return Intake(
             config,
             gl,

@@ -4,10 +4,13 @@ The jobs directory sits inside the agent group's workspace, which the agent can
 write. So the agent can plant a symlink where the host is about to write. Every
 write here goes through directory file descriptors:
 
-- the walk starts at a trusted root: the jobs directory's parent, given as a
-  fully resolved path and owned by the host user;
-- each lower component is opened relative to its parent with
-  ``O_DIRECTORY | O_NOFOLLOW`` and must be owned by the host user;
+- the walk starts at a trusted anchor: the agent group's folder. Its parent
+  (``groups/``) is host-owned and not mounted into any container, so the agent
+  cannot replace the anchor. The parent is opened by path and must be owned by
+  the host user; the anchor is opened from it with ``O_NOFOLLOW``;
+- every component below the anchor (for example ``incoming/jobs/<job>``) is
+  opened relative to its parent with ``O_DIRECTORY | O_NOFOLLOW`` and must be
+  owned by the host user. Nothing below the anchor is ever resolved by path;
 - a file is written to a fresh temporary name with
   ``O_CREAT | O_EXCL | O_NOFOLLOW``, then renamed over the target, both relative
   to the directory descriptor. A rename replaces a planted symlink itself; it
@@ -65,20 +68,48 @@ def _open_dir(name: str, dir_fd: int, uid: int, create: bool) -> int:
     return fd
 
 
+def _check_name(name: str) -> None:
+    if not name or name in (".", "..") or os.sep in name:
+        raise UnsafePath("bad staging path component")
+
+
+def _open_anchor(anchor: Path, uid: int) -> int:
+    """Open the anchor: its host-owned parent by path, then the anchor itself."""
+    if not anchor.is_absolute():
+        raise UnsafePath("the staging anchor must be absolute")
+    _check_name(anchor.name)
+    parent = os.open(anchor.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        _check_owner(parent, uid, "the anchor's parent")
+        return _open_dir(anchor.name, parent, uid, create=False)
+    finally:
+        os.close(parent)
+
+
+def check_anchor(anchor: Path, uid: int | None = None) -> None:
+    """Raise ``UnsafePath`` unless the anchor and its parent are host-owned dirs."""
+    try:
+        os.close(_open_anchor(anchor, os.getuid() if uid is None else uid))
+    except FileNotFoundError:
+        raise UnsafePath("the staging anchor does not exist") from None
+
+
 @contextmanager
 def job_dir(
-    root: Path, jobs_name: str, job: str, uid: int | None = None, create: bool = True
+    anchor: Path,
+    parts: tuple[str, ...],
+    job: str,
+    uid: int | None = None,
+    create: bool = True,
 ) -> Iterator[int]:
-    """Yield a descriptor for ``<root>/<jobs_name>/<job>``, walked safely."""
+    """Yield a descriptor for ``<anchor>/<parts...>/<job>``, walked safely."""
     uid = os.getuid() if uid is None else uid
-    if not root.is_absolute() or os.sep in jobs_name or os.sep in job:
-        raise UnsafePath("bad staging path")
-    root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    fds = [root_fd]
+    for name in (*parts, job):
+        _check_name(name)
+    fds = [_open_anchor(anchor, uid)]
     try:
-        _check_owner(root_fd, uid, "the jobs root")
-        fds.append(_open_dir(jobs_name, root_fd, uid, create))
-        fds.append(_open_dir(job, fds[-1], uid, create))
+        for name in (*parts, job):
+            fds.append(_open_dir(name, fds[-1], uid, create))
         yield fds[-1]
     finally:
         for fd in reversed(fds):
@@ -117,10 +148,14 @@ def has_marker(dir_fd: int) -> bool:
 
 
 def stage(
-    root: Path, jobs_name: str, job: str, files: dict[str, str], uid: int | None = None
+    anchor: Path,
+    parts: tuple[str, ...],
+    job: str,
+    files: dict[str, str],
+    uid: int | None = None,
 ) -> None:
     """Write every job file. Refuses a job that already holds the marker."""
-    with job_dir(root, jobs_name, job, uid) as fd:
+    with job_dir(anchor, parts, job, uid) as fd:
         if has_marker(fd):
             raise AlreadyStaged("job already staged")
         for name, content in files.items():
@@ -128,7 +163,7 @@ def stage(
 
 
 def mark_injected(
-    root: Path, jobs_name: str, job: str, stamp: str, uid: int | None = None
+    anchor: Path, parts: tuple[str, ...], job: str, stamp: str, uid: int | None = None
 ) -> None:
-    with job_dir(root, jobs_name, job, uid, create=False) as fd:
+    with job_dir(anchor, parts, job, uid, create=False) as fd:
         write_at(fd, MARKER, stamp + "\n")

@@ -15,7 +15,8 @@ A source implements ``EventSource``:
   candidate in again is harmless; the queue dedupes on ``(project_id, note_id)``.
 
 The pipeline drains the queue separately, with its own share of the request
-budget, whether or not the source finished.
+budget. A source may also have ``covered_until(project_id, sink)``: then a
+queued candidate is released only after a complete sweep covers it.
 
 ``TodoSource`` reads the bot account's GitLab to-do list. It reads ``pending``
 and ``done`` to-dos, because the source bot may mark a to-do done within
@@ -36,6 +37,9 @@ from gitlab_read import GitLabError, ReadOnlyGitLab
 
 TODO_STATES = ("pending", "done")
 TODO_ACTIONS = ("mentioned", "directly_addressed")
+# One sweep reads these lists in this order. Pending comes before done.
+SCANS = tuple((state, action) for state in TODO_STATES for action in TODO_ACTIONS)
+SWEEP = "todo-sweep"
 NOTEABLE_TYPES = ("Issue", "MergeRequest")
 _NOTE_ANCHOR = re.compile(r"note_(\d+)")
 
@@ -59,7 +63,7 @@ class Sink(Protocol):
         self, cands: list[Candidate], scan: tuple[int, str, str] | None = None
     ) -> int: ...
 
-    def poll_row(self, project_id: int, scan: str) -> Any: ...
+    def cursor(self, project_id: int, scan: str) -> str | None: ...
 
 
 class EventSource(Protocol):
@@ -105,38 +109,43 @@ class TodoSource:
             self._paths[project_id] = str(meta["path_with_namespace"])
         return self._paths[project_id]
 
+    def _load(self, project_id: int, sink: Sink) -> dict[str, Any]:
+        raw = sink.cursor(project_id, SWEEP)
+        cur = json.loads(raw) if raw else {}
+        cur.setdefault("step", 0)
+        cur.setdefault("page", 1)
+        cur.setdefault("startedAt", None)
+        cur.setdefault("coveredUntil", None)
+        return cur
+
+    def covered_until(self, project_id: int, sink: Sink) -> datetime | None:
+        """The start time of the last complete sweep, or None before the first."""
+        value = self._load(project_id, sink)["coveredUntil"]
+        return parse_ts(value) if value else None
+
     def poll(self, project_id: int, sink: Sink) -> None:
-        path = self._project_path(project_id)
-        for state in TODO_STATES:
-            for action in TODO_ACTIONS:
-                self._scan(project_id, path, state, action, sink)
+        """Advance the sweep by up to ``max_pages`` pages.
 
-    def _scan(
-        self, project_id: int, path: str, state: str, action: str, sink: Sink
-    ) -> None:
-        """Read up to ``max_pages`` pages, resuming where the last scan stopped.
-
-        Each page's candidates and the cursor after it go to the sink together.
-        A dry run (read-only sink) starts at page 1 and saves no cursor.
+        A sweep reads the four lists in a fixed order, each from page 1 to its
+        end: pending before done, so a to-do that moves from pending to done
+        while the sweep runs is still seen in the done list. The position (list
+        and page) is saved with each page, so every list makes progress across
+        polls, however small the budget. When the last list ends, the sweep is
+        complete: ``coveredUntil`` becomes its start time. A new sweep starts no
+        sooner than ``done_interval`` after the previous one started.
         """
-        scan = f"todo:{state}:{action}"
-        cursor: dict[str, Any] = {}
-        if not sink.readonly:
-            row = sink.poll_row(project_id, scan)
-            cursor = json.loads(row["cursor"]) if row and row["cursor"] else {}
-        page = int(cursor.get("page", 1))
-        completed = cursor.get("completedAt")
-        now = self.now()
-        if (
-            state == "done"
-            and page == 1
-            and completed
-            and now - parse_ts(completed) < self.done_interval
-        ):
-            return
-        params = {"project_id": project_id, "state": state, "action": action}
+        cur = self._load(project_id, sink)
+        path = self._project_path(project_id)
         for _ in range(self.max_pages):
-            batch, next_page = self.gl.page("/api/v4/todos", params, page)
+            now = self.now()
+            if cur["startedAt"] is None:
+                last = cur["coveredUntil"]
+                if last and now - parse_ts(last) < self.done_interval:
+                    return
+                cur.update(step=0, page=1, startedAt=now.isoformat())
+            state, action = SCANS[cur["step"]]
+            params = {"project_id": project_id, "state": state, "action": action}
+            batch, next_page = self.gl.page("/api/v4/todos", params, cur["page"])
             # Validate the whole page before any of it is stored.
             cands = [
                 c
@@ -145,18 +154,18 @@ class TodoSource:
                 )
                 if c is not None
             ]
-            page = next_page or 1
-            if not next_page:
-                completed = now.isoformat()
-            sink.enqueue(
-                cands,
-                (
-                    project_id,
-                    scan,
-                    json.dumps({"page": page, "completedAt": completed}),
-                ),
-            )
-            if not next_page:
+            finished = False
+            if next_page:
+                cur["page"] = next_page
+            elif cur["step"] + 1 < len(SCANS):
+                cur.update(step=cur["step"] + 1, page=1)
+            else:
+                cur.update(
+                    step=0, page=1, coveredUntil=cur["startedAt"], startedAt=None
+                )
+                finished = True
+            sink.enqueue(cands, (project_id, SWEEP, json.dumps(cur)))
+            if finished:
                 return
 
     def _ignore(self, todo_id: Any, project_id: int, reason: str) -> None:

@@ -16,8 +16,8 @@ It never writes to GitLab. It does not mark to-dos done and posts nothing. Marki
 For each configured project: **source → queue → resolve → gate → stage → inject → confirm**.
 
 1. **Source.** An `EventSource` finds candidate notes. Today that is `TodoSource`, which reads the bot account's to-do list.
-2. **Queue.** Each page's candidates go into the durable discovery queue, in the same transaction as the cursor after that page. A later failure in the poll never loses them.
-3. **Resolve.** Intake drains the queue on its own share of the request budget. It reads the issue or MR and the note itself by id (`GET …/notes/<id>`), then the discussions.
+2. **Queue.** Each page's candidates go into the durable discovery queue, in the same transaction as the sweep position after that page. A later failure in the poll never loses them.
+3. **Resolve.** Intake drains the queue on its own share of the request budget. A queued request is released only after a complete sweep covers it (see "Discovery"), then in note order per issue or MR. It reads the issue or MR and the note itself by id (`GET …/notes/<id>`), then the discussions.
 4. **Gate.** Intake applies every rule in PORT.md's "Bounded-context rules" table to the re-read note.
 5. **Stage.** Intake writes `request.json`, `reference-context.md` and the discussion snapshot into `<jobsDir>/<job>/`. The agent sees them at `/workspace/agent/jobs/<job>/`.
 6. **Inject.** Intake sends one routed line over the CLI socket. The thread is the issue or MR, so follow-ups share one session, in note order.
@@ -38,7 +38,7 @@ For each configured project: **source → queue → resolve → gate → stage �
 
 ## Config
 
-One JSON file, install-local, **outside the repository checkout**. Intake refuses a config file, `stateDir` or `jobsDir` inside the checkout. The one exception is `jobsDir` under `<checkout>/groups/`, which is the install's gitignored per-group data that the agent mounts. Unknown keys are refused. All values below are examples.
+One JSON file, install-local, **outside the repository checkout**. Intake refuses a config file, `stateDir` or `groupDir` inside the checkout. The one exception is a `groupDir` under `<checkout>/groups/`, which is the install's gitignored per-group data that the agent mounts. Unknown keys are refused. All values below are examples.
 
 ```json
 {
@@ -51,7 +51,9 @@ One JSON file, install-local, **outside the repository checkout**. Intake refuse
   "channelType": "dashboard",
   "platformId": "dashboard:khrbotnv",
   "stateDir": "/home/op/.local/state/khr-intake",
+  "groupDir": "/home/op/khr-install/groups/khrbotnv",
   "jobsDir": "/home/op/khr-install/groups/khrbotnv/jobs",
+  "agentGroupId": "ag-example",
   "intervalSeconds": 15
 }
 ```
@@ -65,13 +67,15 @@ One JSON file, install-local, **outside the repository checkout**. Intake refuse
 | `activationAfter` | ISO-8601 with a timezone, required. Both the to-do and the note must be at or after it. It cannot change once state exists |
 | `cliSocket`, `channelType`, `platformId` | where injected lines go: the install's `data/cli.sock` and the agent group's wired chat |
 | `stateDir` | intake state (mode 0700 directory, 0600 files) |
-| `jobsDir` | the agent group's jobs directory on the host |
+| `groupDir` | the agent group's folder on the host: the trusted staging anchor. Its parent (`groups/`) and the folder itself must be owned by the host user; each poll checks this and stops with exit 2 if not |
+| `jobsDir` | the agent group's jobs directory on the host. It must be inside `groupDir`; it is checked by name only, never resolved |
+| `agentGroupId` | the id of the agent group the lines go to. Confirmation looks only at its sessions |
 | `intervalSeconds` | poll interval, default 15 (minimum 5), with ±20 % jitter |
 | `maxRequestsPerProject` | GitLab request budget per project per poll, default 200 |
-| `maxPagesPerScan` | page cap per to-do scan, default 5 (100 per page) |
-| `doneIntervalSeconds` | how often a finished `done` scan starts again from page 1, default 15 |
+| `maxPagesPerScan` | to-do pages read per poll, across the sweep, default 20 (100 per page) |
+| `doneIntervalSeconds` | the shortest time between the starts of two sweeps, default 10 (0 allowed) |
 | `modelAliases` | the `{model=…}` alias set, copied from the source bot's config. With none, every `{model=…}` block is rejected as `unknown-model`. A valid block is still rejected for now (see "Model overrides") |
-| `drainRequests` | the share of `maxRequestsPerProject` kept for draining the queue, default half. It must be less than `maxRequestsPerProject`. Discovery uses the rest; drain also gets what discovery did not use |
+| `drainRequests` | the share of `maxRequestsPerProject` kept for draining the queue, default half. Discovery gets the rest, which must be at least 1 request per poll. Drain also gets what discovery did not use |
 | `snapshotPagesPerPoll` | discussion pages read per request per poll, default 10. A longer list is read over several polls; there is no upper limit |
 | `confirmTimeoutSeconds` | how long to wait for the line in `inbound.db`, default 30 |
 | `dataDir` | the install's `data/` directory, which holds `v2.db` and `v2-sessions/`. Default: the directory of `cliSocket` |
@@ -102,7 +106,10 @@ The CLI chat is `strict`, so `cli:local` must be a member of the agent group: `n
 
 The source bot may mark a to-do done within seconds. So `TodoSource` reads **both** `state=pending` and `state=done`, for `action=mentioned` and `action=directly_addressed`.
 
-- Each scan reads at most `maxPagesPerScan` pages and saves its page. The next poll goes on from there, then starts again at page 1. No sort order is assumed.
+- **Sweeps.** One sweep reads the four lists in a fixed order, each from page 1 to its end: pending mentioned, pending directly addressed, done mentioned, done directly addressed. Pending comes first, so a to-do that moves to done during the sweep is still found in a done list. No sort order is assumed.
+- **Progress.** The sweep position (list and page) is saved with each page. Each poll goes on from there, up to `maxPagesPerScan` pages and the discovery budget. So every list makes progress across polls, even with a discovery budget of 1 request.
+- **Coverage.** When the last list ends, the sweep is complete, and its start time is saved as `coveredUntil`. A new sweep starts no sooner than `doneIntervalSeconds` after the last one started.
+- **Release.** A queued request is released when a complete sweep started at least 30 s (a clock margin) after its to-do was created. A note created earlier has an earlier to-do, so that sweep has found it too. Within one issue or MR, requests are released in note-id order, and a lane stops at its first unreleased request. So a follow-up never runs before an earlier note that was found in a later poll.
 - A to-do must name the configured project, action and state. Its `target_url` must be on the configured host and name the project's issue or MR. A mismatch fails the project's poll.
 - A to-do without a `#note_<id>` anchor is a mention in a description. It is logged once and ignored.
 - The activation boundary bounds both lists: the to-do's `created_at` and the re-read note's `created_at` must both be at or after it.
@@ -116,7 +123,7 @@ class EventSource(Protocol):
     def poll(self, project_id: int, sink: Sink) -> None: ...
 ```
 
-The source calls `sink.enqueue(candidates, cursor)` once per page. `Candidate` is `(project_id, noteable_type, noteable_iid, note_id, event_created_at, origin)`. A source only proposes. Intake re-reads and gates every candidate, so a source decides nothing. A GitLab webhook source can be added later as a second `EventSource`, with no change to gating, staging, state or injection. The tests run a fake second source through the same pipeline.
+The source calls `sink.enqueue(candidates, cursor)` once per page. A source may also have `covered_until(project_id, sink)`, which returns the start of its last complete sweep (or None). If any source has it, the queue is released only up to that time. A source without it (for example a webhook source) does not hold the queue. `Candidate` is `(project_id, noteable_type, noteable_iid, note_id, event_created_at, origin)`. A source only proposes. Intake re-reads and gates every candidate, so a source decides nothing. A GitLab webhook source can be added later as a second `EventSource`, with no change to gating, staging, state or injection. The tests run a fake second source through the same pipeline.
 
 ## State and crash safety
 
@@ -139,17 +146,27 @@ Each request is injected at most once:
 6. Intake waits for the line in the session's `inbound.db` (see "Confirmation"). If it does not appear within `confirmTimeoutSeconds`, the row becomes `needs-operator`. The line is never sent again.
 7. Intake writes `.injected` in the job directory and commits `injected`.
 
-**Reconciliation.** At the start of every poll, under the lock, any `intent` row comes from a process that stopped between steps 3 and 7. If its line is in `inbound.db`, it becomes `injected`. Otherwise it becomes `needs-operator` and is never sent again automatically. The operator checks the thread, then runs `dismiss`, or injects by hand.
+**Reconciliation.** At the start of every poll, under the lock, any `intent` row comes from a process that stopped between steps 3 and 7. If its line is in `inbound.db` (by its injection id, see "Confirmation"), it becomes `injected`. Otherwise it becomes `needs-operator` and is never sent again automatically. The operator checks the thread, then runs `dismiss`, or injects by hand.
 
 An edit after injection never re-runs a request; each new comment is a new job.
 
 ## Confirmation
 
-A successful `sendall()` only says the bytes left intake. The CLI socket sends no acknowledgement. The host router writes each accepted line as a `messages_in` row in the session's `inbound.db`. So intake checks there, read-only:
+A successful `sendall()` only says the bytes left intake. The CLI socket sends no acknowledgement. The host router writes each accepted line as a `messages_in` row in the session's `inbound.db`. So intake checks there, read-only.
 
-1. It opens `<dataDir>/v2.db` with `mode=ro` and finds the sessions of the messaging group with the configured `channelType` and `platformId`.
-2. It opens each `<dataDir>/v2-sessions/<agent group>/<session>/inbound.db` with `mode=ro`, and looks for a `messages_in` row on that channel and platform whose content holds `/khr-implement job=<job>`.
-3. It polls until the row appears or `confirmTimeoutSeconds` passes.
+Each injection has a unique id: 128 random bits as 32 hex characters. Intake stores it with the `intent` row, and the last line of the sent text is `khr-injection: <id>`. A row confirms the injection only when all of these are true:
+
+1. **The session.** It is in a session that the router would pick for this line. Intake reads `<dataDir>/v2.db` with `mode=ro`: the messaging group with the configured `channelType` and `platformId`, the wiring of `agentGroupId` to it, and the wiring's `session_mode`:
+   - `per-thread`: the session of this messaging group and thread. For a `dashboard` channel, if there is none, the agent group's session for this thread (the router's cross-channel fallback);
+   - `shared`: the session of this messaging group with no thread;
+   - `agent-shared`: the agent group's sessions.
+2. **The address.** Its `channel_type`, `platform_id` and `thread_id` are this line's.
+3. **A waking chat row.** `kind = 'chat'` and `trigger = 1`. A context-only row (`trigger = 0`) does not count.
+4. **The CLI sender.** Its content has `sender = "cli"` and `senderId = "cli:local"`, as `src/channels/cli.ts` writes them.
+5. **The token.** The last line of its text is exactly `khr-injection: <id>`. Quoted text, a token in the middle of a message, or an older message for the same job do not match.
+6. **The time.** Its timestamp is not before the intent (less a 5 s clock margin).
+
+Intake opens each `<dataDir>/v2-sessions/<agentGroupId>/<session>/inbound.db` with `mode=ro`, and polls until such a row appears or `confirmTimeoutSeconds` passes.
 
 Intake never writes to either database.
 
@@ -157,7 +174,8 @@ Intake never writes to either database.
 
 The jobs directory is inside the agent's workspace, so the agent can plant a symlink where intake is about to write. Staging uses directory file descriptors:
 
-- The walk starts at the parent of `jobsDir`, which the host owns. Each lower directory opens with `O_DIRECTORY | O_NOFOLLOW`, relative to its parent, and must be owned by the host user.
+- The walk starts at a trusted anchor, `groupDir`. Its parent (`groups/`) is host-owned and not mounted into any container, so the agent cannot replace the anchor. Intake opens the parent by path and checks its owner, then opens the anchor from it with `O_NOFOLLOW`.
+- Every component below the anchor (for example `incoming/jobs/<job>`) opens with `O_DIRECTORY | O_NOFOLLOW`, relative to its parent, and must be owned by the host user. Nothing below the anchor is resolved by path, so the agent cannot swap an intermediate directory for a symlink.
 - Each file is written to a new random temp name with `O_CREAT | O_EXCL | O_NOFOLLOW`, then renamed over the target, relative to the directory descriptor. A rename replaces a planted symlink; it never writes through it. The `.injected` marker is written the same way.
 - A symlinked or wrongly owned directory, or a planted `.injected`, makes the request `needs-operator`. Nothing is written through it.
 
@@ -173,7 +191,10 @@ It re-reads the note with GET only, through the gateway, and prints one line:
 
 - `KHR_SOURCE_OK` (exit 0): the body hash and author are the same, and the note is still eligible;
 - `KHR_SOURCE_SUPERSEDED reason=<deleted|edited|author-changed|ineligible>` (exit 3): the agent stops and replies that the request was superseded;
-- `KHR_SOURCE_UNVERIFIED reason=…` (exit 2): the check could not run; the agent reports `blocked`.
+- `KHR_SOURCE_UNVERIFIED reason=…` (exit 2): the check could not run; the agent reports `blocked`;
+- `KHR_SOURCE_REPLAY` (exit 0): a replay job, whose `request.json` has `source` or `mode` exactly `replay-dry-run`. A replay runs a past note that was selected on purpose, so there is no live note to check. The agent continues.
+
+A live request (any other `source` or `mode`) without a fingerprint is `KHR_SOURCE_UNVERIFIED reason=bad-request-json`: it fails closed.
 
 Eligible means: not a system note, not written by the bot account, and not written by a bot user (spine invariant `untrusted-context.md`).
 
@@ -191,7 +212,8 @@ A valid `{model=<alias>}` block is **rejected** today, with the reason `model-ov
   - `done`, `failed`, `rejected` and `superseded` become `handover-done` and are ignored forever;
   - `queued`, `running` and `publish-pending` become `handover-open`. They are never injected automatically, and `status` lists them.
 - **Conflicts.** If intake already injected the key for a different issue or MR, the import is refused. For the same issue or MR, the injected record is kept and the handover state is added to it.
-- **Idempotent.** Importing the same file again changes nothing. A newer manifest updates handover rows, for example from `running` to `done`.
+- **Order.** Intake stores `source.exportedAt` and `stateSha256` of every accepted manifest, per `deploymentId`. The same snapshot again (same `exportedAt` and `stateSha256`) changes nothing. A manifest with an older `exportedAt` than the last accepted one is refused before any change, so it never rolls back newer state. The same `exportedAt` with another `stateSha256` is refused.
+- A newer manifest updates handover rows, for example from `running` to `done`.
 - **Request identity.** A request's `jobId` is `<dep>:p<project>:issue-note:<note>` or `<dep>:p<project>:merge-request-discussion-note:<mr iid>:<discussion>:<note>`. Its project, note type (Issue ↔ `issue-note`, MergeRequest ↔ `merge-request-discussion-note`), note id and MR iid (equal to `noteableIid`) must match the request. In every `jobId` (requests, pending replies, publications), `<dep>` must equal `source.deploymentId`. A request's `jobId` is null exactly when the state is `superseded`.
 - **Reply markers.** `replyMarkerPattern` must equal the exporter's canonical pattern exactly (`REPLY_MARKER_PATTERN` in `handover.py`, kinds `ack`, `partial`, `complete`, `failed`, `rejected`). Each `pendingReplies[].marker` must fully match it, and its job-id capture must equal that reply's `jobId`, which must name a request. The reply's `projectId`, `noteableType` and `noteableIid` must equal that request's. Both are stored for the publisher; `status` shows the count. Intake does not use them.
 - **Pending replies are replaced.** Each import replaces the stored pending replies with the manifest's, in the same transaction. A reply that a newer manifest no longer has is deleted.

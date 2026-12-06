@@ -23,7 +23,7 @@ produces:
 
 ## Steps
 
-0. **Verify the source (first, every time):** run `python3 /app/skills/khr-intake/scripts/verify_source.py --job /workspace/agent/jobs/{{job}}`. On `KHR_SOURCE_SUPERSEDED`, stop and reply in the thread that the request was superseded (its trigger note was edited, deleted or is no longer eligible). On `KHR_SOURCE_UNVERIFIED`, report `blocked` and stop. Continue only on `KHR_SOURCE_OK`.
+0. **Verify the source (first, every time):** run `python3 /app/skills/khr-intake/scripts/verify_source.py --job /workspace/agent/jobs/{{job}}`. On `KHR_SOURCE_SUPERSEDED`, stop and reply in the thread that the request was superseded (its trigger note was edited, deleted or is no longer eligible). On `KHR_SOURCE_UNVERIFIED`, report `blocked` and stop. Continue only on `KHR_SOURCE_OK`, or on `KHR_SOURCE_REPLAY` for a replay job (`replay-dry-run`), which has no live note to check.
 1. **Prepare:** if `targets.json` is missing, run the `/khr-job-prep` prepare step. On failure, report `blocked` and stop. If it wrote `pin-request.json`, `send_message(to="khr-deps", text=<its exact contents>)` and end the turn. When `khr-deps` replies, rerun the inventory (`/khr-job-prep`). Set status "Reading guidance".
 2. **Read:**
    - `request.json` (the authority);

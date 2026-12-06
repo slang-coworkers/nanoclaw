@@ -218,9 +218,11 @@ Still to come: the full toolchain image.
   - Every candidate is re-read and passes the bounded-context rules above before staging. Authorization uses the re-read note's numeric author id.
   - State is SQLite, keyed by `(project_id, note_id)`, with the intent committed before injection. An interrupted injection becomes `needs-operator`, never a resend.
   - `import-handled` loads the source bot's `khr-handover/1` manifest. Handled requests are never injected; open ones are listed for the operator.
-  - A request is `injected` only after its line is found in the session's `inbound.db` (read-only). A sent but unconfirmed line becomes `needs-operator`, never a resend.
-  - Staging walks the agent-writable jobs directory by directory descriptors and never follows a symlink.
-  - At execution time, the first step of `khr-implement` runs `khr-intake/scripts/verify_source.py`. It re-reads the note and stops the job when the note was edited, deleted or is no longer eligible.
+  - Discovery runs in sweeps over the four to-do lists, with the position saved per page. A queued request is released only after a complete sweep covers it, in note order per thread.
+  - A request is `injected` only after its unique injection token is found in the right session's `inbound.db` (read-only), on a waking row from the CLI sender. A sent but unconfirmed line becomes `needs-operator`, never a resend.
+  - Staging starts at the host-owned agent group folder and walks every component below it by directory descriptors with `O_NOFOLLOW`.
+  - At execution time, the first step of `khr-implement` runs `khr-intake/scripts/verify_source.py`. It re-reads the note and stops the job when the note was edited, deleted or is no longer eligible. A replay job (`replay-dry-run`) skips this check.
+  - A handover manifest older than the last accepted one for its deployment is refused.
 - **Left for go-live.** Marking to-dos done is a GitLab write. It belongs to the publisher, behind the go-live gate below, not to intake.
 - **Webhook.** The earlier plan for GitLab webhook support in nv-main is now an optional later source. It would plug in as a second `EventSource`, with no change to gating, staging, state or injection.
 - **Known gap: model overrides.** A valid `{model=…}` block is rejected with a reply, because the job runs on the group's default model only. This is deliberate until a per-job model exists.

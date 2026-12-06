@@ -40,15 +40,29 @@ class ConfigTests(unittest.TestCase):
         with self.assertRaises(ConfigError):
             self.load()
         self.env.config_doc["stateDir"] = str(self.env.dir / "state")
-        self.env.config_doc["jobsDir"] = str(REPO / "container" / "jobs")
-        with self.assertRaises(ConfigError):
-            self.load()
-        self.env.config_doc["jobsDir"] = str(REPO / "groups")
-        with self.assertRaises(ConfigError):
-            self.load()
+        for group in (REPO / "container", REPO / "groups"):
+            self.env.config_doc["groupDir"] = str(group)
+            self.env.config_doc["jobsDir"] = str(group / "jobs")
+            with self.assertRaises(ConfigError, msg=str(group)):
+                self.load()
         # The install's own (gitignored) group folder is where agents read jobs.
-        self.env.config_doc["jobsDir"] = str(REPO / "groups" / "khr" / "jobs")
-        self.assertEqual(self.load().jobs_dir.name, "jobs")
+        self.env.config_doc["groupDir"] = str(REPO / "groups" / "khr")
+        self.env.config_doc["jobsDir"] = str(
+            REPO / "groups" / "khr" / "incoming" / "jobs"
+        )
+        config = self.load()
+        self.assertEqual(config.jobs_parts, ("incoming", "jobs"))
+
+    def test_jobs_dir_must_be_under_the_anchor(self) -> None:
+        group = self.env.dir / "group"
+        for jobs in (self.env.dir / "jobs", group, group / ".." / "jobs"):
+            self.env.config_doc["jobsDir"] = str(jobs)
+            with self.assertRaises(ConfigError, msg=str(jobs)):
+                self.load()
+        self.env.config_doc["jobsDir"] = str(group / "jobs")
+        self.env.config_doc.pop("groupDir")
+        with self.assertRaises(ConfigError):
+            self.load()
 
     def test_refuses_config_file_inside_the_checkout(self) -> None:
         with tempfile.NamedTemporaryFile(
