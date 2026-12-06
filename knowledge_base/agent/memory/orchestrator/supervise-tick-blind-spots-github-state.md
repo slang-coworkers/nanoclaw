@@ -37,6 +37,12 @@ Part of [[orchestrator/supervise-tick-blind-spots.md]] (hub). Shape numbers are 
     re-check was set for the next day (03:30Z), so the chain sat 4 h with the condition met. scan flagged it only as
     `human spoke last`. A park-until-merge timer is a backstop, not the trigger: run this detector every tick, wake the
     fixer pinned with the maintainer's words, and cancel the now-redundant one-shot.
+21. **A fixer mid-turn is invisible to scan while it has no PR** (ticks 437/441, #14653/#14864). The fixer acked and is
+    actively pushing commits / writing pr-body, but scan only sees GitHub + session rows, so the chain reads
+    "fixer-shaped silent" and flags a nudge. Detector: the fixer session is `running` and its transcript's last
+    `request.timestamp` is minutes old (commits land on the branch with no PR webhook). Handling: the enforced
+    1-nudge-per-flagged-row invariant still applies — send the nudge (harmless to a running container), verify
+    delivery, and persist **no** disposition (every `advisory:` token is human-owned and never expires).
 16. **The reporter's own fix PR lands after dispatch, and the chain never learns of it** (tick 321, batch
     #14151–#14160). Within ~1 h the reporter opened 8 `Fixes #N` PRs (#14164–#14176); a cross-reference fires no
     issue webhook. #14153 had a fixer and reviewer building a wider fix in parallel with #14170. Detector: for every

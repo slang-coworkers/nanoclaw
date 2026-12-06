@@ -18,4 +18,7 @@ Worktree-GC traps for the tick pipeline. Parent: [[orchestrator/supervise-tick-p
 - Common REAP shape: merged-PR reviewer worktrees (`wt-<pr>-verify/-revA/-base/-master`), owned by the reviewer
   session on the chain whose `pr.number` matches (or the `slang-ci-nightly-*` thread for nightly-PR chains).
 
+- **Build `wt-dirs.txt` with the `find` guarded against exit 1** (tick 437, 12-04): a Permission-denied dir makes
+  `find` exit 1, which broke an `&&` chain so `wt-dirs.txt` was never written and `gc_resolve` then failed with
+  FileNotFoundError. Run the find with `2>/dev/null` and do NOT `&&`-chain it into the while-loop that consumes the file.
 - **The copied `bg*.sh`/`run-pull.sh` batch scripts hardcode `cd /workspace/agent/tick<NNN>` of the tick they were written in** (measured tick 356, 2026-11-17: bgall.sh still said `cd tick355`, so runs/ci/titles/gc wrote fresh outputs into the PREVIOUS tick's dir — harmless, but the new tick found no ci.json and tick355's intermediates were clobbered). After copying helpers, `sed -i '1s|.*|cd "$(dirname "$0")"|' bg*.sh run-pull.sh ghfeeds.sh` (tick 356 already fixed its copies, so ticks ≥357 inherit the relative form). Also `setsid` background launches survive tool-call timeouts, but a launch call killed inside its first ~15 s can take the child with it — after launching, verify the PID is alive before waiting on the done-files.

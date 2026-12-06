@@ -25,3 +25,7 @@ supervisor-state merge and scan quirks. Parent: [[orchestrator/supervise-tick-pu
   owning fixer session's transcript (`ncl sessions messages <id> --reverse --limit 3`) — the outbound is there,
   and record `advisory:fixer-active` for one tick.
 - **Tick 385: a `notes.json` demote pass that only mutates the dict in memory is lost** — it must end in `json.dump`, or the stale 🔼 markers resurface in the next board render (#10232/#13973, caught at review).
+- **Re-read the copied `notes.json` BEFORE rewriting it** (tick 437, 12-04): sibling Main sessions edit notes.json after
+  the previous tick with richer entries than the carried copy; an over-shallow overwrite dropped their 14256/14263/
+  14277/14278 updates and they had to be re-merged by hand. Carry the file, then diff it against the tick's fresh copy
+  and keep the sibling entries that post-date the last tick.

@@ -1,70 +1,76 @@
 ---
 type: project
 name: project_13973_builtin_call_constant_fold_history
-description: "Dated history of the slang#13973 / PR #13975 constant-fold chain and its fan-out (#13978/#13984, #13983/#13988, #13985/#13993, #13986/#13991, filed-only #13989/#13990/#13994), 10-28 15:32Z → 22:41Z. Split from project_13973_builtin_call_constant_fold on 2026-10-29; new dated entries append here."
+description: "TERMINAL history of the slang#13973 / PR #13975 constant-fold chain and its fan-out (#13978/#13984, #13983/#13988, #13985/#13993, #13986/#13991, filed-only #13989/#13990/#13994), 10-28 → 12-04. Compressed to a terminal record 2026-12-06: family closed by maintainer takeover (merged #14747, #14856) except #13975 (maintainer-owned review) and #13989/#13990 (filed-only)."
 ---
 
-# slang#13973 / PR #13975: dated history (2026-10-28, UTC)
+# slang#13973 / PR #13975: terminal history (2026-10-28 → 12-04)
 
 Current state, decisions and lessons: [[project_13973_builtin_call_constant_fold]].
-"Verified" means Main checked it live. Reviewer files are under `/workspace/inbox/a2a-<id>/`.
+Fan-out records: [[project_13983_abs_unsigned_spirv_llvm_identity]],
+[[project_13985_uint64_loop_trip_count_signed]], [[project_13986_int64_min_div_neg1_sigfpe]].
 
-## #13973 itself
+## Timeline (compressed 2026-12-06; full 10-28 hour-by-hour detail is gone)
 
-- **15:32Z** `issue_opened` (andy-slater, external); Main session `sess-1793201570113-2tdabv`. Open, 0 comments, no labels.
-- **15:33Z** dispatched to slang-triager. The first `send_message` failed with `database is locked` and wrote no row; re-sent from the final-response block.
-- **15:40Z [Triage]** (memo `a2a-1793202059542-howlfg/triage-13973.md`): bug/medium/P2, reproduced on master 3218a7612 (also GLSL source, `max(3u,2u)`). Comment 6473487462 at 15:41:42Z; label `reproduced`.
-- **15:42Z** slang-fixer `3rjtzd` claimed: `wt-slang-13973`, `fix/issue-13973` @3218a7612.
-- **16:34Z** fixer interim: 5 commits, 4 const-eval tests pass (incl. vk on L40S); suite 11229/11232 (3 fp8-cuda, host issue).
-- **17:04Z** draft **PR #13975** @a5ec65379 "Fold max/min/abs/clamp calls on compile-time constants". Verified 17:05Z: pr-mapping → `3rjtzd`; reviewer session `walgpl`; status comment 6475397674.
-- **17:24Z** #13975 body and explanation comment cite #13978; Min/Max/Clamp read signedness from `BaseTypeInfo` (`_tryFoldBuiltinIntegerFunction`, slang-ast-val.cpp:2475); revert drill confirms `builtin-func-fold.slang:50`.
-- **17:38Z PARKED.** jhelferty-nv comment 6476187464: "Per @tangent-vector, we should understand what the long term language design is for this first, and what the use cases are." Assigned to tangent-vector. Main relayed verbatim; fixer: draft, no pushes, record R1 only; triager: no new posts unless mentioned. Operator told; timer `recheck-13975-design-1ff4` 11-04 14:00Z set.
-- **17:41Z** triager edited 6473487462 in place to say parked (verified). **17:42Z** fixer confirmed.
-- **18:00Z R1 REQUEST_CHANGES** (`a2a-1793210410966-geklun/combined-review.md`, diff 021bc718…): fold correct on 20+ probes; M1/G1–G4/N1–N4 (see the state page). `remedy-r1.patch` delivered; 0 GitHub reviews. Reviewer's "Maintainer direction: none" was stale; Main corrected it. **18:01Z** fixer recorded R1, applied nothing.
+- **10-28**: issue opened (andy-slater) → triaged bug/medium/P2, reproduced on master
+  3218a7612 → fixer + draft **PR #13975** (Approach A) → **PARKED 17:38Z** by jhelferty-nv
+  (design-first gate per tangent-vector; R1 REQUEST_CHANGES recorded, remedy held). Fan-out
+  chains: **#13978** (uint64 signed compare → draft #13984), **#13983** (`abs(uint)` →
+  SAbs → draft #13988), **#13985** (uint64 loop trip count → draft #13993), **#13986**
+  (INT64_MIN / -1 SIGFPE → draft #13991); **#13989** (8/16-bit `abs` no-compile),
+  **#13990** (`abs(INT_MIN)` UB), **#13994** (SPIRV-Tools CCP SIGFPE) held filed-only
+  (fan-out control). 22:41Z all drafts verified; operator told.
+- **11-02**: **#13988 MERGED** by jkwak-work (e6718350f) → #13983 closed; the fixer's
+  standing note: #13975 must rebase over it when it un-parks.
+- **11-04 + 11-11 re-checks**: no activity anywhere; chain moved to the task-hygiene
+  parked register, no more timers. 11-04 jhelferty-nv on #13986: don't fold INT64_MIN / -1
+  (like divide by zero) — relayed; fixer's two questions parked.
+- **11-16 → 11-20 maintainer takeover wave** (skiminki-nv): self-assigned #13994
+  ("planning to overhaul integer constant folding in IR SCCP"), then "I'll take this
+  one" on #13973, then **took draft #13975 itself** ("I'll grab this one", tangent-vector
+  requested as reviewer) — read: NOT superseded, the maintainer is taking the existing
+  draft through review; fixer stands down, park honored. 11-20 #13994 repro fulfilled:
+  triager posted scalar .spvasm repro matrix (cmt 7043508138) pinning the pinned
+  spirv-opt SIGFPE; **new adjacent upstream bug found**: OpSMod(100,-1) misfolds to -1
+  (spec-correct 0) in SPIRV-Tools main — sign-adjust lacks a `result != 0` guard; never
+  filed upstream (needs operator + gateway credential; KhronosGroup app_not_connected).
+- **11-24**: skiminki-nv analyzed #13985: AST loop-count inference misreads
+  `0xFFFFFFFFFFFFFFFFull` (warning only); loop **deletion** is the IR-level issue tracked
+  by #13978 — takeover pattern predicted our drafts would be superseded.
+- **11-30 TERMINAL**: skiminki-nv's **PR #14747** ("ir-sccp: Use MathIntOps for integer
+  comparisons") MERGED → **#13978 + #13985 CLOSED**; our parked draft **#13984 closed
+  superseded** with pointer comment (verified live); #13991/#13993 already closed
+  superseded via #14509/#13985-close. Merge-order follow-ups all moot.
+- **12-04 TERMINAL (#13994)**: maintainer reported upstream fixed and asked for a
+  submodule-bump PR → fixer delivered same day: spirv-tools 340b4c41→4032a7e1 (upstream
+  fix 5c327213, SPIRV-Tools PR 7051) + `tests/bugs/gh-13994-spirv-sigfpe.slang`;
+  APPROVE_WITH_NITS applied; maintainer un-drafted and requested his own reviewers; **PR
+  #14856 MERGED 21:08Z** (a38c71b3), issue auto-closed. Zero unresolved findings.
 
-## Fan-out chains
+## Scoreboard
 
-- **17:05Z** fixer side finding: uint64 compared as signed in constant folding. **17:15Z #13978** filed (nv-slang-bot 17:14:25Z): `>`/`>=`/`<`/`<=` wrong above INT64_MAX on cpu/vk/cuda; SCCP slang-ir-sccp.cpp:602 (:698-725), `tryFoldImpl` slang-ast-val.cpp:2453-2462, slang-check-expr.cpp:2696-2714. Own Main session `t5llhr`. **17:18Z** fixer `3s6rec` on `gh-issue-shader-slang/slang-13978`.
-- **18:0xZ** reviewer's follow-up: `abs(uint)` lowers to SAbs. **18:15Z #13983** filed (vk/llvm give 1 for `abs(0xFFFFFFFFu)`; SAbs since #1921; hlsl.meta.slang:8044/:8065). Own Main session `r3im67`; fixer `tzhs3g` 18:16:54Z. See [[project_13983_abs_unsigned_spirv_llvm_identity]].
-- **18:30Z #13978 → draft PR #13984** @1e719af7f "Fold uint64_t ordering comparisons as unsigned". The fixer found two more bugs; Main decided to file both as own chains, no comment on #13954.
-- **18:36Z #13985** (uint64 loop trip count, slang-check-stmt.cpp:822/:1055-1081, fixer `80nd8r`) and **#13986** (SIGFPE on INT64_MIN / -1 or % -1; SCCP `evalDiv`/`evalRem` :660/:670 and slang-check-expr.cpp:2744-2755; cites #13954, #13545; fixer `6cxhqb`). See [[project_13985_uint64_loop_trip_count_signed]], [[project_13986_int64_min_div_neg1_sigfpe]].
-- **19:41Z #13983 → draft PR #13988** @336b3d40c. **#13989** (cpu/cuda 8/16-bit `abs` does not compile) and **#13990** (`abs(INT_MIN)` UB on CUDA/CPU/LLVM) filed; **19:4xZ** Main held both filed-only.
-- **20:06Z #13984 R1 APPROVE_WITH_NITS** (`a2a-1793218005500-8x48rl`): G1 `==`/`!=` vs `<=`/`>=` disagree on wrapped values → `_foldComparison` for all six.
-- **20:21Z #13988 R1 APPROVE_WITH_NITS** (`a2a-1793218887737-5g9hbz`): the `-emit-spirv-via-glsl` rows pass on base; 2-line anchor fix. Devin failed ("Failed to analyze PR"), `reviewers_complete:false`.
-- **20:28Z #13986 → draft PR #13991** @b3676909c; Risk line cites #13954 as partial overlap. Main kept the `tryFoldImpl` unsigned-division hunk.
-- **20:44Z #13985 → draft PR #13993** @6c2fa0790. The loop removal is SCCP's (#13984). #13993 alone regresses `for (uint64_t i = ~0u; i < 0x100000000ull; i++)` (false E30514) via #13954's missing narrowing. Main: no new issue; #13954 listed as a merge prerequisite.
-- **20:45Z #13983 [Triage Resolution]:** #13988 @7d7bbe5c9, 13/13 + hlsl-intrinsic 683/683; parked. FXC `abs(uint)` unverified (noted, not filed).
-- **20:48Z #13978 [Triage Resolution]:** #13984 @4c9091e (9 commits, +297/−78); parked. Its `_tryConvertIntegerValueToBaseType` duplicates #13975's helper.
-- **21:29Z #13991 R1 APPROVE_WITH_NITS** (`a2a-1793222983062-bbi15o/combined-review-13991-r1.md`): G1 helper comment false for narrow unsigned types, G2 host-dependent predicate, **G3 conflicts with #13984 in 3 files** → `remedy-13991/unified-on-merge.patch`. Main proposed order #13984 → #13991 → #13993.
-- **21:35Z #13994** filed (SPIRV-Tools CCP SIGFPE on vector int64 INT64_MIN / -1; `const_folding_rules.cpp:2240-2266`, submodule b8c3b64b; workaround `-O0`). Own Main session `55rxs3` dispatched nothing and folded it into the 11-04 timer.
-- **21:38Z #13993 R1 REQUEST_CHANGES** (`a2a-1793223493181-ko4ppl`): **B1** mis-folded low-side bound → false zero-trip + `MaxIters(0)` → wrong `bwd_diff` (cpu garbage, vk/cuda NaN). Fix is in the producer (#13954); prototype `a2a-1793223467062-y9levb/producer-experiment-13993.patch` (+37).
-- **21:47Z** #13991 @497b7977f states the #13984 conflict and order. **21:52Z** #13986 [Fix Report]: parked; rebases after #13984.
-- **22:04Z** #13993 R1 applied @9b5f00221; comment on #13954 declined. **22:31Z R2 APPROVE_WITH_NITS** (`a2a-1793226674182-ipwx7y`, diff e07fcbd3…). **22:40Z** #13985 [Fix Report]: #13993 @963a7b086, parked.
-- **22:41Z** all 5 PRs verified drafts; no active fixer work; operator told.
-- **11-02 17:34Z #13988 APPROVED by jkwak-work** ("Looks good to me", review 5740668414) and marked ready by a human. Verified live 17:3xZ: not a draft, MERGEABLE, head 7d7bbe5. CI run 41492435828 is held at the standard bot-PR approval gate. Next: a maintainer CI approval and the merge. No bot action; the triager posted nothing.
-- **11-02 21:04Z #13988 MERGED** by jkwak-work as e6718350f; #13983 CLOSED (completed). Verified live 21:0xZ. The fixer removed wt-slang-13983. #13983 is terminal. #13975, when it un-parks, must rebase over e6718350f, which touches the same integer `abs` overloads.
-- **11-04 14:00Z timer `recheck-13975-design-1ff4`:** no activity. #13973 has no comments since 6476187464 (still assigned to tangent-vector). #13975 is a draft @a5ec653 with 0 reviews. #13984/#13991/#13993 are drafts @4c9091e/497b797/963a7b0 with 0 human reviews or comments since 10-28. #13989/#13990/#13994 have no comments (assigned to jkwak-work), and the operator has not released them. `external/spirv-tools` is still b8c3b64b (last bump #13963, 10-28 01:59Z). Dashboard row 21. FINAL timer `recheck-13975-design-fin-d0a9` set for 11-11 14:00Z; after it, the chain moves to the parked-chain register.
-- **11-04 18:58Z #13986** jhelferty-nv: don't fold INT64_MIN / -1 (like divide by zero); diagnostic optional, severity undecided. Relayed verbatim to #13991 fixer `6cxhqb` 19:01Z by Main `tjj767`; flagged the #13994 scalar spirv-opt trap. Detail: [project_13986](project_13986_int64_min_div_neg1_sigfpe.md).
-- **11-04 19:19Z #13986** fixer: not folding moves the scalar SPIR-V SIGFPE into spirv-opt (#13994). It asked jhelferty-nv two questions (6639852932). PARKED; fixer re-check 11-05 19:00Z.
-- **11-11 14:00Z FINAL timer `recheck-13975-design-fin-d0a9`:** no activity. #13973 has no comments since 6476187464 (assigned to tangent-vector, label `reproduced`). #13975 is a draft @a5ec653 with 0 reviews. #13984/#13991/#13993 are drafts @4c9091e/497b797/963a7b0 with 0 reviews. The only human comment since 11-04 is the #13986 jhelferty-nv "don't fold" one (11-04 18:58Z), which was already relayed; the fixer's 2 questions (6639852932) are unanswered. #13989/#13990/#13994 have no comments. `external/spirv-tools` is still b8c3b64b. Dashboard msg 9. **No more Main timers:** the chain was added to the task-hygiene parked register (`.task-hygiene/state.json` → `parked["shader-slang/slang#13973"]`, refs #13973 + #13975), and the supervisor-state disposition was updated. Resume only on a webhook or an operator "unpark".
-- **11-16 19:04Z #13994** skiminki-nv self-assigned (reassigned from jkwak-work; live `assignees=["skiminki-nv"]`) with cmt 6926187955: "Assigning this to myself. I'm planning to overhaul the integer constant folding in IR SCCP soon." Disposition: human-owned, bot stands down (rung 4; no @nv-slang-bot mention → no reply). Note: a Slang-side IR SCCP integer constant-fold overhaul by a maintainer may also bear on parked PRs #13975 and #13991 — surfaced to the operator on the dashboard; parked chains stay parked pending a webhook or operator unpark.
-- **11-20 14:02Z #13973** skiminki-nv commented "I'll take this one." (cmt 7041474187, replying to jhelferty-nv's 10-28 design gate; issue still assigned tangent-vector, open, `reproduced`). Live body has NO @nv-slang-bot mention → no reply, no dispatch (same rung-4 disposition as the 11-16 #13994 takeover). Escalates skiminki's takeover from the fan-out (#13994, 11-16) to the parent issue + its design gate, making a maintainer-owned IR SCCP integer constant-fold overhaul the likely vehicle for this chain's core fix — draft #13975 (and possibly #13991) plausibly superseded. Surfaced to the operator (dashboard row). Chain stays parked pending a webhook or operator unpark.
-- **11-20 14:01Z #13975 PR picked up:** skiminki-nv self-assigned the draft PR and commented "I'll grab this one." (cmt 7041463364), with tangent-vector requested as reviewer (verified live). Fixer `3rjtzd` [Report] 14:03Z: 👀 + pointer reply 7041500949 flagging the explanation comment, the 10-28 design-gate park, the unsigned-abs choice, and #13978 out-of-scope; no code action, park honored (head still a5ec653). Read: NOT superseded — the maintainer is taking the existing draft through review. Fixer's standing next-action on the pr_review webhook: merge master (#13988 changed the unsigned-abs landscape), apply recorded R1 remedy (core-module version 37→38 must-fix), re-verify, push incrementally, re-explain. Dashboard correction row sent 14:1xZ superseding the 14:0xZ "likely superseded / withdraw?" framing.
-- **11-20 15:32Z #13994** repro ask fulfilled: triager posted scalar .spvasm repro set (8 files, OpSDiv/OpUDiv/OpSRem/OpSMod/OpUMod) + per-op matrix as nv-slang-bot cmt 7043508138 (verified live). Pinned spirv-opt (b8c3b64b) SIGFPEs on scalar i64 INT64_MIN/-1 via --ccp and the Slang -O1 pipeline; i32 folds fine (computed in int64); unsigned fine; x/0 folds to 0. NEW adjacent upstream bug: OpSMod(100,-1) misfolds to -1 (spec-correct 0) — sign-adjust lacks a result != 0 guard; present in SPIRV-Tools upstream main 11-20. Chain parked awaiting skiminki-nv (upstream file vs stand-down); re-check t-106989 11-23 09:00Z. Upstream filing needs operator go-ahead + gateway credential for KhronosGroup/SPIRV-Tools (app_not_connected).
-- **11-24 14:07Z #13985** (terminal chain) skiminki-nv comment [7133872094](https://github.com/shader-slang/slang/issues/13985#issuecomment-7133872094): he splits the problem in two — the AST-level loop-count inference misreads `0xFFFFFFFFFFFFFFFFull` as −1 (triggers the zero-trip **warning** but "does not remove the loop"), while the loop **deletion** he attributes to the IR-level issue tracked by **#13978** (SCCP plausibly folds `i < 0xFFFFFFFFFFFFFFFFull` → `0 < -1` and deletes the loop). Live body has NO @nv-slang-bot mention (checked) → no reply, no dispatch, no wake: the #13985 chain is terminal-his; the #13978 chain has no live session (fixer `3s6rec` gone; draft #13984 @4c9091e parked, 0 reviews, awaiting his review + human un-draft) and its resume trigger is a webhook on ITS thread or an operator unpark. Reading for when #13984's chain wakes: the maintainer is actively analyzing #13978's exact bug class and already owns the issue — same takeover pattern that superseded #13991 and #13993 via #14509 on 11-19; assess #14509/#13984 overlap before investing further review effort.
+| Chain | Outcome |
+|---|---|
+| #13973 / PR #13975 | draft taken over by skiminki-nv 11-20; in maintainer review — not ours to push |
+| #13983 / PR #13988 | MERGED 11-02 (e6718350f); issue closed |
+| #13978 / PR #13984 | closed superseded by merged #14747 (11-30) |
+| #13985 / PR #13993 | closed via #14747; #13993 closed superseded |
+| #13986 / PR #13991 | closed superseded via #14509 (11-19) |
+| #13994 / PR #14856 | MERGED 12-04 (a38c71b3); issue closed |
+| #13989 / #13990 | filed-only, no comments; dispositioned separately |
 
-- **11-30 TERMINAL — #13978 + #13985 both closed via merged #14747; our parked draft #13984 closed as superseded (Main live-verified; postmortems saved 11:16Z).**
-  skiminki-nv's **PR #14747** ("ir-sccp: Use MathIntOps for integer comparisons", **merged
-  2026-11-30T10:33:17Z**) fixes the SCCP uint64-signedness at the IR comparison primitive —
-  **#13978 CLOSED, #13985 CLOSED**. Our parked draft **#13984** (@`4c9091e88`, 0 reviews since
-  10-28) **closed 11:16:53Z** with supersede-pointer comment (nv-slang-bot 11:16:52Z: "Superseded by
-  #14747 (merged), which fixes #13978 at the IR comparison primitive via MathIntOps. Our approach
-  patched comparison folding per layer (SC…)"). The takeover pattern predicted 11-24 played out
-  exactly. The #13986 record's residual "#13978 (SCCP type-sensitivity)" is resolved; #13994
-  (spirv-opt vector CCP, upstream) remains the only open family residual. Fan-out chain table:
-  #13975 merged (maintainer took it), #13986 superseded via #14509, #13993 superseded, #13984
-  superseded via #14747, #13988 folded into #13975, filed-only #13989/#13990 dispositioned
-  separately. Nothing bot-actionable in this family.
-- **11-30 11:18Z #13978 fan-out terminal (superseded):** draft PR #13984 closed unmerged with supersede pointer (fixer `3s6rec`, verified live: closed/merged:false). skiminki-nv's #14747 "ir-sccp: Use MathIntOps for integer comparisons" MERGED and closed #13978 — one typed-arithmetic path at the IR comparison primitive instead of our per-layer comparison-fold patches. Worktree `wt-slang-13978` + sentinel cleaned; branch kept as reference. Merge-order follow-ups (#13984 → #13991 → #13993) all moot. supervisor-state entry archived 11:01Z, postmortem done. Family status: #13983 merged 11-02; #13978 terminal here; #13991, #13993 closed superseded by #14509/#13985-close; parent #13975 still parked awaiting skiminki-nv's review.
-- **12-04 #13994 → PR #14856:** skiminki-nv reported upstream fixed and @nv-slang-bot-asked for a submodule-bump + regression-test PR. slang-fixer delivered same day: spirv-tools 340b4c41→4032a7e1 (upstream fix 5c327213, SPIRV-Tools PR 7051), spirv-headers fb137942→127dc5fe, regenerated .inc tables, `tests/bugs/gh-13994-spirv-sigfpe.slang` (compile-only SIMPLE at -O1 — SIGFPEs exit 136 on the old pin, passes post-bump with SPIR-V validation; vk GPU corner-shader run OK; full suite 16344/16347, 3 known fp8-cuda env fails). slang-reviewer APPROVE_WITH_NITS, nits applied → head efceb619. Maintainer himself marked it ready 11:51Z and requested his own reviewers (skiminki-nv, dshreiner-nv). Awaiting human review/merge.
-- **12-04 21:08Z #13994 TERMINAL:** PR #14856 merged by skiminki-nv (merge commit a38c71b3, head 5fdc9f73ca; verified live) — SPIRV-Tools submodules bumped past upstream fix 5c327213 (SPIRV-Tools PR 7051) + `tests/bugs/gh-13994-spirv-sigfpe.slang`; issue auto-closed completed via Fixes trailer. Arc: maintainer repro ask → triager scalar .spvasm matrix (cmt 7043508138) → maintainer fixed upstream himself → fixer PR same day → APPROVE_WITH_NITS applied → maintainer un-draft + skiminki-nv/jkwak-work approvals → one stuck SM80Plus queue job (operator-escalated, unstuck itself) → CI 52/52 → merge. Zero unresolved findings. #13973 fan-out scoreboard: #13983/#13988 merged; #13994 fixed/merged; #13975/#13984/#13991/#13993 still parked on jhelferty-nv answers; #13989/#13990 filed-only.
+## Durable lessons (beyond the state page)
+
+- **The takeover pattern**: a maintainer announcing an overhaul of the bug class predicts
+  supersession of our parked drafts in that class — assess overlap before investing more
+  review effort (predicted 11-24 for #13984, played out exactly 11-30 via #14747; earlier
+  instances superseded #13991/#13993 via #14509).
+- **A maintainer taking our draft PR is not supersession** — he may walk the existing
+  draft through review (#13975, 11-20). Fixer stands down, park honored, and the recorded
+  R1 remedy stays available if he asks.
+- An upstream (non-fleet-repo) repro can surface **adjacent upstream bugs** worth
+  recording even when they can't be filed (OpSMod(100,-1) → -1, SPIRV-Tools) — cite them
+  as plain text, never as cross-repo links.
+- Arc worth reusing (#13994): maintainer repro ask → triager repro matrix → maintainer
+  fixes upstream himself → fixer PR same day → nits applied → maintainer un-draft +
+  approvals → merge. Zero unresolved findings.

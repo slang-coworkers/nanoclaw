@@ -1,10 +1,15 @@
 ---
 type: project
-title: "#14864 remove slang-test test categories (PR #14870)"
-description: Chain record for slang#14864 / draft PR #14870 — maintainer-proposed staged removal of the slang-test category feature; TERMINAL bot-side 12-04, parked on human review
+title: "#14864 remove slang-test test categories (superseded by maintainer PR #14867)"
+description: Chain record for slang#14864 — our draft PR #14870 closed unmerged, superseded by maintainer's own PR #14867; TERMINAL 12-05, design divergence handed to operator
 ---
 
 # slang#14864 — Remove the test category feature from slang-test
+
+**TERMINAL (12-05):** maintainer jkwak-work (issue author) opened his own PR **#14867** (`Fixes #14864`,
+21:57Z 12-04) and closed our draft PR **#14870** unmerged (03:47Z 12-05) — the #14837 race pattern. Bot
+stood down; issue resolves through #14867. Our implementation preserved on branch `fix/issue-14864`
+(head `1b944b5378`, 12 commits, peer-review APPROVE on final delta).
 
 Maintainer-filed (jkwak-work, MEMBER, 12-04): staged removal of `//TEST(category)` syntax,
 `TestCategorySet`, and the `-category`/`-exclude` options. Verified claims: unregistered categories
@@ -32,11 +37,15 @@ memo in triager workspace `memory/issues/triage-14864.md`, forwarded to fixer) �
 
 ## Pending
 
-1. Reviewer verdict on #14870 → fixer applies findings.
-2. Maintainer review decides open questions (no smoke replacement noted; hard-error deprecation).
-3. Ready-flip → weekly undraft list once review green (no per-PR ask).
+None — chain terminal. Watch #14867's merge only if the operator acts on the flagged divergence
+(DIAGNOSTIC_TEST reading backends from -target/-pass-through; our review adjudicated it over-reach —
+front-end diagnostics show as ignored on tool-less hosts: trace-coverage trio, pass-through-no-stage;
+maintainer closed #14870 after that reasoning was visible → informed choice, passed to operator, NOT
+posted to #14867).
 
 ## Hazards
 
-- CI on #14870 in wait-for-human-priority bot-yield state — retry automation owns it, not stuck.
-- `-exclude-prefix` is a DIFFERENT option used by coverage scripts — must survive; already respected.
+- `-exclude-prefix` is a DIFFERENT option used by coverage scripts — must survive any future touch;
+  #14867 respects it per fixer's read.
+- Triager census correction: true count ~650 category-bearing lines (incl. 218 `//DISABLE_TEST(...)` +
+  66 parked disabled-spelling variants), not ~443 — use that figure if the sweep ever resumes.

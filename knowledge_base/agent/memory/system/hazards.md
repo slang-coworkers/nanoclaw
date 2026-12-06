@@ -49,8 +49,9 @@ comment (recovered from `userContentEdits` in ~40 s, verified restored). Fix ask
 12-03 (compare `LAST_ID` to the idfile id before PATCHing — first run always POSTs); until the spine
 source is patched, treat any "triager overwrote a comment" report as this known defect, not a new bug.
 
-**Holiday window (12-04, shannonwoods's announcement): Dec 1→Jan 1 — no releases, slow human responses.** This explains the
-unannounced triage/rotation silence since 11-30 (NOT a new coordination failure). Fleet posture through the window: standing
-operator/maintainer asks (the #14427 live outage + #14695 audit, SM80Plus removal-vs-outage, rotation, read-gap credential,
-#1280 patch) stay queued on the dashboard WITHOUT daily re-nags; don't read the holiday's slow decisions as new incidents, and
-don't add fresh escalation cadence on top of existing threads until the window lifts (Jan 1) or a human acts.
+**Holiday window — CORRECTED 12-05 (the 12-04 note had the dates wrong): Dec 21 → Jan 1, not Dec 1.** The 12-03
+announcement was misread once (transcription error, corrected by the 12-05 sweep): the team is in office ~2 more weeks, so the
+unannounced triage/rotation silence since 11-30 is NOT holiday-explained — it's a real coordination gap until the window starts.
+Posture: NORMAL escalation discipline through Dec 21 (standing asks — #14427 outage + #14695 audit, rotation, read-gap credential,
+#1280 patch — are live asks to an in-office team, not holiday-shielded); only from Dec 21 to Jan 1 do the no-daily-re-nags +
+sweeps-as-continuity-layer rules apply. The 12-04 operator framing (row 516570 item 3) was corrected on 12-05.

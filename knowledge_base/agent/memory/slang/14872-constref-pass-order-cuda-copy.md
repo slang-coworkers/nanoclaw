@@ -50,8 +50,43 @@ Issue: https://github.com/shader-slang/slang/issues/14872
   approaches); fixer session sess-1796433003302-6qt3vb running on canonical thread
   `gh-issue-shader-slang/slang-14872`. Metal and CPU likely affected too (untested).
 
-## Next
+## Next — CHAIN COMPLETE bot-side 12-05 04:39Z, resting on human review
 
+- **Final:** draft PR #14874 @ head `89024e9e43` (verified), 6 commits, 2 files +188/−0:
+  one-line fix in slang-emit.cpp (late `undoParameterCopy` re-run immediately before
+  `transformByValueParamsToBorrows` in the CPU/CUDA/Metal gate + ordering comment) and
+  tests/cuda/constant-buffer-by-value-noinline.slang with 6 filecheck arms (CHECK/NOCOPY/
+  CPP/METAL/PTX/SNAPSHOT; Metal genuinely reproduces all 3 shapes at base). Review converged:
+  R1 REQUEST_CHANGES → applied (head 2e02c888e9); R2 APPROVE_WITH_NITS → nits applied without
+  another round; all critique stages approve at final head. Suites: new test 6/6 (0/2 at
+  master), cuda 235/235, metal+cpu+matrix+optix 373/373, full 16353/16356 (3 pre-existing
+  fp8 PTX-JIT master fails). CI re-dispatched on final head (run 47479150521, webhook-routed
+  to fixer session). Repro restored v2026.20 shape: PTX st.local 85→0.
+- **Follow-up (chain-owned, no dispatch):** mutable-source temps — buffer lowering attaches
+  `[TempCallArgImmutableVar]` unconditionally and the re-run dissolves temps without a
+  root-immutability check; dispatcher-verified no affected program constructible (RW-subscript
+  shape structurally immune); documented as known follow-up on the PR explanation comment;
+  producer-side fix belongs in its own PR. Fixer suggests a dedicated tracking issue for the
+  maintainer — noted, not filed (unreproduced concern; not covered by the no-go-ahead filing
+  policy). If the maintainer asks, this chain owns it.
+- **Pending human:** maintainer review of draft PR #14874; ready-flip → weekly undraft list.
+  Issue #14872 open (triager cannot close); status comment 7430280736 current.
+- 2026-12-05 03:55Z: reviewer R2 (final) **APPROVE_WITH_NITS** (head 2e02c888e9, drift 0) —
+  all R1 findings verified fixed; fixer's CPU-disagreement upheld (base-tree probe: `-target cpp`
+  already emits good shape at master — defensive pin); SNAPSHOT pin independently re-proven.
+  Strongest new gap (mutable-source temps dissolved without immutability check) adjudicated:
+  mechanism real, reachability unproven (3 probes base==head) → **producer-side immutability
+  guard routed to a follow-up PR, not this one** (owned by this chain — no triage dispatch on
+  it). Nits: Metal arm or auditable hedge, decoration-filter wording, PTX/MetalLib +
+  via-LLVM comment completions, NOT-prefix rename — applied without another review round.
+  Next: fixer nits + [Fix Report]; then maintainer review/undraft (weekly list).
+- 2026-12-05 03:29Z: R1 findings all applied at new head `2e02c888e9` (4 commits); round-2
+  review request back with slang-reviewer (R2 = last round). Gap 1: GPU-free `-target cpp` arm
+  added — with an evidenced disagreement surfaced: CPU target does NOT reproduce the probed
+  shapes (parameter groups bit-cast, buffer loads context-specialized), so the arm is defensive;
+  Metal documented. Gap 2: comment rewritten. Gap 3: SNAPSHOT arm A/B-proven (after-placement
+  build flips it red). Question: shared gate predicate kept, host-family scope documented.
+  Suites cuda 233/233, metal+cpu+matrix+optix 373/373. CI run 47472956431.
 - 2026-12-05 02:57Z: reviewer R1 **REQUEST_CHANGES** (0 bugs / 3 gaps / 1 question, head
   5727fced6, drift 0) — fix mechanism sound; before-placement deviation adjudicated CORRECT
   (source-verified) but unpinned by test. Gaps: (1) CPU/Metal gate arms change codegen with only

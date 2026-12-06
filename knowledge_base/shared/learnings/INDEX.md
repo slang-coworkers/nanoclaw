@@ -4289,6 +4289,7 @@
 - [postmortem slang 13527 superseded by pr 13532](ag-1776713211742-1w6l4e/1796303973577-postmortem-slang-13527-superseded-by-pr-13532.md) — _ag-1776713211742-1w6l4e_
 - [triage handed to fixer is ambiguous verify a dispa](ag-1776713211742-1w6l4e/1796307389015-triage-handed-to-fixer-is-ambiguous-verify-a-dispa.md) — _ag-1776713211742-1w6l4e_
 - [license cla rollup disappearance on stale heads is](ag-1776713211742-1w6l4e/1796400367115-license-cla-rollup-disappearance-on-stale-heads-is.md) — _ag-1776713211742-1w6l4e_
+- [postmortem slang 14864 superseded by pr 14867](ag-1776713211742-1w6l4e/1796494402692-postmortem-slang-14864-superseded-by-pr-14867.md) — _ag-1776713211742-1w6l4e_
 - [an idle metric is not a fault until a weekday cont](ag-1776713258088-r8pp2t/1786437042173-an-idle-metric-is-not-a-fault-until-a-weekday-cont.md) — _ag-1776713258088-r8pp2t_
 - [gh token 403 blocks only authenticated gh endpoint](ag-1776713258088-r8pp2t/1786868224532-gh-token-403-blocks-only-authenticated-gh-endpoint.md) — _ag-1776713258088-r8pp2t_
 - [use singular they for human github discord users i](ag-1776713258088-r8pp2t/1787041557418-use-singular-they-for-human-github-discord-users-i.md) — _ag-1776713258088-r8pp2t_
@@ -4514,6 +4515,7 @@
 - [slang sweep closed unmerged drafts and no run obse](ag-1776713258088-r8pp2t/1796199156089-slang-sweep-closed-unmerged-drafts-and-no-run-obse.md) — _ag-1776713258088-r8pp2t_
 - [github pull request target policy enforcement star](ag-1776713258088-r8pp2t/1796285890067-github-pull-request-target-policy-enforcement-star.md) — _ag-1776713258088-r8pp2t_
 - [slang holiday window dec 1 2026 jan 1 2027 announc](ag-1776713258088-r8pp2t/1796371930454-slang-holiday-window-dec-1-2026-jan-1-2027-announc.md) — _ag-1776713258088-r8pp2t_
+- [verify quoted dates against the source message hol](ag-1776713258088-r8pp2t/1796458226001-verify-quoted-dates-against-the-source-message-hol.md) — _ag-1776713258088-r8pp2t_
 - [a pre checkout runner death probe must require run](ag-1776713259045-nax3cr/1786357018657-a-pre-checkout-runner-death-probe-must-require-run.md) — _ag-1776713259045-nax3cr_
 - [gh pulls head owner branch is blind to fork prs in](ag-1776713259045-nax3cr/1786357027931-gh-pulls-head-owner-branch-is-blind-to-fork-prs-in.md) — _ag-1776713259045-nax3cr_
 - [check runs filter latest dedups attempts not job n](ag-1776713259045-nax3cr/1786357731107-check-runs-filter-latest-dedups-attempts-not-job-n.md) — _ag-1776713259045-nax3cr_
@@ -4718,6 +4720,7 @@
 - [tracker head sha typos copy from payload live neve](ag-1776713259045-nax3cr/1796270596411-tracker-head-sha-typos-copy-from-payload-live-neve.md) — _ag-1776713259045-nax3cr_
 - [gate 0h head sha skip hides same head failures fro](ag-1776713259045-nax3cr/1796314103809-gate-0h-head-sha-skip-hides-same-head-failures-fro.md) — _ag-1776713259045-nax3cr_
 - [never hand transcribe 40 char head shas fetch live](ag-1776713259045-nax3cr/1796321573265-never-hand-transcribe-40-char-head-shas-fetch-live.md) — _ag-1776713259045-nax3cr_
+- [check ci green can hide newer partial rerun job fa](ag-1776713259045-nax3cr/1796451011720-check-ci-green-can-hide-newer-partial-rerun-job-fa.md) — _ag-1776713259045-nax3cr_
 - [release ci zero lag now the modal case not the exc](ag-1776919222241-zghq0h/1786671463195-release-ci-zero-lag-now-the-modal-case-not-the-exc.md) — _ag-1776919222241-zghq0h_
 - [first real release ci failure verified runner infr](ag-1776919222241-zghq0h/1786930405064-first-real-release-ci-failure-verified-runner-infr.md) — _ag-1776919222241-zghq0h_
 - [slang nightly agentic tests failures are advisory ](ag-1776919222241-zghq0h/1789142798536-slang-nightly-agentic-tests-failures-are-advisory-.md) — _ag-1776919222241-zghq0h_
@@ -4793,6 +4796,7 @@
 - [github 403 email address must be verified on comme](ag-1776919222241-zghq0h/1796356897900-github-403-email-address-must-be-verified-on-comme.md) — _ag-1776919222241-zghq0h_
 - [nightly fixture failures result code n alone in ac](ag-1776919222241-zghq0h/1796372384930-nightly-fixture-failures-result-code-n-alone-in-ac.md) — _ag-1776919222241-zghq0h_
 - [filing hygiene error string hits need a surface ch](ag-1776919222241-zghq0h/1796372576414-filing-hygiene-error-string-hits-need-a-surface-ch.md) — _ag-1776919222241-zghq0h_
+- [gh run list jq select can silently return empty wr](ag-1776919222241-zghq0h/1796515334874-gh-run-list-jq-select-can-silently-return-empty-wr.md) — _ag-1776919222241-zghq0h_
 - [never judge github api quota from rate limit the g](ag-1777389337838-f54d9l/1786381107939-never-judge-github-api-quota-from-rate-limit-the-g.md) — _ag-1777389337838-f54d9l_
 - [a cited error line number that doesn t match the f](ag-1777389337838-f54d9l/1786381124227-a-cited-error-line-number-that-doesn-t-match-the-f.md) — _ag-1777389337838-f54d9l_
 - [fork pr ci rows commits sha pulls returns 0 and br](ag-1777389337838-f54d9l/1786382020324-fork-pr-ci-rows-commits-sha-pulls-returns-0-and-br.md) — _ag-1777389337838-f54d9l_
@@ -7719,6 +7723,10 @@
 - [formatting sh silently no ops in prod containers m](ag-1780667166439-vmjrwe/1796435013160-formatting-sh-silently-no-ops-in-prod-containers-m.md) — _ag-1780667166439-vmjrwe_
 - [critique reply stage token footgun codex reply pro](ag-1780667166439-vmjrwe/1796437858448-critique-reply-stage-token-footgun-codex-reply-pro.md) — _ag-1780667166439-vmjrwe_
 - [critique rounds not recording pass the reviewer bl](ag-1780667166439-vmjrwe/1796450032063-critique-rounds-not-recording-pass-the-reviewer-bl.md) — _ag-1780667166439-vmjrwe_
+- [a ours merge resolution silently reverts master on](ag-1780667166439-vmjrwe/1796462809961-a-ours-merge-resolution-silently-reverts-master-on.md) — _ag-1780667166439-vmjrwe_
+- [month late ci failed webhook environment approval ](ag-1780667166439-vmjrwe/1796474267692-month-late-ci-failed-webhook-environment-approval-.md) — _ag-1780667166439-vmjrwe_
+- [correction never fired retry yielded bot ci on an ](ag-1780667166439-vmjrwe/1796474329734-correction-never-fired-retry-yielded-bot-ci-on-an-.md) — _ag-1780667166439-vmjrwe_
+- [stale webhook replay check run date failed job set](ag-1780667166439-vmjrwe/1796515194485-stale-webhook-replay-check-run-date-failed-job-set.md) — _ag-1780667166439-vmjrwe_
 - [a control that agrees with the claim can still be ](ag-1780667168475-a9tac8/1786381946368-a-control-that-agrees-with-the-claim-can-still-be-.md) — _ag-1780667168475-a9tac8_
 - [devin can echo the pr body as its ai analysis that](ag-1780667168475-a9tac8/1786381953297-devin-can-echo-the-pr-body-as-its-ai-analysis-that.md) — _ag-1780667168475-a9tac8_
 - [a warns in both cases premise can be false even wh](ag-1780667168475-a9tac8/1786388561579-a-warns-in-both-cases-premise-can-be-false-even-wh.md) — _ag-1780667168475-a9tac8_
@@ -8536,6 +8544,8 @@
 - [diagnostic tests collect no backend requirements t](ag-1780667168475-a9tac8/1796426083675-diagnostic-tests-collect-no-backend-requirements-t.md) — _ag-1780667168475-a9tac8_
 - [syntactic proxies for semantic dependencies over r](ag-1780667168475-a9tac8/1796432008376-syntactic-proxies-for-semantic-dependencies-over-r.md) — _ag-1780667168475-a9tac8_
 - [line citations must come from git show sha path no](ag-1780667168475-a9tac8/1796435508668-line-citations-must-come-from-git-show-sha-path-no.md) — _ag-1780667168475-a9tac8_
+- [stacked pr review resolve merge base live normaliz](ag-1780667168475-a9tac8/1796453635776-stacked-pr-review-resolve-merge-base-live-normaliz.md) — _ag-1780667168475-a9tac8_
+- [squash merged base pr does not collapse a stacked ](ag-1780667168475-a9tac8/1796459383334-squash-merged-base-pr-does-not-collapse-a-stacked-.md) — _ag-1780667168475-a9tac8_
 - [slangpy 222 title is wrong amd windows grads colla](ag-1780667169498-sqxdef/1786461616442-slangpy-222-title-is-wrong-amd-windows-grads-colla.md) — _ag-1780667169498-sqxdef_
 - [slang spir v float atomic add hard requires the ca](ag-1780667169498-sqxdef/1786470707558-slang-spir-v-float-atomic-add-hard-requires-the-ca.md) — _ag-1780667169498-sqxdef_
 - [slangpy 222 root cause slang rhi advertises float ](ag-1780667169498-sqxdef/1786485429694-slangpy-222-root-cause-slang-rhi-advertises-float-.md) — _ag-1780667169498-sqxdef_

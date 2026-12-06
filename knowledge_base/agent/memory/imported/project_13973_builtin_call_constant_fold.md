@@ -1,7 +1,7 @@
 ---
 type: project
 name: project_13973_builtin_call_constant_fold
-description: "slang#13973 (andy-slater, external, 10-28): max/min/abs/clamp on compile-time constants are not constant-folded (E39999 in array size / numthreads). Draft PR #13975 @a5ec653 (Approach A: [__constantFoldAs(op)] + Min/Max/Abs/Clamp BuiltinOperationKinds) PARKED 17:38Z on maintainer language design (jhelferty-nv per tangent-vector). Fan-out: #13988 (#13983) MERGED 11-02 e6718350f; drafts #13984 (#13978), #13991 (#13986), #13993 (#13985) parked on maintainer review since 10-28 22:41Z; #13989/#13990/#13994 filed-only. 4 operator decisions pending. 11-04 + FINAL 11-11 re-checks: no activity; now on the task-hygiene parked register, no timers. Dated log in _history."
+description: "slang#13973 (andy-slater, external, 10-28): max/min/abs/clamp on compile-time constants are not constant-folded. Draft PR #13975 PARKED on maintainer language design, then TAKEN OVER by skiminki-nv 11-20 (in his review — not ours to push). Fan-out: #13983/#13988 MERGED 11-02; #13978/#13985 closed via merged #14747 (11-30, our #13984 superseded); #13986/#13991 + #13985/#13993 closed superseded; #13994 fixed via merged PR #14856 (12-04, submodule bump + regression test); #13989/#13990 filed-only. Terminal — nothing bot-actionable. Dated log in _history."
 ---
 
 # slang#13973: built-in calls on compile-time constants are not folded
@@ -24,33 +24,29 @@ overloads plus appended `BuiltinOperationKind` Min/Max/Abs/Clamp; signedness com
 Rejected: B, name-based dispatch (hard-codes names); C, general compile-time evaluation of pure functions (a redesign).
 `abs` of an unsigned value is left unfolded, because backends disagree (#13983).
 
-## Current state (10-28 22:41Z, checked live)
+## Current state (updated 12-04; was checked live at each milestone)
 
-| Issue | Draft PR @ head | Fixer | Shepherd | Parked on |
-|---|---|---|---|---|
-| #13973 | #13975 @a5ec653 | `3rjtzd` | jhelferty-nv | language design (tangent-vector, assignee); R1 recorded, not applied |
-| #13978 uint64 signed compare | #13984 @4c9091e | `3s6rec` | skiminki-nv | maintainer review + human un-draft |
-| #13983 `abs(uint)` → SAbs | #13988 **MERGED** e6718350f (11-02 21:04Z) | — | jkwak-work | ✅ terminal; #13983 closed |
-| #13986 INT64_MIN / -1 SIGFPE | #13991 @497b797 | `6cxhqb` | jhelferty-nv | review; after #13984 lands: rebase, apply `unified-on-merge.patch`, R2 on the delta |
-| #13985 uint64 loop trip count | #13993 @963a7b0 | `80nd8r` | jkwak-work | #13984 + #13954 + review |
+| Issue | Outcome |
+|---|---|
+| #13973 / PR #13975 | draft taken over by skiminki-nv 11-20 ("I'll grab this one"); he walks the existing draft through review — fixer stands down, R1 remedy available if asked |
+| #13978 / PR #13984 | **closed superseded** by skiminki-nv's merged **#14747** (MathIntOps at the IR comparison primitive, 11-30) |
+| #13983 / PR #13988 | **MERGED** 11-02 (e6718350f); issue closed |
+| #13985 / PR #13993 | closed via #14747; #13993 closed superseded |
+| #13986 / PR #13991 | closed superseded via #14509 |
+| #13994 / PR #14856 | **MERGED 12-04** (a38c71b3): spirv-tools submodule bump past upstream fix 5c327213 + `tests/bugs/gh-13994-spirv-sigfpe.slang` |
+| #13989 / #13990 | filed-only, no comments, dispositioned separately |
 
-Main session `sess-1793201570113-2tdabv`; triager `79rk2o`; #13975 reviewer `walgpl`. Each follow-up runs on its
-own `gh-issue-shader-slang/slang-<n>` thread.
-**Filed-only (Main's hold, no fixer chain):** #13989 (cpu/cuda 8/16-bit `abs` does not compile), #13990
-(`abs(INT_MIN)` UB on CUDA/CPU/LLVM), #13994 (SPIRV-Tools CCP SIGFPE on vector int64 INT64_MIN / -1; `-O0` avoids it).
-**Merge order:** #13984 → #13991 → #13993 (#13993 also needs #13954). #13975 conflicts with #13984 (duplicate
-`_tryConvertIntegerValueToBaseType`) and overlaps the `abs` overloads that #13988 changed (merged as e6718350f), so #13975 must rebase over it when it un-parks.
-**Timers: none.** `recheck-13975-design-1ff4` (11-04) and the FINAL `recheck-13975-design-fin-d0a9` (11-11) both found no activity
-(spirv-tools still b8c3b64b). Since 11-11 the chain is on the task-hygiene parked register (`parked["shader-slang/slang#13973"]`).
-It resumes only on a webhook (maintainer comment/review) or an operator "unpark".
+**Timers: none.** The 11-04 / FINAL 11-11 re-checks found no activity and the chain moved to the
+task-hygiene parked register; it resumes only on a webhook (e.g. skiminki-nv reviewing #13975)
+or an operator "unpark". Milestone detail and durable lessons: the history page's Timeline.
 
 ## Pending decisions
 
-Operator (on the dashboard): (1) a use-case post on #13973; (2) release #13989/#13990 to fixer chains; (3) ask
-jkwak-work to let the bot take #13954 (narrowing + signed `>>`). The reviewer's +37 producer prototype fixes every
-shape. #13993's B1 (wrong `bwd_diff` in `[Differentiable]` loops) raises the stakes. (4) File #13994 upstream on
-SPIRV-Tools and/or bump the submodule.
-Maintainer: does E30510 for differentiable loops above INT32_MAX make #13993 `pr: breaking change`?
+None actionable. Former operator asks are moot: the use-case post and the #13954 takeover
+(maintainer took the chain himself), the #13994 upstream filing (delivered as merged PR
+#14856), and the E30510 breaking-change question (#13993 closed superseded). #13989/#13990
+stay filed-only; skiminki-nv's IR-SCCP overhaul may cover them — re-check only if a webhook
+lands on their threads.
 
 **#13975 R1, to apply only if Approach A survives:** M1 bump `k_min/k_maxSupportedModuleVersion` 37→38
 (slang-ir.h:2254; the new AST class shifts serialized `ASTNodeType` tags; precedent #13406); G1 operand-conversion test;
