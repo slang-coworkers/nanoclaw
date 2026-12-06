@@ -217,9 +217,11 @@ The source bot wrote free prose. khr writes short sentences with approved words.
 Deterministic scripts enforce the rules, not a hook, because khr runs Codex only:
 
 - `finish_job.py` checks each prose field of `report.json`: `summary`, each `assumptions` item, each `repositories[].summary` and `blockedReason`. A finding refuses the finish and names the field, the line, the rule and the fix. The agent rewrites the text and runs the finish again.
-- `finish_job.py` then checks the rendered `reply.md` and `note.md`. The fixed template text passes the checker.
-- `publish.py` checks the package's `note.md` and the Draft MR title before any GitLab call. A note with findings is refused, so nothing that is not STE is posted.
-- A missing checker fails both scripts. They never skip the check.
+- `finish_job.py` also checks the full message of each new commit, the Draft MR title, and the rendered `reply.md` and `note.md`. The fixed template text passes the checker.
+- `publish.py` checks the note as posted, the Draft MR title, and each commit message from the quarantined objects, before any write. A package with findings is refused, so nothing that is not STE is posted.
+- `report_status.py` refuses a status line with findings.
+- A missing checker fails all three scripts. They never skip the check.
+- All three call the checker through one adapter in `khrjob.py`. It checks headings, quotes, table cells and HTML text, joins wrapped lines, and exempts code. The vendored checker stays verbatim.
 
 The shadow comparison with the source harness must compare substance, not wording:
 

@@ -42,12 +42,15 @@ from khrjob import (
     SteCheck,
     append_journal,
     change_set_key,
+    commit_message_findings,
     git,
     load_ste_checker,
     now_iso,
     read_json,
     reject_filters,
     ste_findings,
+    ste_title_findings,
+    truncate_title,
     write_json,
 )
 from khrjob import git_env as khrjob_git_env
@@ -172,17 +175,21 @@ def derive_repository(
     ):
         problems.append("HEAD does not descend from the pinned base")
     commits = []
+    messages: list[tuple[str, str]] = []  # (sha, full message), checked in finish()
     if head != base:
-        for line in git(
+        for record in git(
             wt,
             "log",
             "--no-show-signature",  # log.showSignature would run gpg.program
             "--encoding=UTF-8",  # i18n.logOutputEncoding would break parsing
-            "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%s",
+            "--format=%x1e%H%x00%an%x00%ae%x00%cn%x00%ce%x00%s%x00%B",
             f"{base}..{head}",
-        ).splitlines():
-            sha, an, ae, cn, ce, subject = line.split("\0")
+        ).split("\x1e"):
+            if not record.strip():
+                continue
+            sha, an, ae, cn, ce, subject, message = record.split("\0", 6)
             commits.append({"sha": sha, "subject": subject})
+            messages.append((sha, message))
             if (an, ae) != (identity["name"], identity["email"]) or (cn, ce) != (
                 identity["name"],
                 identity["email"],
@@ -196,6 +203,7 @@ def derive_repository(
         "head": head,
         "changed": head != base,
         "commits": commits,
+        "messages": messages,
         "problems": problems,
     }
 
@@ -261,7 +269,8 @@ def draft_title(summary: str) -> str:
         first,
         flags=re.IGNORECASE,
     )
-    return "Draft: " + first[:200]
+    # Never cut inside a code span: the publisher checks this exact title.
+    return "Draft: " + (truncate_title(first, 200) or "khr change")
 
 
 def render_reply(
@@ -346,6 +355,30 @@ def finish(job_root: Path) -> dict[str, Any]:
     for path in reported:
         if path not in {r["path"] for r in repos}:
             incidents.append(f"report path {_code(path)} is not a job worktree root")
+    commit_findings = [
+        f
+        for r in repos
+        for sha, message in r["messages"]
+        for f in commit_message_findings(check, sha, message)
+    ]
+    if commit_findings:
+        raise _ste_refusal(
+            "a new commit message",
+            commit_findings,
+            "Load /khr-ste-writing and reword the named commits: `git commit --amend` "
+            "for the last one, or `git reset --soft <pinned base>` and commit again. "
+            "Then run finish_job.py again.",
+        )
+    title = draft_title(report["summary"])
+    title_findings = ste_title_findings(
+        check, "draftTitle", title.removeprefix("Draft: ")
+    )
+    if title_findings:
+        raise _ste_refusal(
+            "the Draft MR title (the first line of summary)",
+            title_findings,
+            "Rewrite the first line of summary, then run finish_job.py again.",
+        )
     tests, test_incidents = reconcile_tests(job_root, report["tests"])
     incidents += test_incidents
     problems = any(r["problems"] for r in repos)
@@ -396,7 +429,7 @@ def finish(job_root: Path) -> dict[str, Any]:
         "finishedAt": now_iso(),
         "status": status,
         "changeSet": change_set_key(request),
-        "draftTitle": draft_title(report["summary"]),
+        "draftTitle": title,
         "repositories": [
             {
                 k: r[k]

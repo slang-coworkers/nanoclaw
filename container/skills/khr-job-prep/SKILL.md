@@ -41,6 +41,7 @@ python3 /app/skills/khr-job-prep/scripts/report_status.py --job /workspace/agent
 
 - Update it when you start a major phase ("Compiling validation", "Debugging unit test failure") or change approach.
 - It takes one high-level line of at most 64 characters; longer text is cut with an ellipsis.
+- The line must follow `/khr-ste-writing`. A line with findings prints `KHR_STATUS_REFUSED` and is not written.
 - Never include credentials, logs, raw commands or detailed reasoning.
 - It only writes local progress. It never replaces the final report or the validation evidence.
 
@@ -59,7 +60,7 @@ python3 /app/skills/khr-job-prep/scripts/report_status.py --job /workspace/agent
    ```
    It validates your report, re-derives the changed repositories and checks from Git and the evidence log, and verifies clean trees, ancestry and commit identity. It writes `outcome.json` and the would-publish record. Where your report and the evidence disagree, the evidence wins.
 
-   It refuses non-STE prose before it writes anything. It prints `KHR_FINISH_FAILED: report.json prose does not follow ASD-STE100`, then one line per finding: the field, the line in that field, the rule and the fix. Rewrite those fields in `report.json` and run the finish again. It also checks the rendered `reply.md` and `note.md`. If the STE checker is missing, the finish fails; it never skips the check.
+   It refuses non-STE prose before it writes anything. It prints `KHR_FINISH_FAILED: report.json prose does not follow ASD-STE100`, then one line per finding: the field, the line in that field, the rule and the fix. Rewrite those fields in `report.json` and run the finish again. It also checks the full message of each new commit, the Draft MR title, and the rendered `reply.md` and `note.md`. For a commit finding, reword the commit and run the finish again. If the STE checker is missing, the finish fails; it never skips the check.
 4. Reply in the thread with the summary from `outcome.json`. Write that reply to the same rules.
 
 ## Package for the publisher (only when `khr-publisher` is a destination)

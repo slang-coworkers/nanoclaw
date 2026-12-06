@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "scripts"))
 sys.path.insert(0, str(HERE.parents[1] / "khr-job-prep" / "scripts"))
 
+import finish_job
 import khrjob
 import package_job
 import publish
@@ -41,10 +42,10 @@ def sh(cwd: Path, *args: str, who=HUMAN) -> str:
     ).stdout.strip()
 
 
-def commit(repo: Path, path: str, text: str, who=IDENT) -> str:
+def commit(repo: Path, path: str, text: str, who=IDENT, msg: str = "") -> str:
     (repo / path).write_text(text)
     sh(repo, "git", "add", "-A", who=who)
-    sh(repo, "git", "commit", "-q", "-m", f"edit {path}", who=who)
+    sh(repo, "git", "commit", "-q", "-m", msg or f"edit {path}", who=who)
     return sh(repo, "git", "rev-parse", "HEAD")
 
 
@@ -652,6 +653,125 @@ class PublishTest(unittest.TestCase):
             self.run_(pkg, sha, execute=True)
         self.assertEqual(self.api.calls, [])
         self.assertEqual(self.f.remote_topic(), "")
+
+    def test_markdown_cannot_hide_prose_in_the_note(self) -> None:
+        hidden = {
+            "heading": "## We leverage the generator\n",
+            "quote": "> We leverage the generator.\n",
+            "table": "| Repo | Change |\n|---|---|\n| docs | We leverage it |\n",
+            "html": "<b>We leverage the generator.</b>\n",
+            "comment": "<!-- We leverage the generator. -->\n",
+            "quick action": "/label We leverage the generator.\n",
+        }
+        for case, text in hidden.items():
+            with self.subTest(case=case):
+                self.api.calls.clear()
+                self.f.note = "**Job status:** complete\n\nAdd the enum.\n\n" + text
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "unapproved word 'leverage'", execute=True)
+                self.assertEqual(self.api.calls, [])
+                self.assertEqual(self.api.notes, [])
+
+    def test_the_posted_text_is_what_is_checked(self) -> None:
+        real = publish.safe_note
+        with mock.patch.object(
+            publish, "safe_note", lambda t: real(t) + "\nWe leverage it.\n"
+        ):
+            pkg, sha = self.f.package()
+            self.refused(pkg, sha, "unapproved word 'leverage'", execute=True)
+        self.assertEqual(self.api.calls, [])
+
+    def test_wrapped_sentence_in_note_is_refused(self) -> None:
+        words = ["word"] * 30
+        self.f.note = (
+            "**Job status:** complete\n\n"
+            + " ".join(words[:10])
+            + "\n"
+            + " ".join(words[10:20])
+            + "\n"
+            + " ".join(words[20:])
+            + ".\n"
+        )
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "note.md lines 3-5: sentence has 30 words, max 25")
+
+    def test_html_title_is_refused(self) -> None:
+        pkg, sha = self.f.package(draftTitle="Draft: <b>Leverage</b> the VUID")
+        self.refused(pkg, sha, "draftTitle line 1: unapproved word 'Leverage'")
+
+    def test_tilde_fence_and_double_backtick_code_are_exempt(self) -> None:
+        self.f.note = (
+            "**Job status:** complete\n\nAdd the enum.\n\n"
+            "~~~\nIt is imperative that we leverage this log.\n~~~\n\n"
+            "The ``ensure ` prior to`` macro is unchanged.\n"
+        )
+        pkg, sha = self.f.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
+    def test_commit_subject_is_checked(self) -> None:
+        c3 = commit(self.f.wt, "spec.adoc", "v4\n", msg="Leverage the new generator")
+        pkg, sha = self.f.package(head=c3)
+        self.refused(pkg, sha, f"docs: commit {c3[:12]} subject line 1")
+        self.assertEqual(self.api.writes(), [])
+        self.assertEqual(self.f.remote_topic(), "")
+
+    def test_commit_body_is_checked(self) -> None:
+        c3 = commit(
+            self.f.wt,
+            "spec.adoc",
+            "v4\n",
+            msg="Add the enum\n\nThe generator will\nensure that the VUID is unique.",
+        )
+        pkg, sha = self.f.package(head=c3)
+        self.refused(
+            pkg,
+            sha,
+            f"docs: commit {c3[:12]} message lines 3-4: unapproved word 'ensure'",
+        )
+        self.assertEqual(self.api.writes(), [])
+
+    def test_clean_commit_body_is_accepted(self) -> None:
+        c3 = commit(
+            self.f.wt,
+            "spec.adoc",
+            "v4\n",
+            msg="Add the enum\n\nThe generator assigns the VUID.\n\n"
+            "Signed-off-by: khrbotnv <bot@example.invalid>",
+        )
+        pkg, sha = self.f.package(head=c3)
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
+    def test_long_identifier_title_from_finish_is_accepted(self) -> None:
+        """Regression: finish's title must pass the publisher's check unchanged."""
+        ident = "`VK_EXT_an_extension_with_a_very_long_identifier_name`"
+        summary = "Add " + ", ".join([ident] * 6) + " to the registry.\n"
+        title = finish_job.draft_title(summary)
+        self.assertLessEqual(len(title), 255)
+        self.assertEqual(title.count("`") % 2, 0)  # no code span is cut open
+        check = khrjob.load_ste_checker()
+        self.assertEqual(
+            khrjob.ste_title_findings(check, "t", title.removeprefix("Draft: ")), []
+        )
+        # The old cut, summary[:200], opened a code span and let prose words in.
+        old = "Draft: " + summary.splitlines()[0][:200]
+        self.assertEqual(old.count("`") % 2, 1)
+        repos = [
+            {
+                "changed": True,
+                "projectPath": "grp/docs",
+                "topicBranch": self.f.topic,
+                "commits": [{"sha": self.f.c1}, {"sha": self.f.c2}],
+                "reportSummary": "The registry lists the extension.",
+                "problems": [],
+            }
+        ]
+        report = {"summary": summary, "assumptions": [], "blockedReason": None}
+        self.f.note = finish_job.render_reply(
+            {}, report, repos, [], "complete", [], True
+        )
+        pkg, sha = self.f.package(draftTitle=title)
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+        self.assertEqual(self.plan_of(sha)["mergeRequests"][0]["title"], title)
 
     def test_posted_note_body_passes_the_checker(self) -> None:
         pkg, sha = self.f.package()

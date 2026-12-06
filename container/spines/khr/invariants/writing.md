@@ -12,4 +12,6 @@ That covers the report prose, commit messages, Draft MR titles and descriptions,
 
 Read the skill once per job, before you write `report.json`. Put identifiers and spec terms in backticks.
 
-`finish_job.py` runs the skill's checker on each prose field of the report and refuses the finish on any finding. It names the field, the line, the rule and the fix. Rewrite the named fields and run the finish again. The publisher runs the same checker on the job note and refuses a note with findings. Do not work around either check.
+`finish_job.py` runs the skill's checker on each prose field of the report and on each new commit message. It refuses the finish on any finding and names the field or commit, the line, the rule and the fix. Rewrite the named text and run the finish again.
+
+The publisher runs the same check on the job note, the Draft MR title and the commit messages, and refuses a package with findings. `report_status.py` refuses a status line with findings. Do not work around these checks.

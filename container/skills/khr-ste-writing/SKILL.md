@@ -1,7 +1,7 @@
 ---
 name: khr-ste-writing
 license: Apache-2.0
-description: 'Writing rules for the khr text that people read: the job report prose (summary, assumptions, per-repository summaries, blocked reason), commit messages, Draft MR titles and descriptions, and chat replies. A working subset of ASD-STE100 (Simplified Technical English) for Vulkan and Khronos spec and tooling work. Load it before you write report.json. finish_job.py refuses report prose with findings, and the publisher refuses a note with findings.'
+description: 'Writing rules for the khr text that people read, a working subset of ASD-STE100 (Simplified Technical English). They cover the report prose, commit messages, Draft MR titles, the status line and chat replies in Vulkan and Khronos spec and tooling work. Load it before you write report.json or a commit message. The finish step, the publisher and report_status.py refuse text with findings.'
 provides: []
 ---
 
@@ -26,10 +26,19 @@ Load this skill before you write `report.json`, a commit message or a chat reply
 | Step | What it checks | On a finding |
 | --- | --- | --- |
 | `finish_job.py` | `summary`, each `assumptions` item, each `repositories[].summary`, `blockedReason` | refuses the finish and names the field, line, rule and fix |
-| `finish_job.py` | the rendered `reply.md` and `note.md` | refuses the finish before it writes `result/` |
-| `publish.py` (verify) | the package's `note.md` and the Draft MR title | refuses the package before any GitLab call |
+| `finish_job.py` | the full message of each new commit: the subject as a title, the body as text | refuses the finish and names the commit, line, rule and fix |
+| `finish_job.py` | the Draft MR title, and the rendered `reply.md` and `note.md` | refuses the finish before it writes `result/` |
+| `publish.py` (verify) | the note as posted, the Draft MR title, and each commit message | refuses the package before any write |
+| `report_status.py` | the status line, after it is cut to 64 characters | refuses the status and writes nothing |
 
-A refused finish writes nothing. Rewrite each named field in `report.json` and run the finish again. Do not shorten text to empty fields, and do not move prose into `tests[].details` to avoid the check.
+A refused finish writes nothing. Rewrite each named field in `report.json`, or reword each named commit, and run the finish again. Do not shorten text to empty fields, and do not move prose into `tests[].details` to avoid the check.
+
+All these steps use one adapter in `khr-job-prep/scripts/khrjob.py`. It checks the text that a reader sees:
+
+- Headings, `>` quotes, table cells and the text inside HTML tags and HTML comments are checked. Markdown does not hide prose.
+- Lines of one paragraph are joined. A sentence that wraps over three lines is one sentence.
+- Code is exempt: fenced blocks with ``` or `~~~`, and inline code with any number of backticks.
+- A finding in a paragraph names its first and last source lines, for example `summary lines 3-5`.
 
 ## Limits
 
@@ -43,7 +52,7 @@ A refused finish writes nothing. Rewrite each named field in `report.json` and r
 
 Words inside backticks, URLs, numbers and identifiers do not count.
 
-The checker counts words per line. Write one sentence on one line. Do not wrap a sentence across lines.
+The check counts the words of a whole sentence, also when the sentence wraps over several lines.
 
 ## Verb forms
 
@@ -136,18 +145,20 @@ These rules apply to the text that people read:
 - Draft MR titles and descriptions;
 - any chat reply.
 
-The finish step derives the Draft MR title from the first line of `summary`, and the MR description and the job note from the report. So the checks on the report cover them. The finish step does not check commit messages. Write them to these rules too.
+The finish step derives the Draft MR title from the first line of `summary`, and the job note from the report. The publisher creates the Draft MR with that title and no description. The finish step and the publisher check the title, the note and each commit message.
 
 These rules do not apply to text inside the repositories. Spec text, valid-usage statements, code comments and generated files follow each repository's own style guide, for example `style/writing.adoc` in Vulkan-Docs (see `/khr-spec-authoring`). They also do not apply to `tests[].details` and the check evidence, which hold tool output.
 
 ## Checker
 
 ```
-python3 /app/skills/khr-ste-writing/scripts/ste_check.py draft.md --no-glossary
-cat draft.md | python3 /app/skills/khr-ste-writing/scripts/ste_check.py --stdin --no-glossary
-python3 /app/skills/khr-ste-writing/scripts/ste_check.py draft.md --no-glossary --enforce
+python3 /app/skills/khr-ste-writing/scripts/khr_ste_check.py draft.md
+cat draft.md | python3 /app/skills/khr-ste-writing/scripts/khr_ste_check.py --stdin
+python3 /app/skills/khr-ste-writing/scripts/khr_ste_check.py --title "Add the VUIDs"
 ```
 
-`--enforce` exits 1 on findings. Each finding names the line, the rule and the fix. The checker skips Markdown headings, code blocks, tables, quotes, HTML lines and link targets. The khr install has no glossary, so `--no-glossary` keeps the result equal to the finish step.
+`khr_ste_check.py` runs the vendored `ste_check.py` through the khr adapter, so its result is equal to the finish step. It exits 1 on findings. Each finding names the line, the rule and the fix. Use `--title` for a commit subject, a Draft MR title or a status line.
 
-To check one report field, write it to a file and run the checker on that file. The finish step checks each field as its own text, so line 1 is the first line of the field.
+Do not run `ste_check.py` directly. It skips headings, tables, quotes and HTML lines, and it counts words per line, so it can pass text that the finish step refuses.
+
+To check one report field, write it to a file and run the check on that file. The finish step checks each field as its own text, so line 1 is the first line of the field.
