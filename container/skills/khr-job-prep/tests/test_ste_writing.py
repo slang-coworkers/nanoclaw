@@ -198,6 +198,9 @@ VULKAN_PROSE = (
     "Ask @khronos/vulkan_reviewers for review.",
     "Ask @khronos/vulkan-spec-reviewers or @a for review.",
     "See https://registry.khronos.org/vulkan/specs/latest/man/html/VK_EXT_debug_utils.html for it.",
+    "2 Vulkan Memory Model tests failed.",
+    "See vulkan_docs#123 for the CTS fix. vulkan_docs!45 has the test.",
+    "The build passed at 12:30 today.",
     "Read https://registry.khronos.org/vulkan/specs/latest/man/html/VK_EXT_debug_utils.html.",
     "See https://registry.khronos.org/vulkan/specs/latest/html/vkspec.html#VK_EXT_debug_utils now.",
     "See https://registry.khronos.org/vulkan/specs/latest/man/html/VkInstance.html.",
@@ -985,6 +988,76 @@ class FinishWritingTests(unittest.TestCase):
         )  # the period ends the first sentence: the second has 20 words
         self.assertEqual(khrjob.ste_findings(self.check, "f", text), [])
 
+
+    # --- Codex round 9 ------------------------------------------------------------
+
+    def test_round9_emoji_shortcodes_are_refused(self) -> None:
+        for text in (
+            "The build passed :thumbsup:.",
+            "See https://example.invalid/a:thumbsup:b for it.",
+        ):
+            with self.subTest(text=text):
+                self.assertIn(
+                    "an emoji shortcode (:name:)",
+                    " ".join(khrjob.ste_findings(self.check, "f", text)),
+                )
+        self.assertIn(
+            "an emoji shortcode (:name:)",
+            " ".join(khrjob.ste_title_findings(self.check, "t", "Add the enum :tada:")),
+        )
+        # A commit message has no Markdown: backticks do not stop the emoji.
+        self.assertIn(
+            "an emoji shortcode (:name:)",
+            " ".join(
+                khrjob.commit_message_findings(
+                    self.check, "a" * 40, "Add it\n\nThe build passed `:tada:`."
+                )
+            ),
+        )
+        # Inside a code span in a note, the shortcode is code.
+        self.assertEqual(
+            khrjob.ste_findings(self.check, "f", "The macro is `:tada:` now."), []
+        )
+
+    def test_round9_sentence_start_placeholder_adds_no_noun_cluster(self) -> None:
+        for text in (
+            "2 Vulkan Memory Model tests failed.",
+            "Done. 2 Vulkan Memory Model tests failed.",
+            "@john_smith Vulkan Memory Model tests failed.",
+            "https://registry.khronos.org Vulkan Memory Model docs.",
+            "#12 Vulkan Memory Model tests failed.",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(khrjob.ste_findings(self.check, "f", text), [])
+        # A real cluster is still found.
+        self.assertIn(
+            "noun cluster",
+            " ".join(
+                khrjob.ste_findings(
+                    self.check, "f", "The Vulkan Memory Model Spec Text is new."
+                )
+            ),
+        )
+
+    def test_round9_project_references_are_one_word(self) -> None:
+        self.assertEqual(
+            khrjob.ste_findings(self.check, "f", "See vulkan_docs#123 for the CTS fix."), []
+        )
+        # 20 words with the reference as one word; 21 is refused.
+        base = (
+            "Use the test log from vulkan_docs#123 to check the result on the "
+            "target device with the default validation flags enabled"
+        )
+        self.assertEqual(khrjob.ste_findings(self.check, "f", base + "."), [])
+        self.assertIn(
+            "has 21 words",
+            " ".join(khrjob.ste_findings(self.check, "f", base + " now.")),
+        )
+        # The edge-underscore rule still applies to a project segment.
+        self.assertIn(
+            "the character '_'",
+            " ".join(khrjob.ste_findings(self.check, "f", "See _robust_#123 now.")),
+        )
 
     # --- Codex round 8 ------------------------------------------------------------
 

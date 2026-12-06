@@ -193,6 +193,8 @@ _URL_NOT_PLAIN = "the URL is not a plain link; put it in backticks"
 _URL_SCHEME = "an ftp:// or www. link: use an https:// URL or put it in backticks"
 # Expanding references, checked also inside backticks in a commit message.
 _EXPANDING = re.compile(r"(?:[#!&%]|GL-)\d+\+")
+# GitLab turns `:name:` into an emoji, also inside a URL; a literal emoji is refused.
+_EMOJI = re.compile(r":[A-Za-z0-9_+-]+:")
 
 
 def _item_url(url: str) -> bool:
@@ -234,7 +236,7 @@ _START_RULES = (
 )
 # An issue or MR reference shows as itself (no `+` expansion after it).
 _REFERENCE = re.compile(
-    r"(?:[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+)?[#!][0-9]+(?![+A-Za-z0-9])"
+    r"(?<![\w./-])(?:[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*)?[#!][0-9]+(?![+A-Za-z0-9])"
 )
 # Numbers and versions are one word each: 1.3.280, v1.4, 0x1F, 12.5%, -1.0, +2.
 _NUMBER = re.compile(
@@ -275,14 +277,15 @@ _SENTENCE_START = re.compile(r"(?:^|[.!?]\s+)$")
 def _mask(rx: re.Pattern[str], word: str, text: str) -> str:
     """Replace each match of ``rx`` with ``word``, one word for the checker.
 
-    The word is capitalized where a sentence starts, so the checker still
-    splits sentences there. Elsewhere it stays lowercase, so it never adds to
-    a run of capitalized words (a noun cluster) that the original does not have.
+    The word is in capitals where a sentence starts, so the checker still
+    splits sentences there. Capitals, not a capital initial: the noun-cluster
+    rule counts only ``Xxx`` words, so ``NUM Vulkan Memory Model`` adds no
+    cluster. Elsewhere the word stays lowercase.
     """
 
     def repl(m: re.Match[str]) -> str:
         start = _SENTENCE_START.search(text[: m.start()])
-        return word.capitalize() if start else word
+        return word.upper() if start else word
 
     return rx.sub(repl, text)
 
@@ -290,6 +293,8 @@ def _mask(rx: re.Pattern[str], word: str, text: str) -> str:
 def _plain_errors(raw: str) -> list[str]:
     """Reasons to refuse ``raw``, the text of a line outside code spans."""
     why = _url_errors(raw)
+    if _EMOJI.search(raw):
+        why.append("an emoji shortcode (:name:)")
     rest = _sub_urls(raw, " ")
     # Markdown runs before GitLab links a mention or reference, so an
     # underscore at a segment edge in one is still emphasis.
@@ -400,7 +405,7 @@ def _visible(text: str) -> str:
     text = " ".join(text.split())
     for a, b in reversed(_bare_urls(text)):
         start = _SENTENCE_START.search(text[:a])
-        text = text[:a] + ("Url" if start else "url") + text[b:]
+        text = text[:a] + ("URL" if start else "url") + text[b:]
     text = _mask(_MENTION, "user", text)
     text = _mask(_REFERENCE, "ref", text)
     text = _mask(_NUMBER, "num", text)
@@ -511,6 +516,8 @@ def _commit_reference_errors(label: str, lines: list[str]) -> list[str]:
         why = []
         if _EXPANDING.search(line):
             why.append("a reference that GitLab expands")
+        if _EMOJI.search(line):
+            why.append("an emoji shortcode (:name:)")
         for url in re.findall(r"https?://[^\s`]+", line):
             if "+" in url or _item_url(url):
                 why.append("a URL of a GitLab item")

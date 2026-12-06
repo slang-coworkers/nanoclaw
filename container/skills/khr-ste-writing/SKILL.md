@@ -41,7 +41,7 @@ Headings, quotes, tables, fences, indented code, tabs, nested lists and descript
 
 A bare URL is shown as itself, so its words do not count. It must be a plain link: it starts after a space or `(`, and it holds only letters, digits and `/ . - % : @ ! $ ' ( ) , ; = ? #`. After the host, `_` is also allowed. A URL with `&`, `~` or `*`, or with `_` in the host, is not a plain link; put it in backticks. A backtick in or next to a URL is refused. Use an `https://` URL, not an `ftp://` or `www.` link.
 
-GitLab shows some URLs as a title, so the check refuses a URL with a `+` and a URL of a GitLab item. A URL of a GitLab item has `/-/` or a segment such as `issues`, `merge_requests`, `wikis` or `commit`. Write a GitLab item as a short reference (`#123`, `!45`, `group/project#123`), or put the URL in backticks. A mention such as `@jane.doe` or `@khronos/vulkan_reviewers` counts as one word. In a mention or a reference, an underscore needs a letter or a digit on each side.
+GitLab shows some URLs as a title, so the check refuses a URL with a `+` and a URL of a GitLab item. A URL of a GitLab item has `/-/` or a segment such as `issues`, `merge_requests`, `wikis` or `commit`. Write a GitLab item as a short reference (`#123`, `!45`, `group/project#123`), or put the URL in backticks. A mention such as `@jane.doe` or `@khronos/vulkan_reviewers` counts as one word. In a mention or a reference, an underscore needs a letter or a digit on each side. An emoji code such as `:tada:` is refused, because GitLab shows it as a picture.
 
 A code span uses 1 to 3 backticks. Titles, commit subjects and status lines are one line, without lists, and their code spans use one backtick.
 
