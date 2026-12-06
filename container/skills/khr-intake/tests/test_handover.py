@@ -63,7 +63,42 @@ GOOD = {
             "marker": "<!-- m:j24 -->",
         }
     ],
-    "replyMarkerPattern": r"<!--\s*m:[a-z0-9]+\s*-->",
+    "publications": [
+        {
+            "jobId": "j11",
+            "projectId": PID,
+            "repository": "docs",
+            "topicBranch": "khr/j11/docs",
+            "targetBranch": "main",
+            "committedSha": "c" * 40,
+            "pushed": True,
+            "mergeRequestIid": 9,
+            "status": "mr-open",
+        },
+        {
+            "jobId": "j24",
+            "projectId": PID,
+            "repository": "docs",
+            "topicBranch": "khr/j24/docs",
+            "targetBranch": "main",
+            "committedSha": None,
+            "pushed": False,
+            "mergeRequestIid": None,
+            "status": "unpushed",
+        },
+        {
+            "jobId": "j24",
+            "projectId": PID,
+            "repository": "tools",
+            "topicBranch": "khr/j24/tools",
+            "targetBranch": "main",
+            "committedSha": "d" * 40,
+            "pushed": True,
+            "mergeRequestIid": None,
+            "status": "pushed",
+        },
+    ],
+    "replyMarkerPattern": r"<!--\s*m:(final|partial):[a-z0-9]+\s*-->",
 }
 
 
@@ -116,6 +151,54 @@ class HandoverTests(unittest.TestCase):
         it.poll_once()
         it.store.close()
         self.assertEqual(self.env.sent, [])
+
+    def test_publications_listed_never_acted_on(self) -> None:
+        self.assertEqual(self.import_(GOOD)[0], 0)
+        pubs = self.status()["sourcePublications"]
+        self.assertEqual(pubs["counts"], {"mr-open": 1, "pushed": 1, "unpushed": 1})
+        (mr,) = pubs["draftMergeRequests"]
+        self.assertEqual(
+            (mr["merge_request_iid"], mr["note"]),
+            (9, "recorded by source; state unverified"),
+        )
+        self.assertEqual([p["repository"] for p in pubs["unpushed"]], ["docs"])
+        before = len(self.env.fake.requests)
+        it = self.env.intake()
+        it.poll_once()
+        it.store.close()
+        paths = self.env.fake.paths()[before:]
+        self.assertFalse(any("merge_requests/9" in p for p in paths))
+        self.assertEqual(self.env.sent, [])
+
+    def test_empty_publications_accepted(self) -> None:
+        doc = copy.deepcopy(GOOD)
+        doc["publications"] = []
+        self.assertEqual(self.import_(doc)[0], 0)
+        self.assertEqual(self.status()["sourcePublications"]["counts"], {})
+
+    def test_publication_refusals(self) -> None:
+        missing = copy.deepcopy(GOOD)
+        del missing["publications"]
+        self.refused(missing)
+        unsorted = copy.deepcopy(GOOD)
+        unsorted["publications"].reverse()
+        self.refused(unsorted)
+        dup = copy.deepcopy(GOOD)
+        dup["publications"].insert(1, dict(dup["publications"][0]))
+        self.refused(dup)
+        bad = copy.deepcopy(GOOD)
+        bad["publications"][0]["status"] = "merged"
+        self.refused(bad)
+        no_mr = copy.deepcopy(GOOD)
+        no_mr["publications"][0]["mergeRequestIid"] = None
+        self.refused(no_mr)
+        pushed = copy.deepcopy(GOOD)
+        pushed["publications"][1]["pushed"] = "no"
+        self.refused(pushed)
+        extra = copy.deepcopy(GOOD)
+        extra["publications"][0]["url"] = "x"
+        self.refused(extra)
+        self.assertFalse(self.env.state_dir.exists())
 
     def test_idempotent(self) -> None:
         self.import_(GOOD)

@@ -930,6 +930,32 @@ def cmd_import(
     return 0
 
 
+UNVERIFIED = "recorded by source; state unverified"
+
+
+def source_publications(store: Store) -> dict[str, Any]:
+    """The source bot's open Draft MRs and unpushed work. Listed only, never acted on."""
+    rows = [
+        dict(r)
+        for r in store.db.execute(
+            "SELECT job_id, project_id, repository, topic_branch, target_branch, "
+            "committed_sha, pushed, merge_request_iid, status FROM source_publications "
+            "ORDER BY job_id, project_id, repository"
+        )
+    ]
+    counts: dict[str, int] = {}
+    for r in rows:
+        counts[r["status"]] = counts.get(r["status"], 0) + 1
+        r["pushed"] = bool(r["pushed"])
+    return {
+        "counts": counts,
+        "draftMergeRequests": [
+            {**r, "note": UNVERIFIED} for r in rows if r["status"] == "mr-open"
+        ],
+        "unpushed": [r for r in rows if r["status"] == "unpushed" or not r["pushed"]],
+    }
+
+
 def cmd_status(config: Config, out: TextIO) -> int:
     store = Store(config.state_dir, readonly=True)
     try:
@@ -974,6 +1000,7 @@ def cmd_status(config: Config, out: TextIO) -> int:
                     "FROM handover_imports ORDER BY imported_at"
                 )
             ],
+            "sourcePublications": source_publications(store),
             "pendingReplies": store.db.execute(
                 "SELECT COUNT(*) FROM pending_replies"
             ).fetchone()[0],

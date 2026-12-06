@@ -87,6 +87,19 @@ CREATE TABLE IF NOT EXISTS pending_replies (
   marker TEXT NOT NULL,
   PRIMARY KEY (project_id, job_id)
 );
+CREATE TABLE IF NOT EXISTS source_publications (
+  job_id TEXT NOT NULL,
+  project_id INTEGER NOT NULL,
+  repository TEXT NOT NULL,
+  topic_branch TEXT NOT NULL,
+  target_branch TEXT NOT NULL,
+  committed_sha TEXT,
+  pushed INTEGER NOT NULL,
+  merge_request_iid INTEGER,
+  status TEXT NOT NULL,
+  imported_at TEXT NOT NULL,
+  PRIMARY KEY (job_id, project_id, repository)
+);
 """
 
 

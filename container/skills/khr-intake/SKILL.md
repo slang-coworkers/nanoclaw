@@ -144,7 +144,10 @@ An edit after injection never re-runs a request; each new comment is a new job. 
   - `queued`, `running` and `publish-pending` become `handover-open`. They are never injected automatically, and `status` lists them.
 - **Conflicts.** If intake already injected the key for a different issue or MR, the import is refused. For the same issue or MR, the injected record is kept and the handover state is added to it.
 - **Idempotent.** Importing the same file again changes nothing. A newer manifest updates handover rows, for example from `running` to `done`.
-- `pendingReplies` and `replyMarkerPattern` are stored for the publisher. `status` shows the count.
+- `pendingReplies` and `replyMarkerPattern` are stored for the publisher. `status` shows the count. The pattern is stored as given (it also matches the `partial` kind); intake does not use it.
+- `publications` is required and may be empty. Each item is `{jobId, projectId, repository, topicBranch, targetBranch, committedSha, pushed, mergeRequestIid, status}`, with `status` one of `pushed`, `mr-open`, `unpushed` or `failed`. Intake refuses a duplicate `(jobId, projectId, repository)`, an unsorted list, an `mr-open` item without `mergeRequestIid`, and an `unpushed` item with `pushed: true`.
+  - `status` lists the source bot's Draft MRs under `sourcePublications.draftMergeRequests` and its unpushed work under `sourcePublications.unpushed`.
+  - **Intake never acts on publications.** `mr-open` only means that the source bot recorded a Draft MR. The source never records a later close or merge, so each one is labelled "recorded by source; state unverified". Anything that acts on one must first check the MR's real state on GitLab. That is publisher / go-live work.
 
 The exporter branch also ships `khr-handover/scripts/validate_manifest.py`. The two validators can be unified after both branches merge.
 

@@ -16,6 +16,12 @@ Rules:
   and listed by ``status``;
 - a key that intake already injected must name the same issue or MR. Otherwise
   the file is refused;
+- ``publications`` (required, may be empty, sorted by jobId, projectId,
+  repository) are the source bot's records of pushes and Draft MRs. They are
+  stored so ``status`` can list them, and never acted on. ``mr-open`` only
+  means the source recorded a Draft MR: it never records a later close or
+  merge, so the state is unverified. Anything that acts on one must first
+  check the MR on GitLab; that is publisher / go-live work;
 - importing the same file again changes nothing.
 
 This is the consumer side of the contract. The exporter's validator
@@ -38,6 +44,18 @@ SCHEMA = "khr-handover/1"
 TERMINAL = frozenset({"done", "failed", "rejected", "superseded"})
 OPEN = frozenset({"queued", "running", "publish-pending"})
 NOTEABLE = frozenset({"Issue", "MergeRequest"})
+PUBLICATION_STATUS = frozenset({"pushed", "mr-open", "unpushed", "failed"})
+PUBLICATION_FIELDS = {
+    "jobId",
+    "projectId",
+    "repository",
+    "topicBranch",
+    "targetBranch",
+    "committedSha",
+    "pushed",
+    "mergeRequestIid",
+    "status",
+}
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _ISO_Z = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z")
 
@@ -98,6 +116,7 @@ def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[st
             "account",
             "requests",
             "pendingReplies",
+            "publications",
             "replyMarkerPattern",
         },
     )
@@ -181,6 +200,8 @@ def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[st
             raise ManifestError(f"duplicate pending reply for job {rep['jobId']}")
         reply_keys.add(rkey)
 
+    _publications(doc["publications"])
+
     pattern = doc["replyMarkerPattern"]
     _str(pattern, "replyMarkerPattern")
     try:
@@ -190,6 +211,38 @@ def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[st
     doc["_activation"] = activation
     doc["_sha256"] = hashlib.sha256(raw).hexdigest()
     return doc
+
+
+def _publications(items: Any) -> None:
+    """Validate the source bot's publication records. Intake never acts on them."""
+    if not isinstance(items, list):
+        raise ManifestError("publications must be a list")
+    keys: list[tuple[str, int, str]] = []
+    for i, pub in enumerate(items):
+        where = f"publications[{i}]"
+        _keys(pub, where, PUBLICATION_FIELDS)
+        _str(pub["jobId"], f"{where}.jobId")
+        _int(pub["projectId"], f"{where}.projectId")
+        _str(pub["repository"], f"{where}.repository")
+        _str(pub["topicBranch"], f"{where}.topicBranch")
+        _str(pub["targetBranch"], f"{where}.targetBranch")
+        _str(pub["committedSha"], f"{where}.committedSha", nullable=True)
+        if type(pub["pushed"]) is not bool:
+            raise ManifestError(f"{where}.pushed must be true or false")
+        _int(pub["mergeRequestIid"], f"{where}.mergeRequestIid", nullable=True)
+        if pub["status"] not in PUBLICATION_STATUS:
+            raise ManifestError(f"{where}.status is not a known status")
+        if pub["status"] == "mr-open" and pub["mergeRequestIid"] is None:
+            raise ManifestError(f"{where}: mr-open needs mergeRequestIid")
+        if pub["status"] == "unpushed" and pub["pushed"]:
+            raise ManifestError(f"{where}: unpushed but pushed is true")
+        keys.append((pub["jobId"], pub["projectId"], pub["repository"]))
+    if len(set(keys)) != len(keys):
+        raise ManifestError("duplicate publication (jobId, projectId, repository)")
+    if keys != sorted(keys):
+        raise ManifestError(
+            "publications must be sorted by (jobId, projectId, repository)"
+        )
 
 
 def apply(store: Store, doc: dict[str, Any]) -> dict[str, int]:
@@ -290,6 +343,33 @@ def apply(store: Store, doc: dict[str, Any]) -> dict[str, int]:
                     rep["marker"],
                 ),
             )
+        for pub in doc["publications"]:
+            # Stored for the operator and the publisher only. Intake never acts on them.
+            db.execute(
+                "INSERT INTO source_publications(job_id, project_id, repository, "
+                "topic_branch, target_branch, committed_sha, pushed, "
+                "merge_request_iid, status, imported_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(job_id, project_id, repository) DO UPDATE SET "
+                "topic_branch = excluded.topic_branch, "
+                "target_branch = excluded.target_branch, "
+                "committed_sha = excluded.committed_sha, pushed = excluded.pushed, "
+                "merge_request_iid = excluded.merge_request_iid, "
+                "status = excluded.status, imported_at = excluded.imported_at",
+                (
+                    pub["jobId"],
+                    pub["projectId"],
+                    pub["repository"],
+                    pub["topicBranch"],
+                    pub["targetBranch"],
+                    pub["committedSha"],
+                    int(pub["pushed"]),
+                    pub["mergeRequestIid"],
+                    pub["status"],
+                    ts,
+                ),
+            )
+        counts["publications"] = len(doc["publications"])
         if stored is None:
             store.set_meta("activation_after", activation.isoformat())
         if account_id is None:
