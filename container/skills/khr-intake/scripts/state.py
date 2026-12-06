@@ -43,12 +43,15 @@ from __future__ import annotations
 
 import fcntl
 import os
+import re
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+_REPLY_KIND = re.compile(r"<!-- khrbot:([a-z]+):")  # a reply marker's kind
 
 SCHEMA_VERSION = "1"
 DB_NAME = "intake.sqlite3"
@@ -96,8 +99,9 @@ CREATE TABLE IF NOT EXISTS pending_replies (
   noteable_type TEXT NOT NULL,
   noteable_iid INTEGER NOT NULL,
   job_id TEXT NOT NULL,
+  kind TEXT NOT NULL,
   marker TEXT NOT NULL,
-  PRIMARY KEY (project_id, job_id)
+  PRIMARY KEY (project_id, job_id, kind)
 );
 CREATE TABLE IF NOT EXISTS discovery (
   project_id INTEGER NOT NULL,
@@ -192,6 +196,7 @@ class Store:
             have = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
             if column not in have:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+        self._rekey_pending_replies()
         # A snapshot completed before the stability check (round 6) has no
         # evidence that two traversals matched: read it again from page 1.
         with self.tx():
@@ -199,6 +204,32 @@ class Store:
                 "DELETE FROM snapshot_progress "
                 "WHERE next_page = 0 AND previous_ids IS NULL"
             )
+
+    def _rekey_pending_replies(self) -> None:
+        """Older files keyed pending replies by (project, job): one per job.
+
+        A job can owe an ack and a final reply, so the key now includes the
+        reply kind, taken from the marker. SQLite cannot change a primary key
+        in place, so the table is rebuilt in one transaction.
+        """
+        have = {r[1] for r in self.db.execute("PRAGMA table_info(pending_replies)")}
+        if "kind" in have:
+            return
+        with self.tx():
+            self.db.execute("ALTER TABLE pending_replies RENAME TO pending_replies_old")
+            self.db.execute(
+                "CREATE TABLE pending_replies (project_id INTEGER NOT NULL, "
+                "noteable_type TEXT NOT NULL, noteable_iid INTEGER NOT NULL, "
+                "job_id TEXT NOT NULL, kind TEXT NOT NULL, marker TEXT NOT NULL, "
+                "PRIMARY KEY (project_id, job_id, kind))"
+            )
+            for r in self.db.execute("SELECT * FROM pending_replies_old").fetchall():
+                m = _REPLY_KIND.match(str(r[4]))
+                self.db.execute(
+                    "INSERT OR REPLACE INTO pending_replies VALUES (?, ?, ?, ?, ?, ?)",
+                    (r[0], r[1], r[2], r[3], m.group(1) if m else "unknown", r[4]),
+                )
+            self.db.execute("DROP TABLE pending_replies_old")
 
     def close(self) -> None:
         self.db.close()
@@ -467,7 +498,8 @@ class Store:
 
     def clear_snapshot_progress(self, project_id: int, note_id: int) -> None:
         if self.readonly:
-            self._mem_progress.pop((project_id, note_id), None)
+            # Cover the durable row too, which a dry run cannot delete.
+            self._mem_progress[(project_id, note_id)] = (1, "[]", None)
             return
         with self.tx():
             self.db.execute(

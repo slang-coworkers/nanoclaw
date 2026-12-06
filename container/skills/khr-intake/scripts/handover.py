@@ -24,7 +24,9 @@ Rules:
   null exactly when the state is ``superseded``;
 - ``replyMarkerPattern`` must equal ``REPLY_MARKER_PATTERN`` exactly. Each
   pending reply's marker must fully match it, and its job id must equal the
-  reply's ``jobId`` and name a request;
+  reply's ``jobId`` and name a request. A job can have one pending reply per
+  kind (for example an ``ack`` and a ``failed``); replies are keyed by
+  (projectId, jobId, kind);
 - ``publications`` (required, may be empty, sorted by jobId, projectId,
   repository; (jobId, projectId) unique; each jobId names a request;
   ``mr-open`` needs ``pushed`` and an MR iid) are the source bot's records of pushes and Draft MRs. They are
@@ -68,11 +70,15 @@ PUBLICATION_FIELDS = {
     "mergeRequestIid",
     "status",
 }
-# The exporter's constant. The manifest must carry exactly this string.
+# The exporter's constant (khr-handover/scripts/validate_manifest.py), byte for
+# byte. The manifest must carry exactly this string. Group 1 is the reply kind,
+# group 2 the job id.
+_SOURCE_JOB_ID = (
+    r"[A-Za-z0-9._-]+:p[0-9]+:(?:issue-note:[0-9]+"
+    r"|merge-request-discussion-note:[0-9]+:[0-9a-f]+:[0-9]+)"
+)
 REPLY_MARKER_PATTERN = (
-    r"<!-- khrbot:(ack|partial|complete|failed|rejected):"
-    r"([A-Za-z0-9._-]+:p[0-9]+:(?:issue-note:[0-9]+"
-    r"|merge-request-discussion-note:[0-9]+:[0-9a-f]+:[0-9]+)) -->"
+    rf"<!-- khrbot:(ack|complete|failed|rejected|partial):({_SOURCE_JOB_ID}) -->"
 )
 _MARKER = re.compile(REPLY_MARKER_PATTERN)
 _JOB_ID = re.compile(
@@ -214,7 +220,7 @@ def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[st
 
     if not isinstance(doc["pendingReplies"], list):
         raise ManifestError("pendingReplies must be a list")
-    reply_keys: set[tuple[int, str]] = set()
+    reply_keys: set[tuple[int, str, str]] = set()
     for i, rep in enumerate(doc["pendingReplies"]):
         where = f"pendingReplies[{i}]"
         _keys(
@@ -241,9 +247,12 @@ def validate(raw: bytes, account: dict[str, Any], boundary: datetime) -> dict[st
             owner["noteableIid"],
         ):
             raise ManifestError(f"{where} does not match its request's issue or MR")
-        rkey = (rep["projectId"], rep["jobId"])
+        # One job can owe several replies (an ack and a final reply), one per kind.
+        rkey = (rep["projectId"], rep["jobId"], marker.group(1))
         if rkey in reply_keys:
-            raise ManifestError(f"duplicate pending reply for job {rep['jobId']}")
+            raise ManifestError(
+                f"duplicate {marker.group(1)} pending reply for job {rep['jobId']}"
+            )
         reply_keys.add(rkey)
 
     _publications(doc["publications"], job_ids, src["deploymentId"])
@@ -433,7 +442,8 @@ def apply(store: Store, doc: dict[str, Any]) -> dict[str, int]:
         for rep in doc["pendingReplies"]:
             db.execute(
                 "INSERT INTO pending_replies(project_id, noteable_type, noteable_iid, "
-                "job_id, marker) VALUES (?, ?, ?, ?, ?) ON CONFLICT(project_id, job_id) "
+                "job_id, kind, marker) VALUES (?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(project_id, job_id, kind) "
                 "DO UPDATE SET noteable_type = excluded.noteable_type, "
                 "noteable_iid = excluded.noteable_iid, marker = excluded.marker",
                 (
@@ -441,6 +451,7 @@ def apply(store: Store, doc: dict[str, Any]) -> dict[str, int]:
                     rep["noteableType"],
                     rep["noteableIid"],
                     rep["jobId"],
+                    _MARKER.fullmatch(rep["marker"]).group(1),
                     rep["marker"],
                 ),
             )
