@@ -1014,6 +1014,31 @@ class PublishTest(unittest.TestCase):
         pkg, sha = self.f.package()
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
 
+
+    def test_round8_examples(self) -> None:
+        for text in ("The @_robust_ path is used.", "The group/_robust_#123 path is used."):
+            with self.subTest(text=text):
+                self.api.calls.clear()
+                self.f.note = (
+                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                )
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "the character '_'", execute=True)
+                self.assertEqual(self.api.calls, [])
+        self.f.note = (
+            "**Job status:** complete\n\nDone. G/P#1 is fixed. G/P#2 is fixed. "
+            "G/P#3 is fixed. G/P#4 is fixed. G/P#5 is fixed. G/P#6 is fixed.\n"
+        )
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "paragraph has 7 sentences")
+        self.f.note = (
+            "**Job status:** complete\n\nRun the focused CTS cases for the new "
+            "extension on the CPU profile and then compare them. "
+            "KhronosGroup/Vulkan-Docs#123 tracks the result.\n"
+        )
+        pkg, sha = self.f.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
     def test_posted_note_body_passes_the_checker(self) -> None:
         pkg, sha = self.f.package()
         self.run_(pkg, sha, execute=True)

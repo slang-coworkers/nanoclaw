@@ -266,10 +266,36 @@ _MAX_TICKS, _MAX_TITLE_TICKS = 3, 1
 _CHECKER_SKIPS = ("#", "|", ">", "<", "```", "---")
 
 
+# An underscore without a letter or digit on both sides.
+_EDGE_UNDERSCORE = re.compile(r"(?<![A-Za-z0-9])_|_(?![A-Za-z0-9])")
+# Before a masked token, the end of a sentence (or the start of the text).
+_SENTENCE_START = re.compile(r"(?:^|[.!?]\s+)$")
+
+
+def _mask(rx: re.Pattern[str], word: str, text: str) -> str:
+    """Replace each match of ``rx`` with ``word``, one word for the checker.
+
+    The word is capitalized where a sentence starts, so the checker still
+    splits sentences there. Elsewhere it stays lowercase, so it never adds to
+    a run of capitalized words (a noun cluster) that the original does not have.
+    """
+
+    def repl(m: re.Match[str]) -> str:
+        start = _SENTENCE_START.search(text[: m.start()])
+        return word.capitalize() if start else word
+
+    return rx.sub(repl, text)
+
+
 def _plain_errors(raw: str) -> list[str]:
     """Reasons to refuse ``raw``, the text of a line outside code spans."""
     why = _url_errors(raw)
     rest = _sub_urls(raw, " ")
+    # Markdown runs before GitLab links a mention or reference, so an
+    # underscore at a segment edge in one is still emphasis.
+    for rx in (_MENTION, _REFERENCE):
+        if any(_EDGE_UNDERSCORE.search(m.group()) for m in rx.finditer(rest)):
+            why.append(f"the character '_': {_CHAR_NAMES['_']}")
     rest = _MENTION.sub(" ", rest)
     rest = _REFERENCE.sub(" ", rest)
     rest = _NUMBER.sub(" ", rest)
@@ -371,9 +397,13 @@ def _markup_errors(
 
 
 def _visible(text: str) -> str:
-    text = _sub_urls(" ".join(text.split()), "url")
-    text = _REFERENCE.sub("ref", _MENTION.sub("user", text))
-    text = _NUMBER.sub("num", text)
+    text = " ".join(text.split())
+    for a, b in reversed(_bare_urls(text)):
+        start = _SENTENCE_START.search(text[:a])
+        text = text[:a] + ("Url" if start else "url") + text[b:]
+    text = _mask(_MENTION, "user", text)
+    text = _mask(_REFERENCE, "ref", text)
+    text = _mask(_NUMBER, "num", text)
     if text.startswith(_CHECKER_SKIPS):
         # The allowlist makes this impossible; never let the checker skip text.
         raise JobError(f"internal: normalized text starts with markup: {text[:40]!r}")

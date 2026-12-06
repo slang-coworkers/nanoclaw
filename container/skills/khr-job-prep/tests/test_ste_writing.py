@@ -159,6 +159,18 @@ ROUND7 = {
     "ftp link": "See ftp://example.invalid/a for it.",
 }
 
+# Codex round-8 examples: each one passed the round-7 adapter.
+ROUND8 = {
+    "emphasis in a mention": "The @_robust_ path is used.",
+    "emphasis in a reference": "The group/_robust_#123 path is used.",
+    "trailing underscore in a mention": "The @robust_ path is used.",
+    "underscore before a slash": "The g_/p#1 path is used.",
+}
+SEVEN_REFERENCE_SENTENCES = (
+    "Done. G/P#1 is fixed. G/P#2 is fixed. G/P#3 is fixed. "
+    "G/P#4 is fixed. G/P#5 is fixed. G/P#6 is fixed."
+)
+
 # Normal note sentences that must pass the allowlist and the checker.
 VULKAN_PROSE = (
     "Add `VK_EXT_example` to `xml/vk.xml` and `chapters/example.adoc`.",
@@ -179,6 +191,8 @@ VULKAN_PROSE = (
     "- Add the enum.\n- Run the tests (all of them).",
     "Did the build stop? Yes!",
     "#123 fixes the crash.",
+    "Ask @khronos/vulkan_reviewers now. @john_smith runs it. 1.3.280 is the version.",
+    "The Vulkan 1.3 Loader is new.",
     "See https://registry.khronos.org.",
     "See the registry (https://registry.khronos.org) for the spec.",
     "Ask @khronos/vulkan_reviewers for review.",
@@ -970,6 +984,57 @@ class FinishWritingTests(unittest.TestCase):
             "cases for the new extension on the CPU profile and then compare them."
         )  # the period ends the first sentence: the second has 20 words
         self.assertEqual(khrjob.ste_findings(self.check, "f", text), [])
+
+
+    # --- Codex round 8 ------------------------------------------------------------
+
+    def test_round8_markup_is_refused_by_finish(self) -> None:
+        for i, (case, text) in enumerate(ROUND8.items()):
+            with self.subTest(case=case):
+                jr, _ = self.job(f"r8-{i}")
+                with self.assertRaises(JobError) as ctx:
+                    self.finish_with(jr, report(summary="Add the enum.\n\n" + text))
+                self.assertRegex(
+                    str(ctx.exception),
+                    r"- summary line 3: disallowed markup \(the character '_': emphasis",
+                )
+
+    def test_placeholders_keep_sentence_boundaries(self) -> None:
+        text = (
+            "Run the focused CTS cases for the new extension on the CPU profile "
+            "and then compare them. KhronosGroup/Vulkan-Docs#123 tracks the result."
+        )  # 18 + 4 words: two sentences
+        self.assertEqual(khrjob.ste_findings(self.check, "f", text), [])
+        self.assertEqual(
+            khrjob.ste_findings(self.check, "f", SEVEN_REFERENCE_SENTENCES),
+            ["f line 1: paragraph has 7 sentences, max 6: split it, one topic each"],
+        )
+        for token in ("@john_smith", "https://registry.khronos.org", "1.3.280"):
+            seven = "Done. " + " ".join(f"{token} is fixed." for _ in range(6))
+            with self.subTest(token=token):
+                self.assertEqual(
+                    khrjob.ste_findings(self.check, "f", seven),
+                    ["f line 1: paragraph has 7 sentences, max 6: split it, one topic each"],
+                )
+
+    def test_placeholders_add_no_sentence_break_or_noun_cluster(self) -> None:
+        # One sentence: a placeholder mid-sentence never starts a new one.
+        long = (
+            "The flag from @john_smith is set by the generator for the new "
+            "extension and its feature bits on every device that the CTS run "
+            "covers today."
+        )  # 26 words, descriptive
+        self.assertEqual(
+            khrjob.ste_findings(self.check, "f", long),
+            ["f line 1: sentence has 26 words, max 25: split it"],
+        )
+        self.assertEqual(
+            khrjob.ste_findings(self.check, "f", "The flag from @john_smith is set."), []
+        )
+        # A lowercase placeholder mid-sentence does not join a noun cluster.
+        self.assertEqual(
+            khrjob.ste_findings(self.check, "f", "The Vulkan 1.3 Loader is new."), []
+        )
 
     # --- the Draft MR title ------------------------------------------------------------
 
