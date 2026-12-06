@@ -37,9 +37,13 @@ All these steps use one allowlist in `khr-job-prep/scripts/khrjob.py`. Report pr
 
 Outside code spans and URLs, text may hold only letters, digits, spaces and the characters `. , ; : ? ! ' " ( ) / - @`. Curly quotes are also allowed. A `#` or `!` is allowed only in an issue or MR reference such as `group/project#123` or `!45`, and a `%` only after a number such as `12.5%`. The check refuses each other character and names it, for example `$`, `+`, `*`, `_`, `~`, `<`, `[`, `{`, `|`, `&` and `=`. Put identifiers and code in backticks, and put code blocks in the diff.
 
-Headings, quotes, tables, fences, indented code, tabs and nested lists are refused. So is a URL of a milestone or a URL that ends in `+`. A code span uses 1 to 3 backticks. Titles, commit subjects and status lines are one line, without lists, and their code spans use one backtick.
+Headings, quotes, tables, fences, indented code, tabs, nested lists and description lists are refused.
 
-In a commit message, only the identity trailers (`Signed-off-by`, `Co-authored-by`, `Reviewed-by`, `Acked-by`, `Tested-by`, `Reported-by`) with the value `Name <email>` are not checked.
+A bare URL is shown as itself, so its words do not count. GitLab shows some URLs as a title, so the check refuses a URL with a `+` and a URL of a GitLab item. A URL of a GitLab item has `/-/` or a segment such as `issues`, `merge_requests`, `wikis` or `commit`. Write a GitLab item as a short reference (`#123`, `!45`, `group/project#123`), or put the URL in backticks. A mention such as `@jane.doe` counts as one word.
+
+A code span uses 1 to 3 backticks. Titles, commit subjects and status lines are one line, without lists, and their code spans use one backtick.
+
+In a commit message, only the identity trailers (`Signed-off-by`, `Co-authored-by`, `Reviewed-by`, `Acked-by`, `Tested-by`, `Reported-by`) with the value `Name <email>` are not checked. The name may hold letters, marks, digits, spaces and `. ' -`.
 
 The check then joins the lines of each paragraph, so a sentence that wraps over three lines is one sentence. A finding names its first and last source lines, for example `summary lines 3-5`. The publisher checks the job note against the exact form that the finish step renders.
 

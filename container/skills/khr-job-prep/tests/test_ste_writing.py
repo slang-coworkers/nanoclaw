@@ -120,6 +120,24 @@ ROUND4 = {
     "equals": "The value is a = b here.",
     "ampersand": "The R&D team owns it.",
 }
+# Codex round-5 examples: each one passed the round-4 adapter.
+ROUND5 = {
+    "+s before a period": "See https://gitlab.example/g/p/-/issues/12+s.",
+    "+ before a parenthesis": "See (https://gitlab.example/g/p/-/issues/12+).",
+    "wiki URL": "See https://gitlab.example/g/p/-/wikis/test for it.",
+    "issue URL without /-/": "See https://gitlab.example/g/p/issues/12 for it.",
+    "merge request URL": "See https://gitlab.example/g/p/-/merge_requests/4 for it.",
+    "any /-/ URL": "See https://gitlab.example/g/p/-/jobs/42 for it.",
+    "epic URL": "See https://gitlab.example/groups/g/epics/3 for it.",
+    "snippet URL": "See https://gitlab.example/snippets/9 for it.",
+    "commit URL": "See https://gitlab.example/g/p/commit/abc123 for it.",
+    "description list": (
+        "Step\n: Run the focused CTS cases for the new extension on the CPU "
+        "profile and then compare the results with the pinned baseline run."
+    ),
+    "description list in an item": "- Step\n- : Run it.",
+}
+
 # Normal note sentences that must pass the allowlist and the checker.
 VULKAN_PROSE = (
     "Add `VK_EXT_example` to `xml/vk.xml` and `chapters/example.adoc`.",
@@ -129,7 +147,11 @@ VULKAN_PROSE = (
     "See `my_group/my-project#7` for the first change.",
     "The CTS runs on Vulkan 1.3.280 and SPIR-V 1.6.",
     "The test covers 12.5% of the cases with mask 0x1F.",
-    "Ask @user for the log at https://gitlab.example/g/p/-/jobs/42.",
+    "Ask @user for the log at https://ci.example.invalid/logs/42.",
+    "Ask @john_smith or @jane.doe for the log.",
+    "Read the spec at https://registry.khronos.org/vulkan/specs/. Then add the enum.",
+    "See the guide (https://example.invalid/a_(b)) for the steps.",
+    "Mail the log to ann@example.com today.",
     "The `C++` bindings and the ``a`b`` macro are unchanged.",
     "Use the value -1.0 or +2 for the bound.",
     "The reviewer said: \u201cthe change is correct\u201d, and it\u2019s done.",
@@ -749,6 +771,63 @@ class FinishWritingTests(unittest.TestCase):
             self.assertIn("**Assumptions:**\n" + listed + "\n", text)
             self.assertNotIn("- - ", text)
             self.assert_clean(text, name == "note.md")
+
+
+    # --- Codex round 5 ------------------------------------------------------------
+
+    def test_round5_markup_is_refused_by_finish(self) -> None:
+        for i, (case, text) in enumerate(ROUND5.items()):
+            with self.subTest(case=case):
+                jr, _ = self.job(f"r5-{i}")
+                with self.assertRaises(JobError) as ctx:
+                    self.finish_with(jr, report(summary="Add the enum.\n\n" + text))
+                msg = str(ctx.exception)
+                self.assertRegex(msg, r"- summary line \d+: disallowed markup")
+                if "URL" in case:
+                    self.assertIn(khrjob.URL_HELP, msg)
+                self.assertFalse((jr / "result").exists())
+
+    def test_url_in_backticks_is_code(self) -> None:
+        text = "See `https://gitlab.example/g/p/-/issues/12+s` for it."
+        self.assertEqual(khrjob.ste_findings(self.check, "f", text), [])
+
+    def test_mentions_are_one_word(self) -> None:
+        text = (
+            "Use the test log from @jane.doe to check the result on the target "
+            "device with the default validation flags enabled."
+        )  # 20 words, imperative
+        self.assertEqual(khrjob.ste_findings(self.check, "f", text), [])
+        self.assertEqual(
+            khrjob.ste_findings(self.check, "f", text.replace("enabled", "enabled now")),
+            ["f line 1: sentence has 21 words, max 20: split it"],
+        )
+        self.assertEqual(
+            khrjob.ste_findings(self.check, "f", "Ask @john_smith for the log."), []
+        )
+
+    def test_identity_trailer_names_by_unicode_category(self) -> None:
+        jr, wt = self.job()
+        self.commit_msg(
+            wt,
+            "Add the check\n\nThe generator assigns the VUID.\n\n"
+            "Signed-off-by: Jose\u0301 Silva <jose@example.com>\n"
+            "Co-authored-by: \u0939\u0930\u094d\u0937 "
+            "\u0905\u0917\u094d\u0930\u0935\u093e\u0932 <h@example.com>",
+        )
+        out = self.finish_with(
+            jr, report(repositories=[{"path": str(wt), "summary": "Add the VUID."}])
+        )
+        self.assertEqual(out["status"], "complete")
+        for name in ("\u0301Jose", "Jose\u200b Silva", "Jose\x00", "Jose "):
+            with self.subTest(name=name):
+                self.assertNotEqual(
+                    khrjob.commit_message_findings(
+                        self.check,
+                        "a" * 40,
+                        f"Add it\n\nAdd it.\n\nSigned-off-by: {name} <j@example.com>",
+                    ),
+                    [],
+                )
 
     # --- the Draft MR title ------------------------------------------------------------
 

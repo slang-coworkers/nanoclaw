@@ -8,6 +8,7 @@ import json
 import os
 import re
 import subprocess
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -76,18 +77,99 @@ MARKUP_HELP = (
 )
 # Used only to find code spans in an already-validated title (truncate_title).
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
-# A bare URL is shown as itself. It never holds a backslash or a backtick, so
-# it cannot hide an escape or a code delimiter.
+# A bare URL (a GFM autolink) is shown as itself. It never holds a backslash or
+# a backtick, so it cannot hide an escape or a code delimiter. Trailing
+# punctuation and an unmatched `)` are not part of it (see _bare_urls).
 _URL = re.compile(r"https?://[^\s`\\<>\[\]]+")
-# GitLab shows these URLs as the title of the object, not as the URL.
-_URL_EXPANDS = re.compile(r"/milestones/|\+s?$")
+_URL_TRAIL = ".,:;!?*_~'\""
+# GitLab rewrites a URL with one of these path segments into reference text or
+# a title, so it is not shown as itself.
+_URL_ITEM_SEGMENTS = frozenset(
+    (
+        "-",
+        "issues",
+        "merge_requests",
+        "milestones",
+        "wikis",
+        "epics",
+        "snippets",
+        "work_items",
+        "commit",
+        "commits",
+        "compare",
+        "labels",
+        "designs",
+        "alert_management",
+        "environments",
+        "packages",
+        "releases",
+        "tags",
+        "iterations",
+        "vulnerabilities",
+    )
+)
+URL_HELP = (
+    "write a GitLab item as a short reference (#123, !45, group/project#123) "
+    "or put the URL in backticks"
+)
+# A user or group mention; shown as itself and counted as one word.
+_MENTION = re.compile(r"(?<![\w@])@[A-Za-z0-9_](?:[A-Za-z0-9_.-]*[A-Za-z0-9_])?")
 # Identity trailers of a commit message: metadata, not prose.
 _IDENTITY_TRAILER = re.compile(
     r"(Signed-off-by|Co-authored-by|Co-Authored-By|Reviewed-by|Acked-by"
-    r"|Tested-by|Reported-by): "
-    r"[^\W_](?:[^\W_]|[ .'’-]){0,99} "
+    r"|Tested-by|Reported-by): (?P<name>[^<>]{1,100}) "
     r"<[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+>"
 )
+_NAME_PUNCT = frozenset(" .'’-")
+
+
+def _identity_trailer(line: str) -> bool:
+    """A known identity trailer whose name is letters, marks, numbers and . ' - ."""
+    m = _IDENTITY_TRAILER.fullmatch(line)
+    if not m:
+        return False
+    name = m.group("name")
+    cat = unicodedata.category
+    return (
+        name == name.strip()
+        and cat(name[0])[0] in "LN"
+        and all(cat(ch)[0] in "LMN" or ch in _NAME_PUNCT for ch in name)
+    )
+
+
+def _bare_urls(text: str) -> list[tuple[int, int]]:
+    """(start, end) of each bare URL, trimmed at the GFM autolink boundaries."""
+    spans = []
+    for m in _URL.finditer(text):
+        url = m.group()
+        while url and (
+            url[-1] in _URL_TRAIL
+            or (url[-1] == ")" and url.count(")") > url.count("("))
+        ):
+            url = url[:-1]
+        spans.append((m.start(), m.start() + len(url)))
+    return spans
+
+
+def _sub_urls(text: str, repl: str) -> str:
+    for a, b in reversed(_bare_urls(text)):
+        text = text[:a] + repl + text[b:]
+    return text
+
+
+def _url_errors(text: str) -> list[str]:
+    why = []
+    for a, b in _bare_urls(text):
+        url = text[a:b]
+        path = url.split("://", 1)[1].partition("/")[2]
+        path = re.split(r"[?#]", path, maxsplit=1)[0]
+        if "+" in url:
+            why.append(f"a URL with a `+` (GitLab expands it): {URL_HELP}")
+        if _URL_ITEM_SEGMENTS & set(path.split("/")):
+            why.append(f"a URL of a GitLab item (GitLab shows a title): {URL_HELP}")
+    return why
+
+
 # Checked on the content after the indentation and any `- ` marker.
 _START_RULES = (
     (re.compile(r"#"), "a heading"),
@@ -99,6 +181,7 @@ _START_RULES = (
     ),
     (re.compile(r"(=+|-+)\s*$"), "a heading underline or rule"),
     (re.compile(r"(`{3,}|~{3,}|-{3,})"), "a code fence or rule"),
+    (re.compile(r":(\s|$)"), "a description list"),
     (re.compile(r"\s"), "extra space after the list marker"),
 )
 # An issue or MR reference shows as itself (no `+` expansion after it).
@@ -137,11 +220,9 @@ _CHECKER_SKIPS = ("#", "|", ">", "<", "```", "---")
 
 def _plain_errors(raw: str) -> list[str]:
     """Reasons to refuse ``raw``, the text of a line outside code spans."""
-    why: list[str] = []
-    for m in _URL.finditer(raw):
-        if _URL_EXPANDS.search(m.group()):
-            why.append("a URL that GitLab shows as a title (milestone or `+`)")
-    rest = _URL.sub(" ", raw)
+    why = _url_errors(raw)
+    rest = _sub_urls(raw, " ")
+    rest = _MENTION.sub(" ", rest)
     rest = _REFERENCE.sub(" ", rest)
     rest = _NUMBER.sub(" ", rest)
     for ch in dict.fromkeys(rest):
@@ -233,7 +314,8 @@ def _markup_errors(
 
 
 def _visible(text: str) -> str:
-    text = _NUMBER.sub("num", " ".join(text.split()))
+    text = _sub_urls(" ".join(text.split()), "url")
+    text = _NUMBER.sub("num", _MENTION.sub("user", text))
     if text.startswith(_CHECKER_SKIPS):
         # The allowlist makes this impossible; never let the checker skip text.
         raise JobError(f"internal: normalized text starts with markup: {text[:40]!r}")
@@ -319,7 +401,7 @@ def commit_message_findings(check: SteCheck, sha: str, message: str) -> list[str
     last = max((i for i, line in enumerate(body) if not line.strip()), default=-1)
     if last >= 0:
         body = body[: last + 1] + [
-            "" if _IDENTITY_TRAILER.fullmatch(line) else line
+            "" if _identity_trailer(line) else line
             for line in body[last + 1 :]
         ]
     label = f"commit {sha[:12]}"

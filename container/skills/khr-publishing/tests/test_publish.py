@@ -902,9 +902,10 @@ class PublishTest(unittest.TestCase):
             "Add `VUID-vkCmdDraw-None-02859` to `xml/vk.xml`. "
             "See group/project#123 and !45 for the review.\n\n"
             "The CTS runs on Vulkan 1.3.280 at 12.5% load. Ask @user for the log "
-            "at https://gitlab.example/g/p/-/jobs/42. The `C++` code is unchanged.\n\n"
+            "at https://ci.example.invalid/logs/42. The `C++` code is unchanged.\n\n"
             "**Assumptions:**\n- The extension number is reserved.\n"
             "- The value -1.0 is the minimum.\n"
+            "- Ask @john_smith or read https://registry.khronos.org/vulkan/specs/.\n"
         )
         pkg, sha = self.f.package()
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
@@ -916,6 +917,39 @@ class PublishTest(unittest.TestCase):
             "v4\n",
             msg="Add the enum\n\nThe generator assigns the VUID.\n\n"
             "Co-authored-by: Jos\u00e9 Silva <jose@example.com>",
+        )
+        pkg, sha = self.f.package(head=c3)
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
+
+    # Codex round-5 examples, in the packaged note.
+    ROUND5 = (
+        "See https://gitlab.example/g/p/-/issues/12+s.",
+        "See https://gitlab.example/g/p/-/wikis/test for it.",
+        (
+            "Step\n: Run the focused CTS cases for the new extension on the CPU "
+            "profile and then compare the results with the pinned baseline run."
+        ),
+    )
+
+    def test_round5_markup_is_refused(self) -> None:
+        for text in self.ROUND5:
+            with self.subTest(text=text):
+                self.api.calls.clear()
+                self.f.note = (
+                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                )
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "disallowed markup", execute=True)
+                self.assertEqual(self.api.calls, [])
+
+    def test_decomposed_identity_trailer_is_accepted(self) -> None:
+        c3 = commit(
+            self.f.wt,
+            "spec.adoc",
+            "v4\n",
+            msg="Add the enum\n\nThe generator assigns the VUID.\n\n"
+            "Signed-off-by: Jose\u0301 Silva <jose@example.com>",
         )
         pkg, sha = self.f.package(head=c3)
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
