@@ -38,6 +38,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from khrjob import (
+    CHECK_RESULT_TEXT,
     STE_SHOWN,
     JobError,
     SteCheck,
@@ -57,7 +58,7 @@ from khrjob import (
 )
 from khrjob import git_env as khrjob_git_env
 
-RESULTS = {"passed", "failed", "infrastructure_error", "timeout", "skipped", "not_run"}
+RESULTS = set(CHECK_RESULT_TEXT)
 SCHEMA = Path(__file__).resolve().parent.parent / "report.schema.json"
 
 
@@ -312,7 +313,7 @@ def render_reply(
     if tests:
         lines.append("**Checks:**")
         lines += [
-            f"- {_code(t.get('name') or t['command'][:60])}: {t['result']}{'' if t.get('verified') else ' (unverified)'}"
+            f"- {_code(t.get('name') or t['command'][:60])}: {CHECK_RESULT_TEXT[t['result']]}{'' if t.get('verified') else ' (unverified)'}"
             for t in tests
         ]
         lines.append("")

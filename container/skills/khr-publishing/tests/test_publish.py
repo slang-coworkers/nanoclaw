@@ -808,6 +808,72 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
         self.assertEqual(self.plan_of(sha)["mergeRequests"][0]["title"], title)
 
+
+    # Codex round-3 examples, in the packaged note.
+    ROUND3 = (
+        "- # We leverage the robust generator.",
+        " \t- We leverage the generator.",
+        "See https://example.invalid/\\`We leverage it.\\`",
+        "The change will en{+sure+} it.",
+        "The value is $`a+b`$ here.",
+        "The value is $$a+b$$ here.",
+        "See group/project#123+ for it.",
+        "See https://gitlab.example/g/p/-/issues/123+ for it.",
+    )
+
+    def test_round3_markup_is_refused(self) -> None:
+        for text in self.ROUND3:
+            with self.subTest(text=text):
+                self.api.calls.clear()
+                self.f.note = (
+                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                )
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "disallowed markup", execute=True)
+                self.assertEqual(self.api.calls, [])
+
+    def test_check_results_with_underscores_publish(self) -> None:
+        tests = [
+            {"command": "vvl", "result": "infrastructure_error", "verified": False},
+            {"command": "cts", "result": "not_run", "verified": True},
+        ]
+        repos = [
+            {
+                "changed": True,
+                "projectPath": "grp/docs",
+                "topicBranch": self.f.topic,
+                "commits": [{"sha": self.f.c1}, {"sha": self.f.c2}],
+                "reportSummary": "The registry lists the extension.",
+                "problems": [],
+            }
+        ]
+        report = {"summary": "Add the enum.", "assumptions": [], "blockedReason": None}
+        self.f.note = finish_job.render_reply(
+            {}, report, repos, tests, "complete", [], True
+        )
+        self.assertIn("- `vvl`: infrastructure error (unverified)\n", self.f.note)
+        self.assertIn("- `cts`: not run\n", self.f.note)
+        pkg, sha = self.f.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+        # The enum value itself is not part of the template.
+        self.f.note = "**Job status:** complete\n\n**Checks:**\n- `vvl`: not_run\n"
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "does not match the finish template")
+
+    def test_title_backtick_runs_are_refused(self) -> None:
+        pkg, sha = self.f.package(draftTitle="Draft: Add ``x `We leverage it`` ")
+        self.refused(pkg, sha, "a run of two or more backticks")
+        self.assertEqual(self.api.calls, [])
+
+    def test_versions_count_as_one_word(self) -> None:
+        self.f.note = (
+            "**Job status:** complete\n\n"
+            "Use Vulkan 1.3.280 to run the validation tests on the target device "
+            "with the default configuration and validation flags.\n"
+        )
+        pkg, sha = self.f.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
     def test_posted_note_body_passes_the_checker(self) -> None:
         pkg, sha = self.f.package()
         self.run_(pkg, sha, execute=True)

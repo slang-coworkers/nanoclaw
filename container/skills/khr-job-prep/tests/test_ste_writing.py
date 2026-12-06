@@ -82,6 +82,33 @@ DISALLOWED = {
 }
 
 
+# Codex round-3 examples: each one passed the round-2 adapter.
+ROUND3 = {
+    "heading after a list marker": "- # We leverage the robust generator.",
+    "quote after a list marker": "- > We leverage the robust generator.",
+    "fence after a list marker": "- ```\nWe leverage it.",
+    "nested list marker": "- - We leverage the generator.",
+    "tab and space indentation": " \t- We leverage the generator.",
+    "tab after a list marker": "-\t# We leverage the robust generator.",
+    "escaped backtick after a URL": "See https://example.invalid/\\`We leverage it.\\`",
+    "inline diff, added": "The change will en{+sure+} it.",
+    "inline diff, removed": "The change will en{-sure-} it.",
+    "inline diff, brackets": "The change will en[+sure+] it.",
+    "inline math": "The value is $`a+b`$ here.",
+    "display math": "The value is $$a+b$$ here.",
+    "expanding reference": "See group/project#123+ for it.",
+    "expanding reference, summary": "See group/project!12+s for it.",
+    "expanding reference URL": "See https://gitlab.example/g/p/-/issues/123+ for it.",
+}
+# Numbers and versions count as one word each: 15 words before padding.
+VERSIONED_INSTRUCTION = "Run the CTS cases on Vulkan 1.3.280 and v1.4 at 12.5% load with mask 0x1F"
+VERSIONED_STATEMENT = "The CTS cases ran on Vulkan 1.3.280 and v1.4 at 12.5% load with mask 0x1F"
+
+
+def padded(head: str, words: int) -> str:
+    return head + " now" * (words - len(head.split())) + "."
+
+
 def write_ok_check(jr: Path, wt: Path) -> str:
     rc = run_check.main(
         [
@@ -473,6 +500,130 @@ class FinishWritingTests(unittest.TestCase):
         )
         self.assertEqual(out["status"], "complete")
         self.assertNotIn("messages", out["repositories"][0])
+
+
+    # --- Codex round 3 ------------------------------------------------------------
+
+    def test_check_results_with_underscores_finish(self) -> None:
+        """infrastructure_error and not_run render as words, not as emphasis."""
+        jr, wt = self.job()
+        self.agent_commit(wt)
+        none = {"details": "", "checkId": None, "exitCode": None, "failureKind": None}
+        tests = [
+            {"command": "vvl", "result": "infrastructure_error", **none},
+            {"command": "cts", "result": "not_run", **none},
+        ]
+        out = self.finish_with(
+            jr,
+            report(
+                repositories=[{"path": str(wt), "summary": "Add the enum."}],
+                tests=tests,
+            ),
+        )
+        self.assertIn(out["status"], ("complete", "complete-with-incidents"))
+        for name in ("reply.md", "note.md"):
+            text = (jr / "result" / name).read_text()
+            self.assertIn("- `vvl`: infrastructure error (unverified)", text)
+            self.assertIn("- `cts`: not run (unverified)", text)
+            self.assertNotIn("_", text.split("**Checks:**")[1].split("\n\n")[0])
+        # The JSON keeps the enum values.
+        self.assertEqual(
+            sorted(finish_job.RESULTS),
+            sorted(
+                ["passed", "failed", "infrastructure_error", "timeout", "skipped", "not_run"]
+            ),
+        )
+
+    def test_round3_markup_is_refused_by_finish(self) -> None:
+        for i, (case, text) in enumerate(ROUND3.items()):
+            with self.subTest(case=case):
+                jr, _ = self.job(f"r3-{i}")
+                with self.assertRaises(JobError) as ctx:
+                    self.finish_with(jr, report(summary="Add the enum.\n\n" + text))
+                self.assertRegex(str(ctx.exception), r"- summary line 3: disallowed markup")
+                self.assertFalse((jr / "result").exists())
+
+    def test_list_items_and_urls_stay_allowed(self) -> None:
+        for text in (
+            "- Add `VK_EXT_example`.\n- Run the tests.",
+            "See https://example.invalid/a_b/c for the log.",
+            "Add `VUID-vkCmdDraw-None-02859` in `xml/vk.xml` and `gen_file.py`.",
+            "See group/project#123 for the issue.",
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(khrjob.ste_findings(self.check, "f", text), [])
+
+    def test_only_identity_trailers_are_exempt(self) -> None:
+        jr, wt = self.job()
+        sha = self.commit_msg(
+            wt,
+            "Add the VUIDs\n\nThe generator assigns them.\n\n"
+            "Explanation: We leverage the robust generator in order to ensure it. <a@b>",
+        )
+        rep = report(repositories=[{"path": str(wt), "summary": "Add the VUIDs."}])
+        with self.assertRaisesRegex(JobError, f"commit {sha[:12]} message line 5"):
+            self.finish_with(jr, rep)
+        check = self.check
+        for trailer in (
+            "Explanation: We leverage the robust generator. <a@example.com>",
+            "Fixes: It is important to note the issue.",
+        ):
+            with self.subTest(trailer=trailer):
+                self.assertNotEqual(
+                    khrjob.commit_message_findings(
+                        check, "a" * 40, "Add it\n\nAdd it.\n\n" + trailer
+                    ),
+                    [],
+                )
+        ok = "Add it\n\nAdd it.\n\n" + "\n".join(
+            f"{k}: Ann Lee <ann@example.com>"
+            for k in (
+                "Signed-off-by",
+                "Co-authored-by",
+                "Co-Authored-By",
+                "Reviewed-by",
+                "Acked-by",
+                "Tested-by",
+                "Reported-by",
+            )
+        )
+        self.assertEqual(khrjob.commit_message_findings(check, "a" * 40, ok), [])
+
+    def test_titles_allow_single_backtick_code_only(self) -> None:
+        for title in ("Add ``x `We leverage it`` ", "Add ```x``` now", "Add ``x`` now"):
+            with self.subTest(title=title):
+                self.assertRegex(
+                    "\n".join(khrjob.ste_title_findings(self.check, "t", title)),
+                    "a run of two or more backticks",
+                )
+        self.assertEqual(
+            khrjob.ste_title_findings(self.check, "t", "Add `VK_EXT_x` and `y`"), []
+        )
+        jr, _ = self.job()
+        with self.assertRaisesRegex(JobError, "draftTitle line 1: disallowed markup"):
+            self.finish_with(jr, report(summary="Add ``x `We leverage it`` now."))
+
+    def test_numbers_and_versions_are_one_word(self) -> None:
+        example = (
+            "Use Vulkan 1.3.280 to run the validation tests on the target device "
+            "with the default configuration and validation flags."
+        )
+        self.assertEqual(khrjob.ste_findings(self.check, "f", example), [])
+        for head, limit in ((VERSIONED_INSTRUCTION, 20), (VERSIONED_STATEMENT, 25)):
+            with self.subTest(limit=limit):
+                self.assertEqual(
+                    khrjob.ste_findings(self.check, "f", padded(head, limit)), []
+                )
+                self.assertEqual(
+                    khrjob.ste_findings(self.check, "f", padded(head, limit + 1)),
+                    [f"f line 1: sentence has {limit + 1} words, max {limit}: split it"],
+                )
+                self.assertEqual(
+                    khrjob.ste_title_findings(self.check, "t", padded(head, limit)), []
+                )
+        jr, _ = self.job()
+        out = self.finish_with(jr, report(summary=example))
+        self.assertIn(out["status"], ("no-change", "complete"))
 
     # --- the Draft MR title ------------------------------------------------------------
 

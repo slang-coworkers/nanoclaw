@@ -73,46 +73,142 @@ MARKUP_HELP = (
     "prose fields allow plain sentences, `- ` lists and inline `code` only; "
     "put code in the diff"
 )
+# Used only to find code spans in an already-validated title (truncate_title).
 CODE_SPAN = re.compile(r"(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)")
-_URL = re.compile(r"https?://[^\s`<>\[\]]+")
-_TRAILER = re.compile(r"^[A-Z][A-Za-z0-9-]*: [^<>`]*<[^<>\s@]+@[^<>\s]+>$")
-_LINE_RULES = (
-    (re.compile(r"^(\t| {4,})\S"), "indented code"),
-    (re.compile(r"^ *#"), "a heading"),
-    (re.compile(r"^ *>"), "a quote"),
-    (re.compile(r"^ */"), "a line that starts with / (a GitLab quick action)"),
-    (re.compile(r"^ *(\d+[.)]|\+)( |$)"), "a list marker other than `- `"),
-    (re.compile(r"^ *(=+|-+) *$"), "a heading underline or rule"),
+# A bare URL is shown as itself. It never holds a backslash or a backtick, so
+# it cannot hide an escape or a code delimiter.
+_URL = re.compile(r"https?://[^\s`\\<>\[\]]+")
+# Identity trailers of a commit message: metadata, not prose.
+_IDENTITY_TRAILER = re.compile(
+    r"^(Signed-off-by|Co-authored-by|Co-Authored-By|Reviewed-by|Acked-by"
+    r"|Tested-by|Reported-by): [A-Za-z0-9][A-Za-z0-9 .'-]{0,99} "
+    r"<[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+>$"
 )
+# Checked on the content after the indentation and any `- ` marker.
+_START_RULES = (
+    (re.compile(r"#"), "a heading"),
+    (re.compile(r">"), "a quote"),
+    (re.compile(r"/"), "a line that starts with / (a GitLab quick action)"),
+    (
+        re.compile(r"(\d+[.)]|[+*-])(\s|$)"),
+        "a nested list or a list marker other than `- `",
+    ),
+    (re.compile(r"(=+|-+)\s*$"), "a heading underline or rule"),
+    (re.compile(r"(`{3,}|~{3,}|-{3,})"), "a code fence or rule"),
+    (re.compile(r"\s"), "extra space after the list marker"),
+)
+# Checked on the text outside code spans, before URLs are masked.
+_RAW_RULES = (
+    (re.compile(r"\{[+-]|[+-]\}|\[[+-]|[+-]\]"), "GitLab inline-diff markup"),
+    (re.compile(r"\$\$"), "math"),
+    (re.compile(r"[#!&/][0-9]+\+s?(?![\w+])"), "a reference that GitLab expands"),
+)
+# Checked on the text outside code spans, after URLs are masked.
 _CHAR_RULES = (
-    (re.compile(r"`"), "an unmatched backtick"),
     (re.compile(r"[<>]"), "HTML or tag-like text"),
     (re.compile(r"&#?[A-Za-z0-9]+;"), "an HTML entity"),
-    (re.compile(r"\\"), "a backslash escape"),
     (re.compile(r"[*_~]"), "emphasis (`*`, `_` or `~`)"),
     (re.compile(r"\|"), "a table"),
+    (re.compile(r"\t"), "a tab"),
     (re.compile(r"[\[\]]"), "a link or image"),
 )
+# Numbers and versions are one word each: 1.3.280, v1.4, 0x1F, 12.5%.
+_NUMBER = re.compile(
+    r"(?<![\w.%-])(?:0[xX][0-9A-Fa-f]+|[vV]?\d+(?:\.\d+)+%?|\d+%)(?![\w%])"
+)
+# check_text skips a line that starts with one of these; none may reach it.
+_CHECKER_SKIPS = ("#", "|", ">", "<", "```", "---")
+
+
+def _scan_line(line: str, lists: bool, title: bool) -> tuple[list[str], bool, str]:
+    """(reasons the line is refused, whether it is a `- ` item, visible text).
+
+    The visible text has each code span as the placeholder `x` and no list marker.
+    """
+    why: list[str] = []
+    content = line.lstrip(" \t")
+    lead = line[: len(line) - len(content)]
+    if "\t" in lead:
+        why.append("a tab in the indentation")
+    elif len(lead) >= 4:
+        why.append("indented code")
+    item = content.startswith("- ") or content == "-"
+    if item:
+        if not lists:
+            why.append("a list item")
+        content = content[2:]
+    # Only an item can have space here; the rest were stripped above.
+    why += [w for rx, w in _START_RULES if rx.match(content)]
+    visible, outside = [], []
+    i = 0
+    while i < len(content):
+        ch = content[i]
+        if ch == "\\":
+            why.append("a backslash escape")
+            i += 2
+            continue
+        if ch != "`":
+            visible.append(ch)
+            outside.append(ch)
+            i += 1
+            continue
+        j = i
+        while j < len(content) and content[j] == "`":
+            j += 1
+        n = j - i
+        if title and n > 1:
+            why.append("a run of two or more backticks (titles allow single-backtick code)")
+            i = j
+            continue
+        k = j
+        while True:
+            k = content.find("`" * n, k)
+            if k < 0:
+                break
+            e = k
+            while e < len(content) and content[e] == "`":
+                e += 1
+            if e - k == n:
+                break
+            k = e
+        if k < 0:
+            why.append("an unmatched backtick")
+            i = j
+            continue
+        before = content[i - 1] if i else ""
+        after = content[k + n] if k + n < len(content) else ""
+        if "$" in (before, after):
+            why.append("math")
+        visible.append(" `x` ")
+        outside.append(" ")
+        i = k + n
+    raw = "".join(outside)
+    why += [w for rx, w in _RAW_RULES if rx.search(raw)]
+    masked = _URL.sub("url", raw)
+    why += [w for rx, w in _CHAR_RULES if rx.search(masked)]
+    return list(dict.fromkeys(why)), item, "".join(visible)
 
 
 def _markup_errors(
-    label: str, lines: list[str], first_line: int, lists: bool
-) -> list[str]:
-    errs = []
+    label: str, lines: list[str], first_line: int, lists: bool, title: bool = False
+) -> tuple[list[str], list[tuple[bool, str]]]:
+    errs: list[str] = []
+    scanned: list[tuple[bool, str]] = []
     for n, line in enumerate(lines, first_line):
-        bare = _URL.sub("url", CODE_SPAN.sub("code", line))
-        why = [w for rx, w in _LINE_RULES if rx.search(bare)]
-        if not lists and bare.lstrip(" ").startswith("- "):
-            why.append("a list item")
-        why += [w for rx, w in _CHAR_RULES if rx.search(bare)]
+        why, item, visible = _scan_line(line, lists, title)
         errs += [
             f"{label} line {n}: disallowed markup ({w}): {MARKUP_HELP}" for w in why
         ]
-    return errs
+        scanned.append((item, visible))
+    return errs, scanned
 
 
 def _visible(text: str) -> str:
-    return " ".join(CODE_SPAN.sub(" `x` ", text).split())
+    text = _NUMBER.sub("num", " ".join(text.split()))
+    if text.startswith(_CHECKER_SKIPS):
+        # The allowlist makes this impossible; never let the checker skip text.
+        raise JobError(f"internal: normalized text starts with markup: {text[:40]!r}")
+    return text
 
 
 def _run(check: SteCheck, label: str, blocks: list[tuple[str, int, int]]) -> list[str]:
@@ -150,21 +246,18 @@ def ste_findings(
     ``load_ste_checker``) runs without a glossary: khr has none.
     """
     lines = _split_lines(text)
-    errs = _markup_errors(label, lines, first_line, lists=True)
+    errs, scanned = _markup_errors(label, lines, first_line, lists=True)
     if errs:
         return errs
     blocks: list[tuple[str, int, int]] = []
     cur: list[Any] | None = None
-    for n, line in enumerate(lines, first_line):
-        stripped = line.strip()
-        item = stripped.startswith("- ")
+    for n, (item, visible) in enumerate(scanned, first_line):
+        stripped = visible.strip()
         if (not stripped or item) and cur is not None:
             blocks.append((" ".join(cur[0]), cur[1], cur[2]))
             cur = None
         if not stripped:
             continue
-        if item:
-            stripped = stripped[2:]
         if cur is None:
             cur = [[stripped], n, n]
         else:
@@ -180,23 +273,25 @@ def ste_title_findings(check: SteCheck, label: str, text: str) -> list[str]:
     lines = _split_lines(text.strip())
     if len(lines) > 1:
         return [f"{label}: a title is one line: {MARKUP_HELP}"]
-    errs = _markup_errors(label, lines, 1, lists=False)
-    return errs or _run(check, label, [(lines[0], 1, 1)])
+    errs, scanned = _markup_errors(label, lines, 1, lists=False, title=True)
+    return errs or _run(check, label, [(scanned[0][1], 1, 1)])
 
 
 def commit_message_findings(check: SteCheck, sha: str, message: str) -> list[str]:
     """A full commit message: the subject as a title, the body as prose.
 
-    A final paragraph of ``Key: Name <email>`` trailers (Signed-off-by and the
-    like) is metadata, not prose, and is not checked.
+    In the final paragraph, known identity trailers (``Signed-off-by: Name
+    <email>`` and the like) are metadata and are not checked. Every other line,
+    trailer-shaped or not, is prose.
     """
     lines = _split_lines(message.strip("\n"))
     k = next((i for i, line in enumerate(lines) if not line.strip()), len(lines))
     body = lines[k:]
     last = max((i for i, line in enumerate(body) if not line.strip()), default=-1)
-    tail = [line for line in body[last + 1 :] if line.strip()]
-    if last >= 0 and tail and all(_TRAILER.match(line) for line in tail):
-        body = body[: last + 1]
+    if last >= 0:
+        body = body[: last + 1] + [
+            "" if _IDENTITY_TRAILER.match(line) else line for line in body[last + 1 :]
+        ]
     label = f"commit {sha[:12]}"
     return ste_title_findings(
         check, f"{label} subject", " ".join(lines[:k])
@@ -204,7 +299,16 @@ def commit_message_findings(check: SteCheck, sha: str, message: str) -> list[str
 
 
 _STATUSES = "complete|complete-with-incidents|rejected|blocked|no-change"
-_CHECK_RESULTS = "passed|failed|infrastructure_error|timeout|skipped|not_run"
+# How render_reply shows each check result: no underscores in displayed text.
+CHECK_RESULT_TEXT = {
+    "passed": "passed",
+    "failed": "failed",
+    "infrastructure_error": "infrastructure error",
+    "timeout": "timeout",
+    "skipped": "skipped",
+    "not_run": "not run",
+}
+_CHECK_RESULTS = "|".join(CHECK_RESULT_TEXT.values())
 _SECTION_ORDER = (
     "Changes",
     "Would publish",
