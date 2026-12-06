@@ -192,6 +192,13 @@ class Store:
             have = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
             if column not in have:
                 self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+        # A snapshot completed before the stability check (round 6) has no
+        # evidence that two traversals matched: read it again from page 1.
+        with self.tx():
+            self.db.execute(
+                "DELETE FROM snapshot_progress "
+                "WHERE next_page = 0 AND previous_ids IS NULL"
+            )
 
     def close(self) -> None:
         self.db.close()
@@ -505,6 +512,9 @@ class Store:
         ).fetchall()
 
     def save_cursor(self, project_id: int, scan: str, cursor: str) -> None:
+        if self.readonly:
+            self._mem_cursors[(project_id, scan)] = cursor
+            return
         with self.tx():
             self.db.execute(
                 "INSERT INTO poll_state(project_id, scan, cursor) VALUES (?, ?, ?) "

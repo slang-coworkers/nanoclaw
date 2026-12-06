@@ -69,6 +69,7 @@ RELEASE_MARGIN = timedelta(seconds=30)
 # Drain passes per poll. A pass runs again only when snapshot reconciliation
 # queued earlier notes; each pass settles them or holds their lane.
 MAX_DRAIN_PASSES = 3
+DRAIN_CURSOR = "drain-cursor"  # poll_state scan: the last lane served
 MODEL_OVERRIDE_REPLY = (
     "model overrides are not supported yet; the job runs on the default model "
     "only when no override is given"
@@ -752,10 +753,36 @@ class Intake:
             if not self._found_earlier or self.stop:
                 return
 
+    def _lanes_in_turn(self, project_id: int) -> list[dict[str, Any]]:
+        """The queue, starting with the lane after the last one served.
+
+        A lane that fails every poll must not use the budget first each time
+        and starve the others. So the start rotates across issue and MR lanes,
+        from a saved cursor; note order inside each lane does not change.
+        """
+        rows = self.store.queued(project_id)
+        last = self.store.cursor(project_id, DRAIN_CURSOR)
+        if not last or not rows:
+            return rows
+        try:
+            kind, iid = json.loads(last)
+            mark = (str(kind), int(iid))
+        except (TypeError, ValueError):
+            return rows
+        after = [r for r in rows if (r["noteable_type"], r["noteable_iid"]) > mark]
+        return after + [r for r in rows if r not in after]
+
+    def _served(self, cand: Candidate) -> None:
+        self.store.save_cursor(
+            cand.project_id,
+            DRAIN_CURSOR,
+            json.dumps([cand.noteable_type, cand.noteable_iid]),
+        )
+
     def _drain_pass(self, project_id: int, totals: dict[str, int]) -> None:
         held: set[tuple[str, int]] = set()
         gated, covered = self._coverage(project_id)
-        for row in self.store.queued(project_id):
+        for row in self._lanes_in_turn(project_id):
             if self.stop:
                 return
             cand = _cand(row)
@@ -782,6 +809,7 @@ class Intake:
             except Pending as why:
                 # Keep later notes of this thread for a later poll, in note order.
                 held.add(thread)
+                self._served(cand)
                 self.log(
                     "pending",
                     project=cand.project_id,
@@ -791,6 +819,7 @@ class Intake:
                 continue
             except GitLabError as exc:
                 held.add(thread)
+                self._served(cand)
                 totals["errors"] += 1
                 self.log(
                     "candidate-error",
@@ -802,6 +831,7 @@ class Intake:
                 if exc.status == 429 or (exc.status or 0) >= 500:
                     raise
                 continue
+            self._served(cand)
             totals[outcome] += 1
 
     def _reject(self, cand: Candidate, rej: Rejected, origin: str) -> None:
@@ -889,7 +919,12 @@ class Intake:
             str(d.get("id")): d for d in json.loads(blob)
         }
         if page == 0:
-            return list(found.values())
+            # Complete only with evidence: the saved ids of the matching
+            # traversal. A row without it (an older state file) starts over.
+            if previous is not None and previous == json.dumps(list(found.keys())):
+                return list(found.values())
+            page, found, previous = 1, {}, None
+            self.store.save_snapshot_progress(*key, 1, "[]", None)
         fetched = 0
         while True:
             if fetched >= self.config.snapshot_pages:
