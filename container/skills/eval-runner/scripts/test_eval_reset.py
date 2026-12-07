@@ -226,13 +226,14 @@ class RunningContainersTest(unittest.TestCase):
         self.assertEqual(argv[:4], ["docker", "ps", "--filter", f"label=nanoclaw-group-folder={FOLDER}"])
 
     def test_a_docker_failure_is_an_error_not_an_empty_list(self):
-        with mock.patch("subprocess.run", side_effect=FileNotFoundError("docker")):
-            with self.assertRaises(RuntimeError):
-                eval_reset.running_containers(FOLDER)
+        with mock.patch("subprocess.run", side_effect=FileNotFoundError("docker")), self.assertRaises(RuntimeError):
+            eval_reset.running_containers(FOLDER)
         failed = subprocess.CompletedProcess([], 1, stdout="", stderr="permission denied")
-        with mock.patch("subprocess.run", return_value=failed):
-            with self.assertRaisesRegex(RuntimeError, "permission denied"):
-                eval_reset.running_containers(FOLDER)
+        with (
+            mock.patch("subprocess.run", return_value=failed),
+            self.assertRaisesRegex(RuntimeError, "permission denied"),
+        ):
+            eval_reset.running_containers(FOLDER)
 
 
 class MentionTest(unittest.TestCase):
