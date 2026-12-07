@@ -21,6 +21,27 @@ it as `nanoclaw_evals`.
 | budget        | `ncl cost-cap status --session <id> --json` → `spent_usd`; a session without a cost row counts at the per-trial fallback estimate                                                                                                                                                              | `cost-cap` is an elevated resource: only a `cli_scope: global` caller can run it                       |
 | freeze        | `ncl groups config get --id <eval group> --json` (provider, effort, image tag, model) + the forwarded `ANTHROPIC_MODEL` / `ANTHROPIC_DEFAULT_*_MODEL` env; the `github-ref` / `github-tree-sha` stamps of every skill under `/home/node/.claude/skills`; the manifest's `base_commit` per task |                                                                                                        |
 
+## Reviewer A trials
+
+With `--kind review --pipeline reviewer-a` a trial runs the production Reviewer A on the
+task's change, so a job measures the repository guidance that pipeline reads.
+
+| Step | Mechanism |
+| ---- | --------- |
+| stage | `stage_inputs` copies `environment/change.patch` and writes `task.json` (`task_id`, `base_commit`, `diff_sha256`, title and author description from `instruction.md`) to `<inputs-dir>/<job>/<task>/`; metadata, tests and solution are never copied |
+| mount | the eval group mounts the inputs directory read-only: `allowedRoots` in `~/.config/nanoclaw/mount-allowlist.json` names `groups/<driver>/reports/evals/inputs` (read-only), and `ncl groups config add-mount --id <eval group> --host-path <that dir> --container-path eval-inputs --readonly` |
+| prompt | `build_reviewer_a_prompt`: run `review_trial.py start --inputs ... --answer-dir ... --expect-guidance <job's id> --cap-chars <cap>`, then the runner's `wait-run.sh` until it exits with anything but 124; no instruction and no diff |
+| trial | `review_trial.py run` (detached): refuse on a guidance mismatch; `git worktree add --detach` at the base commit under a flock in the checkout's `.git`; copy `GUIDANCE_OVERLAY` from the arm's checkout, except files the change touches, and commit it; stage `tmp/pr-diff.patch`, `tmp/pr-files.txt`, `tmp/context.json` (REVIEW.md Step 1) ; run the runner's `repro.sh` in patch mode; apply compose-and-run.sh's guards; check the guidance again; convert `final-review.md` to `answer.json` within the cap; write `reviewer-a.json`; remove the worktree |
+| cost | `reviewer-a.json` `nested_cost_usd` (the nested CLI's `total_cost_usd`) is added to the session's cost reading; the per-trial estimate is 20 USD |
+
+The conversion keeps the verdict line and summary paragraph (at most a quarter of the cap),
+then each finding's first paragraph (severity and title) in review order, then further
+paragraphs round by round while they fit; `reviewer-a.json` lists the findings dropped and
+`answer.uncapped.json` keeps the whole review. The nested CLI starts with
+`--setting-sources project`, so it does not read the group's settings.json; an eval-sandbox
+group's gates reach it through `/etc/claude-code/managed-settings.json`
+(`writeEvalManagedSettings` in `src/container-runner.ts`).
+
 ## Repeats and statistics
 
 Every task runs `--repeats` times (default 3 triage, 2 fixer). A trial is `<task-id>#r<k>`,
@@ -41,13 +62,18 @@ tasks were paired.
 
 ## Budget
 
-`Budget.can_dispatch()` refuses the next trial when `committed + fallback > cap`, where
-`committed` is the sum of known session costs plus the fallback estimate for every session
-whose cost is unknown. With the cost signal present the cap is enforced in dollars; without it
+`Budget.can_dispatch()` refuses the next trial when `committed + estimate > cap`. A finished
+session counts at its cost reading (the estimate when it has none); a running session counts
+at the larger of its reading and the estimate, because it is still spending. The estimate is
+the fallback until three finished sessions have readings, then the larger of the fallback and
+their mean (`cost_estimate_usd` in the summary). Running sessions are re-read before every
+dispatch decision. With the cost signal present the cap is enforced in dollars; without it
 (`cost-cap status` denied or no cost rows yet) the cap degrades to `floor(cap / fallback)`
 trials: 200 triage trials or 15 fixer trials for a 300 USD cap at the default estimates.
 The summary says which (`cost_signal`). Costs are re-read when a trial finishes and once more
-at the end of the job, so `cost_usd` is the latest reading, not the dispatch-time one.
+at the end of the job, so `cost_usd` is the latest reading, not the dispatch-time one. Trials
+already in flight when the cap binds still finish, so the spend can pass the cap by what they
+cost beyond the estimate.
 
 ## Verifier contract (triage)
 
@@ -67,25 +93,60 @@ job_id, kind, variant, group, fork, bank, repeats, started_at, finished_at, dura
 tasks, trials, dispatched, scored, unknown, timeouts, errors, skipped,
 mean_reward, trial_mean_reward, pass_at_k, pass_rate, low_signal_tasks,
 cost_usd, cost_known_sessions, cost_signal, cost_committed_usd, budget_usd, stopped_for_budget,
-concurrency, compare, retry_from, compare_result (without rows), frozen {group, skills, bank},
-status: complete | partial | stopped
+concurrency, compare, retry_from, compare_result (without rows), frozen {group, skills, judge_model, guidance, reset, shared_mentions, bank},
+guidance_drift (only when the guidance changed mid-job), status: complete | partial | stopped
 ```
 
 `job.json` adds `task_results` (per task), `trial_results` (per trial) and `compare` (with
 rows). `trials.jsonl` is one trial per line and is what `--compare` and `--retry-from` read.
+`journal.jsonl` gets one line per dispatch and per finish while the job runs, and
+`config.json` is written before the first dispatch; `--resume <job>` reads both (see
+SKILL.md).
 Each trial also has a Harbor-style directory `trials/<task>#r<k>__<attempt>-<hex>/` with
 `config.json` (task, hidden metadata, base commit, frozen agent settings), `result.json`
 (status, reward, session, PR) and `verifier/reward.txt`; `config.json` and `result.json` at
 the job root describe the job the same way.
 
+## Stop
+
+`eval_run.py stop <job id> [--reports DIR] [--reason TEXT]` writes `<job>/STOP`
+(`{at, reason}`). `EvalJob.run_all` reads it before each dispatch round. When the marker is
+present, the undispatched trials are `skipped`, the running ones end `unknown` (they still
+finish in the eval group), and the summary carries `operator_stop` with status `stopped`.
+`main` refuses `--resume` and a fresh run of a job with the marker, so a driver whose
+prompt allows a restart cannot revive it.
+
 ## Exit codes
 
 `0` every trial scored; `1` some trial timed out, errored or is unknown; `2` the job stopped
-for budget, or no task was selected, or the eval group's directory is not mounted, or a
-planned triage answer path already held a file before dispatch (the job did not start).
+for budget or because the guidance changed mid-job, or no task was selected, or the eval
+group's directory is not mounted, or a planned triage answer path already held a file
+before dispatch, or the workspace held leftovers of an earlier job or guidance other than
+`--expect-guidance`, or a `--resume` did not match the job, or the job was stopped with `eval_run.py stop` (the job did not start). A
+`--resume` or `--retry-from` skips the leftover check, because the job's own answers are
+expected there; a resume still refuses guidance other than the job started with.
+
+## Clean slate
+
+`scripts/eval_reset.py` runs on the host between jobs. It lists, and with `--reset` moves to
+`<root>/eval-quarantine/<folder>-<UTC time>/`, everything an earlier job left where a trial
+can read it: the workspace leftovers the runner checks (`LEFTOVER_GLOBS`), Claude Code's
+state in `data/v2-sessions/<group id>/.claude-shared` (`CLAUDE_STATE_GLOBS`: transcripts,
+task lists, plans, file history, shell snapshots, `.claude.json` backups) and the shared
+learnings the eval group wrote. Extra branches of its checkouts go into a bundle, tracked
+changes into a patch, untracked files are moved. It then drops the `memory/index.md` lines
+that name a note no longer in `memory/` (the original goes to the quarantine), because a
+trial reads the index first. It writes `.eval-reset.json`, which the runner requires
+before a new job. It refuses while a container of the group runs, found by the host's
+`nanoclaw-group-folder` label, and when `docker ps` fails. A container alive during a reset
+would let Claude Code write its exit metadata (`last-prompt`, `ai-title`, `cost-state`)
+back into a moved transcript.
+Auto-memory is off for every group (`autoMemoryEnabled: false`,
+`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`); each trial is a new one-shot session that resumes
+nothing.
 
 ## Tests
 
 `python3 -m unittest discover -s container/skills/eval-runner/scripts -p 'test_*.py'` runs
-on fakes only: a recording dispatcher, a dict-backed cost reader, canned `gh` JSON, a real
+on fakes only (eval_reset.py's tests use a real git checkout and sqlite file): a recording dispatcher, a dict-backed cost reader, canned `gh` JSON, a real
 `tests/test.sh` written into a temporary bank, and a fake clock. CI runs the same command.

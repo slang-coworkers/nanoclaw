@@ -1,0 +1,301 @@
+"""Tests for review_trial.py: the Reviewer A trial an eval_run.py job with
+`--pipeline reviewer-a` asks the eval copy to run.
+
+The arm's checkout is a real git repository in a temporary directory, and the review
+runner is a stub skill whose repro.sh records what it was given and writes the files the
+real one writes (stream.jsonl, tool-uses.jsonl, final-review.md). No test starts claude,
+reaches the network or reads a production path.
+"""
+
+import hashlib
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+
+
+def load(name):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, f"{name}.py"))
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+er = load("eval_run")
+rt = load("review_trial")
+
+FINAL_REVIEW = """Reviewed with the pre-staged diff.
+
+---
+
+**Verdict**: 🔴 Has issues — 2 bug(s), 1 gap(s)
+
+The change scopes HLSL for-loop variables. Lowering misses the nested case. A test is missing.
+
+<details>
+<summary>Changes Overview</summary>
+
+**Parser** (`source/slang/slang-parser.cpp`)
+- What changed: the loop scope.
+
+</details>
+
+## Inline comments
+
+### `source/slang/slang-parser.cpp:7792`
+
+🔴 **Bug**: Scope pushed twice
+
+The scope is pushed in ParseForStatement and again in the caller, so the variable is popped early.
+
+**Suggested fix**:
+```
+popScope();
+
+pushScope();
+```
+
+### `source/slang/slang-lower-to-ir.cpp:120-130`
+
+🔴 **Bug**: Nested loops lose the outer variable
+
+The lowering reads the inner scope only.
+
+### `tests/hlsl/for-scope.slang:1`
+
+🟡 **Gap**: No test for a read before the loop
+
+Add a test that reads `i` before the loop.
+"""
+
+STUB_REPRO = r"""#!/usr/bin/env bash
+# Stub of slang-pr-review-runner/scripts/repro.sh: records its inputs and writes the files
+# the real one writes.
+set -euo pipefail
+: "${MODE:?}" "${REPO_ROOT:?}" "${RUN_DIR:?}" "${PATCH_FILE:?}"
+cd "$REPO_ROOT"
+{
+  echo "mode=$MODE"
+  echo "pwd=$(pwd)"
+  echo "review_md=$(cat REVIEW.md)"
+  echo "agent=$(cat .claude/agents/code-quality-reviewer.md)"
+  echo "stale_agent=$([ -e .claude/agents/old-reviewer.md ] && echo present || echo absent)"
+  echo "touched_claude_md=$(cat CLAUDE.md)"
+  echo "status=$(git status --porcelain | tr '\n' ' ')"
+  echo "context=$(cat tmp/context.json | tr -d '\n')"
+  echo "files=$(cat tmp/pr-files.txt | tr '\n' ' ')"
+} > "$RUN_DIR/seen.txt"
+if [ -n "${STUB_EDIT_ARM:-}" ]; then echo "edited" >> "$STUB_EDIT_ARM"; fi
+echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Agent","input":{}}]}}' > "$RUN_DIR/stream.jsonl"
+echo '{"type":"result","subtype":"success","total_cost_usd":12.5,"num_turns":40,"duration_ms":3600000,"is_error":false}' >> "$RUN_DIR/stream.jsonl"
+echo '{"name": "Agent", "input": {}}' > "$RUN_DIR/tool-uses.jsonl"
+cp "$STUB_FINAL_REVIEW" "$RUN_DIR/final-review.md"
+"""
+
+
+def sh(cwd, *args):
+    return subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, check=True).stdout
+
+
+def write(root, rel, text):
+    p = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "w") as fh:
+        fh.write(text)
+
+
+class ReviewTextTest(unittest.TestCase):
+    def test_final_review_becomes_summary_and_findings(self):
+        summary, findings = rt.parse_final_review(FINAL_REVIEW)
+        self.assertTrue(summary.startswith("**Verdict**: 🔴 Has issues"))
+        self.assertIn("Lowering misses the nested case.", summary)
+        self.assertNotIn("Changes Overview", summary)
+        self.assertEqual([(f["file"], f["line"]) for f in findings], [
+            ("source/slang/slang-parser.cpp", 7792), ("source/slang/slang-lower-to-ir.cpp", 120),
+            ("tests/hlsl/for-scope.slang", 1)])
+        self.assertTrue(findings[0]["comment"].startswith("🔴 **Bug**: Scope pushed twice"))
+        self.assertIn("pushScope();", findings[0]["comment"])
+        self.assertNotIn("Nested loops", findings[0]["comment"])
+
+    def test_a_review_without_headers_falls_back_to_its_findings_table(self):
+        text = ("**Verdict**: 🔴 Has issues — 1 bug(s)\n\nShort.\n\n| Severity | Location | Finding |\n"
+                "|----------|----------|---------|\n| 🔴 Bug | `a/b.cpp:12` | Off by one |\n")
+        _summary, findings = rt.parse_final_review(text)
+        self.assertEqual(findings, [{"file": "a/b.cpp", "line": 12, "comment": "🔴 Bug: Off by one"}])
+
+    def test_the_cap_keeps_titles_first_then_paragraphs_and_reports_what_it_dropped(self):
+        summary, findings = rt.parse_final_review(FINAL_REVIEW)
+        full, dropped = rt.fit_review(summary, findings, 0)
+        self.assertEqual((full["findings"], dropped), (findings, []))
+        titles = len(summary) + sum(len(rt.split_blocks(f["comment"])[0]) for f in findings)
+        answer, dropped = rt.fit_review(summary, findings, titles + 5)
+        self.assertEqual(dropped, [])
+        self.assertLessEqual(er.review_text_chars(answer), titles + 5)
+        for got, want in zip(answer["findings"], findings):
+            self.assertTrue(got["comment"].startswith(rt.split_blocks(want["comment"])[0]))
+            self.assertTrue(want["comment"].startswith(got["comment"]))  # cut at a paragraph, never rewritten
+        roomy, _ = rt.fit_review(summary, findings, titles + 300)
+        self.assertGreater(er.review_text_chars(roomy), er.review_text_chars(answer))
+        self.assertLessEqual(er.review_text_chars(roomy), titles + 300)
+        tight, dropped = rt.fit_review(summary, findings, 120)
+        self.assertLessEqual(er.review_text_chars(tight), 120)
+        self.assertTrue(dropped)
+
+    def test_nested_cost_comes_from_the_last_result_record(self):
+        d = tempfile.mkdtemp()
+        try:
+            write(d, "s.jsonl", '{"type":"result","total_cost_usd":1.0}\nnot json\n'
+                                '{"type":"result","total_cost_usd":7.25,"num_turns":3}\n')
+            self.assertEqual(rt.nested_run_stats(os.path.join(d, "s.jsonl"))["nested_cost_usd"], 7.25)
+            self.assertEqual(rt.nested_run_stats(os.path.join(d, "missing")), {})
+        finally:
+            shutil.rmtree(d)
+
+
+class TrialTest(unittest.TestCase):
+    """A whole `run` against a real checkout and the stub runner."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="review-trial.")
+        self.group = os.path.join(self.root, "agent")
+        self.checkout = os.path.join(self.group, "slang")
+        os.makedirs(self.checkout)
+        sh(self.checkout, "init", "-q", "-b", "master")
+        sh(self.checkout, "config", "user.email", "t@t")
+        sh(self.checkout, "config", "user.name", "t")
+        # The base commit the task's change applies to, with its era's guidance.
+        write(self.checkout, ".gitignore", "/tmp/\n")
+        write(self.checkout, "REVIEW.md", "base review protocol\n")
+        write(self.checkout, "CLAUDE.md", "base claude\n")
+        write(self.checkout, ".claude/agents/code-quality-reviewer.md", "base agent\n")
+        write(self.checkout, ".claude/agents/old-reviewer.md", "an agent the arm removed\n")
+        write(self.checkout, "src/a.cpp", "int a = 1;\n")
+        sh(self.checkout, "add", "-A")
+        sh(self.checkout, "commit", "-q", "-m", "base")
+        self.base = sh(self.checkout, "rev-parse", "HEAD").strip()
+        # The arm: later guidance on the checked-out branch.
+        write(self.checkout, "REVIEW.md", "ARM review protocol\n")
+        write(self.checkout, "CLAUDE.md", "ARM claude\n")
+        write(self.checkout, ".claude/agents/code-quality-reviewer.md", "ARM agent\n")
+        os.remove(os.path.join(self.checkout, ".claude/agents/old-reviewer.md"))
+        write(self.checkout, "src/a.cpp", "int a = 2;\n")
+        sh(self.checkout, "add", "-A")
+        sh(self.checkout, "commit", "-q", "-m", "arm")
+        self.arm_head = sh(self.checkout, "rev-parse", "HEAD").strip()
+        # The change under review touches CLAUDE.md, so that file stays as the base has it.
+        self.inputs = os.path.join(self.root, "inputs", "job-1", "slang-rev-1")
+        os.makedirs(self.inputs)
+        patch = ("diff --git a/CLAUDE.md b/CLAUDE.md\n--- a/CLAUDE.md\n+++ b/CLAUDE.md\n@@ -1 +1 @@\n"
+                 "-base claude\n+changed claude\n"
+                 "diff --git a/src/a.cpp b/src/a.cpp\n--- a/src/a.cpp\n+++ b/src/a.cpp\n@@ -1 +1 @@\n"
+                 "-int a = 1;\n+int a = 3;\n")
+        write(self.inputs, "change.patch", patch)
+        write(self.inputs, "task.json", json.dumps({
+            "task_id": "slang-rev-1", "base_commit": self.base, "title": "Scope loops", "body": "Why.",
+            "diff_sha256": hashlib.sha256(patch.encode()).hexdigest()}))
+        self.runner = os.path.join(self.root, "runner")
+        write(self.runner, "SKILL.md", "---\ngithub-ref: b803d28\ngithub-tree-sha: abc123\n---\n")
+        write(self.runner, "scripts/repro.sh", STUB_REPRO)
+        write(self.root, "final-review.md", FINAL_REVIEW)
+        self.answer = os.path.join(self.group, "eval", "slang-rev-1", "r1")
+        os.environ["STUB_FINAL_REVIEW"] = os.path.join(self.root, "final-review.md")
+        os.environ.pop("STUB_EDIT_ARM", None)
+        self.guidance = er.guidance_fingerprint(self.group)["id"]
+
+    def tearDown(self):
+        os.environ.pop("STUB_FINAL_REVIEW", None)
+        os.environ.pop("STUB_EDIT_ARM", None)
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def args(self, **kw):
+        argv = ["run", "--inputs", self.inputs, "--answer-dir", self.answer, "--expect-guidance",
+                kw.get("guidance", self.guidance), "--cap-chars", str(kw.get("cap", 4000)), "--group-dir", self.group,
+                "--runner", self.runner]
+        return rt.parse_args(argv)
+
+    def read(self, *parts):
+        with open(os.path.join(*parts)) as fh:
+            return fh.read()
+
+    def test_reviewer_a_reviews_the_base_with_the_arms_guidance_and_leaves_the_checkout_alone(self):
+        self.assertEqual(rt.run_trial(self.args()), 0)
+        seen = dict(line.split("=", 1) for line in self.read(self.answer, "reviewer-a", "seen.txt").splitlines())
+        self.assertEqual(seen["mode"], "patch")
+        self.assertEqual(seen["review_md"], "ARM review protocol")
+        self.assertEqual(seen["agent"], "ARM agent")
+        self.assertEqual(seen["stale_agent"], "absent")
+        # CLAUDE.md is part of the change, so the reviewer reads it as the diff's base has it.
+        self.assertEqual(seen["touched_claude_md"], "base claude")
+        self.assertEqual(seen["status"].strip(), "")  # the overlay is committed: a clean tree
+        context = json.loads(seen["context"])
+        self.assertEqual((context["repo"], context["pr"], context["title"]), ("(local-patch)", "(patch:pr-diff.patch)",
+                                                                             "Scope loops"))
+        self.assertEqual(seen["files"].split(), ["CLAUDE.md", "src/a.cpp"])
+        answer = json.loads(self.read(self.answer, "answer.json"))
+        self.assertEqual(set(answer), {"summary", "findings"})
+        self.assertEqual(len(answer["findings"]), 3)
+        prov = json.loads(self.read(self.answer, "reviewer-a.json"))
+        self.assertEqual(prov["nested_cost_usd"], 12.5)
+        self.assertEqual(prov["runner"]["github-ref"], "b803d28")
+        self.assertEqual(prov["guidance_before"]["id"], self.guidance)
+        self.assertEqual(prov["guidance_after"]["id"], self.guidance)
+        self.assertEqual(prov["overlay"]["kept_as_base"], ["CLAUDE.md"])
+        self.assertIn(".claude/agents/old-reviewer.md", prov["overlay"]["deleted"])
+        self.assertIn("REVIEW.md", prov["overlay"]["copied"])
+        self.assertTrue(os.path.isfile(os.path.join(self.answer, "answer.uncapped.json")))
+        # The arm's checkout did not move, and the worktree is gone.
+        self.assertEqual(sh(self.checkout, "rev-parse", "HEAD").strip(), self.arm_head)
+        self.assertEqual(sh(self.checkout, "status", "--porcelain").strip(), "")
+        self.assertFalse(os.path.exists(prov["worktree"]))
+        self.assertNotIn(prov["worktree"], sh(self.checkout, "worktree", "list"))
+        self.assertEqual(er.guidance_fingerprint(self.group)["id"], self.guidance)
+
+    def test_the_cap_applies_to_the_answer(self):
+        self.assertEqual(rt.run_trial(self.args(cap=300)), 0)
+        answer = json.loads(self.read(self.answer, "answer.json"))
+        self.assertLessEqual(er.review_text_chars(answer), 300)
+        prov = json.loads(self.read(self.answer, "reviewer-a.json"))
+        self.assertEqual(prov["findings_total"], 3)
+        self.assertEqual(prov["findings_kept"] + len(prov["dropped"]), 3)
+
+    def test_a_moved_checkout_is_refused_before_the_review(self):
+        self.assertEqual(rt.run_trial(self.args(guidance="000000000000")), 1)
+        answer = json.loads(self.read(self.answer, "answer.json"))
+        self.assertIn("not the job's 000000000000", answer["error"])
+        self.assertFalse(os.path.exists(os.path.join(self.answer, "reviewer-a", "seen.txt")))
+
+    def test_guidance_edited_during_the_review_voids_the_trial(self):
+        os.environ["STUB_EDIT_ARM"] = os.path.join(self.checkout, "REVIEW.md")
+        self.assertEqual(rt.run_trial(self.args()), 1)
+        answer = json.loads(self.read(self.answer, "answer.json"))
+        self.assertIn("guidance after the review", answer["error"])
+
+    def test_a_review_without_reviewer_dispatches_is_an_error(self):
+        write(self.root, "final-review.md", "tiny")
+        self.assertEqual(rt.run_trial(self.args()), 1)
+        answer = json.loads(self.read(self.answer, "answer.json"))
+        self.assertIn("no usable review", answer["error"])
+        self.assertIn("bytes", answer["error"])
+
+    def test_tampered_inputs_are_refused(self):
+        write(self.inputs, "change.patch", "diff --git a/x b/x\n")
+        self.assertEqual(rt.run_trial(self.args()), 1)
+        self.assertIn("does not match the sha256", json.loads(self.read(self.answer, "answer.json"))["error"])
+
+    def test_start_refuses_wrong_guidance_at_once_and_writes_the_error(self):
+        args = self.args(guidance="000000000000")
+        args.command = "start"
+        self.assertEqual(rt.start_trial(args), 1)
+        self.assertIn("error", json.loads(self.read(self.answer, "answer.json")))
+
+
+if __name__ == "__main__":
+    unittest.main()

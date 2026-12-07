@@ -93,7 +93,7 @@ describe('the install default', () => {
     expect(installDefaultProvider(ENV)).toBe('opencode');
     // A group that names nothing runs the open defaults, and the policy lets it start.
     const r = resolveGroupModels(installDefaultProvider(ENV), {}, ENV);
-    expect(r).toMatchObject({ provider: 'opencode', weights: 'open', main: 'openai/nvidia/zai-org/glm-5.3' });
+    expect(r).toMatchObject({ provider: 'opencode', weights: 'open', main: 'openai/nvidia/moonshotai/kimi-k3.1-pro' });
     expect(modelPolicyViolations(r, ENV)).toEqual([]);
   });
 
@@ -158,15 +158,15 @@ describe('a group setting', () => {
 });
 
 describe('weights=open', () => {
-  it('gives an OpenCode group the open defaults: GLM, GLM flash for small and router, Kimi for the critic', () => {
+  it('gives an OpenCode group the open defaults: Kimi K3.1 Pro for main and critic, GLM flash for small and router', () => {
     const r = resolveGroupModels('opencode', { weights: 'open' }, ENV);
     expect(r).toEqual({
       provider: 'opencode',
       weights: 'open',
-      main: 'openai/nvidia/zai-org/glm-5.3',
+      main: 'openai/nvidia/moonshotai/kimi-k3.1-pro',
       small: 'openai/nvidia/zai-org/glm-5.3-flash',
       router: 'nvidia/zai-org/glm-5.3-flash',
-      critic: 'nvidia/moonshotai/kimi-k3',
+      critic: 'nvidia/moonshotai/kimi-k3.1-pro',
     });
     expect(modelPolicyViolations(r, ENV)).toEqual([]);
     expect(isOpenWeightsRole(r, 'main', ENV)).toBe(true);
@@ -195,7 +195,7 @@ describe('weights=open', () => {
   it('keeps an install-wide NANOCLAW_DEFAULT_MODEL out of the container.json of an open group', () => {
     const env = { ...ENV, NANOCLAW_DEFAULT_MODEL: 'aws/anthropic/bedrock-claude-opus-5-5' };
     expect(containerJsonModel('opencode', { weights: 'open' }, env.NANOCLAW_DEFAULT_MODEL, env)).toBe(
-      'openai/nvidia/zai-org/glm-5.3',
+      'openai/nvidia/moonshotai/kimi-k3.1-pro',
     );
     // A Claude group keeps the value it had before the policy.
     expect(containerJsonModel('claude', {}, 'claude-default', env)).toBe('claude-default');
@@ -206,17 +206,17 @@ describe('container env', () => {
   it('writes the variables each provider reads', () => {
     expect(modelPolicyEnv(resolveGroupModels('opencode', { weights: 'open' }, ENV), ENV)).toEqual({
       NANOCLAW_MODEL_WEIGHTS: 'open',
-      NANOCLAW_CRITIC_MODEL: 'nvidia/moonshotai/kimi-k3',
+      NANOCLAW_CRITIC_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
       INTENT_ROUTER_OPENAI_MODEL: 'nvidia/zai-org/glm-5.3-flash',
-      OPENCODE_MODEL: 'openai/nvidia/zai-org/glm-5.3',
+      OPENCODE_MODEL: 'openai/nvidia/moonshotai/kimi-k3.1-pro',
       OPENCODE_SMALL_MODEL: 'openai/nvidia/zai-org/glm-5.3-flash',
-      CODEX_MODEL: 'nvidia/moonshotai/kimi-k3',
-      ANTHROPIC_MODEL: 'nvidia/zai-org/glm-5.3',
-      ANTHROPIC_DEFAULT_OPUS_MODEL: 'nvidia/zai-org/glm-5.3',
-      ANTHROPIC_DEFAULT_SONNET_MODEL: 'nvidia/zai-org/glm-5.3',
+      CODEX_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
+      ANTHROPIC_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
       ANTHROPIC_DEFAULT_HAIKU_MODEL: 'nvidia/zai-org/glm-5.3-flash',
       ANTHROPIC_SMALL_FAST_MODEL: 'nvidia/zai-org/glm-5.3-flash',
-      CLAUDE_CODE_SUBAGENT_MODEL: 'nvidia/zai-org/glm-5.3',
+      CLAUDE_CODE_SUBAGENT_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
       ANTHROPIC_FALLBACK_MODEL: 'nvidia/zai-org/glm-5.3-flash',
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     });
@@ -281,7 +281,7 @@ describe('container env', () => {
 
   it('keeps the closed Codex default away from an open-weights group, and leaves a closed group alone', () => {
     const open = modelPolicyEnv(resolveGroupModels('opencode', { weights: 'open' }, ENV));
-    expect(open.CODEX_MODEL).toBe('nvidia/moonshotai/kimi-k3');
+    expect(open.CODEX_MODEL).toBe('nvidia/moonshotai/kimi-k3.1-pro');
     expect(isOpenWeightsModel(open.CODEX_MODEL, ENV)).toBe(true);
     // The same install's closed groups keep the install's own Codex model.
     expect(modelPolicyEnv(resolveGroupModels('opencode', ANY, ENV)).CODEX_MODEL).toBeUndefined();
