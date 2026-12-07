@@ -2,14 +2,23 @@
 
 This runbook moves GitLab request handling from the source bot (khrbotnv, owned by Eric) to the khr install. It has three stages: A Shadow, B Rehearse, C Cutover. Each stage has entry criteria, steps, verification, exit criteria and rollback.
 
-Background is in [PORT.md](PORT.md): the go-live list, "Live intake (watch-only)" and "Takeover: history import". Gateway rules for each stage are in the stage A/B/C gateway rule set (`container/spines/khr/gateway-rules.md`). This file holds no install values. Project ids, account names, hosts, ports and tokens stay in the install's local configuration.
+Background is in [PORT.md](PORT.md): the go-live list, "Live intake (watch-only)" and "Takeover: history import". This file holds no install values. Project ids, account names, hosts, ports and tokens stay in the install's local configuration.
+
+**Gateway policy per stage.** The full rules are in the stage A/B/C gateway rule set (`container/spines/khr/gateway-rules.md`). In short:
+
+- Stage A permits GitLab `GET` only.
+- Stage B adds only the publisher endpoints of PORT.md go-live item 3, for the scratch project only. Real projects stay read-only.
+- Stage C starts with writes to the scratch project only. It permits writes to real projects only after C8 passes.
+- Every policy denies approve, merge, `PUT`, `DELETE` and all other writes.
+
+Before stage A, the operator exports each policy to a file in the install's local configuration, gets it reviewed, and tests that it can be restored.
 
 ## Roles
 
 | Role | Does |
 |---|---|
-| **Owner** | Decides each gate. Gives each explicit OK. Posts all human messages (Jira, Slack, GitLab) by hand. |
-| **Eric** | Runs the source bot: stop, drain, `backup-state`, restart on rollback. |
+| **Owner** | Decides each gate. Gives each explicit OK. Approves held gateway requests. Posts all human messages (Jira, Slack, GitLab) by hand. |
+| **Eric** | Runs the source bot: stop, drain, `backup-state`, the boundary migration and the restart on rollback. |
 | **Operator** | Works on the box only through the operator's tmux pane, after the hostname guard. Runs intake, handover, `ncl` and gateway commands for the khr install only. |
 
 ## Rules for every stage
@@ -17,7 +26,10 @@ Background is in [PORT.md](PORT.md): the go-live list, "Live intake (watch-only)
 1. Never touch the prod install on the same box. Use only the khr install's checkout, its service unit, its data directory and its own OneCLI. Before each command block, run the hostname guard and confirm the working directory is the khr checkout.
 2. Only one bot may write to GitLab at a time. Before the token swap (C5), the source bot is the only writer. After it, the khr publisher is the only writer.
 3. A bot never approves an MR. The gateway blocks the approve and merge endpoints in every stage. A bot never posts text that is not ASD-STE100.
-4. Publishing needs three switches together: `--execute` (the `khr-publish` workflow), `"publishEnabled": true` in the publisher manifest, and `KHR_PUBLISH_ENABLED=1` in the publisher's container env. To stop publishing at once, remove the env switch and restart the publisher group.
+4. Publishing needs three switches together: `--execute` (the `khr-publish` workflow), `"publishEnabled": true` in the publisher manifest, and `KHR_PUBLISH_ENABLED=1` in the publisher's container env. **To stop publishing:**
+   1. Revoke the gateway writes first.
+   2. Then set the manifest and env switches off and restart the publisher group.
+   3. Wait until the old publisher processes stop and no write is in progress. Only then is publishing stopped.
 5. If a verification fails, stop. Do the rollback for that step. Do not improvise a fix during the freeze window.
 
 ## Numeric criteria (owner decisions)
@@ -36,7 +48,7 @@ These numbers are proposals. The owner confirms or changes each one before stage
 | N8 | Stage B clean rehearsals, end to end, each with a rollback drill | 2 |
 | N9 | Freeze window target / hard limit (C1 to C9) | 60 min / 120 min |
 | N10 | Watch period after cutover | 7 days **and** 20 real publishes |
-| N11 | Owner review of real publishes before release to the thread | the first 5 |
+| N11 | Real publishes whose note POST the owner approves at the gateway | the first 5 |
 
 Stage A ends when N1 and N2 are both met, and N3 to N7 hold at that time.
 
@@ -48,10 +60,10 @@ Stage A ends when N1 and N2 are both met, and N3 to N7 hold at that time.
 
 **Entry criteria.**
 
-- [ ] khr install is up: host service, khr OneCLI, `khrbotnv` and `orchestrator` groups. `khr-publisher` is **not** created.
-- [ ] The khr gateway holds only the read-only GitLab token (`read_api`, `read_repository`) for the bot account, with the stage A rule set: write methods and `git-receive-pack` blocked.
+- [ ] khr install is up: host service, khr OneCLI, the shadow writer group and `orchestrator`. `khr-publisher` is **not** created.
+- [ ] The khr gateway holds only the read-only GitLab token (`read_api`, `read_repository`) for the bot account, with the stage A policy.
 - [ ] Intake config: `activationAfter` is the stage A start time, not the source bot's boundary. So intake never replays old history.
-- [ ] `cli:local` is a member of the `khrbotnv` group.
+- [ ] `cli:local` is a member of the shadow writer group.
 - [ ] Owner OK to start stage A.
 
 **Steps.**
@@ -79,22 +91,29 @@ Stage A ends when N1 and N2 are both met, and N3 to N7 hold at that time.
 - [ ] A scratch **private** GitLab project exists. It has no real users and no real content.
 - [ ] A synthetic source-bot state backup exists (the `khr-handover` tests build one). It names the scratch project only.
 - [ ] A second intake config and state directory for the rehearsal. It uses the scratch project. It never shares the shadow state.
-- [ ] The publisher gaps in "Pre-flight" are closed, or the owner accepts each one.
+- [ ] The publisher gaps and the env mechanism in "Pre-flight" are closed, or the owner accepts each one.
 - [ ] Owner OK to create `khr-publisher` with publishing off (go-live list items 1 and 2).
 
-**Steps.** Run the full cutover sequence below (C1 to C10) against the scratch project and the synthetic backup. Replace "Eric" with the operator, who plays the source bot. Then run the rollback drill.
+**Steps.** Run the full cutover sequence below (C1 to C10) against the scratch project and the synthetic backup. Replace "Eric" with the operator, who plays the source bot. Include these requests:
+
+- a complete job with changes (the normal path);
+- an unsupported `{model=…}` override;
+- a job that ends `failed` or `blocked`;
+- a complete job with no changed repository.
+
+Then run the rollback drill.
 
 Rollback drill, each rehearsal:
 
 1. After C7, post a test request on the scratch project.
-2. Do the full rollback from C7 (see "Rollback by step").
-3. Verify: the khr publisher can no longer write (a publish returns `verified` or `refused`, never `published`). The gateway audit shows no write after the rollback time.
-4. Verify: no request has two replies. Search the scratch project's notes for each khr marker and each source marker. Each marker appears at most once.
+2. Do the full rollback from C5 (see "Rollback by step"), including the source-bot boundary migration on the rehearsal copy.
+3. Verify: the khr publisher cannot write (a publish returns `verified` or `refused`, never `published`). The gateway audit shows no write after T.
+4. Verify for each original request, keyed by project and trigger note id: count the terminal answers of both bots together. The total must be at most one. A source terminal marker and a khr marker on the same request fail the drill, even when each marker appears only once. A source acknowledgement or status note is not a terminal answer. Also verify that each marker appears at most once.
 5. Restore the stage B state and repeat C5 to C8.
 
 **Exit criteria.** N8 clean rehearsals. The freeze window stayed within N9. Each rehearsal has a log with the start and end time of each step. Owner OK to schedule stage C.
 
-**Rollback.** Stage B writes only to the scratch project. To stop: set publishing off (rule 4), remove the stage B write key from the khr gateway and stop the rehearsal intake.
+**Rollback.** Stage B writes only to the scratch project. To stop: stop publishing (rule 4), remove the stage B write key from the khr gateway and stop the rehearsal intake.
 
 ## Pre-flight checklist (before stage C)
 
@@ -102,19 +121,27 @@ Do this on the day before the cutover, and again at the start of the freeze wind
 
 - [ ] Stage A and stage B exit criteria met. Owner OK for the cutover date and time.
 - [ ] Eric confirms the time, and that he can restart his bot on rollback for N10 days.
-- [ ] The source bot can move its activation boundary forward (needed for rollback). Eric confirms how.
+- [ ] **Boundary migration rehearsed.** Eric did it on a copy of the source state. The source bot refuses a boundary change in its config alone, and it has no command to change the boundary. The migration is:
+  1. Stop the service. Back up the state and the config.
+  2. Write T in UTC with `+00:00` (the form the bot stores).
+  3. Set the config `inbox.activationAfter` and the SQLite `metadata` row `inbox_activation_after` to that same value. Change no other row.
+  4. Verify both values and the database integrity before the restart.
+  5. On a failure, keep the service stopped and restore both backups.
 - [ ] Publisher gap 1 closed: the publisher marks the bot's to-dos done (PORT.md: this moves to the publisher at cutover). `publish.py` does not do this today.
-- [ ] Publisher gap 2 closed: something posts the handover manifest's pending replies, or the cutover requires zero pending replies (C2). Intake stores them, but no component posts them today.
-- [ ] The stage C gateway rules are ready in the khr gateway, not active. The write key is attached to `khr-publisher` alone, selective mode. Approve, merge, `PUT` and `DELETE` are blocked.
-- [ ] The publisher manifest names the scratch project and the real projects. `publishEnabled` is `false` until C8.
-- [ ] A fresh intake state directory for stage C. Its config `activationAfter` is empty until C3 gives the source boundary.
+- [ ] Publisher gap 2 closed: something posts the handover manifest's pending replies, or the cutover requires zero pending replies (C3). Intake stores them, but no component posts them today.
+- [ ] **Env mechanism.** A tested mechanism gives `KHR_PUBLISH_ENABLED` to new publisher processes and removes it on disable. This checkout has no group container-env setting and no host passthrough for this variable. A line in the host `.env` plus a group restart does not do it. Rehearsal and cutover are blocked until this mechanism is installed and tested.
+- [ ] **Live-response gap covered.** Intake only logs its rejection replies. Publishing accepts only `complete` outcomes with changed repositories. So a rejected request, a `failed` or `blocked` job, or a complete job with no change gets no GitLab reply. Until automatic replies exist: the operator reads the intake rejection log and all writer outcomes each day, and the owner posts the necessary STE replies by hand and records their note ids. Zero `needs-operator` alone does not pass this check.
+- [ ] The stage C gateway policy is ready in the khr gateway, not active. The write key is attached to `khr-publisher` alone, selective mode. Approval is required for each note `POST` on real projects.
+- [ ] The publisher manifest names the scratch project and the real projects. `publishEnabled` is `false` until C7.
+- [ ] **Production writer group.** Stage C has a separate production writer group with its own workspace, sessions and an empty jobs directory, and no shadow `khr-journal.jsonl`. The production writer keeps the `khrbotnv` name, because the workflows send to it by that name. Rename the shadow group before you create the production writer. Production intake and the publisher destinations point at the production writer. Keep the shadow group, its files and its intake state for rollback.
+- [ ] A fresh intake state directory for production intake. Do not start production intake until C3 gives `activationAfter`.
 - [ ] Free disk on the box is enough for the backup, the manifest and one day of jobs.
 - [ ] The comms messages below are ready to paste.
 - [ ] Rollback contact: Eric is reachable during the freeze window and for 24 h after it.
 
 ## Stage C: Cutover
 
-The freeze window starts at C1 and ends at C9. During the freeze window, no bot answers requests. New requests wait as GitLab to-dos. Intake finds them after C6, because they are newer than the boundary and are not in the manifest.
+The freeze window starts at C1 and ends at C9. During the freeze window, no bot answers real requests. New requests wait as GitLab to-dos. Production intake finds them in C9.
 
 | # | Who | Step | Verification | Rollback |
 |---|---|---|---|---|
@@ -122,28 +149,28 @@ The freeze window starts at C1 and ends at C9. During the freeze window, no bot 
 | C1 | Eric | Stop polling. Let the worker finish running jobs. | The source bot logs no new poll. | Eric starts polling again. |
 | C2 | Eric | When the worker is idle, stop the service. Run `backup-state`. Give the backup file to the operator. | The source service is stopped. One backup file. | Eric starts the service. His state is unchanged. |
 | C3 | Operator | `handover.py inspect --state <backup>`. Then `export` and `validate_manifest.py`. Store the manifest outside any checkout. | `inspect` shows no problems. Open work is zero: no `queued`, `running` or `publish-pending` job, and zero pending replies (or gap 2 is closed). `validate_manifest.py` passes. | If open work is not zero: Eric restarts the bot, drains it, and repeats C1 to C3. |
-| C4 | Operator | Stop the shadow intake daemon. Set the stage C config `activationAfter` to the manifest's boundary. Run `intake.py import-handled --manifest <manifest>` on the fresh state. Then `poll --dry-run`. | `status` shows the import and zero `handover-open`. The dry run lists only requests that came after C1. Compare each listed note with the manifest: none is a handled request. | Delete the fresh stage C state. Go to "Hand back to Eric". |
-| C5 | Operator | Token swap: activate the stage C gateway rule set and attach the write key to `khr-publisher`. `khrbotnv` keeps only the read-only key. | The khr gateway shows the write key on `khr-publisher` only. A `GET /api/v4/user` through the gateway returns the bot account. An approve call through the gateway is blocked. | Detach the write key. Restore the stage A rule set. |
-| C6 | Operator | Start intake as a daemon with the stage C config. | `status` shows a poll per project. Any freeze-window request becomes `injected`. | Stop intake. Rollback from C5. |
-| C7 | Operator | Enable publishing: `publishEnabled: true` in the manifest, `KHR_PUBLISH_ENABLED=1`, restart the `khr-publisher` group. | The publisher container env has the switch. | Rule 4: remove the env switch, restart the publisher group. |
-| C8 | Operator, Owner | First supervised publish on the scratch private project: a test request through the full path. Owner reads the result. | Result `published`. The Draft MR, the topic branch and one note are on the scratch project. The note passes STE. The marker is present once. The to-do is done. No approve call in the gateway audit. | Rollback from C7. |
-| C9 | Owner | Post message M2 (service resumed). End of the freeze window. | Message posted. | Not applicable. |
-| C10 | Operator, Owner | Watch for N10. Owner reviews the first N11 real publishes before the reply goes to the thread. | Each day: no duplicate reply (one marker per job), no `needs-operator` left at the end of the day, gateway audit has only the expected writes, no STE refusal on a real job that was not handled. | See "Rollback by step". |
+| C4 | Operator | Stop the shadow intake daemon. Set the production intake config `activationAfter` to the manifest's boundary. Run `intake.py import-handled --manifest <manifest>` on the fresh state. Then `poll --dry-run`. | `status` shows the import and zero `handover-open`. The dry run lists no request that the manifest handled. A request created before C1 that the source's last poll missed is valid takeover work. Reconcile by note id, not by the C1 time. | Delete the fresh production state. Go to "Hand back to Eric". |
+| C5 | Operator | Token swap: activate the stage C policy (writes to the scratch project only). Attach the write key to `khr-publisher`. The writer groups keep only the read-only key. | The khr gateway shows the write key on `khr-publisher` only. A `GET /api/v4/user` through the gateway returns the bot account. An approve call is blocked. A write to a real project is denied. | Detach the write key. Restore the stage A policy. |
+| C6 | Operator | Keep production intake stopped. With publishing off, let the shadow and rehearsal hand-offs to the publisher finish. Use only the rehearsal intake for C8. | No shadow or rehearsal package waits for the publisher. A write to a real project is denied. | Stop the rehearsal intake. Rollback from C5. |
+| C7 | Operator | Enable publishing for the scratch test: `publishEnabled: true`, `KHR_PUBLISH_ENABLED=1` (through the env mechanism), restart the `khr-publisher` group. | A new publisher process has the switch. Gateway writes are still scratch-only. | Rule 4. |
+| C8 | Operator, Owner | First supervised publish on the scratch private project: a test request through the full path. Owner reads the result. | Result `published`. The Draft MR, the topic branch and one note are on the scratch project. The note passes STE. The marker is present once. The to-do is done. No approve call in the gateway audit. | Rollback from C5. |
+| C9 | Operator, Owner | Permit gateway writes to real projects, with approval required for each note `POST` until N11 publishes are released. Start production intake. Confirm a poll per project. Then the owner posts M2. End of the freeze window. | Freeze-window requests become `injected`. A real note `POST` waits until the owner reads and approves its exact body. | See "Rollback by step". |
+| C10 | Operator, Owner | Watch for N10. Keep note `POST`s on real projects approval-gated until the owner releases the first N11 real publishes. | Each day: no request with more than one terminal answer, no `needs-operator` left at the end of the day, the live-response audit is done, the gateway audit has only the expected writes, no STE refusal on a real job that was not handled. | See "Rollback by step". |
 
 ### Rollback by step
 
-**Before C5 (no khr write was possible).** Go to "Hand back to Eric". Eric's state is unchanged, so his bot continues from where it stopped. Delete the stage C intake state. The shadow intake can start again.
+**Before C5 (no khr write was possible).** Go to "Hand back to Eric". Eric's state is unchanged, so his bot continues from where it stopped. Delete the production intake state. The shadow intake can start again.
 
 **From C5 or later (khr may have written).**
 
-1. Stop publishing (rule 4). Stop the intake daemon.
-2. Detach the write key from `khr-publisher`. Restore the stage A rule set.
-3. Operator: from intake `status` and the publisher's `publish-log.jsonl`, list each request that khr injected after C4, with its result: published, replied, or open. Use ids only.
-4. Find the rollback time T: the time of step 1.
-5. Eric: move the source bot's activation boundary forward to T. So the source bot does not run requests that khr already took. Then go to "Hand back to Eric".
-6. Owner: for each request in the list that is still open, post M4 in its thread, or ask Eric to run it again by hand.
+1. Revoke the publisher writes at the gateway first. Stop production and rehearsal intake. Stop publishing (rule 4). Wait until the old publisher processes stop and no write is in progress. Verify the final GitLab state and the gateway audit.
+2. Record T after that verification. T must be later than the timestamp of each source note that khr handled. Restore the stage A policy. Keep the writes revoked.
+3. Make an inventory, by note id, of each eligible request at or after the manifest's boundary and before T that the manifest does not resolve. Include requests that were not found, queued, rejected, `needs-operator` or injected. Use GitLab, the intake database and logs, and the writer outcomes. `status` gives counts, not the ids of injected requests. Match the publisher's `jobs/*/verified.json` with `publish-log.jsonl` by publication key. Keep this evidence.
+4. Check GitLab for partial pushes, MRs and notes. A refusal does not prove that nothing was written. Give each request in the inventory a confirmed result and a recovery owner. Keep the existing branch and MR links. Arrange the missing replies, but do not repeat a completed write.
+5. Eric: do the rehearsed boundary migration to T. Verify that each request that the boundary excludes is complete or has an agreed recovery action. Then go to "Hand back to Eric".
+6. Owner: post M4 only for a request that has no completed publication and no reply. For a request with a partial publication, give its existing links and the recovery plan.
 
-Why there are no duplicate posts: before C5, khr cannot write. After C5, each khr note has its own marker. The source bot checks its own marker before it posts, and it does not see khr's marker. So the boundary move in step 5 is the guard. Do not restart the source bot before step 5 is done.
+Why there are no duplicate posts: before C5, khr cannot write. After C5, each khr note has its own marker. The source bot checks only its own marker before it posts. So the boundary migration in step 5 is the guard. Do not restart the source bot before step 5 is done.
 
 **Hand back to Eric.**
 
@@ -166,7 +193,7 @@ The owner posts these by hand. Replace the text in angle brackets.
 
 **M3: rollback.**
 
-> We stopped the move of the Vulkan spec bot. The previous service answers requests again. The previous service does not answer requests that you sent between <C5 time> and <rollback time>. If one of your requests has no reply, send it again.
+> We stopped the move of the Vulkan spec bot. The previous service answers requests again. We checked all requests from before <T>. If your request needs recovery, we will tell you. Do not repeat a request that already has a change or a reply.
 
 **M4: GitLab note on an open request after a rollback.**
 
@@ -174,10 +201,12 @@ The owner posts these by hand. Replace the text in angle brackets.
 
 **M5: to Eric, the day before the cutover.**
 
-> Hi Eric, the cutover is on <date> at <time UTC>. At that time, please stop polling, let the worker finish, stop the service and run backup-state. Then send me the backup file. Please stay available for <N9 hard limit> minutes for a possible rollback. Also: how do I move the bot's activation boundary forward if we roll back?
+> Hi Eric, the cutover is on <date> at <time UTC>. At that time, please stop polling, let the worker finish, stop the service and run backup-state. Then send me the backup file. Please stay available for <N9 hard limit> minutes for a possible rollback. Before that day, please rehearse the boundary migration on a copy of your state, as the runbook describes.
 
 ## Open items
 
 - Publisher gap 1 (to-do marking) and gap 2 (pending replies) block stage C unless the owner accepts a workaround.
 - The source bot's open Draft MRs (`mr-open` publications in the manifest) stay human-owned for the khr publisher. A follow-up request on one of them fails explicitly. The owner decides: Eric closes or finishes them before C1, or M2 tells requesters.
-- The source bot cannot read khr's reply marker. So rollback depends on the boundary move (rollback step 5). Eric must confirm that his bot supports it.
+- The source bot cannot read khr's reply marker. Rollback needs the rehearsed offline boundary migration (config and metadata). Never reset the source database to change the boundary.
+- `KHR_PUBLISH_ENABLED` has no path into the publisher container. Core has no group container-env setting and no host passthrough for it. Options: a generic nv-main change (per-group env or a passthrough list), or the publisher reads the switch from a host-owned file that the operator controls. This blocks stages B and C.
+- Live requests that end without a publish get no GitLab reply: intake rejections (for example a model override), `failed` or `blocked` jobs, and complete jobs with no change. Until a component posts these replies, the owner posts them by hand after the daily audit. Decide whether to build that component before stage C.
