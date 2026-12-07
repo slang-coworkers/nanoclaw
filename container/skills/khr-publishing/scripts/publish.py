@@ -132,6 +132,10 @@ class PublishError(Exception):
     pass
 
 
+class RetryablePublishError(PublishError):
+    """A GitLab call that may pass later: 429, a 5xx, or GitLab unreachable."""
+
+
 # --- GitLab REST (credentials are injected by the gateway, never held here) ---
 
 Api = Callable[[str, str, dict[str, Any] | None], Any]
@@ -153,11 +157,13 @@ def gitlab_api(base_url: str) -> Api:
                     raise PublishError(f"GitLab {method} was redirected")
                 return json.loads(resp.read() or b"null")
         except urllib.error.HTTPError as exc:
-            raise PublishError(
-                f"GitLab {method} {path.split('?')[0]} -> {exc.code}"
-            ) from exc
+            retry = exc.code == 429 or exc.code >= 500
+            error = RetryablePublishError if retry else PublishError
+            raise error(f"GitLab {method} {path.split('?')[0]} -> {exc.code}") from exc
         except urllib.error.URLError as exc:
-            raise PublishError(f"GitLab {method} unreachable: {exc.reason}") from exc
+            raise RetryablePublishError(
+                f"GitLab {method} unreachable: {exc.reason}"
+            ) from exc
 
     return call
 
@@ -200,9 +206,7 @@ class WriteGuard:
                 }
                 for mr in p["mergeRequests"]
             ]
-            note = p["note"]
-            coll = "issues" if note["kind"] == "issue" else "merge_requests"
-            self._notes = [f"{_project(note['projectId'])}/{coll}/{note['iid']}/notes"]
+            self._notes = [notes_path(p["note"])]
             self._pushes = [
                 (push["url"], f"refs/heads/{push['topicBranch']}", push["head"])
                 for push in p["pushes"]
@@ -633,13 +637,27 @@ def check_note_target(
 
 
 def notes_path(note: dict[str, Any]) -> str:
+    """The note target's notes; a reply in an MR discussion goes to that discussion."""
     coll = "issues" if note["kind"] == "issue" else "merge_requests"
-    return f"{_project(note['projectId'])}/{coll}/{note['iid']}/notes"
+    target = f"{_project(note['projectId'])}/{coll}/{note['iid']}"
+    if note.get("discussionId") is not None:
+        target += f"/discussions/{note['discussionId']}"
+    return target + "/notes"
 
 
 def noted(api: Api, path: str, marker: str, me: int) -> bool:
-    """Whether this account already posted a note ending with ``marker`` there."""
-    existing = _list(api, f"{path}?sort=desc&order_by=created_at")
+    """Whether this account already posted a note ending with ``marker`` there.
+
+    For a discussion, only that discussion's notes are read: the source bot
+    looks for its markers there too.
+    """
+    if "/discussions/" in path:
+        found = api("GET", path.removesuffix("/notes"), None)
+        if not isinstance(found, dict) or not isinstance(found.get("notes"), list):
+            raise PublishError("the reply discussion does not exist")
+        existing = found["notes"]
+    else:
+        existing = _list(api, f"{path}?sort=desc&order_by=created_at")
     return any(
         str(n.get("body", "")).rstrip().endswith(marker)
         and n.get("author", {}).get("id") == me

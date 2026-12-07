@@ -37,7 +37,8 @@ API_WRITES: tuple[tuple[str, re.Pattern[str], str], ...] = (
     (
         "POST",
         re.compile(
-            r"^/projects/[1-9][0-9]*/(issues|merge_requests)/[1-9][0-9]*/notes$"
+            r"^/projects/[1-9][0-9]*/(?:issues/[1-9][0-9]*|merge_requests/"
+            r"[1-9][0-9]*(?:/discussions/[0-9a-f]{1,64})?)/notes$"
         ),
         "note",
     ),

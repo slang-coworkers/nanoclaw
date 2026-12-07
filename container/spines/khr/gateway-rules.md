@@ -86,7 +86,7 @@ Row 12 is for marking the job's to-do done, which `PORT.md` moves to the publish
 
 `khr-publishing/scripts/write_policy.py` holds the same allowlist in code. `publish.WriteGuard` checks every GitLab call and every push before it leaves the process:
 
-- **Static shape.** Writes are only `POST /projects/<id>/merge_requests` and `POST /projects/<id>/(issues|merge_requests)/<iid>/notes`, by numeric id with no query string, with exact body keys. An approve, unapprove, approvals, merge, auto-merge or rebase endpoint is refused for every method, also percent-encoded. A push must be `<sha>:refs/heads/khr/<job>/<repo>`, leased on that ref, and never a delete or a `+` force.
+- **Static shape.** Writes are only `POST /projects/<id>/merge_requests`, `POST /projects/<id>/(issues|merge_requests)/<iid>/notes` (an MR note also as `…/merge_requests/<iid>/discussions/<id>/notes`, a reply in the source discussion) and `POST /todos/<id>/mark_as_done`, by numeric id with no query string, with exact body keys. An approve, unapprove, approvals, merge, auto-merge or rebase endpoint is refused for every method, also percent-encoded. A push must be `<sha>:refs/heads/khr/<job>/<repo>`, leased on that ref, and never a delete or a `+` force.
 - **Plan binding.** Each write must be one the verified plan names: the plan's note target (once), an MR from a plan topic to its target with the plan's title (once each), and a push of the plan's URL, topic and head (once each).
 - **Budget.** At most `MAX_WRITES_PER_RUN` (32) writes per run, whatever the plan says.
 - **Verification is read-only.** `verify()` gets a guard with no write allowance.

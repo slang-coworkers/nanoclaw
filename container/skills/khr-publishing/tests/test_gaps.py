@@ -7,7 +7,9 @@ import json
 import shutil
 import sys
 import unittest
+import urllib.error
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -40,6 +42,8 @@ class GapLab(FakeGitLab):
             self.todo(2, 7, "Issue", 5, 41),  # another request on the same issue
         ]
         self.done: list[int] = []
+        self.discussion: dict[str, list[dict]] = {}  # discussion id -> notes
+        self.fail_posts: list[Exception] = []
 
     @staticmethod
     def todo(tid: int, pid: int, ttype: str, iid: int, nid: int) -> dict:
@@ -73,6 +77,17 @@ class GapLab(FakeGitLab):
         if method == "GET" and len(parts) == 4 and parts[0] == "projects":
             self.calls.append((method, path, body))
             return {"iid": int(parts[3])}
+        if len(parts) >= 6 and parts[4] == "discussions":
+            self.calls.append((method, path, body))
+            notes = self.discussion.setdefault(parts[5], [])
+            if method == "GET" and len(parts) == 6:
+                return {"id": parts[5], "notes": list(notes)}
+            if method == "POST" and len(parts) == 7:
+                notes.append({"body": body["body"], "author": {"id": self.me}})
+                return {"id": 900 + len(notes)}
+        if method == "POST" and bare.endswith("/notes") and self.fail_posts:
+            self.calls.append((method, path, body))
+            raise self.fail_posts.pop(0)
         if method == "GET" and len(parts) == 6 and parts[4] == "notes":
             self.calls.append((method, path, body))
             return {"id": int(parts[5])}
@@ -80,6 +95,12 @@ class GapLab(FakeGitLab):
 
     def note_posts(self) -> list[str]:
         return [p for m, p in self.writes() if p.endswith("/notes")]
+
+
+HANDOVER_DOC = json.loads(HANDOVER.read_text())
+MR_JOB = HANDOVER_DOC["pendingReplies"][0]["jobId"]
+DISC = MR_JOB.split(":")[4]
+MR_DISC_NOTES = f"/projects/101/merge_requests/12/discussions/{DISC}/notes"
 
 
 class MarkTodoTest(unittest.TestCase):
@@ -313,14 +334,13 @@ class OwedAndRejectionTest(unittest.TestCase):
         )
         self.assertEqual(
             self.api.note_posts(),
-            ["/projects/101/merge_requests/12/notes", "/projects/202/issues/3/notes"],
+            [MR_DISC_NOTES, "/projects/202/issues/3/notes"],
         )
-        bodies = [n["body"] for n in self.api.notes]
-        self.assertIn("stopped when the bot moved", bodies[0])
-        self.assertTrue(
-            bodies[0].rstrip().endswith(HANDOVER_DOC["pendingReplies"][0]["marker"])
-        )
-        self.assertIn("failed", bodies[1])
+        stopped = self.api.discussion[DISC][0]["body"]
+        self.assertIn("stopped when the bot moved", stopped)
+        # The abandoned job's terminal reply: the source's failed marker.
+        self.assertTrue(stopped.rstrip().endswith(f"<!-- khrbot:failed:{MR_JOB} -->"))
+        self.assertIn("failed", self.api.notes[0]["body"])
         self.run_("owed")
         self.assertEqual(len(self.api.note_posts()), 2)
 
@@ -328,9 +348,52 @@ class OwedAndRejectionTest(unittest.TestCase):
         marker = HANDOVER_DOC["pendingReplies"][2]["marker"]
         self.api.notes.append({"body": f"done\n\n{marker}", "author": {"id": 4242}})
         self.run_("owed")
-        self.assertEqual(
-            self.api.note_posts(), ["/projects/101/merge_requests/12/notes"]
+        self.assertEqual(self.api.note_posts(), [MR_DISC_NOTES])
+
+    def test_owed_mr_marker_is_read_in_the_source_discussion(self) -> None:
+        marker = f"<!-- khrbot:failed:{MR_JOB} -->"
+        self.api.discussion[DISC] = [
+            {"body": f"failed\n\n{marker}", "author": {"id": 4242}}
+        ]
+        self.run_("owed")
+        self.assertEqual(self.api.note_posts(), ["/projects/202/issues/3/notes"])
+        # The same marker outside the discussion does not count.
+        self.api = GapLab(me=4242)
+        self.api.notes.append({"body": f"x\n\n{marker}", "author": {"id": 4242}})
+        shutil.rmtree(self.f.manifest["publishRoot"])
+        self.run_("owed")
+        self.assertIn(MR_DISC_NOTES, self.api.note_posts())
+
+    def test_an_old_ack_does_not_hide_the_stopped_reply(self) -> None:
+        ack = HANDOVER_DOC["pendingReplies"][0]["marker"]
+        self.api.discussion[DISC] = [
+            {"body": f"Running.\n\n{ack}", "author": {"id": 4242}}
+        ]
+        self.run_("owed")
+        self.assertIn(MR_DISC_NOTES, self.api.note_posts())
+        self.assertEqual(len(self.api.discussion[DISC]), 2)
+
+    def test_guard_binds_the_discussion_path(self) -> None:
+        note = {"projectId": 101, "kind": "mr", "iid": 12, "discussionId": DISC}
+        plain = "/projects/101/merge_requests/12/notes"
+        for path in (plain, MR_DISC_NOTES.replace(DISC, "ab" * 20)):
+            g = WriteGuard(self.api, {"mergeRequests": [], "pushes": [], "note": note})
+            with self.assertRaises(REFUSED):
+                g("POST", path, {"body": "x"})
+        g = WriteGuard(self.api, {"mergeRequests": [], "pushes": [], "note": note})
+        g("POST", MR_DISC_NOTES, {"body": "x"})
+        with self.assertRaises(REFUSED):
+            g("POST", MR_DISC_NOTES, {"body": "x"})
+        self.assertIsNotNone(
+            write_policy.check_api("POST", MR_DISC_NOTES, {"body": "x"})
         )
+        for bad in (
+            "/projects/101/merge_requests/12/discussions/XYZ/notes",
+            "/projects/101/issues/3/discussions/ab12/notes",
+            f"{MR_DISC_NOTES}/5",
+        ):
+            with self.assertRaises(write_policy.WriteRefused, msg=bad):
+                write_policy.check_api("POST", bad, {"body": "x"})
 
     def test_owed_refuses_another_account(self) -> None:
         self.api.me = 1
@@ -386,6 +449,21 @@ class OwedAndRejectionTest(unittest.TestCase):
         self.run_("rejections")
         self.assertEqual(len(self.api.note_posts()), 1)
 
+    def test_temporary_failures_stay_queued(self) -> None:
+        self.request("p7-n40.json")
+        for exc in (
+            publish.RetryablePublishError("GitLab POST /x -> 503"),
+            publish.RetryablePublishError("GitLab POST unreachable: timeout"),
+        ):
+            self.api.fail_posts = [exc]
+            out = self.run_("rejections")["replies"]
+            self.assertEqual(out[0]["status"], "pending")
+            self.assertTrue((self.queue / "p7-n40.json").exists())
+            self.assertFalse((self.queue / "refused").exists())
+        self.assertEqual(self.run_("rejections")["replies"][0]["status"], "replied")
+        self.assertTrue((self.queue / "done" / "p7-n40.json").exists())
+        self.assertEqual(len(self.api.notes), 1)
+
     def test_rejection_request_shape(self) -> None:
         good = json.loads(
             json.dumps(
@@ -421,7 +499,26 @@ class OwedAndRejectionTest(unittest.TestCase):
         self.assertTrue((self.queue / "p7-n40.json").exists())
 
 
-HANDOVER_DOC = json.loads(HANDOVER.read_text())
+class RetryableErrorTest(unittest.TestCase):
+    def call(self, exc: Exception) -> Exception:
+        api = publish.gitlab_api("https://gl.invalid")
+        with mock.patch("urllib.request.urlopen", side_effect=exc):
+            try:
+                api("POST", "/projects/7/issues/5/notes", {"body": "x"})
+            except PublishError as err:
+                return err
+        raise AssertionError("no error")
+
+    def http(self, code: int) -> Exception:
+        return urllib.error.HTTPError("https://gl.invalid", code, "x", None, None)
+
+    def test_429_5xx_and_unreachable_are_retryable(self) -> None:
+        for exc in (self.http(429), self.http(502), urllib.error.URLError("down")):
+            self.assertIsInstance(self.call(exc), publish.RetryablePublishError)
+        for code in (400, 403, 404, 409):
+            err = self.call(self.http(code))
+            self.assertNotIsInstance(err, publish.RetryablePublishError, code)
+
 
 if __name__ == "__main__":
     unittest.main()

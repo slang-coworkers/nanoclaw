@@ -13,7 +13,8 @@ that later reached a final state is skipped: that request's final reply covers i
 ``rejections`` posts a reply for each request that intake rejected for a reason
 the author can fix (an empty command, a bad or unsupported model block). Intake
 writes one ``khr-reply-request/1`` file per request into the queue. Each file is
-moved to ``done/`` or ``refused/`` after its run.
+moved to ``done/`` or ``refused/`` after its run; a temporary GitLab failure
+(429, 5xx, unreachable) leaves it queued for the next run.
 
 Every reply:
 
@@ -187,11 +188,20 @@ def owed(ctx: dict[str, Any], path: Path, execute: bool) -> list[dict[str, Any]]
                 )
                 continue
             reply_kind = "stopped"
+            # The ack marker may already be on GitLab, on an older status. The
+            # abandoned job's terminal reply uses the source's failed marker.
+            marker = f"<!-- khrbot:failed:{item['jobId']} -->"
         body = _text(check, f"owed:{reply_kind}", OWED[reply_kind])
         kind = "issue" if item["noteableType"] == "Issue" else "mr"
         note = _note(item["projectId"], kind, item["noteableIid"], req["noteId"], body)
+        if kind == "mr":
+            # Reply in the source discussion, where the source looks for markers.
+            parsed = validate_manifest.parse_job_id(item["jobId"])
+            note["discussionId"] = (parsed or {}).get("discussionId")
         try:
             out.append({**entry, **_send(ctx, note, marker, execute)})
+        except publish.RetryablePublishError as exc:
+            out.append({**entry, "status": "pending", "error": str(exc)[:300]})
         except PublishError as exc:
             out.append({**entry, "status": "refused", "error": str(exc)[:300]})
     return out
@@ -242,6 +252,10 @@ def rejections(ctx: dict[str, Any], queue: Path, execute: bool) -> list[dict[str
             marker = f"<!-- khr-reply:rejected:p{req['projectId']}:n{req['noteId']} -->"
             entry.update(_send(ctx, note, marker, execute))
             settled = "done"
+        except publish.RetryablePublishError as exc:
+            # 429, 5xx or unreachable: the request stays queued for the next run.
+            out.append({**entry, "status": "pending", "error": str(exc)[:300]})
+            continue
         except PublishError as exc:
             entry.update({"status": "refused", "error": str(exc)[:300]})
             settled = "refused"

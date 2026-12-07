@@ -334,7 +334,7 @@ At cutover, the new install takes over the source bot's account. It must not ans
 - every publication, with a status: `failed`, `mr-open`, `pushed` or `unpushed`;
 - a regex for the source's reply marker, `<!-- khrbot:<kind>:<job id> -->`.
 
-The pending replies are sent by khr-publisher at cutover: copy the manifest to `<khr-publisher group>/khr-handover.json` and send `KHR_REPLIES owed` (`reply.py owed`). Each reply is a fixed template that ends with the source's marker, so nothing the source already posted is repeated. An owed reply on an MR discussion is posted as a plain MR note.
+The pending replies are sent by khr-publisher at cutover: copy the manifest to `<khr-publisher group>/khr-handover.json` and send `KHR_REPLIES owed` (`reply.py owed`). Each reply is a fixed template that ends with the source's marker, so nothing the source already posted is repeated. An owed reply on an MR discussion is posted in that discussion, where the source looks for its markers. An owed `ack` for a job that was still open becomes that job's terminal reply, with the source's `failed` marker, so an older acknowledgement on GitLab does not hide it.
 
 It holds no request text, note bodies, errors, URLs or tokens. `validate_manifest.py` checks the contract. The intake side reuses it.
 
