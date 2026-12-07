@@ -16,7 +16,8 @@ The tar (``result/publish-<job>.tar``) holds exactly:
 - ``outcome.json``, as ``finish_job.py`` wrote it;
 - ``request.json``: only the note target (``project_id``, ``kind``, ``iid``) and
   the trigger note id (``note_id``) when the request has one, so the publisher
-  can mark that request's to-do done;
+  can mark that request's to-do done, and for an MR request its discussion
+  (``discussion_id``), so every reply goes into that discussion;
 - ``note.md``: the publish-form reply ``finish_job.py`` rendered;
 - ``<repository>.bundle`` for each changed repository.
 
@@ -68,8 +69,9 @@ def package(job_root: Path, reply: bool = False) -> tuple[Path, str]:
             json.dumps(
                 {
                     k: request[k]
-                    for k in ("project_id", "kind", "iid", "note_id")
+                    for k in ("project_id", "kind", "iid", "note_id", "discussion_id")
                     if k in request
+                    and not (k == "discussion_id" and request["kind"] != "mr")
                 },
                 sort_keys=True,
             )

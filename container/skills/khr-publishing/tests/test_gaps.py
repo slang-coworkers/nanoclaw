@@ -22,7 +22,7 @@ import reply
 import write_policy
 from khrjob import load_ste_checker, ste_findings
 from publish import PublishError, WriteGuard
-from test_publish import ME, FakeGitLab, Fixture
+from test_publish import ME, FakeGitLab, Fixture, retar
 
 HANDOVER = (
     HERE.parents[1] / "khr-intake" / "tests" / "fixtures" / "producer-manifest.json"
@@ -43,6 +43,7 @@ class GapLab(FakeGitLab):
         ]
         self.done: list[int] = []
         self.discussion: dict[str, list[dict]] = {}  # discussion id -> notes
+        self.trigger: dict[str, list[int]] = {}  # discussion id -> request note ids
         self.fail_posts: list[Exception] = []
 
     @staticmethod
@@ -77,11 +78,17 @@ class GapLab(FakeGitLab):
         if method == "GET" and len(parts) == 4 and parts[0] == "projects":
             self.calls.append((method, path, body))
             return {"iid": int(parts[3])}
+        if method == "GET" and len(parts) == 5 and parts[4] == "discussions":
+            self.calls.append((method, path, body))
+            if "page=1" not in path:
+                return []
+            ids = sorted(set(self.trigger) | set(self.discussion))
+            return [{"id": d, "notes": self.thread(d)} for d in ids]
         if len(parts) >= 6 and parts[4] == "discussions":
             self.calls.append((method, path, body))
             notes = self.discussion.setdefault(parts[5], [])
             if method == "GET" and len(parts) == 6:
-                return {"id": parts[5], "notes": list(notes)}
+                return {"id": parts[5], "notes": self.thread(parts[5])}
             if method == "POST" and len(parts) == 7:
                 notes.append({"body": body["body"], "author": {"id": self.me}})
                 return {"id": 900 + len(notes)}
@@ -92,6 +99,10 @@ class GapLab(FakeGitLab):
             self.calls.append((method, path, body))
             return {"id": int(parts[5])}
         return super().__call__(method, path, body)
+
+    def thread(self, d: str) -> list[dict]:
+        triggers = [{"id": n, "body": "@bot x"} for n in self.trigger.get(d, [])]
+        return triggers + list(self.discussion.get(d, []))
 
     def note_posts(self) -> list[str]:
         return [p for m, p in self.writes() if p.endswith("/notes")]
@@ -280,8 +291,6 @@ class ReplyPackageTest(unittest.TestCase):
 
     def test_bundles_and_publish_statuses_are_refused(self) -> None:
         pkg, sha = self.package()
-        from test_publish import retar
-
         sha = retar(pkg, {"docs.bundle": b"x"})
         with self.assertRaises(PublishError):
             self.run_(pkg, sha)
@@ -497,6 +506,110 @@ class OwedAndRejectionTest(unittest.TestCase):
         self.assertIn("not enabled", out["reason"])
         self.assertEqual(self.api.writes(), [])
         self.assertTrue((self.queue / "p7-n40.json").exists())
+
+
+class DiscussionReplyTest(unittest.TestCase):
+    """Every reply to an MR request goes into the request's discussion, as khrbot's."""
+
+    def setUp(self) -> None:
+        self.f = Fixture()
+        self.api = GapLab()
+        self.api.trigger = {"d1": [NOTE_ID], "d2": [77]}
+        self.root = Path(self.f.manifest["publishRoot"])
+        self.root.mkdir(parents=True)
+        publish.append_log(self.root, {"kind": "mr", "projectId": 7, "iid": 3})
+        self.job = self.f.root / "jobs" / "job-1"
+        self.queue = self.f.root / "replies"
+        self.queue.mkdir()
+
+    def tearDown(self) -> None:
+        self.f.tmp.cleanup()
+
+    def reply_package(self, **req) -> tuple[Path, str]:
+        (self.job / "result").mkdir(parents=True, exist_ok=True)
+        (self.job / "outcome.json").write_text(
+            json.dumps({"job": "job-1", "status": "no-change", "repositories": []})
+        )
+        (self.job / "request.json").write_text(
+            json.dumps(
+                {"project_id": 7, "kind": "mr", "iid": 3, "note_id": NOTE_ID, **req}
+            )
+        )
+        (self.job / "result" / "note.md").write_text(ReplyPackageTest.NOTE)
+        return package_job.package(self.job, reply=True)
+
+    def reply(self, pkg: Path, sha: str) -> dict:
+        args = argparse.Namespace(package=str(pkg), sha256=sha, execute=True)
+        return publish.run_reply(args, self.api, str(self.f.root / "manifest.json"))
+
+    def test_no_change_reply_goes_into_the_discussion(self) -> None:
+        for req in ({}, {"discussion_id": "d1"}):
+            self.api.discussion.clear()
+            shutil.rmtree(self.root / "jobs", ignore_errors=True)
+            (self.root / "publish-log.jsonl").write_text(
+                json.dumps({"kind": "mr", "projectId": 7, "iid": 3}) + "\n"
+            )
+            pkg, sha = self.reply_package(**req)
+            self.assertEqual(self.reply(pkg, sha)["status"], "replied")
+            self.assertEqual(len(self.api.discussion["d1"]), 1, req)
+        self.assertEqual(
+            self.api.note_posts(),
+            ["/projects/7/merge_requests/3/discussions/d1/notes"] * 2,
+        )
+
+    def test_package_keeps_the_mr_discussion_only(self) -> None:
+        import tarfile
+
+        pkg, _ = self.reply_package(discussion_id="d1")
+        with tarfile.open(pkg) as tar:
+            req = json.loads(tar.extractfile("request.json").read())
+        self.assertEqual(req["discussion_id"], "d1")
+        with self.assertRaises(PublishError):
+            publish.note_target({**req, "kind": "issue"})
+        with self.assertRaises(PublishError):
+            publish.note_target({**req, "discussion_id": "../x"})
+
+    def test_a_wrong_or_unknown_discussion_is_refused(self) -> None:
+        for trigger, req in (
+            ({"d2": [77]}, {}),  # no discussion holds the note
+            ({"d1": [NOTE_ID], "d2": [NOTE_ID]}, {}),  # more than one
+            ({"d1": [NOTE_ID]}, {"discussion_id": "d2"}),  # not the given one
+        ):
+            self.api.trigger = trigger
+            pkg, sha = self.reply_package(**req)
+            with self.assertRaises(PublishError, msg=str(trigger)):
+                self.reply(pkg, sha)
+        self.assertEqual(self.api.writes(), [])
+
+    def test_mr_rejection_reply_goes_into_the_discussion(self) -> None:
+        doc = {
+            "schema": "khr-reply-request/1",
+            "projectId": 7,
+            "noteableType": "mr",
+            "noteableIid": 3,
+            "noteId": NOTE_ID,
+            "reason": "empty-command",
+        }
+        (self.queue / "p7-n40.json").write_text(json.dumps(doc))
+        (self.queue / "p7-n77.json").write_text(json.dumps({**doc, "noteId": 99}))
+        args = argparse.Namespace(cmd="rejections", queue=str(self.queue), execute=True)
+        out = reply.run(args, self.api, str(self.f.root / "manifest.json"))
+        got = {r["file"]: r["status"] for r in out["replies"]}
+        self.assertEqual(got, {"p7-n40.json": "replied", "p7-n77.json": "refused"})
+        self.assertEqual(
+            self.api.note_posts(), ["/projects/7/merge_requests/3/discussions/d1/notes"]
+        )
+
+    def test_publish_note_on_an_mr_goes_into_the_discussion(self) -> None:
+        pkg, _ = self.f.package()
+        req = {"project_id": 7, "kind": "mr", "iid": 3, "note_id": NOTE_ID}
+        sha = retar(pkg, {"request.json": json.dumps(req).encode()})
+        args = argparse.Namespace(package=str(pkg), sha256=sha, execute=True)
+        publish.run(args, self.api, str(self.f.root / "manifest.json"))
+        self.assertEqual(
+            self.api.note_posts(), ["/projects/7/merge_requests/3/discussions/d1/notes"]
+        )
+        self.assertIn("<!-- khr-publish:", self.api.discussion["d1"][0]["body"])
 
 
 class RetryableErrorTest(unittest.TestCase):

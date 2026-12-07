@@ -538,24 +538,78 @@ def _positive(v: Any) -> bool:
     return isinstance(v, int) and not isinstance(v, bool) and v > 0
 
 
+_DISCUSSION = re.compile(r"^[0-9a-f]{1,64}$")
+
+
 def note_target(request: Any) -> tuple[str, int, int, int | None]:
-    """``(kind, project_id, iid, note_id)`` from ``request.json``; note_id is optional."""
+    """``(kind, project_id, iid, note_id)`` from ``request.json``.
+
+    ``note_id`` is optional; ``discussion_id`` is optional, for an MR request
+    with a note id only (see ``request_discussion``).
+    """
     keys = {"project_id", "kind", "iid"}
     if not isinstance(request, dict) or not (
-        set(request) == keys or set(request) == keys | {"note_id"}
+        keys <= set(request) <= keys | {"note_id", "discussion_id"}
     ):
         raise PublishError(
-            "request.json must hold exactly project_id, kind, iid and maybe note_id"
+            "request.json must hold exactly project_id, kind, iid and maybe "
+            "note_id and discussion_id"
         )
     kind, pid, iid = request["kind"], request["project_id"], request["iid"]
     note_id = request.get("note_id")
+    disc = request.get("discussion_id")
     if (
         kind not in ("issue", "mr")
         or not all(_positive(v) for v in (pid, iid))
         or (note_id is not None and not _positive(note_id))
+        or (
+            disc is not None
+            and (
+                kind != "mr"
+                or note_id is None
+                or not isinstance(disc, str)
+                or not _DISCUSSION.match(disc)
+            )
+        )
     ):
         raise PublishError("request.json has an invalid note target")
     return kind, pid, iid, note_id
+
+
+def request_discussion(request: dict[str, Any]) -> str | None:
+    """The request's MR discussion id, after ``note_target`` checked it."""
+    return request.get("discussion_id")
+
+
+def _disc(request: dict[str, Any]) -> dict[str, str]:
+    disc = request_discussion(request)
+    return {"discussionId": disc} if disc is not None else {}
+
+
+def resolve_discussion(reader: Api, note: dict[str, Any]) -> dict[str, Any]:
+    """Put a reply to an MR request into the request's discussion, as khrbot does.
+
+    For an MR note with a ``noteId``, the one discussion that holds that note is
+    found by listing the MR's discussions; a ``discussionId`` already given must
+    be that one. No match, or more than one, refuses. An issue reply, or an MR
+    reply without a note id, stays a top-level note.
+    """
+    if note["kind"] != "mr" or note.get("noteId") is None:
+        return note
+    base = f"{_project(note['projectId'])}/merge_requests/{note['iid']}"
+    matches = [
+        str(d.get("id"))
+        for d in _list(reader, f"{base}/discussions")
+        if any(n.get("id") == note["noteId"] for n in d.get("notes") or [])
+    ]
+    if len(matches) != 1 or not _DISCUSSION.match(matches[0]):
+        raise PublishError(
+            f"note {note['noteId']} is not in exactly one discussion of MR !{note['iid']}"
+        )
+    given = note.get("discussionId")
+    if given is not None and given != matches[0]:
+        raise PublishError("the request's discussion does not hold its note")
+    return {**note, "discussionId": matches[0]}
 
 
 def _check_job(outcome: Any) -> None:
@@ -920,12 +974,16 @@ def verify(
         "job": outcome["job"],
         "changeSet": outcome["changeSet"],
         "draftTitle": outcome["draftTitle"],
-        "note": {
-            "projectId": pid,
-            "kind": kind,
-            "iid": iid,
-            **({"noteId": nid} if nid is not None else {}),
-        },
+        "note": resolve_discussion(
+            api,
+            {
+                "projectId": pid,
+                "kind": kind,
+                "iid": iid,
+                **({"noteId": nid} if nid is not None else {}),
+                **_disc(request),
+            },
+        ),
         "repositories": repos,
         "verifiedAt": now_iso(),
     }
@@ -1146,12 +1204,16 @@ def verify_reply(
         raise PublishError("note.md does not state the outcome status")
     _refuse_writing(note_findings(load_ste_checker(), "note.md", body))
     check_note_target(api, manifest, read_log(root), kind, pid, iid, own_mr=True)
-    note = {
-        "projectId": pid,
-        "kind": kind,
-        "iid": iid,
-        **({"noteId": nid} if nid is not None else {}),
-    }
+    note = resolve_discussion(
+        api,
+        {
+            "projectId": pid,
+            "kind": kind,
+            "iid": iid,
+            **({"noteId": nid} if nid is not None else {}),
+            **_disc(_json(members, "request.json")),
+        },
+    )
     key = hashlib.sha256(
         json.dumps({"reply": outcome["job"], "note": [pid, kind, iid]}).encode()
     ).hexdigest()[:32]
@@ -1173,6 +1235,8 @@ def post_reply(
     done = [e for e in log if e.get("kind") == "reply-done" and e.get("key") == key]
     if done:
         return {**done[-1]["result"], "repeat": True}
+    if note.get("discussionId") is None:
+        note = resolve_discussion(WriteGuard(api), note)  # reads only
     guard = WriteGuard(api, {"mergeRequests": [], "pushes": [], "note": note})
     me = guard("GET", "/user", None)["id"]
     path = notes_path(note)

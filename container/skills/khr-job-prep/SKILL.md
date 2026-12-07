@@ -73,6 +73,6 @@ python3 /app/skills/khr-job-prep/scripts/package_job.py --job /workspace/agent/j
 - On success it prints `KHR_PACKAGE: path=<tar> sha256=<hex>`. The tar holds the outcome, the note target, the publish-form `note.md` and the bundles, and nothing else.
 - Send it with `send_file(to="khr-publisher", path=<tar>, text="KHR_PUBLISH_PACKAGE sha256=<hex>")`. Add nothing to that text.
 - For an outcome that ends without a publish (`rejected`, `blocked`, `no-change`, `complete-with-incidents`), add `--reply`. It packages the outcome, the note target and `note.md` without bundles, and prints `KHR_REPLY_PACKAGE: path=<tar> sha256=<hex>`. Send it with `text="KHR_REPLY_PACKAGE sha256=<hex>"`. The publisher posts the note on GitLab once.
-- The note target includes the trigger note id, so the publisher can mark that request's to-do done.
+- The note target includes the trigger note id, so the publisher can mark that request's to-do done, and for an MR request its discussion id, so the reply goes into that discussion.
 
 The publisher re-verifies everything against GitLab, so never edit the package.
