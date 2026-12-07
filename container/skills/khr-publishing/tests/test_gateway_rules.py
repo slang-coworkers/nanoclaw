@@ -176,20 +176,34 @@ class SpecShapeTest(unittest.TestCase):
         for stage, agents in keys["gitlab-read"].items():
             self.assertNotIn("orchestrator", agents, stage)
 
-    def test_intake_reads_the_gitlab_api_only(self) -> None:
-        # Host-side khr-intake: GET /api/v4/* on GitLab, nothing else, every stage.
-        allows = [
+    def host_side_allows(self, agent: str) -> list[tuple]:
+        return [
             t
             for r in SPEC["rules"]
-            if r["action"] == "allow" and "khr-intake" in r["agents"]
+            if r["action"] == "allow" and agent in r["agents"]
             for t in expand(r)
         ]
-        self.assertEqual(allows, [(GITLAB, "GET", "/api/v4/*")])
+
+    def assert_only_key(self, agent: str, role: str) -> None:
         keys = {k["role"]: k["agents"] for k in SPEC["keys"]}
         for stage in STAGES:
-            self.assertIn("khr-intake", keys["gitlab-read"][stage])
-            for role in ("gitlab-write", "inference"):
-                self.assertNotIn("khr-intake", keys[role].get(stage, []))
+            for other, agents in keys.items():
+                held = agent in agents.get(stage, [])
+                self.assertEqual(held, other == role, (agent, other, stage))
+
+    def test_intake_reads_the_gitlab_api_only(self) -> None:
+        # Host-side khr-intake (also khr-shadow's GitLab reads): GET /api/v4/*.
+        allows = self.host_side_allows("khr-intake")
+        self.assertEqual(allows, [(GITLAB, "GET", "/api/v4/*")])
+        self.assert_only_key("khr-intake", "gitlab-read")
+
+    def test_shadow_judge_reaches_the_inference_host_only(self) -> None:
+        allows = self.host_side_allows("khr-shadow-judge")
+        self.assertEqual(
+            allows,
+            [("${INFERENCE_HOST}", "GET", None), ("${INFERENCE_HOST}", "POST", None)],
+        )
+        self.assert_only_key("khr-shadow-judge", "inference")
 
     def test_no_secret_values(self) -> None:
         text = SPEC_PATH.read_text() + (SPEC_PATH.with_suffix(".md")).read_text()

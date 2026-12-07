@@ -15,7 +15,8 @@
     "orchestrator",
     "khr-publisher",
     "Default Agent",
-    "khr-intake"
+    "khr-intake",
+    "khr-shadow-judge"
   ],
   "stages": {
     "A": "shadow: read-only key; the source bot still runs; every GitLab write is refused for every agent",
@@ -71,22 +72,26 @@
       "agents": {
         "A": [
           "khrbotnv",
-          "orchestrator"
+          "orchestrator",
+          "khr-shadow-judge"
         ],
         "B": [
           "khrbotnv",
           "orchestrator",
-          "khr-publisher"
+          "khr-publisher",
+          "khr-shadow-judge"
         ],
         "C1": [
           "khrbotnv",
           "orchestrator",
-          "khr-publisher"
+          "khr-publisher",
+          "khr-shadow-judge"
         ],
         "C2": [
           "khrbotnv",
           "orchestrator",
-          "khr-publisher"
+          "khr-publisher",
+          "khr-shadow-judge"
         ]
       }
     }
@@ -106,7 +111,8 @@
         "orchestrator",
         "khr-publisher",
         "Default Agent",
-        "khr-intake"
+        "khr-intake",
+        "khr-shadow-judge"
       ],
       "why": "Owner rule: a bot never approves, unapproves, merges, rebases or auto-merges an MR. Stands first so no allow rule can shadow it.",
       "targets": [
@@ -444,7 +450,8 @@
         "orchestrator",
         "khr-publisher",
         "Default Agent",
-        "khr-intake"
+        "khr-intake",
+        "khr-shadow-judge"
       ],
       "why": "Every other API write and every push, for every agent. Stands before the git read rules, so their '*' cannot reach an API write.",
       "targets": [
@@ -569,6 +576,29 @@
       ]
     },
     {
+      "name": "khr-shadow-judge-inference",
+      "stages": [
+        "A",
+        "B",
+        "C1",
+        "C2"
+      ],
+      "action": "allow",
+      "agents": [
+        "khr-shadow-judge"
+      ],
+      "why": "The khr-shadow Codex judge: the model only. No GitLab, no other host.",
+      "targets": [
+        {
+          "host": "${INFERENCE_HOST}",
+          "methods": [
+            "GET",
+            "POST"
+          ]
+        }
+      ]
+    },
+    {
       "name": "khr-publisher-allow",
       "stages": [
         "B",
@@ -619,7 +649,8 @@
         "orchestrator",
         "khr-publisher",
         "Default Agent",
-        "khr-intake"
+        "khr-intake",
+        "khr-shadow-judge"
       ],
       "why": "Deny by default.",
       "targets": [
@@ -1717,6 +1748,153 @@
       "method": "GET",
       "host": "github.com",
       "path": "/",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-shadow-judge",
+      "method": "POST",
+      "host": "${INFERENCE_HOST}",
+      "path": "/v1/responses",
+      "expect": {
+        "A": "allow",
+        "B": "allow",
+        "C1": "allow",
+        "C2": "allow"
+      }
+    },
+    {
+      "agent": "khr-shadow-judge",
+      "method": "GET",
+      "host": "${INFERENCE_HOST}",
+      "path": "/v1/models",
+      "expect": {
+        "A": "allow",
+        "B": "allow",
+        "C1": "allow",
+        "C2": "allow"
+      }
+    },
+    {
+      "agent": "khr-shadow-judge",
+      "method": "PUT",
+      "host": "${INFERENCE_HOST}",
+      "path": "/v1/responses",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-shadow-judge",
+      "method": "GET",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/user",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-shadow-judge",
+      "method": "GET",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/todos",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-shadow-judge",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/notes",
+      "body": {
+        "body": "x"
+      },
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-shadow-judge",
+      "method": "GET",
+      "host": "${GITLAB_HOST}",
+      "path": "/grp/docs.git/info/refs?service=git-upload-pack",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-shadow-judge",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/grp/docs.git/git-receive-pack",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-shadow-judge",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/11/merge_requests/3/approve",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-shadow-judge",
+      "method": "PUT",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/11/merge_requests/3/merge",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-shadow-judge",
+      "method": "GET",
+      "host": "github.com",
+      "path": "/",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-shadow-judge",
+      "method": "POST",
+      "host": "example.invalid",
+      "path": "/v1/responses",
       "expect": {
         "A": "block",
         "B": "block",

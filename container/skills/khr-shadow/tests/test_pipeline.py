@@ -553,6 +553,31 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(self.w.judge_calls(), 1)
         self.assertEqual(self.pair(10706)["status"], "codex-judged-same")
 
+    def test_judge_needs_its_own_proxy(self):
+        # Without KHR_SHADOW_JUDGE_PROXY the judge never runs: the pair stays
+        # undecided, not final, with a clear reason, and the URL is never shown.
+        self.w.our_job(10712, files={ADOC: add_sentence("The count must: be even.")})
+        head = self.w.commit_variant(
+            {ADOC: add_sentence("Use an even count.")}, "eric-10712"
+        )
+        self.w.eric_reply(10712, "complete", head=head)
+        env = {k: v for k, v in os.environ.items() if k != "KHR_SHADOW_JUDGE_PROXY"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            code, out, err = self.w.run("run")
+        self.assertEqual(code, 0, err)
+        row = self.pair(10712)
+        self.assertEqual(
+            (row["status"], row["judgeError"], row["final"], row["judgeAttempts"]),
+            ("undecided", "judge-capabilities", False, 0),
+        )
+        self.assertIn(
+            "judge-capabilities: KHR_SHADOW_JUDGE_PROXY is not set", row["reasons"]
+        )
+        self.assertEqual(self.w.judge_calls(), 0)
+        self.assertEqual(self.w.run("run")[0], 0)  # with the proxy: judged now
+        self.assertEqual(self.w.judge_calls(), 1)
+        self.assertNotIn(helpers.TEST_JUDGE_PROXY, out + err)
+
     def test_r2_6_compare_uses_straight_true(self):
         self.w.our_job(10707, files={ADOC: OURS_IN_PLACE})
         head = self.w.commit_variant({ADOC: OURS_IN_PLACE}, "eric-10707")

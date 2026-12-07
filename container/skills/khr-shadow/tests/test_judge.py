@@ -87,7 +87,9 @@ class Isolation(unittest.TestCase):
             "PATH": "/usr/bin:/bin",
             "HOME": str(self.root),
             "CODEX_HOME": str(codex_home),
-            "HTTPS_PROXY": "http://127.0.0.1:9",
+            "HTTPS_PROXY": "http://intake-identity.invalid:9",  # khr-intake's
+            "NO_PROXY": "*",
+            "KHR_SHADOW_JUDGE_PROXY": helpers.TEST_JUDGE_PROXY,
             "SSL_CERT_FILE": "/dev/null",
             "GITLAB_TOKEN": "must-not-pass",
             "OPENAI_API_KEY": "must-not-pass-unless-allowed",
@@ -138,7 +140,11 @@ class Isolation(unittest.TestCase):
                 "PATH": env["PATH"],
                 "HOME": env["HOME"],
                 "CODEX_HOME": str(codex_home),
-                "HTTPS_PROXY": env["HTTPS_PROXY"],
+                # Only the judge's proxy, never the inherited intake one, no bypass.
+                "HTTPS_PROXY": helpers.TEST_JUDGE_PROXY,
+                "https_proxy": helpers.TEST_JUDGE_PROXY,
+                "HTTP_PROXY": helpers.TEST_JUDGE_PROXY,
+                "http_proxy": helpers.TEST_JUDGE_PROXY,
                 "SSL_CERT_FILE": "/dev/null",
                 "EXTRA_OK": "yes",
                 "TMPDIR": tmp,
@@ -229,6 +235,54 @@ class Request(unittest.TestCase):
         self.assertEqual(json.loads(body)["resultA"]["reply"], hostile)
         self.assertEqual(tail, "")
         self.assertNotIn("\n", body)
+
+
+class JudgeProxy(unittest.TestCase):
+    """The judge reaches the gateway as khr-shadow-judge, never as khr-intake."""
+
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+
+    def tearDown(self) -> None:
+        self.tmp.cleanup()
+
+    def test_child_gets_the_judge_proxy_only(self) -> None:
+        env = {
+            "PATH": "/usr/bin:/bin",
+            "HTTPS_PROXY": "http://intake.invalid:1",
+            "http_proxy": "http://intake.invalid:1",
+            "ALL_PROXY": "http://intake.invalid:1",
+            "NO_PROXY": "*",
+            judge.JUDGE_PROXY_VAR: "http://judge.invalid:2",
+            "SSL_CERT_FILE": "/ca.pem",
+            "CODEX_CA_CERTIFICATE": "/ca.pem",
+        }
+        with mock.patch.dict(os.environ, env, clear=True):
+            # envPassthrough cannot bring the intake proxy or the judge variable back.
+            got = judge.judge_env(
+                self.root, ["HTTPS_PROXY", "NO_PROXY", judge.JUDGE_PROXY_VAR]
+            )
+        for k in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"):
+            self.assertEqual(got[k], "http://judge.invalid:2", k)
+        for k in ("ALL_PROXY", "NO_PROXY", judge.JUDGE_PROXY_VAR):
+            self.assertNotIn(k, got)
+        self.assertNotIn("intake.invalid", json.dumps(got))
+        self.assertEqual(got["SSL_CERT_FILE"], "/ca.pem")
+        self.assertEqual(got["CODEX_CA_CERTIFICATE"], "/ca.pem")
+
+    def test_unset_judge_proxy_runs_nothing(self) -> None:
+        counter = self.root / "calls"
+        fake = helpers.fake_codex(self.root, "same", counter=counter)
+        env = {"PATH": os.environ["PATH"], "HTTPS_PROXY": "http://intake.invalid:1"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            gate = check_capabilities(str(fake), timeout=20)
+            v = run_judge(codex_command(str(fake)), REQUEST, 20)
+        self.assertFalse(gate.ok)
+        self.assertEqual(gate.reason, judge.NO_JUDGE_PROXY)
+        self.assertNotIn("http", gate.reason)
+        self.assertEqual((v.verdict, v.error), (None, "no-judge-proxy"))
+        self.assertFalse(counter.exists())
 
 
 if __name__ == "__main__":

@@ -17,6 +17,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "scripts"))
 
 FAKE_JUDGE = HERE / "fixtures" / "fake_judge.py"
+# The judge runs only with its own gateway proxy URL; an invented one for tests.
+TEST_JUDGE_PROXY = "http://judge-proxy.invalid:9"
+os.environ.setdefault("KHR_SHADOW_JUDGE_PROXY", TEST_JUDGE_PROXY)
 HOST = "gitlab.example.org"
 PID = 101
 SOURCE_USER = 900
