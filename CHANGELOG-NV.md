@@ -6,15 +6,35 @@ For architectural context — spines, workflows, overlays, traits, bindings (the
 
 | Branch | Scope | Total merged |
 |---|---|---:|
-| `nv-main` | Host process, composer, base spines/workflows, CI | 888 |
-| `nv-dashboard` | Pixel Office dashboard (standalone) | 333 |
-| `nv-slang` | slang project spine, skills, workflows | 237 |
+| `nv-main` | Host process, composer, base spines/workflows, CI | 904 |
+| `nv-dashboard` | Pixel Office dashboard (standalone) | 334 |
+| `nv-slang` | slang project spine, skills, workflows | 238 |
 | `nv-slangpy` | slangpy project spine, skills, workflows | 146 |
 | `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 123 |
 
 Cap: ≤10 bullets per branch per day; on busy days, related PRs are grouped or remaining ones are summarized as a tail line. Entry shape: `**#NNN** title`. Today's section uses richer bullets with one-line context per PR. Dates in Asia/Kolkata (IST), newest first.
 
 <!-- BEGIN AUTO -->
+
+## 📅 2026-12-07
+
+### nv-main (16 PRs)
+- **#2618** `eval-runner: pin the judge model and flag a comparison across judges`
+- **#2619** `eval-sandbox: refuse memory notes so repeats stay independent`
+- **#2620** `eval-sandbox: hide the answer key (review threads and shared wiki)`
+- **#2623** `eval-runner: reset moves leftovers across file systems`
+- **#2626** `eval-runner: reset puts moved submodules back at HEAD's commits`
+- **#2628** `eval-runner: durable job stop, label-based reset guard, consistent memory index`
+- **#2629** `Gate nested claude processes in evaluation groups via managed settings`
+- **#2631** `eval-runner: run review trials through the production Reviewer A pipeline`
+- **#2632** `Cover the eval managed-settings mount in the mount-composition policy test`
+_+7 more: #2617, #2616, #2615, #2614, #2612, #2610, #2236_
+
+### nv-dashboard (1 PRs)
+- **#2611** `Price Kimi K3.1 Pro in the dashboard and count it as open weights`
+
+### nv-slang (1 PRs)
+- **#2613** `Point Slang coworkers at the repo's code-craft rules`
 
 ## 📅 2026-12-04
 
