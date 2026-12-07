@@ -27,9 +27,9 @@
  *
  * Consider an OpenCode group switched with
  * `ncl groups config update --id <g> --weights open`: main resolves to
- * `openai/nvidia/zai-org/glm-5.3` (OpenCode needs its provider prefix), small and
+ * `openai/nvidia/moonshotai/kimi-k3.1-pro` (OpenCode needs its provider prefix), small and
  * router to `nvidia/zai-org/glm-5.3-flash`, and critic to
- * `nvidia/moonshotai/kimi-k3`, unless the group or the install's
+ * `nvidia/moonshotai/kimi-k3.1-pro`, unless the group or the install's
  * NANOCLAW_OPEN_*_MODEL settings name other open models.
  */
 
@@ -84,13 +84,13 @@ export const MODEL_POLICY_ENV_KEYS = [
 ] as const;
 
 // The fork's open-weights defaults on NVIDIA inference (operator decision,
-// 2026-11-12): GLM for the doer, GLM flash for the small model and the router,
-// Kimi for the critic.
+// 2026-12-07): Kimi K3.1 Pro for the doer and the critic, GLM flash for the small
+// model and the router.
 const OPEN_DEFAULTS: Record<ModelRole, { env: string; id: string }> = {
-  main: { env: 'NANOCLAW_OPEN_MODEL', id: 'nvidia/zai-org/glm-5.3' },
+  main: { env: 'NANOCLAW_OPEN_MODEL', id: 'nvidia/moonshotai/kimi-k3.1-pro' },
   small: { env: 'NANOCLAW_OPEN_SMALL_MODEL', id: 'nvidia/zai-org/glm-5.3-flash' },
   router: { env: 'NANOCLAW_OPEN_ROUTER_MODEL', id: 'nvidia/zai-org/glm-5.3-flash' },
-  critic: { env: 'NANOCLAW_OPEN_CRITIC_MODEL', id: 'nvidia/moonshotai/kimi-k3' },
+  critic: { env: 'NANOCLAW_OPEN_CRITIC_MODEL', id: 'nvidia/moonshotai/kimi-k3.1-pro' },
 };
 
 // Model id prefixes of open-weights families on NVIDIA inference. A model that
@@ -163,7 +163,7 @@ function openCodePrefix(env: Env): string {
 /**
  * Return `id` as OpenCode expects it: `<OPENCODE_PROVIDER>/<model>`. OpenCode
  * reads the first path segment as its provider and sends the rest to the
- * endpoint, so a bare NVIDIA id such as `nvidia/zai-org/glm-5.3` would name a
+ * endpoint, so a bare NVIDIA id such as `nvidia/moonshotai/kimi-k3.1-pro` would name a
  * provider "nvidia" that is not enabled, and every turn would fail.
  */
 export function openCodeModelId(id: string, env: Env): string {
@@ -295,8 +295,8 @@ export function modelPolicyViolations(resolved: ResolvedModels, env: Env = proce
  * group needs them. An OpenCode, Codex or Pi group with weights=open does not
  * run Claude Code itself, but a skill may start the `claude` CLI inside it, and
  * that CLI would then ask for the install's Claude model first. Consider an
- * OpenCode group with main model `openai/nvidia/zai-org/glm-5.3`: the main,
- * Opus, Sonnet and subagent variables become `nvidia/zai-org/glm-5.3` (the
+ * OpenCode group with main model `openai/nvidia/moonshotai/kimi-k3.1-pro`: the main,
+ * Opus, Sonnet and subagent variables become `nvidia/moonshotai/kimi-k3.1-pro` (the
  * endpoint's id, without OpenCode's provider prefix), and the Haiku,
  * small-fast and fallback variables become the small model
  * `nvidia/zai-org/glm-5.3-flash`, so the fallback differs from the main model
