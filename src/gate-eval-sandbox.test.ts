@@ -139,6 +139,36 @@ describe.skipIf(!hasJq)('MCP tools that reach humans or write files', () => {
   });
 });
 
+describe.skipIf(!hasJq)('file tools: memory notes', () => {
+  const write = (file_path: string, cwd?: string) =>
+    run({
+      tool_name: 'Write',
+      tool_input: { file_path, content: 'PR #11595 reviewers want a runtime test' },
+      ...(cwd ? { cwd } : {}),
+    });
+
+  it('refuses a note under memory/, by absolute path, relative path or a path that climbs into it', () => {
+    activate();
+    for (const r of [
+      write(path.join(overlayDir, 'memory', 'howto', 'review-probes.md')),
+      write('memory/index.md', overlayDir),
+      write(path.join(overlayDir, 'wt-1', '..', 'memory', 'x.md')),
+      run({ tool_name: 'Edit', tool_input: { file_path: path.join(overlayDir, 'memory', 'index.md') } }),
+    ]) {
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain('a memory note');
+    }
+  });
+
+  it('allows the answer file and other workspace files, and every write when the gate is inactive', () => {
+    expect(write(path.join(overlayDir, 'memory', 'x.md')).status).toBe(0);
+    activate();
+    expect(write(path.join(overlayDir, 'eval', 'slang-pr-1-abc', 'r1', 'answer.json')).status).toBe(0);
+    expect(write(path.join(overlayDir, 'memory-notes.md')).status).toBe(0);
+    expect(write('wt-1/probe.slang', overlayDir).status).toBe(0);
+  });
+});
+
 describe.skipIf(!hasJq || !hasPython)('Bash: gh pr / gh issue', () => {
   beforeEach(activate);
 
