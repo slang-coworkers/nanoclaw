@@ -289,6 +289,8 @@ The pieces are in this branch. None of them can write until the operator complet
 
 **Residual risk with a trusted publisher agent.** A compromised khrbotnv can choose which in-scope issue gets the note, and which job name (and so topic branch) its verified commits go to. It cannot publish unverified history, write outside the manifest projects, rewrite or force-push a branch, or touch an MR the publisher didn't create.
 
+The cutover runbook (stages A Shadow, B Rehearse, C Cutover, with rollback and comms) is [CUTOVER.md](CUTOVER.md).
+
 **Go-live list** (each item needs the owner's explicit OK; none is done):
 
 1. **Create the `khr-publisher` agent group:**
