@@ -21,6 +21,27 @@ it as `nanoclaw_evals`.
 | budget        | `ncl cost-cap status --session <id> --json` → `spent_usd`; a session without a cost row counts at the per-trial fallback estimate                                                                                                                                                              | `cost-cap` is an elevated resource: only a `cli_scope: global` caller can run it                       |
 | freeze        | `ncl groups config get --id <eval group> --json` (provider, effort, image tag, model) + the forwarded `ANTHROPIC_MODEL` / `ANTHROPIC_DEFAULT_*_MODEL` env; the `github-ref` / `github-tree-sha` stamps of every skill under `/home/node/.claude/skills`; the manifest's `base_commit` per task |                                                                                                        |
 
+## Reviewer A trials
+
+With `--kind review --pipeline reviewer-a` a trial runs the production Reviewer A on the
+task's change, so a job measures the repository guidance that pipeline reads.
+
+| Step | Mechanism |
+| ---- | --------- |
+| stage | `stage_inputs` copies `environment/change.patch` and writes `task.json` (`task_id`, `base_commit`, `diff_sha256`, title and author description from `instruction.md`) to `<inputs-dir>/<job>/<task>/`; metadata, tests and solution are never copied |
+| mount | the eval group mounts the inputs directory read-only: `allowedRoots` in `~/.config/nanoclaw/mount-allowlist.json` names `groups/<driver>/reports/evals/inputs` (read-only), and `ncl groups config add-mount --id <eval group> --host-path <that dir> --container-path eval-inputs --readonly` |
+| prompt | `build_reviewer_a_prompt`: run `review_trial.py start --inputs ... --answer-dir ... --expect-guidance <job's id> --cap-chars <cap>`, then the runner's `wait-run.sh` until it exits with anything but 124; no instruction and no diff |
+| trial | `review_trial.py run` (detached): refuse on a guidance mismatch; `git worktree add --detach` at the base commit under a flock in the checkout's `.git`; copy `GUIDANCE_OVERLAY` from the arm's checkout, except files the change touches, and commit it; stage `tmp/pr-diff.patch`, `tmp/pr-files.txt`, `tmp/context.json` (REVIEW.md Step 1) ; run the runner's `repro.sh` in patch mode; apply compose-and-run.sh's guards; check the guidance again; convert `final-review.md` to `answer.json` within the cap; write `reviewer-a.json`; remove the worktree |
+| cost | `reviewer-a.json` `nested_cost_usd` (the nested CLI's `total_cost_usd`) is added to the session's cost reading; the per-trial estimate is 20 USD |
+
+The conversion keeps the verdict line and summary paragraph (at most a quarter of the cap),
+then each finding's first paragraph (severity and title) in review order, then further
+paragraphs round by round while they fit; `reviewer-a.json` lists the findings dropped and
+`answer.uncapped.json` keeps the whole review. The nested CLI starts with
+`--setting-sources project`, so it does not read the group's settings.json; an eval-sandbox
+group's gates reach it through `/etc/claude-code/managed-settings.json`
+(`writeEvalManagedSettings` in `src/container-runner.ts`).
+
 ## Repeats and statistics
 
 Every task runs `--repeats` times (default 3 triage, 2 fixer). A trial is `<task-id>#r<k>`,

@@ -1277,6 +1277,141 @@ class PreflightTest(unittest.TestCase):
                       r.stderr)
 
 
+REVIEW_INSTRUCTION = """# Review: Scope HLSL for-loop variables to the loop
+
+## The change as the author submitted it
+
+**Summary.** HLSL `for` loops now scope their variable.
+
+Fixes #(redacted)
+
+The change is a pull request against the Slang compiler (`shader-slang/slang`). The
+diff below is the whole change.
+
+```diff
+diff --git a/a.cpp b/a.cpp
+```
+"""
+
+
+def write_review_task(bank, task_id, patch="diff --git a/a.cpp b/a.cpp\n"):
+    row = write_task(bank, task_id, "review")
+    d = os.path.join(bank, row["path"])
+    write_file(os.path.join(d, "instruction.md"), REVIEW_INSTRUCTION)
+    write_file(os.path.join(d, "environment", "change.patch"), patch)
+    return row
+
+
+class ReviewerAPipelineTest(unittest.TestCase):
+    """`--pipeline reviewer-a`: the runner stages each task's inputs, the prompt only starts
+    review_trial.py, the guidance fingerprint covers what Reviewer A reads, and the nested
+    CLI's cost counts against the budget."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="eval-ra.")
+        self.bank = os.path.join(self.root, "bank")
+        self.group = os.path.join(self.root, "eval-slang-reviewer")
+        self.reports = os.path.join(self.root, "reports")
+        os.makedirs(self.group)
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_the_fingerprint_covers_the_reviewer_agents_and_review_skills(self):
+        write_file(os.path.join(self.group, "slang", "REVIEW.md"), "protocol")
+        write_file(os.path.join(self.group, "slang", ".claude", "agents", "code-quality-reviewer.md"), "v1")
+        write_file(os.path.join(self.group, "slang", ".claude", "skills", "slang-review-clarity", "SKILL.md"), "v1")
+        write_file(os.path.join(self.group, "slang", "docs", "design", "coding-conventions.md"), "v1")
+        write_file(os.path.join(self.group, "slang", "source", "a.cpp"), "not guidance")
+        pinned = er.guidance_fingerprint(self.group)
+        self.assertEqual(sorted(pinned["files"]), [
+            "slang/.claude/agents/code-quality-reviewer.md", "slang/.claude/skills/slang-review-clarity/SKILL.md",
+            "slang/REVIEW.md", "slang/docs/design/coding-conventions.md"])
+        write_file(os.path.join(self.group, "slang", ".claude", "agents", "code-quality-reviewer.md"), "v2")
+        self.assertIn("slang/.claude/agents/code-quality-reviewer.md", er.guidance_drift(self.group, pinned))
+
+    def test_staged_inputs_hold_the_change_and_description_but_never_the_answer_key(self):
+        write_manifest(self.bank, [write_review_task(self.bank, "slang-rev-1")])
+        task = er.load_bank(self.bank, "review")[0]
+        doc = er.stage_inputs(os.path.join(self.root, "inputs"), "job-1", task)
+        out = os.path.join(self.root, "inputs", "job-1", "slang-rev-1")
+        self.assertEqual(sorted(os.listdir(out)), ["change.patch", "task.json"])
+        self.assertEqual(doc["title"], "Scope HLSL for-loop variables to the loop")
+        self.assertIn("HLSL `for` loops now scope", doc["body"])
+        self.assertNotIn("The change is a pull request", doc["body"])
+        self.assertEqual(doc["base_commit"], "c" * 40)
+        staged = read_text(out, "task.json")
+        for hidden in ("expected_subsystem", "parser", "cuda"):
+            self.assertNotIn(hidden, staged)
+
+    def test_the_prompt_starts_review_trial_and_carries_no_diff(self):
+        write_manifest(self.bank, [write_review_task(self.bank, "slang-rev-1")])
+        task = er.load_bank(self.bank, "review")[0]
+        prompt = er.build_reviewer_a_prompt(task, 2, "job-1", "/workspace/extra/eval-inputs", "abc123def456", 4000)
+        self.assertIn("eval-runner/scripts/review_trial.py start --inputs /workspace/extra/eval-inputs/job-1/"
+                      "slang-rev-1 --answer-dir /workspace/agent/eval/slang-rev-1/r2 --expect-guidance abc123def456 "
+                      "--cap-chars 4000", prompt)
+        self.assertIn("slang-pr-review-runner/scripts/wait-run.sh", prompt)
+        self.assertNotIn("diff --git", prompt)
+        self.assertNotIn("Scope HLSL", prompt)
+
+    def test_nested_cost_is_added_to_the_session_and_counts_against_the_cap(self):
+        b = er.Budget(cap_usd=30.0, cost_reader=lambda s: 1.0, fallback_usd=20.0)
+        b.refresh("s-1")
+        b.add_extra("s-1", 12.0)
+        self.assertEqual(b.finish("s-1"), 13.0)
+        self.assertEqual(b.committed_usd(), 13.0)
+        self.assertEqual(b.known_usd(), 13.0)
+        self.assertFalse(b.can_dispatch()[0])  # 13 + the 20 USD estimate passes 30
+
+    def test_a_job_scores_the_answer_review_trial_wrote_and_keeps_its_provenance(self):
+        write_manifest(self.bank, [write_review_task(self.bank, "slang-rev-1")])
+        tasks = er.load_bank(self.bank, "review")
+        write_file(os.path.join(tasks[0].dir, "tests", "test.sh"),
+                   "#!/usr/bin/env bash\nmkdir -p \"$REWARD_DIR\"; echo 0.5 > \"$REWARD_DIR/reward.txt\"\n")
+
+        def on_dispatch(task, repeat):
+            d = er.answer_dir(self.group, task.id, repeat)
+            write_file(os.path.join(d, "reviewer-a", "final-review.md"), "**Verdict**: ok")
+            write_file(os.path.join(d, er.REVIEWER_A_PROVENANCE), json.dumps({"nested_cost_usd": 11.5}))
+            write_file(os.path.join(d, "answer.json"), json.dumps({"summary": "s", "findings": []}))
+        dispatcher = FakeDispatcher(on_dispatch)
+        cfg = er.JobConfig(job_id="job-ra", kind="review", group="g", group_dir=self.group, bank=self.bank,
+                           variant="old", fork="f", budget_usd=600.0, concurrency=1, limit=0, repeats=1,
+                           poll_interval_sec=10.0, ci_grace_sec=60, reports_dir=self.reports, answer_cap_chars=4000,
+                           pipeline="reviewer-a")
+        clock = FakeClock()
+        job = er.EvalJob(cfg, tasks, dispatcher, er.Budget(600.0, lambda s: 0.75, 20.0), clock=clock,
+                         sleep=clock.sleep, frozen={"guidance": {"id": "abc123def456"}})
+        trial = job.run_all()[0]
+        self.assertEqual(trial.status, er.SCORED)
+        self.assertEqual(trial.cost_usd, 12.25)
+        self.assertIn("--expect-guidance abc123def456", dispatcher.calls[0][1])
+        kept = os.path.join(job.job_dir, "trials", trial.trial_name, "agent")
+        self.assertEqual(sorted(os.listdir(kept)), ["final-review.md", er.REVIEWER_A_PROVENANCE])
+        summary = er.write_job(cfg, job)
+        self.assertEqual(summary["pipeline"], "reviewer-a")
+        self.assertIn("nested review CLI", summary["cost_signal"])
+        self.assertEqual(read_json(job.job_dir, "config.json")["agents"][0]["pipeline"], "reviewer-a")
+
+    def test_a_resume_under_another_pipeline_is_refused(self):
+        saved = {"agents": [{"name": "g", "variant": "v", "pipeline": "reviewer-a"}], "datasets": [{"kind": "review"}]}
+        now = {"agents": [{"name": "g", "variant": "v", "pipeline": "direct"}], "datasets": [{"kind": "review"}]}
+        self.assertEqual(er.resume_conflicts(saved, now), ["pipeline: started with 'reviewer-a', now 'direct'"])
+
+    def test_main_refuses_reviewer_a_for_other_kinds_and_stages_inputs_for_review(self):
+        write_manifest(self.bank, [write_review_task(self.bank, "slang-rev-1")])
+        argv = [sys.executable, os.path.join(HERE, "eval_run.py"), "--bank", self.bank, "--group", "g",
+                "--group-dir", self.group, "--reports", self.reports, "--pipeline", "reviewer-a", "--dry-run"]
+        r = subprocess.run(argv + ["--kind", "triage"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("give --kind review", r.stderr)
+        r = subprocess.run(argv + ["--kind", "review", "--answer-cap-chars", "4000"], capture_output=True, text=True,
+                           check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("(timeout 7200s", r.stderr)
+
+
 class ReportTest(unittest.TestCase):
     """`eval_run.py report <job>`: a finished job whose unknown trials were re-scored after
     it closed (verifier/reward.txt written into the trial directories) gets its derived
