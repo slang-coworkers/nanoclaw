@@ -555,6 +555,34 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual(n, 200)
         self.assertFalse(b.cost_signal_seen)
 
+    def test_a_running_session_counts_at_least_the_estimate_until_it_finishes(self):
+        costs = {"s-1": 0.2}
+        b = er.Budget(cap_usd=10.0, cost_reader=lambda s: costs.get(s), fallback_usd=3.0)
+        b.refresh("s-1")
+        self.assertEqual(b.committed_usd(), 3.0)  # a fresh 0.20 reading is not what the trial will cost
+        costs["s-1"] = 5.0
+        self.assertEqual(b.finish("s-1"), 5.0)
+        self.assertEqual(b.committed_usd(), 5.0)
+        costs["s-1"] = 1.0  # a finished session counts at its reading, even below the estimate
+        b.refresh("s-1")
+        self.assertEqual(b.committed_usd(), 1.0)
+
+    def test_the_estimate_follows_finished_sessions_once_three_have_a_cost(self):
+        costs = {"a": 6.0, "b": 6.0, "c": 6.0, "d": 1.0}
+        b = er.Budget(cap_usd=30.0, cost_reader=lambda s: costs.get(s), fallback_usd=3.0)
+        b.finish("a")
+        b.finish("b")
+        self.assertEqual(b.estimate_usd(), 3.0)
+        b.finish("c")
+        self.assertEqual(b.estimate_usd(), 6.0)
+        b.refresh("d")  # running: counts 6, not its 1 USD reading
+        self.assertEqual(b.committed_usd(), 24.0)
+        self.assertTrue(b.can_dispatch()[0])  # 24 + 6 = 30, at the cap
+        b.cap_usd = 29.0
+        ok, why = b.can_dispatch()
+        self.assertFalse(ok)
+        self.assertIn("next trial estimate 6.00", why)
+
 
 class JobTest(unittest.TestCase):
     def setUp(self):
@@ -772,6 +800,28 @@ class JobTest(unittest.TestCase):
         summary = er.write_job(self.cfg(concurrency=1, repeats=2), job)
         self.assertEqual((summary["status"], summary["skipped"], summary["cost_usd"]), ("stopped", 2, 8.0))
         self.assertEqual(summary["tasks"], 2)  # both tasks got one repeat each, by the interleaving
+
+    def test_trials_in_flight_count_against_the_cap_before_they_report_a_cost(self):
+        for i in range(1, 4):
+            write_task(self.bank, f"slang-{i}", "triage")
+        tasks = er.load_bank(self.bank, "triage")
+        seen = set()
+
+        def cost(session):
+            # A session's cost row reads 0 when it is created and 5 USD once it has worked.
+            first = session not in seen
+            seen.add(session)
+            return 0.0 if first else 5.0
+        dispatcher = FakeDispatcher(lambda t, k: self.write_answer(
+            t.id, k, {"subsystem": "parser", "severity": "s", "next_step": "n", "labels": []}))
+        # Cap 8 with a 3 USD estimate: two trials in flight already commit 6, so the third
+        # (which would bring the real spend to 15) is never dispatched.
+        job = er.EvalJob(self.cfg(concurrency=3, repeats=1), tasks, dispatcher, er.Budget(8.0, cost, 3.0),
+                         clock=self.clock, sleep=self.clock.sleep)
+        trials = job.run_all()
+        self.assertEqual([c[0] for c in dispatcher.calls], ["slang-1#r1", "slang-2#r1"])
+        self.assertEqual([t.status for t in trials], [er.SCORED, er.SCORED, er.SKIPPED])
+        self.assertEqual(er.write_job(self.cfg(concurrency=3, repeats=1), job)["cost_usd"], 10.0)
 
     def test_fixer_job_scores_each_repeat_from_the_forks_check_runs(self):
         for tid in ("slang-1", "slang-2"):
