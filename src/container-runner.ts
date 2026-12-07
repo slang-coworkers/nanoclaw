@@ -2534,6 +2534,57 @@ export function ensureReviewLengthGate(settingsFile: string): void {
   }
 }
 
+/** Where Claude Code reads managed (policy) settings on Linux. */
+export const MANAGED_SETTINGS_CONTAINER_PATH = '/etc/claude-code/managed-settings.json';
+
+/**
+ * The managed settings an evaluation group's container carries: the eval-sandbox gate and,
+ * when the group also has the `review-length` overlay, the review-length gates, registered
+ * exactly as `ensureEvalSandboxGate` and `ensureReviewLengthGate` register them in the
+ * group's settings.json. Null for a group without the `eval-sandbox` marker.
+ *
+ * The group's settings.json is a user-level settings file, and a nested `claude` that a
+ * skill starts with `--setting-sources project` does not read it. Consider the review
+ * runner (Reviewer A): it runs `claude --print --setting-sources project` in a slang
+ * checkout, and that CLI and its six reviewer subagents may call `gh api` and Read
+ * anywhere. Without these settings an evaluation trial's nested reviewer could read the
+ * pull request's review threads or /workspace/shared, which are the answer key. Claude
+ * Code always loads managed settings, whatever `--setting-sources` says, and runs a hook
+ * command that appears in both files once, so the outer session is unchanged.
+ */
+export function evalManagedSettings(groupDir: string): { hooks: Record<string, HookEntry[]> } | null {
+  if (!fs.existsSync(path.join(groupDir, '.overlay-eval-sandbox'))) return null;
+  const entry = (matcher: string, command: string): HookEntry => ({
+    matcher,
+    hooks: [{ type: 'command', command, timeout: 5 }],
+  });
+  const pre = [entry(EVAL_SANDBOX_GATE_MATCHER, EVAL_SANDBOX_GATE_CMD)];
+  const post: HookEntry[] = [];
+  if (fs.existsSync(path.join(groupDir, '.overlay-review-length'))) {
+    pre.push(entry(REVIEW_LENGTH_GATE_MATCHER, REVIEW_LENGTH_GATE_CMD));
+    post.push(entry(REVIEW_LENGTH_POST_GATE_MATCHER, REVIEW_LENGTH_POST_GATE_CMD));
+  }
+  return { hooks: post.length ? { PreToolUse: pre, PostToolUse: post } : { PreToolUse: pre } };
+}
+
+/**
+ * Write `evalManagedSettings` for the group to `data/v2-sessions/<group>/managed-settings.json`
+ * and return the path, or remove a stale file and return null when the group is not an
+ * evaluation copy. The file lives beside, not inside, the session and `.claude-shared`
+ * directories the container mounts read-write, so the agent cannot change it.
+ */
+export function writeEvalManagedSettings(groupId: string, groupDir: string): string | null {
+  const file = path.join(DATA_DIR, 'v2-sessions', groupId, 'managed-settings.json');
+  const settings = evalManagedSettings(groupDir);
+  if (!settings) {
+    fs.rmSync(file, { force: true });
+    return null;
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify(settings, null, 2) + '\n');
+  return file;
+}
+
 export const GITHUB_COMMENT_BODY_GATE_CMD = 'bash /app/hooks/gate-github-comment-body.sh';
 // Every tool call that can post a GitHub body: Bash (`gh issue|pr comment|review|create|edit`,
 // `gh api` to an issue, pull request, comment or review endpoint) and the GitHub MCP comment
@@ -3078,6 +3129,18 @@ export async function buildMounts(
       mountClass: 'group-state',
       scope,
     });
+    // An evaluation copy's gates as managed settings, so every claude process in the
+    // container obeys them, including one a skill starts with `--setting-sources project`.
+    const managedSettings = writeEvalManagedSettings(agentGroup.id, groupDir);
+    if (managedSettings) {
+      mounts.push({
+        hostPath: managedSettings,
+        containerPath: MANAGED_SETTINGS_CONTAINER_PATH,
+        readonly: true,
+        mountClass: 'group-state',
+        scope,
+      });
+    }
   }
   // container.json — nested RO mount on top of RW group dir so the agent can
   // read its config but cannot modify it. Composed per group, so 'group-state'
