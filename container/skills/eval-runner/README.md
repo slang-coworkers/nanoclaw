@@ -67,8 +67,8 @@ job_id, kind, variant, group, fork, bank, repeats, started_at, finished_at, dura
 tasks, trials, dispatched, scored, unknown, timeouts, errors, skipped,
 mean_reward, trial_mean_reward, pass_at_k, pass_rate, low_signal_tasks,
 cost_usd, cost_known_sessions, cost_signal, cost_committed_usd, budget_usd, stopped_for_budget,
-concurrency, compare, retry_from, compare_result (without rows), frozen {group, skills, bank},
-status: complete | partial | stopped
+concurrency, compare, retry_from, compare_result (without rows), frozen {group, skills, guidance, bank},
+guidance_drift (only when the guidance changed mid-job), status: complete | partial | stopped
 ```
 
 `job.json` adds `task_results` (per task), `trial_results` (per trial) and `compare` (with
@@ -81,8 +81,10 @@ the job root describe the job the same way.
 ## Exit codes
 
 `0` every trial scored; `1` some trial timed out, errored or is unknown; `2` the job stopped
-for budget, or no task was selected, or the eval group's directory is not mounted, or a
-planned triage answer path already held a file before dispatch (the job did not start).
+for budget or because the guidance changed mid-job, or no task was selected, or the eval
+group's directory is not mounted, or a planned triage answer path already held a file
+before dispatch, or the workspace held leftovers of an earlier job or guidance other than
+`--expect-guidance` (the job did not start).
 
 ## Tests
 

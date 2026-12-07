@@ -85,6 +85,7 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import glob
+import hashlib
 import html
 import json
 import math
@@ -556,6 +557,97 @@ def existing_answers(group_dir: str, plan: list[tuple[Task, int]]) -> list[str]:
     return [p for p in paths if os.path.isfile(p)]
 
 
+# Places in an eval group's workspace where an earlier job leaves work behind, as globs
+# under the group directory. The eval copy reads its whole workspace, so a memory note,
+# a worktree, an old answer or a conversation log from an earlier trial can tell a new
+# trial what that task's reviewers asked for, and a variant job would then run with
+# knowledge its baseline did not have.
+LEFTOVER_GLOBS = ("memory/*/*", "memory/*.md", "eval/*", "eval.*", "wt-*", "_*quarantine*", "memory.*",
+                  "reports/*", "active-work/*", "tasks/eval-*", "conversations/*.md", ".claude-trace/*",
+                  ".worktree-gc/trash/*")
+# The memory files every group starts with; anything else under memory/ is a note.
+MEMORY_SEED = ("memory/index.md", "memory/system/")
+DEFAULT_SHARED = "/workspace/shared"
+# The files an eval copy reads as its working rules from its shared checkout, plus the
+# group's own prepend; together they are the guidance a job measures.
+GUIDANCE_FILES = ("slang/CLAUDE.md", "slang/REVIEW.md", "slang/AGENTS.md", "instructions.prepend.md")
+
+
+def local_branches(checkout: str) -> list[str]:
+    """The local branches of a git checkout other than the one checked out and the
+    default (master/main), read from the ref files so a read-only mount suffices."""
+    git = os.path.join(checkout, ".git")
+    heads = os.path.join(git, "refs", "heads")
+    names = {os.path.relpath(os.path.join(root, f), heads) for root, _dirs, files in os.walk(heads) for f in files}
+    try:
+        with open(os.path.join(git, "packed-refs"), encoding="utf-8") as fh:
+            names.update(ln.split(" refs/heads/", 1)[1].strip() for ln in fh if " refs/heads/" in ln)
+    except OSError:
+        pass
+    try:
+        with open(os.path.join(git, "HEAD"), encoding="utf-8") as fh:
+            current = fh.read().strip().removeprefix("ref: refs/heads/")
+    except OSError:
+        current = ""
+    return sorted(names - {current, "master", "main"})
+
+
+def workspace_leftovers(group_dir: str, group_id: str, shared_dir: str = DEFAULT_SHARED) -> list[str]:
+    """Everything an earlier job left where the next trial can read it: the entries
+    LEFTOVER_GLOBS match (memory notes beyond the seed files), extra local branches in
+    the group's git checkouts (the worktree GC keeps a reaped trial worktree as a
+    `wip/reap/*` branch), and the shared learnings and wiki pages the group wrote.
+    Empty means clean."""
+    out = []
+    for pattern in LEFTOVER_GLOBS:
+        for p in sorted(glob.glob(os.path.join(group_dir, pattern))):
+            rel = os.path.relpath(p, group_dir)
+            if not rel.startswith(MEMORY_SEED):
+                out.append(rel)
+    for git_dir in sorted(glob.glob(os.path.join(group_dir, "*", ".git"))):
+        checkout = os.path.dirname(git_dir)
+        if os.path.isdir(git_dir) and not os.path.basename(checkout).startswith("wt-"):
+            branches = local_branches(checkout)
+            if branches:
+                out.append(f"{os.path.basename(checkout)}: {len(branches)} extra local branch(es), e.g. {branches[0]}")
+    learned = glob.glob(os.path.join(shared_dir, "learnings", group_id, "*"))
+    if learned:
+        out.append(f"{len(learned)} shared learning(s) under learnings/{group_id}/")
+    wiki = []
+    for p in sorted(glob.glob(os.path.join(shared_dir, "wiki", "**", "*.md"), recursive=True)):
+        try:  # the wiki rebuild may remove a page between the listing and the read
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                if group_id in fh.read():
+                    wiki.append(os.path.relpath(p, shared_dir))
+        except OSError:
+            continue
+    if wiki:
+        out.append(f"{len(wiki)} wiki page(s) naming {group_id}, e.g. {wiki[0]}")
+    return out
+
+
+def guidance_fingerprint(group_dir: str) -> dict:
+    """The guidance the eval copy reads: a sha256 prefix per present GUIDANCE_FILES
+    entry, and `id`, one hash over all of them. A trial that runs `git checkout` in the
+    shared checkout, or edits a rules file there, changes it for every later trial."""
+    files = {}
+    for rel in GUIDANCE_FILES:
+        p = os.path.join(group_dir, rel)
+        if os.path.isfile(p):
+            with open(p, "rb") as fh:
+                files[rel] = hashlib.sha256(fh.read()).hexdigest()[:16]
+    return {"id": hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:12], "files": files}
+
+
+def guidance_drift(group_dir: str, pinned: dict) -> str | None:
+    """Why the guidance no longer matches `pinned` (which files changed), or None."""
+    now = guidance_fingerprint(group_dir)
+    if now["id"] == pinned["id"]:
+        return None
+    changed = sorted(k for k in set(now["files"]) | set(pinned["files"]) if now["files"].get(k) != pinned["files"].get(k))
+    return f"guidance changed since the job started ({', '.join(changed)}; {pinned['id']} -> {now['id']})"
+
+
 def pr_created_at(pr: dict) -> float | None:
     """The PR's `created_at` as a POSIX timestamp, or None when GitHub gave none."""
     raw = pr.get("created_at")
@@ -804,13 +896,16 @@ class EvalJob:
     """One job: dispatch up to `concurrency` trials at a time, poll, score, write.
 
     `pairs` (task, repeat) overrides the default queue of every task × every repeat;
-    a retry job passes only the pairs a previous job left unscored."""
+    a retry job passes only the pairs a previous job left unscored. `guard`, asked
+    before every dispatch, returns why the job must stop dispatching (the guidance
+    changed under it) or None."""
 
     def __init__(self, cfg: JobConfig, tasks: list[Task], dispatcher, budget: Budget,
                  gh: Callable[[str], object] | None = None, run: Runner = default_run,
                  clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
                  log: Callable[[str], None] | None = None, attempts: dict[str, int] | None = None,
-                 frozen: dict | None = None, pairs: list[tuple[Task, int]] | None = None):
+                 frozen: dict | None = None, pairs: list[tuple[Task, int]] | None = None,
+                 guard: Callable[[], str | None] | None = None):
         self.cfg = cfg
         self.tasks = tasks
         self.dispatcher = dispatcher
@@ -823,8 +918,10 @@ class EvalJob:
         self.attempts = attempts or {}
         self.frozen = frozen or {}
         self.pairs = pairs
+        self.guard = guard
         self.trials: list[Trial] = []
         self.stopped_for_budget = False
+        self.guidance_drift = ""
         self.job_dir = os.path.join(cfg.reports_dir, "evals", cfg.job_id)
         self.started_at = 0.0
         self.finished_at = 0.0
@@ -845,12 +942,17 @@ class EvalJob:
         while queue or in_flight:
             while queue and len(in_flight) < self.cfg.concurrency:
                 ok, why = self.budget.can_dispatch()
-                if not ok:
+                drift = self.guard() if ok and self.guard else None
+                if not ok or drift:
+                    why = drift or why
                     self.log(f"{why}; not dispatching the remaining {len(queue)} trial(s)")
                     for t, k in queue:
                         self.trials.append(self._new_trial(t, k, status=SKIPPED, reason=why))
                     queue = []
-                    self.stopped_for_budget = True
+                    if drift:
+                        self.guidance_drift = drift
+                    else:
+                        self.stopped_for_budget = True
                     break
                 task, repeat = queue.pop(0)
                 trial = self._dispatch(task, repeat)
@@ -1163,6 +1265,7 @@ def render_html(summary: dict, trials: list[dict], tasks: dict[str, dict], compa
         ("cost USD", fmt(summary["cost_usd"])), ("cost signal", summary["cost_signal"]),
         ("budget USD", fmt(summary["budget_usd"])), ("stopped for budget", summary["stopped_for_budget"]),
         ("model id", model.get("model_id") or f"unresolved ({model.get('alias') or '?'})"),
+        ("guidance", (frozen.get("guidance") or {}).get("id") or "—"),
         ("duration s", summary["duration_sec"]), ("status", summary["status"]),
     ]
     out = [
@@ -1253,6 +1356,8 @@ def write_job(cfg: JobConfig, job: EvalJob) -> dict:
     trials = [t.public() for t in job.trials]
     summary = summarize(cfg, job.trials, job.budget, job.started_at, job.finished_at, job.stopped_for_budget,
                         job.frozen)
+    if job.guidance_drift:
+        summary.update(guidance_drift=job.guidance_drift, status="stopped")
     gap = LOW_SIGNAL_GAP.get(cfg.kind, 1e-9)
     tasks = aggregate_tasks(trials, gap)
     compare = compare_with_baseline(cfg.reports_dir, cfg.compare, trials, gap, summary)
@@ -1264,7 +1369,7 @@ def write_job(cfg: JobConfig, job: EvalJob) -> dict:
         "datasets": [{"path": cfg.bank, "kind": cfg.kind}], "n_concurrent_trials": cfg.concurrency,
         "n_attempts": cfg.repeats, "budget_usd": cfg.budget_usd,
     })
-    write_job_files(job_dir, summary, trials, tasks, compare, cfg.compare)
+    write_job_files(job_dir, summary, trials, tasks, compare, cfg.compare, job.guidance_drift or None)
     _write_json(os.path.join(cfg.reports_dir, "evals", "latest.json"), summary)
     with open(os.path.join(cfg.reports_dir, "evals", "history.log"), "a", encoding="utf-8") as fh:
         fh.write(f"{summary['finished_at']} {cfg.job_id} kind={cfg.kind} variant={cfg.variant} tasks={summary['tasks']} "
@@ -1334,7 +1439,7 @@ def rebuild_job(reports_dir: str, job_id: str, now: Callable[[], float] = time.t
     summary["compare_job"] = baseline
     gap = LOW_SIGNAL_GAP.get(summary.get("kind"), 1e-9)
     tasks = aggregate_tasks(trials, gap)
-    summary.update(headline(trials, tasks, bool(summary.get("stopped_for_budget"))))
+    summary.update(headline(trials, tasks, bool(summary.get("stopped_for_budget") or summary.get("guidance_drift"))))
     compare = compare_with_baseline(reports_dir, baseline, trials, gap, summary)
     stamp = iso(now())
     # The page and job.json carry the total of trials re-scored since the job closed, so a
@@ -1409,6 +1514,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--reports", default=DEFAULT_REPORTS)
     p.add_argument("--compare", help="baseline job id to compare against (paired, bootstrap CI)")
     p.add_argument("--retry-from", help="job id whose timed-out / errored trials to re-run (one retry only)")
+    p.add_argument("--expect-guidance", metavar="ID",
+                   help="refuse to start unless the eval group's guidance fingerprint is this id (printed at start)")
+    p.add_argument("--shared", default=DEFAULT_SHARED, help="the shared learnings and wiki mount (default %(default)s)")
     p.add_argument("--job-id")
     p.add_argument("--dry-run", action="store_true", help="list the trials and the ncl command; dispatch nothing")
     p.add_argument("--quiet", action="store_true")
@@ -1484,6 +1592,22 @@ def main(argv: list[str] | None = None) -> int:
             log(f"{len(stale)} planned answer path(s) already hold a file; move the previous job's "
                 f"{os.path.join(group_dir, 'eval')} aside on the host before starting this job")
             return 2
+    # A retry continues an earlier job, whose own leftovers are expected; a new job starts
+    # only from a clean workspace and, with --expect-guidance, from the named guidance.
+    leftovers = [] if args.retry_from else workspace_leftovers(group_dir, cfg.group, args.shared)
+    guidance = guidance_fingerprint(group_dir)
+    log(f"guidance {guidance['id']}: {json.dumps(guidance['files'], sort_keys=True)}")
+    for item in leftovers[:20]:
+        log(f"leftover from an earlier job: {item}")
+    if len(leftovers) > 20:
+        log(f"... and {len(leftovers) - 20} more leftover(s)")
+    wrong_guidance = bool(args.expect_guidance) and guidance["id"] != args.expect_guidance
+    if wrong_guidance:
+        log(f"guidance is {guidance['id']}, not the expected {args.expect_guidance}")
+    if (leftovers or wrong_guidance) and not args.dry_run:
+        log("the eval group's workspace is not ready for this job; the operator moves the leftovers aside on the "
+            "host (or restores the guidance), then the job starts again")
+        return 2
     if args.dry_run:
         for t, k in plan:
             cmd = dispatcher.command(t, k, build_prompt(t, k, cfg.fork))
@@ -1492,11 +1616,12 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     fallback = args.fallback_cost_usd if args.fallback_cost_usd is not None else FALLBACK_COST_USD[cfg.kind]
     budget = Budget(cfg.budget_usd, NclCostReader(), fallback)
-    frozen = {"group": freeze_group(cfg.group), "skills": freeze_skills(),
+    frozen = {"group": freeze_group(cfg.group), "skills": freeze_skills(), "guidance": guidance,
               "bank": {"path": cfg.bank, "manifest": os.path.isfile(os.path.join(cfg.bank, "MANIFEST.json"))}}
     if frozen["group"]["model"].get("model_id") is None:
         log("model id could not be resolved to an exact id; recorded as unresolved in job.json")
-    job = EvalJob(cfg, tasks, dispatcher, budget, gh=GhGet(), log=log, attempts=attempts, frozen=frozen, pairs=pairs)
+    job = EvalJob(cfg, tasks, dispatcher, budget, gh=GhGet(), log=log, attempts=attempts, frozen=frozen, pairs=pairs,
+                  guard=lambda: guidance_drift(group_dir, guidance))
     log(f"job {job_id}: {len(tasks)} {cfg.kind} task(s), {len(plan)} trial(s) → group {cfg.group}, budget "
         f"{cfg.budget_usd} USD, concurrency {cfg.concurrency}")
     job.run_all()

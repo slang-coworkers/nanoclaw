@@ -918,6 +918,112 @@ class CliTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
 
 
+def write_file(path, text=""):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fh:
+        fh.write(text)
+
+
+class PreflightTest(unittest.TestCase):
+    """A job starts only from an eval workspace that holds nothing from an earlier job,
+    and stops dispatching when the guidance the trials read changes under it."""
+
+    GID = "ag-eval-1"
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="eval-pre.")
+        self.group = os.path.join(self.root, "eval-slang-reviewer")
+        self.shared = os.path.join(self.root, "shared")
+        for seed in ("memory/index.md", "memory/system/definition.md", "tasks/worktree-gc-2b29.md", "CLAUDE.md"):
+            write_file(os.path.join(self.group, seed), "seed")
+        write_file(os.path.join(self.group, "slang", ".git", "HEAD"), "ref: refs/heads/eval-standards\n")
+        for b in ("master", "eval-standards"):
+            write_file(os.path.join(self.group, "slang", ".git", "refs", "heads", b), "a" * 40)
+        write_file(os.path.join(self.group, "slang", "CLAUDE.md"), "rules v1")
+        write_file(os.path.join(self.shared, "wiki", "index.md"), "nothing about eval groups")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_a_clean_workspace_has_no_leftovers(self):
+        self.assertEqual(er.workspace_leftovers(self.group, self.GID, self.shared), [])
+
+    def test_leftovers_name_every_kind_of_earlier_work(self):
+        g = self.group
+        for rel in ("memory/howto/review-probes.md", "eval/slang-pr-1-abc/r1/answer.json", "eval.v1/x",
+                    "wt-slang-pr-1-abc-r1/a.c", "tasks/eval-review-slang-pr-1-abc.md", "conversations/2026-11-17.md",
+                    ".claude-trace/session-1.jsonl", "memory.reply-baseline/index.md",
+                    "slang/.git/refs/heads/wip/reap/wt-slang-pr-1-abc-r1"):
+            write_file(os.path.join(g, rel), "x")
+        write_file(os.path.join(g, "slang", ".git", "packed-refs"), f"{'b' * 40} refs/heads/fix/old\n")
+        write_file(os.path.join(self.shared, "learnings", self.GID, "1.md"), "proven on PR #1")
+        write_file(os.path.join(self.shared, "wiki", "learnings", "1.md"), f"source: {self.GID}")
+        got = er.workspace_leftovers(g, self.GID, self.shared)
+        for want in ("memory/howto/review-probes.md", "eval/slang-pr-1-abc", "eval.v1", "wt-slang-pr-1-abc-r1",
+                     "tasks/eval-review-slang-pr-1-abc.md", "conversations/2026-11-17.md",
+                     ".claude-trace/session-1.jsonl", "memory.reply-baseline",
+                     "slang: 2 extra local branch(es), e.g. fix/old",
+                     f"1 shared learning(s) under learnings/{self.GID}/",
+                     f"1 wiki page(s) naming {self.GID}, e.g. wiki/learnings/1.md"):
+            self.assertIn(want, got)
+        self.assertEqual(len(got), 11, got)
+
+    def test_guidance_fingerprint_changes_with_a_rules_file(self):
+        pinned = er.guidance_fingerprint(self.group)
+        self.assertEqual(list(pinned["files"]), ["slang/CLAUDE.md"])
+        self.assertIsNone(er.guidance_drift(self.group, pinned))
+        write_file(os.path.join(self.group, "slang", "REVIEW.md"), "a checkout moved to an old base")
+        self.assertIn("(slang/REVIEW.md; ", er.guidance_drift(self.group, pinned))
+        os.remove(os.path.join(self.group, "slang", "REVIEW.md"))
+        self.assertIsNone(er.guidance_drift(self.group, pinned))
+
+    def test_job_stops_dispatching_once_a_trial_changes_the_guidance(self):
+        bank = os.path.join(self.root, "bank")
+        write_task(bank, "slang-1", "triage")
+        tasks = er.load_bank(bank, "triage")
+        pinned = er.guidance_fingerprint(self.group)
+
+        def on_dispatch(task, repeat):
+            write_file(os.path.join(er.answer_dir(self.group, task.id, repeat), "answer.json"),
+                       json.dumps({"subsystem": "parser", "severity": "high", "next_step": "x", "labels": []}))
+            write_file(os.path.join(self.group, "slang", "CLAUDE.md"), "rules at the merge base")
+        cfg = er.JobConfig(job_id="job-g", kind="triage", group=self.GID, group_dir=self.group, bank=bank,
+                           variant="baseline", fork="f", budget_usd=300.0, concurrency=1, limit=0, repeats=3,
+                           poll_interval_sec=10.0, ci_grace_sec=60, reports_dir=os.path.join(self.root, "reports"))
+        clock = FakeClock()
+        job = er.EvalJob(cfg, tasks, FakeDispatcher(on_dispatch), er.Budget(300.0, lambda s: None, 1.5),
+                         clock=clock, sleep=clock.sleep, frozen={"guidance": pinned},
+                         guard=lambda: er.guidance_drift(self.group, pinned))
+        by = {t.trial_id: t for t in job.run_all()}
+        self.assertEqual(by["slang-1#r1"].status, er.SCORED)
+        self.assertEqual([by[f"slang-1#r{k}"].status for k in (2, 3)], [er.SKIPPED, er.SKIPPED])
+        self.assertIn("guidance changed since the job started (slang/CLAUDE.md;", by["slang-1#r2"].reason)
+        summary = er.write_job(cfg, job)
+        self.assertEqual(summary["status"], "stopped")
+        self.assertFalse(summary["stopped_for_budget"])
+        page = read_text(job.job_dir, "scorecard.html")
+        self.assertIn("guidance changed since the job started", page)
+        self.assertIn(pinned["id"], page)
+
+    def test_main_refuses_leftovers_and_unexpected_guidance_but_a_dry_run_only_lists_them(self):
+        bank = os.path.join(self.root, "bank")
+        write_manifest(bank, [write_task(bank, "slang-1", "triage")])
+        argv = [sys.executable, os.path.join(HERE, "eval_run.py"), "--bank", bank, "--kind", "triage", "--group",
+                self.GID, "--group-dir", self.group, "--shared", self.shared, "--reports", self.root]
+        write_file(os.path.join(self.group, "wt-slang-1-r1", "a.c"))
+        r = subprocess.run(argv, capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("leftover from an earlier job: wt-slang-1-r1", r.stderr)
+        r = subprocess.run(argv + ["--dry-run"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("leftover from an earlier job: wt-slang-1-r1", r.stderr)
+        shutil.rmtree(os.path.join(self.group, "wt-slang-1-r1"))
+        r = subprocess.run(argv + ["--expect-guidance", "000000000000"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn(f"guidance is {er.guidance_fingerprint(self.group)['id']}, not the expected 000000000000",
+                      r.stderr)
+
+
 class ReportTest(unittest.TestCase):
     """`eval_run.py report <job>`: a finished job whose unknown trials were re-scored after
     it closed (verifier/reward.txt written into the trial directories) gets its derived
