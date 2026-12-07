@@ -14,12 +14,13 @@ exclusive ``flock`` for ``collect``, ``compare`` and ``run``.
   note cursor (the newest note id seen by the last complete read) and, while a
   read is under way, its progress (next notes page and the source account's
   notes read so far). A run that stops at the request budget resumes there.
-- ``meta``: ``collect-cursor``, the last thread served, so each run starts
-  with the next one and no thread starves.
+- ``meta``: ``collect-cursor`` (the last item served and, after a budget
+  stop, the interrupted item the next run starts with) and ``discover`` (the
+  discovery window and its next events page), so no item starves another.
 
 A verdict's fingerprint is the pair's fingerprint combined with the policy
-digest (thresholds, prose extensions, source identity, judge settings and the
-comparison code itself), so a policy or code change re-compares every pair.
+digest (thresholds, prose extensions, source identity, judge settings, every
+script and ``POLICY_VERSION``), so a policy or code change re-compares every pair.
 """
 
 from __future__ import annotations

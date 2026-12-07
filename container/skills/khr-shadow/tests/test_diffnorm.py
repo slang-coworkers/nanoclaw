@@ -6,14 +6,21 @@ import helpers  # noqa: F401
 from diffnorm import (
     FileChange,
     from_gitlab_entry,
+    hunk_mode,
     parse_git_diff,
     parse_hunks,
+    plain_lines,
+    prose_map,
     similarity,
     summarize,
     summarize_file,
 )
 
 PROSE = [".adoc"]
+ALL_PLAIN = {
+    "plain": [[1, 1000]],
+    "inBlock": [],
+}  # every base line is plain paragraph text
 
 
 def hunk(old_start: int, *lines: str) -> dict:
@@ -25,9 +32,24 @@ def fc(*hunks: dict, op: str = "modified") -> FileChange:
 
 
 class LocatedEdits(unittest.TestCase):
-    def test_whitespace_only_code_change_has_no_edit(self):
-        c = fc(hunk(1, "-foo(a,b);", "+  foo(a, b);", " bar();"))
-        self.assertFalse(summarize_file("src/x.c", c, PROSE).substantive)
+    def test_code_whitespace_is_substance(self):
+        # Codex r2 finding 1: "a b" against "a  b", and a dedent, are real changes.
+        base = '-    return "a b";'
+        joined = fc(hunk(1, base, '+    return "ab";'))
+        spaced = fc(hunk(1, base, '+    return "a  b";'))
+        self.assertNotEqual(
+            summarize_file("x.py", joined, PROSE).edits,
+            summarize_file("x.py", spaced, PROSE).edits,
+        )
+        dedent = fc(hunk(1, " if admin:", "-    deny()", "+deny()"))
+        self.assertTrue(summarize_file("x.py", dedent, PROSE).substantive)
+        self.assertTrue(
+            summarize_file("x.c", fc(hunk(1, "-foo(a,b);", "+foo(a, b);")), PROSE).edits
+        )
+
+    def test_only_crlf_is_equalized(self):
+        c = fc(hunk(1, "-foo();\r", "+foo();"))
+        self.assertFalse(summarize_file("x.c", c, PROSE).substantive)
 
     def test_rewrap_is_not_an_edit(self):
         c = fc(
@@ -40,7 +62,9 @@ class LocatedEdits(unittest.TestCase):
                 "+the lazy dog.",
             )
         )
-        self.assertFalse(summarize_file("a.adoc", c, PROSE).substantive)
+        self.assertFalse(summarize_file("a.adoc", c, PROSE, ALL_PLAIN).substantive)
+        # Without a plain-line map from the base file, prose is compared as lines.
+        self.assertTrue(summarize_file("a.adoc", c, PROSE).substantive)
 
     def test_in_place_and_rewrapped_change_are_the_same_edit(self):
         in_place = fc(
@@ -62,9 +86,9 @@ class LocatedEdits(unittest.TestCase):
                 "+than one when the feature is on.",
             )
         )
-        a = summarize_file("a.adoc", in_place, PROSE)
-        b = summarize_file("a.adoc", rewrapped, PROSE)
-        self.assertEqual(a.edits, [(11, 3, ("zero",), ("one",))])
+        a = summarize_file("a.adoc", in_place, PROSE, ALL_PLAIN)
+        b = summarize_file("a.adoc", rewrapped, PROSE, ALL_PLAIN)
+        self.assertEqual(a.edits, [(11, 3, (("W", "zero"),), (("W", "one"),))])
         self.assertEqual(a.edits, b.edits)
 
     def test_same_substitution_in_another_sentence_is_a_different_edit(self):
@@ -87,16 +111,16 @@ class LocatedEdits(unittest.TestCase):
             )
         )
         self.assertNotEqual(
-            summarize_file("a.adoc", alpha, PROSE).edits,
-            summarize_file("a.adoc", beta, PROSE).edits,
+            summarize_file("a.adoc", alpha, PROSE, ALL_PLAIN).edits,
+            summarize_file("a.adoc", beta, PROSE, ALL_PLAIN).edits,
         )
 
     def test_reversed_operands_are_a_different_edit(self):
         a = fc(hunk(1, "-A must be less than C", "+A must be less than B"))
         b = fc(hunk(1, "-A must be less than C", "+B must be less than A"))
         self.assertNotEqual(
-            summarize_file("a.adoc", a, PROSE).edits,
-            summarize_file("a.adoc", b, PROSE).edits,
+            summarize_file("a.adoc", a, PROSE, ALL_PLAIN).edits,
+            summarize_file("a.adoc", b, PROSE, ALL_PLAIN).edits,
         )
 
     def test_identifiers_from_edited_text(self):
@@ -122,17 +146,132 @@ class LocatedEdits(unittest.TestCase):
         self.assertEqual(summarize_file("x.c", code, PROSE).identifiers, {"VkBarInfo"})
 
     def test_similarity_is_only_a_number(self):
+        plain = {("r", "a.adoc"): ALL_PLAIN}
         a = summarize(
-            {"r": {"a.adoc": fc(hunk(1, "+Applications must use it."), op="added")}},
+            {
+                "r": {
+                    "a.adoc": fc(
+                        hunk(1, "-Old text.", "+Applications must always use it.")
+                    )
+                }
+            },
             PROSE,
+            plain,
         )
         b = summarize(
-            {"r": {"a.adoc": fc(hunk(1, "+Applications may use it."), op="added")}},
+            {
+                "r": {
+                    "a.adoc": fc(
+                        hunk(1, "-Old text.", "+Applications may always use it.")
+                    )
+                }
+            },
             PROSE,
+            plain,
         )
         self.assertGreater(similarity(a, b), 0.5)
         self.assertNotEqual(
             a.files[("r", "a.adoc")].edits, b.files[("r", "a.adoc")].edits
+        )
+
+
+class ProseBlocks(unittest.TestCase):
+    """Codex r2 finding 1: only plain paragraph text may be re-wrapped."""
+
+    DOC = (
+        "= Title\n"  # 1
+        "\n"  # 2
+        "Plain words here\n"  # 3
+        "and more words.\n"  # 4
+        "\n"  # 5
+        "[source,c]\n"  # 6
+        "----\n"  # 7
+        "int a = b;\n"  # 8
+        "----\n"  # 9
+        "\n"  # 10
+        "|===\n"  # 11
+        "| cell one\n"  # 12
+        "|===\n"  # 13
+        "    indented literal\n"  # 14
+        "Use `code span` here.\n"  # 15
+        "* list item\n"  # 16
+        "Last plain line.\n"  # 17
+    )
+
+    def test_plain_lines(self):
+        self.assertEqual(plain_lines(self.DOC), [[2, 5], [10, 10], [17, 17]])
+        self.assertEqual(plain_lines("a\n```\ncode\nmore\n"), [[1, 1]])  # unterminated
+        self.assertEqual(prose_map(self.DOC)["inBlock"], [[7, 8], [11, 12]])
+
+    def test_listing_lines_are_compared_exactly(self):
+        plain = prose_map(self.DOC)
+        listing = hunk(8, "-int a = b;", "+int a =  b;")
+        self.assertEqual(hunk_mode(listing, True, plain), "lines")
+        c = fc(listing)
+        self.assertTrue(summarize_file("a.adoc", c, PROSE, plain).substantive)
+
+    def test_code_span_table_and_indent_are_compared_exactly(self):
+        plain = prose_map(self.DOC)
+        for h in (
+            hunk(15, "-Use `code span` here.", "+Use `code  span` here."),
+            hunk(12, "-| cell one", "+|  cell one"),
+            hunk(14, "-    indented literal", "+  indented literal"),
+            hunk(3, "-Plain words here", "+Plain `words` here"),  # an added code span
+        ):
+            self.assertNotEqual(hunk_mode(h, True, plain), "words", h)
+            self.assertTrue(
+                summarize_file("a.adoc", fc(h), PROSE, plain).substantive, h
+            )
+
+    def test_a_line_added_inside_a_listing_stays_exact(self):
+        plain = prose_map(self.DOC)
+        inside = hunk(7, " ----", "+int c  =  d;", " int a = b;")
+        self.assertEqual(hunk_mode(inside, True, plain), "lines")
+        a = summarize_file("a.adoc", fc(inside), PROSE, plain).edits
+        b = summarize_file(
+            "a.adoc", fc(hunk(7, " ----", "+int c = d;", " int a = b;")), PROSE, plain
+        ).edits
+        self.assertNotEqual(a, b)
+
+    def test_adding_a_block_delimiter_makes_the_hunk_exact(self):
+        h = hunk(3, "+----", " Plain words here", " and more words.", "+----")
+        self.assertEqual(hunk_mode(h, True, prose_map(self.DOC)), "lines")
+
+    def test_a_non_plain_context_line_does_not_block_reflow_elsewhere(self):
+        doc = "Para one two\nthree four.\n[[VUID-x-y-00001]]\nTail.\n"
+        plain = prose_map(doc)
+        self.assertEqual(plain, {"plain": [[1, 2], [4, 4]], "inBlock": []})
+        inplace = hunk(
+            1, "-Para one two", "+Para one TWO", " three four.", " [[VUID-x-y-00001]]"
+        )
+        rewrap = hunk(
+            1,
+            "-Para one two",
+            "-three four.",
+            "+Para one",
+            "+TWO three four.",
+            " [[VUID-x-y-00001]]",
+        )
+        self.assertEqual(hunk_mode(rewrap, True, plain), "mixed")
+        a = summarize_file("a.adoc", fc(inplace), PROSE, plain)
+        b = summarize_file("a.adoc", fc(rewrap), PROSE, plain)
+        self.assertEqual(a.edits, b.edits)
+        self.assertEqual(a.identifiers, set())  # the anchor line was not edited
+
+    def test_plain_paragraph_reflow_is_ignored_but_a_paragraph_join_is_not(self):
+        plain = prose_map(self.DOC)
+        reflow = hunk(
+            3,
+            "-Plain words here",
+            "-and more words.",
+            "+Plain words",
+            "+here and more words.",
+        )
+        self.assertEqual(hunk_mode(reflow, True, plain), "words")
+        self.assertFalse(summarize_file("a.adoc", fc(reflow), PROSE, plain).substantive)
+        join = hunk(4, "-and more words.", "-", "+and more words. Last")
+        self.assertTrue(
+            summarize_file("a.adoc", fc(join), PROSE, ALL_PLAIN).substantive
         )
 
 
@@ -158,7 +297,8 @@ class Parsing(unittest.TestCase):
             "diff --git a/empty b/empty\nnew file mode 100644\nindex 0000000..e69de29\n"
             "diff --git a/tool b/tool\nnew file mode 100755\n--- /dev/null\n+++ b/tool\n@@ -0,0 +1 @@\n+x\n"
         )
-        files = parse_git_diff(text)
+        files, problems = parse_git_diff(text)
+        self.assertEqual(problems, [])
         self.assertEqual((files["new.c"].op, files["new.c"].opaque), ("added", None))
         self.assertEqual(files["gone.c"].op, "deleted")
         self.assertEqual(files["img.png"].opaque, "binary")
@@ -202,6 +342,45 @@ class Parsing(unittest.TestCase):
         self.assertEqual(moved.opaque, "rename")
         s = summarize({"r": {"payload.bin": binary}}, PROSE)
         self.assertIn(("r", "payload.bin"), s.files)  # never dropped as noise
+
+    def test_modified_entry_with_an_empty_diff_stays_opaque(self):
+        # Codex r2 finding 3: equal modes, diff "", a changed binary file.
+        _, change = from_gitlab_entry(
+            {"new_path": "payload.bin", "old_path": "payload.bin", "a_mode": "100644",
+             "b_mode": "100644", "diff": ""}
+        )  # fmt: skip
+        self.assertEqual(change.opaque, "empty-diff")
+        s = summarize({"r": {"payload.bin": change}}, PROSE)
+        self.assertEqual(s.opaque, ["r:payload.bin (empty-diff)"])
+
+    def test_git_quoted_paths_are_decoded(self):
+        # Codex r2 finding 2: a tab in a filename quotes the headers.
+        text = (
+            'diff --git "a/odd\\tname.adoc" "b/odd\\tname.adoc"\n'
+            "index 1..2 100644\n"
+            '--- "a/odd\\tname.adoc"\n'
+            '+++ "b/odd\\tname.adoc"\n'
+            "@@ -1 +1 @@\n-a\n+b\n"
+            'diff --git "a/caf\\303\\251.bin" "b/caf\\303\\251.bin"\n'
+            'Binary files "a/caf\\303\\251.bin" and "b/caf\\303\\251.bin" differ\n'
+            "diff --git a/with space.txt b/with space.txt\nold mode 100644\nnew mode 100755\n"
+        )
+        files, problems = parse_git_diff(text)
+        self.assertEqual(problems, [])
+        self.assertEqual(
+            sorted(files), ["caf\u00e9.bin", "odd\tname.adoc", "with space.txt"]
+        )
+        self.assertEqual(files["caf\u00e9.bin"].opaque, "binary")
+
+    def test_a_block_not_understood_is_a_problem_never_skipped(self):
+        for text in (
+            'diff --git "a/bad\\q" "b/bad\\q"\n--- "a/bad\\q"\n+++ "b/bad\\q"\n@@ -1 +1 @@\n-a\n+b\n',
+            "diff --git a/x b/x\nsurprise header\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n",
+            "diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\ngarbage\n",
+            "stray text\ndiff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n",
+        ):
+            _, problems = parse_git_diff(text)
+            self.assertTrue(problems, text)
 
 
 if __name__ == "__main__":

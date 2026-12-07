@@ -58,7 +58,7 @@ One JSON file, install-local, **outside the repository checkout**. `stateDir` an
   "reportDir": "/home/op/khr-shadow-reports",
   "discoverSince": "2026-12-01",
   "thresholds": {"fileJaccardMismatchBelow": 0.5, "identifierJaccardMismatchBelow": 0.5},
-  "judge": {"timeoutSeconds": 600, "maxAttempts": 2, "configOverrides": [], "envPassthrough": []}
+  "judge": {"codex": "codex", "timeoutSeconds": 600, "maxAttempts": 2, "configOverrides": [], "envPassthrough": []}
 }
 ```
 
@@ -78,9 +78,9 @@ One JSON file, install-local, **outside the repository checkout**. `stateDir` an
 | `maxDiffBytes` | per side and repository, default 4 MiB; a larger diff (git output or GitLab entries) makes the repository incomplete |
 | `maxBundleBytes` | the largest job bundle copied, default 1 GiB |
 | `maxObjectBytes` | the largest object snapshot copied from the repository cache for one diff, default 4 GiB |
-| `proseExtensions` | files compared as words, default `[".adoc", ".txt", ".md"]` |
+| `proseExtensions` | files whose plain paragraph text may be re-wrapped, default `[".adoc", ".txt", ".md"]` |
 | `thresholds` | see "Match rules" |
-| `judge` | `enabled` (default true), `command`, `timeoutSeconds` (600), `maxAttempts` (2), `maxPromptBytes` (200000), `configOverrides` (extra `key=value` passed as `-c`, e.g. the model), `envPassthrough` (extra environment variable names passed to the judge) |
+| `judge` | `enabled` (default true), `codex` (the codex binary, default `codex`; the command around it is fixed), `timeoutSeconds` (600), `maxAttempts` (2), `maxPromptBytes` (200000), `configOverrides` (extra `key=value` passed as `-c`, e.g. the model), `envPassthrough` (extra environment variable names passed to the judge) |
 
 ## Pairing
 
@@ -88,8 +88,8 @@ A pair is keyed by `(project_id, trigger note id)`.
 
 - **Our side** is the job directory `p<project>-<i|m><iid>-n<note>` under `jobsDir`, whose `request.json` must name the same request. No `outcome.json` yet: pending. With `intakeStateDir`, a request intake rejected or superseded is final on our side without a job.
 - **The source bot's side** is its notes on the thread (`…/notes`, GET). A note counts only by the marker the daemon appends at its very end, `<!-- khrbot:{kind}:{source_key} -->`. Marker-like text earlier in a note (a model-written summary quoting another request's marker) is ignored and counted in the log. Both key forms count: `{dep}:p{pid}:issue-note:{note}` on an issue thread, and `{dep}:p{pid}:merge-request-discussion-note:{mr_iid}:{discussion}:{note}` on the MR thread with that iid. A marker whose trigger type or MR iid does not fit the thread is ignored. Issue-description triggers are ignored, as intake ignores them. The latest `complete`, `failed` or `rejected` reply wins; with only `ack` or `partial`, the side is pending.
-- **Its artifacts.** The Draft MR links in the reply's last `Draft merge requests:` section are read for `complete` *and* `failed` replies: the daemon can publish one MR and then fail. Any link other than `unchanged` makes the outcome `changed`. The MR must be authored by the source account; a `created` MR's branch must be this request's topic branch (`codex/khrbot-…-<sha256(source_key)[:12]>`).
-- **Its diff** is read only when our side changed files too, between verified historical endpoints from the MR's diff versions. The end is the newest version at or before the reply. The start is that version's base for a `created` MR, or the newest version before the trigger (the `ack`) for an `updated` one. The change is then read with `…/repository/compare`. No qualifying version, a `compare_timeout`, an unreadable or repeated entry, or more than `maxDiffBytes` leaves the repository **incomplete**. The current or cumulative MR diff is never used as a substitute.
+- **Its artifacts.** The reply prose is untrusted: the daemon places model-written text (summary, assumptions, `Reported limitation:`, incidents, test details) around its own `Draft merge requests:` section. What is relied on: the trailing marker, the daemon's MR section, and then the MR itself from GitLab (author, topic branch, versions). The reply is read for `complete` *and* `failed` replies: the daemon can publish one MR and then fail. Any MR link other than `unchanged` makes the outcome `changed`. `no-change` needs the MR section exactly once, holding exactly the daemon's line `- None; Codex produced no committed repository changes.`, and no URL anywhere in the reply; an MR thread whose own MR is listed `unchanged` also counts. **Conflicting evidence makes the pair `undecided`** (reason "source reply is ambiguous"): a section header (`Draft merge requests:`, `Tests:`, `Publication failures:`) more than once, an unrecognized line in the MR section, MRs listed together with "None", an MR link on the instance outside the MR section, a test result line outside the `Tests:` section, or a reply that claims no change without proving it. Every test result line anywhere in the reply counts, so a later section cannot turn a failure into a pass. The MR must be authored by the source account; a `created` MR's branch must be this request's topic branch (`codex/khrbot-…-<sha256(source_key)[:12]>`).
+- **Its diff** is read only when our side changed files too, between verified historical endpoints from the MR's diff versions. The end is the newest version at or before the reply. The start is that version's base for a `created` MR, or the newest version before the trigger (the `ack`) for an `updated` one. The change is then read with `…/repository/compare?straight=true`, the diff between exactly those two commits (not from their merge base). No qualifying version, a `compare_timeout`, an unreadable or repeated entry, or more than `maxDiffBytes` leaves the repository **incomplete**. The current or cumulative MR diff is never used as a substitute.
 - **Our diff** is `git diff <base> <head>` in a fresh temporary bare repository. Into it go a bounded snapshot of the cache's object files (packs and loose objects only, no config, hooks or alternates) and the job's bundle (copied through a descriptor, at most `maxBundleBytes`). Nothing is fetched and the cache is not written. Git runs with a minimal environment, no system or global config, no attributes, no hooks, `--no-ext-diff --no-textconv --no-renames`, a timeout and a file-size limit on its output (`maxDiffBytes`). Without a usable bundle, a single-commit `result/<repo>.patch` is parsed instead; otherwise the repository is incomplete.
 - Files are opened non-blocking and type-checked with `fstat` before any read, so a FIFO or device is refused without blocking.
 
@@ -105,14 +105,14 @@ A pair is keyed by `(project_id, trigger note id)`.
 | `eric-only` / `ours-only` | only one side has the request, and it finished | no |
 | `uncompared` | collected but not compared yet | no |
 
-A final verdict holds while both sides and the **comparison policy** stay the same. The policy digest covers the GitLab host, the source account and deployment, the thresholds, `proseExtensions`, the judge command, overrides, attempts and prompt cap, and the code of the comparison scripts. Any change re-compares every pair, and re-asks the judge where needed. Our side is re-read locally on every run.
+A final verdict holds while both sides and the **comparison policy** stay the same. The policy digest covers the GitLab host, the source account and deployment, the thresholds, `proseExtensions`, the judge's codex, overrides, attempts and prompt cap, the hash of **every** file in `scripts/` (the coordinator `shadow.py` included) and an explicit `POLICY_VERSION`. Any change re-compares every pair, and re-asks the judge where needed. Our side is re-read locally on every run.
 
 ## Match rules
 
-A false match is the worst outcome, so the script matches only what it can prove equivalent. Each file is kept as its operation (`added`, `deleted`, `modified`), its hunks, and, when it cannot be compared as text, an **opaque** reason: binary, a mode change, a rename, an empty-file operation, too large, or unparsed. Each hunk becomes an ordered list of **located edits**. Its old image (context and removed lines) and new image (context and added lines) are aligned, and every difference is an edit `(old line, index, removed tokens, added tokens)`:
+A false match is the worst outcome, so the script matches only what it can prove equivalent. Each file is kept as its operation (`added`, `deleted`, `modified`), its hunks, and, when it cannot be compared as text, an **opaque** reason: binary, a mode change, a rename, an empty-file operation, a changed entry with an empty GitLab diff (`empty-diff`), too large, or unparsed. Opacity is never dropped. Git's C-quoted paths (`"a/x\ty"`, octal escapes) are decoded in `diff --git`, `---` and `+++`; any file block that is not fully understood (unknown header line, unparsable path or hunk, a repeated path, text before the first block) makes the repository **incomplete**, never skipped. Each hunk becomes an ordered list of **located edits**. Its old image (context and removed lines) and new image (context and added lines) are aligned, and every difference is an edit `(old line, index, removed tokens, added tokens)`:
 
-- **Prose files** (`proseExtensions`) are compared as words. Re-wrapping and whitespace change no words, so they produce no edit.
-- **Other files** are compared as lines with all whitespace removed.
+- **Other files** are compared as **exact lines**. Only CRLF line ends and the newline at end of file are equalized; any other whitespace change is an edit.
+- **Prose files** (`proseExtensions`): only **plain paragraph text** is compared as words, so re-wrapping it produces no edit. Which base lines are plain comes from the base file itself (`git cat-file` of the base blob, bounded): lines inside `----`, `....`, `[source]`/listing, `++++`, ```` ``` ```` or other delimited blocks, tables, indented literal lines, lines with a code span, passthrough or `::`, headings, list items, attributes, comments and directives are compared exactly. An added line is plain only when it is plain on its own and not inside a block of the base. A hunk that adds or removes a block delimiter is compared exactly throughout. Without the base file (a patch, an MR) nothing is plain. A paragraph break is its own token.
 - Word order and location are kept: the same substitution in two different sentences, or reversed operands, are different edits. Commit messages are never compared.
 - **Identifiers** (`vk…`, `Vk…`, `VK_…`, `PFN_vk…`, `VUID-…`) are read from the edited tokens.
 
@@ -127,29 +127,29 @@ Then, in order:
 
 ## The judge
 
-Only undecided pairs go to the judge. It is a subprocess with no capabilities beyond answering. The default command is
+Only undecided pairs go to the judge. It is a subprocess with no capabilities beyond answering. The command is fixed (`scripts/judge.py`, `codex_command`); only the binary is configured:
 
 ```
-codex exec --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check -s read-only
-  -c approval_policy="never" -c mcp_servers={} -c project_doc_max_bytes=0
+<codex> exec --ephemeral --ignore-user-config --ignore-rules --skip-git-repo-check -s read-only
+  -c approval_policy="never" -c sandbox_mode="read-only" -c mcp_servers={} -c project_doc_max_bytes=0
   -c history.persistence="none" -c shell_environment_policy.inherit="none" -c web_search="disabled"
-  -c log_dir="{logdir}" -c sqlite_home="{sqlitedir}"
-  --disable apps --disable plugins --disable hooks --disable shell_tool --disable unified_exec
-  --disable image_generation --disable memories --disable multi_agent --disable skill_search
-  --disable tool_suggest
+  -c log_dir="{logdir}" -c sqlite_home="{sqlitedir}" -c developer_instructions=<the judging rules>
+  --disable <each of DISABLED_FEATURES>
   --output-schema {schema} -o {out} [-c <configOverrides>…] -
 ```
 
-- **Nothing persists.** `{schema}`, `{out}`, `{logdir}` and `{sqlitedir}` are in a fresh private temporary directory. That directory is also the working directory, `TMPDIR` and `CODEX_SQLITE_HOME`, and it is deleted afterwards. With `--ephemeral`, no session rollout is written.
+- **Capability gate, fail closed.** Before the first judgment of a run, the same codex with the same flags and an empty `CODEX_HOME` runs `features list` and `debug prompt-input` (stdin `/dev/null`, a timeout). Every feature must be off except the small `ALLOWED_ON` list (protocol and safety flags, stage-`removed` flags, and `unified_exec`, which codex-cli 0.170.0 keeps reporting on although disabled); the model-visible input must offer **no tool at all**; and it must carry the judging rules as a developer message. Otherwise no pair is judged: each stays `undecided` with the reason `judge-capabilities: …` (logged as `judge-gate`), no attempt is spent, and the next run checks again. `DISABLED_FEATURES` is every feature 0.170.0 turns on by default: shell, unified exec, `view_image`, `goals`, `sleep_tool`, apps, plugins, hooks, browser and computer use, multi-agent, and the rest. A codex upgrade that adds a feature or tool is refused until the list is updated.
+- **Rules apart from data.** The judging rules are `developer_instructions` (a developer message). The evidence is the user message on stdin.
+- **Nothing persists.** `{schema}`, `{out}`, `{logdir}` and `{sqlitedir}` are in a fresh private temporary directory. That directory is also `TMPDIR` and `CODEX_SQLITE_HOME`, and it is deleted afterwards. The working directory is an **empty** directory inside it. With `--ephemeral`, no session rollout is written.
 - **Scrubbed environment.** Only `PATH`, `HOME`, `CODEX_HOME`, the proxy and CA variables, `LANG`/`LC_ALL` and `judge.envPassthrough` are passed.
-- **Input as data.** The prompt comes on **stdin from a file**, so stdin is never left open; a bare `codex exec` hangs on "Reading additional input from stdin". The instructions come first and say that what follows is data. The untrusted material (both outcomes, test categories, rendered diffs and replies, and the incomplete evidence) is one JSON document between `BEGIN-DATA-<nonce>` and `END-DATA-<nonce>`, with a random nonce per run.
+- **Input as data.** The evidence comes on **stdin from a file**, so stdin is never left open; a bare `codex exec` hangs on "Reading additional input from stdin". The untrusted material (both outcomes, test categories, rendered diffs and replies, and the incomplete evidence) is one JSON document between `BEGIN-DATA-<nonce>` and `END-DATA-<nonce>`, with a random nonce per run.
 - stdout and stderr are discarded. The judge gets its own process group and is killed at `timeoutSeconds`.
 
 The answer must be strict JSON: exactly `verdict` (`same`, `different` or `unsure`) and `reasons` (1 to 10 strings). A non-zero exit, a timeout, no output, invalid JSON or extra keys is a judge failure, and the pair stays `undecided`. A `same` is **refused** (the pair stays `undecided`, final, with the reason) when the judge's input was incomplete: a repository incomplete, an opaque file, or a diff or reply cut at `maxPromptBytes`. The judge never guesses for us.
 
 ## State and the report
 
-State is `<stateDir>/shadow.sqlite3`, through the standard library, with `journal_mode=DELETE` and `synchronous=FULL`. Each known thread has a note cursor (the newest note id read). A thread whose pairs are all final costs one newest-first probe per run, and is read again when a newer note appears, so a new request on a settled thread still shows up as `eric-only`. Collection runs under the `maxRequests` budget. Page progress is committed after each page, and the next run resumes after the last thread served, so no thread starves. `collect`, `compare` and `run` take an exclusive `flock` on `<stateDir>/shadow.lock`; `report` and `status` read with `mode=ro`. The process runs with umask 077.
+State is `<stateDir>/shadow.sqlite3`, through the standard library, with `journal_mode=DELETE` and `synchronous=FULL`. Each known thread has a note cursor (the newest note id read). A thread whose pairs are all final costs one newest-first probe per run, and is read again when a newer note appears, so a new request on a settled thread still shows up as `eric-only`. Collection runs under the `maxRequests` budget, round robin over discovery and every known thread. Every GET answer of a thread read (notes pages, MR, versions, compare) is persisted in the thread's progress as it arrives, and discovery persists its next events page, so a run stopped at the budget resumes the interrupted item where it stopped, the next run starts with it, and the rotation then moves on: no item starves another. Fetched MR evidence is reused only under an **evidence key** covering the source instance (host, project, source account, deployment), the reply's source key, note ids and times, every parsed MR link with its action, the trigger and reply bounds, and the fetch limits; any change (an edited note linking another MR, say) refetches. `collect`, `compare` and `run` take an exclusive `flock` on `<stateDir>/shadow.lock`; `report` and `status` read with `mode=ro`. The process runs with umask 077.
 
 The report is `shadow-report.json` (schema `khr-shadow-report/1`) and `shadow-report.md`, written atomically with mode 0600. It holds no timestamps, so the same state gives the same bytes. Per pair it has the status, who decided it, the reasons, every dimension, and a per-file `+added −removed` summary of each side. It does not copy note bodies. State and report hold confidential content: keep both outside the checkout.
 

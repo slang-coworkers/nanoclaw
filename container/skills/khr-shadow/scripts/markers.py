@@ -14,11 +14,30 @@ marker-like strings, so only the **trailing** marker of a note counts
 (``trailing_marker``); any other marker-like text in the body is ignored.
 
 A pair is keyed by ``(project, trigger note id)``: the last number of a note
-key. From a terminal reply (``complete`` or ``failed``: a failed publication
-can still carry a published MR) we read the Draft MR links
-(``- [repo](https://<host>/<path>/-/merge_requests/<iid>) — <action>``) from the
-reply's last ``Draft merge requests:`` section, and the last ``Tests:``
-section. Nothing here logs or returns a note body.
+key. A terminal reply (``complete`` or ``failed``: a failed publication can
+still carry a published MR) is read by ``read_reply``.
+
+**The reply prose is untrusted.** The daemon's ``_success_reply`` writes, in
+order: a status line, the model's summary and assumptions, the daemon's own
+``Draft merge requests:`` section (one ``- [repo](url) — created|updated|
+unchanged`` line per MR, or one fixed "None" line), publication failures, the
+model's ``Reported limitation`` and controller incidents, and a ``Tests:``
+section whose results the model reported. Model-written text therefore comes
+both before and after the MR section and can imitate any of it. So:
+
+- A repeated ``Draft merge requests:``, ``Tests:`` or ``Publication
+  failures:`` header, a line in the MR section that is neither an MR link nor
+  one of the daemon's two fixed "None" lines, any MR URL on the GitLab host
+  outside the MR section, and any test-result line outside the ``Tests:``
+  section are **conflicts**. A reply with a conflict decides nothing.
+- No change is only read from the daemon's fixed "None; Codex produced no
+  committed repository changes." line with no MR URL anywhere in the reply.
+- What is relied on beyond the text: the trailing marker (appended by the
+  daemon), and for every MR link the GitLab MR itself (its author must be the
+  source account; a ``created`` MR's branch must carry this request's
+  topic-branch digest), checked when its diff is read.
+
+Nothing here logs or returns a note body.
 """
 
 from __future__ import annotations
@@ -98,17 +117,28 @@ def trailing_marker(body: str) -> Marker | None:
     return found[0] if found else None
 
 
-def _last_section(body: str, header: str) -> list[str]:
-    lines = (body or "").splitlines()
+MR_HEADER = "Draft merge requests:"
+TESTS_HEADER = "Tests:"
+SINGLE_HEADERS = (MR_HEADER, TESTS_HEADER, "Publication failures:")
+NO_CHANGE_LINE = "- None; Codex produced no committed repository changes."
+NONE_LINES = frozenset(
+    {NO_CHANGE_LINE, "- None confirmed yet; publication remains retryable."}
+)
+
+
+def _sections(lines: list[str], header: str) -> tuple[int, list[int]]:
+    """How many times the header appears, and the indexes of every copy's lines.
+
+    Every copy is read, so a repeated section can add evidence but never hide it.
+    """
     starts = [i for i, line in enumerate(lines) if line.strip() == header]
-    if not starts:
-        return []
     out = []
-    for line in lines[starts[-1] + 1 :]:
-        if not line.strip():
-            break
-        out.append(line)
-    return out
+    for start in starts:
+        for i in range(start + 1, len(lines)):
+            if not lines[i].strip():
+                break
+            out.append(i)
+    return len(starts), out
 
 
 @dataclass(frozen=True)
@@ -119,36 +149,75 @@ class MrLink:
     action: str
 
 
-def parse_mr_links(body: str, host: str) -> tuple[list[MrLink], int]:
-    """The Draft MR links on ``host``, and how many links were on another host or malformed."""
-    links, foreign = [], 0
-    section = "\n".join(_last_section(body, "Draft merge requests:"))
-    for m in _MR_LINK.finditer(section):
-        parts = urllib.parse.urlsplit(m.group("url"))
-        path = parts.path.rstrip("/")
-        hit = re.fullmatch(r"/(?P<project>.+)/-/merge_requests/(?P<iid>[0-9]+)", path)
-        if parts.netloc != host or not hit or parts.query or ".." in path:
-            foreign += 1
-            continue
-        links.append(
-            MrLink(
-                m.group("name"),
-                urllib.parse.unquote(hit.group("project")),
-                int(hit.group("iid")),
-                m.group("action") or "created",
-            )
-        )
-    return links, foreign
+@dataclass
+class ReplyEvidence:
+    links: list[MrLink]
+    foreign: int  # MR links in the section on another host, or malformed
+    no_change: bool  # the daemon's fixed no-change line, and no MR URL anywhere
+    tests: list[str]
+    conflicts: list[str]
 
 
-def parse_test_results(body: str) -> list[str]:
-    """The result word of every line in the reply's last ``Tests:`` section."""
-    results: list[str] = []
-    for line in _last_section(body, "Tests:"):
-        m = _TEST_LINE.match(line)
+def _mr_url(url: str, host: str) -> tuple[str, int] | None:
+    parts = urllib.parse.urlsplit(url)
+    path = parts.path.rstrip("/")
+    hit = re.fullmatch(r"/(?P<project>.+)/-/merge_requests/(?P<iid>[0-9]+)", path)
+    if parts.netloc != host or not hit or parts.query or parts.fragment or ".." in path:
+        return None
+    return urllib.parse.unquote(hit.group("project")), int(hit.group("iid"))
+
+
+def read_reply(body: str, host: str) -> ReplyEvidence:
+    """The artifacts and test results of a reply, and every way it contradicts itself."""
+    lines = (body or "").splitlines()
+    conflicts: list[str] = []
+    for header in SINGLE_HEADERS:
+        count = sum(1 for line in lines if line.strip() == header)
+        if count > 1:
+            conflicts.append(f"'{header}' appears {count} times")
+    links: list[MrLink] = []
+    foreign = 0
+    none_lines: list[str] = []
+    mr_count, mr_lines = _sections(lines, MR_HEADER)
+    for i in mr_lines:
+        line = lines[i].rstrip()
+        m = _MR_LINK.match(line)
         if m:
-            results.append(m.group("result"))
-    return results
+            hit = _mr_url(m.group("url"), host)
+            if hit is None:
+                foreign += 1
+                continue
+            links.append(
+                MrLink(m.group("name"), hit[0], hit[1], m.group("action") or "created")
+            )
+        elif line in NONE_LINES:
+            none_lines.append(line)
+        else:
+            conflicts.append("an unrecognized line in the MR section")
+    if none_lines and links:
+        conflicts.append("the MR section lists MRs and says none")
+    section_urls = {(m.project_path.lower(), m.iid) for m in links}
+    url_pattern = re.compile(r"https?://" + re.escape(host) + r"/[^\s)\]>\"'`]+")
+    anywhere = {
+        (hit[0].lower(), hit[1])
+        for url in url_pattern.findall(body or "")
+        if (hit := _mr_url(url.rstrip(".,;:"), host)) is not None
+    }
+    if anywhere - section_urls:
+        conflicts.append("an MR link outside the MR section")
+    _, test_lines = _sections(lines, TESTS_HEADER)
+    results = []
+    for i, line in enumerate(lines):
+        m = _TEST_LINE.match(line.rstrip())
+        if not m:
+            continue
+        results.append(m.group("result"))  # every result counts: a failure cannot hide
+        if i not in test_lines:
+            conflicts.append("a test result line outside the Tests section")
+    no_change = (
+        mr_count == 1 and none_lines == [NO_CHANGE_LINE] and not links and not anywhere
+    )
+    return ReplyEvidence(links, foreign, no_change, results, sorted(set(conflicts)))
 
 
 def tests_category(results: list[str]) -> str:

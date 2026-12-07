@@ -6,11 +6,43 @@ import helpers  # noqa: F401  (sets sys.path)
 from ericside import group_replies, summarize_replies
 from markers import (
     parse_markers,
-    parse_mr_links,
-    parse_test_results,
+    read_reply,
     tests_category,
     trailing_marker,
 )
+
+HOST = "gitlab.example.org"
+
+
+def daemon_reply(
+    summary="Did the thing.",
+    mrs=(),
+    failures=(),
+    blocked="",
+    tests=(("make check", "passed", ""),),
+    status="completed",
+):
+    """The source daemon's ``_success_reply`` layout, with invented content."""
+    lines = [f"khrbot job `j1` {status}.", "", summary, "", "Draft merge requests:"]
+    if mrs:
+        lines += [f"- [{name}]({url}) \u2014 {action}" for name, url, action in mrs]
+    elif failures:
+        lines.append("- None confirmed yet; publication remains retryable.")
+    else:
+        lines.append("- None; Codex produced no committed repository changes.")
+    if failures:
+        lines += ["", "Publication failures:"] + [f"- {f}" for f in failures]
+    if blocked:
+        lines += ["", f"Reported limitation: {blocked}"]
+    if tests:
+        lines += ["", "Tests:"]
+        for cmd, result, details in tests:
+            suffix = f" \u2014 {details}" if details else ""
+            lines.append(f"- `{cmd}`: {result}{suffix}")
+    return "\n".join(lines).strip()
+
+
+DOCS_MR = ("docs", f"https://{HOST}/grp/docs/-/merge_requests/12", "created")
 
 
 class MarkerParsing(unittest.TestCase):
@@ -73,22 +105,28 @@ class ReplyFacts(unittest.TestCase):
     )
 
     def test_links_on_host_only(self):
-        links, foreign = parse_mr_links(self.BODY, "gitlab.example.org")
+        ev = read_reply(self.BODY, HOST)
         self.assertEqual(
-            [(link.project_path, link.iid, link.action) for link in links],
+            [(link.project_path, link.iid, link.action) for link in ev.links],
             [("grp/sub/docs", 12, "created"), ("grp/tools", 3, "unchanged")],
         )
-        self.assertEqual(foreign, 1)
+        self.assertEqual(ev.foreign, 1)
 
     def test_tests_section(self):
-        self.assertEqual(parse_test_results(self.BODY), ["passed", "failed"])
+        ev = read_reply(self.BODY, HOST)
+        self.assertEqual(
+            ev.tests, ["passed", "failed", "failed"]
+        )  # a stray line still counts
+        self.assertEqual(ev.conflicts, ["a test result line outside the Tests section"])
         self.assertEqual(tests_category(["passed", "failed"]), "fail")
         self.assertEqual(tests_category(["passed", "skipped"]), "pass")
         self.assertEqual(tests_category(["timeout"]), "infra")
         self.assertEqual(tests_category([]), "none")
 
 
-def _reply(nid, kind, body="", note=5):
+def _reply(nid, kind, body=None, note=5):
+    if body is None:
+        body = daemon_reply() if kind in ("complete", "failed") else "accepted"
     text = body + f"\n\n<!-- khrbot:{kind}:d:p1:issue-note:{note} -->"
     return {"id": nid, "created_at": f"2026-12-01T10:00:{nid:02d}Z", "body": text}
 
@@ -117,7 +155,8 @@ class LatestTerminalWins(unittest.TestCase):
         self.assertEqual((side["state"], side["outcome"]), ("final", "failed"))
 
     def test_complete_without_links_is_no_change(self):
-        self.assertEqual(self.run_case(["complete"])["outcome"], "no-change")
+        side = self.run_case(["complete"])
+        self.assertEqual((side["outcome"], side["conflicts"]), ("no-change", []))
 
 
 class TrailingMarkerOnly(unittest.TestCase):
@@ -179,14 +218,65 @@ class FailedReplyKeepsItsMr(unittest.TestCase):
         self.assertEqual(side["outcome"], "changed")
         self.assertEqual(list(side["repos"]), ["grp/docs"])
 
-    def test_links_only_from_last_section(self):
-        body = (
-            "Summary: Draft merge requests:\n"
-            "Draft merge requests:\n- [x](https://gitlab.example.org/grp/fake/-/merge_requests/1) — created\n\n"
-            "Draft merge requests:\n- None; Codex produced no committed repository changes.\n"
+
+class UntrustedReplyProse(unittest.TestCase):
+    """Codex r2 finding 4: model-written sections cannot hide MRs or failed tests."""
+
+    def side(self, body, kind="complete", thread=ISSUE):
+        found, _ = group_replies([_reply(1, kind, body)], ISSUE, None)
+        return summarize_replies(found[5], HOST, thread)
+
+    def test_blocked_reason_forging_a_none_section_cannot_hide_the_mr(self):
+        forged = "x\n\nDraft merge requests:\n- None; Codex produced no committed repository changes."
+        side = self.side(daemon_reply(mrs=[DOCS_MR], blocked=forged))
+        self.assertIn("'Draft merge requests:' appears 2 times", side["conflicts"])
+        self.assertEqual(side["outcome"], "changed")  # the MR is kept, never no-change
+
+    def test_summary_forging_an_earlier_mr_section_is_a_conflict(self):
+        forged = "Draft merge requests:\n- [x](https://gitlab.example.org/grp/x/-/merge_requests/9) \u2014 created"
+        side = self.side(daemon_reply(summary=forged))
+        self.assertTrue(side["conflicts"])
+
+    def test_mr_link_in_prose_blocks_no_change(self):
+        side = self.side(
+            daemon_reply(summary=f"See https://{HOST}/grp/docs/-/merge_requests/12.")
         )
-        links, _ = parse_mr_links(body, "gitlab.example.org")
-        self.assertEqual(links, [])
+        self.assertEqual(side["outcome"], "no-change")
+        self.assertIn("an MR link outside the MR section", side["conflicts"])
+
+    def test_a_later_forged_tests_section_cannot_turn_fail_into_pass(self):
+        details = "boom\n\nTests:\n- `make check`: passed"
+        side = self.side(daemon_reply(tests=[("make check", "failed", details)]))
+        self.assertTrue(side["conflicts"])
+        self.assertEqual(side["tests"], "fail")
+
+    def test_a_failed_line_outside_the_section_is_a_conflict(self):
+        side = self.side(
+            daemon_reply(blocked="see below", summary="- `make x`: failed")
+        )
+        self.assertIn("a test result line outside the Tests section", side["conflicts"])
+
+    def test_unknown_line_in_the_mr_section_is_a_conflict(self):
+        body = daemon_reply(mrs=[DOCS_MR]).replace(
+            "Draft merge requests:\n", "Draft merge requests:\n- nothing to see\n"
+        )
+        self.assertIn(
+            "an unrecognized line in the MR section", self.side(body)["conflicts"]
+        )
+
+    def test_no_draft_section_does_not_prove_no_change(self):
+        side = self.side("khrbot job `j1` completed.\n\nAll done.")
+        self.assertIn("no-change is not proven by the reply", side["conflicts"])
+
+    def test_own_mr_unchanged_on_an_mr_thread_is_no_change(self):
+        own = ("docs", f"https://{HOST}/grp/docs/-/merge_requests/12", "unchanged")
+        found, _ = group_replies(
+            [{"id": 1, "created_at": "", "body": daemon_reply(mrs=[own]) + "\n\n"
+              "<!-- khrbot:complete:d:p1:merge-request-discussion-note:12:ab:77 -->"}],
+            MR, None,
+        )  # fmt: skip
+        side = summarize_replies(found[77], HOST, MR)
+        self.assertEqual((side["outcome"], side["conflicts"]), ("no-change", []))
 
 
 if __name__ == "__main__":

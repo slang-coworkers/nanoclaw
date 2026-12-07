@@ -10,15 +10,21 @@ budget); this module turns them into one side per trigger note:
   MR iid on an MR), and its deployment must be ``sourceDeployment`` when set.
 - The latest ``complete``, ``failed`` or ``rejected`` reply by note id wins;
   with only ``ack`` or ``partial`` the side is pending.
-- MR links are read from the winning reply whatever its kind: a ``failed``
-  reply can carry an MR that was published before a later failure. A side with
-  a ``created`` or ``updated`` MR counts as ``changed``.
+- The winning reply is read by ``markers.read_reply`` whatever its kind: a
+  ``failed`` reply can carry an MR that was published before a later failure.
+  A side with a ``created`` or ``updated`` MR counts as ``changed``. A
+  ``complete`` reply is ``no-change`` only on the daemon's fixed no-change
+  line with no MR URL anywhere, or, on an MR thread, when its one MR line is
+  that same MR marked ``unchanged``. Any contradiction in the reply is kept in
+  ``conflicts`` and makes the pair undecided.
 
 **The MR's change for this job** (``fetch_mr_changes``) comes only from
 verified historical bounds, never from the MR's current state. From the MR's
 diff versions, ``to`` is the newest version at or before the reply. ``from``
 is that version's ``base_commit_sha`` for a ``created`` MR, or the head of the
-newest version before the trigger (the ``ack``) for an ``updated`` one. A
+newest version before the trigger (the ``ack``) for an ``updated`` one, and
+the change is read with ``repository/compare?straight=true`` between exactly
+those two commits (``straight=false`` would diff from their merge base). A
 missing bound, a ``compare_timeout``, a duplicate MR for one repository, or an
 MR not authored by the source account makes that repository *incomplete*: it
 is reported, and it can never match.
@@ -37,8 +43,7 @@ from markers import (
     TERMINAL,
     Marker,
     parse_markers,
-    parse_mr_links,
-    parse_test_results,
+    read_reply,
     tests_category,
     trailing_marker,
 )
@@ -108,7 +113,9 @@ def group_replies(
 
 
 def summarize_replies(
-    replies: list[tuple[int, str, Marker, str]], host: str
+    replies: list[tuple[int, str, Marker, str]],
+    host: str,
+    thread: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     replies = sorted(replies, key=lambda r: r[0])
     terminal = [r for r in replies if r[2].kind in TERMINAL]
@@ -122,6 +129,7 @@ def summarize_replies(
         "mrs": [],
         "foreignLinks": 0,
         "tests": None,
+        "conflicts": [],
         "repos": {},
         "note": None,
         "replyAt": None,
@@ -133,19 +141,23 @@ def summarize_replies(
         state="final", kind=marker.kind, sourceKey=marker.source_key, replyAt=created
     )
     side["note"] = body
-    side["tests"] = tests_category(parse_test_results(body))
-    if marker.kind in ("complete", "failed"):
-        links, foreign = parse_mr_links(body, host)
-        side["mrs"] = [
-            {
-                "name": m.name,
-                "projectPath": m.project_path,
-                "iid": m.iid,
-                "action": m.action,
-            }
-            for m in links
-        ]
-        side["foreignLinks"] = foreign
+    if marker.kind == "rejected":
+        side["outcome"] = "rejected"
+        side["tests"] = "none"
+        return side
+    ev = read_reply(body, host)
+    side["tests"] = tests_category(ev.tests)
+    side["conflicts"] = ev.conflicts
+    side["foreignLinks"] = ev.foreign
+    side["mrs"] = [
+        {
+            "name": m.name,
+            "projectPath": m.project_path,
+            "iid": m.iid,
+            "action": m.action,
+        }
+        for m in ev.links
+    ]
     for m in side["mrs"]:
         if m["action"] != "unchanged":
             side["repos"][m["projectPath"].lower()] = {
@@ -156,12 +168,24 @@ def summarize_replies(
                 "reason": "not read",
                 "files": {},
             }
+    own_mr_unchanged = (
+        thread is not None
+        and thread.get("kind") == "mr"
+        and len(ev.links) == 1
+        and ev.links[0].action == "unchanged"
+        and ev.links[0].iid == int(thread["iid"])
+    )
     if side["repos"]:
         side["outcome"] = "changed"
-    elif marker.kind == "complete":
+    elif marker.kind == "failed":
+        side["outcome"] = "failed"
+    elif ev.no_change or own_mr_unchanged:
         side["outcome"] = "no-change"
     else:
-        side["outcome"] = marker.kind  # failed | rejected
+        side["outcome"] = "no-change"
+        side["conflicts"] = sorted(
+            {*side["conflicts"], "no-change is not proven by the reply"}
+        )
     return side
 
 
@@ -256,7 +280,8 @@ def fetch_mr_changes(
             continue
         body = gl.get(
             f"/api/v4/projects/{project_id}/repository/compare",
-            {"from": old, "to": new, "straight": "false"},
+            # straight=true: exactly old..new, not merge-base(old, new)..new.
+            {"from": old, "to": new, "straight": "true"},
         )
         if not isinstance(body, dict) or body.get("compare_timeout"):
             repo["reason"] = "compare timed out (partial diffs)"
@@ -278,19 +303,14 @@ def fetch_mr_changes(
     side["repos"] = dict(sorted(repos.items()))
 
 
-def discover_threads(
-    gl: ReadOnlyGitLab,
-    source_user_id: int,
-    after: str,
-    projects: set[int],
-    max_pages: int,
-) -> dict[tuple[int, str, int], int]:
-    """Threads where the source bot left a marked comment since ``after``, with the newest note id."""
+def discover_page(
+    gl: ReadOnlyGitLab, source_user_id: int, after: str, projects: set[int], page: int
+) -> tuple[dict[tuple[int, str, int], int], int]:
+    """One page of the source bot's comment events: ``{thread: newest note id}``, next page."""
     threads: dict[tuple[int, str, int], int] = {}
     params = {"action": "commented", "after": after, "sort": "asc"}
-    for event in gl.paged(
-        f"/api/v4/users/{source_user_id}/events", params, max_pages=max_pages
-    ):
+    items, nxt = gl.page(f"/api/v4/users/{source_user_id}/events", params, page)
+    for event in items:
         note = event.get("note") or {}
         pid = event.get("project_id")
         ntype, iid = note.get("noteable_type"), note.get("noteable_iid")
@@ -301,4 +321,4 @@ def discover_threads(
         key = (int(pid), "issue" if ntype == "Issue" else "mr", int(iid))
         nid = int(note.get("id") or event.get("target_id") or 0)
         threads[key] = max(threads.get(key, 0), nid)
-    return threads
+    return threads, nxt

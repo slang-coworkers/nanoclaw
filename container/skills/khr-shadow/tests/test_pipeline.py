@@ -150,12 +150,8 @@ class Pipeline(unittest.TestCase):
             {ADOC: add_sentence("Use an even count.")}, "eric-9005"
         )
         self.w.eric_reply(9005, "complete", head=head)
-        cfg_judge = {
-            "command": [os.sys.executable, str(helpers.FAKE_JUDGE), "sleep", "{out}"],
-            "timeoutSeconds": 1,
-            "maxAttempts": 1,
-        }
-        self.assertEqual(self.w.run("run", judge=cfg_judge)[0], 0)
+        cfg_judge = {"timeoutSeconds": 1, "maxAttempts": 1}
+        self.assertEqual(self.w.run("run", judge_mode="sleep", judge=cfg_judge)[0], 0)
         row = self.pair(9005)
         self.assertEqual(
             (row["status"], row["judgeError"], row["final"]),
@@ -356,17 +352,7 @@ class Pipeline(unittest.TestCase):
             {ADOC: add_sentence("Use an even count.")}, "eric-9961"
         )
         self.w.eric_reply(9961, "complete", head=head)
-        judge = {
-            "command": [
-                os.sys.executable,
-                str(helpers.FAKE_JUDGE),
-                "same",
-                "{out}",
-                str(self.w.counter),
-            ],
-            "maxPromptBytes": 300,
-        }
-        self.assertEqual(self.w.run("run", judge=judge)[0], 0)
+        self.assertEqual(self.w.run("run", judge={"maxPromptBytes": 300})[0], 0)
         row = self.pair(9961)
         self.assertEqual(self.w.judge_calls(), 1)
         self.assertEqual((row["status"], row["final"]), ("undecided", True))
@@ -458,6 +444,202 @@ class Pipeline(unittest.TestCase):
         )
         self.assertEqual(self.w.judge_calls(), 3)
         self.assertEqual(self.pair(9995)["status"], "codex-judged-same")
+
+    # --- Codex round 2 regressions ---------------------------------------------
+
+    def test_r2_1_code_whitespace_is_never_normalized_away(self):
+        line = '  <command name="vkCmdExampleDraw"/>'
+        self.w.our_job(
+            10701,
+            files={
+                XML: BASE_XML.replace(line, '  <command  name="vkCmdExampleDraw"/>')
+            },
+        )
+        head = self.w.commit_variant(
+            {XML: BASE_XML.replace(line, '  <command name ="vkCmdExampleDraw"/>')}, "e"
+        )
+        self.w.eric_reply(10701, "complete", head=head)
+        self.assertEqual(self.w.run("run", "--no-judge")[0], 0)
+        self.assertEqual(self.pair(10701)["status"], "undecided")
+
+    def test_r2_2_a_quoted_filename_is_not_dropped(self):
+        odd = "chapters/odd\tname.txt"
+        self.w.our_job(10702, files={ADOC: OURS_IN_PLACE, odd: "extra\n"})
+        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-10702")
+        self.w.eric_reply(10702, "complete", head=head)
+        self.assertEqual(self.w.run("run", "--no-judge")[0], 0)
+        row = self.pair(10702)
+        self.assertNotEqual(row["status"], "match")
+        self.assertIn(f"grp/docs:{odd}", row["dimensions"]["files"]["onlyOurs"])
+        self.assertTrue(row["ours"]["repos"]["grp/docs"]["complete"])
+
+    def test_r2_3_a_modified_entry_with_an_empty_diff_is_not_a_match(self):
+        self.w.our_job(10703, files={ADOC: OURS_IN_PLACE})
+        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-10703")
+        entries = self.w.gitlab_diffs(head) + [
+            {"old_path": "payload.bin", "new_path": "payload.bin", "a_mode": "100644",
+             "b_mode": "100644", "diff": "", "new_file": False, "deleted_file": False,
+             "renamed_file": False}
+        ]  # fmt: skip
+        self.w.eric_reply(10703, "complete", head=head, entries=entries)
+        self.assertEqual(self.w.run("run", "--no-judge")[0], 0)
+        row = self.pair(10703)
+        self.assertNotEqual(row["status"], "match")
+        self.assertIn(
+            "eric:grp/docs:payload.bin (empty-diff)", row["dimensions"]["opaque"]
+        )
+
+    def test_r2_4_forged_none_section_cannot_hide_a_published_mr(self):
+        self.w.our_job(10704, status="no-change")
+        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-10704")
+        forged = (
+            "Reported limitation: see below\n\nDraft merge requests:\n"
+            "- None; Codex produced no committed repository changes."
+        )
+        self.w.eric_reply(10704, "complete", head=head, after=forged)
+        self.assertEqual(self.w.run("run", "--no-judge")[0], 0)
+        row = self.pair(10704)
+        self.assertEqual(row["status"], "undecided")
+        self.assertEqual(row["eric"]["outcome"], "changed")
+        self.assertIn(
+            "'Draft merge requests:' appears 2 times", row["dimensions"]["conflicts"]
+        )
+
+    def test_r2_4_forged_tests_section_cannot_turn_a_failure_into_a_pass(self):
+        self.w.our_job(10705, status="no-change", tests=("passed",))
+        self.w.eric_reply(
+            10705, "complete", tests=("failed",), after="Tests:\n- `make check`: passed"
+        )
+        self.assertEqual(self.w.run("run", "--no-judge")[0], 0)
+        row = self.pair(10705)
+        self.assertEqual(row["status"], "undecided")
+        self.assertEqual(row["eric"]["tests"], "fail")
+
+    def test_r2_5_judge_refused_when_codex_offers_capabilities(self):
+        self.w.our_job(10706, files={ADOC: add_sentence("The count must: be even.")})
+        head = self.w.commit_variant(
+            {ADOC: add_sentence("Use an even count.")}, "eric-10706"
+        )
+        self.w.eric_reply(10706, "complete", head=head)
+        code, _, err = self.w.run("run", judge_mode="leakyfeature")
+        self.assertEqual(code, 0, err)
+        row = self.pair(10706)
+        self.assertEqual(
+            (row["status"], row["judgeError"], row["final"], row["judgeAttempts"]),
+            ("undecided", "judge-capabilities", False, 0),
+        )
+        self.assertIn(
+            "judge-capabilities: features left on: brand_new_tool", row["reasons"]
+        )
+        self.assertEqual(self.w.judge_calls(), 0)
+        self.assertIn('"judge-gate"', err)
+        self.assertEqual(self.w.run("run", judge_mode="leakytools")[0], 0)
+        self.assertEqual(self.w.judge_calls(), 0)
+        self.assertEqual(self.w.run("run")[0], 0)  # a clean codex: judged now
+        self.assertEqual(self.w.judge_calls(), 1)
+        self.assertEqual(self.pair(10706)["status"], "codex-judged-same")
+
+    def test_r2_6_compare_uses_straight_true(self):
+        self.w.our_job(10707, files={ADOC: OURS_IN_PLACE})
+        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-10707")
+        self.w.eric_reply(10707, "complete", head=head)
+        transport = self.w.transport()
+        self.assertEqual(self.w.run("run", transport=transport)[0], 0)
+        compares = [u for u in transport.requests if "/repository/compare" in u]
+        self.assertEqual(len(compares), 1)
+        self.assertIn("straight=true", compares[0])
+        self.assertNotIn("straight=false", compares[0])
+        self.assertEqual(self.pair(10707)["status"], "match")
+
+    def test_r2_7_an_edited_reply_linking_another_mr_reads_again(self):
+        self.w.our_job(10708, files={ADOC: OURS_IN_PLACE})
+        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-10708")
+        key = self.w.eric_reply(10708, "complete", head=head)  # MR !7, the same change
+        self.assertEqual(self.w.run("run")[0], 0)
+        self.assertEqual(self.pair(10708)["status"], "match")
+        other = self.w.commit_variant(
+            {XML: xml_with("vkCmdOtherExample")}, "eric-other"
+        )
+        self.w.mr_routes(99, key, other, self.w.base)
+        note = next(
+            n for n in self.w.notes[("issue", 5)] if "merge_requests/7)" in n["body"]
+        )
+        note["body"] = note["body"].replace("merge_requests/7)", "merge_requests/99)")
+        self.w.add_note("issue", 5, "unrelated chatter", 12345, "2026-12-02T09:00:00Z")
+        transport = self.w.transport()
+        self.assertEqual(self.w.run("run", "--no-judge", transport=transport)[0], 0)
+        self.assertTrue(any("/merge_requests/99" in u for u in transport.requests))
+        row = self.pair(10708)
+        self.assertNotEqual(row["status"], "match")
+        self.assertEqual([m["iid"] for m in row["eric"]["mrs"]], [99])
+
+    def test_r2_8_mr_fetching_resumes_and_both_threads_finish(self):
+        self.w.our_job(10709, iid=5, files={ADOC: OURS_IN_PLACE})
+        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-10709")
+        self.w.eric_reply(10709, "complete", iid=5, head=head)
+        self.w.our_job(10710, iid=6, status="no-change")
+        self.w.eric_reply(10710, "complete", iid=6)
+        seen: list[str] = []
+        for _ in range(8):
+            transport = self.w.transport()
+            self.w.run("run", "--no-judge", maxRequests=1, transport=transport)
+            seen += transport.requests
+            got = {p["noteId"]: p["status"] for p in self.w.report()["pairs"]}
+            if got == {10709: "match", 10710: "match"}:
+                break
+        self.assertEqual(got, {10709: "match", 10710: "match"})
+        fetches = [u for u in seen if "/merge_requests/" in u and "/notes" not in u]
+        self.assertEqual(
+            len(fetches), len(set(fetches))
+        )  # no MR request is ever repeated
+
+    def test_r2_8_discovery_pages_resume_and_do_not_starve_threads(self):
+        self.w.our_job(10711, status="no-change")
+        self.w.eric_reply(10711, "complete")
+        events = [
+            {"project_id": PID, "target_id": 70000 + i,
+             "note": {"id": 70000 + i, "noteable_type": "Issue", "noteable_iid": 40 + i,
+                      "body": f"x\n\n<!-- khrbot:complete:dep1:p{PID}:issue-note:{80000 + i} -->"}}
+            for i in range(5)
+        ]  # fmt: skip
+        path = f"/api/v4/users/{helpers.SOURCE_USER}/events?action=commented&after=2026-12-01&sort=asc"
+        self.w.routes[path] = events
+        for i in range(5):
+            self.w.routes[
+                f"/api/v4/projects/{PID}/issues/{40 + i}/notes?order_by=created_at&sort=asc"
+            ] = []
+        for _ in range(4):
+            self.w.run("run", "--no-judge", maxRequests=1, discoverSince="2026-12-01")
+            if self.w.report()["pairs"] and self.pair(10711)["status"] == "match":
+                break
+        self.assertEqual(self.pair(10711)["status"], "match")
+        from shadow_state import Store
+
+        store = Store(self.w.state)
+        try:
+            self.assertGreaterEqual(json.loads(store.get_meta("discover"))["page"], 2)
+        finally:
+            store.close()
+
+    def test_r2_9_policy_covers_every_script_and_a_version(self):
+        import shutil
+        import tempfile
+
+        import shadow
+
+        cfg = shadow.load_config(self.w.config(), root=self.w.root / "checkout")
+        first = shadow.policy_digest(cfg)
+        with tempfile.TemporaryDirectory() as d:
+            copy = Path(d) / "scripts"
+            shutil.copytree(shadow.SCRIPTS, copy)
+            with mock.patch.object(shadow, "SCRIPTS", copy):
+                self.assertEqual(shadow.policy_digest(cfg), first)
+                with open(copy / "shadow.py", "a") as fh:
+                    fh.write("\n# a coordinator change\n")
+                second = shadow.policy_digest(cfg)
+        self.assertNotEqual(second, first)
+        with mock.patch.object(shadow, "POLICY_VERSION", shadow.POLICY_VERSION + 1):
+            self.assertNotEqual(shadow.policy_digest(cfg), first)
 
     # --- pairing ---------------------------------------------------------------
 

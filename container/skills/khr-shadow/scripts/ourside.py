@@ -42,7 +42,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from diffnorm import parse_git_diff
+from diffnorm import is_prose, parse_git_diff, prose_map
 from markers import tests_category
 
 JOB_DIR = re.compile(r"p(?P<pid>[0-9]+)-(?P<k>[im])(?P<iid>[0-9]+)-n(?P<note>[0-9]+)")
@@ -61,13 +61,21 @@ class UnsafeFile(OSError):
 
 
 class Limits:
-    def __init__(self, diff: int, bundle: int, objects: int, timeout: float = 600):
+    def __init__(
+        self,
+        diff: int,
+        bundle: int,
+        objects: int,
+        timeout: float = 600,
+        prose: tuple[str, ...] = (".adoc", ".txt", ".md"),
+    ):
         self.diff, self.bundle, self.objects, self.timeout = (
             diff,
             bundle,
             objects,
             timeout,
         )
+        self.prose = tuple(prose)
 
 
 # --- descriptor-relative access ------------------------------------------------
@@ -170,24 +178,31 @@ def git_env(tmp: Path) -> dict[str, str]:
     return env
 
 
-def _run_git(tmp: Path, args: list[str], file_limit: int, timeout: float) -> int:
+def _run_git(
+    tmp: Path,
+    args: list[str],
+    file_limit: int,
+    timeout: float,
+    stdout: Path | None = None,
+) -> int:
     _, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
     cap = file_limit if hard == resource.RLIM_INFINITY else min(file_limit, hard)
 
     def limit() -> None:
         resource.setrlimit(resource.RLIMIT_FSIZE, (cap, hard))
 
-    return subprocess.run(
-        ["git", *args],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        env=git_env(tmp),
-        cwd=tmp,
-        timeout=timeout,
-        preexec_fn=limit,
-        check=False,
-    ).returncode
+    with open(stdout, "xb") if stdout else open(os.devnull, "wb") as out:
+        return subprocess.run(
+            ["git", *args],
+            stdin=subprocess.DEVNULL,
+            stdout=out,
+            stderr=subprocess.DEVNULL,
+            env=git_env(tmp),
+            cwd=tmp,
+            timeout=timeout,
+            preexec_fn=limit,
+            check=False,
+        ).returncode
 
 
 def snapshot_objects(cache_fd: int, repo: str, dest: Path, budget: int) -> None:
@@ -290,7 +305,29 @@ def diff_from_bundle(
             return {}, "diff larger than maxDiffBytes"
         if code:
             raise OSError("git diff failed")
-        files = parse_git_diff(out.read_text(encoding="utf-8", errors="replace"))
+        files, problems = parse_git_diff(
+            out.read_text(encoding="utf-8", errors="replace")
+        )
+        if problems:
+            return {}, "git diff not fully understood: " + "; ".join(problems[:3])
+        for path, change in files.items():
+            if change.op == "added" or change.opaque or not is_prose(path, lim.prose):
+                continue
+            # The base file's plain paragraph lines: where re-wrapping may be ignored.
+            blob = tmp / "base-blob"
+            blob.unlink(missing_ok=True)
+            code = _run_git(
+                tmp,
+                [*args, "cat-file", "blob", f"{base}:{path}"],
+                lim.diff + 1,
+                lim.timeout,
+                stdout=blob,
+            )
+            if code == 0 and blob.stat().st_size <= lim.diff:
+                try:
+                    change.plain = prose_map(blob.read_bytes().decode("utf-8"))
+                except UnicodeDecodeError:
+                    change.plain = None
         return {p: c.to_json() for p, c in sorted(files.items())}, None
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -305,7 +342,12 @@ def diff_from_patch(
     cut = text.rfind("\n-- \n")
     if cut != -1:
         text = text[: cut + 1]  # drop the format-patch signature
-    files = parse_git_diff(text)
+    start = 0 if text.startswith("diff --git ") else text.find("\ndiff --git ") + 1
+    if start == 0 and not text.startswith("diff --git "):
+        return {}, "patch has no file blocks"
+    files, problems = parse_git_diff(text[start:])  # the commit header comes first
+    if problems:
+        return {}, "patch not fully understood: " + "; ".join(problems[:3])
     return {p: c.to_json() for p, c in sorted(files.items())}, None
 
 

@@ -32,7 +32,7 @@ import judge as judge_mod
 from compare import DEFAULT_THRESHOLDS, decide, side_files
 from diffnorm import FileChange, render
 from ericside import (
-    discover_threads,
+    discover_page,
     fetch_mr_changes,
     group_replies,
     source_notes,
@@ -49,14 +49,8 @@ from ourside import Limits, scan_intake, scan_jobs, thread_of
 from shadow_state import StateError, Store, fingerprint, verdict_fingerprint
 
 SCRIPTS = Path(__file__).resolve().parent
-POLICY_CODE = (
-    "compare.py",
-    "diffnorm.py",
-    "markers.py",
-    "ericside.py",
-    "ourside.py",
-    "judge.py",
-)
+# Bump on any change to what makes a verdict, beyond the code hash below.
+POLICY_VERSION = 3
 
 REPORT_SCHEMA = "khr-shadow-report/1"
 FINAL_STATUSES = frozenset(
@@ -117,7 +111,7 @@ KEYS = {
 }
 JUDGE_KEYS = {
     "enabled",
-    "command",
+    "codex",
     "timeoutSeconds",
     "maxAttempts",
     "maxPromptBytes",
@@ -168,13 +162,9 @@ def load_config(path: Path, root: Path | None) -> dict[str, Any]:
     j = raw.get("judge") or {}
     if not isinstance(j, dict) or set(j) - JUDGE_KEYS:
         raise ConfigError(f"judge keys must be among {sorted(JUDGE_KEYS)}")
-    command = j.get("command", judge_mod.DEFAULT_COMMAND)
-    if not (
-        isinstance(command, list)
-        and command
-        and all(isinstance(a, str) for a in command)
-    ):
-        raise ConfigError("judge.command must be a non-empty list of strings")
+    codex = j.get("codex", "codex")
+    if not isinstance(codex, str) or not codex or codex.startswith("-"):
+        raise ConfigError("judge.codex must be the codex executable (a name or a path)")
     overrides = j.get("configOverrides", [])
     if not isinstance(overrides, list) or not all(
         isinstance(o, str) and re.fullmatch(r"[A-Za-z0-9_.]+=.+", o) for o in overrides
@@ -225,7 +215,7 @@ def load_config(path: Path, root: Path | None) -> dict[str, Any]:
         "thresholds": thresholds,
         "judge": {
             "enabled": bool(j.get("enabled", True)),
-            "command": command,
+            "codex": codex,
             "timeoutSeconds": _int(
                 j.get("timeoutSeconds", 600), "judge.timeoutSeconds"
             ),
@@ -259,10 +249,14 @@ def make_logger(out: TextIO):
 
 
 def policy_digest(cfg: dict) -> str:
-    """Everything a verdict depends on besides the two sides: settings and comparison code."""
+    """Everything a verdict depends on besides the two sides: settings and all the code.
+
+    Every script in this directory is hashed (the coordinator decides judge
+    input, completeness and acceptance too), plus ``POLICY_VERSION``.
+    """
     code = {
-        name: hashlib.sha256((SCRIPTS / name).read_bytes()).hexdigest()
-        for name in POLICY_CODE
+        path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+        for path in sorted(SCRIPTS.glob("*.py"))
     }
     data = {
         "gitlab": cfg["gitlabUrl"],
@@ -272,8 +266,9 @@ def policy_digest(cfg: dict) -> str:
         "proseExtensions": cfg["proseExtensions"],
         "judge": {
             k: cfg["judge"][k]
-            for k in ("command", "configOverrides", "maxAttempts", "maxPromptBytes")
+            for k in ("codex", "configOverrides", "maxAttempts", "maxPromptBytes")
         },
+        "version": POLICY_VERSION,
         "code": code,
     }
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
@@ -291,6 +286,54 @@ def _tmp_root(cfg: dict) -> Path:
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(mode=0o700)
     return tmp
+
+
+class CachingGitLab:
+    """GET through ``gl``, remembering every answer in ``cache`` and persisting it.
+
+    A thread's MR, versions and compare reads run inside one of these, with the
+    cache kept in the thread's progress row: when the request budget runs out
+    half way, the next run replays the answers it already has and spends its
+    budget only on what is still missing.
+    """
+
+    def __init__(self, gl: ReadOnlyGitLab, cache: dict[str, Any], persist) -> None:
+        self.gl, self.cache, self.persist, self.host = gl, cache, persist, gl.host
+
+    @staticmethod
+    def _key(kind: str, path: str, params: dict | None, page: int = 0) -> str:
+        return json.dumps([kind, path, sorted((params or {}).items()), page])
+
+    def get(self, path: str, params: dict | None = None) -> Any:
+        key = self._key("get", path, params)
+        if key not in self.cache:
+            self.cache[key] = self.gl.get(path, params)
+            self.persist()
+        return self.cache[key]
+
+    def page(self, path: str, params: dict | None, page: int) -> tuple[list, int]:
+        key = self._key("page", path, params, page)
+        if key not in self.cache:
+            self.cache[key] = list(self.gl.page(path, params, page))
+            self.persist()
+        items, nxt = self.cache[key]
+        return items, nxt
+
+    def paged(
+        self, path: str, params: dict | None = None, max_pages: int | None = None
+    ):
+        page = 1
+        for _ in range(max_pages or self.gl.max_pages):
+            items, page = self.page(path, params, page)
+            yield from items
+            if not page:
+                return
+        raise GitLabError(
+            f"more than {max_pages or self.gl.max_pages} pages from {path}"
+        )
+
+
+DISCOVER = ("discover",)
 
 
 class Collector:
@@ -322,7 +365,12 @@ class Collector:
         ours: dict[tuple[int, int], dict] = {}
         if cfg["intakeStateDir"]:
             ours.update(scan_intake(cfg["intakeStateDir"]))
-        lim = Limits(cfg["maxDiffBytes"], cfg["maxBundleBytes"], cfg["maxObjectBytes"])
+        lim = Limits(
+            cfg["maxDiffBytes"],
+            cfg["maxBundleBytes"],
+            cfg["maxObjectBytes"],
+            prose=tuple(cfg["proseExtensions"]),
+        )
         tmp = _tmp_root(cfg)
         try:
             ours.update(
@@ -348,50 +396,44 @@ class Collector:
         self.store.add_threads({_thread_key(p["thread"]) for p in self.pairs.values()})
 
     def run(self) -> int:
+        """Serve every item once, round robin from after the last one finished.
+
+        The items are discovery (when ``discoverSince`` is set) and every known
+        thread. When the request budget runs out, the interrupted item keeps
+        its persisted progress (notes, pages, and every MR, version and compare
+        answer already fetched) and the next run starts with it. Each attempt
+        therefore moves it forward, it finishes in a bounded number of runs,
+        and the rotation then moves on: no item starves another.
+        """
         cfg, store = self.cfg, self.store
         self.load_ours()
-        threads = store.threads()
-        dirty: set[tuple[int, str, int]] = set()
         projects = set(cfg["projects"])
         self.gl.set_budget(cfg["maxRequests"])
-        order: list[tuple[int, str, int]] = []
-        current = None
+        threads = store.threads()
+        order: list[tuple] = ([DISCOVER] if cfg["discoverSince"] else []) + sorted(
+            t for t in threads if t[0] in projects
+        )
+        last = store.get_meta("collect-cursor")
+        cursor = json.loads(last) if last else {}
+        resume = tuple(cursor["resume"]) if cursor.get("resume") else None
+        done = tuple(cursor["done"]) if cursor.get("done") else None
+        if resume in order:
+            start = order.index(resume)
+        else:
+            start = next((i + 1 for i, t in enumerate(order) if t == done), 0)
         try:
-            if cfg["discoverSince"]:
-                try:
-                    found = discover_threads(
-                        self.gl,
-                        cfg["sourceUserId"],
-                        cfg["discoverSince"],
-                        projects,
-                        cfg["maxPagesPerList"],
-                    )
-                    new = {t for t in found if t not in threads}
-                    store.add_threads(new)
-                    threads = store.threads()
-                    dirty = {
-                        t for t, nid in found.items() if nid > threads[t]["cursor"]
-                    }
-                    self.log("discovered", threads=len(new), dirty=len(dirty))
-                except GitLabError as exc:
-                    if isinstance(exc, BudgetExceeded):
-                        raise
-                    self.errors += 1
-                    self.log("discover-error", status=exc.status)
-            order = sorted(t for t in threads if t[0] in projects)
-            last = store.get_meta("collect-cursor")
-            last_t = tuple(json.loads(last)) if last else None
-            start = next((i + 1 for i, t in enumerate(order) if t == last_t), 0)
-            for thread in order[start:] + order[:start]:
-                current = thread
-                self.serve(thread, threads[thread], thread in dirty)
-                store.set_meta("collect-cursor", json.dumps(thread))
-            current = None
+            for item in order[start:] + order[:start]:
+                if item == DISCOVER:
+                    self.discover(projects)
+                else:
+                    self.serve(item, store.threads()[item])
+                done = item
+                store.set_meta("collect-cursor", json.dumps({"done": item}))
         except BudgetExceeded:
             self.log("budget-reached", requests=self.gl.requests)
-            if current is not None:
-                i = order.index(current)
-                store.set_meta("collect-cursor", json.dumps(order[i - 1]))
+            # The interrupted item keeps its progress and the next run starts
+            # with it, even when discovery has since added threads before it.
+            store.set_meta("collect-cursor", json.dumps({"done": done, "resume": item}))
         self.log(
             "collected",
             pairs=len(self.pairs),
@@ -400,7 +442,51 @@ class Collector:
         )
         return 1 if self.errors else 0
 
-    def serve(self, thread: tuple[int, str, int], row: dict, dirty: bool) -> None:
+    def discover(self, projects: set[int]) -> None:
+        """Read the source bot's comment events from the persisted page onwards.
+
+        New events append at the end, so a finished pass keeps its last page
+        and the next run starts there. A thread with a newer marked note than
+        its cursor gets fresh progress, which makes it read on its turn.
+        """
+        cfg, store = self.cfg, self.store
+        raw = store.get_meta("discover")
+        state = json.loads(raw) if raw else {}
+        if state.get("since") != cfg["discoverSince"]:
+            state = {"since": cfg["discoverSince"], "page": 1}
+        found_new = marked = 0
+        try:
+            for _ in range(cfg["maxPagesPerList"]):
+                found, nxt = discover_page(
+                    self.gl,
+                    cfg["sourceUserId"],
+                    cfg["discoverSince"],
+                    projects,
+                    state["page"],
+                )
+                threads = store.threads()
+                fresh = {t for t in found if t not in threads}
+                store.add_threads(fresh)
+                found_new += len(fresh)
+                threads = store.threads()
+                for t, nid in found.items():
+                    if nid > threads[t]["cursor"] and threads[t]["progress"] is None:
+                        store.set_thread(t, _fresh_progress())
+                        marked += 1
+                if not nxt:
+                    break
+                state["page"] = nxt
+                store.set_meta("discover", json.dumps(state))
+            store.set_meta("discover", json.dumps(state))
+            self.log("discovered", threads=found_new, dirty=marked, page=state["page"])
+        except BudgetExceeded:
+            store.set_meta("discover", json.dumps(state))
+            raise
+        except (GitLabError, KeyError, TypeError, ValueError) as exc:
+            self.errors += 1
+            self.log("discover-error", status=getattr(exc, "status", None))
+
+    def serve(self, thread: tuple[int, str, int], row: dict) -> None:
         cfg = self.cfg
         tdict = thread_of(*thread)
         notes_path = thread_path(tdict) + "/notes"
@@ -408,19 +494,14 @@ class Collector:
         progress = row["progress"]
         try:
             if progress is None:
-                if (
-                    keys
-                    and not self.refresh
-                    and not dirty
-                    and all(self.settled(k) for k in keys)
-                ):
+                if keys and not self.refresh and all(self.settled(k) for k in keys):
                     items, _ = self.gl.page(
                         notes_path, {"sort": "desc", "order_by": "created_at"}, 1
                     )
                     newest = max((int(n["id"]) for n in items), default=0)
                     if newest <= row["cursor"]:
                         return
-                progress = {"phase": "notes", "page": 1, "maxId": 0, "notes": []}
+                progress = _fresh_progress()
                 self.store.set_thread(thread, progress)
             while progress["phase"] == "notes":
                 if progress["page"] > cfg["maxPagesPerList"]:
@@ -443,12 +524,18 @@ class Collector:
                     progress["page"] = nxt
                 else:
                     progress["phase"] = "diffs"
+                    progress["fetch"] = {}
                 self.store.set_thread(thread, progress)
+            gl = CachingGitLab(
+                self.gl,
+                progress.setdefault("fetch", {}),
+                lambda: self.store.set_thread(thread, progress),
+            )
             found, ignored = group_replies(
                 progress["notes"], tdict, cfg["sourceDeployment"]
             )
             for note_id in sorted(found):
-                self.serve_pair(thread, tdict, note_id, found[note_id])
+                self.serve_pair(gl, thread, tdict, note_id, found[note_id])
             for key in keys:
                 if (
                     key[1] not in found
@@ -479,36 +566,56 @@ class Collector:
                 error=type(exc).__name__,
             )
 
-    def serve_pair(self, thread, tdict, note_id: int, replies) -> None:
+    def evidence_key(self, thread, side: dict, ours: dict) -> str:
+        """What the fetched MR evidence was read for: any change reads it again."""
+        cfg = self.cfg
+        data = {
+            "host": self.gl.host,
+            "thread": list(thread),
+            "sourceUserId": cfg["sourceUserId"],
+            "sourceDeployment": cfg["sourceDeployment"],
+            "sourceKey": side.get("sourceKey"),
+            "replyNoteIds": side.get("replyNoteIds"),
+            "replyAt": side.get("replyAt"),
+            "ackAt": side.get("ackAt"),
+            "triggerAt": ours.get("noteCreatedAt"),
+            "mrs": side.get("mrs"),
+            "limits": [cfg["maxPagesPerList"], cfg["maxDiffBytes"]],
+            "version": POLICY_VERSION,
+        }
+        return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+    def serve_pair(self, gl, thread, tdict, note_id: int, replies) -> None:
         cfg = self.cfg
         key = (thread[0], note_id)
-        side = summarize_replies(replies, self.gl.host)
+        side = summarize_replies(replies, self.gl.host, tdict)
         pair = self.pairs.get(key) or {"thread": tdict, "ours": None, "eric": None}
         ours, prev = pair["ours"], pair["eric"]
         if side["outcome"] == "changed" and ours and ours.get("outcome") == "changed":
-            # The fetch limits are part of what was read: a changed limit reads again.
-            limits = [cfg["maxPagesPerList"], cfg["maxDiffBytes"]]
-            reuse = (
+            evidence = self.evidence_key(thread, side, ours)
+            if (
                 not self.refresh
                 and prev is not None
-                and prev.get("fetched") == limits
-                and prev.get("replyNoteIds") == side["replyNoteIds"]
-            )
-            if reuse:
-                side.update(mrs=prev["mrs"], repos=prev["repos"], fetched=limits)
+                and prev.get("evidenceKey") == evidence
+            ):
+                side.update(mrs=prev["mrs"], repos=prev["repos"])
             else:
                 fetch_mr_changes(
-                    self.gl,
+                    gl,
                     side,
                     ours.get("noteCreatedAt"),
                     cfg["sourceUserId"],
                     cfg["maxPagesPerList"],
                     cfg["maxDiffBytes"],
                 )
-                side["fetched"] = limits
+            side["evidenceKey"] = evidence
         pair["eric"] = side
         self.pairs[key] = pair
         self.save(key)
+
+
+def _fresh_progress() -> dict[str, Any]:
+    return {"phase": "notes", "page": 1, "maxId": 0, "notes": [], "fetch": {}}
 
 
 def collect(cfg: dict, store: Store, gl: ReadOnlyGitLab, log, refresh: bool) -> int:
@@ -536,8 +643,10 @@ def _judge_input(cfg: dict, pair: dict, dims: dict) -> tuple[dict, bool]:
             "reply": note[: cap // 8],
             "replyTruncated": note_cut,
         }
+    conflicts = list(dims.get("conflicts") or [])
+    incomplete = incomplete or bool(conflicts)
     data["incompleteEvidence"] = sorted(
-        (dims.get("incomplete") or []) + (dims.get("opaque") or [])
+        (dims.get("incomplete") or []) + (dims.get("opaque") or []) + conflicts
     )
     return data, incomplete
 
@@ -546,6 +655,10 @@ def compare(cfg: dict, store: Store, log, use_judge: bool) -> int:
     pairs, verdicts = store.pairs(), store.verdicts()
     jcfg = cfg["judge"]
     policy = policy_digest(cfg)
+    command = judge_mod.codex_command(jcfg["codex"])
+    gate: judge_mod.Gate | None = (
+        None  # checked once, before the batch's first judgment
+    )
     for key, pair in sorted(pairs.items()):
         fp = verdict_fingerprint(pair["fingerprint"], policy)
         prev = verdicts.get(key)
@@ -569,11 +682,27 @@ def compare(cfg: dict, store: Store, log, use_judge: bool) -> int:
             attempts = prev["judgeAttempts"] if same_fp else 0
             verdict["judgeAttempts"] = attempts
             verdict["judgeError"] = prev["judgeError"] if same_fp else None
-            if use_judge and jcfg["enabled"] and attempts < jcfg["maxAttempts"]:
+            wants_judge = (
+                use_judge and jcfg["enabled"] and attempts < jcfg["maxAttempts"]
+            )
+            if wants_judge and gate is None:
+                gate = judge_mod.check_capabilities(
+                    jcfg["codex"], jcfg["configOverrides"], jcfg["envPassthrough"]
+                )
+                log("judge-gate", ok=gate.ok, reason=gate.reason)
+            if wants_judge and gate is not None and not gate.ok:
+                # Fail closed: no judgment, no attempt spent, the pair stays open.
+                verdict.update(
+                    judgeError="judge-capabilities",
+                    reasons=reasons + [f"judge-capabilities: {gate.reason}"],
+                    final=False,
+                )
+                wants_judge = False
+            if wants_judge:
                 data, incomplete = _judge_input(cfg, pair, dims)
                 result = judge_mod.run_judge(
-                    jcfg["command"],
-                    judge_mod.build_prompt(data),
+                    command,
+                    judge_mod.build_request(data),
                     jcfg["timeoutSeconds"],
                     jcfg["configOverrides"],
                     jcfg["envPassthrough"],
@@ -611,7 +740,10 @@ def compare(cfg: dict, store: Store, log, use_judge: bool) -> int:
                         dimensions=judged,
                         final=True,
                     )
-            if verdict["status"] == "undecided" and verdict["judgeError"]:
+            if verdict["status"] == "undecided" and verdict["judgeError"] not in (
+                None,
+                "judge-capabilities",
+            ):
                 verdict["final"] = verdict["judgeAttempts"] >= jcfg["maxAttempts"]
         store.save_verdict(key, verdict)
         log("compared", project=key[0], note=key[1], status=verdict["status"])

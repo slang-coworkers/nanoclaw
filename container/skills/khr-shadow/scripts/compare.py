@@ -13,6 +13,9 @@
 A false match is the worst outcome, so ``match`` is narrow and ``mismatch``
 rules are only applied to complete evidence.
 
+0. **Ambiguous source reply.** When the source bot's reply contradicts itself
+   (``eric["conflicts"]``: a repeated section, an MR link or a test line
+   outside its section), the pair is undecided.
 1. **Outcome.** A side with a published or committed change is ``changed``;
    otherwise ``no-change``, ``failed``, ``rejected`` or ``superseded``.
    Different outcomes: ``mismatch``, except ``no-change`` against ``failed``,
@@ -58,6 +61,15 @@ def side_files(side: dict[str, Any]) -> dict[str, dict[str, FileChange]]:
     }
 
 
+def plain_maps(side: dict[str, Any]) -> dict[tuple[str, str], dict | None]:
+    """Our side's base-file plain-line maps, by (repo, path)."""
+    return {
+        (repo, p): FileChange.from_json(c).plain
+        for repo, entry in (side.get("repos") or {}).items()
+        for p, c in (entry.get("files") or {}).items()
+    }
+
+
 def incomplete_repos(side: dict[str, Any], name: str) -> list[str]:
     return [
         f"{name}:{repo} ({entry.get('reason') or 'incomplete'})"
@@ -91,6 +103,11 @@ def decide(
         "outcome": {"ours": oo, "eric": eo},
         "tests": {"ours": to, "eric": te},
     }
+    conflicts = list(eric.get("conflicts") or [])
+    if conflicts:
+        # The reply's own evidence disagrees with itself: nothing is decided on it.
+        dims["conflicts"] = conflicts
+        return "undecided", dims, ["source reply is ambiguous: " + "; ".join(conflicts)]
     tests_conflict = {to, te} == {"pass", "fail"}
     if oo != eo:
         if {oo, eo} == {"no-change", "failed"}:
@@ -103,7 +120,11 @@ def decide(
             return "mismatch", dims, [f"tests: ours {to}, eric {te}"]
         return "match", dims, [f"outcome: both {oo}, no change on either side"]
 
-    a, b = summarize(side_files(ours), prose), summarize(side_files(eric), prose)
+    # Both sides are tokenized with our side's base-file map: a match needs the
+    # same base anyway, so the map describes Eric's base file too.
+    plain = plain_maps(ours)
+    a = summarize(side_files(ours), prose, plain)
+    b = summarize(side_files(eric), prose, plain)
     repos_a, repos_b = set(ours.get("repos") or {}), set(eric.get("repos") or {})
     files_a, files_b = set(a.files), set(b.files)
     fj, ij = jaccard(files_a, files_b), jaccard(a.identifiers, b.identifiers)

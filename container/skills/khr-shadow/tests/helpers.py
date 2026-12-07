@@ -58,6 +58,21 @@ def git(repo: Path, *args: str) -> str:
     ).stdout.strip()
 
 
+def fake_codex(
+    root: Path, mode: str, counter: Path | None = None, dump: Path | None = None
+) -> Path:
+    """An executable ``codex`` that runs the fake judge in ``mode`` (see fixtures)."""
+    bin_dir = root / f"bin-{mode}" / ("dump" if dump else "plain")
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    path = bin_dir / "codex"
+    path.write_text(
+        f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_JUDGE}" codex {mode} '
+        f'"{counter or "-"}" "{dump or "-"}" "$@"\n'
+    )
+    path.chmod(0o755)
+    return path
+
+
 class World:
     """One temp tree: a bare cache repo, a jobs dir, state and report dirs."""
 
@@ -251,7 +266,7 @@ class World:
                 }
             ]
         )
-        compare = f"/api/v4/projects/202/repository/compare?from={base}&straight=false&to={head}"
+        compare = f"/api/v4/projects/202/repository/compare?from={base}&straight=true&to={head}"
         self.routes[compare] = {
             "diffs": entries if entries is not None else self.gitlab_diffs(head, base),
             **(compare_extra or {}),
@@ -270,6 +285,7 @@ class World:
         at: str = "2026-12-01T11:00:00Z",
         base: str | None = None,
         summary: str = "",
+        after: str = "",
         **route_args: Any,
     ) -> str:
         key = f"dep1:p{PID}:issue-note:{note}"
@@ -290,6 +306,8 @@ class World:
             self.mr_routes(mr, key, head, base or self.base, **route_args)
         else:
             lines.append("- None; Codex produced no committed repository changes.")
+        if after:  # model-written text the daemon places after the MR section
+            lines += ["", after]
         lines += ["", "Tests:"] + [f"- `make check`: {t}" for t in tests]
         lines += ["", f"<!-- khrbot:{kind}:{key} -->"]
         self.add_note(mr_kind, iid, "\n".join(lines), SOURCE_USER, at)
@@ -307,6 +325,11 @@ class World:
     # --- config & run ----------------------------------------------------------
 
     def config(self, judge_mode: str = "same", **extra: Any) -> Path:
+        judge = {
+            "codex": str(fake_codex(self.root, judge_mode, self.counter)),
+            "timeoutSeconds": 20,
+            **extra.pop("judge", {}),
+        }
         cfg = {
             "gitlabUrl": f"https://{HOST}",
             "projects": [PID],
@@ -315,16 +338,7 @@ class World:
             "repoCacheDir": str(self.cache),
             "stateDir": str(self.state),
             "reportDir": str(self.reports),
-            "judge": {
-                "command": [
-                    sys.executable,
-                    str(FAKE_JUDGE),
-                    judge_mode,
-                    "{out}",
-                    str(self.counter),
-                ],
-                "timeoutSeconds": 20,
-            },
+            "judge": judge,
             **extra,
         }
         path = self.root / "config.json"

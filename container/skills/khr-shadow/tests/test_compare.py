@@ -10,7 +10,14 @@ BASE = "a" * 40
 
 
 def side(
-    outcome="changed", files=None, tests="pass", state="final", base=BASE, complete=True
+    outcome="changed",
+    files=None,
+    tests="pass",
+    state="final",
+    base=BASE,
+    complete=True,
+    plain=None,
+    conflicts=(),
 ):
     repos = {}
     for (repo, path), lines in (files or {}).items():
@@ -28,7 +35,15 @@ def side(
             "opaque": None,
             "hunks": [{"oldStart": 10, "lines": list(lines)}],
         }
-    return {"state": state, "outcome": outcome, "tests": tests, "repos": repos}
+        if plain is not None:
+            entry["files"][path]["plain"] = plain
+    return {
+        "state": state,
+        "outcome": outcome,
+        "tests": tests,
+        "repos": repos,
+        "conflicts": list(conflicts),
+    }
 
 
 def run(ours, eric):
@@ -47,6 +62,46 @@ A = {
 
 
 class Decide(unittest.TestCase):
+    def test_code_whitespace_difference_is_not_a_match(self):
+        # Codex r2 finding 1.
+        c = ("grp/tools", "src/x.py")
+        ours = {c: ['-    return "a b"', '+    return "ab"']}
+        eric = {c: ['-    return "a b"', '+    return "a  b"']}
+        self.assertEqual(run(side(files=ours), side(files=eric))[0], "undecided")
+        self.assertEqual(run(side(files=ours), side(files=ours))[0], "match")
+
+    def test_rewrap_matches_only_with_our_plain_map(self):
+        inplace = {F: [" The value must", "-be zero here", "+be one here", " today."]}
+        rewrap = {
+            F: [
+                "-The value must",
+                "-be zero here",
+                "-today.",
+                "+The value must be",
+                "+one here today.",
+            ]
+        }
+        self.assertEqual(
+            run(
+                side(files=inplace, plain={"plain": [[1, 100]], "inBlock": []}),
+                side(files=rewrap),
+            )[0],
+            "match",
+        )
+        self.assertEqual(run(side(files=inplace), side(files=rewrap))[0], "undecided")
+        listing = run(
+            side(files=inplace, plain={"plain": [[1, 9]], "inBlock": []}),
+            side(files=rewrap),
+        )
+        self.assertEqual(
+            listing[0], "undecided"
+        )  # line 11 is inside a block in the base
+
+    def test_a_conflicting_source_reply_is_undecided(self):
+        # Codex r2 finding 4.
+        status, dims, _ = run(side("no-change"), side("no-change", conflicts=["x"]))
+        self.assertEqual((status, dims["conflicts"]), ("undecided", ["x"]))
+
     def test_one_sided_and_pending(self):
         self.assertEqual(run(None, side())[0], "eric-only")
         self.assertEqual(run(None, side(state="pending"))[0], "eric-pending")
@@ -87,7 +142,10 @@ class Decide(unittest.TestCase):
         long = "Applications {} call this command only after the example object was created and bound."
         ours = {F: ["+" + long.format("must")]}
         eric = {F: ["+" + long.format("may")]}
-        status, dims, reasons = run(side(files=ours), side(files=eric))
+        status, dims, reasons = run(
+            side(files=ours, plain={"plain": [[1, 100]], "inBlock": []}),
+            side(files=eric),
+        )
         self.assertEqual(status, "undecided")
         self.assertGreater(dims["similarity"], 0.85)
         self.assertTrue(any("edits differ" in r for r in reasons))
