@@ -54,6 +54,7 @@ One JSON file, install-local, **outside the repository checkout**. Intake refuse
   "groupDir": "/home/op/khr-install/groups/khrbotnv",
   "jobsDir": "/home/op/khr-install/groups/khrbotnv/jobs",
   "agentGroupId": "ag-example",
+  "replyGroupDir": "/home/op/khr-install/groups/khr-publisher",
   "intervalSeconds": 15
 }
 ```
@@ -77,6 +78,7 @@ One JSON file, install-local, **outside the repository checkout**. Intake refuse
 | `maxPagesPerScan` | to-do pages read per poll, across the sweep, default 20 (100 per page) |
 | `doneIntervalSeconds` | the shortest time between the starts of two sweeps, default 10 (0 allowed) |
 | `modelAliases` | the `{model=…}` alias set, copied from the source bot's config. With none, every `{model=…}` block is rejected as `unknown-model`. A valid block is still rejected for now (see "Model overrides") |
+| `replyGroupDir` | optional: khr-publisher's group folder on the host (not `groupDir`). For a rejection the author can fix (`empty-command`, `invalid-model-block`, `unknown-model`, `model-override-unsupported`), intake writes one `khr-reply-request/1` file into its `replies/`, through the same staging checks. The publisher posts a fixed reply once (`reply.py rejections`). Without the key, those rejections stay silent on GitLab |
 | `drainRequests` | the share of `maxRequestsPerProject` kept for draining the queue, default half. It must be at least `snapshotPagesPerPoll + 4` (see "Errors and limits"). Discovery gets the rest, which must be at least 1 request per poll. Drain also gets what discovery did not use |
 | `snapshotPagesPerPoll` | discussion pages read per request per poll, default 10. Each snapshot is read twice (see "Stable snapshot"). A longer list is read over several polls; there is no upper limit |
 | `confirmTimeoutSeconds` | how long to wait for the line in `inbound.db`, default 30 |

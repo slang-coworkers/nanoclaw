@@ -223,7 +223,8 @@ Still to come: the full toolchain image.
   - Staging starts at the host-owned agent group folder and walks every component below it by directory descriptors with `O_NOFOLLOW`.
   - At execution time, the first step of `khr-implement` runs `khr-intake/scripts/verify_source.py`. It re-reads the note and stops the job when the note was edited, deleted or is no longer eligible. A replay job (`replay-dry-run`) skips this check.
   - A handover manifest older than the last accepted one for its deployment is refused.
-- **Left for go-live.** Marking to-dos done is a GitLab write. It belongs to the publisher, behind the go-live gate below, not to intake.
+- **To-dos.** Marking a to-do done is a GitLab write. The publisher does it, behind the go-live gate below, not intake: after a publish or a reply, `publish.py` marks the request's own to-do done (one to-do, by id; never "mark all").
+- **Replies without a publish.** A job that ends `rejected`, `blocked`, `no-change` or `complete-with-incidents` sends a reply package; the publisher posts its note once. A rejection the author can fix is queued by intake (`replyGroupDir`) and posted by `reply.py rejections`. A job that stops without `finish_job.py` has no outcome, so it gets no reply.
 - **Webhook.** The earlier plan for GitLab webhook support in nv-main is now an optional later source. It would plug in as a second `EventSource`, with no change to gating, staging, state or injection.
 - **Known gap: model overrides.** A valid `{model=…}` block is rejected with a reply, because the job runs on the group's default model only. This is deliberate until a per-job model exists.
 - **Known gap.** In shadow mode the source bot may delete a to-do soon after marking it done. A to-do deleted between two polls is missed. A webhook source would close that gap.
@@ -334,6 +335,8 @@ At cutover, the new install takes over the source bot's account. It must not ans
 - the pending replies, with their markers;
 - every publication, with a status: `failed`, `mr-open`, `pushed` or `unpushed`;
 - a regex for the source's reply marker, `<!-- khrbot:<kind>:<job id> -->`.
+
+The pending replies are sent by khr-publisher at cutover: copy the manifest to `<khr-publisher group>/khr-handover.json` and send `KHR_REPLIES owed` (`reply.py owed`). Each reply is a fixed template that ends with the source's marker, so nothing the source already posted is repeated. Every khr reply to an MR request (publish note, reply package, rejection, owed reply) is posted in the request's discussion, like the source bot's. An owed reply on an MR discussion is posted in that discussion, where the source looks for its markers. An owed `ack` for a job that was still open becomes that job's terminal reply, with the source's `failed` marker, so an older acknowledgement on GitLab does not hide it.
 
 It holds no request text, note bodies, errors, URLs or tokens. `validate_manifest.py` checks the contract. The intake side reuses it.
 

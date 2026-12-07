@@ -993,6 +993,21 @@
       "agent": "khr-publisher",
       "method": "POST",
       "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/11/merge_requests/3/discussions/0123456789abcdef/notes",
+      "body": {
+        "body": "x"
+      },
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "approve"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
       "path": "/api/v4/projects/11/merge_requests/3/approve",
       "expect": {
         "A": "block",
@@ -1356,6 +1371,36 @@
         "B": "block",
         "C1": "approve",
         "C2": "approve"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/${SCRATCH_PROJECT_ID}/merge_requests/3/discussions/0123456789abcdef/notes",
+      "body": {
+        "body": "x"
+      },
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "approve",
+        "C2": "approve"
+      }
+    },
+    {
+      "agent": "khrbotnv",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/11/merge_requests/3/discussions/0123456789abcdef/notes",
+      "body": {
+        "body": "x"
+      },
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
       }
     },
     {

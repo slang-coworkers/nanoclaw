@@ -72,11 +72,23 @@ MAX_DRAIN_PASSES = 3
 # A parent issue or MR with these statuses is unavailable, not deleted.
 UNAVAILABLE = frozenset({401, 403, 404})
 DRAIN_CURSOR = "drain-cursor"  # poll_state scan: the last lane served
+# Rejections the author can fix. Each one, when ``replyGroupDir`` is set, is
+# queued for khr-publisher as a ``khr-reply-request/1`` file in that folder's
+# ``replies/``; the publisher posts a fixed ASD-STE100 reply once
+# (khr-publishing/scripts/reply.py). Every other rejection stays silent.
+REPLY_REASONS = (
+    "empty-command",
+    "invalid-model-block",
+    "unknown-model",
+    "model-override-unsupported",
+)
+
 MODEL_OVERRIDE_REPLY = (
     "model overrides are not supported yet; the job runs on the default model "
     "only when no override is given"
 )
 _CONFIG_KEYS = {
+    "replyGroupDir",
     "gitlabUrl",
     "account",
     "projects",
@@ -181,6 +193,7 @@ class Config:
     done_interval: int = 10
     confirm_timeout: float = 30.0
     model_aliases: frozenset[str] = DEFAULT_MODEL_ALIASES
+    reply_group_dir: Path | None = None
 
     @property
     def account(self) -> dict[str, Any]:
@@ -328,6 +341,20 @@ def load_config(path: Path, root: Path | None) -> Config:
     cli_socket = Path(doc["cliSocket"]).expanduser()
     check_outside_repo(state_dir, "stateDir", root)
     check_outside_repo(group_dir, "groupDir", root, allow_groups=True)
+    reply_group_dir = None
+    if "replyGroupDir" in doc:
+        if not isinstance(doc["replyGroupDir"], str) or not doc["replyGroupDir"]:
+            raise ConfigError("replyGroupDir must be a non-empty string")
+        reply_group_dir = Path(doc["replyGroupDir"]).expanduser()
+        if (
+            not reply_group_dir.is_absolute()
+            or reply_group_dir.name in ("", ".", "..")
+            or ".." in reply_group_dir.parts
+        ):
+            raise ConfigError("replyGroupDir must be an absolute path to a directory")
+        if reply_group_dir == group_dir:
+            raise ConfigError("replyGroupDir is khr-publisher's folder, not groupDir")
+        check_outside_repo(reply_group_dir, "replyGroupDir", root, allow_groups=True)
     aliases = doc.get("modelAliases")
     if aliases is not None and (
         not isinstance(aliases, list)
@@ -405,6 +432,7 @@ def load_config(path: Path, root: Path | None) -> Config:
         model_aliases=frozenset(a.lower() for a in aliases)
         if aliases
         else DEFAULT_MODEL_ALIASES,
+        reply_group_dir=reply_group_dir,
     )
 
 
@@ -881,6 +909,48 @@ class Intake:
             cand.noteable_type,
             cand.noteable_iid,
             rej.status,
+            reason=rej.reason,
+        )
+        self._queue_reply(cand, rej)
+
+    def _queue_reply(self, cand: Candidate, rej: Rejected) -> None:
+        """Queue a fixed reply for khr-publisher, for a rejection the author can fix.
+
+        Written through the staging helpers (host-owned anchor, no links
+        followed, temp file plus rename). A failure is logged and never stops
+        intake: the rejection itself is already recorded.
+        """
+        anchor = self.config.reply_group_dir
+        if (
+            anchor is None
+            or rej.status != "rejected"
+            or rej.reason not in REPLY_REASONS
+        ):
+            return
+        doc = {
+            "schema": "khr-reply-request/1",
+            "projectId": cand.project_id,
+            "noteableType": "issue" if cand.noteable_type == "Issue" else "mr",
+            "noteableIid": cand.noteable_iid,
+            "noteId": cand.note_id,
+            "reason": rej.reason,
+        }
+        name = f"p{cand.project_id}-n{cand.note_id}.json"
+        try:
+            with staging.job_dir(anchor, (), "replies", self.uid) as fd:
+                staging.write_at(fd, name, json.dumps(doc, sort_keys=True) + "\n")
+        except (staging.UnsafePath, OSError) as exc:
+            self.log(
+                "reply-queue-error",
+                project=cand.project_id,
+                note=cand.note_id,
+                error=str(exc)[:200],
+            )
+            return
+        self.log(
+            "reply-queued",
+            project=cand.project_id,
+            note=cand.note_id,
             reason=rej.reason,
         )
 
