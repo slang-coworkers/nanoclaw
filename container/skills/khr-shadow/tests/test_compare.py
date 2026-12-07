@@ -5,7 +5,6 @@ import unittest
 import helpers  # noqa: F401
 from compare import DEFAULT_THRESHOLDS, decide
 
-PROSE = [".adoc"]
 BASE = "a" * 40
 
 
@@ -16,7 +15,6 @@ def side(
     state="final",
     base=BASE,
     complete=True,
-    plain=None,
     conflicts=(),
 ):
     repos = {}
@@ -35,8 +33,6 @@ def side(
             "opaque": None,
             "hunks": [{"oldStart": 10, "lines": list(lines)}],
         }
-        if plain is not None:
-            entry["files"][path]["plain"] = plain
     return {
         "state": state,
         "outcome": outcome,
@@ -47,7 +43,7 @@ def side(
 
 
 def run(ours, eric):
-    return decide(ours, eric, DEFAULT_THRESHOLDS, PROSE)
+    return decide(ours, eric, DEFAULT_THRESHOLDS)
 
 
 F = ("grp/docs", "ch/a.adoc")
@@ -70,7 +66,8 @@ class Decide(unittest.TestCase):
         self.assertEqual(run(side(files=ours), side(files=eric))[0], "undecided")
         self.assertEqual(run(side(files=ours), side(files=ours))[0], "match")
 
-    def test_rewrap_matches_only_with_our_plain_map(self):
+    def test_a_rewrap_is_undecided_for_the_judge(self):
+        # Round 6: no reflow; a re-wrapped paragraph is a difference.
         inplace = {F: [" The value must", "-be zero here", "+be one here", " today."]}
         rewrap = {
             F: [
@@ -81,21 +78,10 @@ class Decide(unittest.TestCase):
                 "+one here today.",
             ]
         }
-        self.assertEqual(
-            run(
-                side(files=inplace, plain={"plain": [[1, 100]], "inBlock": []}),
-                side(files=rewrap),
-            )[0],
-            "match",
-        )
-        self.assertEqual(run(side(files=inplace), side(files=rewrap))[0], "undecided")
-        listing = run(
-            side(files=inplace, plain={"plain": [[1, 9]], "inBlock": []}),
-            side(files=rewrap),
-        )
-        self.assertEqual(
-            listing[0], "undecided"
-        )  # line 11 is inside a block in the base
+        status, _, reasons = run(side(files=inplace), side(files=rewrap))
+        self.assertEqual(status, "undecided")
+        self.assertTrue(any("edits differ" in r for r in reasons))
+        self.assertEqual(run(side(files=rewrap), side(files=rewrap))[0], "match")
 
     def test_a_conflicting_source_reply_is_undecided(self):
         # Codex r2 finding 4.
@@ -142,10 +128,7 @@ class Decide(unittest.TestCase):
         long = "Applications {} call this command only after the example object was created and bound."
         ours = {F: ["+" + long.format("must")]}
         eric = {F: ["+" + long.format("may")]}
-        status, dims, reasons = run(
-            side(files=ours, plain={"plain": [[1, 100]], "inBlock": []}),
-            side(files=eric),
-        )
+        status, dims, reasons = run(side(files=ours), side(files=eric))
         self.assertEqual(status, "undecided")
         self.assertGreater(dims["similarity"], 0.85)
         self.assertTrue(any("edits differ" in r for r in reasons))
@@ -266,10 +249,13 @@ class CodexRound5(unittest.TestCase):
 
         old = ("a b " * 40000).rstrip()
         new = ("b a " * 40000).rstrip()
-        change = {F: [f"-{old}", f"+{new}"]}
-        plain = {"plain": [[1, 100]], "inBlock": [], "lines": 100}
+        same = {F: [f"-{old}", f"+{new}"]}
+        spaced = {F: [f"-{old}", f"+{new} "]}
         start = time.monotonic()
-        status, _, reasons = run(side(files=change, plain=plain), side(files=change))
+        self.assertEqual(run(side(files=same), side(files=same))[0], "match")
+        self.assertEqual(run(side(files=same), side(files=spaced))[0], "undecided")
         self.assertLess(time.monotonic() - start, 2.0)
+        big = {F: ["-x", "+y"] * 3000}  # more lines than maxAlignTokens
+        status, _, reasons = run(side(files=big), side(files=big))
         self.assertEqual(status, "undecided")
         self.assertIn("too-large-to-align", " ".join(reasons))

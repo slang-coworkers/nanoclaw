@@ -176,7 +176,16 @@ def authority(netloc: str, scheme: str = "https") -> str:
 
 
 def _mr_url(url: str, host: str) -> tuple[str, int] | None:
-    parts = urllib.parse.urlsplit(url)
+    """The (project path, iid) of an MR URL on ``host``; None for anything else.
+
+    A URL that does not even parse (``urlsplit`` raises on a bad IPv6 host,
+    say) is None too: the caller counts it as a link it cannot inspect.
+    """
+    try:
+        parts = urllib.parse.urlsplit(url)
+        _ = parts.port  # raises on a malformed port
+    except ValueError:
+        return None
     path = parts.path.rstrip("/")
     hit = re.fullmatch(r"/(?P<project>.+)/-/merge_requests/(?P<iid>[0-9]+)", path)
     if (

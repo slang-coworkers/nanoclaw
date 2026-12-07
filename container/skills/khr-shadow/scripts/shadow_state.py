@@ -21,7 +21,7 @@ exclusive ``flock`` for ``collect``, ``compare`` and ``run``.
   discovery window and its next events page), so no item starves another.
 
 A verdict's fingerprint is the pair's fingerprint combined with the policy
-digest (thresholds, prose extensions, source identity, judge settings, every
+digest (thresholds, source identity, judge settings, every
 script and ``POLICY_VERSION``), so a policy or code change re-compares every pair.
 """
 

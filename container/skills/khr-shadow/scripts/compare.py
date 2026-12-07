@@ -32,9 +32,10 @@ rules are only applied to complete evidence.
    - Tests ``pass`` against ``fail``: ``mismatch``.
    - ``match`` only when every repository is complete on both sides, both
      sides diffed from the **same base commit**, no file is opaque (binary,
-     mode, rename, empty file, too large, unparsed), every file has the same
-     operation, and every file's ordered, located edit list is identical (see
-     ``diffnorm.py``).
+     mode, rename, empty file, too large, too large to align, undecodable,
+     control character, unparsed), every file has the same operation, and
+     every file's ordered, located list of exact-line edits is identical (see
+     ``diffnorm.py``; a re-wrapped paragraph is a difference, for the judge).
    - Anything else is undecided. ``similarity`` is reported as a triage
      signal for the judge; it never makes a match.
 """
@@ -48,7 +49,6 @@ from diffnorm import (
     FileChange,
     jaccard,
     similarity,
-    structural_change,
     summarize,
 )
 
@@ -66,27 +66,6 @@ def side_files(side: dict[str, Any]) -> dict[str, dict[str, FileChange]]:
         }
         for repo, entry in (side.get("repos") or {}).items()
     }
-
-
-def plain_maps(
-    side: dict[str, Any], other: dict[str, Any] | None = None
-) -> dict[tuple[str, str], dict | None]:
-    """Our side's base-file plain-line maps, by (repo, path).
-
-    A file whose diff changes structure on *either* side (``structural_change``)
-    gets no map, so both sides compare it exactly.
-    """
-    maps = {
-        (repo, p): FileChange.from_json(c).plain
-        for repo, entry in (side.get("repos") or {}).items()
-        for p, c in (entry.get("files") or {}).items()
-    }
-    for s in (side, other or {}):
-        for repo, entry in (s.get("repos") or {}).items():
-            for p, c in (entry.get("files") or {}).items():
-                if structural_change(FileChange.from_json(c)):
-                    maps[(repo, p)] = None
-    return maps
 
 
 def incomplete_repos(side: dict[str, Any], name: str) -> list[str]:
@@ -113,7 +92,6 @@ def decide(
     ours: dict | None,
     eric: dict | None,
     thresholds: dict[str, float],
-    prose: list[str],
     max_align_tokens: int = DEFAULT_MAX_ALIGN_TOKENS,
 ) -> tuple[str, dict[str, Any], list[str]]:
     pending = _pending_status(ours, eric)
@@ -145,9 +123,8 @@ def decide(
 
     # Both sides are tokenized with our side's base-file map: a match needs the
     # same base anyway, so the map describes Eric's base file too.
-    plain = plain_maps(ours, eric)
-    a = summarize(side_files(ours), prose, plain, max_align_tokens)
-    b = summarize(side_files(eric), prose, plain, max_align_tokens)
+    a = summarize(side_files(ours), max_align_tokens)
+    b = summarize(side_files(eric), max_align_tokens)
     repos_a, repos_b = set(ours.get("repos") or {}), set(eric.get("repos") or {})
     files_a, files_b = set(a.files), set(b.files)
     fj, ij = jaccard(files_a, files_b), jaccard(a.identifiers, b.identifiers)

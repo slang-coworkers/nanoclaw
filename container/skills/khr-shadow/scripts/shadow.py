@@ -51,7 +51,7 @@ from shadow_state import StateError, Store, verdict_fingerprint
 
 SCRIPTS = Path(__file__).resolve().parent
 # Bump on any change to what makes a verdict, beyond the code hash below.
-POLICY_VERSION = 6
+POLICY_VERSION = 7
 
 REPORT_SCHEMA = "khr-shadow-report/1"
 FINAL_STATUSES = frozenset(
@@ -107,7 +107,6 @@ KEYS = {
     "maxAlignTokens",
     "maxBundleBytes",
     "maxObjectBytes",
-    "proseExtensions",
     "thresholds",
     "judge",
 }
@@ -136,6 +135,11 @@ def load_config(path: Path, root: Path | None) -> dict[str, Any]:
         raise ConfigError(f"cannot read config: {type(exc).__name__}") from None
     if not isinstance(raw, dict):
         raise ConfigError("config must be an object")
+    if "proseExtensions" in raw:
+        raise ConfigError(
+            "proseExtensions was removed: every file compares exactly, "
+            "and re-wrapping goes to the judge"
+        )
     unknown = sorted(set(raw) - KEYS)
     if unknown:
         raise ConfigError(f"unknown config keys: {unknown}")
@@ -178,11 +182,6 @@ def load_config(path: Path, root: Path | None) -> dict[str, Any]:
         for v in passthrough
     ):
         raise ConfigError("judge.envPassthrough must be a list of variable names")
-    prose = raw.get("proseExtensions", [".adoc"])
-    if not isinstance(prose, list) or any(e != ".adoc" for e in prose):
-        raise ConfigError(
-            "proseExtensions may only be [] or ['.adoc']: other files compare exactly"
-        )
     since = raw.get("discoverSince")
     if since is not None:
         try:
@@ -216,7 +215,6 @@ def load_config(path: Path, root: Path | None) -> dict[str, Any]:
             raw.get("maxAlignTokens", DEFAULT_MAX_ALIGN_TOKENS), "maxAlignTokens"
         ),
         "maxObjectBytes": _int(raw.get("maxObjectBytes", 4 << 30), "maxObjectBytes"),
-        "proseExtensions": prose,
         "thresholds": thresholds,
         "judge": {
             "enabled": bool(j.get("enabled", True)),
@@ -268,7 +266,6 @@ def policy_digest(cfg: dict) -> str:
         "sourceUserId": cfg["sourceUserId"],
         "sourceDeployment": cfg["sourceDeployment"],
         "thresholds": cfg["thresholds"],
-        "proseExtensions": cfg["proseExtensions"],
         "projects": sorted(cfg["projects"]),
         "maxAlignTokens": cfg["maxAlignTokens"],
         "judge": {
@@ -330,7 +327,6 @@ def our_identity(cfg: dict) -> str:
                 cfg["maxBundleBytes"],
                 cfg["maxObjectBytes"],
             ],
-            "prose": list(cfg["proseExtensions"]),
             "version": POLICY_VERSION,
         }
     )
@@ -425,7 +421,6 @@ class Collector:
             cfg["maxDiffBytes"],
             cfg["maxBundleBytes"],
             cfg["maxObjectBytes"],
-            prose=tuple(cfg["proseExtensions"]),
         )
         tmp = _tmp_root(cfg)
         refused: dict[tuple[int, int], str] = {}
@@ -529,7 +524,10 @@ class Collector:
         New events append at the end, so a finished pass keeps its last page
         and the next run starts there. Every known thread is read on its turn,
         so discovery only adds threads. The saved page is bound to the source
-        identity and window: any change starts again from page 1.
+        identity, the project set and the window: any change starts again from
+        page 1. ``--refresh`` starts a refresh traversal from page 1 and marks
+        it in the saved state; a budget-limited refresh resumes it on the next
+        ``--refresh`` run, and a new one starts only after it completed.
         """
         cfg, store = self.cfg, self.store
         raw = store.get_meta("discover")
@@ -539,12 +537,15 @@ class Collector:
         ident = _digest(
             {"source": self.identity(None), "projects": sorted(cfg["projects"])}
         )
-        if (
-            self.refresh
-            or state.get("since") != cfg["discoverSince"]
-            or state.get("identity") != ident
-        ):
-            state = {"since": cfg["discoverSince"], "identity": ident, "page": 1}
+        if state.get("since") != cfg["discoverSince"] or state.get("identity") != ident:
+            state = {
+                "since": cfg["discoverSince"],
+                "identity": ident,
+                "page": 1,
+                "refreshing": self.refresh,
+            }
+        elif self.refresh and not state.get("refreshing"):
+            state.update(page=1, refreshing=True)
         found_new = 0
         try:
             for _ in range(cfg["maxPagesPerList"]):
@@ -560,6 +561,7 @@ class Collector:
                 store.add_threads(fresh)
                 found_new += len(fresh)
                 if not nxt:
+                    state["refreshing"] = False  # the traversal is complete
                     break
                 state["page"] = nxt
                 store.set_meta("discover", json.dumps(state))
@@ -660,6 +662,24 @@ class Collector:
                 status=getattr(exc, "status", None),
                 error=type(exc).__name__,
             )
+            # The thread's current source evidence could not be read or parsed
+            # in full, so no earlier snapshot from it still stands: each pair's
+            # source side becomes "invalid" (undecided, not final), and the
+            # next run reads the thread afresh.
+            reason = f"source thread unreadable ({type(exc).__name__})"
+            for key, pair in sorted(self.pairs.items()):
+                if _thread_key(pair["thread"]) != thread or pair["eric"] is None:
+                    continue
+                invalid = {
+                    "state": "invalid",
+                    "reason": reason,
+                    "outcome": None,
+                    "identity": ident,
+                }
+                if pair["eric"] != invalid:
+                    pair["eric"] = invalid
+                    self.save(key)
+            self.store.set_thread(thread, None)
 
     def identity(self, thread: tuple[int, str, int] | None) -> str:
         return source_identity(self.cfg, thread)
@@ -773,18 +793,22 @@ def compare(cfg: dict, store: Store, log, use_judge: bool) -> int:
         stale = identity_problems(cfg, pair)
         if prev and prev["final"] and prev["fingerprint"] == fp and not stale:
             continue
-        if not stale and (pair.get("ours") or {}).get("state") == "invalid":
+        invalid = [
+            (name, side.get("reason"))
+            for name, side in (("our", pair.get("ours")), ("source", pair.get("eric")))
+            if side and side.get("state") == "invalid"
+        ]
+        if not stale and invalid:
             store.save_verdict(
                 key,
                 {
                     "fingerprint": fp,
                     "status": "undecided",
                     "source": "script",
-                    "dimensions": {"oursInvalid": pair["ours"].get("reason")},
+                    "dimensions": {"invalid": {n: r for n, r in invalid}},
                     "reasons": [
-                        "our-side-invalid: "
-                        + str(pair["ours"].get("reason"))
-                        + "; its earlier result no longer stands"
+                        f"{n}-side-invalid: {r}; its earlier result no longer stands"
+                        for n, r in invalid
                     ],
                     "judgeAttempts": 0,
                     "judgeError": None,
@@ -820,7 +844,6 @@ def compare(cfg: dict, store: Store, log, use_judge: bool) -> int:
             pair["ours"],
             pair["eric"],
             cfg["thresholds"],
-            cfg["proseExtensions"],
             cfg["maxAlignTokens"],
         )
         verdict = {

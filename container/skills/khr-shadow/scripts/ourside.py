@@ -42,7 +42,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from diffnorm import is_prose, parse_git_diff, prose_map
+from diffnorm import parse_git_diff
 from markers import tests_category
 
 JOB_DIR = re.compile(r"p(?P<pid>[0-9]+)-(?P<k>[im])(?P<iid>[0-9]+)-n(?P<note>[0-9]+)")
@@ -67,7 +67,6 @@ class Limits:
         bundle: int,
         objects: int,
         timeout: float = 600,
-        prose: tuple[str, ...] = (".adoc", ".txt", ".md"),
     ):
         self.diff, self.bundle, self.objects, self.timeout = (
             diff,
@@ -75,7 +74,6 @@ class Limits:
             objects,
             timeout,
         )
-        self.prose = tuple(prose)
 
 
 # --- descriptor-relative access ------------------------------------------------
@@ -310,24 +308,6 @@ def diff_from_bundle(
         )  # split on LF, decoded strictly
         if problems:
             return {}, "git diff not fully understood: " + "; ".join(problems[:3])
-        for path, change in files.items():
-            if change.op == "added" or change.opaque or not is_prose(path, lim.prose):
-                continue
-            # The base file's plain paragraph lines: where re-wrapping may be ignored.
-            blob = tmp / "base-blob"
-            blob.unlink(missing_ok=True)
-            code = _run_git(
-                tmp,
-                [*args, "cat-file", "blob", f"{base}:{path}"],
-                lim.diff + 1,
-                lim.timeout,
-                stdout=blob,
-            )
-            if code == 0 and blob.stat().st_size <= lim.diff:
-                try:
-                    change.plain = prose_map(blob.read_bytes().decode("utf-8"))
-                except UnicodeDecodeError:
-                    change.plain = None
         return {p: c.to_json() for p, c in sorted(files.items())}, None
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

@@ -234,7 +234,10 @@ usage IDs (VUIDs) are added, removed or changed, what the normative text says
 markup exactly as written, and whether tests pass or fail.
 
 Not substance: wording, phrasing, line wrapping of plain paragraphs, commit
-messages and the prose of the replies.
+messages and the prose of the replies. Line wrapping and spacing ARE substance
+in code, listings, tables and literal blocks, and in any file that may be
+included into one (an include:: target, a fragment): when unsure which, answer
+"unsure".
 
 Answer "same" only when a reviewer would accept either result as the same
 change; "different" when they differ in substance; "unsure" when you cannot

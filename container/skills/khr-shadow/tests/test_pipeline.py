@@ -5,6 +5,7 @@ import os
 import sqlite3
 import stat
 import unittest
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from unittest import mock
@@ -47,18 +48,29 @@ class Pipeline(unittest.TestCase):
 
     # --- matching rules end to end ----------------------------------------------
 
-    def test_rewrap_and_whitespace_match_without_judge(self):
+    def test_rewrap_and_whitespace_go_to_the_judge(self):
+        # Round 6: no reflow. The script leaves a re-wrap undecided; only the
+        # judge may call it the same.
         self.assertNotEqual(OURS_IN_PLACE, ERIC_REWRAPPED)
         self.w.our_job(9001, files={ADOC: OURS_IN_PLACE})
         self.w.ack(9001)
         head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-9001")
         self.w.eric_reply(9001, "complete", head=head)
+        code, _, err = self.w.run("run", "--no-judge")
+        self.assertEqual(code, 0, err)
+        row = self.pair(9001)
+        self.assertEqual(
+            (row["status"], row["verdictSource"], row["final"]),
+            ("undecided", "script", False),
+        )
+        self.assertTrue(any("edits differ" in r for r in row["reasons"]))
+        self.assertEqual(row["dimensions"]["identifiers"]["onlyEric"], [])
         code, _, err = self.w.run("run")
         self.assertEqual(code, 0, err)
         row = self.pair(9001)
         self.assertEqual(
             (row["status"], row["verdictSource"], row["final"]),
-            ("match", "script", True),
+            ("codex-judged-same", "codex", True),
         )
         self.assertEqual(
             (
@@ -74,7 +86,7 @@ class Pipeline(unittest.TestCase):
             ),
             ("versions", True),
         )
-        self.assertEqual(self.w.judge_calls(), 0)
+        self.assertEqual(self.w.judge_calls(), 1)
 
     def test_different_identifiers_mismatch(self):
         self.w.our_job(9002, files={XML: xml_with("vkCmdAlphaExample")})
@@ -175,7 +187,7 @@ class Pipeline(unittest.TestCase):
         helpers.git(self.w.seed, "push", "-q", str(self.w.cache / "docs"), "prior")
         self.w.base = prior  # our job's base is the MR head when the request came in
         self.w.our_job(note, iid=12, kind="mr", files={ADOC: OURS_IN_PLACE})
-        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, f"eric-{note}")
+        head = self.w.commit_variant({ADOC: OURS_IN_PLACE}, f"eric-{note}")
         key = f"dep1:p{PID}:merge-request-discussion-note:12:abc123:{note}"
         self.w.add_note(
             "mr",
@@ -441,7 +453,7 @@ class Pipeline(unittest.TestCase):
         self.w.run(
             "run",
             thresholds={"fileJaccardMismatchBelow": 0.4},
-            proseExtensions=[],
+            maxAlignTokens=4000,
         )
         self.assertEqual(self.w.judge_calls(), 3)
         self.assertEqual(self.pair(9995)["status"], "codex-judged-same")
@@ -542,7 +554,7 @@ class Pipeline(unittest.TestCase):
 
     def test_r2_6_compare_uses_straight_true(self):
         self.w.our_job(10707, files={ADOC: OURS_IN_PLACE})
-        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-10707")
+        head = self.w.commit_variant({ADOC: OURS_IN_PLACE}, "eric-10707")
         self.w.eric_reply(10707, "complete", head=head)
         transport = self.w.transport()
         self.assertEqual(self.w.run("run", transport=transport)[0], 0)
@@ -554,7 +566,7 @@ class Pipeline(unittest.TestCase):
 
     def test_r2_7_an_edited_reply_linking_another_mr_reads_again(self):
         self.w.our_job(10708, files={ADOC: OURS_IN_PLACE})
-        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-10708")
+        head = self.w.commit_variant({ADOC: OURS_IN_PLACE}, "eric-10708")
         key = self.w.eric_reply(10708, "complete", head=head)  # MR !7, the same change
         self.assertEqual(self.w.run("run")[0], 0)
         self.assertEqual(self.pair(10708)["status"], "match")
@@ -576,7 +588,7 @@ class Pipeline(unittest.TestCase):
 
     def test_r2_8_mr_fetching_resumes_and_both_threads_finish(self):
         self.w.our_job(10709, iid=5, files={ADOC: OURS_IN_PLACE})
-        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-10709")
+        head = self.w.commit_variant({ADOC: OURS_IN_PLACE}, "eric-10709")
         self.w.eric_reply(10709, "complete", iid=5, head=head)
         self.w.our_job(10710, iid=6, status="no-change")
         self.w.eric_reply(10710, "complete", iid=6)
@@ -804,18 +816,21 @@ class Pipeline(unittest.TestCase):
         self.w.run("run", "--no-judge")
         self.assertEqual(self.pair(10901)["status"], "match")
         other = {"username": "someone-else", "userId": 901}
-        # Recollection fails (every GET refused): the old side must not decide.
+        # The plain compare command alone refuses the old side.
+        self.w.run("compare", "--no-judge", sourceAccount=other)
+        self.w.run("report", sourceAccount=other)
+        row = self.pair(10901)
+        self.assertEqual((row["status"], row["final"]), ("undecided", False))
+        self.assertTrue(row["reasons"][0].startswith("identity-changed: eric"))
+        # Recollection fails (every GET refused): the old side must not decide;
+        # since round 6 the unreadable thread invalidates it outright.
         code, _, _ = self.w.run(
             "run", "--no-judge", sourceAccount=other, transport=FakeGitLab({})
         )
         self.assertEqual(code, 1)
         row = self.pair(10901)
         self.assertEqual((row["status"], row["final"]), ("undecided", False))
-        self.assertTrue(row["reasons"][0].startswith("identity-changed: eric"))
-        # The plain compare command alone refuses too.
-        self.w.run("compare", "--no-judge", sourceAccount=other)
-        self.w.run("report", sourceAccount=other)
-        self.assertEqual(self.pair(10901)["status"], "undecided")
+        self.assertTrue(row["reasons"][0].startswith("source-side-invalid"))
         # Our side is bound as well: a changed our-side limit, compare only.
         self.w.run("run", "--no-judge")
         self.assertEqual(self.pair(10901)["status"], "match")
@@ -1136,6 +1151,94 @@ class Pipeline(unittest.TestCase):
             )  # read-only commands still work
         finally:
             held.close()
+
+    # --- Codex round 6 regressions ---------------------------------------------
+
+    def test_r6_1_proseextensions_is_refused(self):
+        code, _, err = self.w.run("status", proseExtensions=[".adoc"])
+        self.assertEqual(code, 2)
+        self.assertIn("proseExtensions was removed", err)
+
+    def test_r6_2_a_malformed_mr_url_in_a_newer_reply_is_a_conflict(self):
+        self.w.our_job(11201, status="no-change")
+        self.w.eric_reply(11201, "complete")
+        self.w.run("run", "--no-judge")
+        self.assertEqual(
+            (self.pair(11201)["status"], self.pair(11201)["final"]), ("match", True)
+        )
+        head = self.w.commit_variant({ADOC: OURS_IN_PLACE}, "eric-11201")
+        self.w.eric_reply(
+            11201,
+            "complete",
+            head=head,
+            summary="See https://[broken/merge_requests/7",
+            at="2026-12-01T12:00:00Z",
+        )
+        for args in (("run", "--no-judge"), ("run", "--refresh", "--no-judge")):
+            code, _, err = self.w.run(*args)
+            self.assertEqual(code, 0, err)
+            self.assertNotIn("thread-error", err)
+            row = self.pair(11201)
+            self.assertEqual((row["status"], row["final"]), ("undecided", False))
+            self.assertIn("an MR link we cannot inspect", " ".join(row["reasons"]))
+            self.assertEqual(
+                len(row["eric"]["replyNoteIds"]), 2
+            )  # the new reply counts
+
+    def test_r6_2_an_unreadable_thread_invalidates_its_stored_source_side(self):
+        self.w.our_job(11202, status="no-change")
+        self.w.eric_reply(11202, "complete")
+        self.w.run("run", "--no-judge")
+        self.assertEqual(self.pair(11202)["status"], "match")
+        routes = {k: v for k, v in self.w.routes.items() if "/notes" not in k}
+        code, _, err = self.w.run(
+            "run", "--no-judge", transport=helpers.FakeGitLab(routes)
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("thread-error", err)
+        row = self.pair(11202)
+        self.assertEqual((row["status"], row["final"]), ("undecided", False))
+        self.assertTrue(row["reasons"][0].startswith("source-side-invalid"))
+        # Readable again: it decides again.
+        self.w.run("run", "--no-judge")
+        self.assertEqual(self.pair(11202)["status"], "match")
+
+    def test_r6_4_a_budget_limited_refresh_resumes_instead_of_restarting(self):
+        events = [
+            {
+                "project_id": PID,
+                "target_id": 71000 + i,
+                "note": {
+                    "id": 71000 + i,
+                    "noteable_type": "Issue",
+                    "noteable_iid": 60 + i,
+                    "body": f"x\n\n<!-- khrbot:complete:dep1:p{PID}:issue-note:{81000 + i} -->",
+                },
+            }
+            for i in range(4)
+        ]  # fmt: skip; two pages of two events
+        path = f"/api/v4/users/{helpers.SOURCE_USER}/events?action=commented&after=2026-12-01&sort=asc"
+        self.w.routes[path] = events
+        for i in range(4):
+            self.w.routes[
+                f"/api/v4/projects/{PID}/issues/{60 + i}/notes?order_by=created_at&sort=asc"
+            ] = []
+
+        def pages(n: int, budget: int = 1) -> list[str]:
+            gl = helpers.FakeGitLab(self.w.routes)
+            for _ in range(n):
+                self.w.run("run", "--refresh", "--no-judge", maxRequests=budget,
+                           discoverSince="2026-12-01", transport=gl)  # fmt: skip
+            return [
+                dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(u).query)).get("page")
+                for u in gl.requests
+                if "/events" in u
+            ]
+
+        # Codex r6: three refresh runs used to request page 1 every time.
+        self.assertEqual(pages(2), ["1", "2"])
+        # That traversal completed: a new refresh starts again at page 1.
+        self.assertEqual(pages(1, budget=100), ["1", "2"])
 
 
 if __name__ == "__main__":
