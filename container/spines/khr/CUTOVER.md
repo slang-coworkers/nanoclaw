@@ -63,6 +63,7 @@ Stage A ends when N1 and N2 are both met, and N3 to N7 hold at that time.
 - [ ] khr install is up: host service, khr OneCLI, the shadow writer group and `orchestrator`. `khr-publisher` is **not** created.
 - [ ] The khr gateway holds only the read-only GitLab token (`read_api`, `read_repository`) for the bot account, with the stage A policy.
 - [ ] Intake config: `activationAfter` is the stage A start time, not the source bot's boundary. So intake never replays old history.
+- [ ] The intake service's proxy URL (and khr-shadow's two) use the khr gateway's host port (`docker port <khr gateway container> <proxy port>/tcp`), not the in-container proxy port. Checked before the env files are written.
 - [ ] `cli:local` is a member of the shadow writer group.
 - [ ] Owner OK to start stage A.
 
