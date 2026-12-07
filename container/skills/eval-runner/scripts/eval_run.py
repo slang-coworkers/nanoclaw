@@ -783,7 +783,7 @@ class Trial:
         return d
 
     @classmethod
-    def from_public(cls, row: dict, now: float) -> "Trial":
+    def from_public(cls, row: dict, now: float) -> Trial:
         """The trial a journal row describes, ready to poll again: its dispatch time comes
         back from `dispatched_at`, and a fixer PR it had found restarts its CI grace at
         `now`."""
