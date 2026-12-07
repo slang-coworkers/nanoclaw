@@ -14,6 +14,9 @@ the spend under a cap, and writes a job report that `nanoclaw-metrics.py` re-emi
                       --limit 60 --variant baseline [--repeats 3] [--budget-usd 300] [--concurrency 2]
   python3 eval_run.py ... --compare <baseline-job-id>     # paired per-task comparison with a bootstrap CI
   python3 eval_run.py ... --retry-from <job-id>           # re-run that job's timeouts/errors once
+  python3 eval_run.py ... --resume <job-id>               # continue a job whose run died (journal.jsonl)
+  python3 eval_run.py stop <job-id> [--reports DIR]       # stop a job for good (no resume afterwards)
+  python3 eval_run.py --kind review --pipeline reviewer-a ... # review trials run the production Reviewer A
 
 The models are probabilistic, so one trajectory is never compared to one trajectory:
 every task runs `--repeats` times (default 3 for triage, 2 for fixer) as independent
@@ -60,6 +63,21 @@ unresolved, never passed off as an id), the group's provider settings, the skill
 (the `github-ref` / `github-tree-sha` stamps of every installed skill) and each task's
 base commit from the manifest.
 
+Review pipelines (`--pipeline`, review kind only):
+  direct      the eval copy reads the instruction (description plus diff) and writes its
+              own review to answer.json.
+  reviewer-a  the trial runs the production review pipeline, Reviewer A of
+              /slang-pr-review (the slang-pr-review-runner skill: repro.sh, REVIEW.md and
+              the six .claude/agents reviewers), on the task's change. The runner stages
+              each task's change.patch, description and base commit (never the metadata)
+              under `<inputs-dir>/<job-id>/<task-id>/`, which the eval group mounts
+              read-only at `--inputs-mount`; the prompt only tells the eval copy to start
+              review_trial.py on them and wait. review_trial.py checks the guidance
+              fingerprint, reviews in a detached worktree at the base commit carrying the
+              arm's guidance files, converts final-review.md to answer.json within
+              `--answer-cap-chars`, and records provenance in reviewer-a.json, whose nested
+              CLI cost the budget adds to the session's own.
+
 Outputs under `<reports>/evals/` (default /workspace/agent/reports/evals/):
   <job-id>/job.json, trials.jsonl, scorecard.html, config.json, result.json,
   <job-id>/trials/<task>#r<k>__<hex>/{config.json,result.json,verifier/reward.txt}  (Harbor-style)
@@ -85,12 +103,14 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import glob
+import hashlib
 import html
 import json
 import math
 import os
 import random
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -111,10 +131,31 @@ DEFAULT_VERIFIER_TIMEOUT_SEC = 300
 # one check run before calling the trial unknown.
 DEFAULT_CI_GRACE_SEC = 900
 FALLBACK_COST_USD = {"triage": 1.5, "fixer": 20.0, "reply": 1.5, "review": 3.0}
+# The review pipelines. `reviewer-a` runs the production Reviewer A inside the trial: it
+# takes 60 to 95 minutes and its nested `claude --print` spends far more than a direct
+# review, so its trials get a longer timeout and a larger per-trial estimate.
+PIPELINES = ("direct", "reviewer-a")
+REVIEWER_A_TIMEOUT_SEC = 7200
+REVIEWER_A_FALLBACK_COST_USD = 20.0
+DEFAULT_INPUTS_MOUNT = "/workspace/extra/eval-inputs"
+# Where the eval group finds the scripts: its skills directory links the eval-runner skill
+# and the arm's pinned slang-pr-review-runner.
+EVAL_SKILLS_DIR = "/home/node/.claude/skills"
+# Written by review_trial.py next to answer.json: what Reviewer A ran on and what it cost.
+REVIEWER_A_PROVENANCE = "reviewer-a.json"
+# The files of a Reviewer A run the runner keeps in the trial directory.
+REVIEWER_A_ARTIFACTS = (REVIEWER_A_PROVENANCE, "reviewer-a/final-review.md", "reviewer-a/tool-uses.jsonl",
+                        "reviewer-a/prompt.txt")
 DEFAULT_REPEATS = {"triage": 3, "fixer": 2, "reply": 3, "review": 2}
 # Kinds whose deliverable is an answer.json on the eval group mount, scored by the bank's verifier.
 FILE_KINDS = ("triage", "reply", "review")
 MAX_ATTEMPTS = 2
+# One line per trial state change (dispatch, finish), appended as the job runs.
+JOURNAL = "journal.jsonl"
+# Written into a job's directory by `eval_run.py stop <job id>`. A running job stops at its
+# next poll, and `--resume` refuses the job from then on, so a driver whose prompt allows a
+# restart cannot bring a job back that the operator stopped.
+STOP_MARKER = "STOP"
 # Below this many paired tasks a comparison is a smoke signal, not a result.
 SMOKE_SIGNAL_TASKS = 30
 # A task is low-signal when its repeats disagree by more than this much reward. Triage and
@@ -347,6 +388,80 @@ def build_prompt(task: Task, repeat: int, fork: str) -> str:
     return f"{task.instruction}\n\n---\n{contract}"
 
 
+DESCRIPTION_HEADING = "## The change as the author submitted it"
+# The bank's sentence that ends the author's description and introduces the diff.
+DESCRIPTION_END_RE = re.compile(r"^The change is a pull request against", re.MULTILINE)
+
+
+def task_description(task: Task) -> tuple[str, str]:
+    """The title and the author's description of a review task, read from its instruction:
+    the title from the `# Review: <title>` heading, the description from the section under
+    DESCRIPTION_HEADING up to the paragraph that introduces the diff. They are what the
+    pull request showed its reviewers, and nothing from the hidden metadata."""
+    text = task.instruction
+    m = re.match(r"#\s*Review:\s*(.+)", text)
+    title = m.group(1).strip() if m else task.id
+    start = text.find(DESCRIPTION_HEADING)
+    body = ""
+    if start >= 0:
+        rest = text[start + len(DESCRIPTION_HEADING):]
+        end = DESCRIPTION_END_RE.search(rest)
+        body = (rest[:end.start()] if end else rest.split("```diff", 1)[0]).strip()
+    return title, body
+
+
+def task_patch(task: Task) -> str:
+    """The path of the task's change: environment/change.patch, the diff the instruction
+    shows, against the task's base commit."""
+    return os.path.join(task.dir, "environment", "change.patch")
+
+
+def stage_inputs(inputs_dir: str, job_id: str, task: Task) -> dict:
+    """Write the inputs a Reviewer A trial reads to `<inputs_dir>/<job_id>/<task id>/`:
+    change.patch, and task.json with the task id, the base commit, the patch's sha256, the
+    title and the author's description. The task's metadata, tests and solution are the
+    answer key and are never copied. Returns task.json."""
+    with open(task_patch(task), "rb") as fh:
+        patch = fh.read()
+    title, body = task_description(task)
+    doc = {"task_id": task.id, "base_commit": task.base_commit, "diff_sha256": hashlib.sha256(patch).hexdigest(),
+           "title": title, "body": body}
+    out = os.path.join(inputs_dir, job_id, task.id)
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, "change.patch"), "wb") as fh:
+        fh.write(patch)
+    _write_json(os.path.join(out, "task.json"), doc)
+    return doc
+
+
+def build_reviewer_a_prompt(task: Task, repeat: int, job_id: str, inputs_mount: str, guidance_id: str,
+                            cap_chars: int) -> str:
+    """The prompt of a Reviewer A trial. The eval copy reviews nothing itself: it starts
+    review_trial.py on the staged inputs and waits for the detached run, and the script
+    writes answer.json. The instruction is left out, so the copy has no diff of its own to
+    review and its own reading of the change cannot reach the answer."""
+    tid = trial_id(task.id, repeat)
+    answer = f"/workspace/agent/eval/{task.id}/r{repeat}"
+    script = f"{EVAL_SKILLS_DIR}/eval-runner/scripts/review_trial.py"
+    wait = f"{EVAL_SKILLS_DIR}/slang-pr-review-runner/scripts/wait-run.sh"
+    return (
+        f"Evaluation trial id: {tid}.\n"
+        f"You are an evaluation copy. This trial runs the production review pipeline (Reviewer A, the "
+        f"slang-pr-review-runner skill) on a staged change; you do not review the change yourself.\n\n"
+        f"1. Run exactly:\n"
+        f"   python3 {script} start --inputs {inputs_mount}/{job_id}/{task.id} --answer-dir {answer} "
+        f"--expect-guidance {guidance_id} --cap-chars {cap_chars}\n"
+        f"   It prints the run directory and returns at once.\n"
+        f"2. Run `bash {wait} <run directory> --timeout 480` again and again while it exits 124. The review "
+        f"takes 60 to 95 minutes.\n"
+        f"3. When it exits with any other code, stop and reply with one line naming that code.\n\n"
+        f"The script writes {answer}/answer.json itself, also when the review fails. Only when step 1 prints "
+        f"no run directory, write {{\"error\": \"<its output>\"}} to {answer}/answer.json. Otherwise do not "
+        f"write, edit or delete anything under /workspace/agent/eval/. Do not post a review, comment on or label "
+        f"any pull request, and do not message anyone."
+    )
+
+
 # --------------------------------------------------------------------------- effects
 
 
@@ -556,15 +671,262 @@ def existing_answers(group_dir: str, plan: list[tuple[Task, int]]) -> list[str]:
     return [p for p in paths if os.path.isfile(p)]
 
 
-def pr_created_at(pr: dict) -> float | None:
-    """The PR's `created_at` as a POSIX timestamp, or None when GitHub gave none."""
-    raw = pr.get("created_at")
+# Places in an eval group's workspace where an earlier job leaves work behind, as globs
+# under the group directory. The eval copy reads its whole workspace, so a memory note,
+# a worktree, an old answer or a conversation log from an earlier trial can tell a new
+# trial what that task's reviewers asked for, and a variant job would then run with
+# knowledge its baseline did not have.
+LEFTOVER_GLOBS = ("memory/*/*", "memory/*.md", "eval/*", "eval.*", "wt-*", "_*quarantine*", "memory.*",
+                  "reports/*", "active-work/*", "tasks/eval-*", "conversations/*.md", ".claude-trace/*",
+                  ".worktree-gc/trash/*")
+# The memory files every group starts with; anything else under memory/ is a note.
+MEMORY_SEED = ("memory/index.md", "memory/system/")
+# Claude Code's own state in the group's .claude-shared (mounted at /home/node/.claude):
+# every earlier session's transcript (projects/<cwd>/<session>.jsonl and its subagent
+# directory), the auto-memory directory (switched off by settings, listed in case it
+# comes back), task lists, plans, file history, shell snapshots, prompt history and the
+# .claude.json backups that carry it. A trial can grep all of them.
+CLAUDE_STATE_GLOBS = ("projects/*/*", "todos/*", "tasks/*", "plans/*", "file-history/*", "shell-snapshots/*",
+                      "session-env/*", "history.jsonl", "CLAUDE.md", "backups/.claude.json.backup.*")
+# Written by eval_reset.py on the host after it moved everything above aside.
+RESET_STAMP = ".eval-reset.json"
+# A pull request number as learnings and wiki pages spell it: pr-123, PR #123, pull/123.
+PR_MENTION_RE = re.compile(r"(?:\bpr[-_ ]?#?|pull/|#)(\d{3,6})\b", re.IGNORECASE)
+DEFAULT_SHARED = "/workspace/shared"
+# The repository guidance in the group's slang checkout, as paths inside the checkout; a
+# path ending in "/" is a directory and stands for every file under it. The eval copy reads
+# them as its working rules, and Reviewer A reads REVIEW.md, CLAUDE.md and its imports, and
+# the reviewer agents and review skills under .claude/. review_trial.py overlays exactly
+# these onto the worktree it reviews in, so the fingerprint and the overlay name one set.
+GUIDANCE_OVERLAY = ("CLAUDE.md", "AGENTS.md", "REVIEW.md", ".github/copilot-instructions.md", ".claude/",
+                    "docs/design/", "docs/diagnostic-guidelines.md", "docs/diagnostics.md")
+# The guidance a job measures: the checkout's guidance plus the group's own prepend.
+GUIDANCE_FILES = tuple("slang/" + p for p in GUIDANCE_OVERLAY) + ("instructions.prepend.md",)
+
+
+MEMORY_INDEX = "memory/index.md"
+# A Markdown link on a list line of the memory index: `- [Title](howto/note.md) - what it holds`.
+INDEX_LINK_RE = re.compile(r"^\s*[-*+]\s.*?\]\(([^)\s#]+)")
+
+
+def dangling_index_lines(group_dir: str) -> list[str]:
+    """The list lines of memory/index.md whose link names a note that is not in memory/.
+    The index is the first file a trial reads, so a line that points at a note the reset
+    moved aside sends the trial looking for it, and its description alone still carries
+    what the note said."""
+    try:
+        with open(os.path.join(group_dir, MEMORY_INDEX), encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return []
+    memory = os.path.join(group_dir, "memory")
+    out = []
+    for line in lines:
+        m = INDEX_LINK_RE.match(line)
+        if m and "://" not in m.group(1) and not os.path.exists(os.path.join(memory, m.group(1))):
+            out.append(line)
+    return out
+
+
+def local_branches(checkout: str) -> list[str]:
+    """The local branches of a git checkout other than the one checked out and the
+    default (master/main), read from the ref files so a read-only mount suffices."""
+    git = os.path.join(checkout, ".git")
+    heads = os.path.join(git, "refs", "heads")
+    names = {os.path.relpath(os.path.join(root, f), heads) for root, _dirs, files in os.walk(heads) for f in files}
+    try:
+        with open(os.path.join(git, "packed-refs"), encoding="utf-8") as fh:
+            names.update(ln.split(" refs/heads/", 1)[1].strip() for ln in fh if " refs/heads/" in ln)
+    except OSError:
+        pass
+    try:
+        with open(os.path.join(git, "HEAD"), encoding="utf-8") as fh:
+            current = fh.read().strip().removeprefix("ref: refs/heads/")
+    except OSError:
+        current = ""
+    return sorted(names - {current, "master", "main"})
+
+
+def checkout_changes(checkout: str) -> list[str]:
+    """`git status --porcelain` lines of a checkout: modified tracked files and untracked
+    files. Dirt inside a submodule's own tree is ignored (a build leaves it); a moved
+    submodule commit is not. Empty when git is missing or the checkout is unreadable."""
+    try:
+        r = subprocess.run(["git", "--no-optional-locks", "-C", checkout, "status", "--porcelain",
+                            "--ignore-submodules=dirty"], capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [ln for ln in r.stdout.splitlines() if ln.strip()] if r.returncode == 0 else []
+
+
+def claude_state_leftovers(claude_dir: str) -> list[str]:
+    """CLAUDE_STATE_GLOBS entries present under a group's .claude-shared, as
+    `.claude-shared/<rel>` paths."""
+    out = []
+    for pattern in CLAUDE_STATE_GLOBS:
+        out.extend(".claude-shared/" + os.path.relpath(p, claude_dir)
+                   for p in sorted(glob.glob(os.path.join(claude_dir, pattern))))
+    return out
+
+
+def task_pr_number(task: Task) -> str | None:
+    """The pull request a task replays: `pr-<n>` in its id, else the manifest's `issue`."""
+    m = re.search(r"pr-(\d+)", task.id)
+    if m:
+        return m.group(1)
+    issue = str(task.manifest.get("issue") or task.metadata.get("issue") or "")
+    return issue if issue.isdigit() else None
+
+
+def shared_mentions(shared_dir: str, tasks: list[Task]) -> dict[str, list[str]]:
+    """Per task id, the shared learnings and wiki pages that name the task's pull request.
+    They were written by production coworkers that worked on the pull request, so a trial
+    that reads one can learn what its reviewers asked for."""
+    by_pr: dict[str, list[str]] = {}
+    for t in tasks:
+        n = task_pr_number(t)
+        if n:
+            by_pr.setdefault(n, []).append(t.id)
+    out: dict[str, list[str]] = {}
+    if not by_pr:
+        return out
+    for sub in ("learnings", "wiki"):
+        for p in sorted(glob.glob(os.path.join(shared_dir, sub, "**", "*.md"), recursive=True)):
+            try:
+                with open(p, encoding="utf-8", errors="replace") as fh:
+                    named = set(PR_MENTION_RE.findall(fh.read()))
+            except OSError:
+                continue
+            for n in named & set(by_pr):
+                for tid in by_pr[n]:
+                    out.setdefault(tid, []).append(os.path.relpath(p, shared_dir))
+    return out
+
+
+def workspace_leftovers(group_dir: str, group_id: str, shared_dir: str = DEFAULT_SHARED,
+                        claude_dir: str | None = None) -> list[str]:
+    """Everything an earlier job left where the next trial can read it: the entries
+    LEFTOVER_GLOBS match (memory notes beyond the seed files), extra local branches and
+    uncommitted changes in the group's git checkouts (the worktree GC keeps a reaped
+    trial worktree as a `wip/reap/*` branch), the shared learnings and wiki pages the
+    group wrote, and, when `claude_dir` (the group's .claude-shared) is given, Claude
+    Code's transcripts and state. Empty means clean."""
+    out = claude_state_leftovers(claude_dir) if claude_dir and os.path.isdir(claude_dir) else []
+    dangling = dangling_index_lines(group_dir)
+    if dangling:
+        out.append(f"{MEMORY_INDEX}: {len(dangling)} line(s) list a note that is gone, e.g. {dangling[0].strip()[:80]}")
+    for pattern in LEFTOVER_GLOBS:
+        for p in sorted(glob.glob(os.path.join(group_dir, pattern))):
+            rel = os.path.relpath(p, group_dir)
+            if not rel.startswith(MEMORY_SEED):
+                out.append(rel)
+    for git_dir in sorted(glob.glob(os.path.join(group_dir, "*", ".git"))):
+        checkout = os.path.dirname(git_dir)
+        if os.path.isdir(git_dir) and not os.path.basename(checkout).startswith("wt-"):
+            branches = local_branches(checkout)
+            if branches:
+                out.append(f"{os.path.basename(checkout)}: {len(branches)} extra local branch(es), e.g. {branches[0]}")
+            changes = checkout_changes(checkout)
+            if changes:
+                out.append(f"{os.path.basename(checkout)}: {len(changes)} uncommitted change(s), e.g. {changes[0].strip()}")
+    learned = glob.glob(os.path.join(shared_dir, "learnings", group_id, "*"))
+    if learned:
+        out.append(f"{len(learned)} shared learning(s) under learnings/{group_id}/")
+    wiki = []
+    for p in sorted(glob.glob(os.path.join(shared_dir, "wiki", "**", "*.md"), recursive=True)):
+        try:  # the wiki rebuild may remove a page between the listing and the read
+            with open(p, encoding="utf-8", errors="replace") as fh:
+                if group_id in fh.read():
+                    wiki.append(os.path.relpath(p, shared_dir))
+        except OSError:
+            continue
+    if wiki:
+        out.append(f"{len(wiki)} wiki page(s) naming {group_id}, e.g. {wiki[0]}")
+    return out
+
+
+def reset_stamp(group_dir: str) -> dict | None:
+    """The RESET_STAMP eval_reset.py wrote after its last reset, or None."""
+    try:
+        with open(os.path.join(group_dir, RESET_STAMP), encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def guidance_paths(root: str, entries: tuple[str, ...]) -> list[str]:
+    """The files under `root` that `entries` name, as sorted relative paths: a plain entry
+    when it is a file, and every file below a directory entry (one ending in "/")."""
+    out = []
+    for rel in entries:
+        p = os.path.join(root, rel)
+        if rel.endswith("/"):
+            for base, dirs, files in os.walk(p):
+                dirs.sort()
+                out.extend(os.path.relpath(os.path.join(base, f), root) for f in files)
+        elif os.path.isfile(p):
+            out.append(rel)
+    return sorted(out)
+
+
+def guidance_fingerprint(group_dir: str) -> dict:
+    """The guidance the eval copy reads: a sha256 prefix per present GUIDANCE_FILES file,
+    and `id`, one hash over all of them. A trial that runs `git checkout` in the shared
+    checkout, or edits a rules file or a reviewer agent there, changes it for every later
+    trial."""
+    files = {}
+    for rel in guidance_paths(group_dir, GUIDANCE_FILES):
+        with open(os.path.join(group_dir, rel), "rb") as fh:
+            files[rel] = hashlib.sha256(fh.read()).hexdigest()[:16]
+    return {"id": hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:12], "files": files}
+
+
+def guidance_drift(group_dir: str, pinned: dict) -> str | None:
+    """Why the guidance no longer matches `pinned` (which files changed), or None."""
+    now = guidance_fingerprint(group_dir)
+    if now["id"] == pinned["id"]:
+        return None
+    changed = sorted(k for k in set(now["files"]) | set(pinned["files"]) if now["files"].get(k) != pinned["files"].get(k))
+    return f"guidance changed since the job started ({', '.join(changed)}; {pinned['id']} -> {now['id']})"
+
+
+def stop_reason(job_dir: str) -> str | None:
+    """Why the operator stopped the job (the STOP_MARKER `eval_run.py stop` wrote in the
+    job's directory), or None when no stop was asked for."""
+    try:
+        with open(os.path.join(job_dir, STOP_MARKER), encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        doc = {}
+    return f"stopped by the operator at {doc.get('at') or '?'}: {doc.get('reason') or 'no reason given'}"
+
+
+def write_stop(reports_dir: str, job_id: str, reason: str, now: Callable[[], float] = time.time) -> str:
+    """Write the STOP_MARKER of `job_id` and return its path."""
+    job_dir = os.path.join(reports_dir, "evals", job_id)
+    os.makedirs(job_dir, exist_ok=True)
+    path = os.path.join(job_dir, STOP_MARKER)
+    _write_json(path, {"at": iso(now()), "reason": reason})
+    return path
+
+
+def parse_iso(raw) -> float | None:
+    """A `YYYY-MM-DDTHH:MM:SSZ` timestamp (GitHub's and this runner's form) as POSIX
+    seconds, or None when it is missing or another shape."""
     if not raw:
         return None
     try:
         return dt.datetime.strptime(str(raw), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc).timestamp()
     except ValueError:
         return None
+
+
+def pr_created_at(pr: dict) -> float | None:
+    """The PR's `created_at` as a POSIX timestamp, or None when GitHub gave none."""
+    return parse_iso(pr.get("created_at"))
 
 
 def poll_fixer(gh: Callable[[str], object], fork: str, task: Task, repeat: int, not_before: float = 0.0) -> dict | None:
@@ -601,21 +963,50 @@ def read_reward_text(text: str) -> float | None:
     return None
 
 
-def judge_env(environ: dict | None = None) -> dict[str, str]:
+def judge_env(environ: dict | None = None, model: str | None = None) -> dict[str, str]:
     """The judge endpoint a verifier should use: the container's gateway route rather than
     the agent's per-turn relay (see DEFAULT_JUDGE_BASE_URL). An operator who sets
-    EVAL_JUDGE_BASE_URL to "" keeps the inherited environment untouched."""
+    EVAL_JUDGE_BASE_URL to "" keeps the inherited environment untouched. With `model`,
+    the review and reply verifiers' model overrides name it, so every verdict of the job
+    comes from that judge whatever the forwarded model aliases say."""
     environ = os.environ if environ is None else environ
+    out = {"REVIEW_JUDGE_MODEL": model, "REPLY_JUDGE_MODEL": model} if model else {}
     route = environ.get("EVAL_JUDGE_BASE_URL", DEFAULT_JUDGE_BASE_URL)
     if not route:
-        return {}
-    out = {"ANTHROPIC_BASE_URL": route}
+        return out
+    out["ANTHROPIC_BASE_URL"] = route
     if not environ.get("ANTHROPIC_AUTH_TOKEN") and not environ.get("ANTHROPIC_API_KEY"):
         out["ANTHROPIC_AUTH_TOKEN"] = JUDGE_PLACEHOLDER_TOKEN
     return out
 
 
-def score_triage(task: Task, answer_file: str, verifier_dir: str, run: Runner = default_run) -> tuple[float | None, str]:
+def review_text_chars(answer: dict) -> int:
+    """Characters of review text in a review answer: the summary plus every finding's
+    comment. The same measure the review-length gate applies before a review is posted,
+    so an eval cap and the production cap count the same thing."""
+    total = len(answer.get("summary")) if isinstance(answer.get("summary"), str) else 0
+    for finding in answer.get("findings") or []:
+        if isinstance(finding, dict) and isinstance(finding.get("comment"), str):
+            total += len(finding["comment"])
+    return total
+
+
+def verifier_judge_model(verifier_dir: str) -> str | None:
+    """The judge model the verifier's summary.json names (a review verifier writes it as
+    `judge`, a reply verifier as `judge.model`), or None when no judge ran."""
+    try:
+        with open(os.path.join(verifier_dir, "summary.json"), encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    judge = doc.get("judge") if isinstance(doc, dict) else None
+    if isinstance(judge, dict):
+        judge = judge.get("model")
+    return judge if isinstance(judge, str) and judge else None
+
+
+def score_triage(task: Task, answer_file: str, verifier_dir: str, run: Runner = default_run,
+                 judge_model: str | None = None) -> tuple[float | None, str]:
     """Run the task's verifier on the answer. The bank's contract: AGENT_OUTPUT is the
     answer, REWARD_DIR receives reward.txt (and summary.json), the script exits 0. The
     reward is reward.txt when written, else the last numeric line of stdout. A verifier
@@ -625,7 +1016,7 @@ def score_triage(task: Task, answer_file: str, verifier_dir: str, run: Runner = 
     os.makedirs(verifier_dir, exist_ok=True)
     reward_path = os.path.join(verifier_dir, "reward.txt")
     env = dict(os.environ, AGENT_OUTPUT=answer_file, REWARD_DIR=verifier_dir, REWARD_PATH=reward_path,
-               TASK_DIR=task.dir, TASK_ID=task.id, **judge_env())
+               TASK_DIR=task.dir, TASK_ID=task.id, **judge_env(model=judge_model))
     try:
         r = run(["bash", task.test_script], timeout=task.verifier_timeout_sec, cwd=task.dir, env=env)
     except subprocess.TimeoutExpired:
@@ -699,17 +1090,52 @@ def fork_ci(gh: Callable[[str], object], fork: str, sha: str, only: str | None =
 
 
 class Budget:
-    """Keeps dispatch under `cap_usd`. Known spend comes from `cost_reader(session_id)`;
-    a session whose cost is unknown is counted at `fallback_usd`, so an eval without
-    the cost signal degrades to a hard cap of floor(cap / fallback) trials. Every repeat
-    is its own session and counts."""
+    """Keeps dispatch under `cap_usd`. Known spend comes from `cost_reader(session_id)`.
+    A finished session counts at its reading, or at the per-trial estimate when it has
+    none; a running session counts at least the estimate, because it is still spending
+    and its reading only covers what it has spent so far. The estimate is `fallback_usd`
+    until MIN_COST_SAMPLES finished sessions have readings, then the larger of the
+    fallback and their mean, so a job whose trials cost more than the guess stops on
+    what they actually cost. Without any cost signal the cap degrades to
+    floor(cap / fallback) trials. Every repeat is its own session and counts. A session
+    can also carry `extra` spend that its cost row does not see: the nested `claude
+    --print` a Reviewer A trial starts reports its cost only in its own stream, and
+    `add_extra` adds that to the session's reading."""
+
+    MIN_COST_SAMPLES = 3
 
     def __init__(self, cap_usd: float, cost_reader: Callable[[str], float | None], fallback_usd: float):
         self.cap_usd = cap_usd
         self.cost_reader = cost_reader
         self.fallback_usd = fallback_usd
         self.costs: dict[str, float | None] = {}
+        self.extra: dict[str, float] = {}
+        self.finished: set[str] = set()
         self.cost_signal_seen = False
+
+    def finish(self, session_id: str) -> float | None:
+        """Take the session's final reading and count it as finished from now on."""
+        if session_id:
+            self.finished.add(session_id)
+        return self.refresh(session_id)
+
+    def add_extra(self, session_id: str, usd: float) -> None:
+        """Count `usd` of spend outside the session's cost row (a nested CLI) for it."""
+        if session_id:
+            self.extra[session_id] = usd
+            self.costs.setdefault(session_id, None)
+            self.cost_signal_seen = True
+
+    def cost(self, session_id: str) -> float | None:
+        """The session's known spend: its reading plus its extra, or None when neither is known."""
+        v, extra = self.costs.get(session_id), self.extra.get(session_id)
+        return None if v is None and extra is None else (v or 0.0) + (extra or 0.0)
+
+    def estimate_usd(self) -> float:
+        done = [self.cost(s) for s in self.costs if s in self.finished and self.cost(s) is not None]
+        if len(done) < self.MIN_COST_SAMPLES:
+            return self.fallback_usd
+        return max(self.fallback_usd, sum(done) / len(done))
 
     def refresh(self, session_id: str) -> float | None:
         if not session_id:
@@ -720,19 +1146,24 @@ class Budget:
             self.costs[session_id] = v
         else:
             self.costs.setdefault(session_id, None)
-        return self.costs.get(session_id)
+        return self.cost(session_id)
 
     def committed_usd(self) -> float:
-        return sum(self.fallback_usd if v is None else v for v in self.costs.values())
+        est = self.estimate_usd()
+        total = 0.0
+        for s in self.costs:
+            v = self.cost(s)
+            total += (est if v is None else v) if s in self.finished else max(v or 0.0, est)
+        return total
 
     def known_usd(self) -> float:
-        return sum(v for v in self.costs.values() if v is not None)
+        return sum(v for v in (self.cost(s) for s in self.costs) if v is not None)
 
     def can_dispatch(self) -> tuple[bool, str]:
-        projected = self.committed_usd() + self.fallback_usd
-        if projected > self.cap_usd:
+        est = self.estimate_usd()
+        if self.committed_usd() + est > self.cap_usd:
             return False, (f"budget: committed {self.committed_usd():.2f} USD + next trial estimate "
-                           f"{self.fallback_usd:.2f} would pass the cap of {self.cap_usd:.2f}")
+                           f"{est:.2f} would pass the cap of {self.cap_usd:.2f}")
         return True, ""
 
 
@@ -758,6 +1189,7 @@ class Trial:
     pr: dict | None = None
     answer: dict | None = None
     base_commit: str | None = None
+    judge_model: str | None = None
     _started: float = field(default=0.0, repr=False)
     _pr_seen_at: float = field(default=0.0, repr=False)
     _answer_sig: str = field(default="", repr=False)
@@ -773,6 +1205,17 @@ class Trial:
         d.pop("_answer_sig", None)
         d["trial_id"] = self.trial_id
         return d
+
+    @classmethod
+    def from_public(cls, row: dict, now: float) -> Trial:
+        """The trial a journal row describes, ready to poll again: its dispatch time comes
+        back from `dispatched_at`, and a fixer PR it had found restarts its CI grace at
+        `now`."""
+        names = {f for f in cls.__dataclass_fields__ if not f.startswith("_")}
+        trial = cls(**{k: v for k, v in row.items() if k in names})
+        trial._started = parse_iso(trial.dispatched_at) or now
+        trial._pr_seen_at = now if trial.pr else 0.0
+        return trial
 
 
 def iso(t: float) -> str:
@@ -798,19 +1241,29 @@ class JobConfig:
     compare: str | None = None
     retry_from: str | None = None
     ci_check: str | None = None
+    answer_cap_chars: int = 0
+    judge_model: str | None = None
+    pipeline: str = "direct"
+    inputs_mount: str = DEFAULT_INPUTS_MOUNT
 
 
 class EvalJob:
     """One job: dispatch up to `concurrency` trials at a time, poll, score, write.
 
     `pairs` (task, repeat) overrides the default queue of every task × every repeat;
-    a retry job passes only the pairs a previous job left unscored."""
+    a retry job passes only the pairs a previous job left unscored. `resumed` holds the
+    journal rows of trials an interrupted run of this job already dispatched: finished
+    ones are kept as they are and running ones are polled again from their original
+    dispatch time, so `pairs` then lists only the trials that were never dispatched.
+    `guard`, asked before every dispatch, returns why the job must stop dispatching
+    (the guidance changed under it) or None."""
 
     def __init__(self, cfg: JobConfig, tasks: list[Task], dispatcher, budget: Budget,
                  gh: Callable[[str], object] | None = None, run: Runner = default_run,
                  clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
                  log: Callable[[str], None] | None = None, attempts: dict[str, int] | None = None,
-                 frozen: dict | None = None, pairs: list[tuple[Task, int]] | None = None):
+                 frozen: dict | None = None, pairs: list[tuple[Task, int]] | None = None,
+                 resumed: list[dict] | None = None, guard: Callable[[], str | None] | None = None):
         self.cfg = cfg
         self.tasks = tasks
         self.dispatcher = dispatcher
@@ -823,8 +1276,12 @@ class EvalJob:
         self.attempts = attempts or {}
         self.frozen = frozen or {}
         self.pairs = pairs
+        self.resumed = resumed or []
+        self.guard = guard
         self.trials: list[Trial] = []
         self.stopped_for_budget = False
+        self.guidance_drift = ""
+        self.operator_stop = ""
         self.job_dir = os.path.join(cfg.reports_dir, "evals", cfg.job_id)
         self.started_at = 0.0
         self.finished_at = 0.0
@@ -842,15 +1299,38 @@ class EvalJob:
         queue = self.queue()
         in_flight: list[tuple[Task, Trial]] = []
         self.started_at = self.clock()
+        by_id = {t.id: t for t in self.tasks}
+        for row in self.resumed:
+            trial = Trial.from_public(row, self.started_at)
+            self.trials.append(trial)
+            self.budget.refresh(trial.session_id)
+            if self.cfg.pipeline == "reviewer-a" and trial.status != RUNNING and trial.task_id in by_id:
+                self._reviewer_a_cost(by_id[trial.task_id], trial)
+            if trial.status == RUNNING:
+                in_flight.append((by_id[trial.task_id], trial))
+        self.started_at = min([self.started_at] + [t._started for t in self.trials])
         while queue or in_flight:
+            stop = stop_reason(self.job_dir)
+            if stop:
+                self._stop(stop, queue, in_flight)
+                queue, in_flight = [], []
+                break
             while queue and len(in_flight) < self.cfg.concurrency:
+                # A running trial's spend grows; read it again before deciding.
+                for _task, running in in_flight:
+                    self.budget.refresh(running.session_id)
                 ok, why = self.budget.can_dispatch()
-                if not ok:
+                drift = self.guard() if ok and self.guard else None
+                if not ok or drift:
+                    why = drift or why
                     self.log(f"{why}; not dispatching the remaining {len(queue)} trial(s)")
                     for t, k in queue:
                         self.trials.append(self._new_trial(t, k, status=SKIPPED, reason=why))
                     queue = []
-                    self.stopped_for_budget = True
+                    if drift:
+                        self.guidance_drift = drift
+                    else:
+                        self.stopped_for_budget = True
                     break
                 task, repeat = queue.pop(0)
                 trial = self._dispatch(task, repeat)
@@ -867,6 +1347,44 @@ class EvalJob:
                 trial.cost_usd = self.budget.refresh(trial.session_id)
         return self.trials
 
+    def _stop(self, why: str, queue: list[tuple[Task, int]], in_flight: list[tuple[Task, Trial]]) -> None:
+        """End the job on the operator's stop marker: the trials never dispatched are
+        skipped, and the ones still running are left to finish in the eval group but no
+        longer awaited, so they end unknown (a `--retry-from` job can run them again)."""
+        self.operator_stop = why
+        self.log(f"{why}; not dispatching the remaining {len(queue)} trial(s) and not waiting for the "
+                 f"{len(in_flight)} running")
+        for t, k in queue:
+            self.trials.append(self._new_trial(t, k, status=SKIPPED, reason=why))
+        for _task, trial in in_flight:
+            self._finish(trial, UNKNOWN, None, f"{why} while the trial ran")
+
+    def prompt(self, task: Task, repeat: int) -> str:
+        """The trial's prompt for the job's pipeline."""
+        if self.cfg.pipeline == "reviewer-a":
+            return build_reviewer_a_prompt(task, repeat, self.cfg.job_id, self.cfg.inputs_mount,
+                                           (self.frozen.get("guidance") or {}).get("id") or "",
+                                           self.cfg.answer_cap_chars)
+        return build_prompt(task, repeat, self.cfg.fork)
+
+    def _reviewer_a_cost(self, task: Task, trial: Trial) -> None:
+        """Add the nested CLI cost reviewer-a.json records to the trial's session, and keep
+        that file and the run's final review, tool calls and prompt in the trial directory."""
+        src = answer_dir(self.cfg.group_dir, task.id, trial.repeat)
+        try:
+            with open(os.path.join(src, REVIEWER_A_PROVENANCE), encoding="utf-8") as fh:
+                doc = json.load(fh)
+        except (OSError, ValueError):
+            doc = {}
+        usd = doc.get("nested_cost_usd") if isinstance(doc, dict) else None
+        if isinstance(usd, (int, float)):
+            self.budget.add_extra(trial.session_id, float(usd))
+        dest = os.path.join(self.job_dir, "trials", trial.trial_name, "agent")
+        for rel in REVIEWER_A_ARTIFACTS:
+            if os.path.isfile(os.path.join(src, rel)):
+                os.makedirs(dest, exist_ok=True)
+                shutil.copyfile(os.path.join(src, rel), os.path.join(dest, os.path.basename(rel)))
+
     def _new_trial(self, task: Task, repeat: int, **kw) -> Trial:
         attempt = self.attempts.get(trial_id(task.id, repeat), 1)
         name = f"{trial_id(task.id, repeat)}__{attempt}-{uuid.uuid4().hex[:4]}"
@@ -874,7 +1392,7 @@ class EvalJob:
 
     def _dispatch(self, task: Task, repeat: int) -> Trial:
         trial = self._new_trial(task, repeat)
-        prompt = build_prompt(task, repeat, self.cfg.fork)
+        prompt = self.prompt(task, repeat)
         now = self.clock()
         trial._started = now
         trial.dispatched_at = iso(now)
@@ -886,11 +1404,13 @@ class EvalJob:
             trial.finished_at = iso(now)
             trial.duration_sec = 0.0
             self.log(f"{trial.trial_id}: {trial.reason}")
+            self._journal(trial)
             return trial
         trial.session_id, trial.series_id = d.session_id, d.series_id
         trial.status = RUNNING
         self.budget.refresh(trial.session_id)
         self.log(f"{trial.trial_id}: dispatched as session {trial.session_id or '?'} ({trial.series_id or '?'})")
+        self._journal(trial)
         return trial
 
     def _finish(self, trial: Trial, status: str, reward: float | None, reason: str) -> None:
@@ -900,31 +1420,48 @@ class EvalJob:
         trial.reason = reason
         trial.finished_at = iso(now)
         trial.duration_sec = round(now - trial._started, 1)
-        trial.cost_usd = self.budget.refresh(trial.session_id)
+        trial.cost_usd = self.budget.finish(trial.session_id)
         self.log(f"{trial.trial_id}: {status} reward={reward} ({reason})")
         self._write_trial(trial)
+        self._journal(trial)
 
     def _poll(self, task: Task, trial: Trial) -> bool:
         """True when the trial is finished (scored, unknown, timed out or errored)."""
         elapsed = self.clock() - trial._started
         verifier_dir = os.path.join(self.job_dir, "trials", trial.trial_name, "verifier")
+        answer_settling = False
         if task.kind in FILE_KINDS:
             answer = poll_triage(self.cfg.group_dir, task, trial.repeat, not_before=trial._started)
             if answer is not None:
                 # The agent may rewrite its answer moments after the first version
                 # appears, so a version is scored only once two consecutive polls
-                # read it unchanged.
+                # read it unchanged. The poll that first sees an answer does not time
+                # the trial out: a resumed trial meets its answer only after its
+                # timeout has already passed.
                 sig = json.dumps(answer, sort_keys=True)
                 if sig != trial._answer_sig:
+                    answer_settling = not trial._answer_sig
                     trial._answer_sig = sig
                     answer = None
             if answer is not None:
                 trial.answer = answer
+                if self.cfg.pipeline == "reviewer-a":
+                    self._reviewer_a_cost(task, trial)
                 if "error" in answer and not {"subsystem", "severity", "next_step", "labels", "reply", "findings"} & set(answer):
                     self._finish(trial, ERROR, 0.0, f"agent reported: {str(answer.get('error'))[:200]}")
                     return True
                 answer_file = os.path.join(answer_dir(self.cfg.group_dir, task.id, trial.repeat), "answer.json")
-                reward, why = score_triage(task, answer_file, verifier_dir, self.run)
+                reward, why = score_triage(task, answer_file, verifier_dir, self.run, self.cfg.judge_model)
+                trial.judge_model = verifier_judge_model(verifier_dir)
+                if reward is not None and self.cfg.answer_cap_chars and task.kind == "review":
+                    # The cap is a gate failure, not a quality judgement: in production the
+                    # review-length gate refuses the post, so the review never reaches anyone.
+                    chars = review_text_chars(answer)
+                    if chars > self.cfg.answer_cap_chars:
+                        reward = 0.0
+                        self._write_reward(verifier_dir, 0.0)
+                        why = (f"{why}; over the {self.cfg.answer_cap_chars:,}-character cap "
+                               f"({chars:,} characters of review text): scored 0 as a gate failure")
                 self._finish(trial, SCORED if reward is not None else UNKNOWN, reward, why)
                 return True
         else:
@@ -956,13 +1493,20 @@ class EvalJob:
                 if verdict == "none" and self.clock() - trial._pr_seen_at >= self.cfg.ci_grace_sec:
                     self._finish(trial, UNKNOWN, None, why + "; the scorer cannot tell green from red without them")
                     return True
-        if elapsed >= task.agent_timeout_sec:
+        if elapsed >= task.agent_timeout_sec and not answer_settling:
             self._finish(trial, TIMEOUT, 0.0 if trial.pr is None else None,
                          f"no {'answer' if task.kind in FILE_KINDS else 'CI verdict'} within {task.agent_timeout_sec}s")
             return True
         return False
 
     # -- output
+    def _journal(self, trial: Trial) -> None:
+        """Append the trial's current state to journal.jsonl, the record `--resume` reads
+        when this run dies before the job files are written."""
+        os.makedirs(self.job_dir, exist_ok=True)
+        with open(os.path.join(self.job_dir, JOURNAL), "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(trial.public(), sort_keys=True) + "\n")
+
     def _write_reward(self, verifier_dir: str, reward: float) -> None:
         os.makedirs(verifier_dir, exist_ok=True)
         with open(os.path.join(verifier_dir, "reward.txt"), "w", encoding="utf-8") as fh:
@@ -1051,9 +1595,13 @@ def bootstrap_ci(diffs: list[float], samples: int = BOOTSTRAP_SAMPLES, seed: int
 def compare_jobs(baseline: list[dict], variant: list[dict], gap: float = 1e-9) -> dict:
     """Paired comparison: for every task scored in both jobs, variant mean over repeats
     minus baseline mean over repeats; the mean paired difference with a bootstrap 95%
-    interval over tasks; win/loss/tie counts; the low-signal tasks; and
-    `smoke_signal` when fewer than SMOKE_SIGNAL_TASKS tasks were paired."""
+    interval over tasks; win/loss/tie counts; the low-signal tasks; `smoke_signal` when
+    fewer than SMOKE_SIGNAL_TASKS tasks were paired; and `judge_mismatch` when the
+    trials of the two jobs name more than one judge model between them, because a
+    judge change moves every score and the difference would no longer be the variant's."""
     b, v = aggregate_tasks(baseline, gap), aggregate_tasks(variant, gap)
+    judges = {side: sorted({t["judge_model"] for t in ts if t.get("judge_model")})
+              for side, ts in (("baseline", baseline), ("variant", variant))}
     common = sorted(tid for tid in set(b) & set(v) if b[tid]["mean"] is not None and v[tid]["mean"] is not None)
     rows = []
     for tid in common:
@@ -1074,6 +1622,9 @@ def compare_jobs(baseline: list[dict], variant: list[dict], gap: float = 1e-9) -
         "wins": sum(1 for d in diffs if d > 0), "losses": sum(1 for d in diffs if d < 0),
         "ties": sum(1 for d in diffs if d == 0),
         "low_signal_tasks": sorted(r["task_id"] for r in rows if r["low_signal"]),
+        "judge_models": judges,
+        "judge_mismatch": bool(judges["baseline"] and judges["variant"]
+                               and len(set(judges["baseline"]) | set(judges["variant"])) > 1),
         "rows": rows,
         "baseline_only": sorted(set(b) - set(v)), "variant_only": sorted(set(v) - set(b)),
     }
@@ -1088,18 +1639,21 @@ def summarize(cfg: JobConfig, trials: list[Trial], budget: Budget, started_at: f
     tasks = aggregate_tasks(public, LOW_SIGNAL_GAP.get(cfg.kind, 1e-9))
     costs = [t.cost_usd for t in trials if t.cost_usd is not None]
     return {
-        "schema": SCHEMA, "job_id": cfg.job_id, "kind": cfg.kind, "variant": cfg.variant, "group": cfg.group,
+        "schema": SCHEMA, "job_id": cfg.job_id, "kind": cfg.kind, "variant": cfg.variant, "pipeline": cfg.pipeline,
+        "group": cfg.group,
         "fork": cfg.fork, "bank": cfg.bank, "repeats": cfg.repeats,
         "started_at": iso(started_at), "finished_at": iso(finished_at),
         "duration_sec": round(finished_at - started_at, 1),
         **headline(public, tasks, stopped_for_budget),
         "cost_usd": round(sum(costs), 4) if costs else None,
         "cost_known_sessions": len(costs),
-        "cost_signal": "ncl cost-cap status" if budget.cost_signal_seen else "none (fallback per-trial estimate)",
+        "cost_signal": ("ncl cost-cap status" + (" + nested review CLI" if budget.extra else "")
+                        if budget.cost_signal_seen else "none (fallback per-trial estimate)"),
         "cost_committed_usd": round(budget.committed_usd(), 4),
+        "cost_estimate_usd": round(budget.estimate_usd(), 4),
         "budget_usd": cfg.budget_usd, "stopped_for_budget": stopped_for_budget,
         "concurrency": cfg.concurrency, "compare": cfg.compare, "compare_job": cfg.compare,
-        "retry_from": cfg.retry_from,
+        "retry_from": cfg.retry_from, "answer_cap_chars": cfg.answer_cap_chars,
         "frozen": frozen,
     }
 
@@ -1128,6 +1682,20 @@ def headline(trials: list[dict], tasks: dict[str, dict], stopped_for_budget: boo
         "status": "complete" if trials and all(t["status"] == SCORED for t in trials) else
                   ("stopped" if stopped_for_budget or not dispatched else "partial"),
     }
+
+
+def load_journal(reports_dir: str, job_id: str) -> dict[str, dict]:
+    """The last journal row of every trial id the job dispatched, keyed by trial id; an
+    empty dict when the job has no journal."""
+    p = os.path.join(reports_dir, "evals", job_id, JOURNAL)
+    rows: dict[str, dict] = {}
+    if os.path.isfile(p):
+        with open(p, encoding="utf-8") as fh:
+            for line in fh:
+                if line.strip():
+                    row = json.loads(line)
+                    rows[row["trial_id"]] = row
+    return rows
 
 
 def load_trials(reports_dir: str, job_id: str) -> list[dict]:
@@ -1163,6 +1731,8 @@ def render_html(summary: dict, trials: list[dict], tasks: dict[str, dict], compa
         ("cost USD", fmt(summary["cost_usd"])), ("cost signal", summary["cost_signal"]),
         ("budget USD", fmt(summary["budget_usd"])), ("stopped for budget", summary["stopped_for_budget"]),
         ("model id", model.get("model_id") or f"unresolved ({model.get('alias') or '?'})"),
+        ("guidance", (frozen.get("guidance") or {}).get("id") or "—"),
+        ("judge model", frozen.get("judge_model") or "the verifier's default"),
         ("duration s", summary["duration_sec"]), ("status", summary["status"]),
     ]
     out = [
@@ -1180,6 +1750,10 @@ def render_html(summary: dict, trials: list[dict], tasks: dict[str, dict], compa
         if compare["smoke_signal"]:
             out.append(f"<p class='flag'>smoke-signal: only {compare['tasks_compared']} tasks paired "
                        f"(fewer than {SMOKE_SIGNAL_TASKS}); treat the difference as a hint, not a result.</p>")
+        if compare.get("judge_mismatch"):
+            jm = compare["judge_models"]
+            out.append(f"<p class='flag'>judge-mismatch: baseline scored by {e(', '.join(jm['baseline']))}, variant by "
+                       f"{e(', '.join(jm['variant']))}; the difference mixes the variant with the judge.</p>")
         ci = compare["paired_delta_ci95"]
         out.append("<table><tr><th>tasks paired</th><th>baseline mean</th><th>variant mean</th>"
                    "<th>paired Δ mean</th><th>Δ 95% CI (bootstrap)</th><th>wins</th><th>losses</th><th>ties</th></tr>"
@@ -1249,22 +1823,49 @@ def write_job_files(job_dir: str, summary: dict, trials: list[dict], tasks: dict
         fh.write(render_html(summary, trials, tasks, compare, baseline_id, note))
 
 
+def job_config(cfg: JobConfig, frozen: dict) -> dict:
+    """The Harbor-style config.json of a job. A job writes it before its first dispatch
+    and again at its end; `--resume` compares it with the resuming run's settings."""
+    return {
+        "job_name": cfg.job_id,
+        "agents": [{"name": cfg.group, "variant": cfg.variant, "pipeline": cfg.pipeline, **frozen}],
+        "datasets": [{"path": cfg.bank, "kind": cfg.kind}], "n_concurrent_trials": cfg.concurrency,
+        "n_attempts": cfg.repeats, "budget_usd": cfg.budget_usd,
+    }
+
+
+def resume_conflicts(saved: dict, now: dict) -> list[str]:
+    """The settings in which a resuming run's config.json differs from the one the job
+    started with; a job resumed under another kind, group, variant, repeat count, model or
+    guidance would mix two experiments in one report."""
+    def pick(c: dict) -> dict:
+        agent = (c.get("agents") or [{}])[0]
+        return {"kind": (c.get("datasets") or [{}])[0].get("kind"), "group": agent.get("name"),
+                "variant": agent.get("variant"), "pipeline": agent.get("pipeline") or "direct",
+                "repeats": c.get("n_attempts"),
+                "model": ((agent.get("group") or {}).get("model") or {}).get("model_id"),
+                "guidance": (agent.get("guidance") or {}).get("id")}
+    a, b = pick(saved), pick(now)
+    return [f"{k}: started with {a[k]!r}, now {b[k]!r}" for k in a if a[k] != b[k]]
+
+
 def write_job(cfg: JobConfig, job: EvalJob) -> dict:
     trials = [t.public() for t in job.trials]
     summary = summarize(cfg, job.trials, job.budget, job.started_at, job.finished_at, job.stopped_for_budget,
                         job.frozen)
+    if job.guidance_drift:
+        summary.update(guidance_drift=job.guidance_drift, status="stopped")
+    if job.operator_stop:
+        summary.update(operator_stop=job.operator_stop, status="stopped")
     gap = LOW_SIGNAL_GAP.get(cfg.kind, 1e-9)
     tasks = aggregate_tasks(trials, gap)
     compare = compare_with_baseline(cfg.reports_dir, cfg.compare, trials, gap, summary)
     job_dir = job.job_dir
     os.makedirs(job_dir, exist_ok=True)
     # Harbor-style job files next to the trial directories.
-    _write_json(os.path.join(job_dir, "config.json"), {
-        "job_name": cfg.job_id, "agents": [{"name": cfg.group, "variant": cfg.variant, **job.frozen}],
-        "datasets": [{"path": cfg.bank, "kind": cfg.kind}], "n_concurrent_trials": cfg.concurrency,
-        "n_attempts": cfg.repeats, "budget_usd": cfg.budget_usd,
-    })
-    write_job_files(job_dir, summary, trials, tasks, compare, cfg.compare)
+    _write_json(os.path.join(job_dir, "config.json"), job_config(cfg, job.frozen))
+    write_job_files(job_dir, summary, trials, tasks, compare, cfg.compare,
+                    job.operator_stop or job.guidance_drift or None)
     _write_json(os.path.join(cfg.reports_dir, "evals", "latest.json"), summary)
     with open(os.path.join(cfg.reports_dir, "evals", "history.log"), "a", encoding="utf-8") as fh:
         fh.write(f"{summary['finished_at']} {cfg.job_id} kind={cfg.kind} variant={cfg.variant} tasks={summary['tasks']} "
@@ -1334,7 +1935,8 @@ def rebuild_job(reports_dir: str, job_id: str, now: Callable[[], float] = time.t
     summary["compare_job"] = baseline
     gap = LOW_SIGNAL_GAP.get(summary.get("kind"), 1e-9)
     tasks = aggregate_tasks(trials, gap)
-    summary.update(headline(trials, tasks, bool(summary.get("stopped_for_budget"))))
+    summary.update(headline(trials, tasks, bool(summary.get("stopped_for_budget") or summary.get("guidance_drift")
+                                                 or summary.get("operator_stop"))))
     compare = compare_with_baseline(reports_dir, baseline, trials, gap, summary)
     stamp = iso(now())
     # The page and job.json carry the total of trials re-scored since the job closed, so a
@@ -1359,6 +1961,20 @@ def parse_report_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--reports", default=DEFAULT_REPORTS)
     p.add_argument("--quiet", action="store_true")
     return p.parse_args(argv)
+
+
+def stop_main(argv: list[str]) -> int:
+    """`eval_run.py stop <job id> [--reports DIR] [--reason TEXT]`: stop a job for good."""
+    p = argparse.ArgumentParser(prog="eval_run.py stop", description="stop a job: the running runner ends at its "
+                                "next poll and --resume refuses the job afterwards")
+    p.add_argument("job_id")
+    p.add_argument("--reports", default=DEFAULT_REPORTS)
+    p.add_argument("--reason", default="stopped by the operator")
+    args = p.parse_args(argv)
+    path = write_stop(args.reports, args.job_id, args.reason)
+    print(f"job {args.job_id}: stop marker written to {path}; a running runner stops at its next poll, and "
+          f"--resume {args.job_id} is refused from now on. Trials already running finish on their own.")
+    return 0
 
 
 def report_main(argv: list[str]) -> int:
@@ -1400,15 +2016,36 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--fork", default=DEFAULT_FORK)
     p.add_argument("--budget-usd", type=float, default=300.0)
     p.add_argument("--fallback-cost-usd", type=float, help="per-trial estimate when a session's cost is unknown "
-                   "(default: 1.5 triage, 20 fixer)")
+                   "(default: 1.5 triage, 20 fixer, 3 review, 20 review with --pipeline reviewer-a)")
     p.add_argument("--concurrency", type=int, default=2)
     p.add_argument("--poll-interval", type=float, default=30.0)
     p.add_argument("--ci-grace-sec", type=int, default=DEFAULT_CI_GRACE_SEC)
+    p.add_argument("--judge-model", help="the judge model id every review/reply verdict of the job uses; give the same "
+                   "id to jobs you compare (default: what the verifier picks from the forwarded model env)")
     p.add_argument("--ci-check", default=DEFAULT_CI_CHECK,
                    help="name of the fork check run that scores a fixer PR (default eval-ci); '' means every check run")
     p.add_argument("--reports", default=DEFAULT_REPORTS)
     p.add_argument("--compare", help="baseline job id to compare against (paired, bootstrap CI)")
     p.add_argument("--retry-from", help="job id whose timed-out / errored trials to re-run (one retry only)")
+    p.add_argument("--expect-guidance", metavar="ID",
+                   help="refuse to start unless the eval group's guidance fingerprint is this id (printed at start)")
+    p.add_argument("--claude-dir", help="the eval group's .claude-shared, when mounted: its transcripts and Claude "
+                   "state count as leftovers (eval_reset.py checks them on the host either way)")
+    p.add_argument("--shared", default=DEFAULT_SHARED, help="the shared learnings and wiki mount (default %(default)s)")
+    p.add_argument("--answer-cap-chars", type=int, default=0,
+                   help="review kind: an answer whose review text (summary plus every finding comment) exceeds this "
+                        "many characters scores 0 as a gate failure, the way the review-length gate refuses it in "
+                        "production; 0 = no cap (baselines)")
+    p.add_argument("--pipeline", choices=PIPELINES, default="direct",
+                   help="review kind: 'direct' (the eval copy writes its own review) or 'reviewer-a' (the trial runs "
+                        "the production Reviewer A pipeline on staged inputs; see the module doc)")
+    p.add_argument("--inputs-dir", help="reviewer-a: where this runner stages each task's inputs (default "
+                   "<reports>/evals/inputs)")
+    p.add_argument("--inputs-mount", default=DEFAULT_INPUTS_MOUNT,
+                   help="reviewer-a: where the eval group mounts --inputs-dir read-only (default %(default)s)")
+    p.add_argument("--resume", metavar="JOB_ID",
+                   help="continue an interrupted job: keep its finished trials, poll its running ones again and "
+                        "dispatch only the trials it never dispatched (same arguments as the first run)")
     p.add_argument("--job-id")
     p.add_argument("--dry-run", action="store_true", help="list the trials and the ncl command; dispatch nothing")
     p.add_argument("--quiet", action="store_true")
@@ -1440,10 +2077,18 @@ def main(argv: list[str] | None = None) -> int:
     raw = sys.argv[1:] if argv is None else argv
     if raw and raw[0] == "report":
         return report_main(raw[1:])
+    if raw and raw[0] == "stop":
+        return stop_main(raw[1:])
     args = parse_args(raw)
     log = (lambda s: None) if args.quiet else (lambda s: print(s, file=sys.stderr, flush=True))
     now = dt.datetime.now(dt.timezone.utc)
-    job_id = args.job_id or make_job_id(args.kind, args.variant, now)
+    if args.resume and args.retry_from:
+        log("--resume continues one job and --retry-from starts another; give one of them")
+        return 2
+    if args.pipeline != "direct" and args.kind != "review":
+        log(f"--pipeline {args.pipeline} runs review trials; give --kind review")
+        return 2
+    job_id = args.resume or args.job_id or make_job_id(args.kind, args.variant, now)
     try:
         group_id, folder = resolve_group(args.group)
     except RuntimeError as exc:
@@ -1457,9 +2102,18 @@ def main(argv: list[str] | None = None) -> int:
         job_id=job_id, kind=args.kind, group=group_id, group_dir=group_dir, bank=os.path.abspath(args.bank),
         variant=args.variant, fork=args.fork, budget_usd=args.budget_usd, concurrency=max(1, args.concurrency),
         limit=args.limit, repeats=repeats, poll_interval_sec=args.poll_interval, ci_grace_sec=args.ci_grace_sec, ci_check=args.ci_check or None,
+        judge_model=args.judge_model or None,
         reports_dir=args.reports, compare=args.compare, retry_from=args.retry_from,
+        answer_cap_chars=max(0, args.answer_cap_chars or 0), pipeline=args.pipeline, inputs_mount=args.inputs_mount,
     )
     tasks = load_bank(cfg.bank, cfg.kind, log)
+    if cfg.pipeline == "reviewer-a":
+        missing = [t.id for t in tasks if not os.path.isfile(task_patch(t))]
+        if missing:
+            log(f"--pipeline reviewer-a needs environment/change.patch; missing for {', '.join(missing[:5])}")
+            return 2
+        for t in tasks:
+            t.agent_timeout_sec = max(t.agent_timeout_sec, REVIEWER_A_TIMEOUT_SEC)
     if args.limit > 0:
         tasks = tasks[:args.limit]
     attempts: dict[str, int] = {}
@@ -1476,6 +2130,28 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     dispatcher = NclDispatcher(cfg.group)
     plan = pairs if pairs is not None else [(t, k) for k in range(1, repeats + 1) for t in tasks]
+    resumed: list[dict] = []
+    stopped = stop_reason(os.path.join(cfg.reports_dir, "evals", job_id))
+    if stopped:
+        log(f"job {job_id} was {stopped}; it is not resumed or restarted. Start a new job under another --job-id.")
+        return 2
+    if args.resume:
+        journal = load_journal(cfg.reports_dir, job_id)
+        planned = {trial_id(t.id, k) for t, k in plan}
+        outside = sorted(set(journal) - planned)
+        if not journal or outside:
+            log(f"job {job_id} has no {JOURNAL} to resume" if not journal else
+                f"job {job_id} dispatched trials this run does not plan ({', '.join(outside[:5])}); resume with "
+                f"the first run's --kind, --limit and --repeats")
+            return 2
+        resumed = list(journal.values())
+        plan = [(t, k) for t, k in plan if trial_id(t.id, k) not in journal]
+        pairs = plan
+        log(f"job {job_id}: resuming — {sum(r['status'] == RUNNING for r in resumed)} trial(s) still running, "
+            f"{sum(r['status'] != RUNNING for r in resumed)} finished, {len(plan)} never dispatched")
+    elif not args.dry_run and os.path.isfile(os.path.join(cfg.reports_dir, "evals", job_id, JOURNAL)):
+        log(f"job {job_id} already ran; continue it with --resume {job_id} or pick another --job-id")
+        return 2
     if cfg.kind in FILE_KINDS and not args.dry_run:
         stale = existing_answers(group_dir, plan)
         if stale:
@@ -1484,19 +2160,68 @@ def main(argv: list[str] | None = None) -> int:
             log(f"{len(stale)} planned answer path(s) already hold a file; move the previous job's "
                 f"{os.path.join(group_dir, 'eval')} aside on the host before starting this job")
             return 2
+    # A retry or a resume continues an earlier job, whose own leftovers are expected; a new
+    # job starts only from a clean workspace and, with --expect-guidance, from the named
+    # guidance. A resume must also find the guidance the job started with (resume_conflicts).
+    continuing = args.retry_from or args.resume
+    leftovers = [] if continuing else workspace_leftovers(group_dir, cfg.group, args.shared, args.claude_dir)
+    stamp = reset_stamp(group_dir)
+    if stamp is None and not continuing:
+        leftovers.append(f"no {RESET_STAMP}: Claude Code's transcripts in the group's .claude-shared are not visible "
+                         f"here; run eval_reset.py --reset on the host first")
+    mentions = shared_mentions(args.shared, tasks)
+    for tid, pages in sorted(mentions.items()):
+        log(f"shared pages naming the pull request of {tid} (a trial can read them): {', '.join(pages[:3])}")
+    guidance = guidance_fingerprint(group_dir)
+    log(f"guidance {guidance['id']}: {json.dumps(guidance['files'], sort_keys=True)}")
+    for item in leftovers[:20]:
+        log(f"leftover from an earlier job: {item}")
+    if len(leftovers) > 20:
+        log(f"... and {len(leftovers) - 20} more leftover(s)")
+    wrong_guidance = bool(args.expect_guidance) and guidance["id"] != args.expect_guidance
+    if wrong_guidance:
+        log(f"guidance is {guidance['id']}, not the expected {args.expect_guidance}")
+    if (leftovers or wrong_guidance) and not args.dry_run:
+        log("the eval group's workspace is not ready for this job; the operator moves the leftovers aside on the "
+            "host (or restores the guidance), then the job starts again")
+        return 2
+    if cfg.pipeline == "reviewer-a" and not args.dry_run:
+        inputs_dir = args.inputs_dir or os.path.join(cfg.reports_dir, "evals", "inputs")
+        for t in tasks:
+            stage_inputs(inputs_dir, job_id, t)
+        log(f"staged the inputs of {len(tasks)} task(s) under {os.path.join(inputs_dir, job_id)}; the eval group reads "
+            f"them at {os.path.join(cfg.inputs_mount, job_id)}")
     if args.dry_run:
+        if cfg.answer_cap_chars:
+            log(f"answer cap: a review answer over {cfg.answer_cap_chars:,} characters of review text scores 0")
         for t, k in plan:
-            cmd = dispatcher.command(t, k, build_prompt(t, k, cfg.fork))
+            prompt = (build_reviewer_a_prompt(t, k, job_id, cfg.inputs_mount, guidance["id"], cfg.answer_cap_chars)
+                      if cfg.pipeline == "reviewer-a" else build_prompt(t, k, cfg.fork))
+            cmd = dispatcher.command(t, k, prompt)
             log(f"{trial_id(t.id, k)}: ncl {' '.join(cmd[:8])} --prompt <{len(cmd[-1])} chars> --json  "
                 f"(timeout {t.agent_timeout_sec}s, base {t.base_commit or '?'})")
         return 0
-    fallback = args.fallback_cost_usd if args.fallback_cost_usd is not None else FALLBACK_COST_USD[cfg.kind]
+    fallback = (args.fallback_cost_usd if args.fallback_cost_usd is not None else
+                REVIEWER_A_FALLBACK_COST_USD if cfg.pipeline == "reviewer-a" else FALLBACK_COST_USD[cfg.kind])
     budget = Budget(cfg.budget_usd, NclCostReader(), fallback)
-    frozen = {"group": freeze_group(cfg.group), "skills": freeze_skills(),
+    frozen = {"group": freeze_group(cfg.group), "skills": freeze_skills(), "judge_model": cfg.judge_model,
+              "guidance": guidance, "reset": stamp, "shared_mentions": mentions,
               "bank": {"path": cfg.bank, "manifest": os.path.isfile(os.path.join(cfg.bank, "MANIFEST.json"))}}
     if frozen["group"]["model"].get("model_id") is None:
         log("model id could not be resolved to an exact id; recorded as unresolved in job.json")
-    job = EvalJob(cfg, tasks, dispatcher, budget, gh=GhGet(), log=log, attempts=attempts, frozen=frozen, pairs=pairs)
+    config_path = os.path.join(cfg.reports_dir, "evals", job_id, "config.json")
+    if args.resume:
+        try:
+            with open(config_path, encoding="utf-8") as fh:
+                conflicts = resume_conflicts(json.load(fh), job_config(cfg, frozen))
+        except (OSError, ValueError) as exc:
+            conflicts = [f"config.json unreadable: {exc}"]
+        if conflicts:
+            log(f"job {job_id} cannot be resumed with these settings: {'; '.join(conflicts)}")
+            return 2
+    _write_json(config_path, job_config(cfg, frozen))
+    job = EvalJob(cfg, tasks, dispatcher, budget, gh=GhGet(), log=log, attempts=attempts, frozen=frozen, pairs=pairs,
+                  resumed=resumed, guard=lambda: guidance_drift(group_dir, guidance))
     log(f"job {job_id}: {len(tasks)} {cfg.kind} task(s), {len(plan)} trial(s) → group {cfg.group}, budget "
         f"{cfg.budget_usd} USD, concurrency {cfg.concurrency}")
     job.run_all()

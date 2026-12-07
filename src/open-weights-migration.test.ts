@@ -33,8 +33,8 @@ describe('planGroupMigration', () => {
     expect(plan.after).toMatchObject({
       provider: 'opencode',
       weights: 'open',
-      main: 'anthropic/nvidia/zai-org/glm-5.3',
-      critic: 'nvidia/moonshotai/kimi-k3',
+      main: 'anthropic/nvidia/moonshotai/kimi-k3.1-pro',
+      critic: 'nvidia/moonshotai/kimi-k3.1-pro',
     });
     expect(plan.commands).toEqual([
       'ncl groups update --id ag-1 --agent-provider opencode',
@@ -49,7 +49,7 @@ describe('planGroupMigration', () => {
       ENV,
     );
     expect(plan.clearedRoles).toEqual(['main']);
-    expect(plan.after.main).toBe('anthropic/nvidia/zai-org/glm-5.3');
+    expect(plan.after.main).toBe('anthropic/nvidia/moonshotai/kimi-k3.1-pro');
     expect(plan.after.critic).toBe('nvidia/deepseek-ai/deepseek-v4.1-flash-1017');
     expect(plan.commands[1]).toBe('ncl groups config update --id ag-1 --weights open --model ""');
   });
@@ -65,12 +65,12 @@ describe('planGroupMigration', () => {
   it('keeps a model that is already open, instead of the open default', () => {
     const env = { ...ENV, CODEX_MODEL: 'nvidia/moonshotai/kimi-k3' };
     const plan = planGroupMigration(input({ provider: 'codex' }), env);
-    expect(plan).toMatchObject({ status: 'migrate', keptRoles: ['main'], clearedRoles: [] });
-    // The critic also comes from CODEX_MODEL, and the open default is the same Kimi: nothing to keep.
+    expect(plan).toMatchObject({ status: 'migrate', keptRoles: ['main', 'critic'], clearedRoles: [] });
+    // The critic also comes from CODEX_MODEL, and this open Kimi differs from the open default, so it is kept too.
     expect(plan.after.critic).toBe('nvidia/moonshotai/kimi-k3');
     expect(plan.after.main).toBe('nvidia/moonshotai/kimi-k3');
     expect(plan.commands[0]).toBe(
-      'ncl groups config update --id ag-1 --weights open --model nvidia/moonshotai/kimi-k3',
+      'ncl groups config update --id ag-1 --weights open --model nvidia/moonshotai/kimi-k3 --critic-model nvidia/moonshotai/kimi-k3',
     );
   });
 

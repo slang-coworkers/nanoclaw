@@ -63,6 +63,7 @@ export const CODEX_MODEL_PRICING: Record<string, CodexModelRate> = {
   'gpt-5-codex': { input: 1.25e-6, output: 1e-5, cacheRead: 1.25e-7 },
   // Open-weights models on NVIDIA inference (gateway `/model/info` list rates).
   'kimi-k3': { input: 2.1e-6, output: 1.05e-5, cacheRead: 2.1e-7 },
+  'kimi-k3.1-pro': { input: 1.6e-6, output: 8e-6, cacheRead: 1.6e-7 },
   'glm-5.3': { input: 1.4e-6, output: 4.4e-6, cacheRead: 1.4e-7 },
   'glm-5.3-flash': { input: 1.5e-7, output: 5e-7, cacheRead: 3e-8 },
   'deepseek-v4.1-flash-1017': { input: 2.4e-7, output: 9.6e-7, cacheRead: 5.6e-9 },

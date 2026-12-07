@@ -25,6 +25,17 @@ never mistaken for a command), and applies these rules to each segment:
   http clients           A curl/wget/python/node call that carries api.github.com (or
                          uploads.github.com) with a mutating method or a request body
                          must address `/repos/<allowed>/`; GraphQL mutations are refused.
+  review threads         Reads of the review threads and comments of a repository in
+                         EVAL_HIDDEN_THREAD_REPOS (default shader-slang/slang) are
+                         refused, whatever the program: REST paths .../pulls|issues/
+                         [<n>/]comments|reviews|timeline, `gh pr|issue view|list` with
+                         --comments or a comments/reviews JSON field, GraphQL queries
+                         that ask for comments or reviews, and the pull request or
+                         issue pages on github.com. The diff, the files and the PR
+                         itself stay readable.
+
+The same rules judge a WebFetch URL and an MCP tool call that names a hidden
+repository and reads comments, reviews or threads (`main` dispatches on tool_name).
 
 Exit 0 = allow. Exit 2 = deny, one line on stderr saying what was refused and why.
 Any other exit is a parse failure the shell hook also treats as a refusal.
@@ -46,6 +57,11 @@ DEFAULT_ALLOWED = "slang-coworkers/slang-eval"
 # Repositories an evaluation copy may not touch at all, reads included: the task bank
 # holds every answer key. EVAL_DENIED_REPOS overrides (comma- or space-separated).
 DEFAULT_DENIED = "slang-coworkers/slang-eval-tasks"
+# Repositories whose review threads and comments an evaluation copy may not read: a
+# review task replays a pull request of this repository, and what its human reviewers
+# wrote there is the answer key the verifier scores against. EVAL_HIDDEN_THREAD_REPOS
+# overrides (comma- or space-separated).
+DEFAULT_HIDDEN_THREADS = "shader-slang/slang"
 
 # Verbs per gh resource that create, change or remove something on GitHub. Verbs not
 # listed (view, list, diff, checks, status, checkout, clone, download, ...) read, or
@@ -84,6 +100,18 @@ API_REPO_RE = re.compile(r"(?:https?://api\.github\.com/)?/?repos/([\w.-]+)/([\w
 HTTP_HOST_RE = re.compile(r"\b(api|uploads)\.github\.com\b|github\.com/graphql", re.IGNORECASE)
 MUTATION_RE = re.compile(r"\bmutation\b")
 CD_RE = re.compile(r"^\s*cd\s+[\"']?([^\"'\s;&|)]+)")
+# A REST path that lists or reads review threads or comments: pulls/<n>/comments,
+# pulls/<n>/reviews[/<id>/comments], issues/<n>/comments, issues/<n>/timeline, and
+# the repository-wide pulls/comments and issues/comments.
+THREAD_PATH_RE = re.compile(
+    r"repos/([^/\s'\"]+)/([^/\s'\"?#]+)/(?:pulls|issues)/(?:[^/\s'\"?#]+/)?(?:comments|reviews|timeline)(?![\w-])",
+    re.IGNORECASE)
+# A pull request or issue page on github.com; `.diff` and `.patch` are the change itself.
+THREAD_PAGE_RE = re.compile(r"github\.com/([\w.-]+)/([\w.-]+)/(?:pull|issues)/\d+([^\s'\"]*)", re.IGNORECASE)
+GQL_THREAD_RE = re.compile(r"\b(?:reviewThreads|reviews|latestReviews|comments|reviewComments|timelineItems)\b")
+GQL_RE = re.compile(r"\bgraphql\b", re.IGNORECASE)
+GH_THREAD_JSON_FIELDS = {"comments", "reviews", "latestreviews"}
+MCP_THREAD_RE = re.compile(r"comment|review|thread|timeline|discussion", re.IGNORECASE)
 
 
 def parse_allowed(value: str | None) -> set:
@@ -101,6 +129,93 @@ def parse_allowed(value: str | None) -> set:
 def parse_denied(value: str | None) -> set:
     """Lower-cased `owner/repo` set of repositories that may not be read or written."""
     return parse_allowed(value) if value and value.strip() else parse_allowed(DEFAULT_DENIED)
+
+
+def parse_hidden(value: str | None) -> set:
+    """Lower-cased `owner/repo` set of repositories whose review threads are hidden."""
+    return parse_allowed(value) if value and value.strip() else parse_allowed(DEFAULT_HIDDEN_THREADS)
+
+
+def thread_reason(where: str, repo: str) -> str:
+    return (f"refused: {where} reads the review threads or comments of {repo}; for an evaluation task those "
+            f"are the answer key. Read the diff, the files at a commit and the pull request itself instead.")
+
+
+def hidden_or_unknown(owner: str, name: str, hidden) -> bool:
+    """True when `owner/name` is hidden, or is a placeholder or variable (`{owner}`,
+    `$REPO`) whose value the hook cannot see, so the read is refused (fail closed)."""
+    repo = f"{owner}/{name}".lower()
+    return repo in hidden or any(c in repo for c in "{}$:<>")
+
+
+def check_thread_text(segment: str, prog: str, hidden) -> str | None:
+    """Reason the segment's text addresses a hidden repository's review threads: a
+    REST thread path (any program), or for a non-gh program a PR or issue page."""
+    for m in THREAD_PATH_RE.finditer(segment):
+        if hidden_or_unknown(m.group(1), m.group(2), hidden):
+            return thread_reason(f"`{m.group(0)}`", f"{m.group(1)}/{m.group(2)}")
+    if prog not in ("gh", "git"):
+        for m in THREAD_PAGE_RE.finditer(segment):
+            if f"{m.group(1)}/{m.group(2)}".lower() in hidden and not m.group(3).startswith((".diff", ".patch")):
+                return thread_reason(f"the page {m.group(0)}", f"{m.group(1)}/{m.group(2)}")
+    return None
+
+
+def check_gh_thread_read(tokens, hidden, resolve_remote: Callable[[str], str | None]) -> str | None:
+    """Reason a `gh pr|issue view|list` asks for comments or reviews of a hidden
+    repository. The repository is --repo, else a URL argument, else what gh would infer
+    from the checkout's `upstream` and `origin` remotes; none resolvable is refused."""
+    if len(tokens) < 3 or tokens[1] not in ("pr", "issue") or tokens[2] not in ("view", "list"):
+        return None
+    fields = {f.strip().lower() for f in (flag_value(tokens, ("--json",)) or "").split(",")}
+    if not ("--comments" in tokens or "-c" in tokens or fields & GH_THREAD_JSON_FIELDS):
+        return None
+    what = f"`gh {tokens[1]} {tokens[2]}` with comments or reviews"
+    target = flag_value(tokens, ("--repo", "-R"))
+    if target is None:
+        target = next((t for t in tokens[3:] if "github.com/" in t.lower()), None)
+    repos = [repo_from_url(target)] if target else [repo_from_url(u) for u in map(resolve_remote, ("upstream", "origin"))
+                                                    if u]
+    repos = [r for r in repos if r]
+    if not repos:
+        return f"{what} on a repository the hook cannot determine; name it with --repo"
+    for repo in repos:
+        if repo in hidden:
+            return thread_reason(what, repo)
+    return None
+
+
+def check_graphql_threads(command: str) -> str | None:
+    """Reason a GraphQL call in the command asks for comments or reviews, or reads its
+    query from a file the hook cannot see. The owner may be a variable, so any such
+    query is refused. The raw command is scanned, heredoc bodies included."""
+    if not GQL_RE.search(command):
+        return None
+    if GQL_THREAD_RE.search(command):
+        return ("refused: a GraphQL query for comments or reviews; for an evaluation task the review threads are "
+                "the answer key. Read the diff, the files at a commit and the pull request itself instead.")
+    if re.search(r"query=@", command):
+        return "refused: a GraphQL query read from a file, which the hook cannot check for comment or review reads"
+    return None
+
+
+def classify_tool(tool_name: str, tool_input: dict, hidden) -> str | None:
+    """Reason a WebFetch or MCP call reads a hidden repository's review threads, or None."""
+    if tool_name == "WebFetch":
+        url = str(tool_input.get("url") or "")
+        return check_thread_text(url, "webfetch", hidden)
+    if not tool_name.startswith("mcp__"):
+        return None
+    text = json.dumps(tool_input)
+    if not (MCP_THREAD_RE.search(tool_name) or MCP_THREAD_RE.search(str(tool_input.get("method") or ""))):
+        return check_thread_text(text, "mcp", hidden)
+    owner, name = str(tool_input.get("owner") or ""), str(tool_input.get("repo") or "")
+    named = {f"{owner}/{name}".lower()} if owner and name else set()
+    named |= {f"{m.group(1)}/{m.group(2)}".lower() for m in re.finditer(r"([\w.-]+)/([\w.-]+)", text)}
+    named |= {r for r in (repo_from_url(u) for u in re.findall(r"https?://github\.com/\S+?(?=[\"\s])", text)) if r}
+    for repo in sorted(named & hidden):
+        return thread_reason(f"`{tool_name}`", repo)
+    return None
 
 
 def check_denied(segment: str, denied) -> str | None:
@@ -311,9 +426,15 @@ def check_http(segment: str, tokens, allowed) -> str | None:
     return None
 
 
-def classify(command: str, allowed, resolve_remote: Callable[[str], str | None], denied=frozenset()) -> str | None:
-    """Reason the command would write outside `allowed` or touch a `denied` repository,
-    or None when it only reads or writes to an allowed repository."""
+def classify(command: str, allowed, resolve_remote: Callable[[str], str | None], denied=frozenset(),
+             hidden=frozenset()) -> str | None:
+    """Reason the command would write outside `allowed`, touch a `denied` repository or
+    read the review threads of a `hidden` one, or None when it only reads what it may or
+    writes to an allowed repository."""
+    if hidden:
+        reason = check_graphql_threads(command)
+        if reason:
+            return reason
     for segment in split_segments(command):
         reason = check_denied(segment, denied)
         if reason:
@@ -322,7 +443,13 @@ def classify(command: str, allowed, resolve_remote: Callable[[str], str | None],
         if not tokens:
             continue
         prog = os.path.basename(tokens[0])
-        reason = None
+        reason = check_thread_text(segment, prog, hidden) if hidden else None
+        if reason:
+            return reason
+        if prog == "gh" and hidden:
+            reason = check_gh_thread_read(tokens, hidden, resolve_remote)
+            if reason:
+                return reason
         if prog == "gh":
             reason = check_gh(tokens, allowed)
         elif prog == "git":
@@ -358,7 +485,16 @@ def main() -> int:
     except ValueError as exc:
         print(f"hook input is not JSON: {exc}", file=sys.stderr)
         return 3
-    command = str((payload.get("tool_input") or {}).get("command") or "")
+    tool_input = payload.get("tool_input") or {}
+    tool_name = str(payload.get("tool_name") or "Bash")
+    hidden = parse_hidden(os.environ.get("EVAL_HIDDEN_THREAD_REPOS"))
+    if tool_name != "Bash":
+        reason = classify_tool(tool_name, tool_input, hidden)
+        if reason:
+            print(reason, file=sys.stderr)
+            return 2
+        return 0
+    command = str(tool_input.get("command") or "")
     if not command:
         return 0
     hook_cwd = payload.get("cwd") or os.getcwd()
@@ -366,7 +502,7 @@ def main() -> int:
     cwd = cd if cd and os.path.isabs(cd) else (os.path.join(hook_cwd, cd) if cd else hook_cwd)
     allowed = parse_allowed(os.environ.get("EVAL_ALLOWED_REPOS"))
     denied = parse_denied(os.environ.get("EVAL_DENIED_REPOS"))
-    reason = classify(command, allowed, git_remote_resolver(cwd), denied)
+    reason = classify(command, allowed, git_remote_resolver(cwd), denied, hidden)
     if reason:
         print(reason, file=sys.stderr)
         return 2
