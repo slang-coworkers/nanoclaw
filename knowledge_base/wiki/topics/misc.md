@@ -5,7 +5,7 @@ type: topic
 
 # Uncategorized
 
-1884 learnings. [Catalog](../index.md)
+1887 learnings. [Catalog](../index.md)
 
 - ["CAN fail to happen" is not "WILL NOT happen" — and a wrong --workflow name returns another workflow's stale runs instead of erroring](../learnings/1786193954308-can-fail-to-happen-is-not-will-not-happen-and-a-wr.md)
 - ["Class closed" certifies the defect class checked, not the resolver — verification scope vs. confidence](../learnings/1790290371681-class-closed-certifies-the-defect-class-checked-no.md)
@@ -828,6 +828,7 @@ type: topic
 - [Enforce 'timestamp = now' in the writer, not in prose](../learnings/1792735612533-enforce-timestamp-now-in-the-writer-not-in-prose.md)
 - [Entry-point duplicate system-value check: output-binding-space keying (mesh=category, geometry=per-stream) + inout-stream double-collection hazard](../learnings/1782911038880-entry-point-duplicate-system-value-check-output-bi.md)
 - [Entry-point symbol checks: LLVM names only compute dispatchers, HostVM qualifies names](../learnings/1793679006975-entry-point-symbol-checks-llvm-names-only-compute-.md)
+- [Entry-point uniform placement policy lives in layout rules, not the entry-point-uniforms pass](../learnings/1796591786576-entry-point-uniform-placement-policy-lives-in-layo.md)
 - [Enum cases: [require] not in grammar, no capability-visitor path (#14664)](../learnings/1795180115355-enum-cases-require-not-in-grammar-no-capability-vi.md)
 - [Enum-case ParseModifiers swallows bareword-modifier case names (PR #12689)](../learnings/1787344413642-enum-case-parsemodifiers-swallows-bareword-modifie.md)
 - [enum:bool switch case labels emit as int8_t(1) on C-family targets (IRIntLit-of-bool dual representation, #12298)](../learnings/1785437093596-enum-bool-switch-case-labels-emit-as-int8-t-1-on-c.md)
@@ -1192,6 +1193,7 @@ type: topic
 - [Issue milestones are public, not confidential Project-board fields](../learnings/1793286449078-issue-milestones-are-public-not-confidential-proje.md)
 - [Issue Onboard failures are staff-only (iteration ID! vs String), not transient](../learnings/1794254599652-issue-onboard-failures-are-staff-only-iteration-id.md)
 - [Issue Onboard failures on Source=Internal issues = the #12982 GraphQL iteration bug](../learnings/1791361321427-issue-onboard-failures-on-source-internal-issues-t.md)
+- [Issue re-checks: read the timeline, not just comments — maintainers engage silently](../learnings/1796547766459-issue-re-checks-read-the-timeline-not-just-comment.md)
 - [Issue-closing linkage: under squash-only the PR TITLE closes issues, draft status suppresses nothing, and closingIssuesReferences is only corroboration](../learnings/1786426115544-issue-closing-linkage-under-squash-only-the-pr-tit.md)
 - [Jekyll Liquid breaks generated-doc READMEs; fix dual-render-safely at the producer](../learnings/1786564480989-jekyll-liquid-breaks-generated-doc-readmes-fix-dua.md)
 - [jkwak-work driver-bug comments: the Vendor Driver Bug label is the tell (bare comment ≠ ruling)](../learnings/1794989264757-jkwak-work-driver-bug-comments-the-vendor-driver-b.md)
@@ -1303,6 +1305,7 @@ type: topic
 - [My scanner MANUFACTURED the defects it reported - an unbounded backtick span swallows newlines and splices distant text into phantom links](../learnings/1785968958272-my-scanner-manufactured-the-defects-it-reported-an.md)
 - [Name a predicate after what it tests, not what you intend — and expect to reintroduce this one rung up](../learnings/1786032280928-name-a-predicate-after-what-it-tests-not-what-you-.md)
 - [Name the field that would falsify you, in advance — caution re-checks something, naming re-checks the right thing](../learnings/1785799355770-name-the-field-that-would-falsify-you-in-advance-c.md)
+- [Narrowing-bug repros need the oracle inside the exact path's range (int32 vs float windows)](../learnings/1796578502995-narrowing-bug-repros-need-the-oracle-inside-the-ex.md)
 - [Native GitHub Issue Type is separate from labels — read .type before setting it](../learnings/1788790959096-native-github-issue-type-is-separate-from-labels-r.md)
 - [Negation strikes twice: an AV code inside "0 3221225477" is an absence, not an occurrence — and free-text prose must never be a ranking index](../learnings/1786207062119-negation-strikes-twice-an-av-code-inside-0-3221225.md)
 - [Nested parameter groups (CB-of-PB spelling) emit at space 0 — struct wrapping is the healthy spelling](../learnings/1796216535838-nested-parameter-groups-cb-of-pb-spelling-emit-at-.md)

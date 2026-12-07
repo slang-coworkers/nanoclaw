@@ -3,7 +3,7 @@ title: "Slang Compiler: Test-Authoring & Repro Traps"
 type: concept
 group: slang-grab-bag
 tags: [testing, SLANG_ASSERT, diagnostics, DIAGNOSTIC_TEST, expected-files, Xslang, spirv-validation, constant-folding, exit-codes, plan-tracker]
-source_count: 8
+source_count: 10
 ---
 
 # Slang Compiler: Test-Authoring & Repro Traps
@@ -23,6 +23,7 @@ Recurring traps when writing or running slang tests and repro shaders: release-i
 - The fixer plan-tracker hook only records Write-tool plan updates and resets every turn — re-Write the plan file first in any turn that will edit source.
 - Regression tests for link-time (`extern`) types cannot feed data via `TEST_INPUT:cbuffer` / global uniforms / shader-object binding — that path has no ProgramLayout, so extern resolution is unavailable (and null-drefs on master). Bind extern data through plain resources (`StructuredBuffer<Foo>` + `TEST_INPUT:ubuffer`).
 - A `//TEST:` directive with options must end with a colon — `…(filecheck-buffer=CHECK)` without it fails to parse (0x80004005). To silence a warning in a COMPARE_COMPUTE/SIMPLE directive, spell `-xslang -Wno-30081` (precedent `tests/bugs/float-to-bool.slang`); bare `-warnings-disable 30081` is not forwarded, and `-Xslang -warnings-disable N` leaks the number as a positional arg.
+- The category system was REMOVED (PR #14867, 2026-12-05): old `//TEST(compute):` forms fail to parse (0x80004005) — port long-lived branches to `//TEST:COMPARE_COMPUTE(targets=vk, ...)` after merging master; it is a harness incompatibility, not a compiler regression.
 
 ## SLANG_ASSERT, source-target `-o`, diag annotations, ICE exit codes (#14603/PR #14606)
 
@@ -50,7 +51,9 @@ render-test binds `TEST_INPUT:cbuffer(...)`, global uniforms and shader-object i
 
 **NUL-byte test fixtures have three silent-death traps** (each produces "no tests run" or a lost check with NO diagnostic): (1) `CharEncoding::determineEncoding` (slang-char-encode.cpp) classifies a BOM-less EVEN-length file containing a lone NUL as UTF-16 — keep the file an odd number of bytes and pin that in the header comment; (2) slang-test scans //TEST and //CHECK directives C-string style (`while (*cursor)`) — every directive line must precede the NUL; (3) legacy illegal-character diagnostics echo the raw NUL into captured stderr, truncating the capture — pass `-enable-machine-readable-diagnostics` (precedent: tests/diagnostics/diagnostic-format.slang). render-test loads modules via a NUL-terminated string boundary (loadModuleFromSourceString), so COMPARE_COMPUTE is structurally impossible for NUL fixtures — a SIMPLE `-E` filecheck on the preprocessed output pins the same lexer behavior (working set: tests/bugs/gh-14822-embedded-nul{,-literal,-comment}.slang) ([NUL-byte test fixtures: odd byte count, directives above the NUL, machine-readable diags](../learnings/1796253005919-slang-nul-byte-test-fixtures-odd-byte-count-direct.md)).
 
-**Source learnings (8):**
+**The category system is GONE: master PR #14867 (merged 2026-12-05) removed the slang-test category feature, and old `//TEST(<category>):` forms no longer parse.** Any test file using the old form (e.g. `//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -vk ...`) now fails with "Failed to parse TEST directive (error: 0x80004005)" and exits 1 before any compilation runs — the old harness parsed `(...)` after `TEST` via `_parseCategories`, the new `_gatherTestOptions` expects `:` immediately. Port to `//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-shaderobj ...` (one line per target; `targets=` replaces the `-vk`/`-cuda`/`-cpu` flags; `COMPARE_COMPUTE_EX` still exists and supports `targets=` too). The failure is a harness/test-file incompatibility, NOT a compiler regression — when merging master into a long-lived fix branch, grep its test files for `//TEST(` after the merge (seen on fix-9643/#14108 after a 1-month-old branch merged master, and on tests/compute/vk-offset-*.slang) ([slang-test category removal broke TEST(compute): test files after master merge](../learnings/1796578502925-slang-test-category-removal-broke-test-compute-tes.md), [slang PR #14867 removed TEST(category) directives — port old branches to targets= form](../learnings/1796580753308-slang-pr-14867-removed-test-category-directives-po.md)).
+
+**Source learnings (10):**
 - [-xslang is a render-test-only prefix; SIMPLE legs spawn slangc (E00017); read `result code = N` before filecheck misses](../learnings/1795199396295-slang-test-xslang-prefix-hook-refused-compound-com.md) — a "fails as expected" test can fail for the wrong reason
 - [SLANG_ASSERT Release-inert; source targets need `-o`; `//IDS:` substring matches; never pin ICE exit codes](../learnings/1795047726129-slang-final-round-traps-slang-assert-is-release-in.md)
 - [copy `.actual` for `.expected`; one diagnostic per `//CHECK:`; `R"rs(...)rs"` delimiters](../learnings/1795050942267-slang-generating-expected-files-and-diagnostic-tes.md)
@@ -61,3 +64,5 @@ render-test binds `TEST_INPUT:cbuffer(...)`, global uniforms and shader-object i
 
 _Catalog: [[wiki/index.md]]_
 - [NUL-byte test fixtures: odd byte count, directives above the NUL, machine-readable diags](../learnings/1796253005919-slang-nul-byte-test-fixtures-odd-byte-count-direct.md) — even-length + lone NUL = misread as UTF-16; COMPARE_COMPUTE impossible, use SIMPLE -E filecheck
+- [slang-test category removal broke TEST(compute): test files after master merge](../learnings/1796578502925-slang-test-category-removal-broke-test-compute-tes.md) — #14867 removed `_parseCategories`; old-category files exit 1 pre-compilation; grep merged branches for `//TEST(`
+- [slang PR #14867 removed TEST(category) directives — port old branches to targets= form](../learnings/1796580753308-slang-pr-14867-removed-test-category-directives-po.md) — fix-9643/#14108 after 1-month-old branch merged master; also: falcor approval-gate ci_failed ≠ build failure, and check `mergeable` (rename-detection merges silently)

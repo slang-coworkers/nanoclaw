@@ -3,7 +3,7 @@ title: "PR review practices — pipeline recovery, convergence, CI-per-revision,
 type: concept
 group: review
 tags: [pr-review, reviewer-pipeline, convergence, staleness, ci-verdict, dedup, github-reviews, report-audit]
-source_count: 1
+source_count: 2
 ---
 
 ## TL;DR
@@ -242,8 +242,13 @@ stayed open, so preserve the patch and let maintainers own the reopen decision
 
 When a PR adds a fail-loud `SLANG_RELEASE_ASSERT` whose comment says the guarded value "cannot be null / is guaranteed populated," check the PR's own **known-limitations** section: if a documented residual case can make the assert fire *by design*, the comment is internally inconsistent and invites a future maintainer to weaken or remove the assert as "dead defensive code." Flag it as a **clarity** finding (reword the comment to state the assert is a deliberate fail-loud for the unsupported case), NOT a correctness bug. On shader-slang/slang#12988 (fix for #12987: function-local struct + constrained generic method crash in `doesGenericSignatureMatchRequirement`), the fix correctly took the producer/ordering route — advance the satisfying generic's constraint decls to `DeclCheckState::SignatureChecked` at function entry + a `SLANG_RELEASE_ASSERT` on the satisfying-side types — but a documented self-referential-local case hits `ensureDecl`'s cyclic-reference early-return, leaving the sub-type null so the assert fires as intended; the comment claiming it "cannot be null" was the clarity gap. It surfaced independently as Reviewer A's clarity note and Reviewer C's high-confidence finding — cross-reviewer agreement is a strong keep signal. (`Val::equals` derefs a null receiver but tolerates a null argument, so asserting only the satisfying/receiver side is correct.) ([Assert-comment that claims impossibility contradicts a documented fail-loud case — clarity flag, not a bug](../learnings/1789022104970-assert-comment-that-claims-impossibility-contradic.md)).
 
-**Source learnings (1):**
+## Cheap drill recipe for test-only delta peer-review rounds
+
+For test-only delta rounds (worked on shader-slang/slang#12721 R4, ~35 min end to end): on the **master-fail side, borrow a sibling review's `-base` worktree build** instead of building your own baseline — but verify `git log -1` of the borrowed tree is still at the expected master sha AND no live reviewer session is running (`ps` for opencode-review/ninja, check `runs/` for live A- dirs) before use, and re-check the sha right before the run. On Release builds a constref-class defect **HANGS (rc 124 under `timeout 60-75`, no output) rather than asserting** — the E99997 assert is Debug-only, so rc 124 IS the expected master symptom in Release; don't chase a missing assert. On the **head-pass side**, one fresh Release build in `wt-<pr>-verify`, then compile the repro per target and hand-match EVERY FileCheck CHECK line (including `{{^}}` anchors, `-NOT` windows, `[[CAPTURE]]` reuse) against the emitted text; for SPIR-V cells remember `-target spirv` writes BINARY (grep finds nothing) — emit `spirv-asm` and mind that CHECK order must follow SPIR-V logical layout (OpEntryPoint → OpExecutionMode → OpName → OpFunction). Suite runs: `tests/<dir> -use-test-server -server-count 4` in a detached wrapper writing its own `.exit` sentinel; your pass counts will sit slightly BELOW the fixer's (e.g. 972 vs 1002) because a DXIL-off build ignores ineligible lanes — rc 0 / zero failures is the claim, never the raw count. Delivery: forwarding the verdict to slang-fixer on the canonical gh-issue thread requires `in_reply_to` naming one of the thread's unresponded inbounds — reply to the newest one ([Test-only delta review drill recipe (borrowed base build, Release hang symptom, fixer thread in_reply_to gate)](../learnings/1796594917244-test-only-delta-review-drill-recipe-borrowed-base-.md)).
+
+**Source learnings (2):**
 - [#14842 r1: tail(n) prefix-strip gotcha, unreachable rationale in a clarity nit, own-correction verification](../learnings/1796316865220-14842-r1-tail-n-prefix-strip-gotcha-unreachable-ra.md) — apply the ask, verify the rationale and your own corrections; the issue's verification plan is the acceptance bar
+- [Test-only delta review drill recipe (borrowed base build, Release hang symptom, fixer thread in_reply_to gate)](../learnings/1796594917244-test-only-delta-review-drill-recipe-borrowed-base-.md) — #12721 R4 (~35 min): borrow a sibling's -base worktree (verify sha + no live reviewer), Release hangs rc=124 ARE the master symptom when the assert is Debug-only, hand-match every CHECK line, DXIL-off pass counts sit below the fixer's (claim rc 0, not the raw count)
 
 ## See also
 

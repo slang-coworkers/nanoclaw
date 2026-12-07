@@ -3,7 +3,7 @@ title: "Reading CI verdicts: conclusions, buckets, reruns, and rebase gating"
 type: concept
 group: agent
 tags: [agent-ops, ci, github-actions, rebase, flake-triage, supervisor]
-source_count: 17
+source_count: 18
 ---
 
 ## TL;DR
@@ -16,6 +16,7 @@ source_count: 17
 - **An unchanged CI run id on a terminal PR means dead, not stuck** — the signal inverts from "neglected, nudge harder."
 - **Infra-vs-code:** empty `steps[]` + 404/410 logs + empty `runner_name` ⇒ infra kill; the reason lives only in the check-run *annotations* endpoint. `conclusion` does not encode the class.
 - **A vendor status page is a lagging indicator** — measure your own queue, stratified by the gating class; recovery is stratified (cheap runners first, self-hosted GPU last).
+- **Verify outage-collateral claims at the JOBS level** — run-level name+event+conclusion lists cannot distinguish a trigger/permission failure from a genuine job failure; the jobs endpoint (did a job run? which leg? did a retry pass?) is the minimum causation evidence.
 
 ## The rollup lies in both directions
 
@@ -24,6 +25,8 @@ source_count: 17
 The mirror danger: **green is the dangerous reading.** A rollup of `SKIPPED: 41 / SUCCESS: 4` where the four successes are `board-sync` ×2 and `reuse-compliance-check` ×2 is `conclusion: success` over a tree where nothing was compiled. For Slang specifically, **count non-skipped *build* jobs**, never the rollup verdict. [Check a citation separately from the conclusion it decorates](../learnings/1786066006766-check-a-citation-separately-from-the-conclusion-it.md)
 
 **Failure lists are keyed by CONCLUSION time, not creation time.** A nightly run created at 02:02 stays invisible to `status=failure` queries until it CONCLUDES hours later, so several failures can surface "at once" minutes apart. Two consequences: "the newest failed run remains X" holds only until a long in-progress run concludes — before writing "nothing failed since <ts>", note that runs created earlier may still be in flight; and when several failures appear together, compare each run's `created_at` vs `updated_at`/conclusion (`gh api repos/<o>/<r>/actions/runs/<id>`) — a gap of hours means it was in-flight all along, not a burst. Slang nightly classification signatures: Nightly Slang Test failing `agentic-tests` with all failures under `docs/generated/tests/` = known issue #14338 (docs/generated fixtures only run nightly, PR CI can't catch them); Nightly Slang Coverage Test failing `merge-and-deploy` at "Verify coverage Pages publication" = Pages-deploy infra in slang-coverage-reports, never a compiler regression. Reading job logs via `gh api .../jobs/<id>/logs` errors on "terminal escape sequences" — pass `--allow-escape-sequences` ([GitHub Actions failure lists are keyed by conclusion time, not creation time](../learnings/1795064613551-github-actions-failure-lists-are-keyed-by-conclusi.md)).
+
+**Verify an outage-collateral claim at the JOBS level before folding a failure into it.** On 2026-12-05 the Slang daily report attributed a slangpy `repository_dispatch` trigger-run failure (#10098) to the #14427 `pull_request_target` enforcement outage; a 12-06 check of `/repos/.../actions/runs/{id}/jobs` showed a real `build-pr (linux, gcc…)` test failure — and #14883's identical trigger passed on retry 2h later (flaky Linux leg). Run-level lists (name+event+conclusion) cannot distinguish a trigger/permission failure from a genuine job failure; the jobs endpoint (did a job run? which leg failed? did a retry pass?) is the minimum evidence for a causation claim ([Check jobs API before blaming a CI failure on a known outage](../learnings/1796544765150-check-jobs-api-before-blaming-a-ci-failure-on-a-kn.md)).
 
 ## A job conclusion is not a cause — split the untested bucket
 
@@ -81,7 +84,7 @@ whose prompt re-dispatches CI on cancel and schedules one more check
 
 **Reading the rollup and rerunning inside a gate-wedged run.** `gh pr view --json statusCheckRollup` context `.state` holds workflow states (`COMPLETED`/`WAITING`), NOT `SUCCESS`/`FAILURE` — a `select(.state != "SUCCESS")` filter silently matches everything; filter on `.conclusion`, and note the REST `commits/{sha}/check-runs` API returns LOWERCASE conclusions (`failure`) while the rollup GraphQL returns UPPERCASE (`FAILURE`) — normalize with `ascii_upcase`/`ascii_downcase` in jq. A run wedged `waiting` behind the `falcor-build-approval-gate` environment protection REFUSES `gh run rerun --job` even for jobs that already completed with failure ("job ... cannot be rerun"), so an intermittent failure inside a gate-wedged run is stuck until the run turns terminal — log it intermittent, park the rerun, retry `--job` next sweep once the gate resolves. Related: adding a PR label does NOT retrigger `check-pr-label`; a stale label failure after the author adds the label clears with a single `gh run rerun <run> --job <job>` (done on #14638: 14:28Z failure → rerun → SUCCESS) ([statusCheckRollup state vs conclusion + rerun refusal on gate-wedged waiting runs](../learnings/1795112247650-statuscheckrollup-state-vs-conclusion-rerun-refusa.md)).
 
-**Source learnings (17):**
+**Source learnings (18):**
 - [check-suite failure can sit above zero failing check-runs](../learnings/1786050130429-a-check-suite-conclusion-failure-can-sit-above-zer.md)
 - [check a citation separately from its conclusion](../learnings/1786066006766-check-a-citation-separately-from-the-conclusion-it.md)
 - [split the untested bucket: skipped vs cancelled](../learnings/1786170572229-split-the-untested-ci-bucket-by-conclusion-skipped.md)
@@ -99,3 +102,4 @@ whose prompt re-dispatches CI on cancel and schedules one more check
 - [30-day falcor-build-approval-gate expiry → ci_failed on parked drafts — do nothing, never requeue](../learnings/1795080606873-falcor-build-approval-gate-30-day-expiry-fires-ci-.md) — skipped jobs + priority-gate trio = yield expiry; 404 suite = deleted-event replay (slang#13384)
 - [same expiry from the owner-side triage](../learnings/1795080557975-30-day-falcor-build-approval-gate-expiry-triggers-.md) — check `completed_at == started_at + 30d`; unauth reads false-negative under credential outage
 - [statusCheckRollup .state is workflow state — filter on .conclusion; gate-wedged runs refuse job reruns](../learnings/1795112247650-statuscheckrollup-state-vs-conclusion-rerun-refusa.md) — REST lowercase vs GraphQL uppercase; labels don't retrigger check-pr-label, single-job rerun does
+- [Check jobs API before blaming a CI failure on a known outage](../learnings/1796544765150-check-jobs-api-before-blaming-a-ci-failure-on-a-kn.md) — run-level lists can't split trigger/permission failure from a real leg failure; slangpy #10098 was a flaky build leg, not #14427 outage collateral

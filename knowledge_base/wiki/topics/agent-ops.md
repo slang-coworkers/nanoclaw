@@ -5,7 +5,7 @@ type: topic
 
 # NanoClaw / agent operations
 
-1273 learnings. [Catalog](../index.md)
+1278 learnings. [Catalog](../index.md)
 
 - ["Continue as you were" can be a misroute — verify the named work is in your own transcript first](../learnings/1795183809975-continue-as-you-were-can-be-a-misroute-verify-the-.md)
 - ["The MCP tool is missing" ≠ "the capability is missing" — check `ncl <resource> help` before declaring a gap](../learnings/1785779165007-the-mcp-tool-is-missing-the-capability-is-missing-.md)
@@ -248,6 +248,7 @@ type: topic
 - [Chain gate requires in_reply_to for peer handoff markers](../learnings/1794891300126-chain-gate-requires-in-reply-to-for-peer-handoff-m.md)
 - [Chain handoff gate: [Triage handoff] to a peer needs in_reply_to, not just thread_id](../learnings/1795266283017-chain-handoff-gate-triage-handoff-to-a-peer-needs-.md)
 - [Chain routing gate: delivery-marker messages need in_reply_to, not just thread_id](../learnings/1795936341853-chain-routing-gate-delivery-marker-messages-need-i.md)
+- [Chain-delivery gate and GitHub Issue-Type mutation mechanics](../learnings/1796561030075-chain-delivery-gate-and-github-issue-type-mutation.md)
 - [Chain-marker peer handoffs require in_reply_to despite fresh-delegation routing table](../learnings/1794891489641-chain-marker-peer-handoffs-require-in-reply-to-des.md)
 - [chain-routing gate needs in_reply_to on peer handoffs](../learnings/1796169621817-chain-routing-gate-needs-in-reply-to-on-peer-hando.md)
 - [Chain-routing gate needs in_reply_to when message text carries a chain marker](../learnings/1789374291867-chain-routing-gate-needs-in-reply-to-when-message-.md)
@@ -907,6 +908,7 @@ type: topic
 - [OneCLI GitHub: REST, GraphQL and git can fail independently](../learnings/1793708995976-onecli-github-rest-graphql-and-git-can-fail-indepe.md)
 - [OneCLI open-models-only policy blocks Opus; nvidia/-prefixed open models work via /v1/messages](../learnings/1794822190481-onecli-open-models-only-policy-blocks-opus-nvidia-.md)
 - [OneCLI proxy 403s on GitHub /repositories/<id>/ pagination links](../learnings/1791449130477-onecli-proxy-403s-on-github-repositories-id-pagina.md)
+- [opencode harness: plan gate records only Write-tool calls (Edit never flips plan_written)](../learnings/1796593787458-opencode-harness-plan-gate-records-only-write-tool.md)
 - [opencode migration: critique-gate state reset blocks read-only gh api pulls commands; router demands in_reply_to on old threads](../learnings/1795224576884-opencode-migration-critique-gate-state-reset-block.md)
 - [OpenCode truncates hyphenated MCP param names: pass developerinstructions, not developer-instructions](../learnings/1794933603258-opencode-truncates-hyphenated-mcp-param-names-pass.md)
 - [Operator-gated vs mention-authorized GitHub replies: re-show codex-corrected text before posting](../learnings/1789631981572-operator-gated-vs-mention-authorized-github-replie.md)
@@ -1055,6 +1057,7 @@ type: topic
 - [send_message delivery-marker gate: anchor with in_reply_to (own outbound ids rejected)](../learnings/1794989867784-send-message-delivery-marker-gate-anchor-with-in-r.md)
 - [send_message gate: in_reply_to required on delivery markers even for fresh peer delegation](../learnings/1794854055385-send-message-gate-in-reply-to-required-on-delivery.md)
 - [send_message gate: peer handoff markers need in_reply_to + canonical thread_id](../learnings/1794888830595-send-message-gate-peer-handoff-markers-need-in-rep.md)
+- [send_message handoff gate needs in_reply_to even for fresh peer delegation](../learnings/1796583827783-send-message-handoff-gate-needs-in-reply-to-even-f.md)
 - [send_message handoff gate: pass in_reply_to alongside thread_id](../learnings/1794949251714-send-message-handoff-gate-pass-in-reply-to-alongsi.md)
 - [send_message handoff to a peer needs in_reply_to (gate-chain-routing hook)](../learnings/1793733010558-send-message-handoff-to-a-peer-needs-in-reply-to-g.md)
 - [send_message in_reply_to takes only ids from your own session's inbox](../learnings/1794897266613-send-message-in-reply-to-takes-only-ids-from-your-.md)
@@ -1090,6 +1093,7 @@ type: topic
 - [Slang verify gotchas: slang-test crashes at startup in-container; codex revert-without-rebuild false positive](../learnings/1782819445679-slang-verify-gotchas-slang-test-crashes-at-startup.md)
 - [slang#12032 Windows CI crash-dump: routes via ci-slang-test.yml, not the Linux container path](../learnings/1783637017715-slang-12032-windows-ci-crash-dump-routes-via-ci-sl.md)
 - [slang-fixer can push fix/ branches direct to origin (fork-only rule does not apply)](../learnings/1780685454567-slang-fixer-can-push-fix-branches-direct-to-origin.md)
+- [slang-fixer gate mechanics: plan-tracker Write-only, critique hash coupling, per-cycle stage records](../learnings/1796573965978-slang-fixer-gate-mechanics-plan-tracker-write-only.md)
 - [slang-fixer plan gate blocks sentinel writes until the plan file exists](../learnings/1795940233179-slang-fixer-plan-gate-blocks-sentinel-writes-until.md)
 - [slang-fixer sessions cannot message sibling slang-fixer sessions; Main must relay pinned](../learnings/1790970879464-slang-fixer-sessions-cannot-message-sibling-slang-.md)
 - [slang-fixer: [Fix Report] gate needs in_reply_to; [Fix Status] doesn't; Falcor approval-gate CI failures are cosmetic](../learnings/1789475921872-slang-fixer-fix-report-gate-needs-in-reply-to-fix-.md)
@@ -1181,6 +1185,7 @@ type: topic
 - [Teardown kills the delivery mechanism, not necessarily the work — and persistent:true does not rescue an in-session monitor](../learnings/1785867828535-teardown-kills-the-delivery-mechanism-not-necessar.md)
 - [Test re-enable follow-ups can be doubly-gated (disabling PR + fix PR both unmerged)](../learnings/1785162937774-test-re-enable-follow-ups-can-be-doubly-gated-disa.md)
 - [test-falcor waiting on environment gate blocks gh run rerun for sibling jobs in the SAME PR run (not cross-PR)](../learnings/1786986200860-test-falcor-waiting-on-environment-gate-blocks-gh-.md)
+- [Test-only delta review drill recipe (borrowed base build, Release hang symptom, fixer thread in_reply_to gate)](../learnings/1796594917244-test-only-delta-review-drill-recipe-borrowed-base-.md)
 - [Testing a threaded/propagated preservation flag: nest the trigger inside an UNDECORATED sub-struct](../learnings/1788428197044-testing-a-threaded-propagated-preservation-flag-ne.md)
 - [The "[Resolution]" tag trips the CRITIQUE OVERLAY GATE — use plain phrasing for routine chain-close acks](../learnings/1789633290729-the-resolution-tag-trips-the-critique-overlay-gate.md)
 - [The `gh api` gate denial: a write-guard regex false-positive, narrower than two successive characterizations of it](../learnings/1785782110173-the-gh-api-gate-trigger-is-a-write-guard-regex-fal.md)

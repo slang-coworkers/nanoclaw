@@ -3,7 +3,7 @@ title: SlangPy — dispatch crashes, dtype maps, Slang pin bumps, and probing wi
 type: concept
 group: slang
 tags: [slangpy, dispatch, dtype, torch, slang-pin, cross-repo-ci, segfault]
-source_count: 12
+source_count: 3
 ---
 
 ## TL;DR
@@ -15,6 +15,7 @@ source_count: 12
 - **`test_profiler.cpp` in slangpy is the dominant cross-repo evictor of slang PRs** — a *commit status* (`SlangPy Tests`), not a check-run; the "disable flaky tests" mitigation skipped a set disjoint from the failing set.
 - **Probe slangpy without a local build:** `pip install slangpy` in a venv; hash-verify the wheel `.py` against HEAD; patch module dicts at runtime; stage fixes one at a time; always keep an unaffected control that must stay green.
 - **EXR decode in `src/sgl/core/bitmap.cpp` builds pixel-struct fields in `exr_channel_key`-sorted order, not the file's alphabetical channel order** — the destination component type is file-order channel 0, and TinyEXR's `LoadEXRImageFromMemory` legitimately rewrites `header.pixel_types` per channel post-load.
+- **Worktrees have no git-lfs** — `data/test_images` pointer stubs break ~50 tests; curl the media.githubusercontent.com LFS endpoint per file, never commit the dirtied submodule. **No in-repo CI runs Python tests on linux aarch64** — the nightly that does is external infra, so only structural fixes reach it.
 
 ## The tagged-entry-point segfault: localize past deferred work
 
@@ -46,7 +47,15 @@ The #768 raw-dispatch redesign was mis-reported "largely landed" — it is **1-o
 
 When reviewing EXR decode changes in slangpy `src/sgl/core/bitmap.cpp`: the pixel-struct fields are built in `exr_channel_key`-sorted order, NOT the file's alphabetical channel order — so field 0,1,2 of a YC file are Y,RY,BY even though the file lists A < BY < RY < Y, and any conversion that indexes `data[0..2]` relies on that ([EXR decode: pixel-struct field order vs file order, and TinyEXR pixel_types rewrite](../learnings/1794902596359-slangpy-exr-decode-pixel-struct-field-order-vs-fil.md)). The destination component type is file-order channel 0 (alphabetically-first per the EXR spec), NOT the key-sorted first channel — explanations calling it "first sorted" are wrong. Two adjacent facts: TinyEXR's `LoadEXRImageFromMemory` overwrites `header.pixel_types[i]` with each channel's actual decoded type post-load (tinyexr.h ~5413), so per-channel conversion is legitimate; and `exr_pixel_format`'s coherence gate is order-independent, so `read_exr_info` passing unsorted names is benign but a latent trap.
 
-**Source learnings (1):**
+## Worktree test data (LFS) and CI coverage boundaries
+
+**SlangPy worktrees have no git-lfs, and the pointer stubs silently break ~50 tests.** `data/test_images` (the slangpy-data submodule) arrives as LFS pointer files, and tests fail with "Unsupported source image type" (texture_loader.cpp:564) — fetch each pointer file's real blob with `curl -sfL -o <path> "https://media.githubusercontent.com/media/shader-slang/slangpy-data/<submodule-commit-sha>/<path-in-data>"` (the media endpoint serves LFS objects with no git-lfs client, and works through the OneCLI gateway; loop over `grep -rl "git-lfs" data/test_images`). The dirtied submodule is local-only test state — never commit or push it ([Fetching git-LFS blobs without git-lfs for SlangPy worktree tests](../learnings/1796587471269-fetching-git-lfs-blobs-without-git-lfs-for-slangpy.md)).
+
+**No in-repo slangpy CI runs Python unit tests on Linux aarch64.** `ci.yml`'s linux aarch64 entries (ubuntu-24.04-arm, gcc/clang) are build-only (no `unit-test` flag; test steps gate on `contains(matrix.flags,'unit-test')`), the nightly `ci-latest-slang.yml` matrix has no linux aarch64, and `ci-gcp.yml` explicitly excludes it — so when an issue (e.g. #1313's aarch64 interop hang) says "our nightly job ran `python -m pytest slangpy/tests`", that harness is EXTERNAL (NVIDIA-internal infra) and its dependency install set can't be verified from the checkout. Consequence: dev-dep-based safety nets (like PR #1314's pytest-timeout via requirements-dev.txt) are guaranteed only on in-repo runners; structural code fixes are what reach the external nightly ([slangpy aarch64 nightly is external — no in-repo CI runs Python tests on linux aarch64](../learnings/1796587865341-slangpy-aarch64-nightly-is-external-no-in-repo-ci-.md)).
+
+**Source learnings (3):**
 - [SlangPy EXR decode: pixel-struct field order vs file order, and TinyEXR pixel_types rewrite](../learnings/1794902596359-slangpy-exr-decode-pixel-struct-field-order-vs-fil.md) — slangpy#1281 review; destination type is file-order channel 0
+- [Fetching git-LFS blobs without git-lfs for SlangPy worktree tests](../learnings/1796587471269-fetching-git-lfs-blobs-without-git-lfs-for-slangpy.md) — #1313: pointer stubs fail ~50 tests with "Unsupported source image type"; curl the media.githubusercontent.com LFS endpoint; never commit the dirtied submodule
+- [slangpy aarch64 nightly is external — no in-repo CI runs Python tests on linux aarch64](../learnings/1796587865341-slangpy-aarch64-nightly-is-external-no-in-repo-ci-.md) — ci.yml aarch64 legs are build-only; dev-dep safety nets (pytest-timeout, PR #1314) reach only in-repo runners
 
 _Catalog: [[wiki/index.md]]_
