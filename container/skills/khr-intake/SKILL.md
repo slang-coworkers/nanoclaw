@@ -84,7 +84,7 @@ One JSON file, install-local, **outside the repository checkout**. Intake refuse
 | `confirmTimeoutSeconds` | how long to wait for the line in `inbound.db`, default 30 |
 | `dataDir` | the install's `data/` directory, which holds `v2.db` and `v2-sessions/`. Default: the directory of `cliSocket` |
 
-GitLab is reached only through the install's credential gateway. Set `HTTPS_PROXY` to the gateway proxy URL and `SSL_CERT_FILE` to its CA. The gateway's GitLab token must be read-only (`read_api`), and the gateway should also block write methods. Intake holds no token.
+GitLab is reached only through the install's credential gateway. Set `HTTPS_PROXY` to the gateway proxy URL and `SSL_CERT_FILE` to its CA. The gateway requires an agent identity on every request (a request without one is refused with `407`). So the proxy URL must carry the gateway identity of the `khr-intake` gateway agent, which gets the read-only GitLab key and GitLab API reads only (rule `khr-intake-allow` in `container/spines/khr/gateway-rules.md`). That URL is a credential: the operator puts it in a mode 0600 `EnvironmentFile` for the service. It is never committed, never written into the config file, and never logged. The gateway's GitLab token must be read-only (`read_api`), and the gateway also blocks write methods. Intake holds no GitLab token.
 
 ## Commands
 
@@ -265,7 +265,9 @@ After=network-online.target
 [Service]
 Type=simple
 WorkingDirectory=%h/khr-install
-Environment=HTTPS_PROXY=http://127.0.0.1:<gateway proxy port>
+# HTTPS_PROXY (the gateway proxy URL with the khr-intake gateway identity)
+# comes from a mode 0600 file that only the operator can read. Never commit it.
+EnvironmentFile=%h/.config/khr-intake/proxy.env
 Environment=SSL_CERT_FILE=%h/khr-install/data/<gateway CA>.pem
 ExecStart=/usr/bin/python3 -I container/skills/khr-intake/scripts/intake.py --config %h/.config/khr-intake/config.json poll
 Restart=on-failure

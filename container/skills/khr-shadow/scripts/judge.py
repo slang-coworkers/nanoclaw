@@ -29,8 +29,11 @@ The judge is a subprocess that can do nothing but answer. It fails closed:
   it is deleted afterwards. The working directory is an **empty** directory
   inside it.
 - **Environment.** Only an allowlist is passed: ``PATH``, ``HOME``,
-  ``CODEX_HOME``, the proxy and CA variables, ``LANG``/``LC_ALL``, plus
-  ``judge.envPassthrough``.
+  ``CODEX_HOME``, the CA variables, ``LANG``/``LC_ALL``, plus
+  ``judge.envPassthrough``. The only proxy is the judge's own
+  (``KHR_SHADOW_JUDGE_PROXY``, the ``khr-shadow-judge`` gateway identity);
+  inherited proxy variables (khr-intake's) never pass. Without it the judge
+  does not run.
 - stdin is the data file, never left open; stdout and stderr are discarded.
   The process gets its own session and is killed, with its group, at the
   timeout.
@@ -187,16 +190,26 @@ def codex_command(codex: str = "codex") -> list[str]:
 
 DEFAULT_COMMAND = codex_command()
 
-ENV_ALLOWLIST = (
-    "PATH",
-    "HOME",
-    "CODEX_HOME",
+#: The judge's own gateway proxy URL (the ``khr-shadow-judge`` identity: the
+#: inference host only). It is the child's only proxy; the inherited proxy
+#: variables (the khr-intake identity, for GitLab reads) never reach codex.
+JUDGE_PROXY_VAR = "KHR_SHADOW_JUDGE_PROXY"
+PROXY_VARS = (
     "HTTPS_PROXY",
     "https_proxy",
     "HTTP_PROXY",
     "http_proxy",
+    "ALL_PROXY",
+    "all_proxy",
     "NO_PROXY",
     "no_proxy",
+)
+NO_JUDGE_PROXY = f"{JUDGE_PROXY_VAR} is not set"
+
+ENV_ALLOWLIST = (
+    "PATH",
+    "HOME",
+    "CODEX_HOME",
     "SSL_CERT_FILE",
     "SSL_CERT_DIR",
     "CODEX_CA_CERTIFICATE",
@@ -290,8 +303,23 @@ def toml_string(text: str) -> str:
     return json.dumps(text, ensure_ascii=True)
 
 
+def judge_proxy() -> str | None:
+    """The judge's proxy URL, or None when unset. Never logged or printed."""
+    return os.environ.get(JUDGE_PROXY_VAR) or None
+
+
 def judge_env(tmp: Path, extra: list[str]) -> dict[str, str]:
-    env = {k: os.environ[k] for k in (*ENV_ALLOWLIST, *extra) if k in os.environ}
+    """The child's environment. Its only proxy is the judge's; no proxy bypass."""
+    blocked = {*PROXY_VARS, JUDGE_PROXY_VAR}
+    env = {
+        k: os.environ[k]
+        for k in (*ENV_ALLOWLIST, *extra)
+        if k in os.environ and k not in blocked
+    }
+    proxy = judge_proxy()
+    if proxy is not None:
+        for k in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"):
+            env[k] = proxy
     env["TMPDIR"] = str(tmp)
     env["CODEX_SQLITE_HOME"] = str(tmp / "sqlite")
     return env
@@ -381,7 +409,12 @@ def check_capabilities(
     env_passthrough: list[str] | None = None,
     timeout: float = 60,
 ) -> Gate:
-    """Prove that the judge command offers the model no capability at all."""
+    """Prove that the judge command offers the model no capability at all.
+
+    Without the judge's own proxy URL the gate fails: no judgment runs.
+    """
+    if judge_proxy() is None:
+        return Gate(False, NO_JUDGE_PROXY, [], [])
     ws = _Workspace()
     try:
         home = ws.tmp / "probe-home"
@@ -454,6 +487,8 @@ def run_judge(
     env_passthrough: list[str] | None = None,
 ) -> Verdict:
     """Run one judgment. ``request`` is ``build_request``'s (instructions, data)."""
+    if judge_proxy() is None:
+        return Verdict(None, [], "no-judge-proxy")
     instructions, data = request
     ws = _Workspace()
     tmp = ws.tmp

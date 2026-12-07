@@ -11,7 +11,16 @@ provides: []
 
 During the shadow stage the source bot and our bot both handle the same GitLab requests. The source bot publishes; ours posts nothing, and its result is a local job directory (`outcome.json`, `result/<repo>.bundle`, `result/note.md`). This tool compares the two results per request and writes a report.
 
-It writes nothing to GitLab or anywhere external. GitLab is read through khr-intake's `ReadOnlyGitLab` (`scripts/gitlab_read.py`, loaded by file path): GET to `/api/v4` on the one configured host, no redirects, no credential, a request budget. The tool holds no token: set `HTTPS_PROXY` and `SSL_CERT_FILE` to the install's credential gateway, as for intake.
+It writes nothing to GitLab or anywhere external. GitLab is read through khr-intake's `ReadOnlyGitLab` (`scripts/gitlab_read.py`, loaded by file path): GET to `/api/v4` on the one configured host, no redirects, no credential, a request budget. The tool holds no token: set `HTTPS_PROXY` and `SSL_CERT_FILE` to the install's credential gateway, as for intake. It uses the **`khr-intake` gateway identity**, with the same mode 0600 `EnvironmentFile` (proxy URL) as the intake service; that URL is never committed or logged. Every GitLab read it makes is a `GET` under `/api/v4` (notes, MRs, MR versions, `repository/compare`, the source account's events), which is all that identity allows (`khr-intake-allow` in `container/spines/khr/gateway-rules.md`). Our side is read from local repositories; git fetches nothing.
+
+The tool uses **two gateway identities**, each with its own mode 0600 `EnvironmentFile` for the service:
+
+| Identity | Variable | Reaches |
+|---|---|---|
+| `khr-intake` | `HTTPS_PROXY` (intake's proxy URL, the same file as the intake service) | GitLab, `GET /api/v4/*` only |
+| `khr-shadow-judge` | `KHR_SHADOW_JUDGE_PROXY` (the judge's proxy URL) | the inference host only (`khr-shadow-judge-inference`) |
+
+The judge's child gets `KHR_SHADOW_JUDGE_PROXY` as its only proxy (`HTTPS_PROXY`, `HTTP_PROXY` and their lower-case forms), plus the CA variables. The inherited intake proxy, `ALL_PROXY` and `NO_PROXY` never reach it, and `judge.envPassthrough` cannot bring them back. Without `KHR_SHADOW_JUDGE_PROXY` the judge does not run: undecided pairs stay `undecided`, not final, with the reason `judge-capabilities: KHR_SHADOW_JUDGE_PROXY is not set`, and no attempt is spent. Both URLs are credentials: they are never committed, written into the config, or logged; the tool never prints either.
 
 | Script | Role |
 |---|---|
@@ -141,7 +150,7 @@ Only undecided pairs go to the judge. It is a subprocess with no capabilities be
 - **Capability gate, fail closed.** Before the first judgment of a run, the same codex with the same flags and an empty `CODEX_HOME` runs `features list` and `debug prompt-input` (stdin `/dev/null`, a timeout). Every feature must be off except the small `ALLOWED_ON` list (protocol and safety flags, stage-`removed` flags, and `unified_exec`, which codex-cli 0.170.0 keeps reporting on although disabled); the model-visible input must offer **no tool at all**; and it must carry the judging rules as a developer message. Otherwise no pair is judged: each stays `undecided` with the reason `judge-capabilities: …` (logged as `judge-gate`), no attempt is spent, and the next run checks again. `DISABLED_FEATURES` is every feature 0.170.0 turns on by default: shell, unified exec, `view_image`, `goals`, `sleep_tool`, apps, plugins, hooks, browser and computer use, multi-agent, and the rest. A codex upgrade that adds a feature or tool is refused until the list is updated.
 - **Rules apart from data.** The judging rules are `developer_instructions` (a developer message). The evidence is the user message on stdin.
 - **Nothing persists.** `{schema}`, `{out}`, `{logdir}` and `{sqlitedir}` are in a fresh private temporary directory. That directory is also `TMPDIR` and `CODEX_SQLITE_HOME`, and it is deleted afterwards. The working directory is an **empty** directory inside it. With `--ephemeral`, no session rollout is written.
-- **Scrubbed environment.** Only `PATH`, `HOME`, `CODEX_HOME`, the proxy and CA variables, `LANG`/`LC_ALL` and `judge.envPassthrough` are passed.
+- **Scrubbed environment.** Only `PATH`, `HOME`, `CODEX_HOME`, the CA variables, `LANG`/`LC_ALL` and `judge.envPassthrough` are passed, plus the judge's own proxy (`KHR_SHADOW_JUDGE_PROXY`, as `HTTPS_PROXY`/`HTTP_PROXY`). No inherited proxy variable is passed, and no proxy bypass.
 - **Input as data.** The evidence comes on **stdin from a file**, so stdin is never left open; a bare `codex exec` hangs on "Reading additional input from stdin". The untrusted material (both outcomes, test categories, rendered diffs and replies, and the incomplete evidence) is one JSON document between `BEGIN-DATA-<nonce>` and `END-DATA-<nonce>`, with a random nonce per run.
 - stdout and stderr are discarded. The judge gets its own process group and is killed at `timeoutSeconds`.
 
