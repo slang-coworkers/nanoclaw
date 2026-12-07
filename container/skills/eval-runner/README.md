@@ -41,13 +41,18 @@ tasks were paired.
 
 ## Budget
 
-`Budget.can_dispatch()` refuses the next trial when `committed + fallback > cap`, where
-`committed` is the sum of known session costs plus the fallback estimate for every session
-whose cost is unknown. With the cost signal present the cap is enforced in dollars; without it
+`Budget.can_dispatch()` refuses the next trial when `committed + estimate > cap`. A finished
+session counts at its cost reading (the estimate when it has none); a running session counts
+at the larger of its reading and the estimate, because it is still spending. The estimate is
+the fallback until three finished sessions have readings, then the larger of the fallback and
+their mean (`cost_estimate_usd` in the summary). Running sessions are re-read before every
+dispatch decision. With the cost signal present the cap is enforced in dollars; without it
 (`cost-cap status` denied or no cost rows yet) the cap degrades to `floor(cap / fallback)`
 trials: 200 triage trials or 15 fixer trials for a 300 USD cap at the default estimates.
 The summary says which (`cost_signal`). Costs are re-read when a trial finishes and once more
-at the end of the job, so `cost_usd` is the latest reading, not the dispatch-time one.
+at the end of the job, so `cost_usd` is the latest reading, not the dispatch-time one. Trials
+already in flight when the cap binds still finish, so the spend can pass the cap by what they
+cost beyond the estimate.
 
 ## Verifier contract (triage)
 
@@ -73,6 +78,9 @@ guidance_drift (only when the guidance changed mid-job), status: complete | part
 
 `job.json` adds `task_results` (per task), `trial_results` (per trial) and `compare` (with
 rows). `trials.jsonl` is one trial per line and is what `--compare` and `--retry-from` read.
+`journal.jsonl` gets one line per dispatch and per finish while the job runs, and
+`config.json` is written before the first dispatch; `--resume <job>` reads both (see
+SKILL.md).
 Each trial also has a Harbor-style directory `trials/<task>#r<k>__<attempt>-<hex>/` with
 `config.json` (task, hidden metadata, base commit, frozen agent settings), `result.json`
 (status, reward, session, PR) and `verifier/reward.txt`; `config.json` and `result.json` at
@@ -84,7 +92,9 @@ the job root describe the job the same way.
 for budget or because the guidance changed mid-job, or no task was selected, or the eval
 group's directory is not mounted, or a planned triage answer path already held a file
 before dispatch, or the workspace held leftovers of an earlier job or guidance other than
-`--expect-guidance` (the job did not start).
+`--expect-guidance`, or a `--resume` did not match the job (the job did not start). A
+`--resume` or `--retry-from` skips the leftover check, because the job's own answers are
+expected there; a resume still refuses guidance other than the job started with.
 
 ## Tests
 

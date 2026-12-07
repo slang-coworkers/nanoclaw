@@ -330,6 +330,23 @@ class JudgeEnvTest(unittest.TestCase):
         self.assertEqual(env, {"ANTHROPIC_BASE_URL": "https://gw.example"})
         self.assertEqual(er.judge_env({"EVAL_JUDGE_BASE_URL": ""}), {})
 
+    def test_a_pinned_judge_model_reaches_both_verifier_overrides(self):
+        self.assertEqual(er.judge_env({"EVAL_JUDGE_BASE_URL": ""}, model="judge-1"),
+                         {"REVIEW_JUDGE_MODEL": "judge-1", "REPLY_JUDGE_MODEL": "judge-1"})
+        self.assertEqual(er.judge_env({"ANTHROPIC_API_KEY": "k"}, model="judge-1")["REVIEW_JUDGE_MODEL"], "judge-1")
+
+    def test_the_judge_model_is_read_from_either_verifier_summary(self):
+        d = tempfile.mkdtemp(prefix="eval-judge.")
+        try:
+            self.assertIsNone(er.verifier_judge_model(d))
+            for doc, want in (({"judge": "sonnet-x"}, "sonnet-x"), ({"judge": {"model": "opus-y", "score": 1}}, "opus-y"),
+                              ({"judge": None, "reason": "no judge endpoint"}, None)):
+                with open(os.path.join(d, "summary.json"), "w") as fh:
+                    json.dump(doc, fh)
+                self.assertEqual(er.verifier_judge_model(d), want)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
 
 class FreezeTest(unittest.TestCase):
     def test_model_resolution_never_reports_an_alias_as_an_id(self):
@@ -555,6 +572,34 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual(n, 200)
         self.assertFalse(b.cost_signal_seen)
 
+    def test_a_running_session_counts_at_least_the_estimate_until_it_finishes(self):
+        costs = {"s-1": 0.2}
+        b = er.Budget(cap_usd=10.0, cost_reader=lambda s: costs.get(s), fallback_usd=3.0)
+        b.refresh("s-1")
+        self.assertEqual(b.committed_usd(), 3.0)  # a fresh 0.20 reading is not what the trial will cost
+        costs["s-1"] = 5.0
+        self.assertEqual(b.finish("s-1"), 5.0)
+        self.assertEqual(b.committed_usd(), 5.0)
+        costs["s-1"] = 1.0  # a finished session counts at its reading, even below the estimate
+        b.refresh("s-1")
+        self.assertEqual(b.committed_usd(), 1.0)
+
+    def test_the_estimate_follows_finished_sessions_once_three_have_a_cost(self):
+        costs = {"a": 6.0, "b": 6.0, "c": 6.0, "d": 1.0}
+        b = er.Budget(cap_usd=30.0, cost_reader=lambda s: costs.get(s), fallback_usd=3.0)
+        b.finish("a")
+        b.finish("b")
+        self.assertEqual(b.estimate_usd(), 3.0)
+        b.finish("c")
+        self.assertEqual(b.estimate_usd(), 6.0)
+        b.refresh("d")  # running: counts 6, not its 1 USD reading
+        self.assertEqual(b.committed_usd(), 24.0)
+        self.assertTrue(b.can_dispatch()[0])  # 24 + 6 = 30, at the cap
+        b.cap_usd = 29.0
+        ok, why = b.can_dispatch()
+        self.assertFalse(ok)
+        self.assertIn("next trial estimate 6.00", why)
+
 
 class JobTest(unittest.TestCase):
     def setUp(self):
@@ -735,6 +780,28 @@ class JobTest(unittest.TestCase):
         self.assertIn("/workspace/agent/eval/slang-pr-7-abcdef0/r1/answer.json", prompt)
         self.assertNotIn("triage answer", prompt)
 
+    def test_a_pinned_judge_scores_every_review_and_is_recorded_per_trial(self):
+        judge_sh = ('#!/usr/bin/env bash\nmkdir -p "$REWARD_DIR"\n'
+                    'printf \'{"judge": "%s"}\' "${REVIEW_JUDGE_MODEL:-default}" > "$REWARD_DIR/summary.json"\n'
+                    'echo 0.5 > "$REWARD_DIR/reward.txt"\n')
+        write_task(self.bank, "slang-pr-8-abcdef0", "review", timeout=100, test_sh=judge_sh)
+        tasks = er.load_bank(self.bank, "review")
+        dispatcher = FakeDispatcher(lambda task, repeat: self.write_answer(task.id, repeat, {"summary": "s", "findings": []}))
+        job = er.EvalJob(self.cfg(kind="review", repeats=2, judge_model="judge-pinned-1"), tasks, dispatcher,
+                         er.Budget(300.0, lambda s: 0.5, 3.0), clock=self.clock, sleep=self.clock.sleep)
+        self.assertEqual([t.judge_model for t in job.run_all()], ["judge-pinned-1", "judge-pinned-1"])
+        baseline = [dict(t, judge_model="judge-old") for t in (x.public() for x in job.trials)]
+        compare = er.compare_jobs(baseline, [t.public() for t in job.trials], 0.2)
+        self.assertTrue(compare["judge_mismatch"])
+        self.assertEqual(compare["judge_models"], {"baseline": ["judge-old"], "variant": ["judge-pinned-1"]})
+        same = er.compare_jobs([t.public() for t in job.trials], [t.public() for t in job.trials], 0.2)
+        self.assertFalse(same["judge_mismatch"])
+        unknown = er.compare_jobs([dict(t.public(), judge_model=None) for t in job.trials],
+                                  [t.public() for t in job.trials], 0.2)
+        self.assertFalse(unknown["judge_mismatch"])  # an older baseline that never recorded its judge
+        summary = er.write_job(self.cfg(kind="review", repeats=2, judge_model="judge-pinned-1"), job)
+        self.assertEqual(summary["status"], "complete")
+
     def test_timeout_and_dispatch_failure_are_trial_states_not_crashes(self):
         write_task(self.bank, "slang-1", "triage", timeout=50)
         write_task(self.bank, "slang-2", "triage", timeout=50)
@@ -772,6 +839,28 @@ class JobTest(unittest.TestCase):
         summary = er.write_job(self.cfg(concurrency=1, repeats=2), job)
         self.assertEqual((summary["status"], summary["skipped"], summary["cost_usd"]), ("stopped", 2, 8.0))
         self.assertEqual(summary["tasks"], 2)  # both tasks got one repeat each, by the interleaving
+
+    def test_trials_in_flight_count_against_the_cap_before_they_report_a_cost(self):
+        for i in range(1, 4):
+            write_task(self.bank, f"slang-{i}", "triage")
+        tasks = er.load_bank(self.bank, "triage")
+        seen = set()
+
+        def cost(session):
+            # A session's cost row reads 0 when it is created and 5 USD once it has worked.
+            first = session not in seen
+            seen.add(session)
+            return 0.0 if first else 5.0
+        dispatcher = FakeDispatcher(lambda t, k: self.write_answer(
+            t.id, k, {"subsystem": "parser", "severity": "s", "next_step": "n", "labels": []}))
+        # Cap 8 with a 3 USD estimate: two trials in flight already commit 6, so the third
+        # (which would bring the real spend to 15) is never dispatched.
+        job = er.EvalJob(self.cfg(concurrency=3, repeats=1), tasks, dispatcher, er.Budget(8.0, cost, 3.0),
+                         clock=self.clock, sleep=self.clock.sleep)
+        trials = job.run_all()
+        self.assertEqual([c[0] for c in dispatcher.calls], ["slang-1#r1", "slang-2#r1"])
+        self.assertEqual([t.status for t in trials], [er.SCORED, er.SCORED, er.SKIPPED])
+        self.assertEqual(er.write_job(self.cfg(concurrency=3, repeats=1), job)["cost_usd"], 10.0)
 
     def test_fixer_job_scores_each_repeat_from_the_forks_check_runs(self):
         for tid in ("slang-1", "slang-2"):
@@ -863,6 +952,84 @@ class JobTest(unittest.TestCase):
         self.assertIn("Baseline base-1 vs variant new-prompt", html_text)
         self.assertIn("smoke-signal", html_text)
         self.assertIn("<td class='ok'>0.67</td>", html_text)
+
+
+class ResumeTest(unittest.TestCase):
+    """A run that dies mid-job (the driver's session is killed) leaves journal.jsonl;
+    `--resume` picks the job up from it."""
+
+    setUp, tearDown, cfg, write_answer = JobTest.setUp, JobTest.tearDown, JobTest.cfg, JobTest.write_answer
+
+    def answer(self, subsystem="parser"):
+        return {"subsystem": subsystem, "severity": "high", "next_step": "repro", "labels": ["bug"]}
+
+    def test_journal_records_every_dispatch_and_finish(self):
+        write_task(self.bank, "slang-1", "triage")
+        tasks = er.load_bank(self.bank, "triage")
+        dispatcher = FakeDispatcher(lambda t, k: self.write_answer(t.id, k, self.answer()))
+        job = er.EvalJob(self.cfg(repeats=2), tasks, dispatcher, er.Budget(300.0, lambda s: None, 1.5),
+                         clock=self.clock, sleep=self.clock.sleep)
+        job.run_all()
+        rows = [json.loads(ln) for ln in read_text(self.reports, "evals", "job-1", er.JOURNAL).splitlines()]
+        self.assertEqual([(r["trial_id"], r["status"]) for r in rows],
+                         [("slang-1#r1", er.RUNNING), ("slang-1#r2", er.RUNNING),
+                          ("slang-1#r1", er.SCORED), ("slang-1#r2", er.SCORED)])
+        self.assertEqual(er.load_journal(self.reports, "job-1")["slang-1#r2"]["reward"], 1.0)
+
+    def test_resume_keeps_finished_trials_scores_running_ones_and_dispatches_the_rest(self):
+        write_task(self.bank, "slang-1", "triage", timeout=120)
+        write_task(self.bank, "slang-2", "triage", timeout=120)
+        tasks = er.load_bank(self.bank, "triage")
+        first = self.clock.t
+        done = er.Trial("slang-1", 1, "slang-1#r1__1-aaaa", 1, "triage", status=er.SCORED, session_id="s-a",
+                        dispatched_at=er.iso(first), reward=1.0, reason="verifier exited 0").public()
+        running = er.Trial("slang-1", 2, "slang-1#r2__1-bbbb", 1, "triage", status=er.RUNNING, session_id="s-b",
+                           dispatched_at=er.iso(first)).public()
+        # The eval copy answered r2 while no runner was watching; the resume comes long
+        # after the task's 120 s timeout.
+        self.write_answer("slang-1", 2, self.answer())
+        self.clock.t = first + 3600
+        dispatcher = FakeDispatcher(lambda t, k: self.write_answer(t.id, k, self.answer("emit")))
+        job = er.EvalJob(self.cfg(repeats=2), tasks, dispatcher, er.Budget(300.0, lambda s: 2.0, 1.5),
+                         clock=self.clock, sleep=self.clock.sleep, pairs=[(tasks[1], 1), (tasks[1], 2)],
+                         resumed=[done, running])
+        by = {t.trial_id: t for t in job.run_all()}
+        self.assertEqual([c[0] for c in dispatcher.calls], ["slang-2#r1", "slang-2#r2"])
+        self.assertEqual((by["slang-1#r1"].status, by["slang-1#r1"].trial_name), (er.SCORED, "slang-1#r1__1-aaaa"))
+        self.assertEqual((by["slang-1#r2"].status, by["slang-1#r2"].reward), (er.SCORED, 1.0))
+        self.assertEqual(by["slang-2#r1"].reward, 0.0)
+        self.assertEqual(job.started_at, first)
+        self.assertEqual(job.budget.committed_usd(), 8.0)  # four sessions, the two resumed ones included
+        summary = er.write_job(self.cfg(repeats=2), job)
+        self.assertEqual((summary["trials"], summary["scored"]), (4, 4))
+
+    def test_resume_refuses_a_changed_experiment(self):
+        saved = er.job_config(self.cfg(), self.frozen)
+        self.assertEqual(er.resume_conflicts(saved, er.job_config(self.cfg(), self.frozen)), [])
+        other = er.job_config(self.cfg(variant="new-rules"), {"group": {"model": {"model_id": "claude-fable-5-2"}}})
+        conflicts = er.resume_conflicts(saved, other)
+        self.assertEqual(len(conflicts), 2)
+        self.assertIn("variant: started with 'baseline', now 'new-rules'", conflicts)
+        moved = er.job_config(self.cfg(), {**self.frozen, "guidance": {"id": "b2", "files": {}}})
+        pinned = er.job_config(self.cfg(), {**self.frozen, "guidance": {"id": "a1", "files": {}}})
+        self.assertEqual(er.resume_conflicts(pinned, moved), ["guidance: started with 'a1', now 'b2'"])
+
+    def test_cli_resume_needs_a_journal_and_a_used_job_id_needs_resume(self):
+        write_manifest(self.bank, [write_task(self.bank, "slang-1", "triage")])
+        argv = [sys.executable, os.path.join(HERE, "eval_run.py"), "--bank", self.bank, "--kind", "triage",
+                "--group", "g", "--group-dir", self.group_dir, "--reports", self.reports]
+        r = subprocess.run(argv + ["--resume", "job-9"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn(f"job job-9 has no {er.JOURNAL}", r.stderr)
+        os.makedirs(os.path.join(self.reports, "evals", "job-9"))
+        with open(os.path.join(self.reports, "evals", "job-9", er.JOURNAL), "w") as fh:
+            fh.write(json.dumps({"trial_id": "slang-7#r1", "status": er.RUNNING}) + "\n")
+        r = subprocess.run(argv + ["--resume", "job-9"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("dispatched trials this run does not plan (slang-7#r1)", r.stderr)
+        r = subprocess.run(argv + ["--job-id", "job-9"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("continue it with --resume job-9", r.stderr)
 
 
 class CliTest(unittest.TestCase):
