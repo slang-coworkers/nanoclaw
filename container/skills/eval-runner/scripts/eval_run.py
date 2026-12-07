@@ -15,6 +15,7 @@ the spend under a cap, and writes a job report that `nanoclaw-metrics.py` re-emi
   python3 eval_run.py ... --compare <baseline-job-id>     # paired per-task comparison with a bootstrap CI
   python3 eval_run.py ... --retry-from <job-id>           # re-run that job's timeouts/errors once
   python3 eval_run.py ... --resume <job-id>               # continue a job whose run died (journal.jsonl)
+  python3 eval_run.py stop <job-id> [--reports DIR]       # stop a job for good (no resume afterwards)
 
 The models are probabilistic, so one trajectory is never compared to one trajectory:
 every task runs `--repeats` times (default 3 for triage, 2 for fixer) as independent
@@ -119,6 +120,10 @@ FILE_KINDS = ("triage", "reply", "review")
 MAX_ATTEMPTS = 2
 # One line per trial state change (dispatch, finish), appended as the job runs.
 JOURNAL = "journal.jsonl"
+# Written into a job's directory by `eval_run.py stop <job id>`. A running job stops at its
+# next poll, and `--resume` refuses the job from then on, so a driver whose prompt allows a
+# restart cannot bring a job back that the operator stopped.
+STOP_MARKER = "STOP"
 # Below this many paired tasks a comparison is a smoke signal, not a result.
 SMOKE_SIGNAL_TASKS = 30
 # A task is low-signal when its repeats disagree by more than this much reward. Triage and
@@ -587,6 +592,30 @@ DEFAULT_SHARED = "/workspace/shared"
 GUIDANCE_FILES = ("slang/CLAUDE.md", "slang/REVIEW.md", "slang/AGENTS.md", "instructions.prepend.md")
 
 
+MEMORY_INDEX = "memory/index.md"
+# A Markdown link on a list line of the memory index: `- [Title](howto/note.md) - what it holds`.
+INDEX_LINK_RE = re.compile(r"^\s*[-*+]\s.*?\]\(([^)\s#]+)")
+
+
+def dangling_index_lines(group_dir: str) -> list[str]:
+    """The list lines of memory/index.md whose link names a note that is not in memory/.
+    The index is the first file a trial reads, so a line that points at a note the reset
+    moved aside sends the trial looking for it, and its description alone still carries
+    what the note said."""
+    try:
+        with open(os.path.join(group_dir, MEMORY_INDEX), encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except OSError:
+        return []
+    memory = os.path.join(group_dir, "memory")
+    out = []
+    for line in lines:
+        m = INDEX_LINK_RE.match(line)
+        if m and "://" not in m.group(1) and not os.path.exists(os.path.join(memory, m.group(1))):
+            out.append(line)
+    return out
+
+
 def local_branches(checkout: str) -> list[str]:
     """The local branches of a git checkout other than the one checked out and the
     default (master/main), read from the ref files so a read-only mount suffices."""
@@ -671,6 +700,9 @@ def workspace_leftovers(group_dir: str, group_id: str, shared_dir: str = DEFAULT
     group wrote, and, when `claude_dir` (the group's .claude-shared) is given, Claude
     Code's transcripts and state. Empty means clean."""
     out = claude_state_leftovers(claude_dir) if claude_dir and os.path.isdir(claude_dir) else []
+    dangling = dangling_index_lines(group_dir)
+    if dangling:
+        out.append(f"{MEMORY_INDEX}: {len(dangling)} line(s) list a note that is gone, e.g. {dangling[0].strip()[:80]}")
     for pattern in LEFTOVER_GLOBS:
         for p in sorted(glob.glob(os.path.join(group_dir, pattern))):
             rel = os.path.relpath(p, group_dir)
@@ -731,6 +763,28 @@ def guidance_drift(group_dir: str, pinned: dict) -> str | None:
         return None
     changed = sorted(k for k in set(now["files"]) | set(pinned["files"]) if now["files"].get(k) != pinned["files"].get(k))
     return f"guidance changed since the job started ({', '.join(changed)}; {pinned['id']} -> {now['id']})"
+
+
+def stop_reason(job_dir: str) -> str | None:
+    """Why the operator stopped the job (the STOP_MARKER `eval_run.py stop` wrote in the
+    job's directory), or None when no stop was asked for."""
+    try:
+        with open(os.path.join(job_dir, STOP_MARKER), encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except FileNotFoundError:
+        return None
+    except (OSError, ValueError):
+        doc = {}
+    return f"stopped by the operator at {doc.get('at') or '?'}: {doc.get('reason') or 'no reason given'}"
+
+
+def write_stop(reports_dir: str, job_id: str, reason: str, now: Callable[[], float] = time.time) -> str:
+    """Write the STOP_MARKER of `job_id` and return its path."""
+    job_dir = os.path.join(reports_dir, "evals", job_id)
+    os.makedirs(job_dir, exist_ok=True)
+    path = os.path.join(job_dir, STOP_MARKER)
+    _write_json(path, {"at": iso(now()), "reason": reason})
+    return path
 
 
 def parse_iso(raw) -> float | None:
@@ -1080,6 +1134,7 @@ class EvalJob:
         self.trials: list[Trial] = []
         self.stopped_for_budget = False
         self.guidance_drift = ""
+        self.operator_stop = ""
         self.job_dir = os.path.join(cfg.reports_dir, "evals", cfg.job_id)
         self.started_at = 0.0
         self.finished_at = 0.0
@@ -1106,6 +1161,11 @@ class EvalJob:
                 in_flight.append((by_id[trial.task_id], trial))
         self.started_at = min([self.started_at] + [t._started for t in self.trials])
         while queue or in_flight:
+            stop = stop_reason(self.job_dir)
+            if stop:
+                self._stop(stop, queue, in_flight)
+                queue, in_flight = [], []
+                break
             while queue and len(in_flight) < self.cfg.concurrency:
                 # A running trial's spend grows; read it again before deciding.
                 for _task, running in in_flight:
@@ -1137,6 +1197,18 @@ class EvalJob:
             if trial.session_id:
                 trial.cost_usd = self.budget.refresh(trial.session_id)
         return self.trials
+
+    def _stop(self, why: str, queue: list[tuple[Task, int]], in_flight: list[tuple[Task, Trial]]) -> None:
+        """End the job on the operator's stop marker: the trials never dispatched are
+        skipped, and the ones still running are left to finish in the eval group but no
+        longer awaited, so they end unknown (a `--retry-from` job can run them again)."""
+        self.operator_stop = why
+        self.log(f"{why}; not dispatching the remaining {len(queue)} trial(s) and not waiting for the "
+                 f"{len(in_flight)} running")
+        for t, k in queue:
+            self.trials.append(self._new_trial(t, k, status=SKIPPED, reason=why))
+        for _task, trial in in_flight:
+            self._finish(trial, UNKNOWN, None, f"{why} while the trial ran")
 
     def _new_trial(self, task: Task, repeat: int, **kw) -> Trial:
         attempt = self.attempts.get(trial_id(task.id, repeat), 1)
@@ -1602,6 +1674,8 @@ def write_job(cfg: JobConfig, job: EvalJob) -> dict:
                         job.frozen)
     if job.guidance_drift:
         summary.update(guidance_drift=job.guidance_drift, status="stopped")
+    if job.operator_stop:
+        summary.update(operator_stop=job.operator_stop, status="stopped")
     gap = LOW_SIGNAL_GAP.get(cfg.kind, 1e-9)
     tasks = aggregate_tasks(trials, gap)
     compare = compare_with_baseline(cfg.reports_dir, cfg.compare, trials, gap, summary)
@@ -1609,7 +1683,8 @@ def write_job(cfg: JobConfig, job: EvalJob) -> dict:
     os.makedirs(job_dir, exist_ok=True)
     # Harbor-style job files next to the trial directories.
     _write_json(os.path.join(job_dir, "config.json"), job_config(cfg, job.frozen))
-    write_job_files(job_dir, summary, trials, tasks, compare, cfg.compare, job.guidance_drift or None)
+    write_job_files(job_dir, summary, trials, tasks, compare, cfg.compare,
+                    job.operator_stop or job.guidance_drift or None)
     _write_json(os.path.join(cfg.reports_dir, "evals", "latest.json"), summary)
     with open(os.path.join(cfg.reports_dir, "evals", "history.log"), "a", encoding="utf-8") as fh:
         fh.write(f"{summary['finished_at']} {cfg.job_id} kind={cfg.kind} variant={cfg.variant} tasks={summary['tasks']} "
@@ -1679,7 +1754,8 @@ def rebuild_job(reports_dir: str, job_id: str, now: Callable[[], float] = time.t
     summary["compare_job"] = baseline
     gap = LOW_SIGNAL_GAP.get(summary.get("kind"), 1e-9)
     tasks = aggregate_tasks(trials, gap)
-    summary.update(headline(trials, tasks, bool(summary.get("stopped_for_budget") or summary.get("guidance_drift"))))
+    summary.update(headline(trials, tasks, bool(summary.get("stopped_for_budget") or summary.get("guidance_drift")
+                                                 or summary.get("operator_stop"))))
     compare = compare_with_baseline(reports_dir, baseline, trials, gap, summary)
     stamp = iso(now())
     # The page and job.json carry the total of trials re-scored since the job closed, so a
@@ -1704,6 +1780,20 @@ def parse_report_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--reports", default=DEFAULT_REPORTS)
     p.add_argument("--quiet", action="store_true")
     return p.parse_args(argv)
+
+
+def stop_main(argv: list[str]) -> int:
+    """`eval_run.py stop <job id> [--reports DIR] [--reason TEXT]`: stop a job for good."""
+    p = argparse.ArgumentParser(prog="eval_run.py stop", description="stop a job: the running runner ends at its "
+                                "next poll and --resume refuses the job afterwards")
+    p.add_argument("job_id")
+    p.add_argument("--reports", default=DEFAULT_REPORTS)
+    p.add_argument("--reason", default="stopped by the operator")
+    args = p.parse_args(argv)
+    path = write_stop(args.reports, args.job_id, args.reason)
+    print(f"job {args.job_id}: stop marker written to {path}; a running runner stops at its next poll, and "
+          f"--resume {args.job_id} is refused from now on. Trials already running finish on their own.")
+    return 0
 
 
 def report_main(argv: list[str]) -> int:
@@ -1799,6 +1889,8 @@ def main(argv: list[str] | None = None) -> int:
     raw = sys.argv[1:] if argv is None else argv
     if raw and raw[0] == "report":
         return report_main(raw[1:])
+    if raw and raw[0] == "stop":
+        return stop_main(raw[1:])
     args = parse_args(raw)
     log = (lambda s: None) if args.quiet else (lambda s: print(s, file=sys.stderr, flush=True))
     now = dt.datetime.now(dt.timezone.utc)
@@ -1841,6 +1933,10 @@ def main(argv: list[str] | None = None) -> int:
     dispatcher = NclDispatcher(cfg.group)
     plan = pairs if pairs is not None else [(t, k) for k in range(1, repeats + 1) for t in tasks]
     resumed: list[dict] = []
+    stopped = stop_reason(os.path.join(cfg.reports_dir, "evals", job_id))
+    if stopped:
+        log(f"job {job_id} was {stopped}; it is not resumed or restarted. Start a new job under another --job-id.")
+        return 2
     if args.resume:
         journal = load_journal(cfg.reports_dir, job_id)
         planned = {trial_id(t.id, k) for t, k in plan}

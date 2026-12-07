@@ -1,5 +1,6 @@
 """Tests for eval_reset.py: a real git checkout and a real sqlite database in a temporary
-NanoClaw root, no docker (running_containers finds none)."""
+NanoClaw root. Docker is replaced by a fake that reports no running container, except in
+the tests of running_containers itself."""
 
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -56,6 +58,10 @@ class ResetTest(unittest.TestCase):
         write_file(os.path.join(self.slang, "CLAUDE.md"), "rules v1\n")
         git(self.slang, "add", ".")
         git(self.slang, "commit", "-q", "-m", "base")
+
+        patcher = mock.patch.object(eval_reset, "running_containers", return_value=[])
+        self.containers = patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -153,12 +159,80 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(rc, 0, out)
         self.assertEqual(er.checkout_changes(self.slang), [])
 
+    def test_reset_drops_index_lines_of_the_notes_it_moved(self):
+        self.dirty()
+        index = os.path.join(self.group, "memory", "index.md")
+        write_file(index, "# Memory Index\n\n## Map\n\n"
+                          "- [Memory system definition](system/definition.md) - how this memory works\n"
+                          "- [Probes](howto/probes.md) - the 4,000-char cap and how to probe a base build\n")
+        quarantine = os.path.join(self.root, "q")
+        rc, out = self.run_reset("--reset", "--quarantine", quarantine)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("dropped 1 line(s)", out)
+        with open(index, encoding="utf-8") as fh:
+            text = fh.read()
+        self.assertIn("(system/definition.md)", text)
+        self.assertNotIn("howto/probes.md", text)
+        with open(os.path.join(quarantine, "memory-index", "index.md"), encoding="utf-8") as fh:
+            self.assertIn("howto/probes.md", fh.read())
+        self.assertEqual(er.reset_stamp(self.group)["index_lines_dropped"], 1)
+        self.assertEqual(er.workspace_leftovers(self.group, GID, self.shared, self.claude), [])
+
+    def test_an_index_line_naming_a_missing_note_is_a_leftover(self):
+        write_file(os.path.join(self.group, "memory", "index.md"), "- [Gone](howto/gone.md) - the answer key\n")
+        self.assertIn("memory/index.md: 1 line(s) list a note that is gone",
+                      er.workspace_leftovers(self.group, GID, self.shared, self.claude)[0])
+        rc, out = self.run_reset()
+        self.assertEqual(rc, 1)
+        self.assertIn("memory/index.md lists a missing note: - [Gone](howto/gone.md)", out)
+
+    def test_reset_refuses_while_a_container_of_the_group_runs(self):
+        self.dirty()
+        self.containers.return_value = ["ncl-41b9e3fd-sess-1-abc"]
+        err = io.StringIO()
+        with redirect_stderr(err):
+            rc, _ = self.run_reset("--reset", "--quarantine", os.path.join(self.root, "q"))
+        self.assertEqual(rc, 2)
+        self.assertIn("has a running container (ncl-41b9e3fd-sess-1-abc)", err.getvalue())
+        self.assertTrue(os.path.isfile(os.path.join(self.group, "memory", "howto", "probes.md")))
+
+    def test_reset_refuses_when_docker_cannot_be_asked(self):
+        self.dirty()
+        self.containers.side_effect = RuntimeError("docker ps failed: permission denied")
+        err = io.StringIO()
+        with redirect_stderr(err):
+            rc, _ = self.run_reset("--reset", "--quarantine", os.path.join(self.root, "q"))
+        self.assertEqual(rc, 2)
+        self.assertIn("cannot tell whether eval-slang-reviewer has a running container", err.getvalue())
+        self.assertTrue(os.path.isfile(os.path.join(self.group, "memory", "howto", "probes.md")))
+
     def test_refuses_a_group_that_is_not_an_eval_copy(self):
         err = io.StringIO()
         with redirect_stderr(err):
             rc = eval_reset.main(["--root", self.root, "--folder", "slang-reviewer", "--reset"])
         self.assertEqual(rc, 2)
         self.assertIn("not an eval group", err.getvalue())
+
+
+class RunningContainersTest(unittest.TestCase):
+    """Prod names a container `ncl-<install>-sess-<session>`, without the folder; the host's
+    `nanoclaw-group-folder` label is what ties it to the group."""
+
+    def test_containers_are_found_by_the_group_folder_label(self):
+        done = subprocess.CompletedProcess([], 0, stdout="ncl-41b9e3fd-sess-1-abc\n", stderr="")
+        with mock.patch("subprocess.run", return_value=done) as run:
+            self.assertEqual(eval_reset.running_containers(FOLDER), ["ncl-41b9e3fd-sess-1-abc"])
+        argv = run.call_args[0][0]
+        self.assertEqual(argv[:4], ["docker", "ps", "--filter", f"label=nanoclaw-group-folder={FOLDER}"])
+
+    def test_a_docker_failure_is_an_error_not_an_empty_list(self):
+        with mock.patch("subprocess.run", side_effect=FileNotFoundError("docker")):
+            with self.assertRaises(RuntimeError):
+                eval_reset.running_containers(FOLDER)
+        failed = subprocess.CompletedProcess([], 1, stdout="", stderr="permission denied")
+        with mock.patch("subprocess.run", return_value=failed):
+            with self.assertRaisesRegex(RuntimeError, "permission denied"):
+                eval_reset.running_containers(FOLDER)
 
 
 class MentionTest(unittest.TestCase):

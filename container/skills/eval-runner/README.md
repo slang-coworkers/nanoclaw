@@ -86,13 +86,22 @@ Each trial also has a Harbor-style directory `trials/<task>#r<k>__<attempt>-<hex
 (status, reward, session, PR) and `verifier/reward.txt`; `config.json` and `result.json` at
 the job root describe the job the same way.
 
+## Stop
+
+`eval_run.py stop <job id> [--reports DIR] [--reason TEXT]` writes `<job>/STOP`
+(`{at, reason}`). `EvalJob.run_all` reads it before each dispatch round. When the marker is
+present, the undispatched trials are `skipped`, the running ones end `unknown` (they still
+finish in the eval group), and the summary carries `operator_stop` with status `stopped`.
+`main` refuses `--resume` and a fresh run of a job with the marker, so a driver whose
+prompt allows a restart cannot revive it.
+
 ## Exit codes
 
 `0` every trial scored; `1` some trial timed out, errored or is unknown; `2` the job stopped
 for budget or because the guidance changed mid-job, or no task was selected, or the eval
 group's directory is not mounted, or a planned triage answer path already held a file
 before dispatch, or the workspace held leftovers of an earlier job or guidance other than
-`--expect-guidance`, or a `--resume` did not match the job (the job did not start). A
+`--expect-guidance`, or a `--resume` did not match the job, or the job was stopped with `eval_run.py stop` (the job did not start). A
 `--resume` or `--retry-from` skips the leftover check, because the job's own answers are
 expected there; a resume still refuses guidance other than the job started with.
 
@@ -104,8 +113,13 @@ can read it: the workspace leftovers the runner checks (`LEFTOVER_GLOBS`), Claud
 state in `data/v2-sessions/<group id>/.claude-shared` (`CLAUDE_STATE_GLOBS`: transcripts,
 task lists, plans, file history, shell snapshots, `.claude.json` backups) and the shared
 learnings the eval group wrote. Extra branches of its checkouts go into a bundle, tracked
-changes into a patch, untracked files are moved. It writes `.eval-reset.json`, which the
-runner requires before a new job, and refuses while a container of the group runs.
+changes into a patch, untracked files are moved. It then drops the `memory/index.md` lines
+that name a note no longer in `memory/` (the original goes to the quarantine), because a
+trial reads the index first. It writes `.eval-reset.json`, which the runner requires
+before a new job. It refuses while a container of the group runs, found by the host's
+`nanoclaw-group-folder` label, and when `docker ps` fails. A container alive during a reset
+would let Claude Code write its exit metadata (`last-prompt`, `ai-title`, `cost-state`)
+back into a moved transcript.
 Auto-memory is off for every group (`autoMemoryEnabled: false`,
 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`); each trial is a new one-shot session that resumes
 nothing.
