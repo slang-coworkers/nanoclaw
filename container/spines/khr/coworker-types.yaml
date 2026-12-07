@@ -22,6 +22,9 @@ khr-common:
     - container/spines/khr/invariants/workspace-scope.md
     - container/spines/khr/invariants/no-publish.md
     - container/spines/khr/invariants/offline.md
+    # Report prose, commit messages, Draft MR text and chat replies are
+    # ASD-STE100; finish_job.py and publish.py enforce it with the skill's checker.
+    - container/spines/khr/invariants/writing.md
   context:
     - container/spines/khr/context/bounded-context.md
     - container/spines/khr/context/layout.md
@@ -29,6 +32,7 @@ khr-common:
   skills:
     - khr-job-prep
     - khr-repo-tools
+    - khr-ste-writing   # writing rules; finish_job.py imports its checker
   workflows: []
   bindings:
     code: khr-repo-tools
@@ -78,5 +82,8 @@ khr-publisher:
     - container/spines/khr/context/publisher-scope.md
   skills:
     - khr-publishing
+    # Only for its checker: publish.py re-checks the job note. The publisher
+    # writes no prose, so it does not get the writing invariant.
+    - khr-ste-writing
   workflows:
     - khr-publish

@@ -2,8 +2,14 @@
 
     python3 finish_job.py --job /workspace/agent/jobs/<job>
 
-The agent's ``report.json`` is checked against ``report.schema.json``. Then, for
-every prepared worktree, Git is authoritative:
+The agent's ``report.json`` is checked against ``report.schema.json``. Its prose
+(``summary``, each ``assumptions`` item, each ``repositories[].summary`` and
+``blockedReason``) may hold only plain sentences, ``- `` lists and inline code,
+and must pass the ASD-STE100 checker of the ``khr-ste-writing`` skill (both
+through the khrjob adapter); a finding fails the finish with the field, line, rule and fix, and the
+agent rewrites the text and runs the finish again. A missing checker fails the
+finish too: the check is never skipped. Then, for every prepared worktree, Git
+is authoritative:
 
 - a changed repository is one whose ``HEAD`` moved off its pinned base;
 - its tree must be clean, its ``HEAD`` must descend from the base, and every new
@@ -15,7 +21,8 @@ added. Nothing is pushed or posted. The would-publish record (topic branch,
 Draft MR title, bundle and patch per changed repository, reply text, and the
 publish-form ``note.md`` khr-publisher would post) goes to
 ``result/`` and ``outcome.json``, and the change set is journaled locally so
-follow-ups continue it.
+follow-ups continue it. Both rendered replies are checked again before anything
+is written to ``result/``.
 """
 
 from __future__ import annotations
@@ -31,18 +38,27 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from khrjob import (
+    CHECK_RESULT_TEXT,
+    STE_SHOWN,
     JobError,
+    SteCheck,
     append_journal,
     change_set_key,
+    commit_message_findings,
     git,
+    load_ste_checker,
+    note_findings,
     now_iso,
     read_json,
     reject_filters,
+    ste_findings,
+    ste_title_findings,
+    truncate_title,
     write_json,
 )
 from khrjob import git_env as khrjob_git_env
 
-RESULTS = {"passed", "failed", "infrastructure_error", "timeout", "skipped", "not_run"}
+RESULTS = set(CHECK_RESULT_TEXT)
 SCHEMA = Path(__file__).resolve().parent.parent / "report.schema.json"
 
 
@@ -84,6 +100,64 @@ def validate_report(report: Any) -> list[str]:
     return errs
 
 
+def prose_fields(report: dict[str, Any]) -> list[tuple[str, str]]:
+    """Every report field that people read, as (field, text), in report order.
+
+    ``tests[].details`` is not here: it is evidence (often tool output), it
+    stays in ``outcome.json`` and it is never rendered into a reply or note.
+    ``tests[].command`` is a command, not prose.
+    """
+    fields = [("summary", report["summary"])]
+    fields += [(f"assumptions[{i}]", a) for i, a in enumerate(report["assumptions"])]
+    fields += [
+        (f"repositories[{i}].summary", r["summary"])
+        for i, r in enumerate(report["repositories"])
+    ]
+    if report.get("blockedReason"):
+        fields.append(("blockedReason", report["blockedReason"]))
+    return fields
+
+
+def _ste_refusal(what: str, findings: list[str], advice: str) -> JobError:
+    shown = findings[:STE_SHOWN]
+    more = len(findings) - len(shown)
+    return JobError(
+        f"{what} does not follow ASD-STE100 ({len(findings)} finding(s)). {advice}\n"
+        + "\n".join(f"- {f}" for f in shown)
+        + (f"\n- (+{more} more)" if more else "")
+    )
+
+
+def check_report_prose(check: SteCheck, report: dict[str, Any]) -> None:
+    findings = [
+        f
+        for field, text in prose_fields(report)
+        for f in ste_findings(check, field, text)
+    ]
+    if findings:
+        raise _ste_refusal(
+            "report.json prose",
+            findings,
+            "Load /khr-ste-writing, rewrite each named field in report.json, "
+            "then run finish_job.py again.",
+        )
+
+
+def _code(text: str) -> str:
+    """Generated values (paths, names, commands) as a code span: exempt from STE."""
+    value = " ".join(str(text).replace("`", "'").split())
+    return "`" + (value or "?") + "`"
+
+
+def _indent(text: str) -> list[str]:
+    """Agent prose as its own paragraph inside a list item.
+
+    The checker strips leading blanks, so the indented text gets the same
+    findings as the field check that already passed.
+    """
+    return [("  " + line) if line.strip() else "" for line in text.strip().split("\n")]
+
+
 def derive_repository(
     target: dict[str, Any], identity: dict[str, str]
 ) -> dict[str, Any]:
@@ -105,29 +179,35 @@ def derive_repository(
     ):
         problems.append("HEAD does not descend from the pinned base")
     commits = []
+    messages: list[tuple[str, str]] = []  # (sha, full message), checked in finish()
     if head != base:
-        for line in git(
+        for record in git(
             wt,
             "log",
             "--no-show-signature",  # log.showSignature would run gpg.program
             "--encoding=UTF-8",  # i18n.logOutputEncoding would break parsing
-            "--format=%H%x00%an%x00%ae%x00%cn%x00%ce%x00%s",
+            "--format=%x1e%H%x00%an%x00%ae%x00%cn%x00%ce%x00%s%x00%B",
             f"{base}..{head}",
-        ).splitlines():
-            sha, an, ae, cn, ce, subject = line.split("\0")
+        ).split("\x1e"):
+            if not record.strip():
+                continue
+            sha, an, ae, cn, ce, subject, message = record.split("\0", 6)
             commits.append({"sha": sha, "subject": subject})
+            messages.append((sha, message))
             if (an, ae) != (identity["name"], identity["email"]) or (cn, ce) != (
                 identity["name"],
                 identity["email"],
             ):
                 problems.append(
-                    f"commit {sha[:12]} identity {an} <{ae}> / {cn} <{ce}> is not the configured identity"
+                    f"commit {_code(sha[:12])} identity {_code(f'{an} <{ae}>')} / "
+                    f"{_code(f'{cn} <{ce}>')} is not the configured identity"
                 )
     return {
         **target,
         "head": head,
         "changed": head != base,
         "commits": commits,
+        "messages": messages,
         "problems": problems,
     }
 
@@ -147,7 +227,7 @@ def reconcile_tests(
         rec = evidence.get(t.get("checkId") or "")
         if rec is None:
             incidents.append(
-                f"unverified test (no matching checkId): {t.get('command', '')[:80]}"
+                f"unverified test (no matching checkId): {_code(t.get('command', '')[:80])}"
             )
             out.append({**t, "verified": False})
             continue
@@ -187,13 +267,16 @@ def reconcile_tests(
 
 def draft_title(summary: str) -> str:
     first = summary.strip().splitlines()[0] if summary.strip() else "khr change"
+    # A summary may start with a `- ` list; a title has no list marker.
+    first = re.sub(r"^-\s+", "", first)
     first = re.sub(
         r"^\s*((draft|wip)\s*:\s*|\[(draft|wip)\]\s*|khr(bot)?\s*:\s*)+",
         "",
         first,
         flags=re.IGNORECASE,
     )
-    return "Draft: " + first[:200]
+    # Never cut inside a code span: the publisher checks this exact title.
+    return "Draft: " + (truncate_title(first, 200) or "khr change")
 
 
 def render_reply(
@@ -205,7 +288,12 @@ def render_reply(
     incidents: list[str],
     publish_form: bool = False,
 ) -> str:
-    """The thread reply. ``publish_form`` is the note khr-publisher posts with the MR links."""
+    """The thread reply. ``publish_form`` is the note khr-publisher posts with the MR links.
+
+    The fixed text is ASD-STE100. Generated values are code spans, and agent
+    prose keeps its own lines and paragraphs, so the rendered text has the same
+    STE findings as the report fields (none, after ``check_report_prose``).
+    """
     header = f"**Job status:** {status}"
     lines = [
         header if publish_form else f"{header} (dry run: nothing was published)",
@@ -216,28 +304,40 @@ def render_reply(
     changed = [r for r in repos if r["changed"]]
     if changed:
         lines.append("**Changes:**" if publish_form else "**Would publish:**")
-        lines += [
-            f"- `{r['projectPath']}`: Draft MR from `{r['topicBranch']}` ({len(r['commits'])} commit(s)) — {r.get('reportSummary', '')}"
-            for r in changed
-        ]
+        for r in changed:
+            lines.append(
+                f"- {_code(r['projectPath'])}: Draft MR from {_code(r['topicBranch'])}, "
+                f"{len(r['commits'])} commit(s)."
+            )
+            if r.get("reportSummary", "").strip():
+                lines += ["", *_indent(r["reportSummary"]), ""]
         lines.append("")
     if tests:
         lines.append("**Checks:**")
         lines += [
-            f"- `{t.get('name') or t['command'][:60]}`: {t['result']}{'' if t.get('verified') else ' (unverified)'}"
+            f"- {_code(t.get('name') or t['command'][:60])}: {CHECK_RESULT_TEXT[t['result']]}{'' if t.get('verified') else ' (unverified)'}"
             for t in tests
         ]
         lines.append("")
     if report.get("assumptions"):
         lines.append("**Assumptions:**")
-        lines += [f"- {a}" for a in report["assumptions"]]
+        for a in report["assumptions"]:
+            # An assumption that already is a `- ` list keeps its own items.
+            listed = a.strip().startswith("- ")
+            for k, line in enumerate(a.strip().split("\n")):
+                if k == 0 and not listed:
+                    lines.append(f"- {line}")
+                elif listed and line.startswith("- "):
+                    lines.append(line)
+                else:
+                    lines.append(("  " + line) if line.strip() else "")
         lines.append("")
     problems = [p for r in repos for p in r["problems"]] + incidents
     if problems:
         lines.append("**Problems found by the finish step:**")
         lines += [f"- {p}" for p in problems]
     if report.get("blockedReason"):
-        lines += ["", f"**Blocked:** {report['blockedReason']}"]
+        lines += ["", "**Blocked:**", "", report["blockedReason"].strip()]
     return "\n".join(lines).strip() + "\n"
 
 
@@ -248,6 +348,8 @@ def finish(job_root: Path) -> dict[str, Any]:
     errors = validate_report(report)
     if errors:
         raise JobError("report.json does not match the schema: " + "; ".join(errors))
+    check = load_ste_checker()  # fails closed when the skill is missing
+    check_report_prose(check, report)
     identity = targets["identity"]
     repos = [derive_repository(t, identity) for t in targets["repositories"]]
     reported = {r["path"]: r["summary"] for r in report["repositories"]}
@@ -255,12 +357,40 @@ def finish(job_root: Path) -> dict[str, Any]:
     for r in repos:
         r["reportSummary"] = reported.get(r["path"], "")
         if r["changed"] and r["path"] not in reported:
-            incidents.append(f"{r['name']} changed but is missing from the report")
+            incidents.append(
+                f"{_code(r['name'])} changed but is missing from the report"
+            )
         if not r["changed"] and r["path"] in reported:
-            incidents.append(f"{r['name']} is in the report but has no new commits")
+            incidents.append(
+                f"{_code(r['name'])} is in the report but has no new commits"
+            )
     for path in reported:
         if path not in {r["path"] for r in repos}:
-            incidents.append(f"report path {path} is not a job worktree root")
+            incidents.append(f"report path {_code(path)} is not a job worktree root")
+    commit_findings = [
+        f
+        for r in repos
+        for sha, message in r["messages"]
+        for f in commit_message_findings(check, sha, message)
+    ]
+    if commit_findings:
+        raise _ste_refusal(
+            "a new commit message",
+            commit_findings,
+            "Load /khr-ste-writing and reword the named commits: `git commit --amend` "
+            "for the last one, or `git reset --soft <pinned base>` and commit again. "
+            "Then run finish_job.py again.",
+        )
+    title = draft_title(report["summary"])
+    title_findings = ste_title_findings(
+        check, "draftTitle", title.removeprefix("Draft: ")
+    )
+    if title_findings:
+        raise _ste_refusal(
+            "the Draft MR title (the first line of summary)",
+            title_findings,
+            "Rewrite the first line of summary, then run finish_job.py again.",
+        )
     tests, test_incidents = reconcile_tests(job_root, report["tests"])
     incidents += test_incidents
     problems = any(r["problems"] for r in repos)
@@ -273,6 +403,19 @@ def finish(job_root: Path) -> dict[str, Any]:
         status = "complete" if not incidents else "complete-with-incidents"
     else:
         status = "no-change"
+    reply = render_reply(request, report, repos, tests, status, incidents)
+    note = render_reply(request, report, repos, tests, status, incidents, True)
+    rendered = note_findings(check, "reply.md", reply, False) + note_findings(
+        check, "note.md", note, True
+    )
+    if rendered:
+        raise _ste_refusal(
+            "the rendered reply",
+            rendered,
+            "Find the report field that holds each named line and rewrite it, "
+            "then run finish_job.py again. If a line holds only finish-step text, "
+            "stop and report the findings in your reply.",
+        )
     result_dir = job_root / "result"
     result_dir.mkdir(exist_ok=True)
     if not problems:
@@ -290,18 +433,14 @@ def finish(job_root: Path) -> dict[str, Any]:
                 + "\n",
                 encoding="utf-8",
             )
-    reply = render_reply(request, report, repos, tests, status, incidents)
     (result_dir / "reply.md").write_text(reply, encoding="utf-8")
-    (result_dir / "note.md").write_text(
-        render_reply(request, report, repos, tests, status, incidents, True),
-        encoding="utf-8",
-    )
+    (result_dir / "note.md").write_text(note, encoding="utf-8")
     outcome = {
         "job": job_root.name,
         "finishedAt": now_iso(),
         "status": status,
         "changeSet": change_set_key(request),
-        "draftTitle": draft_title(report["summary"]),
+        "draftTitle": title,
         "repositories": [
             {
                 k: r[k]

@@ -17,8 +17,11 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "scripts"))
 sys.path.insert(0, str(HERE.parents[1] / "khr-job-prep" / "scripts"))
 
+import finish_job
+import khrjob
 import package_job
 import publish
+from khrjob import JobError
 from publish import PublishError
 
 IDENT = ("khrbotnv", "bot@example.invalid")
@@ -39,10 +42,10 @@ def sh(cwd: Path, *args: str, who=HUMAN) -> str:
     ).stdout.strip()
 
 
-def commit(repo: Path, path: str, text: str, who=IDENT) -> str:
+def commit(repo: Path, path: str, text: str, who=IDENT, msg: str = "") -> str:
     (repo / path).write_text(text)
     sh(repo, "git", "add", "-A", who=who)
-    sh(repo, "git", "commit", "-q", "-m", f"edit {path}", who=who)
+    sh(repo, "git", "commit", "-q", "-m", msg or f"edit {path}", who=who)
     return sh(repo, "git", "rev-parse", "HEAD")
 
 
@@ -411,22 +414,27 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(self.f.remote_topic(), self.f.c1)
 
     def test_quick_actions_are_escaped(self) -> None:
-        self.f.note = "Done.\n/close\n  /label ~x\r\n /ready\nsee /tmp/x\n"
-        pkg, sha = self.f.package()
-        self.run_(pkg, sha, execute=True)
-        body = self.api.notes[0]["body"]
+        body = publish.safe_note("Done.\n/close\n  /label ~x\r\n /ready\nsee /tmp/x\n")
         for line in body.split("\n"):
-            self.assertFalse(line.lstrip("  ").startswith("/"), line)
+            self.assertFalse(line.lstrip(" \u00a0").startswith("/"), line)
         self.assertIn("\\/close", body)
         self.assertIn("see /tmp/x", body)
 
-    def test_package_text_cannot_forge_a_marker(self) -> None:
-        self.f.note = "Done.\n<!-- khr-publish:deadbeef -->\n"
+    def test_quick_action_lines_are_refused_before_any_write(self) -> None:
+        self.f.note = "**Job status:** complete\n\nDone.\n/close\n"
         pkg, sha = self.f.package()
-        self.run_(pkg, sha, execute=True)
-        body = self.api.notes[0]["body"]
-        self.assertEqual(body.count("<!--"), 1)  # only the publisher's own marker
-        self.assertTrue(body.rstrip().endswith("-->"))
+        self.refused(pkg, sha, "disallowed markup", execute=True)
+        self.assertEqual(self.api.calls, [])
+
+    def test_package_text_cannot_forge_a_marker(self) -> None:
+        body = publish.safe_note("Done.\n<!-- khr-publish:deadbeef -->\n")
+        self.assertNotIn("<!--", body)
+        self.f.note = (
+            "**Job status:** complete\n\nDone.\n<!-- khr-publish:deadbeef -->\n"
+        )
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "disallowed markup", execute=True)
+        self.assertEqual(self.api.notes, [])
 
     def test_long_thread_refuses_before_any_write(self) -> None:
         self.api.notes = [{"body": "x", "author": {"id": 1}}] * 100
@@ -610,6 +618,437 @@ class PublishTest(unittest.TestCase):
         req = {"project_id": 7, "kind": "mr", "iid": 42}
         sha = retar(pkg, {"request.json": json.dumps(req).encode()})
         self.refused(pkg, sha, "404")
+
+    # --- writing (ASD-STE100) ---------------------------------------------------------
+
+    def test_non_ste_note_is_refused_before_any_gitlab_call(self) -> None:
+        self.f.note = (
+            "**Job status:** complete\n\n"
+            "It is imperative that reviewers ensure the robust new VU is checked.\n"
+        )
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "package text does not follow ASD-STE100", execute=True)
+        with self.assertRaises(PublishError) as ctx:
+            self.run_(pkg, sha, execute=True)
+        msg = str(ctx.exception)
+        self.assertIn("note.md line 3: unapproved word 'ensure': make sure", msg)
+        self.assertIn("note.md line 3: unapproved word 'robust'", msg)
+        self.assertEqual(self.api.calls, [])  # a local check: no network at all
+        self.assertEqual(self.f.remote_topic(), "")
+        self.assertEqual(self.api.notes, [])
+
+    def test_long_sentence_in_note_is_refused(self) -> None:
+        self.f.note = "**Job status:** complete\n\n" + " ".join(["word"] * 26) + ".\n"
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "note.md line 3: sentence has 26 words, max 25")
+
+    def test_non_ste_draft_title_is_refused(self) -> None:
+        pkg, sha = self.f.package(draftTitle="Draft: Leverage the new VUID")
+        self.refused(pkg, sha, "draftTitle line 1: unapproved word 'Leverage': use")
+        self.assertEqual(self.api.calls, [])
+
+    def test_missing_checker_refuses_the_package(self) -> None:
+        pkg, sha = self.f.package()
+        gone = (Path("/nonexistent/ste_check.py"),)
+        # main() reports a JobError as {"status": "refused"}.
+        with (
+            mock.patch.object(khrjob, "STE_CHECKER_PATHS", gone),
+            self.assertRaisesRegex(JobError, "STE writing checker .* is missing"),
+        ):
+            self.run_(pkg, sha, execute=True)
+        self.assertEqual(self.api.calls, [])
+        self.assertEqual(self.f.remote_topic(), "")
+
+    # Codex round-1 and round-2 examples, in the packaged note.
+    DISALLOWED = (
+        "## We leverage the generator",
+        "> We leverage the generator.",
+        "> ```\n> code\n> ```\nWe leverage it.",
+        "| Repo | Change |\n|---|---|\n| docs | We leverage it |",
+        "<b>We leverage the generator.</b>",
+        "<p>\nWe leverage the generator.\n</p>",
+        "<!-- We leverage the generator. -->",
+        "The macro will en<strong>sure</strong> it.",
+        "The macro will **en**sure it.",
+        "~~~\nWe leverage it.\n~~~",
+        "The \\`ensure\\` macro.",
+        "The &#96;ensure&#96; macro.",
+        "    VkFlags robust;",
+        "/label We leverage the generator.",
+    )
+
+    def test_markup_outside_the_template_is_refused(self) -> None:
+        for text in self.DISALLOWED:
+            with self.subTest(text=text):
+                self.api.calls.clear()
+                self.f.note = (
+                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                )
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "disallowed markup", execute=True)
+                self.assertEqual(self.api.calls, [])
+                self.assertEqual(self.api.notes, [])
+
+    def test_lines_outside_the_template_grammar_are_refused(self) -> None:
+        bad = {
+            "no status line": "Add the enum.\n",
+            "unknown label": "**Job status:** complete\n\nAdd it.\n\n**Notes:**\n- x\n",
+            "labels out of order": "**Job status:** complete\n\n**Checks:**\n"
+            "- `lint`: passed\n\n**Changes:**\n",
+            "bad check item": "**Job status:** complete\n\n**Checks:**\n- `lint`: great\n",
+            "free text in a section": "**Job status:** complete\n\n**Checks:**\nAll fine.\n",
+            "dry-run header in a note": "**Job status:** complete (dry run: nothing was published)\n",
+        }
+        for case, note in bad.items():
+            with self.subTest(case=case):
+                self.f.note = note
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "does not match the finish template")
+        self.assertEqual(self.api.writes(), [])
+
+    def test_the_posted_text_is_what_is_checked(self) -> None:
+        real = publish.safe_note
+        with mock.patch.object(
+            publish, "safe_note", lambda t: real(t) + "\nWe leverage it.\n"
+        ):
+            pkg, sha = self.f.package()
+            self.refused(pkg, sha, "unapproved word 'leverage'", execute=True)
+        self.assertEqual(self.api.calls, [])
+
+    def test_wrapped_sentence_in_note_is_refused(self) -> None:
+        words = ["word"] * 30
+        self.f.note = (
+            "**Job status:** complete\n\n"
+            + " ".join(words[:10])
+            + "\n"
+            + " ".join(words[10:20])
+            + "\n"
+            + " ".join(words[20:])
+            + ".\n"
+        )
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "note.md lines 3-5: sentence has 30 words, max 25")
+
+    def test_markup_in_the_title_is_refused(self) -> None:
+        for title in (
+            "<b>Leverage</b> the VUID",
+            "<ensure> the VUID",
+            "```ensure it",
+            "Fix `vkFoo ```ensure``` vkBar`",
+        ):
+            with self.subTest(title=title):
+                pkg, sha = self.f.package(draftTitle="Draft: " + title)
+                self.refused(pkg, sha, "draftTitle line 1: disallowed markup")
+
+    def test_double_backtick_code_is_exempt(self) -> None:
+        self.f.note = (
+            "**Job status:** complete\n\nAdd the enum.\n\n"
+            "The ``ensure ` prior to`` macro is unchanged.\n"
+        )
+        pkg, sha = self.f.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
+    def test_commit_subject_is_checked(self) -> None:
+        c3 = commit(self.f.wt, "spec.adoc", "v4\n", msg="Leverage the new generator")
+        pkg, sha = self.f.package(head=c3)
+        self.refused(pkg, sha, f"docs: commit {c3[:12]} subject line 1")
+        self.assertEqual(self.api.writes(), [])
+        self.assertEqual(self.f.remote_topic(), "")
+
+    def test_commit_body_is_checked(self) -> None:
+        c3 = commit(
+            self.f.wt,
+            "spec.adoc",
+            "v4\n",
+            msg="Add the enum\n\nThe generator will\nensure that the VUID is unique.",
+        )
+        pkg, sha = self.f.package(head=c3)
+        self.refused(
+            pkg,
+            sha,
+            f"docs: commit {c3[:12]} message lines 3-4: unapproved word 'ensure'",
+        )
+        self.assertEqual(self.api.writes(), [])
+
+    def test_clean_commit_body_is_accepted(self) -> None:
+        c3 = commit(
+            self.f.wt,
+            "spec.adoc",
+            "v4\n",
+            msg="Add the enum\n\nThe generator assigns the VUID.\n\n"
+            "Signed-off-by: khrbotnv <bot@example.invalid>",
+        )
+        pkg, sha = self.f.package(head=c3)
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
+    def test_long_identifier_title_from_finish_is_accepted(self) -> None:
+        """Regression: finish's title must pass the publisher's check unchanged."""
+        ident = "`VK_EXT_an_extension_with_a_very_long_identifier_name`"
+        summary = "Add " + ", ".join([ident] * 6) + " to the registry.\n"
+        title = finish_job.draft_title(summary)
+        self.assertLessEqual(len(title), 255)
+        self.assertEqual(title.count("`") % 2, 0)  # no code span is cut open
+        check = khrjob.load_ste_checker()
+        self.assertEqual(
+            khrjob.ste_title_findings(check, "t", title.removeprefix("Draft: ")), []
+        )
+        # The old cut, summary[:200], opened a code span and let prose words in.
+        old = "Draft: " + summary.splitlines()[0][:200]
+        self.assertEqual(old.count("`") % 2, 1)
+        repos = [
+            {
+                "changed": True,
+                "projectPath": "grp/docs",
+                "topicBranch": self.f.topic,
+                "commits": [{"sha": self.f.c1}, {"sha": self.f.c2}],
+                "reportSummary": "The registry lists the extension.",
+                "problems": [],
+            }
+        ]
+        report = {"summary": summary, "assumptions": [], "blockedReason": None}
+        self.f.note = finish_job.render_reply(
+            {}, report, repos, [], "complete", [], True
+        )
+        pkg, sha = self.f.package(draftTitle=title)
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+        self.assertEqual(self.plan_of(sha)["mergeRequests"][0]["title"], title)
+
+
+    # Codex round-3 examples, in the packaged note.
+    ROUND3 = (
+        "- # We leverage the robust generator.",
+        " \t- We leverage the generator.",
+        "See https://example.invalid/\\`We leverage it.\\`",
+        "The change will en{+sure+} it.",
+        "The value is $`a+b`$ here.",
+        "The value is $$a+b$$ here.",
+        "See group/project#123+ for it.",
+        "See https://gitlab.example/g/p/-/issues/123+ for it.",
+    )
+
+    def test_round3_markup_is_refused(self) -> None:
+        for text in self.ROUND3:
+            with self.subTest(text=text):
+                self.api.calls.clear()
+                self.f.note = (
+                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                )
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "disallowed markup", execute=True)
+                self.assertEqual(self.api.calls, [])
+
+    def test_check_results_with_underscores_publish(self) -> None:
+        tests = [
+            {"command": "vvl", "result": "infrastructure_error", "verified": False},
+            {"command": "cts", "result": "not_run", "verified": True},
+        ]
+        repos = [
+            {
+                "changed": True,
+                "projectPath": "grp/docs",
+                "topicBranch": self.f.topic,
+                "commits": [{"sha": self.f.c1}, {"sha": self.f.c2}],
+                "reportSummary": "The registry lists the extension.",
+                "problems": [],
+            }
+        ]
+        report = {"summary": "Add the enum.", "assumptions": [], "blockedReason": None}
+        self.f.note = finish_job.render_reply(
+            {}, report, repos, tests, "complete", [], True
+        )
+        self.assertIn("- `vvl`: infrastructure error (unverified)\n", self.f.note)
+        self.assertIn("- `cts`: not run\n", self.f.note)
+        pkg, sha = self.f.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+        # The enum value itself is not part of the template.
+        self.f.note = "**Job status:** complete\n\n**Checks:**\n- `vvl`: not_run\n"
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "does not match the finish template")
+
+    def test_title_backtick_runs_are_refused(self) -> None:
+        pkg, sha = self.f.package(draftTitle="Draft: Add ``x `We leverage it`` ")
+        self.refused(pkg, sha, "a run of two or more backticks")
+        self.assertEqual(self.api.calls, [])
+
+    def test_versions_count_as_one_word(self) -> None:
+        self.f.note = (
+            "**Job status:** complete\n\n"
+            "Use Vulkan 1.3.280 to run the validation tests on the target device "
+            "with the default configuration and validation flags.\n"
+        )
+        pkg, sha = self.f.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
+
+    # Codex round-4 examples, in the packaged note.
+    ROUND4 = (
+        "The change will $en{su}re$ it.",
+        "See #123++ for the issue.",
+        "See GL-123+ for the issue.",
+        "See %123 for the release.",
+        "See https://gitlab.example/g/p/-/milestones/12 for it.",
+        "This uses " + "`" * 81 + "the robust path" + "`" * 81 + ".",
+    )
+
+    def test_round4_markup_is_refused(self) -> None:
+        for text in self.ROUND4:
+            with self.subTest(text=text):
+                self.api.calls.clear()
+                self.f.note = (
+                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                )
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "disallowed markup", execute=True)
+                self.assertEqual(self.api.calls, [])
+
+    def test_normal_vulkan_note_is_verified(self) -> None:
+        self.f.note = (
+            "**Job status:** complete\n\n"
+            "Add `VUID-vkCmdDraw-None-02859` to `xml/vk.xml`. "
+            "See group/project#123 and !45 for the review.\n\n"
+            "The CTS runs on Vulkan 1.3.280 at 12.5% load. Ask @user for the log "
+            "at https://ci.example.invalid/logs/42. The `C++` code is unchanged.\n\n"
+            "**Assumptions:**\n- The extension number is reserved.\n"
+            "- The value -1.0 is the minimum.\n"
+            "- Ask @john_smith or read https://registry.khronos.org/vulkan/specs/.\n"
+        )
+        pkg, sha = self.f.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
+    def test_unicode_identity_trailer_is_accepted(self) -> None:
+        c3 = commit(
+            self.f.wt,
+            "spec.adoc",
+            "v4\n",
+            msg="Add the enum\n\nThe generator assigns the VUID.\n\n"
+            "Co-authored-by: Jos\u00e9 Silva <jose@example.com>",
+        )
+        pkg, sha = self.f.package(head=c3)
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
+
+    # Codex round-5 examples, in the packaged note.
+    ROUND5 = (
+        "See https://gitlab.example/g/p/-/issues/12+s.",
+        "See https://gitlab.example/g/p/-/wikis/test for it.",
+        (
+            "Step\n: Run the focused CTS cases for the new extension on the CPU "
+            "profile and then compare the results with the pinned baseline run."
+        ),
+    )
+
+    def test_round5_markup_is_refused(self) -> None:
+        for text in self.ROUND5:
+            with self.subTest(text=text):
+                self.api.calls.clear()
+                self.f.note = (
+                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                )
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "disallowed markup", execute=True)
+                self.assertEqual(self.api.calls, [])
+
+    def test_decomposed_identity_trailer_is_accepted(self) -> None:
+        c3 = commit(
+            self.f.wt,
+            "spec.adoc",
+            "v4\n",
+            msg="Add the enum\n\nThe generator assigns the VUID.\n\n"
+            "Signed-off-by: Jose\u0301 Silva <jose@example.com>",
+        )
+        pkg, sha = self.f.package(head=c3)
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
+
+    # Codex round-6 examples, in the packaged note and in a commit.
+    ROUND6 = (
+        "See https://example.invalid/&ensure;.",
+        "See xhttps://example.invalid/**robust**/.",
+        "- Add the enum.\n  - Add the flag.",
+    )
+
+    def test_round6_markup_is_refused(self) -> None:
+        for text in self.ROUND6:
+            with self.subTest(text=text):
+                self.api.calls.clear()
+                self.f.note = (
+                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                )
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "disallowed markup", execute=True)
+                self.assertEqual(self.api.calls, [])
+
+    def test_commit_backticks_do_not_protect_references(self) -> None:
+        c3 = commit(self.f.wt, "spec.adoc", "v4\n", msg="Add the enum\n\nSee `#123+`.")
+        pkg, sha = self.f.package(head=c3)
+        self.refused(pkg, sha, f"docs: commit {c3[:12]} line 3: a reference")
+        self.assertEqual(self.api.writes(), [])
+
+    def test_reference_at_line_start_is_verified(self) -> None:
+        self.f.note = (
+            "**Job status:** complete\n\n#123 fixes the crash.\n\n"
+            "Use the test log from KhronosGroup/Vulkan-Docs#123 to check the result "
+            "on the target device with the default validation flags enabled.\n"
+        )
+        pkg, sha = self.f.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
+
+    # Codex round-7 examples, in the packaged note.
+    ROUND7 = (
+        "See https://example.invalid/`We leverage the robust generator`.",
+        "See www.example.invalid/`We leverage it`.",
+    )
+
+    def test_round7_markup_is_refused(self) -> None:
+        for text in self.ROUND7:
+            with self.subTest(text=text):
+                self.api.calls.clear()
+                self.f.note = (
+                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                )
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "disallowed markup", execute=True)
+                self.assertEqual(self.api.calls, [])
+
+    def test_root_url_and_subgroup_mention_are_verified(self) -> None:
+        self.f.note = (
+            "**Job status:** complete\n\nSee https://registry.khronos.org. "
+            "Ask @khronos/vulkan_reviewers (https://registry.khronos.org) for review.\n"
+        )
+        pkg, sha = self.f.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
+
+    def test_round8_examples(self) -> None:
+        for text in ("The @_robust_ path is used.", "The group/_robust_#123 path is used."):
+            with self.subTest(text=text):
+                self.api.calls.clear()
+                self.f.note = (
+                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                )
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "the character '_'", execute=True)
+                self.assertEqual(self.api.calls, [])
+        self.f.note = (
+            "**Job status:** complete\n\nDone. G/P#1 is fixed. G/P#2 is fixed. "
+            "G/P#3 is fixed. G/P#4 is fixed. G/P#5 is fixed. G/P#6 is fixed.\n"
+        )
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "paragraph has 7 sentences")
+        self.f.note = (
+            "**Job status:** complete\n\nRun the focused CTS cases for the new "
+            "extension on the CPU profile and then compare them. "
+            "KhronosGroup/Vulkan-Docs#123 tracks the result.\n"
+        )
+        pkg, sha = self.f.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "verified")
+
+    def test_posted_note_body_passes_the_checker(self) -> None:
+        pkg, sha = self.f.package()
+        self.run_(pkg, sha, execute=True)
+        check = khrjob.load_ste_checker()
+        self.assertEqual(check(self.api.notes[0]["body"]), [])
 
     def test_cli_has_no_manifest_override(self) -> None:
         with self.assertRaises(SystemExit):

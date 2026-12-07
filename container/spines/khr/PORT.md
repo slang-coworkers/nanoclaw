@@ -88,7 +88,7 @@ Porting a mention-driven GitLab agent harness for Khronos spec and tooling work 
   - [ ] fast-forward only;
   - [ ] Draft title normalization;
   - [ ] partial success;
-  - [ ] reply text;
+  - [ ] reply text (same facts; the wording is ASD-STE100, see Writing);
   - [ ] status phases;
   - [ ] marker dedup.
 - [ ] Operations:
@@ -100,7 +100,7 @@ Porting a mention-driven GitLab agent harness for Khronos spec and tooling work 
   - [ ] same repositories changed;
   - [ ] same test outcomes;
   - [ ] diff similarity;
-  - [ ] reply quality;
+  - [ ] reply substance, not wording (see Writing);
   - [ ] cost and time.
 
 ## Phases
@@ -239,6 +239,31 @@ In the shadow stage the source bot and our watch-only bot handle the same reques
 
 Details, thresholds and the config are in `khr-shadow/SKILL.md`.
 
+## Writing (ASD-STE100)
+
+This is a deliberate change from the source bot's reply style. Every text that khr posts to GitLab follows ASD-STE100, through the `khr-ste-writing` skill. Its checker is vendored verbatim from `shader-slang/slang-skills` (Apache-2.0), the same checker that the Slang coworkers use.
+
+The source bot wrote free prose. khr writes short sentences with approved words. So the replies differ in wording, even for the same change.
+
+Deterministic scripts enforce the rules, not a hook, because khr runs Codex only:
+
+- `finish_job.py` checks each prose field of `report.json`: `summary`, each `assumptions` item, each `repositories[].summary` and `blockedReason`. A finding refuses the finish and names the field, the line, the rule and the fix. The agent rewrites the text and runs the finish again.
+- `finish_job.py` also checks the full message of each new commit, the Draft MR title, and the rendered `reply.md` and `note.md`. The fixed template text passes the checker.
+- `publish.py` checks the note as posted, the Draft MR title, and each commit message from the quarantined objects, before any write. A package with findings is refused, so nothing that is not STE is posted.
+- `report_status.py` refuses a status line with findings.
+- A missing checker fails all three scripts. They never skip the check.
+- All three use one allowlist in `khrjob.py`, so the checked text is the displayed text. Report prose, commit messages, titles and status lines may hold only plain sentences, blank-line paragraph breaks, `- ` list items and inline code spans. Other markup is refused. Outside code spans and URLs, text may hold only letters, digits, spaces, plain punctuation and issue or MR references. Each other character is refused by name (see `/khr-ste-writing`).
+- The publisher checks the note against the exact form of the finish template. The vendored checker stays verbatim.
+
+The shadow comparison with the source harness must compare substance, not wording:
+
+- the outcome and the job status;
+- the changed repositories and files;
+- the diffs;
+- the test results.
+
+Do not score a reply lower because its wording differs from the source reply. Score it on whether it states the same facts.
+
 ## Coworkers and hand-offs
 
 | Coworker (type) | Workflow | Talks to | Holds |
@@ -289,3 +314,53 @@ The pieces are in this branch. None of them can write until the operator complet
 
    Everything else is blocked, including approve, merge, `PUT` and `DELETE`. Optionally, approval-gate the `POST`s (see above).
 4. Set `KHR_PUBLISH_ENABLED=1` in the publisher's container env. Do one supervised publish to a scratch private project before any real one.
+
+## Takeover: history import
+
+At cutover, the new install takes over the source bot's account. It must not answer a request twice, and it must know which work is still open. `khr-handover/scripts/handover.py` is a host-side operator tool for this. No agent runs it.
+
+**When.** Drain the source worker. Stop the service. Take a state backup with the bot's `backup-state` command. Then run `handover.py inspect` on the backup, read the problems, and run `handover.py export`.
+
+**What it reads.** One SQLite backup. The tool hashes it once (SHA-256) and parses that exact copy, read-only and immutable, after `integrity_check` returns `ok`. It uses:
+
+- the metadata keys for the deployment, the account id and the activation boundary;
+- the jobs;
+- the status notes (desired and delivered revision);
+- the outbox of final replies;
+- the publications (repository, topic branch, push, Draft MR), one per target project;
+- the to-do capture.
+
+**What it writes.** A `khr-handover/1` manifest, mode 0600, outside the repository:
+
+- the activation boundary and the account;
+- one request per source note: ids, state, status note id, topic branch and MR iid;
+- the pending replies, with their markers;
+- every publication, with a status: `failed`, `mr-open`, `pushed` or `unpushed`;
+- a regex for the source's reply marker, `<!-- khrbot:<kind>:<job id> -->`.
+
+It holds no request text, note bodies, errors, URLs or tokens. `validate_manifest.py` checks the contract. The intake side reuses it.
+
+**State mapping.**
+
+| Source | Manifest |
+|---|---|
+| `complete` / `failed` / `rejected` | `done` / `failed` / `rejected` |
+| `queued` | `queued` |
+| `claimed`, `preparing`, `running` | `running` |
+| `publishing` | `publish-pending` |
+| inbox disposition `superseded` | `superseded` (no job) |
+
+**What it refuses:**
+
+- a corrupt file;
+- a schema other than the one the current source code creates;
+- an unknown state, kind or disposition;
+- a malformed or inconsistent job id;
+- an orphan row;
+- a duplicate note;
+- a captured or unresolved to-do that has no job (let the source drain first);
+- a foreign deployment or account;
+- a missing identity value without its flag, or a flag that differs from the state;
+- an output path inside a git checkout, or one that exists.
+
+It never guesses a value. See `khr-handover/SKILL.md`.
