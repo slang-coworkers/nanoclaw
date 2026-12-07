@@ -33,8 +33,9 @@ both before and after the MR section and can imitate any of it. So:
   ``- `{command}`: {result}[ — {details}]``, without escaping, and the
   ``Tests:`` section is the reply's last: after its header, every non-blank
   line up to the trailing marker must be exactly one such line with a known
-  result, read the same way whichever ``: `` is taken as the end of the
-  command. A multi-line command or detail, an unknown result, or any other
+  result and a single reading: every "`: " that could end the command is
+  tried, and a line with more than one reading (or an unknown result) is a
+  conflict, while every known result it could carry still counts. A multi-line command or detail, an unknown result, or any other
   line there is a conflict, so a result can never be dropped silently. A reply with a conflict decides nothing.
 - No change is only read from the daemon's fixed "None; Codex produced no
   committed repository changes." line with no MR URL anywhere in the reply.
@@ -68,8 +69,7 @@ _MR_LINK = re.compile(
     r"^- \[(?P<name>[^\]\n]+)\]\((?P<url>https://[^)\s]+)\)(?:\s+—\s+(?P<action>[a-z-]+))?\s*$",
     re.MULTILINE,
 )
-_TEST_LINE = re.compile(r"^- `.*`: (?P<result>[a-z_]+)(?: — .*)?$")
-_TEST_LINE_LAZY = re.compile(r"^- `.*?`: (?P<result>[a-z_]+)(?: — .*)?$")
+_TEST_TAIL = re.compile(r"(?P<result>[a-z_]+)(?: — .*)?")
 TEST_RESULTS = frozenset(
     {"passed", "failed", "infrastructure_error", "timeout", "skipped", "not_run"}
 )
@@ -223,28 +223,37 @@ def read_reply(body: str, host: str) -> ReplyEvidence:
                 test_lines.add(i)
     results = []
     for i, line in enumerate(lines):
-        m = _TEST_LINE.match(line.rstrip())
-        lazy = _TEST_LINE_LAZY.match(line.rstrip())
-        if m:
-            results.append(
-                m.group("result")
-            )  # every result counts: a failure cannot hide
-            if lazy and lazy.group("result") != m.group("result"):
-                results.append(lazy.group("result"))
+        readings = test_readings(line.rstrip())
+        # Every reading's known result counts, so a failure can never hide.
+        results += [r for r in readings if r in TEST_RESULTS]
         if i in test_lines:
-            if not (
-                m
-                and lazy
-                and m.group("result") == lazy.group("result")
-                and m.group("result") in TEST_RESULTS
-            ):
+            if not (len(readings) == 1 and readings[0] in TEST_RESULTS):
                 conflicts.append("an unrecognized line in the Tests section")
-        elif m:
+        elif readings:
             conflicts.append("a test result line outside the Tests section")
     no_change = (
         mr_count == 1 and none_lines == [NO_CHANGE_LINE] and not links and not anywhere
     )
     return ReplyEvidence(links, foreign, no_change, results, sorted(set(conflicts)))
+
+
+def test_readings(line: str) -> list[str]:
+    """Every result a daemon test line could carry, one per possible command end.
+
+    The daemon writes ``- `{command}`: {result}[ — {details}]`` without
+    escaping, so each "`: " in the line could end the command. A line is a
+    clean test line only with exactly one reading.
+    """
+    if not line.startswith("- `"):
+        return []
+    out = []
+    k = line.find("`: ", 3)
+    while k != -1:
+        m = _TEST_TAIL.fullmatch(line[k + 3 :])
+        if m:
+            out.append(m.group("result"))
+        k = line.find("`: ", k + 1)
+    return out
 
 
 def tests_category(results: list[str]) -> str:

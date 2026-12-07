@@ -22,6 +22,7 @@ import os
 import re
 import shutil
 import sys
+import urllib.parse
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, TextIO
@@ -50,7 +51,7 @@ from shadow_state import StateError, Store, verdict_fingerprint
 
 SCRIPTS = Path(__file__).resolve().parent
 # Bump on any change to what makes a verdict, beyond the code hash below.
-POLICY_VERSION = 4
+POLICY_VERSION = 5
 
 REPORT_SCHEMA = "khr-shadow-report/1"
 FINAL_STATUSES = frozenset(
@@ -270,6 +271,10 @@ def policy_digest(cfg: dict) -> str:
         },
         "version": POLICY_VERSION,
         "code": code,
+        # Both collection identities: a report never shows a verdict made
+        # under another account, host, directory or limit as current.
+        "sourceIdentity": source_identity(cfg, None),
+        "ourIdentity": our_identity(cfg),
     }
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
@@ -286,6 +291,58 @@ def _tmp_root(cfg: dict) -> Path:
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(mode=0o700)
     return tmp
+
+
+def _digest(data: dict) -> str:
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
+
+def source_identity(cfg: dict, thread: tuple[int, str, int] | None) -> str:
+    """The source bot's collection identity: what its saved progress, cached
+    reads and collected side are bound to."""
+    return _digest(
+        {
+            "host": urllib.parse.urlsplit(cfg["gitlabUrl"]).netloc,
+            "thread": list(thread) if thread else None,
+            "sourceUserId": cfg["sourceUserId"],
+            "sourceDeployment": cfg["sourceDeployment"],
+            "limits": [cfg["maxPagesPerList"], cfg["maxDiffBytes"]],
+            "version": POLICY_VERSION,
+        }
+    )
+
+
+def our_identity(cfg: dict) -> str:
+    """Our side's collection identity: where and how our results were read."""
+    return _digest(
+        {
+            "jobsDir": str(cfg["jobsDir"]),
+            "repoCacheDir": str(cfg["repoCacheDir"] or ""),
+            "intakeStateDir": str(cfg["intakeStateDir"] or ""),
+            "limits": [
+                cfg["maxDiffBytes"],
+                cfg["maxBundleBytes"],
+                cfg["maxObjectBytes"],
+            ],
+            "prose": list(cfg["proseExtensions"]),
+            "version": POLICY_VERSION,
+        }
+    )
+
+
+def identity_problems(cfg: dict, pair: dict) -> list[str]:
+    """Sides collected under another identity than the current config's."""
+    out = []
+    ours, eric = pair.get("ours"), pair.get("eric")
+    if ours is not None and ours.get("identity") != our_identity(cfg):
+        out.append("ours")
+    thread = pair.get("thread")
+    if eric is not None and (
+        thread is None
+        or eric.get("identity") != source_identity(cfg, _thread_key(thread))
+    ):
+        out.append("eric")
+    return out
 
 
 class CachingGitLab:
@@ -374,9 +431,11 @@ class Collector:
             self.log("jobs-unavailable", error=type(exc).__name__)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+        ident = our_identity(cfg)
         for key, side in sorted(ours.items()):
             if key[0] not in cfg["projects"]:
                 continue
+            side["identity"] = ident
             prev = self.pairs.get(key)
             if prev and prev["ours"] == side:
                 continue
@@ -564,17 +623,7 @@ class Collector:
             )
 
     def identity(self, thread: tuple[int, str, int] | None) -> str:
-        """The collection identity saved progress and cached reads are bound to."""
-        cfg = self.cfg
-        data = {
-            "host": self.gl.host,
-            "thread": list(thread) if thread else None,
-            "sourceUserId": cfg["sourceUserId"],
-            "sourceDeployment": cfg["sourceDeployment"],
-            "limits": [cfg["maxPagesPerList"], cfg["maxDiffBytes"]],
-            "version": POLICY_VERSION,
-        }
-        return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+        return source_identity(self.cfg, thread)
 
     def evidence_key(self, thread, side: dict, ours: dict) -> str:
         """What the fetched MR evidence was read for: any change reads it again."""
@@ -619,6 +668,7 @@ class Collector:
                     cfg["maxDiffBytes"],
                 )
             side["evidenceKey"] = evidence
+        side["identity"] = source_identity(cfg, thread)
         pair["eric"] = side
         self.pairs[key] = pair
         self.save(key)
@@ -679,7 +729,31 @@ def compare(cfg: dict, store: Store, log, use_judge: bool) -> int:
     for key, pair in sorted(pairs.items()):
         fp = verdict_fingerprint(pair["fingerprint"], policy)
         prev = verdicts.get(key)
-        if prev and prev["final"] and prev["fingerprint"] == fp:
+        stale = identity_problems(cfg, pair)
+        if prev and prev["final"] and prev["fingerprint"] == fp and not stale:
+            continue
+        if stale:
+            # A side collected under another source or our-side identity (a
+            # changed account, host, deployment, directory or limit) decides
+            # nothing until it is collected again under the current one.
+            store.save_verdict(
+                key,
+                {
+                    "fingerprint": fp,
+                    "status": "undecided",
+                    "source": "script",
+                    "dimensions": {"identityChanged": stale},
+                    "reasons": [
+                        "identity-changed: "
+                        + ", ".join(stale)
+                        + " collected under another configuration; collect again"
+                    ],
+                    "judgeAttempts": 0,
+                    "judgeError": None,
+                    "final": False,
+                },
+            )
+            log("compared", project=key[0], note=key[1], status="undecided")
             continue
         status, dims, reasons = decide(
             pair["ours"], pair["eric"], cfg["thresholds"], cfg["proseExtensions"]

@@ -81,7 +81,14 @@ _NOT_PLAIN_ANYWHERE = (
     "hardbreaks",
     "\\",
 )
-PARAGRAPH = "\u00b6"
+# A changed line of this shape can turn other, unchanged lines of the file
+# into block, list or literal content, or switch hard breaks on: when any hunk
+# adds or removes one, nothing in the file is re-wrapped (``structural_change``).
+_STRUCTURAL = re.compile(
+    r"^(?:[ \t]+\S|\[|\.[^ .\t]|[*.\-]+[ \t]|[0-9]+[.)][ \t]|[A-Za-z][.)][ \t]"
+    r"|[ivxlcdmIVXLCDM]+\)[ \t]|=+[ \t]|#+[ \t]|\+$|:[A-Za-z0-9_!-]+:"
+    r"|(?:include|ifdef|ifndef|ifeval|endif)::|[|,:!]=)"
+)
 _HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?")
 REGULAR_MODE = "100644"
 
@@ -550,7 +557,9 @@ def _in_ranges(n: int, ranges: list[list[int]]) -> bool:
     return any(a <= n <= b for a, b in ranges)
 
 
-Token = tuple[str, str]  # ("W", word) or ("L", exact line): a line never equals a word
+Token = tuple[
+    str, str
+]  # ("W", word), ("L", exact line) or ("P", "") paragraph break: never equal across kinds
 
 
 ProseMap = dict
@@ -635,7 +644,7 @@ def _tokens(line: str, words: bool) -> list[tuple[Token, int, str]]:
     if not words:
         return [(("L", text), 0, text)]
     if not text:
-        return [(("W", PARAGRAPH), 0, "")]
+        return [(("P", ""), 0, "")]  # a paragraph break: no word can equal it
     return [(("W", w), i, w) for i, w in enumerate(w for w in text.split(" ") if w)]
 
 
@@ -688,6 +697,31 @@ class FileSummary:
         return bool(self.opaque) or self.op != "modified" or bool(self.edits)
 
 
+def structural_change(change: FileChange) -> bool:
+    """Whether any hunk adds or removes a line that can restructure the file.
+
+    A block delimiter, an attribute, anchor or block title line, a list marker,
+    an indented (literal) line, a heading, a list continuation, an attribute
+    entry, an include or conditional directive, a table fence, or
+    ``hardbreaks`` anywhere. Such a change can turn unchanged lines in *other*
+    hunks into listing or literal content, so the caller compares the whole
+    file exactly, on both sides.
+    """
+    for h in change.hunks:
+        for line in h["lines"]:
+            if line[:1] not in "+-":
+                continue
+            text = strip_cr(line[1:])
+            if (
+                "hardbreaks" in text
+                or _DELIM_ANY.match(text)
+                or _DELIM_LINE.match(text)
+                or _STRUCTURAL.match(text)
+            ):
+                return True
+    return False
+
+
 def summarize_file(
     path: str,
     change: FileChange,
@@ -695,8 +729,10 @@ def summarize_file(
     plain: ProseMap | None = None,
 ) -> FileSummary:
     prose = is_prose(path, prose_extensions)
-    if any("hardbreaks" in line for h in change.hunks for line in h["lines"]):
-        plain = None  # a document-wide hard-break switch: nothing may be re-wrapped
+    if structural_change(change):
+        plain = (
+            None  # structure changed somewhere in the file: compare all of it exactly
+        )
     edits: list[Edit] = []
     idents: set[str] = set()
     for hunk in change.hunks:

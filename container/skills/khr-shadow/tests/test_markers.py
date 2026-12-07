@@ -317,3 +317,23 @@ class TestsSectionIsStrict(unittest.TestCase):
         )
         ev = read_reply(body + "\n\n<!-- khrbot:complete:d:p1:issue-note:5 -->", HOST)
         self.assertEqual((ev.tests, ev.conflicts), (["passed", "failed"], []))
+
+
+class EveryCommandBoundary(unittest.TestCase):
+    def test_r4_2_three_boundaries_hide_nothing(self):
+        # command "make`: passed — `check", result "failed", details "`echo`: passed"
+        body = daemon_reply(
+            tests=(("make`: passed — `check", "failed", "`echo`: passed"),)
+        )
+        ev = read_reply(body + "\n\n<!-- khrbot:complete:d:p1:issue-note:5 -->", HOST)
+        self.assertIn("- `make`: passed — `check`: failed — `echo`: passed", body)
+        self.assertIn("failed", ev.tests)
+        self.assertEqual(tests_category(ev.tests), "fail")
+        self.assertIn("an unrecognized line in the Tests section", ev.conflicts)
+
+    def test_r4_2_single_reading_is_clean(self):
+        from markers import test_readings
+
+        self.assertEqual(test_readings("- `make check`: passed — ok"), ["passed"])
+        self.assertEqual(test_readings("- `a`: b — `c`: passed"), ["b", "passed"])
+        self.assertEqual(test_readings("plain text"), [])

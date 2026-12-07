@@ -794,6 +794,44 @@ class Pipeline(unittest.TestCase):
         self.assertFalse(repo["complete"])
         self.assertIn("more than once", repo["reason"])
 
+    # --- Codex round 4 regressions ---------------------------------------------
+
+    def test_r4_3_snapshots_are_bound_to_the_collection_identity(self):
+        from helpers import FakeGitLab
+
+        self.w.our_job(10901, status="no-change")
+        self.w.eric_reply(10901, "complete")
+        self.w.run("run", "--no-judge")
+        self.assertEqual(self.pair(10901)["status"], "match")
+        other = {"username": "someone-else", "userId": 901}
+        # Recollection fails (every GET refused): the old side must not decide.
+        code, _, _ = self.w.run(
+            "run", "--no-judge", sourceAccount=other, transport=FakeGitLab({})
+        )
+        self.assertEqual(code, 1)
+        row = self.pair(10901)
+        self.assertEqual((row["status"], row["final"]), ("undecided", False))
+        self.assertTrue(row["reasons"][0].startswith("identity-changed: eric"))
+        # The plain compare command alone refuses too.
+        self.w.run("compare", "--no-judge", sourceAccount=other)
+        self.w.run("report", sourceAccount=other)
+        self.assertEqual(self.pair(10901)["status"], "undecided")
+        # Our side is bound as well: a changed our-side limit, compare only.
+        self.w.run("run", "--no-judge")
+        self.assertEqual(self.pair(10901)["status"], "match")
+        self.w.run("report", maxBundleBytes=12345)
+        self.assertEqual(
+            self.pair(10901)["status"], "uncompared"
+        )  # never stale "match"
+        self.w.run("compare", "--no-judge", maxBundleBytes=12345)
+        self.w.run("report", maxBundleBytes=12345)
+        row = self.pair(10901)
+        self.assertEqual(row["status"], "undecided")
+        self.assertIn("ours", row["reasons"][0])
+        # Collected again under the current identity, it decides again.
+        self.w.run("run", "--no-judge", maxBundleBytes=12345)
+        self.assertEqual(self.pair(10901)["status"], "match")
+
     # --- pairing ---------------------------------------------------------------
 
     def test_pairing_statuses(self):

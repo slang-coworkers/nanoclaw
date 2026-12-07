@@ -43,7 +43,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from diffnorm import FileChange, jaccard, similarity, summarize
+from diffnorm import FileChange, jaccard, similarity, structural_change, summarize
 
 DEFAULT_THRESHOLDS = {
     "fileJaccardMismatchBelow": 0.5,
@@ -61,13 +61,25 @@ def side_files(side: dict[str, Any]) -> dict[str, dict[str, FileChange]]:
     }
 
 
-def plain_maps(side: dict[str, Any]) -> dict[tuple[str, str], dict | None]:
-    """Our side's base-file plain-line maps, by (repo, path)."""
-    return {
+def plain_maps(
+    side: dict[str, Any], other: dict[str, Any] | None = None
+) -> dict[tuple[str, str], dict | None]:
+    """Our side's base-file plain-line maps, by (repo, path).
+
+    A file whose diff changes structure on *either* side (``structural_change``)
+    gets no map, so both sides compare it exactly.
+    """
+    maps = {
         (repo, p): FileChange.from_json(c).plain
         for repo, entry in (side.get("repos") or {}).items()
         for p, c in (entry.get("files") or {}).items()
     }
+    for s in (side, other or {}):
+        for repo, entry in (s.get("repos") or {}).items():
+            for p, c in (entry.get("files") or {}).items():
+                if structural_change(FileChange.from_json(c)):
+                    maps[(repo, p)] = None
+    return maps
 
 
 def incomplete_repos(side: dict[str, Any], name: str) -> list[str]:
@@ -122,7 +134,7 @@ def decide(
 
     # Both sides are tokenized with our side's base-file map: a match needs the
     # same base anyway, so the map describes Eric's base file too.
-    plain = plain_maps(ours)
+    plain = plain_maps(ours, eric)
     a = summarize(side_files(ours), prose, plain)
     b = summarize(side_files(eric), prose, plain)
     repos_a, repos_b = set(ours.get("repos") or {}), set(eric.get("repos") or {})

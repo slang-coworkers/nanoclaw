@@ -3,6 +3,7 @@ from __future__ import annotations
 import unittest
 
 import helpers  # noqa: F401
+from compare import plain_maps
 from diffnorm import (
     FileChange,
     from_gitlab_entry,
@@ -13,6 +14,7 @@ from diffnorm import (
     plain_lines,
     prose_map,
     similarity,
+    structural_change,
     summarize,
     summarize_file,
 )
@@ -510,3 +512,72 @@ class CodexRound3(unittest.TestCase):
             {"new_path": "s", "diff": "@@ -1,10 +1,10 @@\n-old\n+new\n"}
         )
         self.assertEqual(change.opaque, "unparsed")
+
+
+class CodexRound4(unittest.TestCase):
+    def test_r4_1_a_listing_opened_in_another_hunk_disables_reflow(self):
+        doc = (
+            "Intro words here.\n\n"
+            + "".join(f"Decl {i} words.\n\n" for i in range(6))
+            + 'const char* f() { return "a b"; }\n\n'
+            + "".join(f"More {i} words.\n\n" for i in range(6))
+        )
+        pmap = prose_map(doc)
+        fline = doc.split("\n").index('const char* f() { return "a b"; }') + 1
+        self.assertTrue(
+            any(a <= fline <= b for a, b in pmap["plain"])
+        )  # plain in the base
+        last = len(doc.split("\n")) - 1
+        opening = hunk(2, " ", "+[source,cpp]", "+----", " Decl 0 words.")
+        closing = {
+            "oldStart": last,
+            "oldCount": 1,
+            "lines": [" More 5 words.", "+----"],
+        }
+
+        def side(new: str) -> FileChange:
+            middle = hunk(fline, '-const char* f() { return "a b"; }', f"+{new}")
+            return fc(opening, middle, closing)
+
+        a = side('const char* f() { return "a b"; }')
+        b = side('const char* f() { return "a  b"; }')
+        self.assertTrue(structural_change(a))
+        ea = summarize_file("x.adoc", a, PROSE, pmap).edits
+        eb = summarize_file("x.adoc", b, PROSE, pmap).edits
+        self.assertNotEqual(ea, eb)
+        # Both sides lose the map when either side changes structure.
+        ours = {
+            "repos": {
+                "r": {
+                    "files": {
+                        "x.adoc": {
+                            **fc(hunk(fline, "-x", "+y")).to_json(),
+                            "plain": pmap,
+                        }
+                    }
+                }
+            }
+        }
+        theirs = {"repos": {"r": {"files": {"x.adoc": a.to_json()}}}}
+        self.assertIsNone(plain_maps(ours, theirs)[("r", "x.adoc")])
+        self.assertIsNotNone(plain_maps(ours, ours)[("r", "x.adoc")])
+
+    def test_r4_1_other_structural_lines(self):
+        for line in ("[source,c]", ".Title", "[[anchor]]", "* item", "1. step", "include::x[]",
+                     "ifdef::A[]", "endif::A[]", "|===", "== Heading", ":hardbreaks-option:",
+                     "  literal", "+", "----"):  # fmt: skip
+            self.assertTrue(structural_change(fc(hunk(1, "-Plain.", f"+{line}"))), line)
+        self.assertFalse(
+            structural_change(fc(hunk(1, "-Plain words.", "+Plain text.")))
+        )
+
+    def test_r4_4_a_literal_pilcrow_is_a_word_not_a_paragraph_break(self):
+        pmap = prose_map("Alpha ¶ Beta.\n\nOld.\n")
+        self.assertEqual(pmap["plain"], [[1, 3]])
+        a = fc(hunk(3, "-Old.", "+New."))
+        b = fc(
+            hunk(1, "-Alpha ¶ Beta.", "+Alpha", "+", "+Beta.", " ", "-Old.", "+New.")
+        )
+        ea = summarize_file("x.adoc", a, PROSE, pmap).edits
+        eb = summarize_file("x.adoc", b, PROSE, pmap).edits
+        self.assertNotEqual(ea, eb)
