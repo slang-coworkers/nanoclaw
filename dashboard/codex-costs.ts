@@ -148,6 +148,7 @@ export const CODEX_MODEL_PRICING: Record<string, CodexModelRate> = {
   // (LiteLLM) publishes at `/model/info`. OpenCode and Pi call them over chat
   // completions, so their usage arrives OpenAI-shaped and is priced here.
   'kimi-k3': { input: 2.1e-6, output: 1.05e-5, cacheRead: 2.1e-7 },
+  'kimi-k3.1-pro': { input: 1.6e-6, output: 8e-6, cacheRead: 1.6e-7 },
   'glm-5.3': { input: 1.4e-6, output: 4.4e-6, cacheRead: 1.4e-7 },
   'glm-5.3-flash': { input: 1.5e-7, output: 5e-7, cacheRead: 3e-8 },
   'deepseek-v4.1-flash-1017': { input: 2.4e-7, output: 9.6e-7, cacheRead: 5.6e-9 },
@@ -168,6 +169,7 @@ export const CODEX_MODEL_PRICING: Record<string, CodexModelRate> = {
  */
 export const OPEN_WEIGHTS_PRICING_KEYS: ReadonlySet<string> = new Set([
   'kimi-k3',
+  'kimi-k3.1-pro',
   'glm-5.3',
   'glm-5.3-flash',
   'deepseek-v4.1-flash-1017',
