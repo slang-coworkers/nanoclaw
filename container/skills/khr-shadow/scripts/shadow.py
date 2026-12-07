@@ -51,7 +51,7 @@ from shadow_state import StateError, Store, verdict_fingerprint
 
 SCRIPTS = Path(__file__).resolve().parent
 # Bump on any change to what makes a verdict, beyond the code hash below.
-POLICY_VERSION = 8
+POLICY_VERSION = 9
 
 REPORT_SCHEMA = "khr-shadow-report/1"
 FINAL_STATUSES = frozenset(
@@ -631,8 +631,12 @@ class Collector:
             found, ignored = group_replies(
                 progress["notes"], tdict, cfg["sourceDeployment"]
             )
-            for note_id in sorted(found):
-                self.serve_pair(gl, thread, tdict, note_id, found[note_id])
+            # Phase A, before any artifact read: parse every request's replies
+            # and drop each stored side whose reply evidence changed, for all
+            # pairs of the thread at once. A budget stop in phase B can then
+            # never leave a verdict standing on evidence already superseded.
+            sides = {n: summarize_replies(found[n], self.gl.host, tdict) for n in found}
+            digests = {n: reply_digest(side) for n, side in sides.items()}
             for key in keys:
                 if (
                     key[1] not in found
@@ -641,6 +645,13 @@ class Collector:
                 ):
                     self.pairs[key]["eric"] = None
                     self.save(key)
+            for note_id in sorted(found):
+                self.invalidate_if_changed(
+                    (thread[0], note_id), digests[note_id], sides[note_id]
+                )
+            # Phase B: read the artifacts, one request at a time.
+            for note_id in sorted(found):
+                self.serve_pair(gl, thread, note_id, sides[note_id], digests[note_id])
             self.store.set_thread(thread, None, cursor=progress["maxId"])
             self.log(
                 "thread-read",
@@ -703,34 +714,47 @@ class Collector:
         }
         return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
-    def serve_pair(self, gl, thread, tdict, note_id: int, replies) -> None:
+    def invalidate_if_changed(self, key: tuple[int, int], digest: str, side) -> None:
+        """Mark the stored source side invalid when its reply evidence changed.
+
+        What the fetched artifacts were (``mrs``, ``repos`` under their
+        ``evidenceKey``) is kept aside, so unchanged artifacts need not be
+        read again; it never counts as evidence.
+        """
+        pair = self.pairs.get(key)
+        prev = pair["eric"] if pair else None
+        if prev is None or prev.get("replyDigest") == digest:
+            return
+        cache = prev.get("artifacts") or (
+            {k: prev.get(k) for k in ("evidenceKey", "mrs", "repos")}
+            if prev.get("evidenceKey")
+            else None
+        )
+        pair["eric"] = {
+            "state": "invalid",
+            "reason": "a newer or edited source reply is still being read",
+            "outcome": None,
+            "replyNoteIds": side["replyNoteIds"],
+            "identity": prev.get("identity"),
+            "artifacts": cache,
+        }
+        self.save(key)
+
+    def serve_pair(self, gl, thread, note_id: int, side: dict, digest: str) -> None:
         cfg = self.cfg
         key = (thread[0], note_id)
-        side = summarize_replies(replies, self.gl.host, tdict)
-        pair = self.pairs.get(key) or {"thread": tdict, "ours": None, "eric": None}
+        pair = self.pairs.get(key) or {
+            "thread": thread_of(*thread),
+            "ours": None,
+            "eric": None,
+        }
         ours, prev = pair["ours"], pair["eric"]
         if side["outcome"] == "changed" and ours and ours.get("outcome") == "changed":
             evidence = self.evidence_key(thread, side, ours)
-            if (
-                not self.refresh
-                and prev is not None
-                and prev.get("evidenceKey") == evidence
-            ):
-                side.update(mrs=prev["mrs"], repos=prev["repos"])
+            known = (prev or {}).get("artifacts") or prev or {}
+            if not self.refresh and known.get("evidenceKey") == evidence:
+                side.update(mrs=known["mrs"], repos=known["repos"])
             else:
-                if prev is not None and prev.get("evidenceKey") != evidence:
-                    # A newer source result was observed: the stored side no
-                    # longer stands. Persist that before any artifact read, so
-                    # a budget stop mid-fetch cannot leave the old verdict.
-                    pair["eric"] = {
-                        "state": "invalid",
-                        "reason": "a newer source reply is still being read",
-                        "outcome": None,
-                        "replyNoteIds": side["replyNoteIds"],
-                        "identity": source_identity(cfg, thread),
-                    }
-                    self.pairs[key] = pair
-                    self.save(key)
                 fetch_mr_changes(
                     gl,
                     side,
@@ -741,9 +765,25 @@ class Collector:
                 )
             side["evidenceKey"] = evidence
         side["identity"] = source_identity(cfg, thread)
+        side["replyDigest"] = digest
         pair["eric"] = side
         self.pairs[key] = pair
         self.save(key)
+
+
+def reply_digest(side: dict) -> str:
+    """A digest of everything parsed from a request's replies (no artifacts).
+
+    Any edit to a reply (its text included, through a hash), a new reply, or a
+    change in what the reply says (kind, outcome, tests, conflicts, MR links
+    and actions) changes it.
+    """
+    data = {k: side.get(k) for k in (
+        "state", "kind", "sourceKey", "replyNoteIds", "ackAt", "replyAt",
+        "outcome", "tests", "conflicts", "mrs", "foreignLinks",
+    )}  # fmt: skip
+    data["body"] = hashlib.sha256((side.get("note") or "").encode()).hexdigest()
+    return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
 
 
 def _fresh_progress(identity: str) -> dict[str, Any]:

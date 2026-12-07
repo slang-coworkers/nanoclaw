@@ -6,6 +6,7 @@ import helpers  # noqa: F401  (sets sys.path)
 from ericside import group_replies, summarize_replies
 from markers import (
     MAX_REPLY_CHARS,
+    find_urls,
     parse_markers,
     read_reply,
     test_readings,
@@ -409,3 +410,29 @@ class CodexRound7(unittest.TestCase):
         ev, _, peak = self.measure(lambda: read_reply(body, HOST))
         self.assertEqual(ev.tests, ["failed"])  # the result still counts
         self.assertLess(peak, 2 << 20)
+
+
+class CodexRound8(unittest.TestCase):
+    def test_r8_4_url_scan_is_linear(self):
+        import time
+
+        body = daemon_reply(summary="a" * 200000)
+        start = time.monotonic()
+        ev = read_reply(body, HOST)
+        self.assertLess(time.monotonic() - start, 1.0)
+        self.assertEqual(ev.conflicts, [])
+        start = time.monotonic()
+        find_urls("a" * 200000 + "://" + "b:/" * 60000)
+        self.assertLess(time.monotonic() - start, 1.0)
+
+    def test_r8_4_find_urls_reads_what_the_regex_read(self):
+        self.assertEqual(
+            find_urls("see https://h/a/-/merge_requests/1, and (x+y.z://q) 9ftp://w"),
+            ["https://h/a/-/merge_requests/1,", "x+y.z://q", "ftp://w"],
+        )
+        self.assertEqual(find_urls("123://x ://y https://"), [])
+        long = "s" * 40 + "https://h/g/-/merge_requests/7"
+        (url,) = find_urls(long)
+        self.assertNotEqual(url[:8], "https://")  # cut scheme: never inspectable
+        side = read_reply(daemon_reply(summary=long), HOST)
+        self.assertIn("an MR link we cannot inspect", side.conflicts)

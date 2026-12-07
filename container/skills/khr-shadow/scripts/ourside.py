@@ -23,9 +23,11 @@ alternates and hooks are never used, and nothing is fetched. Git runs with no
 attributes, ``--no-ext-diff --no-textconv --no-renames``, a timeout, and a
 file-size limit on everything it writes, so its output stops at
 ``maxDiffBytes``. Without a usable cache, ``result/<repo>.patch`` is used, but
-only for a single-commit change (a multi-commit patch is not ``base..head``).
-A repository whose diff cannot be read completely is reported *incomplete*
-and can never match.
+only for a single-commit change (a multi-commit patch is not ``base..head``),
+and only as *unverified* evidence: nothing proves the patch holds every hunk
+of ``base..head``, so such a repository is reported incomplete
+(``unverified: ...``). A repository whose diff cannot be read completely is
+reported *incomplete* and can never match; the judge may not call it the same.
 """
 
 from __future__ import annotations
@@ -457,6 +459,13 @@ def _our_repos(
             except OSError:
                 files, reason = {}, "no readable bundle or patch"
                 entry["source"] = "unavailable"
+        if reason is None and entry["source"] == "patch":
+            # A patch cannot be checked against base..head: a hunk or file
+            # block cut off at a boundary leaves a well-formed, shorter diff.
+            # Its files are kept for the report and the judge, but it never
+            # decides anything.
+            reason = "unverified: fallback patch, completeness cannot be checked"
+            entry["unverified"] = True
         entry.update(files=files, reason=reason, complete=reason is None)
         repos[key] = entry
     for key in duplicated:

@@ -683,8 +683,9 @@ class Pipeline(unittest.TestCase):
         row = self.pair(10802)
         self.assertEqual(row["status"], "undecided")
         self.assertEqual(row["ours"]["repos"]["grp/docs"]["source"], "patch")
-        self.assertIn(f"ours:grp/docs:{XML} (undecodable)", row["reasons"][0])
-        self.assertIn(f"eric:grp/docs:{XML} (control-char)", row["reasons"][0])
+        self.assertIn(f"ours:grp/docs:{XML} (undecodable)", row["reasons"][1])
+        self.assertIn(f"eric:grp/docs:{XML} (control-char)", row["reasons"][1])
+        self.assertIn("unverified: fallback patch", row["reasons"][0])  # round 8
 
     def test_r3_4_multiline_failed_test_is_ambiguous(self):
         self.w.our_job(10804, status="no-change")
@@ -1265,6 +1266,93 @@ class Pipeline(unittest.TestCase):
         row = self.pair(11301)
         self.assertEqual((row["status"], row["final"]), ("undecided", False))
         self.assertTrue(any("edits differ" in r for r in row["reasons"]))
+
+    # --- Codex round 8 regressions ---------------------------------------------
+
+    def one_page(self):
+        return helpers.FakeGitLab(self.w.routes, page_size=100)
+
+    def settle_changed(self, note: int) -> None:
+        self.w.our_job(note, files={ADOC: OURS_IN_PLACE})
+        head = self.w.commit_variant({ADOC: OURS_IN_PLACE}, f"eric-{note}")
+        self.w.eric_reply(note, "complete", head=head)
+
+    def test_r8_1_an_edited_test_line_invalidates_before_any_fetch(self):
+        self.settle_changed(11401)
+        self.w.run("run", "--no-judge")
+        self.assertEqual(
+            (self.pair(11401)["status"], self.pair(11401)["final"]), ("match", True)
+        )
+        (note,) = [n for n in self.w.notes[("issue", 5)] if "11401" in n["body"]]
+        note["body"] = note["body"].replace(
+            "`make check`: passed", "`make check`: failed"
+        )
+        # Same note id, time and MR link; one request: notes read, MR fetch stops.
+        self.w.run("run", "--refresh", "--no-judge", maxRequests=1,
+                   transport=self.one_page())  # fmt: skip
+        row = self.pair(11401)
+        self.assertEqual((row["status"], row["final"]), ("undecided", False))
+        self.assertTrue(row["reasons"][0].startswith("source-side-invalid"))
+        self.w.run("run", "--refresh", "--no-judge")
+        row = self.pair(11401)
+        self.assertEqual((row["status"], row["decidedBy"]), ("mismatch", "tests"))
+
+    def test_r8_2_every_pair_of_a_thread_is_invalidated_before_any_fetch(self):
+        for note in (11402, 11403):
+            self.settle_changed(note)
+        self.w.run("run", "--no-judge")
+        self.assertEqual(
+            [self.pair(n)["status"] for n in (11402, 11403)], ["match", "match"]
+        )
+        other = OURS_IN_PLACE.replace("greater than one", "greater than DIFFERENT")
+        for note in (11402, 11403):
+            head = self.w.commit_variant({ADOC: other}, f"eric-{note}-b")
+            self.w.eric_reply(note, "complete", head=head, at="2026-12-01T12:00:00Z")
+        self.w.run("run", "--refresh", "--no-judge", maxRequests=1,
+                   transport=self.one_page())  # fmt: skip
+        for note in (11402, 11403):
+            row = self.pair(note)
+            self.assertEqual((row["status"], row["final"]), ("undecided", False), note)
+            self.assertEqual(len(row["eric"]["replyNoteIds"]), 2, note)
+        self.w.run("run", "--no-judge")
+        for note in (11402, 11403):
+            row = self.pair(note)
+            self.assertEqual((row["status"], row["final"]), ("undecided", False))
+            self.assertTrue(any("edits differ" in r for r in row["reasons"]))
+
+    def test_r8_3_a_truncated_fallback_patch_never_matches(self):
+        base = "".join(f"line{i}\n" for i in range(1, 21))
+        theirs = base.replace("line1\n", "CHANGED\n", 1)
+        ours = theirs.replace("line20\n", "EXTRA\n")
+        doc = "chapters/lines.adoc"
+        self.w.base = self.w.commit_variant({doc: base}, "lines-base")
+        job = self.w.our_job(11404, files={doc: ours})
+        (job / "result" / "docs.bundle").unlink()
+        outcome = json.loads((job / "outcome.json").read_text())
+        outcome["repositories"][0]["commits"] = ["c1"]
+        (job / "outcome.json").write_text(json.dumps(outcome))
+        # Cut right after the first complete hunk: well formed, but shorter.
+        first = (
+            f"diff --git a/{doc} b/{doc}\n--- a/{doc}\n+++ b/{doc}\n"
+            "@@ -1,4 +1,4 @@\n-line1\n+CHANGED\n line2\n line3\n line4\n"
+        )
+        (job / "result" / "docs.patch").write_text(
+            "From x\nSubject: y\n---\n\n" + first
+        )
+        head = self.w.commit_variant({doc: theirs}, "eric-11404")
+        self.w.eric_reply(11404, "complete", head=head)
+        self.w.run("run", "--no-judge")
+        row = self.pair(11404)
+        self.assertEqual((row["status"], row["final"]), ("undecided", False))
+        self.assertEqual(row["ours"]["repos"]["grp/docs"]["source"], "patch")
+        self.assertIn("unverified: fallback patch", row["reasons"][0])
+        # The judge may look, but its "same" on unverified input is refused.
+        self.w.run("run")
+        row = self.pair(11404)
+        self.assertEqual(row["status"], "undecided")
+        self.assertIn(
+            "judge: same, refused because its input was incomplete", row["reasons"]
+        )
 
 
 if __name__ == "__main__":

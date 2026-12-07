@@ -74,7 +74,40 @@ _MR_LINK = re.compile(
     r"^- \[(?P<name>[^\]\n]+)\]\((?P<url>https://[^)\s]+)\)(?:\s+—\s+(?P<action>[a-z-]+))?\s*$",
     re.MULTILINE,
 )
-_ANY_URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s)\]>\"'`]+")
+_URL_REST = re.compile(r"[^\s)\]>\"'`]+")
+_SCHEME_CHARS = frozenset(
+    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+.-"
+)
+_SCHEME_WINDOW = 32  # a longer run before "://" is kept, cut: never inspectable
+
+
+def find_urls(text: str) -> list[str]:
+    """Every ``scheme://rest`` in the text, in one linear pass.
+
+    Each "://" is found directly; the scheme is read backwards over at most
+    ``_SCHEME_WINDOW`` characters (it starts at the first letter of that run),
+    the rest forwards to whitespace or a closing bracket or quote, and the
+    search continues after it. No position is retried, so the work is linear.
+    """
+    out: list[str] = []
+    pos = 0
+    while True:
+        k = text.find("://", pos)
+        if k == -1:
+            return out
+        start = k
+        while start > max(pos, k - _SCHEME_WINDOW) and text[start - 1] in _SCHEME_CHARS:
+            start -= 1
+        while start < k and not ("a" <= text[start].lower() <= "z"):
+            start += 1
+        rest = _URL_REST.match(text, k + 3)
+        if start == k or rest is None:
+            pos = k + 3
+            continue
+        out.append(text[start : rest.end()])
+        pos = rest.end()
+
+
 TEST_RESULTS = frozenset(
     {"passed", "failed", "infrastructure_error", "timeout", "skipped", "not_run"}
 )
@@ -253,7 +286,7 @@ def read_reply(body: str, host: str) -> ReplyEvidence:
         conflicts.add("the MR section lists MRs and says none")
     section_urls = {(m.project_path.lower(), m.iid) for m in links}
     anywhere: set[tuple[str, int]] = set()
-    for url in _ANY_URL.findall(body):
+    for url in find_urls(body):
         if "merge_requests" not in url.lower():
             continue
         hit = _mr_url(url.rstrip(".,;:"), host)
