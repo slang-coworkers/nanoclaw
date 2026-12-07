@@ -51,7 +51,7 @@ from shadow_state import StateError, Store, verdict_fingerprint
 
 SCRIPTS = Path(__file__).resolve().parent
 # Bump on any change to what makes a verdict, beyond the code hash below.
-POLICY_VERSION = 7
+POLICY_VERSION = 8
 
 REPORT_SCHEMA = "khr-shadow-report/1"
 FINAL_STATUSES = frozenset(
@@ -718,6 +718,19 @@ class Collector:
             ):
                 side.update(mrs=prev["mrs"], repos=prev["repos"])
             else:
+                if prev is not None and prev.get("evidenceKey") != evidence:
+                    # A newer source result was observed: the stored side no
+                    # longer stands. Persist that before any artifact read, so
+                    # a budget stop mid-fetch cannot leave the old verdict.
+                    pair["eric"] = {
+                        "state": "invalid",
+                        "reason": "a newer source reply is still being read",
+                        "outcome": None,
+                        "replyNoteIds": side["replyNoteIds"],
+                        "identity": source_identity(cfg, thread),
+                    }
+                    self.pairs[key] = pair
+                    self.save(key)
                 fetch_mr_changes(
                     gl,
                     side,

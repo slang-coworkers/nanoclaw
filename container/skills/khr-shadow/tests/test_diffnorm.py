@@ -291,8 +291,8 @@ class LinearRuns(unittest.TestCase):
         self.assertEqual(
             summarize_file("x", wide).edits,
             [
-                (3, 0, (("L", "c"),), (("L", "C"),)),
-                (6, 0, (("L", "f"),), (("L", "F"),)),
+                (3, 0, (("L", "c", True),), (("L", "C", True),)),
+                (6, 0, (("L", "f", True),), (("L", "F", True),)),
             ],
         )
 
@@ -303,7 +303,9 @@ class LinearRuns(unittest.TestCase):
             summarize_file("x", loose).edits, summarize_file("x", tight).edits
         )
         ins = fc(hunk(4, " p", "+q"))
-        self.assertEqual(summarize_file("x", ins).edits, [(5, 0, (), (("L", "q"),))])
+        self.assertEqual(
+            summarize_file("x", ins).edits, [(5, 0, (), (("L", "q", True),))]
+        )
         self.assertEqual(
             summarize_file("x", fc(hunk(4, "-p", "+p", "+q"))).edits,
             summarize_file("x", ins).edits,
@@ -364,6 +366,47 @@ class CodexRound6(unittest.TestCase):
         s = summarize_file("x.adoc", fc(hunk(600001, *lines)))
         self.assertLess(time.monotonic() - start, 2.0)
         self.assertTrue(s.substantive)
+
+
+class CodexRound7(unittest.TestCase):
+    def test_r7_1_line_order_around_a_last_line_without_newline(self):
+        # Base "a" (no final LF); ours "a\nb", eric "b\na", both without final LF.
+        nl = "\\ No newline at end of file"
+        ours = fc(hunk(1, "-a", nl, "+a", "+b", nl))
+        eric = fc(hunk(1, "-a", nl, "+b", "+a", nl))
+        self.assertNotEqual(
+            summarize_file("x", ours).edits, summarize_file("x", eric).edits
+        )
+        # The newline flag travels with its line: "a" gaining a newline is an edit.
+        self.assertEqual(
+            summarize_file("x", ours).edits,
+            [(1, 0, (("L", "a", False),), (("L", "a", True), ("L", "b", False)))],
+        )
+
+    def test_r7_3_every_hunk_position_must_follow_from_the_earlier_ones(self):
+        ctx = " line17\n line18\n line19\n-line20\n+CHANGED\n"
+        self.assertTrue(parse_hunks("@@ -17,4 +17,4 @@\n" + ctx)[1])
+        # Codex r7: the insertion hunk before it was dropped from the patch.
+        self.assertFalse(parse_hunks("@@ -17,4 +18,4 @@\n" + ctx)[1])
+        both = "@@ -0,0 +1 @@\n+EXTRA\n@@ -17,4 +18,4 @@\n" + ctx
+        self.assertTrue(parse_hunks(both)[1])
+        for ok in (
+            "@@ -1,2 +0,0 @@\n-a\n-b\n@@ -5 +3 @@\n-c\n+d\n",  # deletion, then -2
+            "@@ -3 +2,0 @@\n-x\n",  # a pure deletion names the line before it
+            "@@ -1,3 +0,0 @@\n-a\n-b\n-c\n",  # a whole file deleted
+        ):
+            self.assertTrue(parse_hunks(ok)[1], ok)
+        for bad in (
+            "@@ -3 +4 @@\n-x\n+y\n",
+            "@@ -0,0 +1 @@\n+n\n@@ -5 +5 @@\n-c\n+d\n",  # should be +6
+        ):
+            self.assertFalse(parse_hunks(bad)[1], bad)
+        patch = "diff --git a/s b/s\n--- a/s\n+++ b/s\n@@ -17,4 +18,4 @@\n" + ctx
+        self.assertTrue(parse_git_diff(patch)[1])  # the repository is incomplete
+        _, change = from_gitlab_entry(
+            {"new_path": "s", "diff": "@@ -17,4 +18,4 @@\n" + ctx}
+        )
+        self.assertEqual(change.opaque, "unparsed")
 
 
 if __name__ == "__main__":

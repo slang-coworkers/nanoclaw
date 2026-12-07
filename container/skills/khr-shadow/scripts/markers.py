@@ -37,8 +37,11 @@ both before and after the MR section and can imitate any of it. So:
   line up to the trailing marker must be exactly one such line with a known
   result and a single reading: every "`: " that could end the command is
   tried, and a line with more than one reading (or an unknown result) is a
-  conflict, while every known result it could carry still counts. A multi-line command or detail, an unknown result, or any other
-  line there is a conflict, so a result can never be dropped silently. A reply with a conflict decides nothing.
+  conflict; the search stops at a second reading. A multi-line command or
+  detail, an unknown result, or any other line there is a conflict, so a
+  result can never be dropped silently. A reply with a conflict decides
+  nothing. Parsing is one linear pass, and a reply over ``MAX_REPLY_CHARS``
+  is not parsed at all: it is a conflict.
 - No change is only read from the daemon's fixed "None; Codex produced no
   committed repository changes." line with no MR URL anywhere in the reply.
 - What is relied on beyond the text: the trailing marker (appended by the
@@ -72,7 +75,6 @@ _MR_LINK = re.compile(
     re.MULTILINE,
 )
 _ANY_URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s)\]>\"'`]+")
-_TEST_TAIL = re.compile(r"(?P<result>[a-z_]+)(?: — .*)?")
 TEST_RESULTS = frozenset(
     {"passed", "failed", "infrastructure_error", "timeout", "skipped", "not_run"}
 )
@@ -136,19 +138,24 @@ NONE_LINES = frozenset(
 )
 
 
-def _sections(lines: list[str], header: str) -> tuple[int, list[int]]:
-    """How many times the header appears, and the indexes of every copy's lines.
+def _section_lines(lines: list[str], header: str) -> tuple[int, list[int]]:
+    """How many times the header appears, and the indexes of its sections' lines.
 
-    Every copy is read, so a repeated section can add evidence but never hide it.
+    One pass: a section runs from a header to the next blank line or header,
+    so every line belongs to at most one section and a repeated header can
+    add evidence but never hide it, nor multiply work.
     """
-    starts = [i for i, line in enumerate(lines) if line.strip() == header]
-    out = []
-    for start in starts:
-        for i in range(start + 1, len(lines)):
-            if not lines[i].strip():
-                break
+    count, out, inside = 0, [], False
+    for i, line in enumerate(lines):
+        text = line.strip()
+        if text == header:
+            count += 1
+            inside = True
+        elif not text or text in SINGLE_HEADERS:
+            inside = False
+        elif inside:
             out.append(i)
-    return len(starts), out
+    return count, out
 
 
 @dataclass(frozen=True)
@@ -200,18 +207,33 @@ def _mr_url(url: str, host: str) -> tuple[str, int] | None:
     return urllib.parse.unquote(hit.group("project")), int(hit.group("iid"))
 
 
+# Beyond this a reply is not parsed: it decides nothing.
+MAX_REPLY_CHARS = 256 * 1024
+
+
 def read_reply(body: str, host: str) -> ReplyEvidence:
-    """The artifacts and test results of a reply, and every way it contradicts itself."""
-    lines = (body or "").split("\n")
-    conflicts: list[str] = []
-    for header in SINGLE_HEADERS:
-        count = sum(1 for line in lines if line.strip() == header)
+    """The artifacts and test results of a reply, and every way it contradicts itself.
+
+    Linear in the reply and bounded by ``MAX_REPLY_CHARS``: every line is
+    looked at a fixed number of times, and conflicts are a set.
+    """
+    body = body or ""
+    if len(body) > MAX_REPLY_CHARS:
+        return ReplyEvidence([], 0, False, [], ["the reply is too large to read"])
+    lines = body.split("\n")
+    conflicts: set[str] = set()
+    counts = dict.fromkeys(SINGLE_HEADERS, 0)
+    for line in lines:
+        text = line.strip()
+        if text in counts:
+            counts[text] += 1
+    for header, count in counts.items():
         if count > 1:
-            conflicts.append(f"'{header}' appears {count} times")
+            conflicts.add(f"'{header}' appears more than once")
     links: list[MrLink] = []
     foreign = 0
     none_lines: list[str] = []
-    mr_count, mr_lines = _sections(lines, MR_HEADER)
+    mr_count, mr_lines = _section_lines(lines, MR_HEADER)
     for i in mr_lines:
         line = lines[i].rstrip()
         m = _MR_LINK.match(line)
@@ -226,65 +248,75 @@ def read_reply(body: str, host: str) -> ReplyEvidence:
         elif line in NONE_LINES:
             none_lines.append(line)
         else:
-            conflicts.append("an unrecognized line in the MR section")
+            conflicts.add("an unrecognized line in the MR section")
     if none_lines and links:
-        conflicts.append("the MR section lists MRs and says none")
+        conflicts.add("the MR section lists MRs and says none")
     section_urls = {(m.project_path.lower(), m.iid) for m in links}
     anywhere: set[tuple[str, int]] = set()
-    for url in _ANY_URL.findall(body or ""):
+    for url in _ANY_URL.findall(body):
         if "merge_requests" not in url.lower():
             continue
         hit = _mr_url(url.rstrip(".,;:"), host)
         if hit is None:
             # Another host, another scheme, a query, a malformed path: an MR we
             # cannot inspect, so its effect cannot be shown equal to ours.
-            conflicts.append("an MR link we cannot inspect")
+            conflicts.add("an MR link we cannot inspect")
         else:
             anywhere.add((hit[0].lower(), hit[1]))
     if foreign:
-        conflicts.append("an MR link we cannot inspect")
+        conflicts.add("an MR link we cannot inspect")
     if anywhere - section_urls:
-        conflicts.append("an MR link outside the MR section")
-    tests_at = [i for i, line in enumerate(lines) if line.strip() == TESTS_HEADER]
+        conflicts.add("an MR link outside the MR section")
+    # The Tests section runs from its (first) header to the trailing marker.
+    first_tests = next(
+        (i for i, line in enumerate(lines) if line.strip() == TESTS_HEADER), None
+    )
     end = len(lines)
     if end and MARKER.fullmatch(lines[-1].strip()):
         end -= 1  # the daemon's marker line
-    test_lines: set[int] = set()
-    for start in tests_at:
-        for i in range(start + 1, end):
-            if lines[i].strip() and lines[i].strip() not in SINGLE_HEADERS:
-                test_lines.add(i)
-    results = []
+    results: list[str] = []
     for i, line in enumerate(lines):
         readings = test_readings(line.rstrip())
-        # Every reading's known result counts, so a failure can never hide.
+        # Every known result read counts, so a failure can never hide.
         results += [r for r in readings if r in TEST_RESULTS]
-        if i in test_lines:
+        text = line.strip()
+        in_tests = (
+            first_tests is not None
+            and first_tests < i < end
+            and text
+            and text not in SINGLE_HEADERS
+        )
+        if in_tests:
             if not (len(readings) == 1 and readings[0] in TEST_RESULTS):
-                conflicts.append("an unrecognized line in the Tests section")
+                conflicts.add("an unrecognized line in the Tests section")
         elif readings:
-            conflicts.append("a test result line outside the Tests section")
+            conflicts.add("a test result line outside the Tests section")
     no_change = (
         mr_count == 1 and none_lines == [NO_CHANGE_LINE] and not links and not anywhere
     )
-    return ReplyEvidence(links, foreign, no_change, results, sorted(set(conflicts)))
+    return ReplyEvidence(links, foreign, no_change, results, sorted(conflicts))
+
+
+_RESULT_WORD = re.compile(r"[a-z_]+")
 
 
 def test_readings(line: str) -> list[str]:
-    """Every result a daemon test line could carry, one per possible command end.
+    """The results a daemon test line could carry, one per possible command end.
 
     The daemon writes ``- `{command}`: {result}[ — {details}]`` without
     escaping, so each "`: " in the line could end the command. A line is a
-    clean test line only with exactly one reading.
+    clean test line only with exactly one reading, so the search stops at the
+    second one (the line is then a conflict anyway). One pass, no copies: a
+    result word ends before the next "`", so no character is read twice.
     """
     if not line.startswith("- `"):
         return []
-    out = []
+    out: list[str] = []
     k = line.find("`: ", 3)
-    while k != -1:
-        m = _TEST_TAIL.fullmatch(line[k + 3 :])
-        if m:
-            out.append(m.group("result"))
+    while k != -1 and len(out) < 2:
+        m = _RESULT_WORD.match(line, k + 3)
+        if m and (m.end() == len(line) or line.startswith(" — ", m.end())):
+            out.append(m.group(0))
         k = line.find("`: ", k + 1)
     return out
 

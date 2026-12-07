@@ -27,9 +27,10 @@ where it starts in the *old* file. There is no alignment search, so the work
 is linear in the hunk; two diffs that place the same change differently
 differ, and go to the judge. Every file, AsciiDoc included, is compared as
 **exact lines**: only a CR that is part of a real CRLF ending is dropped, and
-git's "no newline at end of file" marker is an edit token of its own, so
-adding or dropping the final newline is an edit and a lone final CR is a real
-byte. ``"a b"`` and ``"a  b"`` differ, and so does a re-wrapped paragraph:
+whether a line ends with a newline (git's "no newline at end of file"
+marker) is part of that line's token, so adding or dropping the final newline
+is an edit, trimming can never move it to another line, and a lone final CR
+is a real byte. ``"a b"`` and ``"a  b"`` differ, and so does a re-wrapped paragraph:
 any file can be included into a source block, so re-wrapping can never be
 proven harmless here. Such differences go to the judge. A hunk with more than
 ``max_tokens`` lines is not read: its file is opaque (``too-large-to-align``).
@@ -127,13 +128,16 @@ def parse_hunks(text: str | list[str]) -> tuple[list[dict], bool]:
     Each ``@@ -a,b +c,d @@`` header is checked against its body: exactly ``b``
     context/removed and ``d`` context/added lines must follow, then only an
     optional ``\\ No newline at end of file`` line, then the next header or the
-    end. Hunks must be in order and must not overlap. A truncated, padded or
-    reordered hunk is not understood.
+    end. Hunks must be in order and must not overlap, and each new start must
+    equal its old start plus the line-count change of every earlier hunk (a
+    0-count side names the line before it). A truncated, padded, reordered,
+    shifted or missing hunk is not understood.
     """
     lines = split_lf(text) if isinstance(text, str) else text
     hunks: list[dict] = []
     i = 0
     prev_old = prev_new = (0, 0)  # (position, end) of the previous hunk
+    delta = 0  # lines added minus removed by the hunks so far
     while i < len(lines):
         m = _HUNK.fullmatch(lines[i])
         if not m:
@@ -145,6 +149,11 @@ def parse_hunks(text: str | list[str]) -> tuple[list[dict], bool]:
             return hunks, False
         o_pos = o_start if o_count else o_start + 1
         n_pos = n_start if n_count else n_start + 1
+        # Unified-diff positions: the new start is the old start moved by
+        # every earlier hunk's line-count change. A missing or shifted hunk
+        # breaks this and the diff is not understood.
+        if n_pos - o_pos != delta:
+            return hunks, False
         if hunks and (
             o_pos < prev_old[1]
             or o_pos <= prev_old[0]
@@ -153,6 +162,7 @@ def parse_hunks(text: str | list[str]) -> tuple[list[dict], bool]:
         ):
             return hunks, False
         prev_old, prev_new = (o_pos, o_pos + o_count), (n_pos, n_pos + n_count)
+        delta += n_count - o_count
         body: list[str] = []
         i += 1
         need_old, need_new = o_count, n_count
@@ -168,7 +178,7 @@ def parse_hunks(text: str | list[str]) -> tuple[list[dict], bool]:
             elif tag == "+" and need_new:
                 need_new -= 1
             elif tag == "\\" and body:
-                body.append(line)  # "no newline at end of file": kept as an edit token
+                body.append(line)  # "no newline at end of file": marks the line before
                 i += 1
                 continue
             else:
@@ -404,9 +414,10 @@ def from_gitlab_entry(entry: dict) -> tuple[str, FileChange]:
     return path, change
 
 
-Token = tuple[str, str]  # ("L", exact line) or ("N", "") no newline at end of file
+# ("L", exact line, ends with a newline): whether the line is terminated is
+# part of the line itself, so trimming can never separate the two.
+Token = tuple[str, str, bool]
 Edit = tuple[int, int, tuple[Token, ...], tuple[Token, ...]]
-NO_NEWLINE: Token = ("N", "")
 DEFAULT_MAX_ALIGN_TOKENS = 5000
 
 
@@ -448,9 +459,10 @@ def hunk_edits(hunk: dict, max_tokens: int = DEFAULT_MAX_ALIGN_TOKENS) -> list[E
     lines is one edit, with lines common to the start or end of both sides of
     the run trimmed off, located at the old line where it starts. No
     alignment search: the work is linear in the hunk. Each line is one exact
-    token; a CR is dropped only as part of a CRLF ending (never on a line
-    followed by the "no newline" marker), and the marker is a token of the
-    image(s) its line belongs to. More than ``max_tokens`` lines raise
+    token ``("L", text, terminated)``: a CR is dropped only as part of a CRLF
+    ending (never on a line followed by the "no newline" marker), and whether
+    the line ends with a newline is part of its token, never a token of its
+    own that trimming could move. More than ``max_tokens`` lines raise
     ``AlignTooLarge``.
     """
     lines = hunk["lines"]
@@ -473,16 +485,11 @@ def hunk_edits(hunk: dict, max_tokens: int = DEFAULT_MAX_ALIGN_TOKENS) -> list[E
     for i, line in enumerate(lines):
         tag, text = line[:1], line[1:]
         if tag == "\\":
-            prev = lines[i - 1][:1] if i else ""
-            if prev == "-":
-                old_run.append((NO_NEWLINE, line_no - 1))
-            elif prev == "+":
-                new_run.append((NO_NEWLINE, 0))
-            # After a context line both images end without a newline: unchanged.
-            continue
-        if i not in no_eol:
+            continue  # its line's token already says it has no newline
+        terminated = i not in no_eol
+        if terminated:
             text = strip_cr(text)
-        tok: Token = ("L", text)
+        tok: Token = ("L", text, terminated)
         if tag == " ":
             close()
             line_no += 1
@@ -523,8 +530,8 @@ def summarize_file(
         edits += e
         for _, _, old, new in e:
             for bag, toks in ((removed, old), (added, new)):
-                for _, text in toks:
-                    bag.update(IDENTIFIER.findall(text))
+                for tok in toks:
+                    bag.update(IDENTIFIER.findall(tok[1]))
     edits.sort()
     # Touched: an identifier whose count the change alters. Moving or
     # re-wrapping text that names it does not touch it.
@@ -573,9 +580,8 @@ def similarity(a: SideSummary, b: SideSummary) -> float:
         for key, f in s.files.items():
             for _, _, removed, added in f.edits:
                 for sign, toks in (("-", removed), ("+", added)):
-                    for kind, text in toks:
-                        words = text.split() if kind == "L" else ["\\"]
-                        c.update((key, sign, w) for w in words)
+                    for _, text, _terminated in toks:
+                        c.update((key, sign, w) for w in text.split())
         return c
 
     ca, cb = bag(a), bag(b)

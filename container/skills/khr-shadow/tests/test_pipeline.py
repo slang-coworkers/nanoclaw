@@ -515,7 +515,8 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(row["status"], "undecided")
         self.assertEqual(row["eric"]["outcome"], "changed")
         self.assertIn(
-            "'Draft merge requests:' appears 2 times", row["dimensions"]["conflicts"]
+            "'Draft merge requests:' appears more than once",
+            row["dimensions"]["conflicts"],
         )
 
     def test_r2_4_forged_tests_section_cannot_turn_a_failure_into_a_pass(self):
@@ -1239,6 +1240,31 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(pages(2), ["1", "2"])
         # That traversal completed: a new refresh starts again at page 1.
         self.assertEqual(pages(1, budget=100), ["1", "2"])
+
+    # --- Codex round 7 regressions ---------------------------------------------
+
+    def test_r7_2_a_budget_stop_after_a_newer_reply_leaves_no_final_verdict(self):
+        self.w.our_job(11301, files={ADOC: OURS_IN_PLACE})
+        head = self.w.commit_variant({ADOC: OURS_IN_PLACE}, "eric-11301")
+        self.w.eric_reply(11301, "complete", head=head)
+        self.w.run("run", "--no-judge")
+        self.assertEqual(
+            (self.pair(11301)["status"], self.pair(11301)["final"]), ("match", True)
+        )
+        other = OURS_IN_PLACE.replace("greater than one", "greater than DIFFERENT")
+        head2 = self.w.commit_variant({ADOC: other}, "eric-11301-b")
+        self.w.eric_reply(11301, "complete", head=head2, at="2026-12-01T12:00:00Z")
+        # One request: the notes page is read, the new MR fetch hits the budget.
+        self.w.run("run", "--refresh", "--no-judge", maxRequests=1)
+        row = self.pair(11301)
+        self.assertEqual((row["status"], row["final"]), ("undecided", False))
+        self.assertTrue(row["reasons"][0].startswith("source-side-invalid"))
+        self.assertEqual(len(row["eric"]["replyNoteIds"]), 2)
+        # With budget, collection resumes and the new evidence decides.
+        self.w.run("run", "--refresh", "--no-judge")
+        row = self.pair(11301)
+        self.assertEqual((row["status"], row["final"]), ("undecided", False))
+        self.assertTrue(any("edits differ" in r for r in row["reasons"]))
 
 
 if __name__ == "__main__":
