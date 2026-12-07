@@ -63,7 +63,7 @@ def ts(value: Any) -> datetime | None:
 
 
 def source_notes(items: list[dict], source_user_id: int) -> list[dict[str, Any]]:
-    """The source account's own, non-system notes, reduced to id, time and body."""
+    """The source account's own, non-system notes: id, author id (re-checked on resume), time, body."""
     out = []
     for note in items:
         author = note.get("author") or {}
@@ -72,6 +72,7 @@ def source_notes(items: list[dict], source_user_id: int) -> list[dict[str, Any]]
         out.append(
             {
                 "id": int(note["id"]),
+                "authorId": author.get("id"),
                 "created_at": str(note.get("created_at") or ""),
                 "body": str(note.get("body") or ""),
             }

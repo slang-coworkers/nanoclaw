@@ -29,7 +29,13 @@ both before and after the MR section and can imitate any of it. So:
   failures:`` header, a line in the MR section that is neither an MR link nor
   one of the daemon's two fixed "None" lines, any MR URL on the GitLab host
   outside the MR section, and any test-result line outside the ``Tests:``
-  section are **conflicts**. A reply with a conflict decides nothing.
+  section are **conflicts**. The daemon renders each test as one line,
+  ``- `{command}`: {result}[ — {details}]``, without escaping, and the
+  ``Tests:`` section is the reply's last: after its header, every non-blank
+  line up to the trailing marker must be exactly one such line with a known
+  result, read the same way whichever ``: `` is taken as the end of the
+  command. A multi-line command or detail, an unknown result, or any other
+  line there is a conflict, so a result can never be dropped silently. A reply with a conflict decides nothing.
 - No change is only read from the daemon's fixed "None; Codex produced no
   committed repository changes." line with no MR URL anywhere in the reply.
 - What is relied on beyond the text: the trailing marker (appended by the
@@ -63,6 +69,7 @@ _MR_LINK = re.compile(
     re.MULTILINE,
 )
 _TEST_LINE = re.compile(r"^- `.*`: (?P<result>[a-z_]+)(?: — .*)?$")
+_TEST_LINE_LAZY = re.compile(r"^- `.*?`: (?P<result>[a-z_]+)(?: — .*)?$")
 TEST_RESULTS = frozenset(
     {"passed", "failed", "infrastructure_error", "timeout", "skipped", "not_run"}
 )
@@ -169,7 +176,7 @@ def _mr_url(url: str, host: str) -> tuple[str, int] | None:
 
 def read_reply(body: str, host: str) -> ReplyEvidence:
     """The artifacts and test results of a reply, and every way it contradicts itself."""
-    lines = (body or "").splitlines()
+    lines = (body or "").split("\n")
     conflicts: list[str] = []
     for header in SINGLE_HEADERS:
         count = sum(1 for line in lines if line.strip() == header)
@@ -205,14 +212,34 @@ def read_reply(body: str, host: str) -> ReplyEvidence:
     }
     if anywhere - section_urls:
         conflicts.append("an MR link outside the MR section")
-    _, test_lines = _sections(lines, TESTS_HEADER)
+    tests_at = [i for i, line in enumerate(lines) if line.strip() == TESTS_HEADER]
+    end = len(lines)
+    if end and MARKER.fullmatch(lines[-1].strip()):
+        end -= 1  # the daemon's marker line
+    test_lines: set[int] = set()
+    for start in tests_at:
+        for i in range(start + 1, end):
+            if lines[i].strip() and lines[i].strip() not in SINGLE_HEADERS:
+                test_lines.add(i)
     results = []
     for i, line in enumerate(lines):
         m = _TEST_LINE.match(line.rstrip())
-        if not m:
-            continue
-        results.append(m.group("result"))  # every result counts: a failure cannot hide
-        if i not in test_lines:
+        lazy = _TEST_LINE_LAZY.match(line.rstrip())
+        if m:
+            results.append(
+                m.group("result")
+            )  # every result counts: a failure cannot hide
+            if lazy and lazy.group("result") != m.group("result"):
+                results.append(lazy.group("result"))
+        if i in test_lines:
+            if not (
+                m
+                and lazy
+                and m.group("result") == lazy.group("result")
+                and m.group("result") in TEST_RESULTS
+            ):
+                conflicts.append("an unrecognized line in the Tests section")
+        elif m:
             conflicts.append("a test result line outside the Tests section")
     no_change = (
         mr_count == 1 and none_lines == [NO_CHANGE_LINE] and not links and not anywhere

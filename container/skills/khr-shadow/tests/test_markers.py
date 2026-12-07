@@ -117,7 +117,8 @@ class ReplyFacts(unittest.TestCase):
         self.assertEqual(
             ev.tests, ["passed", "failed", "failed"]
         )  # a stray line still counts
-        self.assertEqual(ev.conflicts, ["a test result line outside the Tests section"])
+        # "After" follows the Tests section, which is the reply's last.
+        self.assertEqual(ev.conflicts, ["an unrecognized line in the Tests section"])
         self.assertEqual(tests_category(["passed", "failed"]), "fail")
         self.assertEqual(tests_category(["passed", "skipped"]), "pass")
         self.assertEqual(tests_category(["timeout"]), "infra")
@@ -281,3 +282,38 @@ class UntrustedReplyProse(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestsSectionIsStrict(unittest.TestCase):
+    """Codex round 3: a multi-line test command dropped a failed result."""
+
+    def test_r3_4_multiline_command_is_a_conflict(self):
+        body = daemon_reply(tests=(("make\ncheck", "failed", ""),))
+        ev = read_reply(body + "\n\n<!-- khrbot:complete:d:p1:issue-note:5 -->", HOST)
+        self.assertIn("an unrecognized line in the Tests section", ev.conflicts)
+        found, _ = group_replies([_reply(1, "complete", body)], ISSUE, None)
+        side = summarize_replies(found[5], HOST, ISSUE)
+        self.assertEqual(side["tests"], "none")  # the failure was not read ...
+        self.assertTrue(side["conflicts"])
+
+    def test_r3_4_multiline_details_unknown_result_and_double_reading(self):
+        for tests in (
+            (("make check", "passed", "line one\nline two"),),
+            (("make check", "succeeded", ""),),
+            (("make check", "passed", "then `x`: failed"),),
+        ):
+            ev = read_reply(daemon_reply(tests=tests), HOST)
+            self.assertIn(
+                "an unrecognized line in the Tests section", ev.conflicts, tests
+            )
+        ev = read_reply(
+            daemon_reply(tests=(("make check", "passed", "then `x`: failed"),)), HOST
+        )
+        self.assertIn("failed", ev.tests)  # either reading counts
+
+    def test_r3_4_clean_tests_section(self):
+        body = daemon_reply(
+            tests=(("make a", "passed", "ok"), ("make b", "failed", ""))
+        )
+        ev = read_reply(body + "\n\n<!-- khrbot:complete:d:p1:issue-note:5 -->", HOST)
+        self.assertEqual((ev.tests, ev.conflicts), (["passed", "failed"], []))

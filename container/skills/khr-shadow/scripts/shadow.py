@@ -46,11 +46,11 @@ from khrread import (
     ReadOnlyGitLab,
 )
 from ourside import Limits, scan_intake, scan_jobs, thread_of
-from shadow_state import StateError, Store, fingerprint, verdict_fingerprint
+from shadow_state import StateError, Store, verdict_fingerprint
 
 SCRIPTS = Path(__file__).resolve().parent
 # Bump on any change to what makes a verdict, beyond the code hash below.
-POLICY_VERSION = 3
+POLICY_VERSION = 4
 
 REPORT_SCHEMA = "khr-shadow-report/1"
 FINAL_STATUSES = frozenset(
@@ -176,11 +176,11 @@ def load_config(path: Path, root: Path | None) -> dict[str, Any]:
         for v in passthrough
     ):
         raise ConfigError("judge.envPassthrough must be a list of variable names")
-    prose = raw.get("proseExtensions", [".adoc", ".txt", ".md"])
-    if not isinstance(prose, list) or not all(
-        isinstance(e, str) and e.startswith(".") for e in prose
-    ):
-        raise ConfigError("proseExtensions must be a list of '.ext' strings")
+    prose = raw.get("proseExtensions", [".adoc"])
+    if not isinstance(prose, list) or any(e != ".adoc" for e in prose):
+        raise ConfigError(
+            "proseExtensions may only be [] or ['.adoc']: other files compare exactly"
+        )
     since = raw.get("discoverSince")
     if since is not None:
         try:
@@ -345,15 +345,8 @@ class Collector:
             log,
             refresh,
         )
-        self.policy = policy_digest(cfg)
         self.pairs = store.pairs()
-        self.verdicts = store.verdicts()
         self.errors = 0
-
-    def settled(self, key: tuple[int, int]) -> bool:
-        v, p = self.verdicts.get(key), self.pairs[key]
-        fp = verdict_fingerprint(fingerprint(p["ours"], p["eric"]), self.policy)
-        return bool(v and v["final"] and v["fingerprint"] == fp)
 
     def save(self, key: tuple[int, int]) -> None:
         self.store.save_pairs({key: self.pairs[key]})
@@ -446,15 +439,17 @@ class Collector:
         """Read the source bot's comment events from the persisted page onwards.
 
         New events append at the end, so a finished pass keeps its last page
-        and the next run starts there. A thread with a newer marked note than
-        its cursor gets fresh progress, which makes it read on its turn.
+        and the next run starts there. Every known thread is read on its turn,
+        so discovery only adds threads. The saved page is bound to the source
+        identity and window: any change starts again from page 1.
         """
         cfg, store = self.cfg, self.store
         raw = store.get_meta("discover")
         state = json.loads(raw) if raw else {}
-        if state.get("since") != cfg["discoverSince"]:
-            state = {"since": cfg["discoverSince"], "page": 1}
-        found_new = marked = 0
+        ident = self.identity(None)
+        if state.get("since") != cfg["discoverSince"] or state.get("identity") != ident:
+            state = {"since": cfg["discoverSince"], "identity": ident, "page": 1}
+        found_new = 0
         try:
             for _ in range(cfg["maxPagesPerList"]):
                 found, nxt = discover_page(
@@ -468,17 +463,12 @@ class Collector:
                 fresh = {t for t in found if t not in threads}
                 store.add_threads(fresh)
                 found_new += len(fresh)
-                threads = store.threads()
-                for t, nid in found.items():
-                    if nid > threads[t]["cursor"] and threads[t]["progress"] is None:
-                        store.set_thread(t, _fresh_progress())
-                        marked += 1
                 if not nxt:
                     break
                 state["page"] = nxt
                 store.set_meta("discover", json.dumps(state))
             store.set_meta("discover", json.dumps(state))
-            self.log("discovered", threads=found_new, dirty=marked, page=state["page"])
+            self.log("discovered", threads=found_new, page=state["page"])
         except BudgetExceeded:
             store.set_meta("discover", json.dumps(state))
             raise
@@ -492,17 +482,24 @@ class Collector:
         notes_path = thread_path(tdict) + "/notes"
         keys = [k for k, p in self.pairs.items() if _thread_key(p["thread"]) == thread]
         progress = row["progress"]
+        ident = self.identity(thread)
         try:
-            if progress is None:
-                if keys and not self.refresh and all(self.settled(k) for k in keys):
-                    items, _ = self.gl.page(
-                        notes_path, {"sort": "desc", "order_by": "created_at"}, 1
-                    )
-                    newest = max((int(n["id"]) for n in items), default=0)
-                    if newest <= row["cursor"]:
-                        return
-                progress = _fresh_progress()
+            # Progress (notes read, cached GET answers) belongs to one source
+            # identity and collection policy; anything else, or --refresh,
+            # starts over. Every thread is read in full on its turn: a newest-id
+            # probe cannot see an edited or deleted reply.
+            if (
+                progress is None
+                or progress.get("identity") != ident
+                or (self.refresh and not progress.get("refreshed"))
+            ):
+                progress = _fresh_progress(ident)
+                progress["refreshed"] = self.refresh
                 self.store.set_thread(thread, progress)
+            uid = cfg["sourceUserId"]
+            progress["notes"] = [
+                n for n in progress["notes"] if n.get("authorId") == uid
+            ]
             while progress["phase"] == "notes":
                 if progress["page"] > cfg["maxPagesPerList"]:
                     raise GitLabError("too many note pages")
@@ -566,6 +563,19 @@ class Collector:
                 error=type(exc).__name__,
             )
 
+    def identity(self, thread: tuple[int, str, int] | None) -> str:
+        """The collection identity saved progress and cached reads are bound to."""
+        cfg = self.cfg
+        data = {
+            "host": self.gl.host,
+            "thread": list(thread) if thread else None,
+            "sourceUserId": cfg["sourceUserId"],
+            "sourceDeployment": cfg["sourceDeployment"],
+            "limits": [cfg["maxPagesPerList"], cfg["maxDiffBytes"]],
+            "version": POLICY_VERSION,
+        }
+        return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+
     def evidence_key(self, thread, side: dict, ours: dict) -> str:
         """What the fetched MR evidence was read for: any change reads it again."""
         cfg = self.cfg
@@ -614,8 +624,15 @@ class Collector:
         self.save(key)
 
 
-def _fresh_progress() -> dict[str, Any]:
-    return {"phase": "notes", "page": 1, "maxId": 0, "notes": [], "fetch": {}}
+def _fresh_progress(identity: str) -> dict[str, Any]:
+    return {
+        "identity": identity,
+        "phase": "notes",
+        "page": 1,
+        "maxId": 0,
+        "notes": [],
+        "fetch": {},
+    }
 
 
 def collect(cfg: dict, store: Store, gl: ReadOnlyGitLab, log, refresh: bool) -> int:

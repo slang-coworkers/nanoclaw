@@ -10,7 +10,7 @@ from pathlib import Path
 from unittest import mock
 
 import helpers
-from helpers import BASE_ADOC, BASE_XML, PID, SENTINEL, World
+from helpers import BASE_ADOC, BASE_XML, HOST, PID, SENTINEL, World
 
 OURS_IN_PLACE = BASE_ADOC.replace("greater than zero", "greater than one")
 ERIC_REWRAPPED = BASE_ADOC.replace(
@@ -113,9 +113,10 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(
             self.w.judge_calls(), 1
         )  # final verdict kept, judge not asked again
-        # A settled thread costs one newest-first probe of its notes, nothing else.
+        # A settled thread is still read in full (one page here), nothing else:
+        # an edited reply must be seen.
         self.assertEqual(len(transport.requests), 1)
-        self.assertIn("sort=desc", transport.requests[0])
+        self.assertIn("/notes?", transport.requests[0])
         self.assertEqual((self.w.reports / "shadow-report.json").read_bytes(), first)
         self.assertEqual((self.w.reports / "shadow-report.md").read_bytes(), first_md)
         # The report is private.
@@ -440,7 +441,7 @@ class Pipeline(unittest.TestCase):
         self.w.run(
             "run",
             thresholds={"fileJaccardMismatchBelow": 0.4},
-            proseExtensions=[".adoc", ".md"],
+            proseExtensions=[],
         )
         self.assertEqual(self.w.judge_calls(), 3)
         self.assertEqual(self.pair(9995)["status"], "codex-judged-same")
@@ -640,6 +641,158 @@ class Pipeline(unittest.TestCase):
         self.assertNotEqual(second, first)
         with mock.patch.object(shadow, "POLICY_VERSION", shadow.POLICY_VERSION + 1):
             self.assertNotEqual(shadow.policy_digest(cfg), first)
+
+    # --- Codex round 3 regressions ---------------------------------------------
+
+    def test_r3_2_undecodable_patch_bytes_never_match(self):
+        job = self.w.our_job(10802, files={XML: xml_with("vkCmdExampleTwo")})
+        (job / "result" / "docs.bundle").unlink()
+        outcome = json.loads((job / "outcome.json").read_text())
+        outcome["repositories"][0]["commits"] = ["c1"]
+        (job / "outcome.json").write_text(json.dumps(outcome))
+        body = (
+            b"diff --git a/xml/registry.xml b/xml/registry.xml\n"
+            b"--- a/xml/registry.xml\n+++ b/xml/registry.xml\n"
+            b'@@ -1,3 +1,3 @@\n <registry>\n-  <command name="vkCmdExampleDraw"/>\n'
+            b'+  <command name="\xff"/>\n </registry>\n'
+        )
+        (job / "result" / "docs.patch").write_bytes(
+            b"From x\nSubject: y\n---\n\n" + body
+        )
+        entry = {
+            "old_path": XML, "new_path": XML, "a_mode": "100644", "b_mode": "100644",
+            "new_file": False, "deleted_file": False, "renamed_file": False,
+            "diff": body.decode("utf-8", "replace").split("+++ b/xml/registry.xml\n")[1],
+        }  # fmt: skip
+        head = self.w.commit_variant({XML: xml_with("vkCmdExampleTwo")}, "eric-10802")
+        self.w.eric_reply(10802, "complete", head=head, entries=[entry])
+        self.w.run("run", "--no-judge")
+        row = self.pair(10802)
+        self.assertEqual(row["status"], "undecided")
+        self.assertEqual(row["ours"]["repos"]["grp/docs"]["source"], "patch")
+        self.assertIn(f"ours:grp/docs:{XML} (undecodable)", row["reasons"][0])
+        self.assertIn(f"eric:grp/docs:{XML} (control-char)", row["reasons"][0])
+
+    def test_r3_4_multiline_failed_test_is_ambiguous(self):
+        self.w.our_job(10804, status="no-change")
+        key = f"dep1:p{PID}:issue-note:10804"
+        body = (
+            "khrbot job `j` completed.\n\nDraft merge requests:\n"
+            "- None; Codex produced no committed repository changes.\n\n"
+            "Tests:\n- `make\ncheck`: failed\n\n"
+            f"<!-- khrbot:complete:{key} -->"
+        )
+        self.w.add_note("issue", 5, body, helpers.SOURCE_USER, "2026-12-01T11:00:00Z")
+        self.w.run("run", "--no-judge")
+        row = self.pair(10804)
+        self.assertEqual(row["status"], "undecided")
+        self.assertIn("conflicts", row["dimensions"])
+
+    def _store(self):
+        from shadow_state import Store
+
+        return Store(self.w.state)
+
+    def test_r3_5_progress_is_bound_to_the_source_identity(self):
+        self.w.our_job(10805, status="no-change")
+        self.w.eric_reply(10805, "complete")
+        self.w.run("run", "--no-judge")
+        self.assertEqual(self.pair(10805)["status"], "match")
+        # Leave a half-done read of account 900's notes, as a stopped run would.
+        notes = [
+            {"id": n["id"], "authorId": helpers.SOURCE_USER, "created_at": n["created_at"],
+             "body": n["body"]}
+            for n in self.w.notes[("issue", 5)]
+        ]  # fmt: skip
+        store = self._store()
+        try:
+            import shadow
+
+            cfg = shadow.load_config(self.w.config(), root=self.w.root / "checkout")
+            ident = shadow.Collector(
+                cfg, store, type("G", (), {"host": HOST})(), None, False
+            ).identity((PID, "issue", 5))
+            store.set_thread(
+                (PID, "issue", 5),
+                {**shadow._fresh_progress(ident), "phase": "diffs", "notes": notes},
+            )
+        finally:
+            store.close()
+        other = {"username": "someone-else", "userId": 901}
+        transport = self.w.transport()
+        self.w.run("run", "--no-judge", sourceAccount=other, transport=transport)
+        self.assertTrue(any("/notes" in u for u in transport.requests))  # read again
+        self.assertNotEqual(self.pair(10805)["status"], "match")
+        self.assertIsNone(self.pair(10805)["eric"])
+
+    def test_r3_5_resumed_notes_recheck_their_author_and_refresh_starts_over(self):
+        self.w.our_job(10806, status="no-change")
+        self.w.eric_reply(10806, "complete")
+        import shadow
+
+        store = self._store()
+        try:
+            cfg = shadow.load_config(self.w.config(), root=self.w.root / "checkout")
+            ident = shadow.Collector(
+                cfg, store, type("G", (), {"host": HOST})(), None, False
+            ).identity((PID, "issue", 5))
+            forged = [
+                {"id": n["id"], "authorId": 4242, "created_at": n["created_at"],
+                 "body": n["body"]}
+                for n in self.w.notes[("issue", 5)]
+            ]  # fmt: skip
+            store.add_threads({(PID, "issue", 5)})
+            store.set_thread(
+                (PID, "issue", 5),
+                {**shadow._fresh_progress(ident), "phase": "diffs", "notes": forged},
+            )
+        finally:
+            store.close()
+        transport = self.w.transport()
+        self.w.run("run", "--no-judge", transport=transport)
+        self.assertEqual(transport.requests, [])  # resumed, nothing fetched ...
+        self.assertIsNone(self.pair(10806)["eric"])  # ... and the foreign notes dropped
+        transport = self.w.transport()
+        self.w.run("run", "--no-judge", "--refresh", transport=transport)
+        self.assertTrue(any("/notes" in u for u in transport.requests))
+        self.assertEqual(self.pair(10806)["status"], "match")
+
+    def test_r3_6_an_edited_settled_reply_is_seen(self):
+        self.w.our_job(10807, status="no-change")
+        key = self.w.eric_reply(10807, "complete")
+        self.w.run("run", "--no-judge")
+        self.assertEqual(self.pair(10807)["status"], "match")
+        head = self.w.commit_variant({XML: xml_with("vkCmdExampleEdit")}, "eric-10807")
+        mr = self.w.next_mr
+        self.w.next_mr += 1
+        self.w.mr_routes(mr, key, head, self.w.base)
+        note = self.w.notes[("issue", 5)][0]
+        note["body"] = note["body"].replace(
+            "- None; Codex produced no committed repository changes.",
+            f"- [docs](https://{HOST}/grp/docs/-/merge_requests/{mr}) \u2014 created",
+        )
+        note["updated_at"] = "2026-12-02T09:00:00Z"
+        self.w.run("run", "--no-judge")
+        row = self.pair(10807)
+        self.assertEqual(row["eric"]["outcome"], "changed")
+        self.assertEqual(row["status"], "mismatch")
+
+    def test_r3_7_duplicate_project_path_in_outcome_is_incomplete(self):
+        job = self.w.our_job(10808, files={XML: xml_with("vkCmdExampleDup")})
+        head = self.w.commit_variant({XML: xml_with("vkCmdExampleDup")}, "eric-10808")
+        self.w.eric_reply(10808, "complete", head=head)
+        self.w.run("run", "--no-judge")
+        self.assertEqual(self.pair(10808)["status"], "match")
+        outcome = json.loads((job / "outcome.json").read_text())
+        dup = {**outcome["repositories"][0], "name": "docs-copy"}
+        outcome["repositories"] = [dup, outcome["repositories"][0]]
+        (job / "outcome.json").write_text(json.dumps(outcome))
+        self.w.run("run", "--no-judge")
+        row = self.pair(10808)
+        self.assertNotEqual(row["status"], "match")
+        repo = row["ours"]["repos"]["grp/docs"]
+        self.assertFalse(repo["complete"])
+        self.assertIn("more than once", repo["reason"])
 
     # --- pairing ---------------------------------------------------------------
 

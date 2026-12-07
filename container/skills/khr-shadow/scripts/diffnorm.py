@@ -2,33 +2,40 @@
 
 Both sides end up as one shape, ``{path: FileChange}`` per repository: the
 file's operation (``added``, ``deleted``, ``modified``), its hunks (old start
-line plus the ``' '``/``'-'``/``'+'`` lines) and, when the change cannot be read
-as text, ``opaque`` with a reason (binary, mode change, rename, an empty file
-operation, an empty diff, too large, unparsed). Our side comes from
-``git diff -U3``, the source bot's from GitLab's per-file diff entries. A git
-diff block that is not fully understood (an unknown header line, a path that
-cannot be decoded) makes ``parse_git_diff`` report a problem: the repository
-is then incomplete, never silently shorter.
+and count plus the ``' '``/``'-'``/``'+'`` lines) and, when the change cannot
+be compared as text, ``opaque`` with a reason (binary, mode change, rename, an
+empty file operation, an empty diff, undecodable, a control character, too
+large, unparsed). Our side comes from ``git diff -U3``, the source bot's from
+GitLab's per-file diff entries.
+
+**Strict input.** Diff text is split on LF only, never on VT, FF, CR or
+Unicode separators. Git output is bytes: headers must decode as strict UTF-8,
+and a file whose lines do not, or that holds a control character other than
+tab (CR only as a CRLF line end), a C1 control, U+2028/2029, a BOM or U+FFFD
+(GitLab's mark for undecodable bytes), is opaque. Every hunk must fit its
+header: exactly the declared old and new line counts, in order, without
+overlap, with nothing but a "no newline" line after it. A git diff block that
+is not fully understood makes ``parse_git_diff`` report a problem, and the
+repository is then incomplete, never silently shorter.
 
 **Located edits.** Each hunk is turned into an ordered list of edits. The
 hunk's old image (context and removed lines) and new image (context and added
 lines) are tokenized and aligned with ``difflib``; every non-equal run becomes
 one edit ``(old line, token index, removed tokens, added tokens)``, located by
-where it starts in the *old* file. A hunk is tokenized in one of two modes:
+where it starts in the *old* file. Lines are tokenized one of two ways:
 
-- **Lines** (the default, and always for non-prose files): each line exactly,
-  with only a trailing ``\r`` removed (CRLF against LF) and git's "no newline
-  at end of file" marker ignored. No other whitespace is normalized:
-  ``"a b"`` and ``"a  b"`` differ, and so does indentation.
-- **Words**, only for a prose file (``proseExtensions``) and only when the
-  whole hunk is plain paragraph text: every old-image line is a *plain* line
-  of the base file (``plain_lines``: outside any delimited block, table or
-  listing, not indented, no code span, passthrough, list marker, title,
-  attribute or directive), and every added line passes the same content test.
-  Words are split on whitespace and a blank line is a paragraph-break token,
-  so re-wrapping a paragraph produces no edit but joining two paragraphs
-  does. The plain-line map comes from our side's base file
-  (``FileChange.plain``); without it, the hunk is compared as lines.
+- **Exact** (every file but AsciiDoc, and all AsciiDoc that is not provably
+  plain paragraph text): the line itself, with only a CRLF line end equalized
+  and git's "no newline at end of file" marker ignored. ``"a b"`` and
+  ``"a  b"`` differ, and so does indentation.
+- **Words**, only in a ``.adoc`` file and only for plain paragraph text
+  (``prose_map``: a paragraph none of whose lines is markup, outside every
+  delimited block, no trailing whitespace or hard break, no ``hardbreaks`` in
+  the file). Words are split on spaces and a blank line is a paragraph-break
+  token, so re-wrapping a paragraph produces no edit but joining two does.
+  Added lines are judged by the paragraph they form in the new image, up to
+  the base lines just outside the hunk. The map comes from our side's base
+  file (``FileChange.plain``); without it, everything is exact.
 
 Word order and location are kept: the same word substitution in two different
 sentences is two different edits. Two sides are *proven equivalent* only when,
@@ -52,15 +59,30 @@ IDENTIFIER = re.compile(
     r"|PFN_vk[A-Za-z0-9_]+|vk[A-Z][A-Za-z0-9_]*|Vk[A-Z][A-Za-z0-9_]*"
     r"|VK_[A-Za-z0-9_]+)"
 )
-_DELIM = re.compile(
-    r"^(?:-{4,}|\.{4,}|={4,}|\+{4,}|\*{4,}|_{4,}|/{4,}|~{3,}.*|`{3,}.*|--|[|,:!]===.*)\s*$"
+_DELIM_LINE = re.compile(
+    r"^(?:(?P<fence>`{3,})[^`]*|-{4,}|\.{4,}|={4,}|\+{4,}|\*{4,}|_{4,}|/{4,}|--|[|,:!]={3,})[ \t]*$"
 )
+# Anything a hunk adds or removes that could open, close or underline something.
+_DELIM_ANY = re.compile(r"^[ \t]*(?:([-.=+*_/~^'<`])\1|[|,:!]=)")
 _NOT_PLAIN_START = re.compile(
-    r"^(?:\s|[=#\[.:*\-|>]|//|<|[0-9]+[.)]\s|[A-Za-z]+::|ifn?def::|endif::|include::)"
+    r"^(?:[ \t]|[=#\[.:*\-|>~^_'\"<{+/]|[0-9]+[.)][ \t]|[A-Za-z][.)][ \t]"
+    r"|[ivxlcdmIVXLCDM]+\)[ \t]|[A-Za-z0-9_-]+::"
+    r"|(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION):)"
 )
-_NOT_PLAIN_ANYWHERE = ("`", "+", "|", "::", "\t")
+_NOT_PLAIN_ANYWHERE = (
+    "`",
+    "+",
+    "|",
+    "::",
+    ";;",
+    "\t",
+    "pass:",
+    "$$",
+    "hardbreaks",
+    "\\",
+)
 PARAGRAPH = "\u00b6"
-_HUNK = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+_HUNK = re.compile(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?")
 REGULAR_MODE = "100644"
 
 
@@ -69,9 +91,7 @@ class FileChange:
     op: str = "modified"  # added | deleted | modified
     hunks: list[dict] = field(default_factory=list)  # {"oldStart": int, "lines": [str]}
     opaque: str | None = None  # why the change cannot be compared as text
-    plain: dict[str, list[list[int]]] | None = (
-        None  # prose_map of the base file (our side)
-    )
+    plain: dict | None = None  # prose_map of the base file (our side)
 
     def to_json(self) -> dict:
         out: dict = {"op": self.op, "hunks": self.hunks, "opaque": self.opaque}
@@ -84,15 +104,24 @@ class FileChange:
         return FileChange(
             str(data.get("op") or "modified"),
             [
-                {"oldStart": int(h["oldStart"]), "lines": list(h["lines"])}
+                {
+                    "oldStart": int(h["oldStart"]),
+                    "oldCount": int(h.get("oldCount", 1)),
+                    "lines": list(h["lines"]),
+                }
                 for h in data.get("hunks") or []
             ],
             data.get("opaque"),
             None
             if data.get("plain") is None
             else {
-                k: [[int(a), int(b)] for a, b in data["plain"].get(k) or []]
-                for k in ("plain", "inBlock")
+                "plain": [
+                    [int(a), int(b)] for a, b in data["plain"].get("plain") or []
+                ],
+                "inBlock": [
+                    [int(a), int(b)] for a, b in data["plain"].get("inBlock") or []
+                ],
+                "lines": int(data["plain"].get("lines") or 0),
             },
         )
 
@@ -104,23 +133,93 @@ class FileChange:
         )
 
 
-def parse_hunks(text: str) -> tuple[list[dict], bool]:
-    """Hunks of one file's diff text, and whether every line was understood."""
+# Characters that are never compared through: C0 controls other than tab (a
+# carriage return only as the CRLF line end), DEL, C1 controls, the Unicode
+# line and paragraph separators, a byte order mark, and the replacement
+# character (GitLab's mark for bytes it could not decode).
+_BAD_CHARS = re.compile("[\x00-\x08\x0a-\x1f\x7f-\x9f  ﻿�]")
+
+
+def split_lf(text: str) -> list[str]:
+    """Lines split on LF only (never on VT, FF, CR, U+2028, ...)."""
+    parts = text.split("\n")
+    if parts and parts[-1] == "":
+        parts.pop()
+    return parts
+
+
+def strip_cr(line: str) -> str:
+    """One trailing CR (a CRLF line end) removed; nothing else."""
+    return line.removesuffix("\r")
+
+
+def bad_line(line: str) -> bool:
+    return bool(_BAD_CHARS.search(strip_cr(line)))
+
+
+def first_old_line(hunk: dict) -> int:
+    """The old line the hunk's first line stands at (a 0-count hunk inserts after oldStart)."""
+    start = int(hunk["oldStart"])
+    return start if int(hunk.get("oldCount", 1)) else start + 1
+
+
+def parse_hunks(text: str | list[str]) -> tuple[list[dict], bool]:
+    """Hunks of one file's diff text, and whether every line was understood.
+
+    Each ``@@ -a,b +c,d @@`` header is checked against its body: exactly ``b``
+    context/removed and ``d`` context/added lines must follow, then only an
+    optional ``\\ No newline at end of file`` line, then the next header or the
+    end. Hunks must be in order and must not overlap. A truncated, padded or
+    reordered hunk is not understood.
+    """
+    lines = split_lf(text) if isinstance(text, str) else text
     hunks: list[dict] = []
-    ok = True
-    current: dict | None = None
-    for line in text.splitlines():
-        m = _HUNK.match(line)
-        if m:
-            current = {"oldStart": int(m.group(1)), "lines": []}
-            hunks.append(current)
-        elif line.startswith("\\"):
-            continue
-        elif current is not None and line[:1] in (" ", "-", "+"):
-            current["lines"].append(line)
-        else:
-            ok = False
-    return hunks, ok
+    i = 0
+    prev_old = prev_new = (0, 0)  # (position, end) of the previous hunk
+    while i < len(lines):
+        m = _HUNK.fullmatch(lines[i])
+        if not m:
+            return hunks, False
+        o_start, n_start = int(m.group(1)), int(m.group(3))
+        o_count = 1 if m.group(2) is None else int(m.group(2))
+        n_count = 1 if m.group(4) is None else int(m.group(4))
+        if (o_count and o_start < 1) or (n_count and n_start < 1):
+            return hunks, False
+        o_pos = o_start if o_count else o_start + 1
+        n_pos = n_start if n_count else n_start + 1
+        if hunks and (
+            o_pos < prev_old[1]
+            or o_pos <= prev_old[0]
+            or n_pos < prev_new[1]
+            or n_pos <= prev_new[0]
+        ):
+            return hunks, False
+        prev_old, prev_new = (o_pos, o_pos + o_count), (n_pos, n_pos + n_count)
+        body: list[str] = []
+        i += 1
+        need_old, need_new = o_count, n_count
+        while need_old or need_new:
+            if i >= len(lines):
+                return hunks, False  # truncated
+            line = lines[i]
+            tag = line[:1]
+            if tag == " " and need_old and need_new:
+                need_old, need_new = need_old - 1, need_new - 1
+            elif tag == "-" and need_old:
+                need_old -= 1
+            elif tag == "+" and need_new:
+                need_new -= 1
+            elif tag == "\\" and body:
+                i += 1
+                continue
+            else:
+                return hunks, False
+            body.append(line)
+            i += 1
+        if i < len(lines) and lines[i][:1] == "\\" and body:
+            i += 1
+        hunks.append({"oldStart": o_start, "oldCount": o_count, "lines": body})
+    return hunks, True
 
 
 _C_ESCAPES = {
@@ -216,33 +315,46 @@ def _git_line_paths(rest: str) -> tuple[str, str] | None:
 _HEADER_OK = ("index ", "similarity index ", "dissimilarity index ")
 
 
-def parse_git_diff(text: str) -> tuple[dict[str, FileChange], list[str]]:
+def parse_git_diff(data: bytes | str) -> tuple[dict[str, FileChange], list[str]]:
     """``git diff`` output (several files): ``{path: FileChange}`` and what was not understood.
 
-    Any problem (an unknown header line, an undecodable path, a repeated path,
-    text outside a file block) is listed; the caller must then treat the whole
-    diff as incomplete.
+    The output is split on LF bytes only. Header lines must decode as strict
+    UTF-8; a file whose hunk text does not, or that holds a control character
+    (see ``bad_line``), is kept but opaque (``undecodable``, ``control-char``),
+    its hunks still checked for structure. Any problem (an unknown header
+    line, an undecodable path, a hunk whose counts do not fit its body, a
+    repeated path, text outside a file block) is listed; the caller must then
+    treat the whole diff as incomplete.
     """
+    raw = data.encode("utf-8") if isinstance(data, str) else data
     files: dict[str, FileChange] = {}
     problems: list[str] = []
-    blocks: list[list[str]] = []
-    for n, line in enumerate(text.splitlines()):
-        if line.startswith("diff --git "):
+    blocks: list[list[bytes]] = []
+    records = raw.split(b"\n")
+    if records and records[-1] == b"":
+        records.pop()
+    for n, line in enumerate(records):
+        if line.startswith(b"diff --git "):
             blocks.append([line])
         elif blocks:
             blocks[-1].append(line)
         elif line.strip():
             problems.append(f"text before the first file block (line {n + 1})")
     for number, block in enumerate(blocks, start=1):
+        body_start = next(
+            (i for i, line in enumerate(block) if i and line.startswith(b"@@")),
+            len(block),
+        )
+        try:
+            head = [line.decode("utf-8") for line in block[:body_start]]
+        except UnicodeDecodeError:
+            problems.append(f"file block {number} has an undecodable header")
+            continue
         change = FileChange()
         old = new = None
-        heads = _git_line_paths(block[0][len("diff --git ") :])
-        understood = heads is not None
-        body_start = len(block)
-        for i, line in enumerate(block[1:], start=1):
-            if line.startswith("@@"):
-                body_start = i
-                break
+        heads = _git_line_paths(head[0][len("diff --git ") :])
+        understood = heads is not None and not any(bad_line(h) for h in head)
+        for line in head[1:]:
             if line.startswith("--- "):
                 old, ok = _header_path(line[4:])
                 understood &= ok
@@ -265,9 +377,18 @@ def parse_git_diff(text: str) -> tuple[dict[str, FileChange], list[str]]:
                 change.opaque = "rename"
             elif not line.startswith(_HEADER_OK):
                 understood = False
-        hunks, ok = parse_hunks("\n".join(block[body_start:]))
-        change.hunks = hunks
+        body = block[body_start:]
+        try:
+            text = [line.decode("utf-8") for line in body]
+            reason = "control-char" if any(bad_line(t) for t in text) else None
+        except UnicodeDecodeError:
+            text = [line.decode("latin-1") for line in body]  # structure check only
+            reason = "undecodable"
+        hunks, ok = parse_hunks(text)
         understood &= ok
+        change.hunks = [] if reason else hunks
+        if reason and not change.opaque:
+            change.opaque = reason
         if not hunks and not change.opaque:
             change.opaque = "empty-file" if change.op != "modified" else "no-text"
         path = new or old or (heads[1] if heads else None)
@@ -294,6 +415,7 @@ def from_gitlab_entry(entry: dict) -> tuple[str, FileChange]:
     text = str(entry.get("diff") or "")
     hunks, ok = parse_hunks(text)
     change.hunks = hunks
+    bad = any(bad_line(line) for line in split_lf(text))
     a_mode, b_mode = str(entry.get("a_mode") or ""), str(entry.get("b_mode") or "")
     renamed = entry.get("renamed_file") or (
         entry.get("old_path") and entry.get("old_path") != entry.get("new_path")
@@ -307,27 +429,40 @@ def from_gitlab_entry(entry: dict) -> tuple[str, FileChange]:
         change.opaque = "too-large"
     elif mode_changed:
         change.opaque = "mode"
+    elif bad:
+        change.opaque = "control-char"  # or U+FFFD: bytes GitLab could not decode
+        change.hunks = []
+    elif not ok:
+        # A hunk that does not fit its header, or text that is no hunk at all.
+        change.opaque = "unparsed" if text.startswith("@@") else "binary-or-empty"
     elif not hunks:
         change.opaque = (
             "binary-or-empty"
             if text.strip() or change.op != "modified"
             else "empty-diff"
         )
-    elif not ok:
-        change.opaque = "unparsed"
     return path, change
 
 
 def is_prose(path: str, prose_extensions: Iterable[str]) -> bool:
+    """Only AsciiDoc may be re-wrapped; ``proseExtensions`` can narrow that, never widen it."""
     lower = path.lower()
-    return any(lower.endswith(ext.lower()) for ext in prose_extensions)
+    return lower.endswith(".adoc") and ".adoc" in {e.lower() for e in prose_extensions}
 
 
 def plain_content(line: str) -> bool:
-    """Whether a prose line, by its own text, may be re-wrapped: plain paragraph words."""
-    if not line.strip():
+    """Whether an AsciiDoc line, by its own text, may be re-wrapped: plain paragraph words.
+
+    Not plain: trailing whitespace, a block delimiter, anything that starts
+    like markup (indent, title, list, attribute, heading, comment, directive,
+    break), and anything holding a code span, passthrough, hard break (``+``),
+    table cell, definition list, tab or document-wide ``hardbreaks``.
+    """
+    if not line:
         return True
-    if _DELIM.match(line) or _NOT_PLAIN_START.match(line):
+    if line != line.rstrip(" \t") or not line.strip():
+        return False
+    if _DELIM_LINE.match(line) or _NOT_PLAIN_START.match(line):
         return False
     return not any(x in line for x in _NOT_PLAIN_ANYWHERE)
 
@@ -339,34 +474,72 @@ def _add(ranges: list[list[int]], n: int) -> None:
         ranges.append([n, n])
 
 
-def prose_map(text: str) -> dict[str, list[list[int]]]:
-    """Where a prose file may be re-wrapped: ``{"plain": ranges, "inBlock": ranges}``.
+def _delimiter(line: str) -> str | None:
+    """The closing text for a line that opens a delimited block, or None.
 
-    ``plain`` holds the lines (1-based) outside every delimited block (listing,
-    literal, example, sidebar, passthrough, comment, table, fenced code) that
-    are not a delimiter and pass ``plain_content``. ``inBlock`` holds every
-    position ``n`` (0 = before the first line) after which a block is open, so
-    a line inserted there would be block content. A block attribute line such
-    as ``[source]`` is itself not plain. An unterminated block makes the rest of
-    the file not plain.
+    AsciiDoc closes a block only with a line exactly equal to its opening
+    delimiter (same character, same length); a fenced block (backticks) only
+    with the same backtick run.
     """
-    plain: list[list[int]] = []
+    m = _DELIM_LINE.match(line)
+    if not m:
+        return None
+    return m.group("fence") or m.group(0).rstrip(" \t")
+
+
+def prose_map(text: str) -> dict:
+    """Where an AsciiDoc file may be re-wrapped: ``{"plain", "inBlock", "lines"}``.
+
+    Lines are split on LF only. ``plain`` holds the blank lines outside every
+    delimited block and the lines of every paragraph (a run of non-blank
+    lines) whose every line passes ``plain_content``: one markup line (a
+    ``[source]`` attribute, an indented first line, a title) makes its whole
+    paragraph exact. ``inBlock`` holds every position ``n`` (0 = before the
+    first line) after which a block is open, so a line inserted there would be
+    block content. A block is closed only by its exact delimiter; an
+    unterminated block makes the rest of the file not plain. Nothing is plain
+    in a file with a control character, ``hardbreaks``, or a delimiter-like
+    line right under a text line (a two-line section title is ambiguous).
+    """
+    lines = [strip_cr(line) for line in split_lf(text)]
+    total = len(lines)
+    nothing = {"plain": [], "inBlock": [[0, total]], "lines": total}
+    if "hardbreaks" in text or any(bad_line(line) for line in lines):
+        return nothing
+    status: list[str] = []  # blank | ok | bad
     in_block: list[list[int]] = []
     open_delim: str | None = None
-    for n, raw in enumerate(text.splitlines(), start=1):
-        line = raw.rstrip("\r")
-        stripped = line.strip()
-        fence = stripped[:3] if stripped[:3] in ("```", "~~~") else None
+    for n, line in enumerate(lines, start=1):
         if open_delim is not None:
-            if _DELIM.match(line) and (stripped == open_delim or fence == open_delim):
+            if line == open_delim:
                 open_delim = None
-        elif _DELIM.match(line):
-            open_delim = fence or stripped
-        elif plain_content(line):
-            _add(plain, n)
+            status.append("bad")
+        elif (close := _delimiter(line)) is not None:
+            if n > 1 and status[-1] == "ok" and line[:1] in "=-~^+":
+                return nothing
+            open_delim = close
+            status.append("bad")
+        elif not line:
+            status.append("blank")
+        else:
+            status.append("ok" if plain_content(line) else "bad")
         if open_delim is not None:
             _add(in_block, n)
-    return {"plain": plain, "inBlock": in_block}
+    plain: list[list[int]] = []
+    n = 0
+    while n < total:
+        if status[n] == "blank":
+            _add(plain, n + 1)
+            n += 1
+            continue
+        end = n
+        while end < total and status[end] != "blank":
+            end += 1
+        if all(s == "ok" for s in status[n:end]):
+            for k in range(n, end):
+                _add(plain, k + 1)
+        n = end
+    return {"plain": plain, "inBlock": in_block, "lines": total}
 
 
 def plain_lines(text: str) -> list[list[int]]:
@@ -380,33 +553,71 @@ def _in_ranges(n: int, ranges: list[list[int]]) -> bool:
 Token = tuple[str, str]  # ("W", word) or ("L", exact line): a line never equals a word
 
 
-ProseMap = dict[str, list[list[int]]]
+ProseMap = dict
 
 
 def _line_classes(hunk: dict, prose: bool, pmap: ProseMap | None) -> list[bool]:
     """For every hunk line, whether it may be split into words (plain paragraph text).
 
-    An old line (context or removed) is plain when the base file's map says so.
-    An added line is plain when its own text is (``plain_content``) and it is
-    not inserted inside a delimited block (``inBlock`` after the preceding old
-    line). A hunk that adds or removes a block delimiter, or has no map, is
-    all lines.
+    A removed line is plain when the base map says so. For the new image
+    (context and added lines) paragraphs are rebuilt inside the hunk: an
+    added line must pass ``plain_content`` and not sit inside a base block,
+    and its whole new paragraph must be plain, up to the base lines just
+    outside the hunk. A context line must be plain in both images. A hunk
+    that adds or removes a delimiter-like line, or has no map, is all lines.
     """
     lines = hunk["lines"]
     if not prose or pmap is None:
         return [False] * len(lines)
-    if any(line[:1] in "+-" and _DELIM.match(line[1:].rstrip("\r")) for line in lines):
+    if any(line[:1] in "+-" and _DELIM_ANY.match(strip_cr(line[1:])) for line in lines):
         return [False] * len(lines)
     plain, in_block = pmap.get("plain") or [], pmap.get("inBlock") or []
-    out = []
-    line_no = max(int(hunk["oldStart"]), 0)
-    for line in lines:
-        if line[:1] in (" ", "-"):
-            out.append(_in_ranges(line_no, plain))
+    total = int(pmap.get("lines") or 0)
+
+    def base_plain(n: int) -> bool:
+        return n < 1 or n > total or _in_ranges(n, plain)
+
+    first = first_old_line(hunk)
+    line_no = first
+    old_ok: dict[int, bool] = {}
+    new_img: list[tuple[int, bool, bool]] = []  # (index, plain on its own, blank)
+    for i, line in enumerate(lines):
+        tag, text = line[:1], strip_cr(line[1:])
+        if tag in (" ", "-"):
+            old_ok[i] = _in_ranges(line_no, plain)
+            if tag == " ":
+                new_img.append((i, old_ok[i], not text))
             line_no += 1
         else:
             inside = _in_ranges(line_no - 1, in_block)
-            out.append(not inside and plain_content(line[1:].rstrip("\r")))
+            new_img.append((i, not inside and plain_content(text), not text))
+    new_ok: dict[int, bool] = {}
+    k = 0
+    while k < len(new_img):
+        if new_img[k][2]:
+            new_ok[new_img[k][0]] = new_img[k][1]
+            k += 1
+            continue
+        end = k
+        while end < len(new_img) and not new_img[end][2]:
+            end += 1
+        ok = all(item[1] for item in new_img[k:end])
+        if k == 0:
+            ok = ok and base_plain(first - 1)
+        if end == len(new_img):
+            ok = ok and base_plain(line_no)
+        for item in new_img[k:end]:
+            new_ok[item[0]] = ok
+        k = end
+    out = []
+    for i, line in enumerate(lines):
+        tag = line[:1]
+        if tag == "-":
+            out.append(old_ok[i])
+        elif tag == "+":
+            out.append(new_ok[i])
+        else:
+            out.append(old_ok[i] and new_ok[i])
     return out
 
 
@@ -420,12 +631,12 @@ def hunk_mode(hunk: dict, prose: bool, plain: ProseMap | None) -> str:
 
 def _tokens(line: str, words: bool) -> list[tuple[Token, int, str]]:
     """``(token, index in line, raw text)`` of one line."""
-    text = line.rstrip("\r")
+    text = strip_cr(line)
     if not words:
         return [(("L", text), 0, text)]
-    if not text.strip():
+    if not text:
         return [(("W", PARAGRAPH), 0, "")]
-    return [(("W", w), i, w) for i, w in enumerate(text.split())]
+    return [(("W", w), i, w) for i, w in enumerate(w for w in text.split(" ") if w)]
 
 
 Edit = tuple[int, int, tuple[Token, ...], tuple[Token, ...]]
@@ -438,7 +649,7 @@ def hunk_edits(
     classes = _line_classes(hunk, prose, plain)
     old_t: list[tuple[Token, int, int, str]] = []  # (token, old line, index, raw)
     new_t: list[tuple[Token, int, int, str]] = []
-    line_no = max(int(hunk["oldStart"]), 0)
+    line_no = first_old_line(hunk)
     for line, words in zip(hunk["lines"], classes):
         tag, text = line[:1], line[1:]
         toks = _tokens(text, words)
@@ -484,6 +695,8 @@ def summarize_file(
     plain: ProseMap | None = None,
 ) -> FileSummary:
     prose = is_prose(path, prose_extensions)
+    if any("hardbreaks" in line for h in change.hunks for line in h["lines"]):
+        plain = None  # a document-wide hard-break switch: nothing may be re-wrapped
     edits: list[Edit] = []
     idents: set[str] = set()
     for hunk in change.hunks:

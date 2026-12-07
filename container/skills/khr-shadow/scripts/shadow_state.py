@@ -12,8 +12,10 @@ exclusive ``flock`` for ``collect``, ``compare`` and ``run``.
   re-reads GitLab for them nor asks the judge again.
 - ``threads``: the issue or MR threads known to hold requests, each with a
   note cursor (the newest note id seen by the last complete read) and, while a
-  read is under way, its progress (next notes page and the source account's
-  notes read so far). A run that stops at the request budget resumes there.
+  read is under way, its progress (next notes page, the source account's
+  notes read so far with their author ids, and every GET answer of the MR
+  reads), bound to a collection identity. A run that stops at the request
+  budget resumes there; a different identity or ``--refresh`` starts over.
 - ``meta``: ``collect-cursor`` (the last item served and, after a budget
   stop, the interrupted item the next run starts with) and ``discover`` (the
   discovery window and its next events page), so no item starves another.

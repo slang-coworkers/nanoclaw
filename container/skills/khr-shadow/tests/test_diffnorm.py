@@ -7,6 +7,7 @@ from diffnorm import (
     FileChange,
     from_gitlab_entry,
     hunk_mode,
+    is_prose,
     parse_git_diff,
     parse_hunks,
     plain_lines,
@@ -199,8 +200,11 @@ class ProseBlocks(unittest.TestCase):
     )
 
     def test_plain_lines(self):
-        self.assertEqual(plain_lines(self.DOC), [[2, 5], [10, 10], [17, 17]])
-        self.assertEqual(plain_lines("a\n```\ncode\nmore\n"), [[1, 1]])  # unterminated
+        # Line 17 continues the list item on line 16: same paragraph, so exact.
+        self.assertEqual(plain_lines(self.DOC), [[2, 5], [10, 10]])
+        self.assertEqual(
+            plain_lines("a\n\n```\ncode\nmore\n"), [[1, 2]]
+        )  # unterminated
         self.assertEqual(prose_map(self.DOC)["inBlock"], [[7, 8], [11, 12]])
 
     def test_listing_lines_are_compared_exactly(self):
@@ -238,11 +242,16 @@ class ProseBlocks(unittest.TestCase):
         self.assertEqual(hunk_mode(h, True, prose_map(self.DOC)), "lines")
 
     def test_a_non_plain_context_line_does_not_block_reflow_elsewhere(self):
-        doc = "Para one two\nthree four.\n[[VUID-x-y-00001]]\nTail.\n"
+        doc = "Para one two\nthree four.\n\n[[VUID-x-y-00001]]\nTail.\n"
         plain = prose_map(doc)
-        self.assertEqual(plain, {"plain": [[1, 2], [4, 4]], "inBlock": []})
+        self.assertEqual(plain, {"plain": [[1, 3]], "inBlock": [], "lines": 5})
         inplace = hunk(
-            1, "-Para one two", "+Para one TWO", " three four.", " [[VUID-x-y-00001]]"
+            1,
+            "-Para one two",
+            "+Para one TWO",
+            " three four.",
+            " ",
+            " [[VUID-x-y-00001]]",
         )
         rewrap = hunk(
             1,
@@ -250,6 +259,7 @@ class ProseBlocks(unittest.TestCase):
             "-three four.",
             "+Para one",
             "+TWO three four.",
+            " ",
             " [[VUID-x-y-00001]]",
         )
         self.assertEqual(hunk_mode(rewrap, True, plain), "mixed")
@@ -281,7 +291,9 @@ class Parsing(unittest.TestCase):
             "@@ -3,2 +3,2 @@\n ctx\n-old\n+new\n\\ No newline at end of file\n"
         )
         self.assertTrue(ok)
-        self.assertEqual(hunks, [{"oldStart": 3, "lines": [" ctx", "-old", "+new"]}])
+        self.assertEqual(
+            hunks, [{"oldStart": 3, "oldCount": 2, "lines": [" ctx", "-old", "+new"]}]
+        )
         self.assertFalse(parse_hunks("@@ -1 +1 @@\n-a\ngarbage\n")[1])
 
     def test_parse_git_diff_ops_and_opaque(self):
@@ -385,3 +397,116 @@ class Parsing(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CodexRound3(unittest.TestCase):
+    """Codex round 3 scenarios: each was a false match before."""
+
+    @staticmethod
+    def edits(path, h, plain=None):
+        return summarize_file(path, fc(h), PROSE, plain).edits
+
+    def test_r3_1_markdown_and_text_compare_exactly(self):
+        self.assertFalse(is_prose("README.md", [".adoc"]))
+        self.assertFalse(is_prose("notes.txt", [".adoc"]))
+        self.assertFalse(is_prose("README.md", [".md"]))  # never widened beyond .adoc
+        a = hunk(5, '-  return "a b";', '+  return "a  b";')
+        b = hunk(5, '-  return "a b";', '+  return "a b";')
+        self.assertNotEqual(
+            self.edits("README.md", a, ALL_PLAIN), self.edits("README.md", b, ALL_PLAIN)
+        )
+
+    def test_r3_1_a_fence_closes_only_on_its_own_length(self):
+        doc = 'Intro text.\n\n````\n```\nreturn "a b";\n````\n\nAfter.\n'
+        pmap = prose_map(doc)
+        self.assertEqual(
+            pmap["plain"], [[1, 2], [7, 8]]
+        )  # line 5 stays inside the fence
+        a = hunk(5, '-return "a b";', '+return "a  b";')
+        b = hunk(5, '-return "a b";', '+return "a b";')
+        self.assertNotEqual(
+            self.edits("x.adoc", a, pmap), self.edits("x.adoc", b, pmap)
+        )
+        # An exactly-closed listing really closes.
+        self.assertEqual(prose_map("----\ncode\n----\n\nText.\n")["plain"], [[4, 5]])
+
+    def test_r3_1_hard_breaks_and_trailing_space_stay_exact(self):
+        doc = "Alpha beta\ngamma delta.\n"
+        pmap = prose_map(doc)
+        self.assertEqual(pmap["plain"], [[1, 2]])
+        trailing = hunk(1, "-Alpha beta", "+Alpha beta  ", " gamma delta.")
+        hard = hunk(1, "-Alpha beta", "+Alpha beta +", " gamma delta.")
+        for h in (trailing, hard):
+            self.assertTrue(summarize_file("x.adoc", fc(h), PROSE, pmap).substantive, h)
+        self.assertEqual(
+            prose_map("Alpha  \nbeta.\n")["plain"], []
+        )  # trailing space in the base
+        self.assertEqual(
+            prose_map(":hardbreaks-option:\n\nAlpha\nbeta.\n")["plain"], []
+        )
+        switch = hunk(1, "+:hardbreaks-option:", "+", " Alpha beta")
+        self.assertTrue(summarize_file("x.adoc", fc(switch), PROSE, pmap).substantive)
+
+    def test_r3_1_markup_in_a_paragraph_makes_all_of_it_exact(self):
+        pmap = prose_map("Intro.\n\n[source,c]\nint  x;\nint y;\n\nTail.\n")
+        self.assertEqual(pmap["plain"], [[1, 2], [6, 7]])
+        # A line added under a base markup line joins its paragraph: exact.
+        pmap = prose_map("[source,c]\nint x;\n")
+        h = hunk(2, " int x;", "+int  y;")
+        self.assertEqual(hunk_mode(h, True, pmap), "lines")
+        # A two-line section title is ambiguous: nothing is plain.
+        self.assertEqual(prose_map("Title\n-----\n\nText.\n")["plain"], [])
+
+    def test_r3_2_split_on_lf_only(self):
+        vt = b"diff --git a/s.cpp b/s.cpp\n--- a/s.cpp\n+++ b/s.cpp\n@@ -1 +1 @@\n-x\n+a\x0b+b\n"
+        lf = b"diff --git a/s.cpp b/s.cpp\n--- a/s.cpp\n+++ b/s.cpp\n@@ -1 +1,2 @@\n-x\n+a\n+b\n"
+        (fa, pa), (fb, pb) = parse_git_diff(vt), parse_git_diff(lf)
+        self.assertEqual((pa, pb), ([], []))
+        self.assertEqual(fa["s.cpp"].opaque, "control-char")
+        self.assertIsNone(fb["s.cpp"].opaque)
+        for ch in ("\x0c", "\r", " ", "\x85"):
+            text = f"diff --git a/s b/s\n--- a/s\n+++ b/s\n@@ -1 +1 @@\n-x\n+a{ch}b\n"
+            self.assertEqual(
+                parse_git_diff(text)[0]["s"].opaque, "control-char", repr(ch)
+            )
+        crlf = "diff --git a/s b/s\n--- a/s\n+++ b/s\n@@ -1 +1 @@\n-x\r\n+y\r\n"
+        self.assertIsNone(
+            parse_git_diff(crlf)[0]["s"].opaque
+        )  # CRLF line ends are fine
+
+    def test_r3_2_undecodable_bytes_are_opaque(self):
+        def patch(byte: bytes) -> bytes:
+            return (
+                b"diff --git a/s b/s\n--- a/s\n+++ b/s\n@@ -1 +1 @@\n-x\n+"
+                + byte
+                + b"\n"
+            )
+
+        files, problems = parse_git_diff(patch(b"\xff"))
+        self.assertEqual(
+            (problems, files["s"].opaque, files["s"].hunks), ([], "undecodable", [])
+        )
+        self.assertEqual(parse_git_diff(patch(b"\xfe"))[0]["s"].opaque, "undecodable")
+        _, change = from_gitlab_entry(
+            {"new_path": "s", "diff": "@@ -1 +1 @@\n-x\n+�\n"}
+        )
+        self.assertEqual(change.opaque, "control-char")
+
+    def test_r3_3_hunk_counts_must_fit(self):
+        for text in (
+            "@@ -1,10 +1,10 @@\n-old\n+new\n",  # truncated
+            "@@ -1 +1 @@\n-a\n+b\n+c\n",  # one line too many
+            "@@ -5 +5 @@\n-a\n+b\n@@ -1 +1 @@\n-c\n+d\n",  # out of order
+            "@@ -1,2 +1,2 @@\n-a\n-b\n+c\n+d\n@@ -2 +2 @@\n-x\n+y\n",  # overlapping
+            "@@ -1 +1 @@ ctx\n-a\n+b\ntrailing\n",  # garbage after
+        ):
+            self.assertFalse(parse_hunks(text)[1], text)
+        ok = "@@ -1 +1 @@ section\n-a\n\\ No newline at end of file\n+b\n\\ No newline at end of file\n"
+        self.assertTrue(parse_hunks(ok)[1])
+        self.assertTrue(parse_hunks("@@ -0,0 +1 @@\n+first\n")[1])
+        diff = "diff --git a/s b/s\n--- a/s\n+++ b/s\n@@ -1,10 +1,10 @@\n-old\n+new\n"
+        self.assertTrue(parse_git_diff(diff)[1])  # the repository is incomplete
+        _, change = from_gitlab_entry(
+            {"new_path": "s", "diff": "@@ -1,10 +1,10 @@\n-old\n+new\n"}
+        )
+        self.assertEqual(change.opaque, "unparsed")

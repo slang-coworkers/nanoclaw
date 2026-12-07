@@ -306,8 +306,8 @@ def diff_from_bundle(
         if code:
             raise OSError("git diff failed")
         files, problems = parse_git_diff(
-            out.read_text(encoding="utf-8", errors="replace")
-        )
+            out.read_bytes()
+        )  # split on LF, decoded strictly
         if problems:
             return {}, "git diff not fully understood: " + "; ".join(problems[:3])
         for path, change in files.items():
@@ -338,12 +338,14 @@ def diff_from_patch(
 ) -> tuple[dict, str | None]:
     if commits != 1:
         return {}, "no repository cache, and the patch has several commits"
-    text = read_at(result_fd, f"{repo}.patch", limit).decode("utf-8", "replace")
-    cut = text.rfind("\n-- \n")
+    text = read_at(
+        result_fd, f"{repo}.patch", limit
+    )  # bytes: decoded per file, strictly
+    cut = text.rfind(b"\n-- \n")
     if cut != -1:
         text = text[: cut + 1]  # drop the format-patch signature
-    start = 0 if text.startswith("diff --git ") else text.find("\ndiff --git ") + 1
-    if start == 0 and not text.startswith("diff --git "):
+    start = 0 if text.startswith(b"diff --git ") else text.find(b"\ndiff --git ") + 1
+    if start == 0 and not text.startswith(b"diff --git "):
         return {}, "patch has no file blocks"
     files, problems = parse_git_diff(text[start:])  # the commit header comes first
     if problems:
@@ -430,7 +432,14 @@ def load_job(
 def _our_repos(
     outcome: dict, result_fd: int, cache_fd: int | None, lim: Limits, tmp_root: Path
 ) -> dict[str, Any]:
+    """Our changed repositories, keyed by canonical project path.
+
+    Two entries with the same project path or the same local name would make
+    one hide the other, so every such entry leaves that repository incomplete.
+    """
     repos: dict[str, Any] = {}
+    names: dict[str, str] = {}
+    duplicated: set[str] = set()
     for repo in outcome.get("repositories") or []:
         if not repo.get("changed"):
             continue
@@ -439,7 +448,11 @@ def _our_repos(
             raise UnsafeFile("bad repository name in outcome.json")
         if not (_SHA.fullmatch(base) and _SHA.fullmatch(head)):
             raise UnsafeFile("bad commit id in outcome.json")
-        key = str(repo.get("projectPath") or name).lower()
+        key = str(repo.get("projectPath") or name).strip().strip("/").lower()
+        if key in repos or name.lower() in names:
+            duplicated |= {key, names.get(name.lower(), key)}
+            continue
+        names[name.lower()] = key
         entry: dict[str, Any] = {
             "base": base,
             "head": head,
@@ -465,6 +478,18 @@ def _our_repos(
                 files, reason = {}, "no readable bundle or patch"
                 entry["source"] = "unavailable"
         entry.update(files=files, reason=reason, complete=reason is None)
+        repos[key] = entry
+    for key in duplicated:
+        entry = repos.get(key) or {
+            "base": None,
+            "head": None,
+            "source": None,
+            "files": {},
+        }
+        entry.update(
+            complete=False,
+            reason="outcome.json lists this repository more than once",
+        )
         repos[key] = entry
     return dict(sorted(repos.items()))
 
