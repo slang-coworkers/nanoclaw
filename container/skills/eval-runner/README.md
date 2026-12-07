@@ -73,6 +73,9 @@ status: complete | partial | stopped
 
 `job.json` adds `task_results` (per task), `trial_results` (per trial) and `compare` (with
 rows). `trials.jsonl` is one trial per line and is what `--compare` and `--retry-from` read.
+`journal.jsonl` gets one line per dispatch and per finish while the job runs, and
+`config.json` is written before the first dispatch; `--resume <job>` reads both (see
+SKILL.md).
 Each trial also has a Harbor-style directory `trials/<task>#r<k>__<attempt>-<hex>/` with
 `config.json` (task, hidden metadata, base commit, frozen agent settings), `result.json`
 (status, reward, session, PR) and `verifier/reward.txt`; `config.json` and `result.json` at
@@ -82,7 +85,8 @@ the job root describe the job the same way.
 
 `0` every trial scored; `1` some trial timed out, errored or is unknown; `2` the job stopped
 for budget, or no task was selected, or the eval group's directory is not mounted, or a
-planned triage answer path already held a file before dispatch (the job did not start).
+planned triage answer path already held a file before dispatch, or a `--resume` did not
+match the job (the job did not start).
 
 ## Tests
 
