@@ -122,6 +122,7 @@ export const CODEX_MODEL_PRICING: Record<string, CodexRate> = {
   // Without these rows a Codex group on Kimi fell to DEFAULT_CODEX_RATE ($5/$30),
   // 2.4x to 2.9x its price, and the dashboard showed these models as $0.
   'kimi-k3': { input: 2.1e-6, output: 10.5e-6, cacheRead: 0.21e-6 },
+  'kimi-k3.1-pro': { input: 1.6e-6, output: 8e-6, cacheRead: 0.16e-6 },
   'glm-5.3': { input: 1.4e-6, output: 4.4e-6, cacheRead: 0.14e-6 },
   'glm-5.3-flash': { input: 0.15e-6, output: 0.5e-6, cacheRead: 0.03e-6 },
   'deepseek-v4.1-flash-1017': { input: 0.24e-6, output: 0.96e-6, cacheRead: 0.0056e-6 },
