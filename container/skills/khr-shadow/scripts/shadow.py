@@ -619,9 +619,11 @@ class Collector:
                     progress["phase"] = "diffs"
                     progress["fetch"] = {}
                 self.store.set_thread(thread, progress)
+            cache = progress.get("fetch") or {}  # cached GET answers of the MR reads
+            progress["fetch"] = cache
             gl = CachingGitLab(
                 self.gl,
-                progress.setdefault("fetch", {}),
+                cache,
                 lambda: self.store.set_thread(thread, progress),
             )
             found, ignored = group_replies(

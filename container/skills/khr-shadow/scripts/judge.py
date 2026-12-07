@@ -300,7 +300,7 @@ class _Workspace:
     def __init__(self) -> None:
         self.tmp = Path(tempfile.mkdtemp(prefix="khr-shadow-judge-"))
         os.chmod(self.tmp, 0o700)
-        for name in ("log", "sqlite", "work"):
+        for name in ("work", "sqlite", "log"):
             (self.tmp / name).mkdir(mode=0o700)
 
     def fill(self, command: list[str], instructions: str, **more: str) -> list[str]:
