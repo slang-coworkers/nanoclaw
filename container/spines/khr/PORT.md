@@ -95,7 +95,7 @@ Porting a mention-driven GitLab agent harness for Khronos spec and tooling work 
   - [ ] restart mid-job;
   - [ ] retention;
   - [ ] cost cap;
-  - [ ] **zero non-GET GitLab requests in the gateway audit**.
+  - [ ] **zero forwarded GitLab writes in the gateway audit; non-GET requests are limited to read-only `POST …/git-upload-pack` fetches**.
 - [ ] Comparison with the source harness, per replayed job:
   - [ ] same repositories changed;
   - [ ] same test outcomes;
@@ -228,6 +228,17 @@ Still to come: the full toolchain image.
 - **Known gap: model overrides.** A valid `{model=…}` block is rejected with a reply, because the job runs on the group's default model only. This is deliberate until a per-job model exists.
 - **Known gap.** In shadow mode the source bot may delete a to-do soon after marking it done. A to-do deleted between two polls is missed. A webhook source would close that gap.
 
+## Shadow stage: comparison
+
+In the shadow stage the source bot and our watch-only bot handle the same requests. The source bot publishes; ours posts nothing, and its result stays a local job directory. `container/skills/khr-shadow` is a host-side operator tool that compares the two per request and writes a private local report. Like intake, it writes nothing to GitLab: it reads with GET only, through khr-intake's `ReadOnlyGitLab` and the gateway, and holds no token.
+
+- **Pairing.** A pair is `(project, trigger note id)`. Our side is the job directory (or intake's own rejection). The source bot's side is its replies on the thread, counted only by the marker the daemon appends at the very end of a note. That marker's trigger type and MR iid must fit the thread. The latest terminal reply wins, and an `ack` alone is pending. A `complete` or `failed` reply's Draft MR links give its diff, read with `straight=true` between verified historical MR versions. The reply prose is untrusted: a repeated section, an MR link outside the daemon's MR section, a test result outside `Tests:`, an MR link we cannot inspect (any reply kind), or any line in `Tests:` that is not exactly one daemon test line (a multi-line command, say) makes the pair `undecided`, and no-change is never read from prose that carries a link. A URL that does not parse is such an uninspectable link. A thread that cannot be read or parsed invalidates its stored source sides (`undecided`, not final) instead of keeping an old verdict, and a budget-limited `--refresh` resumes on the next `--refresh` run. Each thread is collected in two phases: every request's reply evidence is parsed and digested, and every pair whose digest changed is invalidated, before any MR artifact is fetched; a verdict stays final only on its side's current digest. A fallback `.patch` (no repository cache) is unverified evidence and never decides. Reply parsing is linear, and a reply over 256 KiB is a conflict.
+- **A false match is the worst outcome.** The script decides `match` only for proven-equivalent changes. Against the same base, every file must have the same operation and the same ordered, located edits. Every file compares as exact lines (split on LF only, decoded strictly), read in one linear pass per hunk. There is no reflow: any file can be included into a source block, so a re-wrapped paragraph is a difference that only the judge may call the same. An identifier counts as touched only when the edits change how often it occurs, so a re-wrap is never a scripted `mismatch`. Whether a line ends with a newline is part of that line's token, and only a real CRLF is equalized. Every hunk's new start must follow from its old start and the earlier hunks, so a dropped hunk makes the repository incomplete. Nothing may be binary, undecodable, too large to read (a per-hunk line bound), hold a control character, be an empty-diff entry, an unparsed file block or a hunk that does not fit its header, a duplicated repository, a mode change, too large, timed out or otherwise incomplete. The script also decides clear `mismatch`es: outcome, repositories, files, identifiers and tests. Similarity is only a hint for the judge.
+- **Undecided pairs go to the judge.** It runs as a hardened, ephemeral read-only Codex judgment: every default-on feature disabled, the rules as developer instructions and the evidence as separate data, an empty working directory, a scrubbed environment, strict JSON and a timeout. A capability gate (`features list` and the model-visible tool list) must show no feature beyond a small allowlist and no tool at all, or nothing is judged. The report marks its verdicts "codex-judged", with reasons. Its `same` on incomplete or truncated input is refused. A failure leaves the pair `undecided`; the judge never guesses.
+- **Statuses:** `match`, `mismatch` (with the dimension), `codex-judged-same`/`-different`, `undecided`, `eric-pending`, `ours-pending`, `eric-only`, `ours-only`. A verdict stays valid only for the same inputs and the same comparison policy (settings, every script and `POLICY_VERSION`). Every thread is re-read in full each run, so an edited reply is seen; a job now refused or missing invalidates its earlier result. Only pairs of the configured projects are compared and reported. Collection is resumable and fair under the request budget; saved progress and every collected side are bound to their collection identity (a side from another account, host, directory or limit leaves the pair `undecided` until recollected), and fetched evidence is reused only while its source identity and parsed artifacts are unchanged.
+
+Details, thresholds and the config are in `khr-shadow/SKILL.md`.
+
 ## Writing (ASD-STE100)
 
 This is a deliberate change from the source bot's reply style. Every text that khr posts to GitLab follows ASD-STE100, through the `khr-ste-writing` skill. Its checker is vendored verbatim from `shader-slang/slang-skills` (Apache-2.0), the same checker that the Slang coworkers use.
@@ -276,7 +287,7 @@ The pieces are in this branch. None of them can write until the operator complet
   - the base is on the remote, the head descends from the base, and the push is a fast-forward;
   - the commit list is exact, has no merges, and every author and committer is the manifest identity;
   - notes on MRs go only to MRs this publisher created.
-- **Publish.** Runs only with `--execute`, `"publishEnabled": true` in the fixed manifest, **and** `KHR_PUBLISH_ENABLED=1`. Otherwise the result is `verified`, and nothing is written. Everything runs under one lock, with each step journaled intent-first:
+- **Publish.** Runs only with `--execute` and `"publishEnabled": true` in the fixed manifest, and writes only where the gateway allows (the gateway write key and stage C rules are the publish switch). Otherwise the result is `verified`, and nothing is written. Everything runs under one lock, with each step journaled intent-first:
   - an MR preflight before any write;
   - a fast-forward push, leased against the verified tip;
   - reuse of its own Draft MR, or creating one (a closed one is never replaced);
@@ -285,7 +296,7 @@ The pieces are in this branch. None of them can write until the operator complet
   The model writes no text that reaches GitLab. See `khr-publishing/SKILL.md`.
 - **Reply.** The one-line `KHR_PUBLISH={...}` result goes back to `khrbotnv`, which relays the links or the refusal to the thread.
 
-**Trust boundary.** `publish.py` stops a bad *package*: one crafted by a compromised or prompt-injected khrbotnv. It is not the boundary against a misbehaving publisher *agent*, which could call git or the API directly. That boundary is the gateway, which holds the only write key and attaches it to this agent alone. Its rules narrow writes to the endpoints the script uses on manifest projects. They do not check branch names, content, or which job a write belongs to: a misbehaving agent could still push any branch or post any note within those endpoints. Closing that gap takes either per-`POST` OneCLI approvals (a human checks each receive-pack, MR and note), or moving publishing out of the agent into a host-side process. The second is a core change.
+**Trust boundary.** `publish.py` stops a bad *package*: one crafted by a compromised or prompt-injected khrbotnv. It is not the boundary against a misbehaving publisher *agent*, which could call git or the API directly. That boundary is the gateway, which holds the only write key and attaches it to this agent alone. The rules (`gateway-rules.md`, one set for the single bot account) narrow writes to the three endpoints the script uses, refuse every approve, merge and rebase endpoint for every agent, allow MRs only from `khr/*` as a Draft, and hold each write for a human approval. They cannot see which project, which refs a push updates, push options, or note text: those need GitLab-side settings (protected target branches, the bot's role), or publishing moved out of the agent into a host-side process, which is a core change. Inside the script, `WriteGuard` (`write_policy.py`) refuses any write outside the same allowlist or outside the verified plan, with a per-run budget.
 
 **Residual risk with a trusted publisher agent.** A compromised khrbotnv can choose which in-scope issue gets the note, and which job name (and so topic branch) its verified commits go to. It cannot publish unverified history, write outside the manifest projects, rewrite or force-push a branch, or touch an MR the publisher didn't create.
 
@@ -298,13 +309,8 @@ The cutover runbook (stages A Shadow, B Rehearse, C Cutover, with rollback and c
    - its own manifest at `/workspace/agent/khr-manifest.json`, with `jobRepositories` and `"publishEnabled": true`;
    - `coworkers/khr-publisher.yaml`, added through an nv-main path-guard change, because `.github/nv-path-guard/nv-khr.txt` is nv-main-owned.
 2. Destinations: `khrbotnv → khr-publisher` and `khr-publisher → khrbotnv`, and nothing else.
-3. In the khr OneCLI only: a GitLab write key attached to `khr-publisher` alone (selective mode). Rules allow:
-   - `GET`: `/api/v4/user`; and `/api/v4/projects/:id`, `…/issues/:iid`, `…/merge_requests[/:iid]` and `…/notes` for manifest projects;
-   - `POST`: `…/merge_requests` and `…/issues|merge_requests/:iid/notes`;
-   - smart HTTP `git-upload-pack` and `git-receive-pack`, for manifest projects only.
-
-   Everything else is blocked, including approve, merge, `PUT` and `DELETE`. Optionally, approval-gate the `POST`s (see above).
-4. Set `KHR_PUBLISH_ENABLED=1` in the publisher's container env. Do one supervised publish to a scratch private project before any real one.
+3. In the khr OneCLI only: move the rules to stage C1 of `gateway-rules.md` (exact list, order and verification checklist in `gateway-rules.json`), with the GitLab write key attached to `khr-publisher` alone (selective mode). In C1 the publisher may write only to the private scratch project, and every push, MR and note is held for a human approval. Approve, merge, `PUT`, `PATCH` and `DELETE` stay blocked for every agent.
+4. **GitLab-side prerequisites** (`gateway-rules.md`, "Cutover prerequisites"): protected target branches with the bot excluded from both merge permissions, bot approvals excluded by MR approval rules, bot role Developer. Then do one supervised publish to the scratch project in C1, and move to C2 (real projects, writes still approved) only after it passes. The gateway write key and rules are the publish switch; there is no env switch.
 
 ## Takeover: history import
 

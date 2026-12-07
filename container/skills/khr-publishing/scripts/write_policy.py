@@ -1,0 +1,143 @@
+"""The publisher's write allowlist: the only GitLab writes ``publish.py`` may make.
+
+This is the in-process half of the guard on publisher writes. The gateway half is
+the ``khr-publisher`` rule list in ``container/spines/khr/gateway-rules.json``;
+``tests/test_gateway_rules.py`` checks that the two agree.
+
+``publish.py`` makes exactly three kinds of write:
+
+- a smart-HTTP ``git push`` (``git-receive-pack``) of one ``khr/<job>/<repo>``
+  topic branch, leased, never a delete or a bare force;
+- ``POST /projects/<id>/merge_requests`` to create a Draft MR from that topic;
+- ``POST /projects/<id>/(issues|merge_requests)/<iid>/notes`` for the job note.
+
+Everything else is refused before it reaches the network: every ``PUT``,
+``PATCH`` and ``DELETE``, every other ``POST``, and, whatever the method, every
+approve, unapprove, approval-rule, merge, rebase or auto-merge endpoint. A bot
+never approves or merges an MR (owner rule).
+
+The static shape check here is not the whole guard. ``publish.WriteGuard`` also
+binds each allowed write to the verified plan (the exact project, note target,
+URL, branch and head) and to a per-run budget.
+"""
+
+from __future__ import annotations
+
+import re
+import urllib.parse
+from typing import Any
+
+#: API writes, as (method, path regex, kind). Paths are relative to ``/api/v4``
+#: and have no query string. Project ids are numeric: publish.py writes by id.
+API_WRITES: tuple[tuple[str, re.Pattern[str], str], ...] = (
+    ("POST", re.compile(r"^/projects/[1-9][0-9]*/merge_requests$"), "mr"),
+    (
+        "POST",
+        re.compile(
+            r"^/projects/[1-9][0-9]*/(issues|merge_requests)/[1-9][0-9]*/notes$"
+        ),
+        "note",
+    ),
+)
+
+#: Path segments that approve, merge or change approval state. Refused for every
+#: method, also when they appear percent-encoded.
+FORBIDDEN_SEGMENTS = (
+    "approve",
+    "unapprove",
+    "approvals",
+    "approval_rules",
+    "approval_settings",
+    "reset_approvals",
+    "merge",
+    "merge_when_pipeline_succeeds",
+    "cancel_merge_when_pipeline_succeeds",
+    "rebase",
+)
+_FORBIDDEN = re.compile(r"/(" + "|".join(FORBIDDEN_SEGMENTS) + r")(/|$)", re.IGNORECASE)
+
+#: The only branch a push may update.
+TOPIC_REF = re.compile(r"^refs/heads/khr/[A-Za-z0-9._-]{1,128}/[A-Za-z0-9._-]{1,128}$")
+_SHA = re.compile(r"^[0-9a-f]{40}$")
+
+#: Exact body keys per write kind; anything more (``merge_when_pipeline_succeeds``,
+#: ``approvals_before_merge``, ``assignee_ids``…) is refused.
+BODY_KEYS = {
+    "mr": {"source_branch", "target_branch", "title", "remove_source_branch", "squash"},
+    "note": {"body"},
+}
+
+#: Hard ceiling on writes in one run, whatever the plan says.
+MAX_WRITES_PER_RUN = 32
+
+
+class WriteRefused(Exception):
+    """A request outside the publisher's write allowlist."""
+
+
+def _views(path: str) -> list[str]:
+    bare = path.split("?", 1)[0].split("#", 1)[0]
+    views = [bare]
+    for _ in range(4):
+        nxt = urllib.parse.unquote(views[-1])
+        if nxt == views[-1]:
+            break
+        views.append(nxt)
+    return views
+
+
+def check_api(method: str, path: str, body: dict[str, Any] | None) -> str | None:
+    """Return the write kind (``mr``/``note``), None for a read, or raise WriteRefused."""
+    method = method.upper()
+    # Reads name a project by its quoted path (``grp%2Fdocs``), so only the path
+    # as sent is checked for them; writes are by numeric id, so every decoded view.
+    views = _views(path) if method != "GET" else _views(path)[:1]
+    if any(_FORBIDDEN.search(v) for v in views):
+        raise WriteRefused(
+            f"{method} {path.split('?')[0]}: approve and merge endpoints are never called"
+        )
+    if method == "GET":
+        return None
+    bare = path.split("?", 1)[0]
+    if bare != path:
+        raise WriteRefused(f"{method} {bare}: a write takes no query string")
+    for m, pattern, kind in API_WRITES:
+        if method == m and pattern.match(bare):
+            if not isinstance(body, dict) or set(body) != BODY_KEYS[kind]:
+                raise WriteRefused(
+                    f"{method} {bare}: body keys are not exactly {sorted(BODY_KEYS[kind])}"
+                )
+            if kind == "mr":
+                _check_mr_body(body)
+            elif not isinstance(body["body"], str):
+                raise WriteRefused("note body must be text")
+            return kind
+    raise WriteRefused(f"{method} {bare} is not in the publisher write allowlist")
+
+
+def _check_mr_body(body: dict[str, Any]) -> None:
+    source = body["source_branch"]
+    if not isinstance(source, str) or not TOPIC_REF.match(f"refs/heads/{source}"):
+        raise WriteRefused("an MR source branch must be a khr/<job>/<repo> topic")
+    if body["remove_source_branch"] is not False or body["squash"] is not False:
+        raise WriteRefused("an MR must keep its source branch and not squash")
+    title = body["title"]
+    if not isinstance(title, str) or not title.startswith("Draft: "):
+        raise WriteRefused("an MR must be created as a Draft")
+
+
+def check_push(refspec: str, lease: str) -> None:
+    """A push must be ``<sha>:refs/heads/khr/<job>/<repo>`` with a lease on that ref."""
+    src, sep, dst = refspec.partition(":")
+    if (
+        not sep
+        or src.startswith("+")
+        or not _SHA.match(src)
+        or not TOPIC_REF.match(dst)
+    ):
+        raise WriteRefused(
+            f"push {refspec!r} is not a fast-forward of a khr topic branch"
+        )
+    ref, sep, expect = lease.partition(":")
+    if not sep or ref != dst or (expect and not _SHA.match(expect)):
+        raise WriteRefused("a push must be leased against the verified topic tip")

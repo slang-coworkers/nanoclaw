@@ -6,13 +6,21 @@ One process, under one exclusive lock, does everything, so nothing can change
 between the checks and the writes. The manifest is the fixed install file
 (``/workspace/agent/khr-manifest.json``); there is no override. Without
 ``--execute`` it stops after writing ``verified.json`` and ``plan.json``.
-Publishing also needs ``"publishEnabled": true`` in the manifest **and**
-``KHR_PUBLISH_ENABLED=1`` in the environment; otherwise the result is
-``verified`` with the reason, and nothing is written.
+Publishing also needs ``"publishEnabled": true`` in the manifest; otherwise the
+result is ``verified`` with the reason, and nothing is written. That is the
+in-process second check. The publish switch itself is the gateway: the write
+key attached to this agent and the stage C rules of
+``container/spines/khr/gateway-rules.md``.
 
 These switches and checks stop a bad *package*. They are not the boundary
 against a misbehaving publisher agent: that is the gateway, which holds the only
-write key and allows only the endpoints listed in PORT.md.
+write key and allows only the endpoints in ``container/spines/khr/gateway-rules.md``.
+
+Every GitLab call and every push also goes through ``WriteGuard``: the static
+allowlist of ``write_policy.py`` (no PUT, PATCH or DELETE, never an approve or
+merge endpoint), bound to the verified plan (exact project, note target, URL,
+branch and head) with a per-run write budget. Verification gets a guard with no
+write allowance at all.
 
 Verification trusts nothing in the package:
 
@@ -91,6 +99,7 @@ from khrjob import (
     ste_title_findings,
     write_json,
 )
+from write_policy import MAX_WRITES_PER_RUN, WriteRefused, check_api, check_push
 
 DEFAULT_MANIFEST = "/workspace/agent/khr-manifest.json"
 DEFAULT_ROOT = "/workspace/agent/publish"
@@ -98,6 +107,9 @@ MAX_TOTAL = 512 * 1024 * 1024
 MAX_MEMBERS = 32
 MAX_SMALL = {"outcome.json": 4 << 20, "request.json": 4096, "note.md": 64 << 10}
 MAX_PAGES = 5
+READ_TIMEOUT = 60
+# A write may be held at the gateway for a human approval (gateway-rules.md, stages C1 and C2).
+WRITE_TIMEOUT = 900
 _BUNDLE = re.compile(r"^[A-Za-z0-9._-]{1,128}\.bundle$")
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 _JOB = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
@@ -128,7 +140,8 @@ def gitlab_api(base_url: str) -> Api:
         if data is not None:
             req.add_header("Content-Type", "application/json")
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            timeout = READ_TIMEOUT if method == "GET" else WRITE_TIMEOUT
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
                 if resp.geturl().split("?")[0] != (root + path).split("?")[0]:
                     raise PublishError(f"GitLab {method} was redirected")
                 return json.loads(resp.read() or b"null")
@@ -144,6 +157,84 @@ def gitlab_api(base_url: str) -> Api:
 
 def _project(path_or_id: str | int) -> str:
     return "/projects/" + urllib.parse.quote(str(path_or_id), safe="")
+
+
+class WriteGuard:
+    """Every GitLab call and push of one run, checked before it leaves the process.
+
+    The static shape comes from ``write_policy`` (the same allowlist as the
+    gateway's ``khr-publisher`` rules). On top of it, each write must be one the
+    verified plan names, and each is allowed once:
+
+    - a note: only the plan's note target, at most one;
+    - an MR: only ``POST`` on a plan project, from a plan topic to its target,
+      with the plan's title, at most one per plan MR;
+    - a push: only the plan's URL, topic and head, at most once each.
+
+    ``WriteGuard(api)`` with no plan allows reads only.
+    """
+
+    def __init__(self, api: Api, p: dict[str, Any] | None = None) -> None:
+        self._api = api
+        self._writes = 0
+        self._mrs: list[dict[str, Any]] = []
+        self._notes: list[str] = []
+        self._pushes: list[tuple[str, str, str]] = []
+        if p is not None:
+            self._mrs = [
+                {
+                    "path": f"{_project(mr['projectId'])}/merge_requests",
+                    "source_branch": mr["sourceBranch"],
+                    "target_branch": mr["targetBranch"],
+                    "title": mr["title"],
+                }
+                for mr in p["mergeRequests"]
+            ]
+            note = p["note"]
+            coll = "issues" if note["kind"] == "issue" else "merge_requests"
+            self._notes = [f"{_project(note['projectId'])}/{coll}/{note['iid']}/notes"]
+            self._pushes = [
+                (push["url"], f"refs/heads/{push['topicBranch']}", push["head"])
+                for push in p["pushes"]
+            ]
+
+    def _spend(self) -> None:
+        self._writes += 1
+        if self._writes > MAX_WRITES_PER_RUN:
+            raise PublishError("the per-run write budget is spent")
+
+    def __call__(
+        self, method: str, path: str, body: dict[str, Any] | None = None
+    ) -> Any:
+        try:
+            kind = check_api(method, path, body)
+        except WriteRefused as exc:
+            raise PublishError(f"write guard: {exc}") from exc
+        if kind == "note":
+            if path not in self._notes:
+                raise PublishError(f"write guard: no planned note for {path}")
+            self._notes.remove(path)
+        elif kind == "mr":
+            want = {**(body or {}), "path": path}
+            match = [m for m in self._mrs if all(m[k] == want.get(k) for k in m)]
+            if not match:
+                raise PublishError(f"write guard: no planned MR for {path}")
+            self._mrs.remove(match[0])
+        if kind is not None:
+            self._spend()
+        return self._api(method, path, body)
+
+    def push(self, url: str, refspec: str, lease: str) -> None:
+        """Check one push before it runs; raises PublishError."""
+        try:
+            check_push(refspec, lease)
+        except WriteRefused as exc:
+            raise PublishError(f"write guard: {exc}") from exc
+        head, _, ref = refspec.partition(":")
+        if (url, ref, head) not in self._pushes:
+            raise PublishError(f"write guard: no planned push of {ref}")
+        self._pushes.remove((url, ref, head))
+        self._spend()
 
 
 # --- git, always with the hardened job environment -----------------------------
@@ -771,11 +862,14 @@ def _preflight_mr(
     return reuse
 
 
-def _push(root: Path, key: str, push: dict[str, Any]) -> None:
+def _push(root: Path, key: str, push: dict[str, Any], guard: WriteGuard) -> None:
     fields = {k: push[k] for k in ("projectId", "topicBranch", "head")}
+    lease = f"refs/heads/{push['topicBranch']}:{push['remoteTopic'] or ''}"
+    refspec = f"{push['head']}:refs/heads/{push['topicBranch']}"
+    if push["remoteTopic"] != push["head"]:
+        guard.push(push["url"], refspec, lease)
     append_log(root, {"kind": "push-intent", "key": key, **fields})
     if push["remoteTopic"] != push["head"]:
-        lease = f"refs/heads/{push['topicBranch']}:{push['remoteTopic'] or ''}"
         _git(
             Path(push["quarantine"]),
             "push",
@@ -785,7 +879,7 @@ def _push(root: Path, key: str, push: dict[str, Any]) -> None:
             f"--force-with-lease={lease}",
             "--",
             push["url"],
-            f"{push['head']}:refs/heads/{push['topicBranch']}",
+            refspec,
         )
     append_log(root, {"kind": "push", "key": key, **fields})
 
@@ -830,13 +924,12 @@ def _ensure_mr(
 
 
 def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
-    if os.environ.get("KHR_PUBLISH_ENABLED") != "1":
-        raise PublishError("publishing is not enabled on this install")
     key = p["publicationKey"]
     log = read_log(root)
     done = [e for e in log if e.get("kind") == "done" and e.get("key") == key]
     if done:
         return {**done[-1]["result"], "repeat": True}
+    api = WriteGuard(api, p)
     me = api("GET", "/user", None)["id"]
     reuse = {
         mr["sourceBranch"]: _preflight_mr(api, mr, me, log) for mr in p["mergeRequests"]
@@ -853,7 +946,7 @@ def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
         for n in existing
     )
     for push in p["pushes"]:
-        _push(root, key, push)
+        _push(root, key, push, api)
     links = [
         _ensure_mr(root, key, api, mr, reuse[mr["sourceBranch"]])
         for mr in p["mergeRequests"]
@@ -899,7 +992,12 @@ def run(
         # large outlives it, and nothing untrusted reaches the cache.
         with tempfile.TemporaryDirectory(dir=root / "tmp") as tmp:
             verified, note_text = verify(
-                Path(args.package), args.sha256, manifest, Path(tmp), root, api
+                Path(args.package),
+                args.sha256,
+                manifest,
+                Path(tmp),
+                root,
+                WriteGuard(api),  # reads only
             )
             write_json(meta / "verified.json", verified)
             p = plan(verified, note_text, meta)
@@ -917,10 +1015,7 @@ def run(
             }
             if not args.execute:
                 return {**summary, "status": "verified", "published": False}
-            if (
-                manifest.get("publishEnabled") is not True
-                or os.environ.get("KHR_PUBLISH_ENABLED") != "1"
-            ):
+            if manifest.get("publishEnabled") is not True:
                 return {
                     **summary,
                     "status": "verified",
