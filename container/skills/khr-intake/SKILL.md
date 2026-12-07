@@ -84,7 +84,11 @@ One JSON file, install-local, **outside the repository checkout**. Intake refuse
 | `confirmTimeoutSeconds` | how long to wait for the line in `inbound.db`, default 30 |
 | `dataDir` | the install's `data/` directory, which holds `v2.db` and `v2-sessions/`. Default: the directory of `cliSocket` |
 
-GitLab is reached only through the install's credential gateway. Set `HTTPS_PROXY` to the gateway proxy URL and `SSL_CERT_FILE` to its CA. The gateway requires an agent identity on every request (a request without one is refused with `407`). So the proxy URL must carry the gateway identity of the `khr-intake` gateway agent, which gets the read-only GitLab key and GitLab API reads only (rule `khr-intake-allow` in `container/spines/khr/gateway-rules.md`). That URL is a credential: the operator puts it in a mode 0600 `EnvironmentFile` for the service. It is never committed, never written into the config file, and never logged. The gateway's GitLab token must be read-only (`read_api`), and the gateway also blocks write methods. Intake holds no GitLab token.
+GitLab is reached only through the install's credential gateway. Set `HTTPS_PROXY` to the gateway proxy URL and `SSL_CERT_FILE` to its CA. The gateway requires an agent identity on every request (a request without one is refused with `407`). So the proxy URL must carry the gateway identity of the `khr-intake` gateway agent, which gets the read-only GitLab key and GitLab API reads only (rule `khr-intake-allow` in `container/spines/khr/gateway-rules.md`). That URL is a credential: the operator puts it in a mode 0600 `EnvironmentFile` for the service. It is never committed, never written into the config file, and never logged.
+
+**Use the khr gateway's host port.** The gateway's container config (the OneCLI SDK's `getContainerConfig`) gives the proxy port **inside** the gateway container. Intake runs on the host, so its proxy URL must use the port that the khr gateway container publishes on the host: `docker port <khr gateway container> <proxy port>/tcp`. Never use the in-container port as-is. Another OneCLI gateway on the same host (another install's) can own that port on the host. A URL with it reaches the wrong gateway, which refuses the request (an invalid agent token): no data is at risk, but intake cannot read GitLab. Check the mapping before you write the env file.
+
+The gateway's GitLab token must be read-only (`read_api`), and the gateway also blocks write methods. Intake holds no GitLab token.
 
 ## Commands
 

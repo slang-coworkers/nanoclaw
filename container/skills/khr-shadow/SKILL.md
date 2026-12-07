@@ -20,6 +20,8 @@ The tool uses **two gateway identities**, each with its own mode 0600 `Environme
 | `khr-intake` | `HTTPS_PROXY` (intake's proxy URL, the same file as the intake service) | GitLab, `GET /api/v4/*` only |
 | `khr-shadow-judge` | `KHR_SHADOW_JUDGE_PROXY` (the judge's proxy URL) | the inference host only (`khr-shadow-judge-inference`) |
 
+Both URLs use the khr gateway's **host** port mapping (`docker port <khr gateway container> <proxy port>/tcp`), never the in-container proxy port that the gateway's container config gives. Another OneCLI gateway on the same host can own that port; a URL with it reaches the wrong gateway, which refuses the request (see khr-intake's SKILL.md). Check the mapping before you write either env file.
+
 The judge's child gets `KHR_SHADOW_JUDGE_PROXY` as its only proxy (`HTTPS_PROXY`, `HTTP_PROXY` and their lower-case forms), plus the CA variables. The inherited intake proxy, `ALL_PROXY` and `NO_PROXY` never reach it, and `judge.envPassthrough` cannot bring them back. Without `KHR_SHADOW_JUDGE_PROXY` the judge does not run: undecided pairs stay `undecided`, not final, with the reason `judge-capabilities: KHR_SHADOW_JUDGE_PROXY is not set`, and no attempt is spent. Both URLs are credentials: they are never committed, written into the config, or logged; the tool never prints either.
 
 | Script | Role |
