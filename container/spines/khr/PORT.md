@@ -296,7 +296,7 @@ The pieces are in this branch. None of them can write until the operator complet
   The model writes no text that reaches GitLab. See `khr-publishing/SKILL.md`.
 - **Reply.** The one-line `KHR_PUBLISH={...}` result goes back to `khrbotnv`, which relays the links or the refusal to the thread.
 
-**Trust boundary.** `publish.py` stops a bad *package*: one crafted by a compromised or prompt-injected khrbotnv. It is not the boundary against a misbehaving publisher *agent*, which could call git or the API directly. That boundary is the gateway, which holds the only write key and attaches it to this agent alone. Its rules narrow writes to the endpoints the script uses on manifest projects. They do not check branch names, content, or which job a write belongs to: a misbehaving agent could still push any branch or post any note within those endpoints. Closing that gap takes either per-`POST` OneCLI approvals (a human checks each receive-pack, MR and note), or moving publishing out of the agent into a host-side process. The second is a core change.
+**Trust boundary.** `publish.py` stops a bad *package*: one crafted by a compromised or prompt-injected khrbotnv. It is not the boundary against a misbehaving publisher *agent*, which could call git or the API directly. That boundary is the gateway, which holds the only write key and attaches it to this agent alone. The rules (`gateway-rules.md`, one set for the single bot account) narrow writes to the three endpoints the script uses, refuse every approve, merge and rebase endpoint for every agent, allow MRs only from `khr/*` as a Draft, and hold each write for a human approval. They cannot see which project, which refs a push updates, push options, or note text: those need GitLab-side settings (protected target branches, the bot's role), or publishing moved out of the agent into a host-side process, which is a core change. Inside the script, `WriteGuard` (`write_policy.py`) refuses any write outside the same allowlist or outside the verified plan, with a per-run budget.
 
 **Residual risk with a trusted publisher agent.** A compromised khrbotnv can choose which in-scope issue gets the note, and which job name (and so topic branch) its verified commits go to. It cannot publish unverified history, write outside the manifest projects, rewrite or force-push a branch, or touch an MR the publisher didn't create.
 
@@ -307,13 +307,8 @@ The pieces are in this branch. None of them can write until the operator complet
    - its own manifest at `/workspace/agent/khr-manifest.json`, with `jobRepositories` and `"publishEnabled": true`;
    - `coworkers/khr-publisher.yaml`, added through an nv-main path-guard change, because `.github/nv-path-guard/nv-khr.txt` is nv-main-owned.
 2. Destinations: `khrbotnv → khr-publisher` and `khr-publisher → khrbotnv`, and nothing else.
-3. In the khr OneCLI only: a GitLab write key attached to `khr-publisher` alone (selective mode). Rules allow:
-   - `GET`: `/api/v4/user`; and `/api/v4/projects/:id`, `…/issues/:iid`, `…/merge_requests[/:iid]` and `…/notes` for manifest projects;
-   - `POST`: `…/merge_requests` and `…/issues|merge_requests/:iid/notes`;
-   - smart HTTP `git-upload-pack` and `git-receive-pack`, for manifest projects only.
-
-   Everything else is blocked, including approve, merge, `PUT` and `DELETE`. Optionally, approval-gate the `POST`s (see above).
-4. Set `KHR_PUBLISH_ENABLED=1` in the publisher's container env. Do one supervised publish to a scratch private project before any real one.
+3. In the khr OneCLI only: move the rules to stage C1 of `gateway-rules.md` (exact list, order and verification checklist in `gateway-rules.json`), with the GitLab write key attached to `khr-publisher` alone (selective mode). In C1 the publisher may write only to the private scratch project, and every push, MR and note is held for a human approval. Approve, merge, `PUT`, `PATCH` and `DELETE` stay blocked for every agent.
+4. **Open: the env switch cannot be set.** Nothing forwards `KHR_PUBLISH_ENABLED` into a container (see "The publish switch" in `gateway-rules.md`), so `publish.py` always returns `verified`. Proposed: drop the env check; `publishEnabled` stays the in-process switch; the gateway write key and rules are the real one. Then do one supervised publish to the scratch project in C1, and move to C2 (real projects, writes still approved) only after it passes.
 
 ## Takeover: history import
 

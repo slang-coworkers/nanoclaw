@@ -54,4 +54,6 @@ Every step is journaled in `publish-log.jsonl`, with the intent written and fsyn
 4. **MR.** Reuse the Draft MR, or create it.
 5. **Note.** Post `note.md` with quick-action lines (`/close`, `/ready`…) and HTML comments escaped, plus the MR links and a trailing marker. The thread is checked for the marker before any write, and a note with that marker is never posted again.
 
-Publishing needs `"publishEnabled": true` in the manifest **and** `KHR_PUBLISH_ENABLED=1`. These switches stop a bad *package*. The boundary against a misbehaving agent is the gateway, which holds the only write key.
+Every GitLab call and every push passes `WriteGuard` first (`scripts/write_policy.py`). It allows only the three writes above, each only as the verified plan names it, once, within a per-run budget. It refuses every `PUT`, `PATCH` and `DELETE`, and every approve, unapprove, merge or rebase endpoint. A bot never approves or merges an MR.
+
+Publishing needs `"publishEnabled": true` in the manifest **and** `KHR_PUBLISH_ENABLED=1`. These switches stop a bad *package*. Today nothing forwards `KHR_PUBLISH_ENABLED` into the container, so the script cannot publish yet (see "The publish switch" in `gateway-rules.md`). The boundary against a misbehaving agent is the gateway, which holds the only write key. Its rules are in `container/spines/khr/gateway-rules.md`.
