@@ -38,10 +38,12 @@ describe('coworkerModels', () => {
   });
 
   it("an OpenCode group's own values, with the provider from its container config", () => {
+    // The install's open default names the main model of a group that sets none, and that default
+    // changes with the operator's choice, so the fixture names the main model it expects.
     const card = coworkerModels(
       { folder: 'oc', agent_provider: null },
       { provider: 'opencode', critic_model: 'openai/openai/gpt-6.1-sol' },
-      ENV,
+      { ...ENV, NANOCLAW_OPEN_MODEL: 'nvidia/zai-org/glm-5.3' },
     );
     expect(card.provider).toBe('opencode');
     expect(card.roles.map((r) => [r.role, r.model, r.openWeights])).toEqual([

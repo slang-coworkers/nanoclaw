@@ -473,6 +473,7 @@ describe('open-weights pricing keys', () => {
     const { isOpenWeightsModel } = await import('./codex-costs.js');
     expect(isOpenWeightsModel('openai/nvidia/zai-org/glm-5.3')).toBe(true);
     expect(isOpenWeightsModel('nvidia/moonshotai/kimi-k3')).toBe(true);
+    expect(isOpenWeightsModel('nvidia/moonshotai/kimi-k3.1-pro')).toBe(true);
     expect(isOpenWeightsModel('openai/openai/gpt-6-sol')).toBe(false);
     expect(isOpenWeightsModel('aws/anthropic/bedrock-claude-opus-5-5')).toBe(false);
     expect(isOpenWeightsModel(undefined)).toBe(false);
