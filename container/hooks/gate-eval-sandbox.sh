@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse hook (matcher: Bash|mcp__slang-mcp__discord_send_message|
 # mcp__slang-mcp__github_create_or_update_file|mcp__nanoclaw__append_learning|McpScript|
-# Write|Edit|MultiEdit|NotebookEdit):
+# Write|Edit|MultiEdit|NotebookEdit|WebFetch|mcp__.*github.*|Read|Grep|Glob):
 # keep an evaluation copy of a
 # coworker from writing anywhere but the evaluation fork.
 #
@@ -24,7 +24,16 @@
 #     allowed repo, and curl/wget/python/node calls to api.github.com that
 #     mutate (the same method/field shapes gate-critique-on-deliver.sh
 #     recognises). GraphQL mutations are refused outright because their target
-#     cannot be read from the command.
+#     cannot be read from the command;
+#   - any read of the review threads or comments of a repository in
+#     EVAL_HIDDEN_THREAD_REPOS (default shader-slang/slang), by Bash, WebFetch or a
+#     GitHub MCP tool: a review task replays one of its pull requests, and what the
+#     human reviewers wrote there is the answer key;
+#   - any read of the shared wiki and learnings (/workspace/shared, EVAL_SHARED_DIR):
+#     production coworkers wrote them while working on the very pull requests the
+#     bank replays, so they carry what the reviewers asked for. Read/Grep/Glob on a
+#     path inside it or above it (a search of / or /workspace reaches it), and a Bash
+#     command that names it or runs from inside it.
 # Everything that only reads stays allowed. The classification lives in
 # lib/eval_sandbox.py so it can be unit-tested; this script handles activation,
 # the MCP tools and the fail-closed path when python3 is missing.
@@ -40,6 +49,23 @@ fi
 INPUT=$(cat)
 TOOL=$(echo "$INPUT" | jq -r '.tool_name // ""')
 ALLOWED="${EVAL_ALLOWED_REPOS:-slang-coworkers/slang-eval}"
+SHARED="$(realpath -m -- "${EVAL_SHARED_DIR:-/workspace/shared}")"
+CWD=$(echo "$INPUT" | jq -r '.cwd // ""')
+
+# True when PATH, resolved against the hook's cwd, is the shared directory, inside it,
+# or one of its ancestors (a recursive search of /workspace or / reaches it).
+reaches_shared() {
+  local p="$1"
+  case "$p" in /*) ;; *) p="${CWD:-$OVERLAY_DIR}/$p" ;; esac
+  p="$(realpath -m -- "$p")"
+  case "$p/" in "$SHARED/"*) return 0 ;; esac
+  case "$SHARED/" in "${p%/}/"*) return 0 ;; esac
+  return 1
+}
+
+deny_shared() {
+  deny "a read of the shared wiki or learnings ($SHARED): production coworkers wrote them while working on the pull requests the evaluation replays, so they carry the answer key; skip the shared recall step and work from the task and the repository"
+}
 
 deny() {
   cat >&2 << EOF
@@ -79,7 +105,6 @@ case "$TOOL" in
     # first, so a note one trial writes about its pull request reaches the next
     # repeat of the same task, and the repeats stop being independent draws.
     FILE=$(echo "$INPUT" | jq -r '.tool_input.file_path // .tool_input.notebook_path // ""')
-    CWD=$(echo "$INPUT" | jq -r '.cwd // ""')
     case "$FILE" in /*) ;; *) FILE="${CWD:-$OVERLAY_DIR}/$FILE" ;; esac
     case "$(realpath -m -- "$FILE")/" in
       "$(realpath -m -- "$OVERLAY_DIR")/memory/"*)
@@ -88,16 +113,36 @@ case "$TOOL" in
     esac
     exit 0
     ;;
-  Bash) ;;
+  Read | Grep | Glob)
+    # Read names a file; Grep and Glob search `path` (default the cwd), and a Glob
+    # pattern may itself be absolute.
+    while IFS= read -r P; do
+      reaches_shared "$P" && deny_shared
+    done < <(echo "$INPUT" | jq -r '.tool_input | [.file_path, .path, .notebook_path] | map(select(. != null and . != "")) | if length == 0 then ["."] else . end | .[]')
+    PATTERN=$(echo "$INPUT" | jq -r '.tool_input.pattern // ""')
+    if [ "$TOOL" = Glob ] && [ "${PATTERN#/}" != "$PATTERN" ]; then
+      reaches_shared "${PATTERN%%[*?[{]*}" && deny_shared
+    fi
+    exit 0
+    ;;
+  Bash)
+    COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // ""')
+    # A cwd inside the shared mount; the mount by name or relative to /workspace; or
+    # the bare /workspace or / that a recursive grep/find/ls -R descends from.
+    case "$(realpath -m -- "${CWD:-/}")/" in "$SHARED/"*) deny_shared ;; esac
+    if grep -qE '(^|[^[:alnum:]_.-])(/workspace/shared|shared/(wiki|learnings))([^[:alnum:]_.-]|$)|(^|[[:space:]=])(/workspace/?|/)([[:space:]"'"'"';|&)]|$)' <<< "$COMMAND"; then
+      deny_shared
+    fi
+    # Only commands that can reach GitHub need the classifier; everything else is
+    # local work and passes without spawning python.
+    if ! grep -qiE '(^|[^[:alnum:]_./-])gh([[:space:]]|$)|git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?push|github\.com' <<< "$COMMAND"; then
+      exit 0
+    fi
+    ;;
+  # The classifier judges these for review-thread reads (a PR page, a comments tool).
+  WebFetch | mcp__*) ;;
   *) exit 0 ;;
 esac
-
-COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // ""')
-# Only commands that can reach GitHub need the classifier; everything else is
-# local work and passes without spawning python.
-if ! grep -qiE '(^|[^[:alnum:]_./-])gh([[:space:]]|$)|git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?push|github\.com' <<< "$COMMAND"; then
-  exit 0
-fi
 
 LIB="$(dirname "${BASH_SOURCE[0]}")/lib/eval_sandbox.py"
 if ! command -v python3 > /dev/null 2>&1 || [ ! -f "$LIB" ]; then

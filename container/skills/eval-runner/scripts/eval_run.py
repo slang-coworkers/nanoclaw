@@ -800,6 +800,17 @@ def judge_env(environ: dict | None = None, model: str | None = None) -> dict[str
     return out
 
 
+def review_text_chars(answer: dict) -> int:
+    """Characters of review text in a review answer: the summary plus every finding's
+    comment. The same measure the review-length gate applies before a review is posted,
+    so an eval cap and the production cap count the same thing."""
+    total = len(answer.get("summary")) if isinstance(answer.get("summary"), str) else 0
+    for finding in answer.get("findings") or []:
+        if isinstance(finding, dict) and isinstance(finding.get("comment"), str):
+            total += len(finding["comment"])
+    return total
+
+
 def verifier_judge_model(verifier_dir: str) -> str | None:
     """The judge model the verifier's summary.json names (a review verifier writes it as
     `judge`, a reply verifier as `judge.model`), or None when no judge ran."""
@@ -1031,6 +1042,7 @@ class JobConfig:
     compare: str | None = None
     retry_from: str | None = None
     ci_check: str | None = None
+    answer_cap_chars: int = 0
     judge_model: str | None = None
 
 
@@ -1192,6 +1204,15 @@ class EvalJob:
                 answer_file = os.path.join(answer_dir(self.cfg.group_dir, task.id, trial.repeat), "answer.json")
                 reward, why = score_triage(task, answer_file, verifier_dir, self.run, self.cfg.judge_model)
                 trial.judge_model = verifier_judge_model(verifier_dir)
+                if reward is not None and self.cfg.answer_cap_chars and task.kind == "review":
+                    # The cap is a gate failure, not a quality judgement: in production the
+                    # review-length gate refuses the post, so the review never reaches anyone.
+                    chars = review_text_chars(answer)
+                    if chars > self.cfg.answer_cap_chars:
+                        reward = 0.0
+                        self._write_reward(verifier_dir, 0.0)
+                        why = (f"{why}; over the {self.cfg.answer_cap_chars:,}-character cap "
+                               f"({chars:,} characters of review text): scored 0 as a gate failure")
                 self._finish(trial, SCORED if reward is not None else UNKNOWN, reward, why)
                 return True
         else:
@@ -1381,7 +1402,7 @@ def summarize(cfg: JobConfig, trials: list[Trial], budget: Budget, started_at: f
         "cost_estimate_usd": round(budget.estimate_usd(), 4),
         "budget_usd": cfg.budget_usd, "stopped_for_budget": stopped_for_budget,
         "concurrency": cfg.concurrency, "compare": cfg.compare, "compare_job": cfg.compare,
-        "retry_from": cfg.retry_from,
+        "retry_from": cfg.retry_from, "answer_cap_chars": cfg.answer_cap_chars,
         "frozen": frozen,
     }
 
@@ -1740,6 +1761,10 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--claude-dir", help="the eval group's .claude-shared, when mounted: its transcripts and Claude "
                    "state count as leftovers (eval_reset.py checks them on the host either way)")
     p.add_argument("--shared", default=DEFAULT_SHARED, help="the shared learnings and wiki mount (default %(default)s)")
+    p.add_argument("--answer-cap-chars", type=int, default=0,
+                   help="review kind: an answer whose review text (summary plus every finding comment) exceeds this "
+                        "many characters scores 0 as a gate failure, the way the review-length gate refuses it in "
+                        "production; 0 = no cap (baselines)")
     p.add_argument("--resume", metavar="JOB_ID",
                    help="continue an interrupted job: keep its finished trials, poll its running ones again and "
                         "dispatch only the trials it never dispatched (same arguments as the first run)")
@@ -1796,6 +1821,7 @@ def main(argv: list[str] | None = None) -> int:
         limit=args.limit, repeats=repeats, poll_interval_sec=args.poll_interval, ci_grace_sec=args.ci_grace_sec, ci_check=args.ci_check or None,
         judge_model=args.judge_model or None,
         reports_dir=args.reports, compare=args.compare, retry_from=args.retry_from,
+        answer_cap_chars=max(0, args.answer_cap_chars or 0),
     )
     tasks = load_bank(cfg.bank, cfg.kind, log)
     if args.limit > 0:
@@ -1866,6 +1892,8 @@ def main(argv: list[str] | None = None) -> int:
             "host (or restores the guidance), then the job starts again")
         return 2
     if args.dry_run:
+        if cfg.answer_cap_chars:
+            log(f"answer cap: a review answer over {cfg.answer_cap_chars:,} characters of review text scores 0")
         for t, k in plan:
             cmd = dispatcher.command(t, k, build_prompt(t, k, cfg.fork))
             log(f"{trial_id(t.id, k)}: ncl {' '.join(cmd[:8])} --prompt <{len(cmd[-1])} chars> --json  "
