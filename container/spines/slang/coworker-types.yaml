@@ -15,7 +15,7 @@ slang-common:
   skill-source: shader-slang/slang-skills@main
   identity: container/spines/slang/identity/compiler-engineer.md
   invariants:
-    - container/spines/slang/invariants/abi-stability.md
+    - container/spines/slang/invariants/code-craft.md
   context:
     - container/spines/slang/context/layout.md
     - container/spines/slang/context/bot-disclaimer.md
@@ -57,7 +57,7 @@ slang-writer:
   project: slang
   extends: slang-common
   invariants:
-    # Writer-only ABI/PR/commit rules. Inherited by slang-fixer.
+    # Checkout/test/PR/reply rules; also on fixer + reviewer.
     - container/spines/slang/invariants/code-changes.md
   skills:
     - slang-code-writer
