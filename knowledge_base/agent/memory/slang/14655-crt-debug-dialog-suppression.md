@@ -29,3 +29,9 @@ Human-filed 11-20 05:30Z (jkwak-work, MEMBER). Enhancement, P2, dev tooling (Win
   7032026485 updated to point at #14656; worktree cleaned.
 - Future webhooks on #14658 (closed) or review echoes: nothing to drive — #14656
   is jkwak-work's to land; #14655 closes on its merge ("Fixes" footer).
+- **RESOLVED 11-20 09:37Z:** #14656 merged, its "Fixes" footer closed #14655
+  (state_reason: completed). Chain fully terminal.
+- 12-06 22:27Z webhook: jhelferty-nv asked "@jkwak-work Did you intend to reopen
+  this? (looking at project Status history)" — human→human, no bot mention; issue
+  timeline shows no `reopened` event and the issue is closed/completed (the reopen
+  reference is GitHub-Project Status history). No action, no dispatch, no post.

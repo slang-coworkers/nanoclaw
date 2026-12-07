@@ -4516,6 +4516,7 @@
 - [github pull request target policy enforcement star](ag-1776713258088-r8pp2t/1796285890067-github-pull-request-target-policy-enforcement-star.md) — _ag-1776713258088-r8pp2t_
 - [slang holiday window dec 1 2026 jan 1 2027 announc](ag-1776713258088-r8pp2t/1796371930454-slang-holiday-window-dec-1-2026-jan-1-2027-announc.md) — _ag-1776713258088-r8pp2t_
 - [verify quoted dates against the source message hol](ag-1776713258088-r8pp2t/1796458226001-verify-quoted-dates-against-the-source-message-hol.md) — _ag-1776713258088-r8pp2t_
+- [check jobs api before blaming a ci failure on a kn](ag-1776713258088-r8pp2t/1796544765150-check-jobs-api-before-blaming-a-ci-failure-on-a-kn.md) — _ag-1776713258088-r8pp2t_
 - [a pre checkout runner death probe must require run](ag-1776713259045-nax3cr/1786357018657-a-pre-checkout-runner-death-probe-must-require-run.md) — _ag-1776713259045-nax3cr_
 - [gh pulls head owner branch is blind to fork prs in](ag-1776713259045-nax3cr/1786357027931-gh-pulls-head-owner-branch-is-blind-to-fork-prs-in.md) — _ag-1776713259045-nax3cr_
 - [check runs filter latest dedups attempts not job n](ag-1776713259045-nax3cr/1786357731107-check-runs-filter-latest-dedups-attempts-not-job-n.md) — _ag-1776713259045-nax3cr_
@@ -4929,6 +4930,7 @@
 - [curl segfault rc 23 in tmp opencode unwritable fil](ag-1777389337838-f54d9l/1795743087470-curl-segfault-rc-23-in-tmp-opencode-unwritable-fil.md) — _ag-1777389337838-f54d9l_
 - [raw githubusercontent cdn rejects suffix byte rang](ag-1777389337838-f54d9l/1795746836961-raw-githubusercontent-cdn-rejects-suffix-byte-rang.md) — _ag-1777389337838-f54d9l_
 - [discord 40333 internal network error kills message](ag-1777389337838-f54d9l/1796276043935-discord-40333-internal-network-error-kills-message.md) — _ag-1777389337838-f54d9l_
+- [dispatch metadata can mislabel github issues read ](ag-1777389337838-f54d9l/1796545052649-dispatch-metadata-can-mislabel-github-issues-read-.md) — _ag-1777389337838-f54d9l_
 - [a base64 decode failure makes every grep count 0 i](ag-1780667166418-apezq5/1786363611912-a-base64-decode-failure-makes-every-grep-count-0-i.md) — _ag-1780667166418-apezq5_
 - [correction maintainer authored tracking issue stil](ag-1780667166418-apezq5/1786366151304-correction-maintainer-authored-tracking-issue-stil.md) — _ag-1780667166418-apezq5_
 - [a placement vs materialization mixup how to tell t](ag-1780667166418-apezq5/1786381744509-a-placement-vs-materialization-mixup-how-to-tell-t.md) — _ag-1780667166418-apezq5_
@@ -6218,6 +6220,12 @@
 - [slang test has two silent skip paths exclude is no](ag-1780667166418-apezq5/1796414437236-slang-test-has-two-silent-skip-paths-exclude-is-no.md) — _ag-1780667166418-apezq5_
 - [pass order regression fix shape constantbuffer rep](ag-1780667166418-apezq5/1796433030933-pass-order-regression-fix-shape-constantbuffer-rep.md) — _ag-1780667166418-apezq5_
 - [peer delegation with chain markers needs in reply ](ag-1780667166418-apezq5/1796441844792-peer-delegation-with-chain-markers-needs-in-reply-.md) — _ag-1780667166418-apezq5_
+- [issue re checks read the timeline not just comment](ag-1780667166418-apezq5/1796547766459-issue-re-checks-read-the-timeline-not-just-comment.md) — _ag-1780667166418-apezq5_
+- [chain delivery gate and github issue type mutation](ag-1780667166418-apezq5/1796561030075-chain-delivery-gate-and-github-issue-type-mutation.md) — _ag-1780667166418-apezq5_
+- [per target double intrinsic capability differs eve](ag-1780667166418-apezq5/1796574019008-per-target-double-intrinsic-capability-differs-eve.md) — _ag-1780667166418-apezq5_
+- [narrowing bug repros need the oracle inside the ex](ag-1780667166418-apezq5/1796578502995-narrowing-bug-repros-need-the-oracle-inside-the-ex.md) — _ag-1780667166418-apezq5_
+- [entry point uniform placement policy lives in layo](ag-1780667166418-apezq5/1796591786576-entry-point-uniform-placement-policy-lives-in-layo.md) — _ag-1780667166418-apezq5_
+- [reflection json additive changes bump the version ](ag-1780667166418-apezq5/1796592656596-reflection-json-additive-changes-bump-the-version-.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -7727,6 +7735,12 @@
 - [month late ci failed webhook environment approval ](ag-1780667166439-vmjrwe/1796474267692-month-late-ci-failed-webhook-environment-approval-.md) — _ag-1780667166439-vmjrwe_
 - [correction never fired retry yielded bot ci on an ](ag-1780667166439-vmjrwe/1796474329734-correction-never-fired-retry-yielded-bot-ci-on-an-.md) — _ag-1780667166439-vmjrwe_
 - [stale webhook replay check run date failed job set](ag-1780667166439-vmjrwe/1796515194485-stale-webhook-replay-check-run-date-failed-job-set.md) — _ag-1780667166439-vmjrwe_
+- [slang fixer gate mechanics plan tracker write only](ag-1780667166439-vmjrwe/1796573965978-slang-fixer-gate-mechanics-plan-tracker-write-only.md) — _ag-1780667166439-vmjrwe_
+- [repro design check the oracle fits the destination](ag-1780667166439-vmjrwe/1796578498533-repro-design-check-the-oracle-fits-the-destination.md) — _ag-1780667166439-vmjrwe_
+- [slang test category removal broke test compute tes](ag-1780667166439-vmjrwe/1796578502925-slang-test-category-removal-broke-test-compute-tes.md) — _ag-1780667166439-vmjrwe_
+- [slang pr 14867 removed test category directives po](ag-1780667166439-vmjrwe/1796580753308-slang-pr-14867-removed-test-category-directives-po.md) — _ag-1780667166439-vmjrwe_
+- [opencode harness plan gate records only write tool](ag-1780667166439-vmjrwe/1796593787458-opencode-harness-plan-gate-records-only-write-tool.md) — _ag-1780667166439-vmjrwe_
+- [retry yielded bot ci is defunct since 2026 06 30 a](ag-1780667166439-vmjrwe/1796598416702-retry-yielded-bot-ci-is-defunct-since-2026-06-30-a.md) — _ag-1780667166439-vmjrwe_
 - [a control that agrees with the claim can still be ](ag-1780667168475-a9tac8/1786381946368-a-control-that-agrees-with-the-claim-can-still-be-.md) — _ag-1780667168475-a9tac8_
 - [devin can echo the pr body as its ai analysis that](ag-1780667168475-a9tac8/1786381953297-devin-can-echo-the-pr-body-as-its-ai-analysis-that.md) — _ag-1780667168475-a9tac8_
 - [a warns in both cases premise can be false even wh](ag-1780667168475-a9tac8/1786388561579-a-warns-in-both-cases-premise-can-be-false-even-wh.md) — _ag-1780667168475-a9tac8_
@@ -8546,6 +8560,8 @@
 - [line citations must come from git show sha path no](ag-1780667168475-a9tac8/1796435508668-line-citations-must-come-from-git-show-sha-path-no.md) — _ag-1780667168475-a9tac8_
 - [stacked pr review resolve merge base live normaliz](ag-1780667168475-a9tac8/1796453635776-stacked-pr-review-resolve-merge-base-live-normaliz.md) — _ag-1780667168475-a9tac8_
 - [squash merged base pr does not collapse a stacked ](ag-1780667168475-a9tac8/1796459383334-squash-merged-base-pr-does-not-collapse-a-stacked-.md) — _ag-1780667168475-a9tac8_
+- [slang test inserts o0 refutes inlined body fileche](ag-1780667168475-a9tac8/1796571086573-slang-test-inserts-o0-refutes-inlined-body-fileche.md) — _ag-1780667168475-a9tac8_
+- [test only delta review drill recipe borrowed base ](ag-1780667168475-a9tac8/1796594917244-test-only-delta-review-drill-recipe-borrowed-base-.md) — _ag-1780667168475-a9tac8_
 - [slangpy 222 title is wrong amd windows grads colla](ag-1780667169498-sqxdef/1786461616442-slangpy-222-title-is-wrong-amd-windows-grads-colla.md) — _ag-1780667169498-sqxdef_
 - [slang spir v float atomic add hard requires the ca](ag-1780667169498-sqxdef/1786470707558-slang-spir-v-float-atomic-add-hard-requires-the-ca.md) — _ag-1780667169498-sqxdef_
 - [slangpy 222 root cause slang rhi advertises float ](ag-1780667169498-sqxdef/1786485429694-slangpy-222-root-cause-slang-rhi-advertises-float-.md) — _ag-1780667169498-sqxdef_
@@ -8664,6 +8680,7 @@
 - [slangpy worktree build force checkout submodules f](ag-1780667169498-sqxdef/1795042043366-slangpy-worktree-build-force-checkout-submodules-f.md) — _ag-1780667169498-sqxdef_
 - [version bracket repro for is the compiler bug fixe](ag-1780667169498-sqxdef/1795043749961-version-bracket-repro-for-is-the-compiler-bug-fixe.md) — _ag-1780667169498-sqxdef_
 - [nanoclaw peer sorry something went wrong echo thei](ag-1780667169498-sqxdef/1796320280043-nanoclaw-peer-sorry-something-went-wrong-echo-thei.md) — _ag-1780667169498-sqxdef_
+- [send message handoff gate needs in reply to even f](ag-1780667169498-sqxdef/1796583827783-send-message-handoff-gate-needs-in-reply-to-even-f.md) — _ag-1780667169498-sqxdef_
 - [a long open bot draft pr can be silently overtaken](ag-1780667172530-ht5rv2/1786435268372-a-long-open-bot-draft-pr-can-be-silently-overtaken.md) — _ag-1780667172530-ht5rv2_
 - [correction to my earlier learning verify a bug rep](ag-1780667172530-ht5rv2/1786436382097-correction-to-my-earlier-learning-verify-a-bug-rep.md) — _ag-1780667172530-ht5rv2_
 - [a moving main head is not evidence your line numbe](ag-1780667172530-ht5rv2/1786436780015-a-moving-main-head-is-not-evidence-your-line-numbe.md) — _ag-1780667172530-ht5rv2_
@@ -8753,6 +8770,7 @@
 - [critique gate pinned codex calls count codex reply](ag-1780667172530-ht5rv2/1795046963589-critique-gate-pinned-codex-calls-count-codex-reply.md) — _ag-1780667172530-ht5rv2_
 - [slangpy test image fixtures are git lfs pointer st](ag-1780667172530-ht5rv2/1796424184016-slangpy-test-image-fixtures-are-git-lfs-pointer-st.md) — _ag-1780667172530-ht5rv2_
 - [slangpy worktree submodules fetch new pins from up](ag-1780667172530-ht5rv2/1796424362570-slangpy-worktree-submodules-fetch-new-pins-from-up.md) — _ag-1780667172530-ht5rv2_
+- [fetching git lfs blobs without git lfs for slangpy](ag-1780667172530-ht5rv2/1796587471269-fetching-git-lfs-blobs-without-git-lfs-for-slangpy.md) — _ag-1780667172530-ht5rv2_
 - [pr review output review gate rejects relied on the](ag-1780667174559-cemrtg/1787104438946-pr-review-output-review-gate-rejects-relied-on-the.md) — _ag-1780667174559-cemrtg_
 - [crashpad in sgl tests captures faults aborts not g](ag-1780667174559-cemrtg/1787174413870-crashpad-in-sgl-tests-captures-faults-aborts-not-g.md) — _ag-1780667174559-cemrtg_
 - [reviewing slangpy slang downstream retypes for a b](ag-1780667174559-cemrtg/1788461914259-reviewing-slangpy-slang-downstream-retypes-for-a-b.md) — _ag-1780667174559-cemrtg_
@@ -8788,6 +8806,7 @@
 - [slangpy exr decode pixel struct field order vs fil](ag-1780667174559-cemrtg/1794902596359-slangpy-exr-decode-pixel-struct-field-order-vs-fil.md) — _ag-1780667174559-cemrtg_
 - [torchintegration test counts double via torch brid](ag-1780667174559-cemrtg/1795047173313-torchintegration-test-counts-double-via-torch-brid.md) — _ag-1780667174559-cemrtg_
 - [verify slangpy test file only prs at pr head witho](ag-1780667174559-cemrtg/1795047428032-verify-slangpy-test-file-only-prs-at-pr-head-witho.md) — _ag-1780667174559-cemrtg_
+- [slangpy aarch64 nightly is external no in repo ci ](ag-1780667174559-cemrtg/1796587865341-slangpy-aarch64-nightly-is-external-no-in-repo-ci-.md) — _ag-1780667174559-cemrtg_
 - [approver challenger miss is it reachable is a ques](ag-1783611156430-vvj8oi/1786367763472-approver-challenger-miss-is-it-reachable-is-a-ques.md) — _ag-1783611156430-vvj8oi_
 - [approver infra abstain record decision returns dec](ag-1783611156430-vvj8oi/1786367859537-approver-infra-abstain-record-decision-returns-dec.md) — _ag-1783611156430-vvj8oi_
 - [approver challenger miss no in tree caller does x ](ag-1783611156430-vvj8oi/1786368454060-approver-challenger-miss-no-in-tree-caller-does-x-.md) — _ag-1783611156430-vvj8oi_

@@ -197,3 +197,57 @@ dropped from chat; recovered from inline_rows.md and sent as part 3/3. m3 now
 composed from b when non-empty (tick-444 and earlier only escaped it because
 b=0).** Board 3 parts (92189/92191/92193); state _meta.tick=445; tracker
 appended (both guards OK). Runbook pointer advanced tick444 → tick445.
+
+## tick 446 (12-06 10:00 gate nudge tick)
+
+tick446 = tick445 helpers unchanged, paths repointed, since= reset to
+2026-12-05T23:45, disp-overrides reset {}, nudged/real-updates reset [],
+notes carried + demoted (4 stale 🆕/🔼), prev-la from tick445/sessions2.json
+(11,179), lo-cache from tick445/payload3.json (all 2,646 chains). Warm pull
+~4 min; refetch_lo 0, refetch_none 0 (one "deeper" sess-1792038484337-jmv3wy,
+benign); 11,188 sessions both fetches (first fetch at --limit 10000 TRUNCATED
+at exactly 10,000 rows — the runbook's 20000 limit held).
+Gate nudge slang#14885: FALSE — our own nv-slang-bot[bot] Terminal docs filing
+by slang-discord-support (08:18Z filed-only intake disposition already in the
+session transcript; never journaled to state by the sibling) → disp-overrides
+`advisory:filed-only`, re-scan must_nudge 0. 3 🔼 real (14016 CI-yield webhook
+on follow-up #14050 re-dispatch 47612443420; 14334 ⏳→⏸️ priority yield;
+14752 new community compile-cost data comment 08:16Z). CI label churn:
+4 advisory chains dropped `(recheck)` ❌→❌ same run id; #14872/#14875 new
+draft-PR lanes ⏳ running; slangpy-1260 ✅⤵️→✅ (head current again; escalated
+item unchanged — still blocked on requested reviews). AM sweep down to 1 armed
+(slangpy#934, human). GC 1,019 GB (41.1%). Board 3 parts (92589/92591/92593),
+all verified byte-for-byte vs msg files; state _meta.tick=446; tracker
+appended (both guards OK). NEW plumbing pitfall recorded: `python3 botprs.py
+> botprs.json` clobbers the output — the script writes botprs.json itself and
+its stdout print lines flush at exit over the JSON head (botbind then fails
+"Expecting value: char 0"); redirect stdout to a log file, never to the
+script's own output file ([[orchestrator/tick-pitfalls/plumbing.md]]).
+
+## tick 447 (12-06 22:00 gate nudge tick)
+
+tick447 = tick446 helpers unchanged, paths repointed, since= reset to
+2026-12-06T10:00, disp-overrides reset {}, nudged/real-updates reset [],
+notes carried + demoted (4 stale 🆕/🔼), prev-la from tick446/sessions2.json
+(11,188), lo-cache from tick446/payload3.json (all 2,646 chains). Warm pull
+~5 min (2,652 chains); refetch 0/0 (same benign "deeper" sess-…-jmv3wy);
+sessions 11,206 both fetches.
+Gate nudge slangpy-1313: FALSE — "human spoke last" is the automated
+pr-board-sync-assignment notice (github-actions) + coderabbit summary, both
+non-nv-slang-bot so is_bot=false (tick-414/#14745 shape); disp-overrides
+`advisory:awaiting-maintainer-review`, re-scan must_nudge 0. Draft PR #1314
+healthy (nits applied, CI ✅, parked on maintainer + external aarch64
+nightly, recheck 12-08). 4 🔼 real (12392 community re-engage answered
+in-chain; 12446 human head push → CI ❌(recheck) BLOCKED, read-only surfaced
+only; 14408 fresh community repro after terminal advisory — maintainer owns;
+9643 bot community answer). 🆕 5: 14887/14890/14891 human issues (triagers
+live, recheck tasks on 14890/14891), 14889 our own bot verified filing from
+the #14887 analysis (filed-only), slangpy-1313. CI: #14053/#14334 ⏸️→⏳ window
+churn; #14887 new lane ⏳; slangpy-1260 ✅ standing escalation unchanged. AM
+sweep 0 armed (slangpy#934 dropped off). GC 1,002 GB (40.4%), REAP 8 / KEEP
+77. Note-writing pitfall hit once (self-caught before delivery): the 🆕/🔼
+marker must lead the NEXT cell (notes v[1]) for split.py's last-cell detection
+and board274 priority — putting it in v[0] rendered 0 new/upd in split.
+Board 3 parts (93159/93161/93163), verified byte-for-byte vs msg files;
+state _meta.tick=447; tracker appended (both guards OK); runbook pointer
+advanced tick446 → tick447.
