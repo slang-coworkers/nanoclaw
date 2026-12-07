@@ -330,6 +330,23 @@ class JudgeEnvTest(unittest.TestCase):
         self.assertEqual(env, {"ANTHROPIC_BASE_URL": "https://gw.example"})
         self.assertEqual(er.judge_env({"EVAL_JUDGE_BASE_URL": ""}), {})
 
+    def test_a_pinned_judge_model_reaches_both_verifier_overrides(self):
+        self.assertEqual(er.judge_env({"EVAL_JUDGE_BASE_URL": ""}, model="judge-1"),
+                         {"REVIEW_JUDGE_MODEL": "judge-1", "REPLY_JUDGE_MODEL": "judge-1"})
+        self.assertEqual(er.judge_env({"ANTHROPIC_API_KEY": "k"}, model="judge-1")["REVIEW_JUDGE_MODEL"], "judge-1")
+
+    def test_the_judge_model_is_read_from_either_verifier_summary(self):
+        d = tempfile.mkdtemp(prefix="eval-judge.")
+        try:
+            self.assertIsNone(er.verifier_judge_model(d))
+            for doc, want in (({"judge": "sonnet-x"}, "sonnet-x"), ({"judge": {"model": "opus-y", "score": 1}}, "opus-y"),
+                              ({"judge": None, "reason": "no judge endpoint"}, None)):
+                with open(os.path.join(d, "summary.json"), "w") as fh:
+                    json.dump(doc, fh)
+                self.assertEqual(er.verifier_judge_model(d), want)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
 
 class FreezeTest(unittest.TestCase):
     def test_model_resolution_never_reports_an_alias_as_an_id(self):
@@ -734,6 +751,28 @@ class JobTest(unittest.TestCase):
         self.assertIn('"summary" (string) and "findings"', prompt)
         self.assertIn("/workspace/agent/eval/slang-pr-7-abcdef0/r1/answer.json", prompt)
         self.assertNotIn("triage answer", prompt)
+
+    def test_a_pinned_judge_scores_every_review_and_is_recorded_per_trial(self):
+        judge_sh = ('#!/usr/bin/env bash\nmkdir -p "$REWARD_DIR"\n'
+                    'printf \'{"judge": "%s"}\' "${REVIEW_JUDGE_MODEL:-default}" > "$REWARD_DIR/summary.json"\n'
+                    'echo 0.5 > "$REWARD_DIR/reward.txt"\n')
+        write_task(self.bank, "slang-pr-8-abcdef0", "review", timeout=100, test_sh=judge_sh)
+        tasks = er.load_bank(self.bank, "review")
+        dispatcher = FakeDispatcher(lambda task, repeat: self.write_answer(task.id, repeat, {"summary": "s", "findings": []}))
+        job = er.EvalJob(self.cfg(kind="review", repeats=2, judge_model="judge-pinned-1"), tasks, dispatcher,
+                         er.Budget(300.0, lambda s: 0.5, 3.0), clock=self.clock, sleep=self.clock.sleep)
+        self.assertEqual([t.judge_model for t in job.run_all()], ["judge-pinned-1", "judge-pinned-1"])
+        baseline = [dict(t, judge_model="judge-old") for t in (x.public() for x in job.trials)]
+        compare = er.compare_jobs(baseline, [t.public() for t in job.trials], 0.2)
+        self.assertTrue(compare["judge_mismatch"])
+        self.assertEqual(compare["judge_models"], {"baseline": ["judge-old"], "variant": ["judge-pinned-1"]})
+        same = er.compare_jobs([t.public() for t in job.trials], [t.public() for t in job.trials], 0.2)
+        self.assertFalse(same["judge_mismatch"])
+        unknown = er.compare_jobs([dict(t.public(), judge_model=None) for t in job.trials],
+                                  [t.public() for t in job.trials], 0.2)
+        self.assertFalse(unknown["judge_mismatch"])  # an older baseline that never recorded its judge
+        summary = er.write_job(self.cfg(kind="review", repeats=2, judge_model="judge-pinned-1"), job)
+        self.assertEqual(summary["status"], "complete")
 
     def test_timeout_and_dispatch_failure_are_trial_states_not_crashes(self):
         write_task(self.bank, "slang-1", "triage", timeout=50)

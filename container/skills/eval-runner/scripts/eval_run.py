@@ -601,21 +601,39 @@ def read_reward_text(text: str) -> float | None:
     return None
 
 
-def judge_env(environ: dict | None = None) -> dict[str, str]:
+def judge_env(environ: dict | None = None, model: str | None = None) -> dict[str, str]:
     """The judge endpoint a verifier should use: the container's gateway route rather than
     the agent's per-turn relay (see DEFAULT_JUDGE_BASE_URL). An operator who sets
-    EVAL_JUDGE_BASE_URL to "" keeps the inherited environment untouched."""
+    EVAL_JUDGE_BASE_URL to "" keeps the inherited environment untouched. With `model`,
+    the review and reply verifiers' model overrides name it, so every verdict of the job
+    comes from that judge whatever the forwarded model aliases say."""
     environ = os.environ if environ is None else environ
+    out = {"REVIEW_JUDGE_MODEL": model, "REPLY_JUDGE_MODEL": model} if model else {}
     route = environ.get("EVAL_JUDGE_BASE_URL", DEFAULT_JUDGE_BASE_URL)
     if not route:
-        return {}
-    out = {"ANTHROPIC_BASE_URL": route}
+        return out
+    out["ANTHROPIC_BASE_URL"] = route
     if not environ.get("ANTHROPIC_AUTH_TOKEN") and not environ.get("ANTHROPIC_API_KEY"):
         out["ANTHROPIC_AUTH_TOKEN"] = JUDGE_PLACEHOLDER_TOKEN
     return out
 
 
-def score_triage(task: Task, answer_file: str, verifier_dir: str, run: Runner = default_run) -> tuple[float | None, str]:
+def verifier_judge_model(verifier_dir: str) -> str | None:
+    """The judge model the verifier's summary.json names (a review verifier writes it as
+    `judge`, a reply verifier as `judge.model`), or None when no judge ran."""
+    try:
+        with open(os.path.join(verifier_dir, "summary.json"), encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    judge = doc.get("judge") if isinstance(doc, dict) else None
+    if isinstance(judge, dict):
+        judge = judge.get("model")
+    return judge if isinstance(judge, str) and judge else None
+
+
+def score_triage(task: Task, answer_file: str, verifier_dir: str, run: Runner = default_run,
+                 judge_model: str | None = None) -> tuple[float | None, str]:
     """Run the task's verifier on the answer. The bank's contract: AGENT_OUTPUT is the
     answer, REWARD_DIR receives reward.txt (and summary.json), the script exits 0. The
     reward is reward.txt when written, else the last numeric line of stdout. A verifier
@@ -625,7 +643,7 @@ def score_triage(task: Task, answer_file: str, verifier_dir: str, run: Runner = 
     os.makedirs(verifier_dir, exist_ok=True)
     reward_path = os.path.join(verifier_dir, "reward.txt")
     env = dict(os.environ, AGENT_OUTPUT=answer_file, REWARD_DIR=verifier_dir, REWARD_PATH=reward_path,
-               TASK_DIR=task.dir, TASK_ID=task.id, **judge_env())
+               TASK_DIR=task.dir, TASK_ID=task.id, **judge_env(model=judge_model))
     try:
         r = run(["bash", task.test_script], timeout=task.verifier_timeout_sec, cwd=task.dir, env=env)
     except subprocess.TimeoutExpired:
@@ -758,6 +776,7 @@ class Trial:
     pr: dict | None = None
     answer: dict | None = None
     base_commit: str | None = None
+    judge_model: str | None = None
     _started: float = field(default=0.0, repr=False)
     _pr_seen_at: float = field(default=0.0, repr=False)
     _answer_sig: str = field(default="", repr=False)
@@ -798,6 +817,7 @@ class JobConfig:
     compare: str | None = None
     retry_from: str | None = None
     ci_check: str | None = None
+    judge_model: str | None = None
 
 
 class EvalJob:
@@ -924,7 +944,8 @@ class EvalJob:
                     self._finish(trial, ERROR, 0.0, f"agent reported: {str(answer.get('error'))[:200]}")
                     return True
                 answer_file = os.path.join(answer_dir(self.cfg.group_dir, task.id, trial.repeat), "answer.json")
-                reward, why = score_triage(task, answer_file, verifier_dir, self.run)
+                reward, why = score_triage(task, answer_file, verifier_dir, self.run, self.cfg.judge_model)
+                trial.judge_model = verifier_judge_model(verifier_dir)
                 self._finish(trial, SCORED if reward is not None else UNKNOWN, reward, why)
                 return True
         else:
@@ -1051,9 +1072,13 @@ def bootstrap_ci(diffs: list[float], samples: int = BOOTSTRAP_SAMPLES, seed: int
 def compare_jobs(baseline: list[dict], variant: list[dict], gap: float = 1e-9) -> dict:
     """Paired comparison: for every task scored in both jobs, variant mean over repeats
     minus baseline mean over repeats; the mean paired difference with a bootstrap 95%
-    interval over tasks; win/loss/tie counts; the low-signal tasks; and
-    `smoke_signal` when fewer than SMOKE_SIGNAL_TASKS tasks were paired."""
+    interval over tasks; win/loss/tie counts; the low-signal tasks; `smoke_signal` when
+    fewer than SMOKE_SIGNAL_TASKS tasks were paired; and `judge_mismatch` when the
+    trials of the two jobs name more than one judge model between them, because a
+    judge change moves every score and the difference would no longer be the variant's."""
     b, v = aggregate_tasks(baseline, gap), aggregate_tasks(variant, gap)
+    judges = {side: sorted({t["judge_model"] for t in ts if t.get("judge_model")})
+              for side, ts in (("baseline", baseline), ("variant", variant))}
     common = sorted(tid for tid in set(b) & set(v) if b[tid]["mean"] is not None and v[tid]["mean"] is not None)
     rows = []
     for tid in common:
@@ -1074,6 +1099,9 @@ def compare_jobs(baseline: list[dict], variant: list[dict], gap: float = 1e-9) -
         "wins": sum(1 for d in diffs if d > 0), "losses": sum(1 for d in diffs if d < 0),
         "ties": sum(1 for d in diffs if d == 0),
         "low_signal_tasks": sorted(r["task_id"] for r in rows if r["low_signal"]),
+        "judge_models": judges,
+        "judge_mismatch": bool(judges["baseline"] and judges["variant"]
+                               and len(set(judges["baseline"]) | set(judges["variant"])) > 1),
         "rows": rows,
         "baseline_only": sorted(set(b) - set(v)), "variant_only": sorted(set(v) - set(b)),
     }
@@ -1163,6 +1191,7 @@ def render_html(summary: dict, trials: list[dict], tasks: dict[str, dict], compa
         ("cost USD", fmt(summary["cost_usd"])), ("cost signal", summary["cost_signal"]),
         ("budget USD", fmt(summary["budget_usd"])), ("stopped for budget", summary["stopped_for_budget"]),
         ("model id", model.get("model_id") or f"unresolved ({model.get('alias') or '?'})"),
+        ("judge model", frozen.get("judge_model") or "the verifier's default"),
         ("duration s", summary["duration_sec"]), ("status", summary["status"]),
     ]
     out = [
@@ -1180,6 +1209,10 @@ def render_html(summary: dict, trials: list[dict], tasks: dict[str, dict], compa
         if compare["smoke_signal"]:
             out.append(f"<p class='flag'>smoke-signal: only {compare['tasks_compared']} tasks paired "
                        f"(fewer than {SMOKE_SIGNAL_TASKS}); treat the difference as a hint, not a result.</p>")
+        if compare.get("judge_mismatch"):
+            jm = compare["judge_models"]
+            out.append(f"<p class='flag'>judge-mismatch: baseline scored by {e(', '.join(jm['baseline']))}, variant by "
+                       f"{e(', '.join(jm['variant']))}; the difference mixes the variant with the judge.</p>")
         ci = compare["paired_delta_ci95"]
         out.append("<table><tr><th>tasks paired</th><th>baseline mean</th><th>variant mean</th>"
                    "<th>paired Δ mean</th><th>Δ 95% CI (bootstrap)</th><th>wins</th><th>losses</th><th>ties</th></tr>"
@@ -1404,6 +1437,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--concurrency", type=int, default=2)
     p.add_argument("--poll-interval", type=float, default=30.0)
     p.add_argument("--ci-grace-sec", type=int, default=DEFAULT_CI_GRACE_SEC)
+    p.add_argument("--judge-model", help="the judge model id every review/reply verdict of the job uses; give the same "
+                   "id to jobs you compare (default: what the verifier picks from the forwarded model env)")
     p.add_argument("--ci-check", default=DEFAULT_CI_CHECK,
                    help="name of the fork check run that scores a fixer PR (default eval-ci); '' means every check run")
     p.add_argument("--reports", default=DEFAULT_REPORTS)
@@ -1457,6 +1492,7 @@ def main(argv: list[str] | None = None) -> int:
         job_id=job_id, kind=args.kind, group=group_id, group_dir=group_dir, bank=os.path.abspath(args.bank),
         variant=args.variant, fork=args.fork, budget_usd=args.budget_usd, concurrency=max(1, args.concurrency),
         limit=args.limit, repeats=repeats, poll_interval_sec=args.poll_interval, ci_grace_sec=args.ci_grace_sec, ci_check=args.ci_check or None,
+        judge_model=args.judge_model or None,
         reports_dir=args.reports, compare=args.compare, retry_from=args.retry_from,
     )
     tasks = load_bank(cfg.bank, cfg.kind, log)
@@ -1492,7 +1528,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     fallback = args.fallback_cost_usd if args.fallback_cost_usd is not None else FALLBACK_COST_USD[cfg.kind]
     budget = Budget(cfg.budget_usd, NclCostReader(), fallback)
-    frozen = {"group": freeze_group(cfg.group), "skills": freeze_skills(),
+    frozen = {"group": freeze_group(cfg.group), "skills": freeze_skills(), "judge_model": cfg.judge_model,
               "bank": {"path": cfg.bank, "manifest": os.path.isfile(os.path.join(cfg.bank, "MANIFEST.json"))}}
     if frozen["group"]["model"].get("model_id") is None:
         log("model id could not be resolved to an exact id; recorded as unresolved in job.json")

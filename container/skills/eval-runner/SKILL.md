@@ -81,7 +81,11 @@ python3 /home/node/.claude/skills/eval-runner/scripts/eval_run.py \
 
 Run the variant job with `--compare <baseline job id>`. The report pairs each task (mean over
 repeats on both sides), gives the mean paired difference with a bootstrap 95% interval, and
-marks the comparison `smoke-signal` when fewer than 30 tasks were paired. Report the interval,
+marks the comparison `smoke-signal` when fewer than 30 tasks were paired. For reply and review jobs
+pass the same `--judge-model <id>` to the baseline and the variant: every verifier of the job
+then uses that judge, each trial records the judge its verdict names, and a comparison whose
+trials name more than one judge is flagged `judge-mismatch` (the difference then mixes the
+variant with the judge). Report the interval,
 not just the sign: a difference whose interval contains zero is "no measurable change". Tasks
 flagged `low-signal` are listed; do not cite one of them as evidence. For triage and fixer any
 disagreement between repeats flags the task; for reply and review, whose judge scores always
