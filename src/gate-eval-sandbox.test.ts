@@ -459,3 +459,68 @@ describe.skipIf(!hasJq || !hasPython)('review threads of the replayed repository
     expect(webFetch('https://github.com/shader-slang/slang/pull/13401').status).toBe(0);
   });
 });
+
+describe.skipIf(!hasJq)('shared wiki and learnings', () => {
+  beforeEach(activate);
+
+  const tool = (tool_name: string, tool_input: object, cwd = '/workspace/agent') => run({ tool_name, tool_input, cwd });
+
+  for (const [name, input] of [
+    ['Read', { file_path: '/workspace/shared/wiki/concepts/review.md' }],
+    ['Read', { file_path: '/workspace/agent/../shared/learnings/INDEX.md' }],
+    ['Grep', { pattern: 'Tess', path: '/workspace/shared/wiki' }],
+    ['Grep', { pattern: '13406', path: '/workspace' }],
+    ['Grep', { pattern: '13406', path: '/' }],
+    ['Glob', { pattern: '**/*.md', path: '/workspace/shared' }],
+    ['Glob', { pattern: '/workspace/shared/learnings/*13406*' }],
+  ] as const) {
+    it(`refuses ${name} ${JSON.stringify(input)}`, () => {
+      const r = tool(name, input);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain('shared wiki or learnings');
+    });
+  }
+
+  it('refuses a relative Grep from /workspace and any search run inside the shared mount', () => {
+    expect(tool('Grep', { pattern: 'x', path: 'shared' }, '/workspace').status).toBe(2);
+    expect(tool('Grep', { pattern: 'x' }, '/workspace/shared/wiki').status).toBe(2);
+    expect(bash('ls', {}).status).toBe(0);
+    expect(
+      run({ tool_name: 'Bash', tool_input: { command: 'cat concepts/x.md' }, cwd: '/workspace/shared/wiki' }).status,
+    ).toBe(2);
+  });
+
+  for (const cmd of [
+    'cat /workspace/shared/wiki/index.md',
+    'grep -rl 13406 /workspace/shared/learnings',
+    'cd /workspace && grep -r Tess shared/wiki',
+    'rg -l 13406 /workspace',
+    'find / -name "*.md" | xargs grep 13406',
+    'ls /workspace/shared',
+  ]) {
+    it(`refuses Bash: ${cmd}`, () => {
+      const r = bash(cmd);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain('shared wiki or learnings');
+    });
+  }
+
+  for (const [name, input] of [
+    ['Read', { file_path: '/workspace/agent/eval/slang-pr-1/r1/answer.json' }],
+    ['Grep', { pattern: 'x', path: '/workspace/agent/slang/source' }],
+    ['Glob', { pattern: '**/*.cpp', path: '/workspace/agent/slang' }],
+    ['Grep', { pattern: 'x' }],
+  ] as const) {
+    it(`allows ${name} ${JSON.stringify(input)}`, () => {
+      expect(tool(name, input).status).toBe(0);
+    });
+  }
+
+  it('allows Bash work in the agent workspace and is off when the gate is inactive', () => {
+    expect(bash('grep -rn foo /workspace/agent/slang/source | head').status).toBe(0);
+    expect(bash('cat /workspace/agent/memory/index.md').status).toBe(0);
+    fs.rmSync(markerFile);
+    expect(bash('cat /workspace/shared/wiki/index.md').status).toBe(0);
+    expect(tool('Read', { file_path: '/workspace/shared/wiki/index.md' }).status).toBe(0);
+  });
+});
