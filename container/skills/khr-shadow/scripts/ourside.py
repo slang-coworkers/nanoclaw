@@ -1,18 +1,31 @@
 """Our side of a pair: the local job directories (and, optionally, intake's state).
 
-Read-only throughout. The jobs directory is inside the agent's workspace, so
-every file is opened with ``O_NOFOLLOW``, must be a regular file and is size
-capped. A job directory is ``p<project>-<i|m><iid>-n<note>``, and its
-``request.json`` must name the same request.
+Read-only throughout. The jobs directory and the repository cache are inside
+the agent's workspace, so nothing below them is resolved by path:
 
-Our diff per changed repository is ``git diff <base> <head>``, computed in a
-fresh temporary bare repository: the job's bundle (``result/<repo>.bundle``,
-which holds the new commits) is unbundled into it, with the install's
-repository cache (``<repoCacheDir>/<repo>``, which holds the base) as an
-object alternate. Nothing is fetched and the cache is never written. When the
-cache or bundle is missing, the job's ``result/<repo>.patch`` is parsed
-instead (``diffSource: patch``). The temporary repository has no work tree, no
-attributes and no hooks, and diff runs with ``--no-ext-diff --no-textconv``.
+- The **anchor** is the parent of ``jobsDir`` (the host-owned agent group
+  folder) and the parent of ``repoCacheDir``, opened by path. Every component
+  below it (``jobs``, ``<job>``, ``result``, ``<repo>``, ``objects``, …) is
+  opened relative to its parent's descriptor with ``O_DIRECTORY | O_NOFOLLOW``.
+- Every file is opened relative to its directory with ``O_NOFOLLOW |
+  O_NONBLOCK`` (so a FIFO cannot block), must be a regular file by ``fstat``,
+  and is size capped.
+
+A job directory is ``p<project>-<i|m><iid>-n<note>``, and its ``request.json``
+must name the same request.
+
+**Our diff** per changed repository is ``git diff -U3 <base> <head>`` in a
+fresh private bare repository. Its objects are a snapshot: the cache's packs,
+indexes and loose objects are copied in through descriptors (regular files
+with valid object names only, ``maxObjectBytes`` in all), and the job's bundle
+is copied (``maxBundleBytes``) and unbundled. The cache's own config,
+alternates and hooks are never used, and nothing is fetched. Git runs with no
+attributes, ``--no-ext-diff --no-textconv --no-renames``, a timeout, and a
+file-size limit on everything it writes, so its output stops at
+``maxDiffBytes``. Without a usable cache, ``result/<repo>.patch`` is used, but
+only for a single-commit change (a multi-commit patch is not ``base..head``).
+A repository whose diff cannot be read completely is reported *incomplete*
+and can never match.
 """
 
 from __future__ import annotations
@@ -20,6 +33,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import resource
 import shutil
 import sqlite3
 import stat
@@ -28,70 +42,112 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-from diffnorm import FileChange, parse_git_diff
+from diffnorm import parse_git_diff
 from markers import tests_category
 
 JOB_DIR = re.compile(r"p(?P<pid>[0-9]+)-(?P<k>[im])(?P<iid>[0-9]+)-n(?P<note>[0-9]+)")
 MAX_JSON = 8 * 1024 * 1024
 CHANGED = frozenset({"complete", "complete-with-incidents"})
 _SHA = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
+_PACK = re.compile(r"pack-[0-9a-f]{40,64}\.(pack|idx)")
+_FANOUT = re.compile(r"[0-9a-f]{2}")
+_LOOSE = re.compile(r"[0-9a-f]{38,62}")
+_DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+_FILE = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
 
 
 class UnsafeFile(OSError):
     pass
 
 
-def read_regular(path: Path, limit: int) -> bytes:
-    """Read a regular file without following a symlink, refusing one over ``limit`` bytes."""
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
+class Limits:
+    def __init__(self, diff: int, bundle: int, objects: int, timeout: float = 600):
+        self.diff, self.bundle, self.objects, self.timeout = (
+            diff,
+            bundle,
+            objects,
+            timeout,
+        )
+
+
+# --- descriptor-relative access ------------------------------------------------
+
+
+def open_anchored(path: Path) -> int:
+    """Open ``path``'s parent by path (the trusted anchor), then ``path`` without following it."""
+    parent = os.open(
+        path.parent, os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0)
+    )
     try:
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            raise UnsafeFile(f"{path.name} is not a regular file")
-        if st.st_size > limit:
-            raise UnsafeFile(f"{path.name} is larger than {limit} bytes")
-        chunks, left = [], limit + 1
-        while left > 0:
-            chunk = os.read(fd, min(left, 1 << 20))
-            if not chunk:
-                break
+        return os.open(path.name, _DIR, dir_fd=parent)
+    finally:
+        os.close(parent)
+
+
+def open_dir_at(dir_fd: int, name: str) -> int:
+    if "/" in name or name in ("", ".", ".."):
+        raise UnsafeFile("bad name")
+    return os.open(name, _DIR, dir_fd=dir_fd)
+
+
+def _open_file_at(dir_fd: int, name: str, limit: int) -> int:
+    if "/" in name or name in ("", ".", ".."):
+        raise UnsafeFile("bad name")
+    fd = os.open(name, _FILE, dir_fd=dir_fd)
+    st = os.fstat(fd)
+    if not stat.S_ISREG(st.st_mode):
+        os.close(fd)
+        raise UnsafeFile(f"{name} is not a regular file")
+    if st.st_size > limit:
+        os.close(fd)
+        raise UnsafeFile(f"{name} is larger than {limit} bytes")
+    return fd
+
+
+def read_at(dir_fd: int, name: str, limit: int) -> bytes:
+    fd = _open_file_at(dir_fd, name, limit)
+    try:
+        chunks, total = [], 0
+        while chunk := os.read(fd, 1 << 20):
+            total += len(chunk)
+            if total > limit:
+                raise UnsafeFile(f"{name} grew past {limit} bytes")
             chunks.append(chunk)
-            left -= len(chunk)
-        data = b"".join(chunks)
-        if len(data) > limit:
-            raise UnsafeFile(f"{path.name} is larger than {limit} bytes")
-        return data
+        return b"".join(chunks)
     finally:
         os.close(fd)
 
 
-def copy_regular(src: Path, dest: Path) -> None:
-    """Copy a regular file through a descriptor opened without following a symlink."""
-    fd = os.open(src, os.O_RDONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0))
+def copy_at(dir_fd: int, name: str, dest: Path, limit: int) -> int:
+    """Copy a regular file to a new ``dest``; returns the bytes copied."""
+    fd = _open_file_at(dir_fd, name, limit)
+    total = 0
     try:
-        if not stat.S_ISREG(os.fstat(fd).st_mode):
-            raise UnsafeFile(f"{src.name} is not a regular file")
         with open(dest, "xb") as out:
             while chunk := os.read(fd, 1 << 20):
+                total += len(chunk)
+                if total > limit:
+                    raise UnsafeFile(f"{name} grew past {limit} bytes")
                 out.write(chunk)
     finally:
         os.close(fd)
+    return total
 
 
-def read_json(path: Path) -> Any:
-    return json.loads(read_regular(path, MAX_JSON).decode("utf-8"))
+def read_json_at(dir_fd: int, name: str) -> Any:
+    return json.loads(read_at(dir_fd, name, MAX_JSON).decode("utf-8"))
 
 
-def _is_plain_dir(path: Path) -> bool:
-    try:
-        return stat.S_ISDIR(os.lstat(path).st_mode)
-    except OSError:
-        return False
+# --- git ------------------------------------------------------------------------
 
 
-def git_env() -> dict[str, str]:
+def git_env(tmp: Path) -> dict[str, str]:
     env = {
-        **os.environ,
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": str(tmp),
+        "TMPDIR": str(tmp),
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": "/dev/null",
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_ASKPASS": "/bin/false",
         "GIT_ALLOW_PROTOCOL": "file",
@@ -99,84 +155,161 @@ def git_env() -> dict[str, str]:
         "GIT_NO_REPLACE_OBJECTS": "1",
         "GIT_ATTR_NOSYSTEM": "1",
     }
-    n = int(env.get("GIT_CONFIG_COUNT", "0") or "0")
-    for key, value in (
-        ("core.hooksPath", "/dev/null"),
-        ("core.fsmonitor", "false"),
-        ("core.quotePath", "false"),
-        ("credential.helper", ""),
-        ("diff.renames", "false"),
+    for n, (key, value) in enumerate(
+        (
+            ("core.hooksPath", "/dev/null"),
+            ("core.fsmonitor", "false"),
+            ("core.quotePath", "false"),
+            ("core.attributesFile", "/dev/null"),
+            ("diff.renames", "false"),
+        )
     ):
         env[f"GIT_CONFIG_KEY_{n}"] = key
         env[f"GIT_CONFIG_VALUE_{n}"] = value
-        n += 1
-    env["GIT_CONFIG_COUNT"] = str(n)
+    env["GIT_CONFIG_COUNT"] = "5"
     return env
 
 
-def _git(repo: Path, *args: str, timeout: float = 300) -> str:
-    result = subprocess.run(
-        ["git", "-C", str(repo), *args],
-        capture_output=True,
-        env=git_env(),
+def _run_git(tmp: Path, args: list[str], file_limit: int, timeout: float) -> int:
+    _, hard = resource.getrlimit(resource.RLIMIT_FSIZE)
+    cap = file_limit if hard == resource.RLIM_INFINITY else min(file_limit, hard)
+
+    def limit() -> None:
+        resource.setrlimit(resource.RLIMIT_FSIZE, (cap, hard))
+
+    return subprocess.run(
+        ["git", *args],
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        env=git_env(tmp),
+        cwd=tmp,
         timeout=timeout,
+        preexec_fn=limit,
         check=False,
-    )
-    if result.returncode != 0:
-        raise OSError(f"git {args[0]} failed with exit {result.returncode}")
-    return result.stdout.decode("utf-8", "replace")
+    ).returncode
 
 
-def _objects_dir(cache: Path) -> Path | None:
-    for candidate in (cache / "objects", cache / ".git" / "objects"):
-        if _is_plain_dir(candidate):
-            return candidate
-    return None
+def snapshot_objects(cache_fd: int, repo: str, dest: Path, budget: int) -> None:
+    """Copy the cache's packs and loose objects into ``dest`` (an objects directory)."""
+    repo_fd = open_dir_at(cache_fd, repo)
+    try:
+        try:
+            objects_fd = open_dir_at(repo_fd, "objects")
+        except OSError:
+            git_fd = open_dir_at(repo_fd, ".git")
+            try:
+                objects_fd = open_dir_at(git_fd, "objects")
+            finally:
+                os.close(git_fd)
+    finally:
+        os.close(repo_fd)
+    used = 0
+    try:
+        for name in sorted(os.listdir(objects_fd)):
+            if name == "pack":
+                sub, pattern, target = (
+                    open_dir_at(objects_fd, name),
+                    _PACK,
+                    dest / "pack",
+                )
+            elif _FANOUT.fullmatch(name):
+                sub, pattern, target = (
+                    open_dir_at(objects_fd, name),
+                    _LOOSE,
+                    dest / name,
+                )
+            else:
+                continue  # info/alternates, info/packs, anything else: never used
+            try:
+                target.mkdir(exist_ok=True)
+                for leaf in sorted(os.listdir(sub)):
+                    if pattern.fullmatch(leaf):
+                        used += copy_at(sub, leaf, target / leaf, budget - used)
+            finally:
+                os.close(sub)
+    finally:
+        os.close(objects_fd)
 
 
 def diff_from_bundle(
-    bundle: Path, cache: Path, base: str, head: str, limit: int
-) -> dict[str, FileChange]:
-    objects = _objects_dir(cache)
-    if objects is None:
-        raise OSError("no repository cache")
-    tmp = Path(tempfile.mkdtemp(prefix="khr-shadow-"))
+    result_fd: int,
+    cache_fd: int,
+    repo: str,
+    base: str,
+    head: str,
+    lim: Limits,
+    tmp_root: Path,
+) -> tuple[dict, str | None]:
+    tmp = Path(tempfile.mkdtemp(prefix="khr-shadow-git-", dir=tmp_root))
     try:
-        copy = tmp / "job.bundle"
-        copy_regular(bundle, copy)  # git reads our copy, never the agent's path
-        repo = tmp / "r.git"
-        subprocess.run(
-            ["git", "init", "--bare", "--quiet", str(repo)],
-            env=git_env(),
-            check=True,
-            capture_output=True,
+        bare = tmp / "r.git"
+        if _run_git(
+            tmp, ["init", "--bare", "--quiet", str(bare)], 1 << 20, lim.timeout
+        ):
+            raise OSError("git init failed")
+        snapshot_objects(cache_fd, repo, bare / "objects", lim.objects)
+        copy_at(result_fd, f"{repo}.bundle", tmp / "job.bundle", lim.bundle)
+        args = ["-C", str(bare)]
+        if _run_git(
+            tmp,
+            [*args, "bundle", "unbundle", str(tmp / "job.bundle")],
+            lim.objects,
+            lim.timeout,
+        ):
+            raise OSError("bundle does not apply to the cache")
+        for sha in (base, head):
+            if _run_git(
+                tmp,
+                [*args, "cat-file", "-e", f"{sha}^{{commit}}"],
+                1 << 20,
+                lim.timeout,
+            ):
+                raise OSError("commit missing")
+        out = tmp / "diff.txt"
+        code = _run_git(
+            tmp,
+            [
+                *args,
+                "diff",
+                "--no-ext-diff",
+                "--no-textconv",
+                "--no-color",
+                "--no-renames",
+                "-U3",
+                f"--output={out}",
+                base,
+                head,
+                "--",
+            ],
+            lim.diff + 1,
+            lim.timeout,
         )
-        (repo / "objects" / "info" / "alternates").write_text(
-            str(objects.resolve()) + "\n", encoding="utf-8"
-        )
-        _git(repo, "bundle", "unbundle", str(copy))
-        _git(repo, "cat-file", "-e", f"{head}^{{commit}}")
-        text = _git(
-            repo,
-            "diff",
-            "--no-ext-diff",
-            "--no-textconv",
-            "--no-color",
-            "--no-renames",
-            "-U0",
-            base,
-            head,
-            "--",
-        )
+        size = out.stat().st_size if out.exists() else 0
+        if size > lim.diff or code in (-25, 128 + 25):
+            return {}, "diff larger than maxDiffBytes"
+        if code:
+            raise OSError("git diff failed")
+        files = parse_git_diff(out.read_text(encoding="utf-8", errors="replace"))
+        return {p: c.to_json() for p, c in sorted(files.items())}, None
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
-    if len(text.encode("utf-8")) > limit:
-        raise OSError("diff larger than maxDiffBytes")
-    return parse_git_diff(text)
 
 
-def diff_from_patch(patch: Path, limit: int) -> dict[str, FileChange]:
-    return parse_git_diff(read_regular(patch, limit).decode("utf-8", "replace"))
+def diff_from_patch(
+    result_fd: int, repo: str, commits: int, limit: int
+) -> tuple[dict, str | None]:
+    if commits != 1:
+        return {}, "no repository cache, and the patch has several commits"
+    text = read_at(result_fd, f"{repo}.patch", limit).decode("utf-8", "replace")
+    cut = text.rfind("\n-- \n")
+    if cut != -1:
+        text = text[: cut + 1]  # drop the format-patch signature
+    files = parse_git_diff(text)
+    return {p: c.to_json() for p, c in sorted(files.items())}, None
+
+
+# --- jobs -------------------------------------------------------------------------
 
 
 def _outcome_category(outcome: dict[str, Any]) -> str:
@@ -193,55 +326,69 @@ def thread_of(project_id: int, kind: str, iid: int) -> dict[str, Any]:
     return {"projectId": project_id, "kind": kind, "iid": iid}
 
 
-def load_job(
-    job_dir: Path, cache_dir: Path | None, max_diff_bytes: int
-) -> tuple[tuple[int, int], dict[str, Any]] | None:
-    m = JOB_DIR.fullmatch(job_dir.name)
-    if not m or not _is_plain_dir(job_dir):
-        return None
-    request = read_json(job_dir / "request.json")
-    kind = "issue" if m.group("k") == "i" else "mr"
-    expect = (int(m.group("pid")), kind, int(m.group("iid")), int(m.group("note")))
-    got = (
-        request.get("project_id"),
-        request.get("kind"),
-        request.get("iid"),
-        request.get("note_id"),
-    )
-    if got != expect:
-        raise UnsafeFile("request.json does not match the job directory name")
-    pid, _, iid, note = expect
-    side: dict[str, Any] = {
+def _empty_side(job: str | None, thread: dict, raw: str) -> dict[str, Any]:
+    return {
         "state": "pending",
-        "job": job_dir.name,
-        "thread": thread_of(pid, kind, iid),
-        "noteCreatedAt": request.get("note_created_at"),
-        "rawStatus": "running",
+        "job": job,
+        "thread": thread,
+        "noteCreatedAt": None,
+        "rawStatus": raw,
         "outcome": None,
         "reason": None,
         "repos": {},
-        "diffSource": {},
         "tests": None,
         "note": None,
     }
+
+
+def load_job(
+    jobs_fd: int, name: str, cache_fd: int | None, lim: Limits, tmp_root: Path
+) -> tuple[tuple[int, int], dict[str, Any]] | None:
+    m = JOB_DIR.fullmatch(name)
+    if not m:
+        return None
+    job_fd = open_dir_at(jobs_fd, name)
     try:
-        outcome = read_json(job_dir / "outcome.json")
-    except FileNotFoundError:
-        return (pid, note), side
-    side["state"] = "final"
-    side["rawStatus"] = str(outcome.get("status") or "")
-    side["outcome"] = _outcome_category(outcome)
-    side["tests"] = tests_category(
-        [str(t.get("result") or "") for t in outcome.get("tests") or []]
-    )
-    try:
-        side["note"] = read_regular(job_dir / "result" / "note.md", 1 << 20).decode(
-            "utf-8", "replace"
+        request = read_json_at(job_fd, "request.json")
+        kind = "issue" if m.group("k") == "i" else "mr"
+        expect = (int(m.group("pid")), kind, int(m.group("iid")), int(m.group("note")))
+        got = tuple(request.get(k) for k in ("project_id", "kind", "iid", "note_id"))
+        if got != expect:
+            raise UnsafeFile("request.json does not match the job directory name")
+        pid, _, iid, note = expect
+        side = _empty_side(name, thread_of(pid, kind, iid), "running")
+        side["noteCreatedAt"] = request.get("note_created_at")
+        try:
+            outcome = read_json_at(job_fd, "outcome.json")
+        except FileNotFoundError:
+            return (pid, note), side
+        side["state"] = "final"
+        side["rawStatus"] = str(outcome.get("status") or "")
+        side["outcome"] = _outcome_category(outcome)
+        side["tests"] = tests_category(
+            [str(t.get("result") or "") for t in outcome.get("tests") or []]
         )
-    except OSError:
-        side["note"] = str(outcome.get("reply") or "")
-    if side["outcome"] != "changed":
+        result_fd = open_dir_at(job_fd, "result")
+        try:
+            try:
+                side["note"] = read_at(result_fd, "note.md", 1 << 20).decode(
+                    "utf-8", "replace"
+                )
+            except FileNotFoundError:
+                side["note"] = str(outcome.get("reply") or "")
+            if side["outcome"] == "changed":
+                side["repos"] = _our_repos(outcome, result_fd, cache_fd, lim, tmp_root)
+        finally:
+            os.close(result_fd)
         return (pid, note), side
+    finally:
+        os.close(job_fd)
+
+
+def _our_repos(
+    outcome: dict, result_fd: int, cache_fd: int | None, lim: Limits, tmp_root: Path
+) -> dict[str, Any]:
+    repos: dict[str, Any] = {}
     for repo in outcome.get("repositories") or []:
         if not repo.get("changed"):
             continue
@@ -251,42 +398,63 @@ def load_job(
         if not (_SHA.fullmatch(base) and _SHA.fullmatch(head)):
             raise UnsafeFile("bad commit id in outcome.json")
         key = str(repo.get("projectPath") or name).lower()
-        result = job_dir / "result"
+        entry: dict[str, Any] = {
+            "base": base,
+            "head": head,
+            "source": None,
+            "complete": False,
+            "reason": None,
+            "files": {},
+        }
         try:
-            if cache_dir is None:
+            if cache_fd is None:
                 raise OSError("no repoCacheDir")
-            files = diff_from_bundle(
-                result / f"{name}.bundle", cache_dir / name, base, head, max_diff_bytes
+            files, reason = diff_from_bundle(
+                result_fd, cache_fd, name, base, head, lim, tmp_root
             )
-            source = "bundle"
+            entry["source"] = "bundle"
         except (OSError, subprocess.SubprocessError):
             try:
-                files = diff_from_patch(result / f"{name}.patch", max_diff_bytes)
-                source = "patch"
+                files, reason = diff_from_patch(
+                    result_fd, name, len(repo.get("commits") or []), lim.diff
+                )
+                entry["source"] = "patch"
             except OSError:
-                files, source = {}, "unavailable"
-        side["repos"][key] = {p: c.to_json() for p, c in sorted(files.items())}
-        side["diffSource"][key] = source
-    return (pid, note), side
+                files, reason = {}, "no readable bundle or patch"
+                entry["source"] = "unavailable"
+        entry.update(files=files, reason=reason, complete=reason is None)
+        repos[key] = entry
+    return dict(sorted(repos.items()))
 
 
 def scan_jobs(
-    jobs_dir: Path, cache_dir: Path | None, max_diff_bytes: int, log
+    jobs_dir: Path, cache_dir: Path | None, lim: Limits, tmp_root: Path, log
 ) -> dict[tuple[int, int], dict[str, Any]]:
     out: dict[tuple[int, int], dict[str, Any]] = {}
     try:
-        names = sorted(os.listdir(jobs_dir))
+        jobs_fd = open_anchored(jobs_dir)
     except FileNotFoundError:
         return out
-    for name in names:
-        try:
-            loaded = load_job(jobs_dir / name, cache_dir, max_diff_bytes)
-        except (OSError, ValueError, KeyError, TypeError) as exc:
-            log("job-skipped", job=name, reason=type(exc).__name__)
-            continue
-        if loaded:
-            key, side = loaded
-            out[key] = side
+    cache_fd = None
+    try:
+        if cache_dir is not None:
+            try:
+                cache_fd = open_anchored(cache_dir)
+            except OSError:
+                log("cache-unavailable")
+        for name in sorted(os.listdir(jobs_fd)):
+            try:
+                loaded = load_job(jobs_fd, name, cache_fd, lim, tmp_root)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                log("job-skipped", job=name[:80], reason=type(exc).__name__)
+                continue
+            if loaded:
+                key, side = loaded
+                out[key] = side
+    finally:
+        os.close(jobs_fd)
+        if cache_fd is not None:
+            os.close(cache_fd)
     return out
 
 
@@ -303,8 +471,7 @@ def scan_intake(state_dir: Path) -> dict[tuple[int, int], dict[str, Any]]:
     path = state_dir / "intake.sqlite3"
     if not path.is_file():
         return {}
-    uri = "file:" + str(path.resolve()) + "?mode=ro"
-    con = sqlite3.connect(uri, uri=True)
+    con = sqlite3.connect("file:" + str(path.resolve()) + "?mode=ro", uri=True)
     try:
         rows = con.execute(
             "SELECT project_id, note_id, noteable_type, noteable_iid, status, reason "
@@ -316,20 +483,12 @@ def scan_intake(state_dir: Path) -> dict[tuple[int, int], dict[str, Any]]:
     for pid, note, ntype, iid, status, reason in rows:
         if status not in INTAKE_FINAL and status not in INTAKE_PENDING:
             continue  # handover-* rows belong to the source bot's own history
-        final = status in INTAKE_FINAL
-        out[(int(pid), int(note))] = {
-            "state": "final" if final else "pending",
-            "job": None,
-            "thread": thread_of(
-                int(pid), "issue" if ntype == "Issue" else "mr", int(iid)
-            ),
-            "noteCreatedAt": None,
-            "rawStatus": f"intake:{status}",
-            "outcome": INTAKE_FINAL.get(status),
-            "reason": reason if final else None,
-            "repos": {},
-            "diffSource": {},
-            "tests": None,
-            "note": None,
-        }
+        side = _empty_side(
+            None,
+            thread_of(int(pid), "issue" if ntype == "Issue" else "mr", int(iid)),
+            f"intake:{status}",
+        )
+        if status in INTAKE_FINAL:
+            side.update(state="final", outcome=INTAKE_FINAL[status], reason=reason)
+        out[(int(pid), int(note))] = side
     return out

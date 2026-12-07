@@ -10,7 +10,16 @@ exclusive ``flock`` for ``collect``, ``compare`` and ``run``.
 - ``verdicts``: the comparison of a pair at a fingerprint. ``final`` rows are
   never recomputed while the fingerprint is the same, so a re-run neither
   re-reads GitLab for them nor asks the judge again.
-- ``threads``: the issue or MR threads known to hold requests.
+- ``threads``: the issue or MR threads known to hold requests, each with a
+  note cursor (the newest note id seen by the last complete read) and, while a
+  read is under way, its progress (next notes page and the source account's
+  notes read so far). A run that stops at the request budget resumes there.
+- ``meta``: ``collect-cursor``, the last thread served, so each run starts
+  with the next one and no thread starves.
+
+A verdict's fingerprint is the pair's fingerprint combined with the policy
+digest (thresholds, prose extensions, source identity, judge settings and the
+comparison code itself), so a policy or code change re-compares every pair.
 """
 
 from __future__ import annotations
@@ -50,8 +59,11 @@ CREATE TABLE IF NOT EXISTS threads (
   project_id INTEGER NOT NULL,
   kind TEXT NOT NULL,
   iid INTEGER NOT NULL,
+  cursor INTEGER NOT NULL DEFAULT 0,
+  progress TEXT,
   PRIMARY KEY (project_id, kind, iid)
 );
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 
@@ -64,6 +76,10 @@ def fingerprint(ours: Any, eric: Any) -> str:
         {"ours": ours, "eric": eric}, sort_keys=True, separators=(",", ":")
     )
     return hashlib.sha256(data.encode("utf-8")).hexdigest()
+
+
+def verdict_fingerprint(pair_fingerprint: str, policy: str) -> str:
+    return hashlib.sha256(f"{pair_fingerprint}:{policy}".encode()).hexdigest()
 
 
 def _private_dir(path: Path) -> None:
@@ -160,11 +176,14 @@ class Store:
 
     # --- threads ---------------------------------------------------------------
 
-    def threads(self) -> set[tuple[int, str, int]]:
+    def threads(self) -> dict[tuple[int, str, int], dict[str, Any]]:
         return {
-            (pid, kind, iid)
-            for pid, kind, iid in self.con.execute(
-                "SELECT project_id, kind, iid FROM threads"
+            (pid, kind, iid): {
+                "cursor": cursor,
+                "progress": json.loads(progress) if progress else None,
+            }
+            for pid, kind, iid, cursor, progress in self.con.execute(
+                "SELECT project_id, kind, iid, cursor, progress FROM threads"
             )
         }
 
@@ -173,6 +192,43 @@ class Store:
             self.con.executemany(
                 "INSERT OR IGNORE INTO threads (project_id, kind, iid) VALUES (?, ?, ?)",
                 sorted(threads),
+            )
+
+    def set_thread(
+        self,
+        key: tuple[int, str, int],
+        progress: dict | None,
+        cursor: int | None = None,
+    ) -> None:
+        with self.con:
+            self.con.execute(
+                "INSERT OR IGNORE INTO threads (project_id, kind, iid) VALUES (?, ?, ?)",
+                key,
+            )
+            self.con.execute(
+                "UPDATE threads SET progress = ?, cursor = COALESCE(?, cursor) "
+                "WHERE project_id = ? AND kind = ? AND iid = ?",
+                (
+                    json.dumps(progress, sort_keys=True) if progress else None,
+                    cursor,
+                    *key,
+                ),
+            )
+
+    # --- meta ------------------------------------------------------------------
+
+    def get_meta(self, key: str) -> str | None:
+        row = self.con.execute(
+            "SELECT value FROM meta WHERE key = ?", (key,)
+        ).fetchone()
+        return row[0] if row else None
+
+    def set_meta(self, key: str, value: str) -> None:
+        with self.con:
+            self.con.execute(
+                "INSERT INTO meta (key, value) VALUES (?, ?) "
+                "ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                (key, value),
             )
 
     # --- verdicts --------------------------------------------------------------

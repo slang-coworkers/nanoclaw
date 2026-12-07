@@ -8,10 +8,17 @@ Every reply the source bot posts ends with a marker,
   issue description; intake ignores those, so the shadow does too)
 - ``{deployment}:p{project}:merge-request-discussion-note:{mr_iid}:{discussion}:{note_id}``
 
+The daemon appends that marker at the very end of the note. Model-written
+text (the summary, assumptions, a blocked reason) comes before it and may quote
+marker-like strings, so only the **trailing** marker of a note counts
+(``trailing_marker``); any other marker-like text in the body is ignored.
+
 A pair is keyed by ``(project, trigger note id)``: the last number of a note
-key. From a ``complete`` reply we read the Draft MR links
-(``- [repo](https://<host>/<path>/-/merge_requests/<iid>) — <action>``) and the
-``Tests:`` lines. Nothing here logs or returns a note body.
+key. From a terminal reply (``complete`` or ``failed``: a failed publication
+can still carry a published MR) we read the Draft MR links
+(``- [repo](https://<host>/<path>/-/merge_requests/<iid>) — <action>``) from the
+reply's last ``Draft merge requests:`` section, and the last ``Tests:``
+section. Nothing here logs or returns a note body.
 """
 
 from __future__ import annotations
@@ -78,6 +85,32 @@ def parse_markers(body: str) -> list[Marker]:
     return out
 
 
+_TRAILING = re.compile(MARKER.pattern + r"\s*\Z")
+
+
+def trailing_marker(body: str) -> Marker | None:
+    """The marker the daemon appended at the end of the note, if any."""
+    text = body or ""
+    m = _TRAILING.search(text[-512:])
+    if not m:
+        return None
+    found = parse_markers(m.group(0))
+    return found[0] if found else None
+
+
+def _last_section(body: str, header: str) -> list[str]:
+    lines = (body or "").splitlines()
+    starts = [i for i, line in enumerate(lines) if line.strip() == header]
+    if not starts:
+        return []
+    out = []
+    for line in lines[starts[-1] + 1 :]:
+        if not line.strip():
+            break
+        out.append(line)
+    return out
+
+
 @dataclass(frozen=True)
 class MrLink:
     name: str
@@ -89,7 +122,8 @@ class MrLink:
 def parse_mr_links(body: str, host: str) -> tuple[list[MrLink], int]:
     """The Draft MR links on ``host``, and how many links were on another host or malformed."""
     links, foreign = [], 0
-    for m in _MR_LINK.finditer(body or ""):
+    section = "\n".join(_last_section(body, "Draft merge requests:"))
+    for m in _MR_LINK.finditer(section):
         parts = urllib.parse.urlsplit(m.group("url"))
         path = parts.path.rstrip("/")
         hit = re.fullmatch(r"/(?P<project>.+)/-/merge_requests/(?P<iid>[0-9]+)", path)
@@ -108,21 +142,12 @@ def parse_mr_links(body: str, host: str) -> tuple[list[MrLink], int]:
 
 
 def parse_test_results(body: str) -> list[str]:
-    """The result word of every line in the reply's ``Tests:`` section."""
+    """The result word of every line in the reply's last ``Tests:`` section."""
     results: list[str] = []
-    in_tests = False
-    for line in (body or "").splitlines():
-        if line.strip() == "Tests:":
-            in_tests = True
-            continue
-        if in_tests:
-            if not line.startswith("- "):
-                if line.strip():
-                    in_tests = False
-                continue
-            m = _TEST_LINE.match(line)
-            if m:
-                results.append(m.group("result"))
+    for line in _last_section(body, "Tests:"):
+        m = _TEST_LINE.match(line)
+        if m:
+            results.append(m.group("result"))
     return results
 
 

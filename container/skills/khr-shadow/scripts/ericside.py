@@ -1,33 +1,38 @@
 """The source bot's side of a pair, read from GitLab with GET only.
 
-For one issue or MR thread, the notes the source bot wrote (by numeric author
-id) are scanned for reply markers. Markers are grouped by the trigger note id
-at the end of their source key. Per trigger, the latest terminal reply
-(``complete``, ``failed``, ``rejected``) by note id wins. With only ``ack`` or
-``partial`` replies the request is still pending on that side.
+Notes are read page by page by ``shadow.py`` (so progress survives a request
+budget); this module turns them into one side per trigger note:
 
-For a ``complete`` reply, the Draft MR links give the changed repositories.
-Their diffs are read only when our side has changed files too (otherwise the
-outcome alone decides). Each MR's change is read from its diff
-versions (``…/merge_requests/<iid>/versions``, then ``…/repository/compare``):
-up to the newest version at or before the reply, from that version's base for
-an MR the reply says it ``created``, or from the newest version before the
-trigger (the ``ack``) for one it ``updated``. So a later follow-up push is not
-counted. Without versions the whole MR diff is used (``…/diffs``, falling back
-to ``…/changes``). ``unchanged`` links carry no change.
+- Only notes by the source account (numeric id), not system notes, count, and
+  only their **trailing** marker (``markers.trailing_marker``). The marker must
+  name the thread's project, its trigger type must fit the thread
+  (``issue-note`` on an issue, ``merge-request-discussion-note`` with the same
+  MR iid on an MR), and its deployment must be ``sourceDeployment`` when set.
+- The latest ``complete``, ``failed`` or ``rejected`` reply by note id wins;
+  with only ``ack`` or ``partial`` the side is pending.
+- MR links are read from the winning reply whatever its kind: a ``failed``
+  reply can carry an MR that was published before a later failure. A side with
+  a ``created`` or ``updated`` MR counts as ``changed``.
 
-Every request goes through ``ReadOnlyGitLab``: GET to ``/api/v4`` on the one
-configured host, no redirects, no credential, a request budget.
+**The MR's change for this job** (``fetch_mr_changes``) comes only from
+verified historical bounds, never from the MR's current state. From the MR's
+diff versions, ``to`` is the newest version at or before the reply. ``from``
+is that version's ``base_commit_sha`` for a ``created`` MR, or the head of the
+newest version before the trigger (the ``ack``) for an ``updated`` one. A
+missing bound, a ``compare_timeout``, a duplicate MR for one repository, or an
+MR not authored by the source account makes that repository *incomplete*: it
+is reported, and it can never match.
 """
 
 from __future__ import annotations
 
+import hashlib
 import urllib.parse
 from datetime import datetime, timezone
 from typing import Any
 
-from diffnorm import FileChange, parse_hunks
-from khrread import GitLabError, ReadOnlyGitLab
+from diffnorm import from_gitlab_entry
+from khrread import ReadOnlyGitLab
 from markers import (
     TERMINAL,
     Marker,
@@ -35,15 +40,16 @@ from markers import (
     parse_mr_links,
     parse_test_results,
     tests_category,
+    trailing_marker,
 )
 
 
-def _thread_path(thread: dict[str, Any]) -> str:
+def thread_path(thread: dict[str, Any]) -> str:
     kind = "issues" if thread["kind"] == "issue" else "merge_requests"
     return f"/api/v4/projects/{int(thread['projectId'])}/{kind}/{int(thread['iid'])}"
 
 
-def _ts(value: Any) -> datetime | None:
+def ts(value: Any) -> datetime | None:
     try:
         t = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     except ValueError:
@@ -51,41 +57,58 @@ def _ts(value: Any) -> datetime | None:
     return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
 
 
-def read_thread_markers(
-    gl: ReadOnlyGitLab,
-    thread: dict[str, Any],
-    source_user_id: int,
-    deployment: str | None,
-    max_pages: int,
-) -> tuple[dict[int, list[tuple[int, str, Marker]]], dict[int, dict[str, Any]], int]:
-    """``{trigger note id: [(note id, created_at, marker)]}``, those notes, and ignored count."""
-    found: dict[int, list[tuple[int, str, Marker]]] = {}
-    notes: dict[int, dict[str, Any]] = {}
-    ignored = 0
-    path = _thread_path(thread) + "/notes"
-    params = {"sort": "asc", "order_by": "created_at"}
-    for note in gl.paged(path, params, max_pages=max_pages):
+def source_notes(items: list[dict], source_user_id: int) -> list[dict[str, Any]]:
+    """The source account's own, non-system notes, reduced to id, time and body."""
+    out = []
+    for note in items:
         author = note.get("author") or {}
         if note.get("system") or author.get("id") != source_user_id:
             continue
-        for marker in parse_markers(str(note.get("body") or "")):
-            if (
-                marker.project_id != int(thread["projectId"])
-                or marker.note_id is None
-                or (deployment and marker.deployment != deployment)
-            ):
-                ignored += 1
-                continue
-            nid = int(note["id"])
-            found.setdefault(marker.note_id, []).append(
-                (nid, str(note.get("created_at") or ""), marker)
-            )
-            notes[nid] = note
-    return found, notes, ignored
+        out.append(
+            {
+                "id": int(note["id"]),
+                "created_at": str(note.get("created_at") or ""),
+                "body": str(note.get("body") or ""),
+            }
+        )
+    return out
+
+
+def marker_fits(marker: Marker, thread: dict[str, Any], deployment: str | None) -> bool:
+    if marker.project_id != int(thread["projectId"]) or marker.note_id is None:
+        return False
+    if deployment and marker.deployment != deployment:
+        return False
+    if thread["kind"] == "issue":
+        return marker.trigger == "issue-note"
+    return marker.trigger == "merge-request-discussion-note" and marker.mr_iid == int(
+        thread["iid"]
+    )
+
+
+def group_replies(
+    notes: list[dict[str, Any]], thread: dict[str, Any], deployment: str | None
+) -> tuple[dict[int, list[tuple[int, str, Marker, str]]], int]:
+    """``{trigger note id: [(note id, created_at, marker, body)]}`` and how many were ignored."""
+    found: dict[int, list[tuple[int, str, Marker, str]]] = {}
+    ignored = 0
+    for note in notes:
+        marker = trailing_marker(note["body"])
+        if marker is None:
+            if parse_markers(note["body"]):
+                ignored += 1  # only marker-like text inside the body
+            continue
+        if not marker_fits(marker, thread, deployment):
+            ignored += 1
+            continue
+        found.setdefault(marker.note_id, []).append(
+            (note["id"], note["created_at"], marker, note["body"])
+        )
+    return found, ignored
 
 
 def summarize_replies(
-    replies: list[tuple[int, str, Marker]], notes: dict[int, dict[str, Any]], host: str
+    replies: list[tuple[int, str, Marker, str]], host: str
 ) -> dict[str, Any]:
     replies = sorted(replies, key=lambda r: r[0])
     terminal = [r for r in replies if r[2].kind in TERMINAL]
@@ -100,20 +123,18 @@ def summarize_replies(
         "foreignLinks": 0,
         "tests": None,
         "repos": {},
-        "diffSource": {},
         "note": None,
         "replyAt": None,
     }
     if not terminal:
         return side
-    note_id, created, marker = terminal[-1]
-    body = str(notes[note_id].get("body") or "")
+    _, created, marker, body = terminal[-1]
     side.update(
         state="final", kind=marker.kind, sourceKey=marker.source_key, replyAt=created
     )
     side["note"] = body
     side["tests"] = tests_category(parse_test_results(body))
-    if marker.kind == "complete":
+    if marker.kind in ("complete", "failed"):
         links, foreign = parse_mr_links(body, host)
         side["mrs"] = [
             {
@@ -125,132 +146,136 @@ def summarize_replies(
             for m in links
         ]
         side["foreignLinks"] = foreign
-        side["outcome"] = (
-            "changed" if any(m.action != "unchanged" for m in links) else "no-change"
-        )
+    for m in side["mrs"]:
+        if m["action"] != "unchanged":
+            side["repos"][m["projectPath"].lower()] = {
+                "base": None,
+                "head": None,
+                "source": None,
+                "complete": False,
+                "reason": "not read",
+                "files": {},
+            }
+    if side["repos"]:
+        side["outcome"] = "changed"
+    elif marker.kind == "complete":
+        side["outcome"] = "no-change"
     else:
         side["outcome"] = marker.kind  # failed | rejected
     return side
 
 
-def _files_from_entries(
-    entries: list[dict[str, Any]], limit: int
-) -> dict[str, FileChange]:
-    files: dict[str, FileChange] = {}
-    size = 0
-    for e in entries:
-        path = str(e.get("new_path") or e.get("old_path") or "")
-        if not path:
-            continue
-        text = str(e.get("diff") or "")
-        size += len(text.encode("utf-8"))
-        change = parse_hunks(text)
-        if (
-            size > limit
-            or e.get("too_large")
-            or e.get("collapsed")
-            or (not text and not e.get("new_file") and not e.get("deleted_file"))
-        ):
-            change = FileChange(opaque=True)
-        prev = files.get(path)
-        if prev is None:
-            files[path] = change
-        else:
-            prev.added += change.added
-            prev.removed += change.removed
-            prev.opaque = prev.opaque or change.opaque
-    return files
+def _topic_digest(source_key: str) -> str:
+    return hashlib.sha256(source_key.encode("utf-8")).hexdigest()[:12]
 
 
-def _mr_diff_entries(gl: ReadOnlyGitLab, mr_path: str, max_pages: int) -> list[dict]:
-    try:
-        return list(gl.paged(mr_path + "/diffs", {}, max_pages=max_pages))
-    except GitLabError as exc:
-        if exc.status != 404:
-            raise
-    body = gl.get(mr_path + "/changes")
-    return list((body or {}).get("changes") or [])
-
-
-def _job_entries(
-    gl: ReadOnlyGitLab,
-    project_id: int,
-    mr_path: str,
-    action: str,
-    since: datetime | None,
-    until: datetime | None,
-    max_pages: int,
-) -> tuple[list[dict], str]:
-    """The diff this job pushed, from the MR's diff versions.
-
-    ``to`` is the newest version at or before the reply, so a later push by a
-    follow-up job is left out. ``from`` is that version's base for a ``created``
-    MR, or the newest version before the trigger for an ``updated`` one.
-    Without versions the whole MR diff is used.
-    """
-    versions = list(gl.paged(mr_path + "/versions", {}, max_pages=max_pages))
+def _versions_bounds(
+    versions: list[dict], action: str, since: datetime | None, until: datetime | None
+) -> tuple[str | None, str | None, str]:
     dated = sorted(
-        ((_ts(v.get("created_at")), v) for v in versions if _ts(v.get("created_at"))),
+        ((ts(v.get("created_at")), v) for v in versions if ts(v.get("created_at"))),
         key=lambda x: (x[0], int(x[1].get("id") or 0)),
     )
-    after = [v for t, v in dated if until is None or t <= until]
+    if until is None:
+        return None, None, "no-reply-time"
+    after = [v for t, v in dated if t <= until]
     if not after:
-        return _mr_diff_entries(gl, mr_path, max_pages), "mr-diffs"
+        return None, None, "no-version-before-reply"
     new = str(after[-1].get("head_commit_sha") or "")
-    old = str(after[-1].get("base_commit_sha") or "")
-    source = "versions"
     if action == "updated":
-        before = [v for t, v in dated if since is not None and t < since]
-        if before:
-            old = str(before[-1].get("head_commit_sha") or "")
-            source = "versions:push"
+        if since is None:
+            return None, None, "no-trigger-time"
+        before = [v for t, v in dated if t < since]
+        if not before:
+            return None, None, "no-version-before-trigger"
+        old = str(before[-1].get("head_commit_sha") or "")
+    else:
+        old = str(after[-1].get("base_commit_sha") or "")
     if not old or not new:
-        return _mr_diff_entries(gl, mr_path, max_pages), "mr-diffs"
-    if old == new:
-        return [], source
-    body = gl.get(
-        f"/api/v4/projects/{project_id}/repository/compare",
-        {"from": old, "to": new, "straight": "false"},
-    )
-    return list((body or {}).get("diffs") or []), source
+        return None, None, "version-without-sha"
+    return old, new, "versions"
 
 
 def fetch_mr_changes(
     gl: ReadOnlyGitLab,
     side: dict[str, Any],
     trigger_at: str | None,
+    source_user_id: int,
     max_pages: int,
     max_diff_bytes: int,
 ) -> None:
     """Fill ``side['repos']`` with each linked MR's change for this job (GET only)."""
     since = (
-        _ts(side.get("ackAt") or trigger_at)
+        ts(side.get("ackAt") or trigger_at)
         if (side.get("ackAt") or trigger_at)
         else None
     )
-    until = _ts(side.get("replyAt")) if side.get("replyAt") else None
+    until = ts(side.get("replyAt")) if side.get("replyAt") else None
+    repos: dict[str, dict[str, Any]] = {}
     for mr in side["mrs"]:
         if mr["action"] == "unchanged":
             continue
+        key = mr["projectPath"].lower()
+        repo = {
+            "base": None,
+            "head": None,
+            "source": None,
+            "complete": False,
+            "reason": None,
+            "files": {},
+        }
+        if key in repos:
+            repos[key].update(complete=False, reason="two MRs for one repository")
+            continue
+        repos[key] = repo
         enc = urllib.parse.quote(mr["projectPath"], safe="")
         info = gl.get(f"/api/v4/projects/{enc}/merge_requests/{int(mr['iid'])}")
+        author = (info.get("author") or {}).get("id")
+        branch = str(info.get("source_branch") or "")
+        mr["state"] = str(info.get("state") or "")
+        if author != source_user_id:
+            repo["reason"] = "MR not authored by the source account"
+            continue
+        if mr["action"] == "created" and not (
+            branch.startswith("codex/khrbot-")
+            and branch.endswith("-" + _topic_digest(str(side.get("sourceKey") or "")))
+        ):
+            repo["reason"] = "MR branch is not this request's topic branch"
+            continue
         project_id = int(info["project_id"])
         mr_path = f"/api/v4/projects/{project_id}/merge_requests/{int(mr['iid'])}"
-        mr["headSha"] = str(
-            (info.get("diff_refs") or {}).get("head_sha") or info.get("sha") or ""
+        versions = list(gl.paged(mr_path + "/versions", {}, max_pages=max_pages))
+        old, new, source = _versions_bounds(versions, mr["action"], since, until)
+        repo["source"] = source
+        if old is None:
+            repo["reason"] = source
+            continue
+        repo.update(base=old, head=new)
+        if old == new:
+            repo.update(complete=True)
+            continue
+        body = gl.get(
+            f"/api/v4/projects/{project_id}/repository/compare",
+            {"from": old, "to": new, "straight": "false"},
         )
-        mr["state"] = str(info.get("state") or "")
-        commits = list(gl.paged(mr_path + "/commits", {}, max_pages=max_pages))
-        mr["commits"] = len(commits)
-        entries, source = _job_entries(
-            gl, project_id, mr_path, mr["action"], since, until, max_pages
-        )
-        key = mr["projectPath"].lower()
-        files = _files_from_entries(entries, max_diff_bytes)
-        merged = side["repos"].setdefault(key, {})
-        for path, change in sorted(files.items()):
-            merged[path] = change.to_json()
-        side["diffSource"][key] = source
+        if not isinstance(body, dict) or body.get("compare_timeout"):
+            repo["reason"] = "compare timed out (partial diffs)"
+            continue
+        size = 0
+        files: dict[str, Any] = {}
+        for entry in body.get("diffs") or []:
+            size += len(str(entry.get("diff") or "").encode("utf-8"))
+            path, change = from_gitlab_entry(entry)
+            if not path or path in files:
+                repo["reason"] = "unreadable or repeated diff entry"
+                break
+            files[path] = change.to_json()
+        else:
+            if size > max_diff_bytes:
+                repo["reason"] = "diff larger than maxDiffBytes"
+            else:
+                repo.update(files=dict(sorted(files.items())), complete=True)
+    side["repos"] = dict(sorted(repos.items()))
 
 
 def discover_threads(
@@ -259,9 +284,9 @@ def discover_threads(
     after: str,
     projects: set[int],
     max_pages: int,
-) -> set[tuple[int, str, int]]:
-    """Threads where the source bot commented since ``after`` (its user events, GET)."""
-    threads: set[tuple[int, str, int]] = set()
+) -> dict[tuple[int, str, int], int]:
+    """Threads where the source bot left a marked comment since ``after``, with the newest note id."""
+    threads: dict[tuple[int, str, int], int] = {}
     params = {"action": "commented", "after": after, "sort": "asc"}
     for event in gl.paged(
         f"/api/v4/users/{source_user_id}/events", params, max_pages=max_pages
@@ -271,7 +296,9 @@ def discover_threads(
         ntype, iid = note.get("noteable_type"), note.get("noteable_iid")
         if pid not in projects or iid is None or ntype not in ("Issue", "MergeRequest"):
             continue
-        if not parse_markers(str(note.get("body") or "")):
+        if trailing_marker(str(note.get("body") or "")) is None:
             continue
-        threads.add((int(pid), "issue" if ntype == "Issue" else "mr", int(iid)))
+        key = (int(pid), "issue" if ntype == "Issue" else "mr", int(iid))
+        nid = int(note.get("id") or event.get("target_id") or 0)
+        threads[key] = max(threads.get(key, 0), nid)
     return threads

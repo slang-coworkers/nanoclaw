@@ -6,34 +6,43 @@ import helpers  # noqa: F401
 from compare import DEFAULT_THRESHOLDS, decide
 
 PROSE = [".adoc"]
+BASE = "a" * 40
 
 
-def side(outcome="changed", files=None, tests="pass", state="final"):
+def side(
+    outcome="changed", files=None, tests="pass", state="final", base=BASE, complete=True
+):
     repos = {}
-    for (repo, path), (removed, added) in (files or {}).items():
-        repos.setdefault(repo, {})[path] = {
-            "added": added,
-            "removed": removed,
-            "opaque": False,
+    for (repo, path), lines in (files or {}).items():
+        entry = repos.setdefault(
+            repo,
+            {
+                "base": base,
+                "complete": complete,
+                "reason": None if complete else "x",
+                "files": {},
+            },
+        )
+        entry["files"][path] = {
+            "op": "modified",
+            "opaque": None,
+            "hunks": [{"oldStart": 10, "lines": list(lines)}],
         }
-    return {
-        "state": state,
-        "outcome": outcome,
-        "tests": tests,
-        "repos": repos,
-        "diffSource": {r: "bundle" for r in repos},
-    }
+    return {"state": state, "outcome": outcome, "tests": tests, "repos": repos}
 
 
 def run(ours, eric):
     return decide(ours, eric, DEFAULT_THRESHOLDS, PROSE)
 
 
+F = ("grp/docs", "ch/a.adoc")
 A = {
-    ("grp/docs", "ch/a.adoc"): (
-        ["must be greater than zero"],
-        ["must be greater than one"],
-    )
+    F: [
+        " The value",
+        "-must be greater than zero",
+        "+must be greater than one",
+        " here.",
+    ]
 }
 
 
@@ -53,50 +62,78 @@ class Decide(unittest.TestCase):
         self.assertEqual(run(side("rejected"), side("failed"))[0], "mismatch")
         self.assertEqual(run(side("no-change"), side("failed"))[0], "undecided")
 
-    def test_identical_change_matches(self):
+    def test_equal_no_change_with_contradictory_tests_mismatch(self):
+        # Codex finding 9 (second half).
+        status, dims, _ = run(
+            side("no-change", tests="pass"), side("no-change", tests="fail")
+        )
+        self.assertEqual((status, dims["decidedBy"]), ("mismatch", "tests"))
+
+    def test_identical_located_edits_on_same_base_match(self):
         self.assertEqual(run(side(files=A), side(files=A))[0], "match")
 
+    def test_different_base_never_matches(self):
+        status, _, reasons = run(side(files=A), side(files=A, base="b" * 40))
+        self.assertEqual(status, "undecided")
+        self.assertIn("different base", reasons[0])
+
+    def test_incomplete_never_matches(self):
+        status, _, reasons = run(side(files=A), side(files=A, complete=False))
+        self.assertEqual(status, "undecided")
+        self.assertIn("incomplete", reasons[0])
+
+    def test_must_versus_may_is_not_a_match(self):
+        # Codex finding 2: high similarity alone must not match.
+        long = "Applications {} call this command only after the example object was created and bound."
+        ours = {F: ["+" + long.format("must")]}
+        eric = {F: ["+" + long.format("may")]}
+        status, dims, reasons = run(side(files=ours), side(files=eric))
+        self.assertEqual(status, "undecided")
+        self.assertGreater(dims["similarity"], 0.85)
+        self.assertTrue(any("edits differ" in r for r in reasons))
+
+    def test_same_word_swap_in_other_sentence_is_not_a_match(self):
+        # Codex finding 1.
+        ctx = [" Call vkCmdAlpha with count one.", " Call vkCmdBeta with count one."]
+        ours = {
+            F: [
+                "-Call vkCmdAlpha with count one.",
+                "+Call vkCmdAlpha with count two.",
+                ctx[1],
+            ]
+        }
+        eric = {
+            F: [
+                ctx[0],
+                "-Call vkCmdBeta with count one.",
+                "+Call vkCmdBeta with count two.",
+            ]
+        }
+        self.assertNotEqual(run(side(files=ours), side(files=eric))[0], "match")
+
     def test_different_identifiers_mismatch(self):
-        ours = {("grp/docs", "ch/a.adoc"): ([], ["Call vkCmdAlphaThing here."])}
-        eric = {("grp/docs", "ch/a.adoc"): ([], ["Call vkCmdBetaThing here."])}
+        ours = {F: ["+Call vkCmdAlphaThing here."]}
+        eric = {F: ["+Call vkCmdBetaThing here."]}
         status, dims, _ = run(side(files=ours), side(files=eric))
         self.assertEqual((status, dims["decidedBy"]), ("mismatch", "identifiers"))
         self.assertEqual(dims["identifiers"]["onlyOurs"], ["vkCmdAlphaThing"])
 
     def test_different_repos_mismatch(self):
-        eric = {("grp/other", "ch/a.adoc"): A[("grp/docs", "ch/a.adoc")]}
+        eric = {("grp/other", "ch/a.adoc"): A[F]}
         status, dims, _ = run(side(files=A), side(files=eric))
         self.assertEqual((status, dims["decidedBy"]), ("mismatch", "repos"))
 
     def test_tests_pass_vs_fail_mismatch(self):
         status, dims, _ = run(side(files=A, tests="pass"), side(files=A, tests="fail"))
         self.assertEqual((status, dims["decidedBy"]), ("mismatch", "tests"))
-        # Other test differences are reported, not decisive.
         self.assertEqual(
             run(side(files=A, tests="pass"), side(files=A, tests="none"))[0], "match"
         )
 
-    def test_same_files_different_wording_is_undecided(self):
-        ours = {
-            ("grp/docs", "ch/a.adoc"): (["old text"], ["The value must be positive."])
-        }
-        eric = {
-            ("grp/docs", "ch/a.adoc"): (
-                ["old text"],
-                ["It is required that the value exceeds zero."],
-            )
-        }
-        status, _, reasons = run(side(files=ours), side(files=eric))
+    def test_incomplete_side_never_mismatches_on_files(self):
+        ours = side(files={("grp/docs", "other.adoc"): ["+x"]}, complete=False)
+        status, _, _reasons = run(ours, side(files=A))
         self.assertEqual(status, "undecided")
-        self.assertTrue(any("similarity" in r for r in reasons))
-
-    def test_unavailable_diff_never_mismatches_on_files(self):
-        ours = side(files={})
-        ours["repos"] = {"grp/docs": {}}
-        ours["diffSource"] = {"grp/docs": "unavailable"}
-        status, _, reasons = run(ours, side(files=A))
-        self.assertEqual(status, "undecided")
-        self.assertIn("diff unavailable", reasons[0])
 
 
 if __name__ == "__main__":

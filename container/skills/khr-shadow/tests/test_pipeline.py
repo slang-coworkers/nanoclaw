@@ -60,8 +60,20 @@ class Pipeline(unittest.TestCase):
             (row["status"], row["verdictSource"], row["final"]),
             ("match", "script", True),
         )
-        self.assertEqual(row["ours"]["diffSource"], {"grp/docs": "bundle"})
-        self.assertEqual(row["eric"]["diffSource"], {"grp/docs": "mr-diffs"})
+        self.assertEqual(
+            (
+                row["ours"]["repos"]["grp/docs"]["source"],
+                row["ours"]["repos"]["grp/docs"]["complete"],
+            ),
+            ("bundle", True),
+        )
+        self.assertEqual(
+            (
+                row["eric"]["repos"]["grp/docs"]["source"],
+                row["eric"]["repos"]["grp/docs"]["complete"],
+            ),
+            ("versions", True),
+        )
         self.assertEqual(self.w.judge_calls(), 0)
 
     def test_different_identifiers_mismatch(self):
@@ -96,12 +108,14 @@ class Pipeline(unittest.TestCase):
         first_md = (self.w.reports / "shadow-report.md").read_bytes()
         transport = self.w.transport()
         self.assertEqual(
-            self.w.run("run", judge_mode="different", transport=transport)[0], 0
+            self.w.run("run", judge_mode="same", transport=transport)[0], 0
         )
         self.assertEqual(
             self.w.judge_calls(), 1
         )  # final verdict kept, judge not asked again
-        self.assertEqual(transport.requests, [])  # a final pair is not read again
+        # A settled thread costs one newest-first probe of its notes, nothing else.
+        self.assertEqual(len(transport.requests), 1)
+        self.assertIn("sort=desc", transport.requests[0])
         self.assertEqual((self.w.reports / "shadow-report.json").read_bytes(), first)
         self.assertEqual((self.w.reports / "shadow-report.md").read_bytes(), first_md)
         # The report is private.
@@ -159,18 +173,17 @@ class Pipeline(unittest.TestCase):
         self.assertEqual((row["status"], row["final"]), ("undecided", False))
         self.assertEqual(self.w.judge_calls(), 0)
 
-    def test_mr_thread_follow_up_compares_only_this_push(self):
-        """An MR follow-up: the source bot's change is the push between two diff versions."""
+    def mr_follow_up(self, note, versions):
         prior = self.w.commit_variant({XML: xml_with("vkCmdEarlierWork")}, "prior")
         helpers.git(self.w.seed, "push", "-q", str(self.w.cache / "docs"), "prior")
         self.w.base = prior  # our job's base is the MR head when the request came in
-        self.w.our_job(9501, iid=12, kind="mr", files={ADOC: OURS_IN_PLACE})
-        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-9501")
-        key = f"dep1:p{PID}:merge-request-discussion-note:12:abc123:9501"
+        self.w.our_job(note, iid=12, kind="mr", files={ADOC: OURS_IN_PLACE})
+        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, f"eric-{note}")
+        key = f"dep1:p{PID}:merge-request-discussion-note:12:abc123:{note}"
         self.w.add_note(
             "mr",
             12,
-            f"ok <!-- khrbot:ack:{key} -->",
+            f"ok\n\n<!-- khrbot:ack:{key} -->",
             helpers.SOURCE_USER,
             "2026-12-01T10:00:30Z",
         )
@@ -180,43 +193,271 @@ class Pipeline(unittest.TestCase):
             f"\nTests:\n- `make check`: passed\n\n<!-- khrbot:complete:{key} -->"
         )
         self.w.add_note("mr", 12, body, helpers.SOURCE_USER, "2026-12-01T11:00:00Z")
-        enc = "grp%2Fdocs"
-        mrp = "/api/v4/projects/202/merge_requests/12"
-        self.w.routes[f"/api/v4/projects/{enc}/merge_requests/12"] = {
-            "project_id": 202,
-            "iid": 12,
-        }
-        self.w.routes[mrp + "/commits"] = [{"id": head}, {"id": prior}]
-        self.w.routes[mrp + "/versions"] = [
-            {
-                "id": 1,
-                "created_at": "2026-11-30T09:00:00Z",
-                "head_commit_sha": prior,
-                "base_commit_sha": "0" * 40,
-            },
-            {
-                "id": 2,
-                "created_at": "2026-12-01T10:30:00Z",
-                "head_commit_sha": head,
-                "base_commit_sha": "0" * 40,
-            },
-            {
-                "id": 3,
-                "created_at": "2026-12-02T09:00:00Z",
-                "head_commit_sha": "f" * 40,
-                "base_commit_sha": "0" * 40,
-            },
-        ]
-        self.w.routes[
-            f"/api/v4/projects/202/repository/compare?from={prior}&straight=false&to={head}"
-        ] = {"diffs": self.w.gitlab_diffs(head)}
+        self.w.mr_routes(12, key, head, prior, versions=versions(prior, head))
+        return prior, head
+
+    def test_mr_thread_follow_up_compares_only_this_push(self):
+        """An MR follow-up: the source bot's change is the push between two diff versions."""
+
+        def versions(prior, head):
+            return [
+                {
+                    "id": 1,
+                    "created_at": "2026-11-30T09:00:00Z",
+                    "head_commit_sha": prior,
+                    "base_commit_sha": "0" * 40,
+                },
+                {
+                    "id": 2,
+                    "created_at": "2026-12-01T10:30:00Z",
+                    "head_commit_sha": head,
+                    "base_commit_sha": "0" * 40,
+                },
+                {
+                    "id": 3,
+                    "created_at": "2026-12-02T09:00:00Z",
+                    "head_commit_sha": "f" * 40,
+                    "base_commit_sha": "0" * 40,
+                },
+            ]
+
+        prior, head = self.mr_follow_up(9501, versions)
         code, _, err = self.w.run("run")
         self.assertEqual(code, 0, err)
         row = self.pair(9501)
         self.assertEqual(row["thread"], {"projectId": PID, "kind": "mr", "iid": 12})
-        self.assertEqual(row["eric"]["diffSource"], {"grp/docs": "versions:push"})
-        self.assertEqual(row["ours"]["diffSource"], {"grp/docs": "bundle"})
+        eric = row["eric"]["repos"]["grp/docs"]
+        self.assertEqual(
+            (eric["base"], eric["head"], eric["complete"]), (prior, head, True)
+        )
+        self.assertEqual(row["ours"]["repos"]["grp/docs"]["source"], "bundle")
         self.assertEqual(row["status"], "match")
+
+    # --- Codex round 1 regressions ---------------------------------------------
+
+    def test_f6_extra_binary_file_is_not_a_match(self):
+        self.w.our_job(9601, files={ADOC: OURS_IN_PLACE})
+        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-9601")
+        entries = self.w.gitlab_diffs(head) + [
+            {
+                "old_path": "payload.bin",
+                "new_path": "payload.bin",
+                "a_mode": "0",
+                "b_mode": "100644",
+                "diff": "",
+                "new_file": True,
+                "deleted_file": False,
+                "renamed_file": False,
+            }
+        ]
+        self.w.eric_reply(9601, "complete", head=head, entries=entries)
+        self.assertEqual(self.w.run("run", "--no-judge")[0], 0)
+        row = self.pair(9601)
+        self.assertNotEqual(row["status"], "match")
+        self.assertIn(
+            "eric:grp/docs:payload.bin (binary-or-empty)", row["dimensions"]["opaque"]
+        )
+
+    def test_f7_compare_timeout_is_incomplete(self):
+        self.w.our_job(9701, files={ADOC: OURS_IN_PLACE})
+        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-9701")
+        self.w.eric_reply(
+            9701, "complete", head=head, compare_extra={"compare_timeout": True}
+        )
+        self.assertEqual(self.w.run("run", "--no-judge")[0], 0)
+        row = self.pair(9701)
+        self.assertEqual(row["status"], "undecided")
+        eric = row["eric"]["repos"]["grp/docs"]
+        self.assertFalse(eric["complete"])
+        self.assertIn("timed out", eric["reason"])
+
+    def test_f8_missing_versions_never_fall_back_to_the_current_diff(self):
+        self.w.our_job(9801, files={ADOC: OURS_IN_PLACE})
+        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-9801")
+        self.w.eric_reply(9801, "complete", head=head, versions=[])
+        transport = self.w.transport()
+        self.assertEqual(self.w.run("run", "--no-judge", transport=transport)[0], 0)
+        row = self.pair(9801)
+        self.assertEqual(row["status"], "undecided")
+        self.assertEqual(
+            row["eric"]["repos"]["grp/docs"]["reason"], "no-version-before-reply"
+        )
+        for url in transport.requests:
+            self.assertNotIn("/compare", url)
+            self.assertNotIn("/diffs", url)
+            self.assertNotIn("/changes", url)
+
+    def test_f8_updated_mr_without_a_pre_trigger_version_is_incomplete(self):
+        def versions(prior, head):  # only the version made by this push
+            return [
+                {
+                    "id": 2,
+                    "created_at": "2026-12-01T10:30:00Z",
+                    "head_commit_sha": head,
+                    "base_commit_sha": "0" * 40,
+                }
+            ]
+
+        self.mr_follow_up(9802, versions)
+        self.assertEqual(self.w.run("run", "--no-judge")[0], 0)
+        row = self.pair(9802)
+        self.assertEqual(row["status"], "undecided")
+        self.assertEqual(
+            row["eric"]["repos"]["grp/docs"]["reason"], "no-version-before-trigger"
+        )
+
+    def test_f9_failed_reply_with_a_published_mr_is_a_change(self):
+        self.w.our_job(9901, status="blocked")
+        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-9901")
+        self.w.eric_reply(9901, "failed", head=head)
+        self.assertEqual(self.w.run("run", "--no-judge")[0], 0)
+        row = self.pair(9901)
+        self.assertEqual((row["status"], row["decidedBy"]), ("mismatch", "outcome"))
+        self.assertEqual(row["eric"]["outcome"], "changed")
+
+    def test_f9_equal_no_change_with_contradictory_tests_mismatch(self):
+        self.w.our_job(9902, status="no-change", tests=("passed",))
+        self.w.eric_reply(9902, "complete", tests=("failed",))
+        self.assertEqual(self.w.run("run", "--no-judge")[0], 0)
+        row = self.pair(9902)
+        self.assertEqual((row["status"], row["decidedBy"]), ("mismatch", "tests"))
+
+    def test_f10_symlinked_result_dir_is_never_read(self):
+        outside = self.w.root / "outside"
+        outside.mkdir()
+        (outside / "note.md").write_text("OUTSIDESECRET")
+        job = self.w.our_job(9951, status="no-change")
+        for f in (job / "result").iterdir():
+            f.unlink()
+        (job / "result").rmdir()
+        (job / "result").symlink_to(outside)
+        _, _, err = self.w.run("run", "--no-judge", discoverSince="2026-12-01")
+        self.assertIn('"job-skipped"', err)
+        self.assertEqual(self.w.report()["pairs"], [])
+        for path in (
+            self.w.state / "shadow.sqlite3",
+            self.w.reports / "shadow-report.json",
+        ):
+            self.assertNotIn(b"OUTSIDESECRET", path.read_bytes())
+
+    def test_f10_symlinked_jobs_dir_is_not_followed(self):
+        self.w.our_job(9952, status="no-change")
+        real = self.w.root / "real-jobs"
+        self.w.jobs.rename(real)
+        self.w.jobs.symlink_to(real)
+        code, _, err = self.w.run("run", "--no-judge")
+        self.assertEqual(code, 1)
+        self.assertIn('"jobs-unavailable"', err)
+        self.assertEqual(self.w.report()["pairs"], [])
+
+    def test_f11_truncated_judge_input_cannot_be_judged_same(self):
+        self.w.our_job(9961, files={ADOC: add_sentence("The count must: be even.")})
+        head = self.w.commit_variant(
+            {ADOC: add_sentence("Use an even count.")}, "eric-9961"
+        )
+        self.w.eric_reply(9961, "complete", head=head)
+        judge = {
+            "command": [
+                os.sys.executable,
+                str(helpers.FAKE_JUDGE),
+                "same",
+                "{out}",
+                str(self.w.counter),
+            ],
+            "maxPromptBytes": 300,
+        }
+        self.assertEqual(self.w.run("run", judge=judge)[0], 0)
+        row = self.pair(9961)
+        self.assertEqual(self.w.judge_calls(), 1)
+        self.assertEqual((row["status"], row["final"]), ("undecided", True))
+        self.assertIn(
+            "judge: same, refused because its input was incomplete", row["reasons"]
+        )
+
+    def test_f12_fifo_request_does_not_block(self):
+        job = self.w.our_job(9971, status=None)
+        (job / "request.json").unlink()
+        os.mkfifo(job / "request.json")
+        self.w.routes[
+            f"/api/v4/projects/{PID}/issues/5/notes?order_by=created_at&sort=asc"
+        ] = []
+        code, _, err = self.w.run(
+            "run", "--no-judge"
+        )  # would hang in open() without O_NONBLOCK
+        self.assertEqual(code, 0, err)
+        self.assertIn('"job-skipped"', err)
+
+    def test_f12_oversized_bundle_and_diff_are_incomplete(self):
+        self.w.our_job(9972, files={ADOC: OURS_IN_PLACE})
+        head = self.w.commit_variant({ADOC: ERIC_REWRAPPED}, "eric-9972")
+        self.w.eric_reply(9972, "complete", head=head)
+        self.assertEqual(self.w.run("run", "--no-judge", maxBundleBytes=16)[0], 0)
+        ours = self.pair(9972)["ours"]["repos"]["grp/docs"]
+        self.assertFalse(ours["complete"])
+        self.assertEqual(self.pair(9972)["status"], "undecided")
+        self.assertEqual(self.w.run("run", "--no-judge", maxDiffBytes=16)[0], 0)
+        row = self.pair(9972)
+        self.assertFalse(row["ours"]["repos"]["grp/docs"]["complete"])
+        self.assertFalse(row["eric"]["repos"]["grp/docs"]["complete"])
+        self.assertEqual(row["status"], "undecided")
+
+    def test_f13_settled_thread_still_surfaces_new_eric_only_requests(self):
+        self.w.our_job(9981, status="no-change")
+        self.w.eric_reply(9981, "complete")
+        self.assertEqual(self.w.run("run")[0], 0)
+        self.assertEqual(self.pair(9981)["status"], "match")
+        self.w.eric_reply(9982, "complete", at="2026-12-02T11:00:00Z")
+        self.assertEqual(self.w.run("run")[0], 0)
+        self.assertEqual(self.pair(9982)["status"], "eric-only")
+        transport = self.w.transport()
+        self.assertEqual(self.w.run("run", transport=transport)[0], 0)
+        self.assertEqual(len(transport.requests), 1)  # nothing new: one probe
+
+    def test_f14_budget_rotates_across_threads(self):
+        self.w.our_job(9991, iid=5, status="no-change")
+        self.w.eric_reply(9991, "complete", iid=5)
+        self.w.our_job(9992, iid=6, status="no-change")
+        self.w.eric_reply(9992, "complete", iid=6)
+        self.w.run("run", maxRequests=1)
+        first = {p["noteId"]: p["status"] for p in self.w.report()["pairs"]}
+        self.assertEqual(sorted(first.values()), ["match", "ours-only"])
+        self.w.run("run", maxRequests=1)
+        got = {p["noteId"]: p["status"] for p in self.w.report()["pairs"]}
+        self.assertEqual(got, {9991: "match", 9992: "match"})
+
+    def test_f14_multi_page_thread_resumes(self):
+        self.w.our_job(9993, status="no-change")
+        for i in range(4):
+            self.w.add_note(
+                "issue", 5, f"chatter {i}", 12345, f"2026-12-01T09:0{i}:00Z"
+            )
+        self.w.eric_reply(9993, "complete")  # page 3 of 3 (page size 2)
+        for _ in range(2):
+            _, _, err = self.w.run("run", maxRequests=1)
+            self.assertIn('"budget-reached"', err)
+            self.assertEqual(self.pair(9993)["status"], "ours-only")
+        self.w.run("run", maxRequests=1)
+        self.assertEqual(self.pair(9993)["status"], "match")
+
+    def test_f15_policy_change_recompares_and_rejudges(self):
+        self.w.our_job(9995, files={ADOC: add_sentence("The count must: be even.")})
+        head = self.w.commit_variant(
+            {ADOC: add_sentence("Use an even count.")}, "eric-9995"
+        )
+        self.w.eric_reply(9995, "complete", head=head)
+        self.w.run("run")
+        self.assertEqual(self.w.judge_calls(), 1)
+        self.w.run("run")
+        self.assertEqual(self.w.judge_calls(), 1)
+        self.w.run("run", thresholds={"fileJaccardMismatchBelow": 0.4})
+        self.assertEqual(self.w.judge_calls(), 2)
+        self.w.run(
+            "run",
+            thresholds={"fileJaccardMismatchBelow": 0.4},
+            proseExtensions=[".adoc", ".md"],
+        )
+        self.assertEqual(self.w.judge_calls(), 3)
+        self.assertEqual(self.pair(9995)["status"], "codex-judged-same")
 
     # --- pairing ---------------------------------------------------------------
 

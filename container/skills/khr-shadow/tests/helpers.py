@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import io
 import json
 import os
@@ -104,15 +105,18 @@ class World:
         git(self.seed, "commit", "-q", "-m", f"variant {branch}")
         return git(self.seed, "rev-parse", "HEAD")
 
-    def gitlab_diffs(self, head: str) -> list[dict]:
+    def gitlab_diffs(self, head: str, base: str | None = None) -> list[dict]:
+        base = base or self.base
         out = []
-        for path in git(self.seed, "diff", "--name-only", self.base, head).splitlines():
-            text = git(self.seed, "diff", self.base, head, "--", path)
+        for path in git(self.seed, "diff", "--name-only", base, head).splitlines():
+            text = git(self.seed, "diff", base, head, "--", path)
             hunks = text[text.index("@@") :] + "\n"
             out.append(
                 {
                     "old_path": path,
                     "new_path": path,
+                    "a_mode": "100644",
+                    "b_mode": "100644",
                     "diff": hunks,
                     "new_file": False,
                     "deleted_file": False,
@@ -215,6 +219,45 @@ class World:
         )
         return self.next_note
 
+    def mr_routes(
+        self,
+        mr: int,
+        key: str,
+        head: str,
+        base: str,
+        versions: list[dict] | None = None,
+        entries: list[dict] | None = None,
+        compare_extra: dict | None = None,
+    ) -> str:
+        enc = urllib.parse.quote("grp/docs", safe="")
+        digest = hashlib.sha256(key.encode()).hexdigest()[:12]
+        self.routes[f"/api/v4/projects/{enc}/merge_requests/{mr}"] = {
+            "project_id": 202,
+            "iid": mr,
+            "state": "opened",
+            "author": {"id": SOURCE_USER},
+            "source_branch": f"codex/khrbot-dep1-job-{digest}",
+        }
+        mrp = f"/api/v4/projects/202/merge_requests/{mr}"
+        self.routes[mrp + "/versions"] = (
+            versions
+            if versions is not None
+            else [
+                {
+                    "id": 1,
+                    "created_at": "2026-12-01T10:30:00Z",
+                    "head_commit_sha": head,
+                    "base_commit_sha": base,
+                }
+            ]
+        )
+        compare = f"/api/v4/projects/202/repository/compare?from={base}&straight=false&to={head}"
+        self.routes[compare] = {
+            "diffs": entries if entries is not None else self.gitlab_diffs(head, base),
+            **(compare_extra or {}),
+        }
+        return mrp
+
     def eric_reply(
         self,
         note: int,
@@ -225,33 +268,32 @@ class World:
         tests: tuple[str, ...] = ("passed",),
         action: str = "created",
         at: str = "2026-12-01T11:00:00Z",
-    ) -> None:
+        base: str | None = None,
+        summary: str = "",
+        **route_args: Any,
+    ) -> str:
         key = f"dep1:p{PID}:issue-note:{note}"
-        lines = [f"khrbot job `j{note}` completed.", "", f"Summary {SENTINEL}", ""]
-        if kind == "complete":
-            lines.append("Draft merge requests:")
-            if head is not None:
-                mr = self.next_mr
-                self.next_mr += 1
-                lines.append(
-                    f"- [docs](https://{HOST}/grp/docs/-/merge_requests/{mr}) — {action}"
-                )
-                enc = urllib.parse.quote("grp/docs", safe="")
-                self.routes[f"/api/v4/projects/{enc}/merge_requests/{mr}"] = {
-                    "project_id": 202,
-                    "iid": mr,
-                    "state": "opened",
-                    "diff_refs": {"head_sha": head},
-                }
-                mrp = f"/api/v4/projects/202/merge_requests/{mr}"
-                self.routes[mrp + "/commits"] = [{"id": head}]
-                self.routes[mrp + "/versions"] = []
-                self.routes[mrp + "/diffs"] = self.gitlab_diffs(head)
-            else:
-                lines.append("- None; Codex produced no committed repository changes.")
-            lines += ["", "Tests:"] + [f"- `make check`: {t}" for t in tests]
+        lines = [
+            f"khrbot job `j{note}` completed.",
+            "",
+            f"Summary {SENTINEL}",
+            summary,
+            "",
+        ]
+        lines.append("Draft merge requests:")
+        if head is not None:
+            mr = self.next_mr
+            self.next_mr += 1
+            lines.append(
+                f"- [docs](https://{HOST}/grp/docs/-/merge_requests/{mr}) — {action}"
+            )
+            self.mr_routes(mr, key, head, base or self.base, **route_args)
+        else:
+            lines.append("- None; Codex produced no committed repository changes.")
+        lines += ["", "Tests:"] + [f"- `make check`: {t}" for t in tests]
         lines += ["", f"<!-- khrbot:{kind}:{key} -->"]
         self.add_note(mr_kind, iid, "\n".join(lines), SOURCE_USER, at)
+        return key
 
     def ack(self, note: int, iid: int = 5) -> None:
         self.add_note(
@@ -330,11 +372,23 @@ class FakeGitLab:
         key = parts.path + (
             "?" + urllib.parse.urlencode(sorted(query.items())) if query else ""
         )
+        if key not in self.routes and query.get("sort") == "desc":
+            asc = (
+                parts.path
+                + "?"
+                + urllib.parse.urlencode(sorted({**query, "sort": "asc"}.items()))
+            )
+            if asc in self.routes and isinstance(self.routes[asc], list):
+                self.routes[key] = list(reversed(self.routes[asc]))
+                body = self.routes.pop(key)
+                return self._page(body, page)
         if key not in self.routes:
             key = parts.path
         if key not in self.routes:
             raise GitLabError(f"GET {parts.path} -> 404", status=404)
-        body = self.routes[key]
+        return self._page(self.routes[key], page)
+
+    def _page(self, body, page):
         if not page or not isinstance(body, list):
             return body, {}
         chunk = body[(page - 1) * self.page_size : page * self.page_size]

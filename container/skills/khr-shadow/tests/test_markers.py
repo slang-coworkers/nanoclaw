@@ -3,8 +3,14 @@ from __future__ import annotations
 import unittest
 
 import helpers  # noqa: F401  (sets sys.path)
-from ericside import summarize_replies
-from markers import parse_markers, parse_mr_links, parse_test_results, tests_category
+from ericside import group_replies, summarize_replies
+from markers import (
+    parse_markers,
+    parse_mr_links,
+    parse_test_results,
+    tests_category,
+    trailing_marker,
+)
 
 
 class MarkerParsing(unittest.TestCase):
@@ -82,22 +88,20 @@ class ReplyFacts(unittest.TestCase):
         self.assertEqual(tests_category([]), "none")
 
 
-def _reply(nid, kind, body=""):
-    (m,) = parse_markers(f"{body}\n<!-- khrbot:{kind}:d:p1:issue-note:5 -->")
-    return (nid, f"2026-12-01T10:00:{nid:02d}Z", m), {
-        "id": nid,
-        "body": body + f"<!-- khrbot:{kind}:d:p1:issue-note:5 -->",
-    }
+def _reply(nid, kind, body="", note=5):
+    text = body + f"\n\n<!-- khrbot:{kind}:d:p1:issue-note:{note} -->"
+    return {"id": nid, "created_at": f"2026-12-01T10:00:{nid:02d}Z", "body": text}
+
+
+ISSUE = {"projectId": 1, "kind": "issue", "iid": 3}
+MR = {"projectId": 1, "kind": "mr", "iid": 12}
 
 
 class LatestTerminalWins(unittest.TestCase):
     def run_case(self, kinds):
-        replies, notes = [], {}
-        for i, kind in enumerate(kinds, start=1):
-            r, n = _reply(i, kind)
-            replies.append(r)
-            notes[i] = n
-        return summarize_replies(replies, notes, "gitlab.example.org")
+        notes = [_reply(i, kind) for i, kind in enumerate(kinds, start=1)]
+        found, _ = group_replies(notes, ISSUE, None)
+        return summarize_replies(found[5], "gitlab.example.org")
 
     def test_ack_only_is_pending(self):
         side = self.run_case(["ack"])
@@ -114,6 +118,75 @@ class LatestTerminalWins(unittest.TestCase):
 
     def test_complete_without_links_is_no_change(self):
         self.assertEqual(self.run_case(["complete"])["outcome"], "no-change")
+
+
+class TrailingMarkerOnly(unittest.TestCase):
+    """Codex finding 5: marker-like text in the body never creates or replaces a result."""
+
+    def test_quoted_marker_in_summary_is_ignored(self):
+        body = "Summary quoting <!-- khrbot:complete:d:p1:issue-note:8 --> in text"
+        found, _ignored = group_replies(
+            [_reply(1, "failed", body, note=9)], ISSUE, None
+        )
+        self.assertEqual(sorted(found), [9])
+        self.assertEqual(found[9][0][2].kind, "failed")
+
+    def test_later_quote_does_not_replace_terminal_result(self):
+        notes = [
+            _reply(1, "complete", note=9),
+            {
+                "id": 2,
+                "created_at": "x",
+                "body": "<!-- khrbot:failed:d:p1:issue-note:9 --> trailing text",
+            },
+        ]
+        found, ignored = group_replies(notes, ISSUE, None)
+        self.assertEqual([r[0] for r in found[9]], [1])
+        self.assertEqual(ignored, 1)
+        self.assertIsNone(
+            trailing_marker("<!-- khrbot:ack:d:p1:issue-note:9 --> and more")
+        )
+
+    def test_trigger_type_and_mr_iid_must_fit_the_thread(self):
+        mr_note = "<!-- khrbot:complete:d:p1:merge-request-discussion-note:12:ab:77 -->"
+        other_mr = (
+            "<!-- khrbot:complete:d:p1:merge-request-discussion-note:13:ab:78 -->"
+        )
+        notes = [
+            {"id": 1, "created_at": "", "body": "x\n\n" + mr_note},
+            {"id": 2, "created_at": "", "body": "x\n\n" + other_mr},
+            _reply(3, "complete", note=79),  # an issue-note key on an MR thread
+        ]
+        found, ignored = group_replies(notes, MR, None)
+        self.assertEqual((sorted(found), ignored), ([77], 2))
+        found, ignored = group_replies(notes, ISSUE, None)
+        self.assertEqual((sorted(found), ignored), ([79], 2))
+
+    def test_deployment_filter(self):
+        found, ignored = group_replies([_reply(1, "complete")], ISSUE, "other")
+        self.assertEqual((found, ignored), ({}, 1))
+
+
+class FailedReplyKeepsItsMr(unittest.TestCase):
+    def test_failed_reply_with_published_mr_is_changed(self):
+        # Codex finding 9: a failed reply can carry a published MR.
+        body = (
+            "khrbot job `j` completed with permanent publication failures.\n\n"
+            "Draft merge requests:\n- [docs](https://gitlab.example.org/grp/docs/-/merge_requests/4) — created\n"
+        )
+        found, _ = group_replies([_reply(1, "failed", body)], ISSUE, None)
+        side = summarize_replies(found[5], "gitlab.example.org")
+        self.assertEqual(side["outcome"], "changed")
+        self.assertEqual(list(side["repos"]), ["grp/docs"])
+
+    def test_links_only_from_last_section(self):
+        body = (
+            "Summary: Draft merge requests:\n"
+            "Draft merge requests:\n- [x](https://gitlab.example.org/grp/fake/-/merge_requests/1) — created\n\n"
+            "Draft merge requests:\n- None; Codex produced no committed repository changes.\n"
+        )
+        links, _ = parse_mr_links(body, "gitlab.example.org")
+        self.assertEqual(links, [])
 
 
 if __name__ == "__main__":
