@@ -77,10 +77,10 @@ describe('--weights open', () => {
     const cfg = await get('ag-open');
     expect(cfg.weights).toBe('open');
     expect(cfg.models).toEqual({
-      main: { model: 'openai/nvidia/zai-org/glm-5.3', open_weights: true },
+      main: { model: 'openai/nvidia/moonshotai/kimi-k3.1-pro', open_weights: true },
       small: { model: 'openai/nvidia/zai-org/glm-5.3-flash', open_weights: true },
       router: { model: 'nvidia/zai-org/glm-5.3-flash', open_weights: true },
-      critic: { model: 'nvidia/moonshotai/kimi-k3', open_weights: true },
+      critic: { model: 'nvidia/moonshotai/kimi-k3.1-pro', open_weights: true },
     });
   });
 

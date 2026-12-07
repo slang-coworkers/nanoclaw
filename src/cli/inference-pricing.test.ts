@@ -56,6 +56,7 @@ describe('rate-table parity with the container copies', () => {
       'gpt-5.6-latest',
       'gpt-5.3-codex',
       'nvidia/moonshotai/kimi-k3',
+      'nvidia/moonshotai/kimi-k3.1-pro',
       'nvidia/zai-org/glm-5.3',
       'openai/nvidia/zai-org/glm-5.3-flash',
       'nope',

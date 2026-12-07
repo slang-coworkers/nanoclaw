@@ -119,6 +119,7 @@ describe('codex rate table (anti-drift vs the ccusage-derived rates)', () => {
     'gpt-5-codex': { input: 1.25e-6, output: 10e-6, cacheRead: 0.125e-6 },
     // NVIDIA inference list rates (gateway `/model/info`).
     'kimi-k3': { input: 2.1e-6, output: 10.5e-6, cacheRead: 0.21e-6 },
+    'kimi-k3.1-pro': { input: 1.6e-6, output: 8e-6, cacheRead: 0.16e-6 },
     'glm-5.3': { input: 1.4e-6, output: 4.4e-6, cacheRead: 0.14e-6 },
     'glm-5.3-flash': { input: 0.15e-6, output: 0.5e-6, cacheRead: 0.03e-6 },
     'deepseek-v4.1-flash-1017': { input: 0.24e-6, output: 0.96e-6, cacheRead: 0.0056e-6 },
@@ -132,7 +133,7 @@ describe('codex rate table (anti-drift vs the ccusage-derived rates)', () => {
   };
 
   it('charges an unknown OpenCode or Pi model at the highest open-model rate', () => {
-    for (const id of ['kimi-k3', 'glm-5.3', 'glm-5.3-flash', 'deepseek-v4.1-flash-1017', 'llama-3.1-8b-instruct', 'gpt-oss-20b']) {
+    for (const id of ['kimi-k3', 'kimi-k3.1-pro', 'glm-5.3', 'glm-5.3-flash', 'deepseek-v4.1-flash-1017', 'llama-3.1-8b-instruct', 'gpt-oss-20b']) {
       expect(DEFAULT_OPEN_MODEL_RATE.input).toBeGreaterThanOrEqual(CODEX_MODEL_PRICING[id].input);
       expect(DEFAULT_OPEN_MODEL_RATE.output).toBeGreaterThanOrEqual(CODEX_MODEL_PRICING[id].output);
     }
