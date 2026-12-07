@@ -60,6 +60,8 @@ S1 was not filed (covered by #13938). Out-of-scope follow-up the fixer noted: th
 it does not need.
 **State: waiting on maintainer review; the ready-flip is on the weekly list.**
 
+**Re-confirmed (live inbound) 2026-12-06 21:10Z — cmt [7465003234](https://github.com/shader-slang/slang/issues/14408#issuecomment-7465003234) by albertrodriguezclo.** No bot mention; no reply posted. Reports the bug still present in release 2026.23 and adds a new repro shape: free-function `InterlockedCompareExchangeFloatBitwise` on a `float` behind a pointer (`PhysicalStorageBuffer`), where the user-side value cast is insufficient — spirv-val rejects `OpAtomicCompareExchange %float`. The commenter states this pointer case is what their own open PR #14414 (head `fix/spirv-glsl-float-atomic-cas`, opened 11-08 17:36Z, jkwak-work auto-shepherded, CI green 08d21d952, ready-ping to jkwak-work 11-21) handles via a pointer bitcast. **Disposition: not actionable for the bot — an open human PR already addresses it and awaits maintainer review; chain stays Terminal. No dispatch, no GitHub post.** #14410 unchanged.
+
 **TERMINAL 2026-11-17 17:44Z (fixer's [Fix] report, msg 38).** PR #14412 was closed unmerged by
 jkwak-work 11-17 — "this can still be implemented by casting the given float to int" (per
 @albertrodriguezclo's suggestion on the other PR, comment

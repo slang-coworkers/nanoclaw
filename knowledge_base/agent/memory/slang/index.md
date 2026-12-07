@@ -6,6 +6,25 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang chains
 
+> **#14891 (PARKED on maintainer 12-06, re-check 12-20):** Full type emission for
+> `-reflection-json` (external feat req; structs named by base only, resources unnamed) — triager
+> recommends uniform `fullName` field via `getFullName()` + version 1.1→1.2 (#12310 design-first
+> precedent); brief on the issue, one-shot re-check `i14891-recheck-ae45` 2026-12-20; fixer on
+> sign-off. [record](14891-reflection-json-full-type-names.md)
+
+> **#14759 (PARKED on maintainer, re-checked 12-06):** Metal mesh `set_vertex` lowering semantics —
+> triaged 11-29 (Approach A per-thread buffer + flush vs Approach C diagnostic-only); one-shot
+> re-check 12-06: no maintainer direction, nothing posted. No further re-check (webhook covers the
+> resume); in the parked-chains digest. [record](14759-metal-mesh-set-vertex-lowering.md)
+
+> **#14885 (FILED-ONLY 12-06, our own Terminal filing):** bot-filed docs issue — stale
+> "does not currently support mesh shaders" note in `docs/user-guide/09-targets.md` D3D12
+> chapter contradicts actual mesh/amplification/task support (tests/pipeline/rasterization/mesh/,
+> 21 files, DXIL+SPIR-V+Metal). Filed by the slang-discord-support chain
+> (`discord-threads-2026-12-06`, sess-1796544841528-n5n1ru) from the 12-05 Discord mesh-shader
+> thread. No triage/fixer dispatch (filing policy: low-severity held filed-only); operator
+> reported. [record](14885-docs-mesh-shader-stale-note.md)
+
 > **✅ #14882 (resolved-elsewhere, 12-05):** human (ippqw5) self-filed with own fix PR
 > **#14878** (non-draft) already open — restricts the `m_needVariablePointer` fast path
 > in `legalizeCall` to StorageBuffer/GroupShared. NO dispatch (triage would restate the
@@ -79,6 +98,16 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > `all-glsl` retarget revert when it lands** (see 14766 record). Lessons filed:
 > dispatch-ambiguity + verify-before-dispatch (shared learnings 12-03);
 > sibling-pin recurrences appended to the routing learning (10th occurrence).
+
+> **✅ #14887 → draft PR #14888 (CHAIN COMPLETE bot-side 12-06 ~16:19Z, resting on human
+> review):** tdavidovicNV-filed — `determinant(matrix<double,N,N>)` on HLSL maps type-blind to
+> DXC's float-only intrinsic (hlsl.meta.slang:10696) → silent double→float→double round-trip.
+> Fix: shared `[ForceInline] __determinantExpansion` routed before the `__target_switch`
+> (`if (T is double)`); float/half emission byte-identical; GLSL nuance: dmat IS double-capable
+> (uniformity there, not precision). **Final head `4ed34cdb`** (r1+r2 APPROVE_WITH_NITS 0 bugs, nits applied; new determinant-double.slang 6/6 w/ independent oracles; tests/hlsl-intrinsic 782/782; CI re-run in flight at final head — confirm green before listing). Maintainer decision point:
+> behavior fix (implemented) vs diagnostic vs docs-only — redirect signals on the PR reopen the
+> chain. Ready-flip → 12-07 weekly list; webhook-parked on PR #14888. [record](14887-determinant-double-hlsl.md)
+> **Side-find #14889** (integer determinant narrows through float on HLSL, same class — hlsl.meta.slang:10747): filed + triaged 12-06, **parked filed-only until #14888 merges**; follow-up pre-authorized = same fixer session widens the shared `__determinantExpansion` to the integer overload (`Fixes #14889`); contingency on a #14888 redirect → re-decide. [record](14889-integer-determinant-hlsl.md)
 
 > **✅ #14834 → draft PR #14839 (CHAIN COMPLETE bot-side 12-03 17:35Z, resting on human
 > review):** maintainer-filed (skiminki-nv, self-assigned — not a stand-down) — default-on
