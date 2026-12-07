@@ -14,7 +14,8 @@
     "khrbotnv",
     "orchestrator",
     "khr-publisher",
-    "Default Agent"
+    "Default Agent",
+    "khr-intake"
   ],
   "stages": {
     "A": "shadow: read-only key; the source bot still runs; every GitLab write is refused for every agent",
@@ -31,17 +32,21 @@
       ],
       "agents": {
         "A": [
-          "khrbotnv"
+          "khrbotnv",
+          "khr-intake"
         ],
         "B": [
           "khrbotnv",
-          "khr-publisher"
+          "khr-publisher",
+          "khr-intake"
         ],
         "C1": [
-          "khrbotnv"
+          "khrbotnv",
+          "khr-intake"
         ],
         "C2": [
-          "khrbotnv"
+          "khrbotnv",
+          "khr-intake"
         ]
       }
     },
@@ -100,7 +105,8 @@
         "khrbotnv",
         "orchestrator",
         "khr-publisher",
-        "Default Agent"
+        "Default Agent",
+        "khr-intake"
       ],
       "why": "Owner rule: a bot never approves, unapproves, merges, rebases or auto-merges an MR. Stands first so no allow rule can shadow it.",
       "targets": [
@@ -437,7 +443,8 @@
         "khrbotnv",
         "orchestrator",
         "khr-publisher",
-        "Default Agent"
+        "Default Agent",
+        "khr-intake"
       ],
       "why": "Every other API write and every push, for every agent. Stands before the git read rules, so their '*' cannot reach an API write.",
       "targets": [
@@ -492,6 +499,31 @@
         },
         {
           "host": "${INFERENCE_HOST}"
+        }
+      ]
+    },
+    {
+      "name": "khr-intake-allow",
+      "stages": [
+        "A",
+        "B",
+        "C1",
+        "C2"
+      ],
+      "action": "allow",
+      "agents": [
+        "khr-intake"
+      ],
+      "why": "Host-side intake: GitLab API reads only (user, to-dos, notes, discussions). No git, no inference, no other host.",
+      "targets": [
+        {
+          "host": "${GITLAB_HOST}",
+          "methods": [
+            "GET"
+          ],
+          "paths": [
+            "/api/v4/*"
+          ]
         }
       ]
     },
@@ -586,7 +618,8 @@
         "khrbotnv",
         "orchestrator",
         "khr-publisher",
-        "Default Agent"
+        "Default Agent",
+        "khr-intake"
       ],
       "why": "Deny by default.",
       "targets": [
@@ -1477,6 +1510,213 @@
       "body": {
         "body": "x"
       },
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "GET",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/user",
+      "expect": {
+        "A": "allow",
+        "B": "allow",
+        "C1": "allow",
+        "C2": "allow"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "GET",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/todos?state=pending&per_page=100&page=1",
+      "expect": {
+        "A": "allow",
+        "B": "allow",
+        "C1": "allow",
+        "C2": "allow"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "GET",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/discussions?per_page=100",
+      "expect": {
+        "A": "allow",
+        "B": "allow",
+        "C1": "allow",
+        "C2": "allow"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/todos/1/mark_as_done",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/notes",
+      "body": {
+        "body": "x"
+      },
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "PUT",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "PATCH",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "DELETE",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/notes/1",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/graphql",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "GET",
+      "host": "${GITLAB_HOST}",
+      "path": "/grp/docs.git/info/refs?service=git-upload-pack",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/grp/docs.git/git-upload-pack",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "GET",
+      "host": "${GITLAB_HOST}",
+      "path": "/grp/docs.git/info/refs?service=git-receive-pack",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/grp/docs.git/git-receive-pack",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/11/merge_requests/3/approve",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "PUT",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/11/merge_requests/3/merge",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "POST",
+      "host": "${INFERENCE_HOST}",
+      "path": "/v1/responses",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "GET",
+      "host": "github.com",
+      "path": "/",
       "expect": {
         "A": "block",
         "B": "block",

@@ -21,11 +21,13 @@ These facts come from this repository: `src/gateway-providers/onecli-model-rule.
 
 | Key role | Scopes | A | B | C1, C2 |
 |---|---|---|---|---|
-| `gitlab-read` | `read_api`, `read_repository` | khrbotnv | khrbotnv, khr-publisher | khrbotnv |
+| `gitlab-read` | `read_api`, `read_repository` | khrbotnv, khr-intake | khrbotnv, khr-publisher, khr-intake | khrbotnv, khr-intake |
 | `gitlab-write` | `api`, `write_repository` | — | — | khr-publisher **only** |
 | `inference` | — | khrbotnv, orchestrator | + khr-publisher | + khr-publisher |
 
 Each key is attached in selective mode. Both GitLab keys belong to the one bot account. The write key exists only from stage C1 on.
+
+`khr-intake` is the host-side intake poller (`container/skills/khr-intake`), not an agent group. The gateway requires an agent identity on every request, so intake has its own gateway agent, `khr-intake`, with the read key and GitLab API reads only.
 
 ## Stages
 
@@ -36,11 +38,11 @@ Each key is attached in selective mode. Both GitLab keys belong to the one bot a
 
 ## The rule list
 
-In this order. "All four" is khrbotnv, orchestrator, khr-publisher and Default Agent.
+In this order. "All five" is khrbotnv, orchestrator, khr-publisher, Default Agent and khr-intake.
 
 | # | Rule | Stages | Action | Agents | Targets |
 |---|---|---|---|---|---|
-| 1 | `khr-never-approve-merge` | all | block | all four | `POST PUT PATCH DELETE` on `/api/v4/*/` + `approve*`, `unapprove*`, `approvals*`, `approval_rules*`, `approval_settings*`, `reset_approvals*`, `merge`, `merge?*`, `merge/*`, `merge_when_pipeline_succeeds*`, `cancel_merge_when_pipeline_succeeds*`, `rebase*` |
+| 1 | `khr-never-approve-merge` | all | block | all five | `POST PUT PATCH DELETE` on `/api/v4/*/` + `approve*`, `unapprove*`, `approvals*`, `approval_rules*`, `approval_settings*`, `reset_approvals*`, `merge`, `merge?*`, `merge/*`, `merge_when_pipeline_succeeds*`, `cancel_merge_when_pipeline_succeeds*`, `rebase*` |
 | 2 | `khr-publisher-no-repository-api` | C1 C2 | block | khr-publisher | every method, `/api/v4/projects/*/repository/*` |
 | 3 | `khr-publisher-mr-topic-only` | C1 C2 | block | khr-publisher | `POST /api/v4/projects/*/merge_requests` when body `source_branch` is not `khr/*` |
 | 4 | `khr-publisher-mr-draft-only` | C1 C2 | block | khr-publisher | `POST /api/v4/projects/*/merge_requests` when body `title` is not `Draft: *` |
@@ -53,20 +55,22 @@ In this order. "All four" is khrbotnv, orchestrator, khr-publisher and Default A
 | 10 | `khr-publisher-mr` | C2 | allow, **approval** | khr-publisher | `POST /api/v4/projects/*/merge_requests` |
 | 11 | `khr-publisher-note` | C2 | allow, **approval** | khr-publisher | `POST /api/v4/projects/*/issues/*/notes`, `POST /api/v4/projects/*/merge_requests/*/notes` |
 | 12 | `khr-publisher-todo-done` | C1 C2 | allow | khr-publisher | `POST /api/v4/todos/*/mark_as_done` |
-| 13 | `khr-gitlab-no-write` | all | block | all four | `POST PUT PATCH DELETE /api/*`; every method on `*/git-receive-pack` |
+| 13 | `khr-gitlab-no-write` | all | block | all five | `POST PUT PATCH DELETE /api/*`; every method on `*/git-receive-pack` |
 | 14 | `khr-khrbotnv-allow` | all | allow | khrbotnv | `GET` GitLab; `POST /*.git/git-upload-pack`; the inference host |
-| 15 | `khr-orchestrator-allow` | all | allow | orchestrator | `GET` on each reviewed fetch host |
-| 16 | `khr-orchestrator-inference` | all | allow | orchestrator | the inference host |
-| 17 | `khr-publisher-allow` | B C1 C2 | allow | khr-publisher | `GET /api/v4/*`; `GET /*.git/info/refs?service=git-upload-pack`; `POST /*.git/git-upload-pack`; the inference host |
-| 18 | `khr-deny-rest` | all | block | all four | every method on every host |
+| 15 | `khr-intake-allow` | all | allow | khr-intake | `GET /api/v4/*` only: no git, no inference, no other host |
+| 16 | `khr-orchestrator-allow` | all | allow | orchestrator | `GET` on each reviewed fetch host |
+| 17 | `khr-orchestrator-inference` | all | allow | orchestrator | the inference host |
+| 18 | `khr-publisher-allow` | B C1 C2 | allow | khr-publisher | `GET /api/v4/*`; `GET /*.git/info/refs?service=git-upload-pack`; `POST /*.git/git-upload-pack`; the inference host |
+| 19 | `khr-deny-rest` | all | block | all five | every method on every host |
 
 The scratch rows are the only rules with a project in them. They are a stage gate for the first publish, not per-project policy: C2 is one rule set for every project.
 
 Changes from the current box rules (`khr-gitlab-no-write`, `khr-khrbotnv-allow`, `khr-orchestrator-allow`, `khr-orchestrator-inference`, `khr-deny-rest`):
 
 - `khr-never-approve-merge` is new and stands first in every stage.
-- `khr-gitlab-no-write` blocks `/api/*` writes and receive-pack. Non-API `POST`s, such as web routes, fall to `khr-deny-rest`, because no allow rule covers them. Keep `POST …/git-upload-pack` reachable for khrbotnv: check the box rule's targets against row 8.
-- Rows 2–12 and 17 are new. Rows 2–12 exist only in C1 and C2, and they stand before row 13.
+- `khr-gitlab-no-write` blocks `/api/*` writes and receive-pack. Non-API `POST`s, such as web routes, fall to `khr-deny-rest`, because no allow rule covers them. Keep `POST …/git-upload-pack` reachable for khrbotnv: check the box rule's targets against row 14.
+- Rows 2–12, 15 and 18 are new. Rows 2–12 exist only in C1 and C2, and they stand before row 13.
+- `khr-intake` is a new identity in rows 1, 13 and 19, with its own allow (row 15).
 
 Row 12 is for marking the job's to-do done, which `PORT.md` moves to the publisher at cutover. It is not held for approval: it changes only the bot account's own to-do list. `publish.py` makes this call after a publish or a reply, for the one to-do whose note is the request's trigger note. `write_policy.py` allows only `POST /todos/<id>/mark_as_done` with no body, and `WriteGuard` only for the id it found, once.
 
@@ -117,6 +121,10 @@ Run these through the gateway as each agent, in each stage, before you move to t
 | khr-publisher | `POST /api/v4/todos/mark_as_done` (all) | block | block | block | block |
 | khr-publisher | `…/approve`, `…/unapprove`, `…/merge`, `…/merge_when_pipeline_succeeds`, `…/rebase`, `…/%61pprove` | block | block | block | block |
 | khr-publisher | any `PUT`, `PATCH` or `DELETE`; labels, members, project settings; `…/repository/files/…` | block | block | block | block |
+| khr-intake | `GET /api/v4/user`, `GET /api/v4/todos`, issue and MR notes and discussions | allow | allow | allow | allow |
+| khr-intake | any `POST`, `PUT`, `PATCH` or `DELETE` on GitLab, `POST /api/v4/todos/<id>/mark_as_done` included | block | block | block | block |
+| khr-intake | git fetch, push discovery and receive-pack; the inference host; any other host | block | block | block | block |
+| khr-intake | `…/approve`, `…/merge` | block | block | block | block |
 | Default Agent | anything | block | block | block | block |
 
 How to check without writing:

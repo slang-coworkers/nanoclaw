@@ -210,7 +210,7 @@ Still to come: the full toolchain image.
 
 ## Live intake (watch-only)
 
-`container/skills/khr-intake` is a host-side operator process, not an agent. It finds new requests and injects them through the operator CLI socket, as the replay tool did. It writes nothing to GitLab.
+`container/skills/khr-intake` is a host-side operator process, not an agent. It finds new requests and injects them through the operator CLI socket, as the replay tool did. It writes nothing to GitLab. It reaches GitLab through the khr gateway as its own gateway agent, `khr-intake`: the read-only key and `GET /api/v4/*` only, in every stage (`gateway-rules.md`). Its proxy URL carries that identity and lives in a mode 0600 `EnvironmentFile` for the service, never in the repository or the logs.
 
 - **Built.**
   - A polling source behind a small `EventSource` interface: `poll(project_id, sink)`, where the sink is a durable discovery queue. The only source today reads the bot account's to-do list, every 15 s by default (the source bot's interval), with jitter.
