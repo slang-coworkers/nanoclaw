@@ -1135,6 +1135,20 @@ class PreflightTest(unittest.TestCase):
             self.assertIn(want, got)
         self.assertEqual(len(got), 11, got)
 
+    def test_a_new_job_needs_the_reset_stamp(self):
+        bank = os.path.join(self.root, "bank")
+        write_manifest(bank, [write_task(bank, "slang-1", "triage")])
+        argv = [sys.executable, os.path.join(HERE, "eval_run.py"), "--bank", bank, "--kind", "triage", "--group",
+                self.GID, "--group-dir", self.group, "--shared", self.shared,
+                "--reports", os.path.join(self.root, "reports")]
+        r = subprocess.run(argv, capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn(f"no {er.RESET_STAMP}", r.stderr)
+        write_file(os.path.join(self.group, er.RESET_STAMP), json.dumps({"at": "20261207T120000Z"}))
+        r = subprocess.run(argv + ["--dry-run"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("leftover", r.stderr)
+
     def test_guidance_fingerprint_changes_with_a_rules_file(self):
         pinned = er.guidance_fingerprint(self.group)
         self.assertEqual(list(pinned["files"]), ["slang/CLAUDE.md"])

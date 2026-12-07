@@ -570,6 +570,17 @@ LEFTOVER_GLOBS = ("memory/*/*", "memory/*.md", "eval/*", "eval.*", "wt-*", "_*qu
                   ".worktree-gc/trash/*")
 # The memory files every group starts with; anything else under memory/ is a note.
 MEMORY_SEED = ("memory/index.md", "memory/system/")
+# Claude Code's own state in the group's .claude-shared (mounted at /home/node/.claude):
+# every earlier session's transcript (projects/<cwd>/<session>.jsonl and its subagent
+# directory), the auto-memory directory (switched off by settings, listed in case it
+# comes back), task lists, plans, file history, shell snapshots, prompt history and the
+# .claude.json backups that carry it. A trial can grep all of them.
+CLAUDE_STATE_GLOBS = ("projects/*/*", "todos/*", "tasks/*", "plans/*", "file-history/*", "shell-snapshots/*",
+                      "session-env/*", "history.jsonl", "CLAUDE.md", "backups/.claude.json.backup.*")
+# Written by eval_reset.py on the host after it moved everything above aside.
+RESET_STAMP = ".eval-reset.json"
+# A pull request number as learnings and wiki pages spell it: pr-123, PR #123, pull/123.
+PR_MENTION_RE = re.compile(r"(?:\bpr[-_ ]?#?|pull/|#)(\d{3,6})\b", re.IGNORECASE)
 DEFAULT_SHARED = "/workspace/shared"
 # The files an eval copy reads as its working rules from its shared checkout, plus the
 # group's own prepend; together they are the guidance a job measures.
@@ -595,13 +606,71 @@ def local_branches(checkout: str) -> list[str]:
     return sorted(names - {current, "master", "main"})
 
 
-def workspace_leftovers(group_dir: str, group_id: str, shared_dir: str = DEFAULT_SHARED) -> list[str]:
-    """Everything an earlier job left where the next trial can read it: the entries
-    LEFTOVER_GLOBS match (memory notes beyond the seed files), extra local branches in
-    the group's git checkouts (the worktree GC keeps a reaped trial worktree as a
-    `wip/reap/*` branch), and the shared learnings and wiki pages the group wrote.
-    Empty means clean."""
+def checkout_changes(checkout: str) -> list[str]:
+    """`git status --porcelain` lines of a checkout: modified tracked files and untracked
+    files. Dirt inside a submodule's own tree is ignored (a build leaves it); a moved
+    submodule commit is not. Empty when git is missing or the checkout is unreadable."""
+    try:
+        r = subprocess.run(["git", "--no-optional-locks", "-C", checkout, "status", "--porcelain",
+                            "--ignore-submodules=dirty"], capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return []
+    return [ln for ln in r.stdout.splitlines() if ln.strip()] if r.returncode == 0 else []
+
+
+def claude_state_leftovers(claude_dir: str) -> list[str]:
+    """CLAUDE_STATE_GLOBS entries present under a group's .claude-shared, as
+    `.claude-shared/<rel>` paths."""
     out = []
+    for pattern in CLAUDE_STATE_GLOBS:
+        out.extend(".claude-shared/" + os.path.relpath(p, claude_dir)
+                   for p in sorted(glob.glob(os.path.join(claude_dir, pattern))))
+    return out
+
+
+def task_pr_number(task: Task) -> str | None:
+    """The pull request a task replays: `pr-<n>` in its id, else the manifest's `issue`."""
+    m = re.search(r"pr-(\d+)", task.id)
+    if m:
+        return m.group(1)
+    issue = str(task.manifest.get("issue") or task.metadata.get("issue") or "")
+    return issue if issue.isdigit() else None
+
+
+def shared_mentions(shared_dir: str, tasks: list[Task]) -> dict[str, list[str]]:
+    """Per task id, the shared learnings and wiki pages that name the task's pull request.
+    They were written by production coworkers that worked on the pull request, so a trial
+    that reads one can learn what its reviewers asked for."""
+    by_pr: dict[str, list[str]] = {}
+    for t in tasks:
+        n = task_pr_number(t)
+        if n:
+            by_pr.setdefault(n, []).append(t.id)
+    out: dict[str, list[str]] = {}
+    if not by_pr:
+        return out
+    for sub in ("learnings", "wiki"):
+        for p in sorted(glob.glob(os.path.join(shared_dir, sub, "**", "*.md"), recursive=True)):
+            try:
+                with open(p, encoding="utf-8", errors="replace") as fh:
+                    named = set(PR_MENTION_RE.findall(fh.read()))
+            except OSError:
+                continue
+            for n in named & set(by_pr):
+                for tid in by_pr[n]:
+                    out.setdefault(tid, []).append(os.path.relpath(p, shared_dir))
+    return out
+
+
+def workspace_leftovers(group_dir: str, group_id: str, shared_dir: str = DEFAULT_SHARED,
+                        claude_dir: str | None = None) -> list[str]:
+    """Everything an earlier job left where the next trial can read it: the entries
+    LEFTOVER_GLOBS match (memory notes beyond the seed files), extra local branches and
+    uncommitted changes in the group's git checkouts (the worktree GC keeps a reaped
+    trial worktree as a `wip/reap/*` branch), the shared learnings and wiki pages the
+    group wrote, and, when `claude_dir` (the group's .claude-shared) is given, Claude
+    Code's transcripts and state. Empty means clean."""
+    out = claude_state_leftovers(claude_dir) if claude_dir and os.path.isdir(claude_dir) else []
     for pattern in LEFTOVER_GLOBS:
         for p in sorted(glob.glob(os.path.join(group_dir, pattern))):
             rel = os.path.relpath(p, group_dir)
@@ -613,6 +682,9 @@ def workspace_leftovers(group_dir: str, group_id: str, shared_dir: str = DEFAULT
             branches = local_branches(checkout)
             if branches:
                 out.append(f"{os.path.basename(checkout)}: {len(branches)} extra local branch(es), e.g. {branches[0]}")
+            changes = checkout_changes(checkout)
+            if changes:
+                out.append(f"{os.path.basename(checkout)}: {len(changes)} uncommitted change(s), e.g. {changes[0].strip()}")
     learned = glob.glob(os.path.join(shared_dir, "learnings", group_id, "*"))
     if learned:
         out.append(f"{len(learned)} shared learning(s) under learnings/{group_id}/")
@@ -627,6 +699,16 @@ def workspace_leftovers(group_dir: str, group_id: str, shared_dir: str = DEFAULT
     if wiki:
         out.append(f"{len(wiki)} wiki page(s) naming {group_id}, e.g. {wiki[0]}")
     return out
+
+
+def reset_stamp(group_dir: str) -> dict | None:
+    """The RESET_STAMP eval_reset.py wrote after its last reset, or None."""
+    try:
+        with open(os.path.join(group_dir, RESET_STAMP), encoding="utf-8") as fh:
+            doc = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) else None
 
 
 def guidance_fingerprint(group_dir: str) -> dict:
@@ -1655,6 +1737,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--retry-from", help="job id whose timed-out / errored trials to re-run (one retry only)")
     p.add_argument("--expect-guidance", metavar="ID",
                    help="refuse to start unless the eval group's guidance fingerprint is this id (printed at start)")
+    p.add_argument("--claude-dir", help="the eval group's .claude-shared, when mounted: its transcripts and Claude "
+                   "state count as leftovers (eval_reset.py checks them on the host either way)")
     p.add_argument("--shared", default=DEFAULT_SHARED, help="the shared learnings and wiki mount (default %(default)s)")
     p.add_argument("--resume", metavar="JOB_ID",
                    help="continue an interrupted job: keep its finished trials, poll its running ones again and "
@@ -1760,7 +1844,14 @@ def main(argv: list[str] | None = None) -> int:
     # job starts only from a clean workspace and, with --expect-guidance, from the named
     # guidance. A resume must also find the guidance the job started with (resume_conflicts).
     continuing = args.retry_from or args.resume
-    leftovers = [] if continuing else workspace_leftovers(group_dir, cfg.group, args.shared)
+    leftovers = [] if continuing else workspace_leftovers(group_dir, cfg.group, args.shared, args.claude_dir)
+    stamp = reset_stamp(group_dir)
+    if stamp is None and not continuing:
+        leftovers.append(f"no {RESET_STAMP}: Claude Code's transcripts in the group's .claude-shared are not visible "
+                         f"here; run eval_reset.py --reset on the host first")
+    mentions = shared_mentions(args.shared, tasks)
+    for tid, pages in sorted(mentions.items()):
+        log(f"shared pages naming the pull request of {tid} (a trial can read them): {', '.join(pages[:3])}")
     guidance = guidance_fingerprint(group_dir)
     log(f"guidance {guidance['id']}: {json.dumps(guidance['files'], sort_keys=True)}")
     for item in leftovers[:20]:
@@ -1783,7 +1874,7 @@ def main(argv: list[str] | None = None) -> int:
     fallback = args.fallback_cost_usd if args.fallback_cost_usd is not None else FALLBACK_COST_USD[cfg.kind]
     budget = Budget(cfg.budget_usd, NclCostReader(), fallback)
     frozen = {"group": freeze_group(cfg.group), "skills": freeze_skills(), "judge_model": cfg.judge_model,
-              "guidance": guidance,
+              "guidance": guidance, "reset": stamp, "shared_mentions": mentions,
               "bank": {"path": cfg.bank, "manifest": os.path.isfile(os.path.join(cfg.bank, "MANIFEST.json"))}}
     if frozen["group"]["model"].get("model_id") is None:
         log("model id could not be resolved to an exact id; recorded as unresolved in job.json")

@@ -34,9 +34,18 @@ are under `/workspace/agent/reports/evals/`. The eval copies do the work; the ru
    `wt-*` worktrees, quarantine folders, `memory.*` copies, `reports/`, `active-work/`,
    `tasks/eval-*`, `conversations/*.md`, `.claude-trace/` files, the worktree GC's trash,
    local branches of its checkouts other than the checked-out one and master/main (the GC
-   keeps a reaped trial worktree as `wip/reap/*`), and shared learnings or wiki pages that
-   name the eval group's id. It lists each one; ask the operator to move them aside on the
-   host, then start again. A `--retry-from` job continues its job and skips this check.
+   keeps a reaped trial worktree as `wip/reap/*`), uncommitted changes in those checkouts,
+   shared learnings or wiki pages that name the eval group's id, and a missing
+   `.eval-reset.json`. Claude Code's own transcripts and task state live in the group's
+   `.claude-shared`, which this container does not mount, so the stamp is how a job knows
+   they were cleared. One host command gives the group a clean slate, moving all of it to
+   `<checkout>/eval-quarantine/<folder>-<UTC time>/` (no container mounts it) and writing the
+   stamp; ask the operator to run it between jobs:
+   `python3 container/skills/eval-runner/scripts/eval_reset.py --root <nanoclaw checkout> --folder <eval folder> --reset`
+   (without `--reset` it only lists). A `--retry-from` or `--resume` job continues its job and
+   skips this check. Shared pages other coworkers wrote that name a planned task's pull
+   request do not block the job; the runner logs them and records them in `job.json` as
+   `frozen.shared_mentions`, so an analysis can set those tasks aside.
 5. **Pin the guidance.** The runner prints `guidance <id>`, a hash of the rules files the
    eval copy reads (`slang/CLAUDE.md`, `slang/REVIEW.md`, `slang/AGENTS.md` and the group's
    `instructions.prepend.md`), and records it in `job.json`. Pass `--expect-guidance <id>`

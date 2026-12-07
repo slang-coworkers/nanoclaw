@@ -72,7 +72,7 @@ job_id, kind, variant, group, fork, bank, repeats, started_at, finished_at, dura
 tasks, trials, dispatched, scored, unknown, timeouts, errors, skipped,
 mean_reward, trial_mean_reward, pass_at_k, pass_rate, low_signal_tasks,
 cost_usd, cost_known_sessions, cost_signal, cost_committed_usd, budget_usd, stopped_for_budget,
-concurrency, compare, retry_from, compare_result (without rows), frozen {group, skills, guidance, bank},
+concurrency, compare, retry_from, compare_result (without rows), frozen {group, skills, judge_model, guidance, reset, shared_mentions, bank},
 guidance_drift (only when the guidance changed mid-job), status: complete | partial | stopped
 ```
 
@@ -96,8 +96,22 @@ before dispatch, or the workspace held leftovers of an earlier job or guidance o
 `--resume` or `--retry-from` skips the leftover check, because the job's own answers are
 expected there; a resume still refuses guidance other than the job started with.
 
+## Clean slate
+
+`scripts/eval_reset.py` runs on the host between jobs. It lists, and with `--reset` moves to
+`<root>/eval-quarantine/<folder>-<UTC time>/`, everything an earlier job left where a trial
+can read it: the workspace leftovers the runner checks (`LEFTOVER_GLOBS`), Claude Code's
+state in `data/v2-sessions/<group id>/.claude-shared` (`CLAUDE_STATE_GLOBS`: transcripts,
+task lists, plans, file history, shell snapshots, `.claude.json` backups) and the shared
+learnings the eval group wrote. Extra branches of its checkouts go into a bundle, tracked
+changes into a patch, untracked files are moved. It writes `.eval-reset.json`, which the
+runner requires before a new job, and refuses while a container of the group runs.
+Auto-memory is off for every group (`autoMemoryEnabled: false`,
+`CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`); each trial is a new one-shot session that resumes
+nothing.
+
 ## Tests
 
 `python3 -m unittest discover -s container/skills/eval-runner/scripts -p 'test_*.py'` runs
-on fakes only: a recording dispatcher, a dict-backed cost reader, canned `gh` JSON, a real
+on fakes only (eval_reset.py's tests use a real git checkout and sqlite file): a recording dispatcher, a dict-backed cost reader, canned `gh` JSON, a real
 `tests/test.sh` written into a temporary bank, and a fake clock. CI runs the same command.
