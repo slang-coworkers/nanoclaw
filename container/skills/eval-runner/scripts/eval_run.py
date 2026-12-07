@@ -707,17 +707,36 @@ def fork_ci(gh: Callable[[str], object], fork: str, sha: str, only: str | None =
 
 
 class Budget:
-    """Keeps dispatch under `cap_usd`. Known spend comes from `cost_reader(session_id)`;
-    a session whose cost is unknown is counted at `fallback_usd`, so an eval without
-    the cost signal degrades to a hard cap of floor(cap / fallback) trials. Every repeat
-    is its own session and counts."""
+    """Keeps dispatch under `cap_usd`. Known spend comes from `cost_reader(session_id)`.
+    A finished session counts at its reading, or at the per-trial estimate when it has
+    none; a running session counts at least the estimate, because it is still spending
+    and its reading only covers what it has spent so far. The estimate is `fallback_usd`
+    until MIN_COST_SAMPLES finished sessions have readings, then the larger of the
+    fallback and their mean, so a job whose trials cost more than the guess stops on
+    what they actually cost. Without any cost signal the cap degrades to
+    floor(cap / fallback) trials. Every repeat is its own session and counts."""
+
+    MIN_COST_SAMPLES = 3
 
     def __init__(self, cap_usd: float, cost_reader: Callable[[str], float | None], fallback_usd: float):
         self.cap_usd = cap_usd
         self.cost_reader = cost_reader
         self.fallback_usd = fallback_usd
         self.costs: dict[str, float | None] = {}
+        self.finished: set[str] = set()
         self.cost_signal_seen = False
+
+    def finish(self, session_id: str) -> float | None:
+        """Take the session's final reading and count it as finished from now on."""
+        if session_id:
+            self.finished.add(session_id)
+        return self.refresh(session_id)
+
+    def estimate_usd(self) -> float:
+        done = [v for s, v in self.costs.items() if s in self.finished and v is not None]
+        if len(done) < self.MIN_COST_SAMPLES:
+            return self.fallback_usd
+        return max(self.fallback_usd, sum(done) / len(done))
 
     def refresh(self, session_id: str) -> float | None:
         if not session_id:
@@ -731,16 +750,18 @@ class Budget:
         return self.costs.get(session_id)
 
     def committed_usd(self) -> float:
-        return sum(self.fallback_usd if v is None else v for v in self.costs.values())
+        est = self.estimate_usd()
+        return sum((est if v is None else v) if s in self.finished else max(v or 0.0, est)
+                   for s, v in self.costs.items())
 
     def known_usd(self) -> float:
         return sum(v for v in self.costs.values() if v is not None)
 
     def can_dispatch(self) -> tuple[bool, str]:
-        projected = self.committed_usd() + self.fallback_usd
-        if projected > self.cap_usd:
+        est = self.estimate_usd()
+        if self.committed_usd() + est > self.cap_usd:
             return False, (f"budget: committed {self.committed_usd():.2f} USD + next trial estimate "
-                           f"{self.fallback_usd:.2f} would pass the cap of {self.cap_usd:.2f}")
+                           f"{est:.2f} would pass the cap of {self.cap_usd:.2f}")
         return True, ""
 
 
@@ -876,6 +897,9 @@ class EvalJob:
         self.started_at = min([self.started_at] + [t._started for t in self.trials])
         while queue or in_flight:
             while queue and len(in_flight) < self.cfg.concurrency:
+                # A running trial's spend grows; read it again before deciding.
+                for _task, running in in_flight:
+                    self.budget.refresh(running.session_id)
                 ok, why = self.budget.can_dispatch()
                 if not ok:
                     self.log(f"{why}; not dispatching the remaining {len(queue)} trial(s)")
@@ -934,7 +958,7 @@ class EvalJob:
         trial.reason = reason
         trial.finished_at = iso(now)
         trial.duration_sec = round(now - trial._started, 1)
-        trial.cost_usd = self.budget.refresh(trial.session_id)
+        trial.cost_usd = self.budget.finish(trial.session_id)
         self.log(f"{trial.trial_id}: {status} reward={reward} ({reason})")
         self._write_trial(trial)
         self._journal(trial)
@@ -1143,6 +1167,7 @@ def summarize(cfg: JobConfig, trials: list[Trial], budget: Budget, started_at: f
         "cost_known_sessions": len(costs),
         "cost_signal": "ncl cost-cap status" if budget.cost_signal_seen else "none (fallback per-trial estimate)",
         "cost_committed_usd": round(budget.committed_usd(), 4),
+        "cost_estimate_usd": round(budget.estimate_usd(), 4),
         "budget_usd": cfg.budget_usd, "stopped_for_budget": stopped_for_budget,
         "concurrency": cfg.concurrency, "compare": cfg.compare, "compare_job": cfg.compare,
         "retry_from": cfg.retry_from,

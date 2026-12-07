@@ -41,13 +41,18 @@ tasks were paired.
 
 ## Budget
 
-`Budget.can_dispatch()` refuses the next trial when `committed + fallback > cap`, where
-`committed` is the sum of known session costs plus the fallback estimate for every session
-whose cost is unknown. With the cost signal present the cap is enforced in dollars; without it
+`Budget.can_dispatch()` refuses the next trial when `committed + estimate > cap`. A finished
+session counts at its cost reading (the estimate when it has none); a running session counts
+at the larger of its reading and the estimate, because it is still spending. The estimate is
+the fallback until three finished sessions have readings, then the larger of the fallback and
+their mean (`cost_estimate_usd` in the summary). Running sessions are re-read before every
+dispatch decision. With the cost signal present the cap is enforced in dollars; without it
 (`cost-cap status` denied or no cost rows yet) the cap degrades to `floor(cap / fallback)`
 trials: 200 triage trials or 15 fixer trials for a 300 USD cap at the default estimates.
 The summary says which (`cost_signal`). Costs are re-read when a trial finishes and once more
-at the end of the job, so `cost_usd` is the latest reading, not the dispatch-time one.
+at the end of the job, so `cost_usd` is the latest reading, not the dispatch-time one. Trials
+already in flight when the cap binds still finish, so the spend can pass the cap by what they
+cost beyond the estimate.
 
 ## Verifier contract (triage)
 
