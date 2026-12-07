@@ -134,6 +134,25 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(er.workspace_leftovers(self.group, GID, self.shared, self.claude), [])
         self.assertTrue(os.path.isfile(os.path.join(quarantine, "groups", FOLDER, "memory", "howto", "probes.md")))
 
+    def test_reset_puts_a_moved_submodule_back(self):
+        # A submodule left at another commit than HEAD records is a change the runner refuses.
+        sub = os.path.join(self.root, "sub-origin")
+        os.makedirs(sub)
+        git(sub, "init", "-q", "-b", "master")
+        git(sub, "config", "user.email", "t@example.com")
+        git(sub, "config", "user.name", "t")
+        for n in ("1", "2"):
+            write_file(os.path.join(sub, "f"), n)
+            git(sub, "add", ".")
+            git(sub, "commit", "-q", "-m", n)
+        git(self.slang, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "external/sub")
+        git(self.slang, "commit", "-q", "-m", "add sub")
+        git(os.path.join(self.slang, "external", "sub"), "checkout", "-q", "HEAD~1")
+        self.assertTrue(er.checkout_changes(self.slang))
+        rc, out = self.run_reset("--reset", "--quarantine", os.path.join(self.root, "q"))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(er.checkout_changes(self.slang), [])
+
     def test_refuses_a_group_that_is_not_an_eval_copy(self):
         err = io.StringIO()
         with redirect_stderr(err):
