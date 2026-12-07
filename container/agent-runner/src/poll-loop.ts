@@ -17,6 +17,7 @@ import {
   markFailed,
   markScriptSkipped,
   getMessageInBySeq,
+  isControlRow,
   type MessageInRow,
 } from './db/messages-in.js';
 import { classifyTurnError } from './transient-error.js';
@@ -57,6 +58,7 @@ import {
   type CostCeilingAdjustmentReceipt,
   type CostReconcileReceipt,
 } from './db/session-state.js';
+import { markProviderHandoffNoted, prepareProviderHandoff, type PendingProviderHandoff } from './provider-handoff.js';
 import { getConfig } from './config.js';
 import { probeCodexMcpServer } from './codex-mcp-server.js';
 import { priceUsage } from './pricing.js';
@@ -66,11 +68,13 @@ import { MISSING_DAY_KEY, ledgerKey, scanCodexRollouts } from './codex-cost.js';
 import {
   createCostEventsTable,
   loadClaudeMessage,
+  priceTokens,
   recordClaudeRow,
   recordCostEvent,
   sumWindow,
   type ClaudeRowAccounting,
   type CostEvent,
+  type CostProvider,
 } from './cost-events.js';
 import {
   addVec,
@@ -120,7 +124,9 @@ import { appendExchange } from './conversations.js';
 import { classifyAndPrepend } from './intent-router-bridge.js';
 import { stripHarnessTagArtifacts } from './harness-tag-strip.js';
 import { isUploadTraceCommand, uploadTrace } from './upload-trace.js';
-import type { AgentProvider, AgentQuery, ProviderEvent, ProviderExchange } from './providers/types.js';
+import type { StopHookRunner } from './stop-hooks.js';
+import { checkDeliveryGate } from './delivery-gate.js';
+import type { AgentProvider, AgentQuery, ProviderEvent, ProviderExchange, TurnModelTokens } from './providers/types.js';
 import type { ProviderRuntimeContract } from './provider-contracts/registry.js';
 
 const POLL_INTERVAL_MS = 1000;
@@ -167,6 +173,9 @@ export function idleEndLimit(
 // the claim and the row is polled again, instead of being acked complete with
 // the error text as its run log. Bounded per row for the life of this runner.
 const TASK_BOUNCE_MAX_TRIES = 3;
+// Stop-hook continuations of one user message. gate-explain-on-stop.sh blocks
+// once (it honours stop_hook_active); the cap stops a hook that never does.
+const MAX_STOP_HOOK_ROUNDS = 3;
 const taskBounceCounts = new Map<string, number>();
 
 /**
@@ -207,6 +216,9 @@ const MAILBOX_FAILURE_STREAK_EXIT = 10;
 const WARN_FRACTION = 0.8;
 
 let costEnabled = false;
+// The provider whose spend this session meters; set in initCostTracking and
+// stamped on the ledger rows of per-turn token reports (OpenCode, Pi).
+let costProvider: CostProvider = 'claude';
 let costImmortal = false;
 // 'lifetime' for non-immortal, 'daily' for immortal.
 let costWindow: CostCapWindow = 'lifetime';
@@ -531,7 +543,10 @@ function publishCodexChild(): void {
  *  - daily (immortal): adopt persisted spend/escalation ONLY if the persisted
  *    dayKey is today's UTC day; a stale day starts fresh at 0.
  */
-function initCostTracking(providerName: string): void {
+function initCostTracking(
+  providerName: string,
+  provider: Pick<AgentProvider, 'reportsTurnAccounting'> | undefined = undefined,
+): void {
   // getConfig() throws if loadConfig() was never called — the case in poll-loop
   // integration tests that exercise the loop without scaffolding container.json.
   // Cost accounting is simply off there; production always loads config first.
@@ -546,16 +561,18 @@ function initCostTracking(providerName: string): void {
   costCeilingAllotmentUsd = cfg.costCeilingT2Usd && cfg.costCeilingT2Usd > 0 ? cfg.costCeilingT2Usd : 0;
   costImmortal = cfg.immortal === true;
   costWindow = costImmortal ? 'daily' : 'lifetime';
-  // Meter both Claude (usage events + codex fold) AND native codex (fold only —
-  // the codex provider emits no usage event, so its spend accrues from
-  // `foldCodexCost()` at the poll boundary AND at each `result` (codex's turn
-  // boundary), where the ceiling hard-stop then ends the stream; the
-  // costStopRequested gate keeps subsequent polls quiesced — the honest
-  // turn-granular bound). #1333: a codex-primary group previously had NO cap at
-  // all. Still gated on a configured cap (`costAllotmentUsd > 0`), so a
-  // codex-primary group WITHOUT a cap stays unmetered exactly as before — this
-  // only turns enforcement on where a cap is actually set.
-  costEnabled = costAllotmentUsd > 0 && (providerName === 'claude' || providerName === 'codex');
+  // Meter every provider whose spend reaches us. A provider that reports each
+  // turn in its `usage` event (`reportsTurnAccounting`: Claude's `modelUsage`,
+  // OpenCode's and Pi's `turnTokens`) is charged at the turn boundary, where the
+  // ceiling hard stop then ends the stream. Native codex emits no usage event:
+  // its spend accrues from `foldCodexCost()` at the poll boundary AND at each
+  // `result` (codex's turn boundary). Every metered group also folds the codex
+  // critic's rollouts. Still gated on a configured cap (`costAllotmentUsd > 0`),
+  // so a group WITHOUT a cap stays unmetered; this only turns enforcement on
+  // where a cap is actually set.
+  costProvider =
+    providerName === 'codex' || providerName === 'opencode' || providerName === 'pi' ? providerName : 'claude';
+  costEnabled = costAllotmentUsd > 0 && (provider?.reportsTurnAccounting === true || providerName === 'codex');
   if (!costEnabled) return;
 
   // #65 dual-run: create the durable ledger table once per session. Best-effort.
@@ -1841,6 +1858,10 @@ function reconcileLedger(): { ledgerUsd: number; counterUsd: number; delta: numb
  */
 function recordTurnCost(event: Extract<ProviderEvent, { type: 'usage' }>): void {
   if (!costEnabled) return;
+  if (event.turnTokens) {
+    settleTurnTokens(event.turnTokens);
+    return;
+  }
   if (event.modelUsage && Object.keys(event.modelUsage).length > 0) {
     settleClaudeTurn(event);
     return;
@@ -1907,6 +1928,54 @@ function recordTurnCost(event: Extract<ProviderEvent, { type: 'usage' }>): void 
   // rows behind them; record the exact charge as an adjustment so the reconcile
   // matches. No-op when nothing was charged.
   recordLedgerAdjustment(delta);
+}
+
+/**
+ * Charge one turn of a provider that reports each turn's own tokens (OpenCode,
+ * Pi). Each model's totals become one ledger row, priced by the ledger's
+ * `priceTokens`, and the counter is charged the same dollars in the same
+ * transaction, so the ledger and the counter reconcile to the cent.
+ *
+ * Consider a Pi turn on `nvidia/zai-org/glm-5.3` that read 30k cached tokens,
+ * sent 800 new ones and wrote 100: one `pi:` row prices them at the GLM 5.3
+ * rates. A model the rate table does not know prices at the highest open-model
+ * rate and is logged, so a rename never buys spend at $0.
+ */
+function settleTurnTokens(tokens: readonly TurnModelTokens[]): void {
+  resetTurnAccountingState();
+  const billed = tokens.filter((t) => t.inputTokens + t.outputTokens + t.cacheReadTokens + t.cacheWriteTokens > 0);
+  if (billed.length === 0) return;
+  runCostEvent('turn', undefined, () => {
+    const now = ledgerNow();
+    for (const t of billed) {
+      const event = turnTokensToEvent(
+        `${costProvider}:${ledgerGen}:${process.env.NANOCLAW_SESSION_ID || ''}:${nextLedgerSeq()}`,
+        t,
+        now,
+      );
+      const priced = priceTokens(event, RATE_TABLE);
+      if (priced.unpriced) log(`Cost: no rate for ${t.model}; charged at the highest open-model rate`);
+      recordCostEvent(getOutboundDb(), event, RATE_VERSION, RATE_TABLE, now, ledgerGen);
+      applyCostDelta(priced.usd);
+    }
+  });
+}
+
+/** One model's turn totals as a ledger row of the metered provider. */
+function turnTokensToEvent(id: string, t: TurnModelTokens, ts: string): CostEvent {
+  return {
+    id,
+    ts,
+    provider: costProvider,
+    model: t.model,
+    inputTokens: t.inputTokens,
+    cacheReadTokens: t.cacheReadTokens,
+    cacheWriteTokens: t.cacheWriteTokens,
+    cacheWrite5mTokens: 0,
+    cacheWrite1hTokens: 0,
+    outputTokens: t.outputTokens,
+    reasoningTokens: t.reasoningTokens,
+  };
 }
 
 /**
@@ -3330,6 +3399,12 @@ function buildDestinationsPushNote(): string {
 
 export interface PollLoopConfig {
   provider: AgentProvider;
+  /**
+   * The Stop hook runner for a provider whose harness does not run the Stop
+   * hooks (stop-hooks.ts). The entrypoint builds it; tests that leave it out
+   * run no hooks, so they never read the developer's own settings.json.
+   */
+  stopHooks?: StopHookRunner | null;
   /** Declared provider runtime behavior. Contractless providers keep legacy defaults. */
   providerContract?: Pick<ProviderRuntimeContract, 'textDelivery' | 'commands'>;
   /**
@@ -3389,13 +3464,13 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
   let continuation: string | undefined = migrateLegacyContinuation(config.providerName);
 
   // Cost cap (NanoClaw #1): load persisted spend so the cap survives respawns,
-  // and publish the current cap state for the dashboard. Provider name gates
-  // enablement — Claude (usage events + codex fold) and native codex (rollout
-  // fold at the poll and result boundaries) are metered; any other provider has
-  // no accounting source and stays disabled. Loaded BEFORE the rotation below:
-  // the previous process's open Claude segment is settled from its transcript,
-  // which rotation may delete.
-  initCostTracking(config.providerName);
+  // and publish the current cap state for the dashboard. The provider gates
+  // enablement — one that reports each turn's spend (`reportsTurnAccounting`)
+  // and native codex (rollout fold at the poll and result boundaries) are
+  // metered; any other provider has no accounting source and stays disabled.
+  // Loaded BEFORE the rotation below: the previous process's open Claude
+  // segment is settled from its transcript, which rotation may delete.
+  initCostTracking(config.providerName, config.provider);
   const accountingClosed =
     config.providerName !== 'claude' ||
     closeClaudeSegmentAtStartup(config.provider.readRestoredUsage?.bind(config.provider));
@@ -3434,6 +3509,23 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
 
   if (continuation) {
     log(`Resuming agent session ${continuation}`);
+  }
+
+  // A session that starts here without a conversation of its own may hold one on
+  // another provider (a group moved from Claude to OpenCode). That conversation
+  // does not continue here, so we keep it readable and tell the new conversation
+  // where it is, once (provider-handoff.ts).
+  let pendingHandoff: PendingProviderHandoff | null = null;
+  if (!continuation) {
+    try {
+      pendingHandoff = prepareProviderHandoff({
+        currentProvider: config.providerName,
+        assistantName: process.env.NANOCLAW_ASSISTANT_NAME || undefined,
+        log,
+      });
+    } catch (error) {
+      log(`Provider handoff skipped: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   // Clear leftover 'processing' acks from a previous crashed container.
@@ -3538,7 +3630,7 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
       // + continuation). Everything else stays pending until the session resumes.
       const hasClear = messages.some((m) => (m.kind === 'chat' || m.kind === 'chat-sdk') && isClearCommand(m));
       if (!hasClear) {
-        const controls = messages.filter((m) => m.kind === 'cost_override');
+        const controls = messages.filter(isControlRow);
         if (controls.length === 0) {
           await sleep(POLL_INTERVAL_MS);
           continue;
@@ -3567,7 +3659,7 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
     for (const msg of messages) {
       // Cost-cap override (NanoClaw #1): a human decision from the dashboard.
       // Applied to the in-memory cost state and acked — never fed to the agent.
-      if (msg.kind === 'cost_override') {
+      if (isControlRow(msg)) {
         applyCostOverride(msg);
         commandIds.push(msg.id);
         continue;
@@ -3661,6 +3753,13 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
     if (pendingCostNudge) {
       prompt = `<system>${pendingCostNudge}</system>\n\n${prompt}`;
       pendingCostNudge = undefined;
+    }
+
+    // The first turn of a conversation that replaced another provider's carries
+    // the handoff note. A fresh-session task batch is not that conversation.
+    const handoffThisTurn = !newSessionBatch ? pendingHandoff : null;
+    if (handoffThisTurn) {
+      prompt = `<system>${handoffThisTurn.note}</system>\n\n${prompt}`;
     }
 
     // Non-native providers: run intent router on the initial prompt too.
@@ -3757,7 +3856,15 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
         config.activePollIntervalMs,
         newSessionBatch,
         refreshDestinations,
+        config.stopHooks ?? null,
+        config.provider.followUpEndsQuery === true,
       );
+      // The provider took the turn that carried the handoff note; later starts
+      // must not repeat it. A turn that threw keeps it for the next start.
+      if (handoffThisTurn) {
+        markProviderHandoffNoted(handoffThisTurn);
+        pendingHandoff = null;
+      }
       // Don't overwrite the stored chat continuation with a task's ephemeral session.
       if (!newSessionBatch && queryResult.continuation && queryResult.continuation !== continuation) {
         continuation = queryResult.continuation;
@@ -4012,6 +4119,10 @@ export async function processQuery(
   activePollIntervalMs = ACTIVE_POLL_INTERVAL_MS,
   skipPersistContinuation = false,
   refreshDestinations: () => string | null = () => null,
+  /** Runs the settings.json Stop hooks at each result; null when the provider runs them itself. */
+  stopHooks: StopHookRunner | null = null,
+  /** The provider's `followUpEndsQuery`: a follow-up ends the query instead of joining it. */
+  followUpEndsQuery = false,
 ): Promise<QueryResult> {
   // adoptTurn mutates routing in place; keep the caller's batch route intact.
   routing = { ...routing };
@@ -4096,11 +4207,18 @@ export async function processQuery(
   // push order (including retries) and advance at every result, mirroring
   // archivePrompts. An empty initial prompt (a pre-warmed query) starts idle.
   let answering = initialPrompt !== '';
+  // Stop-hook continuations behind the turn now answering: 0 for a user
+  // message, one more for each Stop block that pushed a continuation. Claude
+  // Code's `stop_hook_active` is `stopHookRounds > 0`, and MAX_STOP_HOOK_ROUNDS
+  // caps a hook that ignores it. Per queued turn, because a follow-up pushed
+  // earlier is answered before the continuation.
+  let stopHookRounds = 0;
   type QueuedTurn = {
     routing: RoutingContext;
     unwrappedNudged: boolean;
     taskBlockNudged: boolean;
     nudgedWindow?: SeqWindow;
+    stopHookRounds: number;
   };
   const queuedTurns: QueuedTurn[] = [];
   // On a wrap-nudge retry: the rows the nudged turn wrote. The turn boundary
@@ -4112,6 +4230,7 @@ export async function processQuery(
     unwrappedNudged = next.unwrappedNudged;
     taskBlockNudged = next.taskBlockNudged;
     nudgedWindow = next.nudgedWindow;
+    stopHookRounds = next.stopHookRounds;
     publishReplyRoute(routing);
     answering = true;
   };
@@ -4134,9 +4253,15 @@ export async function processQuery(
   };
   // A retry is another provider input, behind any follow-ups already pushed.
   // Preserve its original route, prompt and retry guards until it is answered.
-  const pushRetry = (prompt: string, archiveAgainst?: string, retryOf?: SeqWindow): void => {
+  const pushRetry = (prompt: string, archiveAgainst?: string, retryOf?: SeqWindow, stopBlocked = false): void => {
     pushQueryInput(prompt);
-    queuedTurns.push({ routing: { ...routing }, unwrappedNudged, taskBlockNudged, nudgedWindow: retryOf });
+    queuedTurns.push({
+      routing: { ...routing },
+      unwrappedNudged,
+      taskBlockNudged,
+      nudgedWindow: retryOf,
+      stopHookRounds: stopBlocked ? stopHookRounds + 1 : stopHookRounds,
+    });
     archivePrompts.push(archiveAgainst ?? archivePrompts[0] ?? initialPrompt);
   };
 
@@ -4275,7 +4400,7 @@ export async function processQuery(
         // ack them, and drop them from newMessages so they never reach
         // query.push. A 'stop' quiesces promptly: end the active stream and
         // return so the outer loop settles into the stop state.
-        const overrides = newMessages.filter((m) => m.kind === 'cost_override');
+        const overrides = newMessages.filter(isControlRow);
         if (overrides.length > 0) {
           const overrideIds = overrides.map((m) => m.id);
           markProcessing(overrideIds);
@@ -4435,19 +4560,19 @@ export async function processQuery(
         // Accumulated context must not engage a warm query by itself.
         if (!newMessages.some((m) => m.trigger === 1)) return;
 
-        // Native-codex follow-up (#1360 review, BLOCKER): never push external
-        // work into an in-flight codex query. A codex turn can cross the ceiling
-        // and hard-stop at its `result` boundary (the settle below), whose
-        // `break` finalizes the async generator and kills the codex app-server —
-        // tearing down any pushed-but-undrained turn. If we had already pushed
-        // this follow-up AND markCompleted'd it (just below), that message would
-        // be acked with no answer. Leave the rows PENDING (do not markProcessing)
-        // and end the query; the outer poll re-claims them after the turn-boundary
-        // settle — held by the cost-stop gate if the ceiling was crossed, or run
-        // in a fresh query if it was not.
-        if (providerName === 'codex') {
+        // A follow-up for a provider that ends its query on one (#1360 review,
+        // BLOCKER; Codex, OpenCode, Pi): never push external work into its
+        // in-flight query. A turn can cross the ceiling and hard-stop at its
+        // boundary (Codex at `result`, OpenCode and Pi at `usage`), which ends
+        // the query and drops any pushed-but-undrained turn. If we had already
+        // pushed this follow-up AND markCompleted'd it (just below), that message
+        // would be acked with no answer. Leave the rows PENDING (do not
+        // markProcessing) and end the query; the outer poll re-claims them after
+        // the turn-boundary settle — held by the cost-stop gate if the ceiling
+        // was crossed, or run in a fresh query if it was not.
+        if (followUpEndsQuery) {
           log(
-            'Codex follow-up arrived — ending the active query so it is re-claimed after the turn-boundary cost settle',
+            `${providerName} follow-up arrived — ending the active query so it is re-claimed after the turn-boundary cost settle`,
           );
           endedForCommand = true;
           query.end();
@@ -4498,6 +4623,7 @@ export async function processQuery(
           routing: extractRouting(keep),
           unwrappedNudged: false,
           taskBlockNudged: false,
+          stopHookRounds: 0,
         };
         if (answering) queuedTurns.push(next);
         else adoptTurn(next);
@@ -4944,6 +5070,35 @@ export async function processQuery(
             await finalizeSilentTurn(event.text);
           }
         }
+        // Stop hooks for a provider whose harness does not run them, at this
+        // turn end. A block continues the same turn as a correction, the way
+        // Claude Code feeds a Stop block back to the model, unless the query
+        // cannot take another input (it is ending, or its budget is spent).
+        let stopBlocked = false;
+        if (stopHooks && !bounced) {
+          const stop = await stopHooks({
+            sessionId: queryContinuation ?? initialContinuation ?? '',
+            stopHookActive: stopHookRounds > 0,
+            lastAssistantMessage: event.text,
+            failed: event.isError === true,
+          });
+          if (stop.block) {
+            const canContinue =
+              !endedForCommand &&
+              idleEndedAt === undefined &&
+              !costStopRequested &&
+              !budgetExhausted &&
+              stopHookRounds < MAX_STOP_HOOK_ROUNDS;
+            if (canContinue) {
+              stopBlocked = true;
+              pushCorrection(`<system>Stop hook feedback:\n${stop.reason}</system>`);
+            } else {
+              log(
+                `Stop hook blocked the turn end; not continued (round ${stopHookRounds}): ${stop.reason.slice(0, 200)}`,
+              );
+            }
+          }
+        }
         // `queuedCorrection` is the per-result "did THIS result queue a
         // correction?" the settle below reads.
         const queuedCorrection = corrections.length > 0;
@@ -4968,7 +5123,7 @@ export async function processQuery(
         // already pushed, carrying THIS turn's route so the correction is answered
         // into the same conversation it is correcting.
         if (queuedCorrection && !terminalCeilingStop)
-          pushRetry(corrections.join('\n\n'), correctionArchivePrompt, correctionWindow);
+          pushRetry(corrections.join('\n\n'), correctionArchivePrompt, correctionWindow, stopBlocked);
         if (terminalCeilingStop) {
           // Surface the withheld answer durably (same delivery mechanism as
           // finalizeSilentTurn), then ack the batch FAILED — NOT completed — so
@@ -5227,26 +5382,6 @@ function handleEvent(event: ProviderEvent, _routing: RoutingContext): void {
   }
 }
 
-/**
- * Critique-gate scope-extender: the bash hook
- * (container/hooks/gate-critique-on-deliver.sh) is wired as a PreToolUse
- * matcher on `mcp__nanoclaw__send_message|Bash`, so it only catches
- * delivery-marker traffic that goes through those tools. The most common
- * delivery path — the agent emitting `<message to="X">[Fix Report]…</message>`
- * as plain text and letting `dispatchResultText` parse it — uses neither
- * tool, so the hook never fires and the gate is silently bypassed.
- *
- * This in-process check mirrors the bash hook's logic (same MARKER file,
- * same workflow-state.json, same delivery-marker regex) and runs at the
- * one chokepoint left for text-output dispatch.
- *
- * Returns null when the gate either doesn't apply or permits the body.
- * Returns a string (the explanation) when the gate refuses delivery —
- * the caller substitutes that explanation for the original body so the
- * destination sees a clear refusal note instead of the gated content.
- *
- * Paths overridable for tests via the optional opts.
- */
 // Anchored to line start (multiline): the chain protocol emits markers as
 // message/line prefixes, and unanchored matching treated a mid-sentence
 // MENTION of a marker as a delivery — burning a denial and one of the
@@ -5262,16 +5397,14 @@ function handleEvent(event: ProviderEvent, _routing: RoutingContext): void {
 const DEFAULT_DELIVERY_MARKERS = ['Resolution', 'handoff'];
 const DELIVERY_MARKER_RE = /^[ \t]*\[(Resolution|handoff)\]/m;
 
-// Critique-gate vocabulary: built-in defaults plus ADDITIVE extensions from
-// .critique-delivery-markers (materialized by the composer from the
-// coworker-type chain's delivery_markers declarations). Labels are
-// re-validated to a regex-metachar-free charset before splicing — and since
-// extensions can only add markers, tampering with the file can only widen
-// the gate, never narrow it. Both the critique gate AND the always-on
-// chain-routing gate resolve their vocabulary through this helper, so a
-// per-role delivery_markers extension is recognized identically by both —
-// otherwise moving a marker into per-role YAML would keep the critique gate
-// working while silently regressing routing for that role.
+// Delivery vocabulary of the chain-routing gate: built-in defaults plus
+// ADDITIVE extensions from .critique-delivery-markers (materialized by the
+// composer from the coworker-type chain's delivery_markers declarations).
+// Labels are re-validated to a regex-metachar-free charset before splicing —
+// and since extensions can only add markers, tampering with the file can only
+// widen the gate, never narrow it. gate-critique-on-deliver.sh reads the same
+// file with the same floor and charset, so a per-role delivery_markers
+// extension is recognized identically by both gates.
 function deliveryMarkerRe(markersPath: string): RegExp {
   const fs = require('fs') as typeof import('fs');
   let extra: string[] = [];
@@ -5292,7 +5425,7 @@ function deliveryMarkerRe(markersPath: string): RegExp {
 // the composer). Shared by both gates; overridable in tests via opts.
 const DEFAULT_DELIVERY_MARKERS_PATH = '/workspace/agent/.critique-delivery-markers';
 
-// Soft-cap shared by the in-process gates, mirroring the bash hooks
+// Soft-cap of the in-process routing gate, mirroring the bash hooks
 // (gate-critique-on-deliver.sh:73-89). After GATE_DENIAL_CAP refusals on a
 // single session the gate stops denying and yields — without this, a gate
 // whose precondition the agent can't satisfy (e.g. a workflow step that
@@ -5307,94 +5440,6 @@ const GATE_DENIAL_CAP = 3;
 // incrementing, so after GATE_DENIAL_CAP denials the counter stays pinned at
 // the cap and the gate yields without bumping further. Best-effort persistence
 // — a state-write failure never blocks delivery, it just disables the cap.
-/**
- * Merge keys into workflow-state.json. Used to consume/expire a bypass grant,
- * mirroring the bash hook's jq patch so both gate implementations leave the
- * same trail.
- */
-function patchGateState(statePath: string, patch: Record<string, unknown>): void {
-  const fs = require('fs') as typeof import('fs');
-  const path = require('path') as typeof import('path');
-  let state: Record<string, unknown> = {};
-  try {
-    state = JSON.parse(fs.readFileSync(statePath, 'utf-8')) as Record<string, unknown>;
-  } catch {
-    state = {};
-  }
-  Object.assign(state, patch);
-  try {
-    fs.mkdirSync(path.dirname(statePath), { recursive: true });
-    fs.writeFileSync(statePath, JSON.stringify(state));
-  } catch {
-    // Best-effort, as elsewhere in this file.
-  }
-}
-
-/**
- * Record an enforcement release into the escalation file — the session
- * bind-mount, which the host reads. Anything that ALLOWS a delivery with the
- * requirement unmet must leave a durable trace: this container runs --rm, so a
- * release logged only to stderr is a release nobody ever learns about.
- */
-/**
- * Record an enforcement release where the HOST can see it, in parity with
- * container/hooks/gate-critique-on-deliver.sh.
- *
- * Two sinks, one id. `critique-releases.jsonl` is append-only and always
- * written, because the escalation file can legitimately be GONE by the time we
- * get here: the host retires a settled request, and it does that between our
- * own two writes (the consumption patch above, then this stamp). The
- * escalation file is merged into when it exists, since it carries the
- * request's audit context. The host records under the shared event id exactly
- * once, so writing both never double-counts a release.
- *
- * It deliberately never CREATES the escalation file. Fabricating one with
- * `requested_at: 0` — what this did before — made the host read a real release
- * as a brand-new escalation and card a human for it, while the release itself
- * went unrecorded and its link to the original request was destroyed.
- *
- * @returns false when nothing was recorded; an invisible release is not a
- * release the caller may allow.
- */
-function stampFailedOpen(escPath: string, denialReason: string, why: string, grantId?: string | null): boolean {
-  const fs = require('fs') as typeof import('fs');
-  const path = require('path') as typeof import('path');
-  const nowIso = new Date().toISOString();
-  const eventId = `rel-${Date.now()}-${process.pid}-${Math.floor(Math.random() * 1e6)}`;
-  let recorded = false;
-
-  const journalPath =
-    process.env.CRITIQUE_RELEASE_JOURNAL ?? path.join(path.dirname(escPath), 'critique-releases.jsonl');
-  try {
-    fs.appendFileSync(
-      journalPath,
-      `${JSON.stringify({
-        event_id: eventId,
-        at: nowIso,
-        why,
-        reason: denialReason,
-        hit: 'text-output delivery',
-        grant_id: grantId ?? null,
-      })}\n`,
-    );
-    recorded = true;
-  } catch {
-    // Reported by the caller via the return value, not swallowed here.
-  }
-
-  try {
-    const esc = JSON.parse(fs.readFileSync(escPath, 'utf-8')) as Record<string, unknown>;
-    esc.failed_open_at = nowIso;
-    esc.failed_open_why = why;
-    esc.failed_open_event_id = eventId;
-    fs.writeFileSync(escPath, JSON.stringify(esc));
-    recorded = true;
-  } catch {
-    // Absent or unreadable: the journal is the sink. Never fabricate one.
-  }
-  return recorded;
-}
-
 function gateShouldYield(statePath: string, key: string): boolean {
   const fs = require('fs') as typeof import('fs');
   let state: Record<string, unknown> = {};
@@ -5483,298 +5528,6 @@ export function checkRoutingGate(
       `Re-send the original body in a <message to="..." in_reply_to="...">...</message> block linked to the inbound message you are answering ` +
       `(thread_id is optional — the runtime derives it from in_reply_to). ` +
       `Do not describe the routing in prose; set the attribute on the tag. The original body was retained in the container scratchpad log only — it was not delivered to the destination.`,
-  };
-}
-
-export function checkCritiqueGate(
-  body: string,
-  opts: {
-    overlayMarkerPath?: string;
-    workflowStatePath?: string;
-    requiredStagesPath?: string;
-    deliveryMarkersPath?: string;
-  } = {},
-): { blocked: boolean; reason?: string } {
-  const fs = require('fs') as typeof import('fs');
-  const path = require('path') as typeof import('path');
-  // Path resolution mirrors the bash hook's two-stage override (env var
-  // wins over default), with an opts-arg layer on top for unit tests.
-  const markerPath =
-    opts.overlayMarkerPath ?? process.env.CRITIQUE_GATE_OVERLAY_PATH ?? '/workspace/agent/.overlay-critique-gate';
-  // Activation precedence: the host-injected CRITIQUE_GATE_ACTIVE env var is
-  // authoritative when set (the agent can't `rm` its way out — a child can't
-  // mutate the harness's inherited env). The marker file is the fallback for
-  // local mode / tests. opts.overlayMarkerPath (tests) forces file mode.
-  if (opts.overlayMarkerPath === undefined && process.env.CRITIQUE_GATE_ACTIVE !== undefined) {
-    if (process.env.CRITIQUE_GATE_ACTIVE !== '1') return { blocked: false };
-  } else if (!fs.existsSync(markerPath)) {
-    return { blocked: false };
-  }
-  const markerRe = deliveryMarkerRe(
-    opts.deliveryMarkersPath ?? path.join(path.dirname(markerPath), '.critique-delivery-markers'),
-  );
-  if (!markerRe.test(body)) return { blocked: false };
-  const statePath =
-    opts.workflowStatePath ?? process.env.CRITIQUE_GATE_STATE_PATH ?? '/workspace/.claude/workflow-state.json';
-
-  let state: {
-    critique_rounds?: number;
-    critique_stages?: Record<string, number>;
-    critique_verdicts?: Record<string, string>;
-    critique_gate_bypass_approved?: boolean;
-    critique_gate_bypass_rejected?: boolean;
-    // Grant envelope written by the host on an admin Approve. `grant_id` is the
-    // approving approval_id — the host's ledger is keyed on it, so consumption
-    // can be attributed to a specific grant rather than to a session.
-    critique_gate_bypass_grant_id?: string;
-    critique_gate_bypass_expires_at?: number; // epoch secs (shell arithmetic in the bash gate)
-    critique_gate_bypass_rejected_request?: number;
-    edits_since_critique?: number;
-    critique_attested?: Record<string, Record<string, string>>;
-  } = {};
-  try {
-    state = JSON.parse(fs.readFileSync(statePath, 'utf-8')) as typeof state;
-  } catch {
-    state = {};
-  }
-
-  // Required-stages + verdict enforcement — full parity with
-  // gate-critique-on-deliver.sh. The composer materializes
-  // .critique-required-stages next to the overlay marker; when present (and
-  // non-empty) the gate requires every listed stage recorded AND, when
-  // PLAN_REVIEW / OUTPUT_REVIEW is required, its last verdict to be "approve" — failing
-  // closed on a missing verdict unless CRITIQUE_VERDICT_STRICT=0. Without
-  // the file, the historical any-1-round check applies. Before this parity
-  // the text-output path (the most common delivery path) enforced only the
-  // count check, so a must-fix OUTPUT_REVIEW could ship via plain
-  // <message> emission while the tool path denied it.
-  // Required stages: env wins over file (same tamper-resistance as activation);
-  // opts.requiredStagesPath (tests) forces file mode.
-  const requiredPath = opts.requiredStagesPath ?? path.join(path.dirname(markerPath), '.critique-required-stages');
-  let required: string[] = [];
-  try {
-    const raw =
-      opts.requiredStagesPath === undefined && process.env.CRITIQUE_REQUIRED_STAGES !== undefined
-        ? process.env.CRITIQUE_REQUIRED_STAGES
-        : fs.readFileSync(requiredPath, 'utf-8');
-    const parsed = JSON.parse(raw) as unknown;
-    if (Array.isArray(parsed)) required = parsed.filter((s): s is string => typeof s === 'string');
-  } catch {
-    required = [];
-  }
-
-  let denialReason = '';
-  if (required.length > 0) {
-    const stages = state.critique_stages ?? {};
-    const verdicts = state.critique_verdicts ?? {};
-    const missing = required.filter((s) => (stages[s] ?? 0) < 1);
-    const planVerdict = verdicts['PLAN_REVIEW'] ?? '';
-    if (missing.length > 0) {
-      denialReason = `required critique stages are missing: ${missing.join(', ')}`;
-    } else if (required.includes('PLAN_REVIEW') && planVerdict !== '' && planVerdict !== 'approve') {
-      denialReason = `PLAN_REVIEW last verdict is "${planVerdict}" (must be "approve") — re-run /codex-critique with STAGE: PLAN_REVIEW after fixing the plan`;
-    } else if (required.includes('PLAN_REVIEW') && planVerdict === '' && process.env.CRITIQUE_VERDICT_STRICT !== '0') {
-      denialReason =
-        'PLAN_REVIEW ran but no verdict was recorded (missing or unparseable) — re-run /codex-critique with STAGE: PLAN_REVIEW';
-    } else if (required.includes('OUTPUT_REVIEW')) {
-      const verdict = verdicts['OUTPUT_REVIEW'] ?? '';
-      if (verdict !== '' && verdict !== 'approve') {
-        denialReason = `OUTPUT_REVIEW last verdict is "${verdict}" (must be "approve") — re-run /codex-critique with STAGE: OUTPUT_REVIEW after fixing the issues`;
-      } else if (verdict === '' && process.env.CRITIQUE_VERDICT_STRICT !== '0') {
-        denialReason =
-          'OUTPUT_REVIEW ran but no verdict was recorded (missing or unparseable) — re-run /codex-critique with STAGE: OUTPUT_REVIEW';
-      }
-    }
-    // Freshness: the OUTPUT_REVIEW approve must postdate the last mutation.
-    // track-edits.sh bumps edits_since_critique on every substantive edit and
-    // track-critique.sh zeroes it on every recorded round — a nonzero count
-    // means the approve covers code that has since changed. Mirrors the bash
-    // hook; CRITIQUE_FRESHNESS=0 disables.
-    if (denialReason === '' && required.includes('OUTPUT_REVIEW') && process.env.CRITIQUE_FRESHNESS !== '0') {
-      const edits = typeof state.edits_since_critique === 'number' ? state.edits_since_critique : 0;
-      if (edits > 0) {
-        denialReason = `${edits} edit(s) recorded since the last critique round — the OUTPUT_REVIEW approve no longer covers the current state; re-run /codex-critique with STAGE: OUTPUT_REVIEW`;
-      }
-    }
-    // Attested-hash binding: re-hash the artifacts the reviewer attested to
-    // (### Attested → critique_attested, recorded by track-critique.sh) —
-    // an approve whose reviewed artifacts have since changed does not ship.
-    // Mirrors the bash hook; CRITIQUE_ATTEST=0 disables,
-    // CRITIQUE_ATTEST_ROOT bounds verified paths (default /workspace).
-    if (denialReason === '' && required.includes('OUTPUT_REVIEW') && process.env.CRITIQUE_ATTEST !== '0') {
-      const attested = (state.critique_attested ?? {})['OUTPUT_REVIEW'] ?? {};
-      const attestRoot = process.env.CRITIQUE_ATTEST_ROOT ?? '/workspace';
-      const changed: string[] = [];
-      for (const [artifactPath, hash] of Object.entries(attested).slice(0, 20)) {
-        if (!artifactPath.startsWith(`${attestRoot}/`)) continue;
-        try {
-          const crypto = require('crypto') as typeof import('crypto');
-          const digest = crypto.createHash('sha256').update(fs.readFileSync(artifactPath)).digest('hex');
-          if (digest !== hash) changed.push(artifactPath);
-        } catch {
-          changed.push(`${artifactPath}(missing)`);
-        }
-      }
-      if (changed.length > 0) {
-        denialReason = `reviewed artifacts changed since the OUTPUT_REVIEW approve: ${changed.join(', ')} — re-run /codex-critique with STAGE: OUTPUT_REVIEW`;
-      }
-    }
-  } else {
-    const rounds = typeof state.critique_rounds === 'number' ? state.critique_rounds : 0;
-    if (rounds < 1) {
-      denialReason = `no /codex-critique round has been recorded for this session (critique_rounds=${rounds})`;
-    }
-  }
-  if (denialReason === '') return { blocked: false };
-
-  const marker = body.match(markerRe)?.[1] ?? '<delivery>';
-
-  // Denial cap → graduated escalation, in parity with the bash hook. At the
-  // cap the gate no longer silently fails open: it writes an escalation
-  // request file (the host sweep turns it into an admin approval card) and
-  // keeps denying until an admin approves the bypass, rejects it, or the
-  // request times out (backstop preserving the original anti-thrash
-  // contract). CRITIQUE_ESCALATION=0 restores the legacy fail-open cap.
-  if (gateShouldYield(statePath, 'critique_gate_denials')) {
-    const escPath =
-      process.env.CRITIQUE_ESCALATION_FILE ?? path.join(path.dirname(statePath), 'critique-escalation.json');
-    const nowS = Math.floor(Date.now() / 1000);
-    let requestedAt = 0;
-    try {
-      const esc = JSON.parse(fs.readFileSync(escPath, 'utf-8')) as { requested_at?: number };
-      requestedAt = typeof esc.requested_at === 'number' ? esc.requested_at : 0;
-    } catch {
-      requestedAt = 0;
-    }
-    const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-
-    // The kill switch still fails open, but the release is now recorded where
-    // the HOST can see it: this container is --rm'd, so anything written only
-    // to stderr is unrecoverable once the session ends.
-    if (process.env.CRITIQUE_ESCALATION === '0') {
-      // The kill switch is an operator's explicit standing instruction to let
-      // deliveries through, so an unrecordable release does not convert it into
-      // a refusal the way the admin-bypass path below does. It is still said
-      // out loud rather than passing as success.
-      if (!stampFailedOpen(escPath, denialReason, 'CRITIQUE_ESCALATION=0 kill switch')) {
-        log(
-          `[critique-gate] kill-switch release could NOT be recorded in ${path.dirname(escPath)} — ` +
-            `the host will never learn the gate opened (${denialReason})`,
-        );
-      }
-      return { blocked: false };
-    }
-
-    // Admin bypass — ONE-SHOT and time-limited, in parity with the bash hook.
-    // This was a bare `=== true` with no expiry and no consumption, so a single
-    // approval stood THIS path open for the session's whole life even after the
-    // hook path was fixed — and this is the more common delivery path.
-    if (state.critique_gate_bypass_approved === true) {
-      const expiresAt = num(state.critique_gate_bypass_expires_at);
-      // A grant with no usable expiry is NOT an unlimited grant. Treating a
-      // missing or non-numeric value as "no expiry" would let a forged flag
-      // with no expiry at all defeat the TTL entirely — fail closed instead.
-      if (expiresAt <= 0 || nowS >= expiresAt) {
-        patchGateState(statePath, {
-          critique_gate_bypass_approved: false,
-          critique_gate_bypass_expired_at: nowS,
-        });
-        // Expired (or unusable) grant: fall through to the denial path below.
-      } else {
-        patchGateState(statePath, {
-          critique_gate_bypass_approved: false,
-          critique_gate_bypass_consumed_grant_id: state.critique_gate_bypass_grant_id ?? null,
-          critique_gate_bypass_consumed_at: nowS,
-        });
-        // The one-shot property depends on that write. If it did not land the
-        // grant is still `approved` and would be reusable on every subsequent
-        // delivery, so refuse rather than allow — a denied delivery is
-        // recoverable, a permanently reusable waiver is not.
-        let stillApproved = true;
-        try {
-          const after = JSON.parse(fs.readFileSync(statePath, 'utf-8')) as {
-            critique_gate_bypass_approved?: boolean;
-          };
-          stillApproved = after.critique_gate_bypass_approved === true;
-        } catch {
-          stillApproved = true; // unreadable → assume the worst
-        }
-        if (stillApproved) {
-          return {
-            blocked: true,
-            reason:
-              `[critique-gate] REFUSED — the admin bypass could NOT be recorded as consumed, so allowing it ` +
-              `would leave a reusable waiver (${denialReason}).`,
-          };
-        }
-        // Same reasoning as the consumption check above, one step further on: a
-        // release nobody can see is worse than a denied delivery. The grant is
-        // already spent, so the host reports it as an ORPHANED release — which
-        // is exactly what it is.
-        if (
-          !stampFailedOpen(
-            escPath,
-            denialReason,
-            'admin bypass consumed (one-shot)',
-            state.critique_gate_bypass_grant_id ?? null,
-          )
-        ) {
-          return {
-            blocked: true,
-            reason:
-              `[critique-gate] REFUSED — the admin bypass was consumed but the release could NOT be recorded ` +
-              `anywhere the host can see it, so allowing it would open the gate with no durable trace (${denialReason}).`,
-          };
-        }
-        return { blocked: false };
-      }
-    }
-
-    // A rejection answers the request it was made about — not every later one.
-    // Unscoped, a single old "no" silently decided every subsequent delivery
-    // in the session and suppressed re-escalation with it.
-    if (
-      state.critique_gate_bypass_rejected === true &&
-      num(state.critique_gate_bypass_rejected_request) === requestedAt
-    ) {
-      return {
-        blocked: true,
-        reason:
-          `[critique-gate] REFUSED — an admin REJECTED the bypass request (${denialReason}). ` +
-          `Satisfy the critique requirement (/codex-critique) or report the blocker to your parent instead of delivering.`,
-      };
-    }
-
-    // NOTE: there is deliberately NO timeout fail-open here any more. It used
-    // to allow the delivery once CRITIQUE_ESCALATION_TIMEOUT_SECS elapsed,
-    // which meant an agent could satisfy the requirement by waiting.
-    if (requestedAt === 0) {
-      try {
-        fs.writeFileSync(
-          escPath,
-          JSON.stringify({
-            requested_at: nowS,
-            reason: denialReason,
-            hit: 'text-output delivery',
-            denials: GATE_DENIAL_CAP,
-          }),
-        );
-      } catch {
-        // Best-effort — an unwritable escalation file degrades to deny-only.
-      }
-    }
-    return {
-      blocked: true,
-      reason:
-        `[critique-gate] REFUSED — denial cap reached; a bypass request has been sent to an admin (${denialReason}). ` +
-        `Satisfy the requirement with /codex-critique or wait for the decision; do not retry the delivery in a tight loop.`,
-    };
-  }
-  return {
-    blocked: true,
-    reason:
-      `[critique-gate] REFUSED — your message contained a [${marker}] marker but ${denialReason}. ` +
-      `Run /codex-critique on the work first, then resend. The original delivery body was retained in the container scratchpad log only — it was not delivered to the destination.`,
   };
 }
 
@@ -6001,9 +5754,9 @@ export async function deliverMidTurnBlocks(
       gateRefusals.push(routingGate.reason!);
       continue;
     }
-    const gate = checkCritiqueGate(body);
+    const gate = await checkDeliveryGate(body);
     if (gate.blocked) {
-      log(`Critique-gate refused mid-turn delivery to "${toName}": body contained delivery marker, critique_rounds=0`);
+      log(`Critique-gate refused mid-turn delivery to "${toName}": body contained a delivery marker`);
       postOverlayEvent('critique-gate.refused', { destination: toName, reason: gate.reason });
       gateRefusals.push(gate.reason!);
       continue;
@@ -6330,15 +6083,14 @@ export async function dispatchResultText(
       continue;
     }
 
-    // Critique-gate scope extension (#67): the bash PreToolUse hook only
-    // catches send_message/Bash invocations; this text-output path is
-    // where most delivery markers actually land. Same gate, same state,
-    // re-applied here. When gated, the body is withheld from the peer and the
-    // refusal is routed back to the SENDER (see the routing-gate block above) —
-    // delivering it to the peer mis-routed gate feedback into the chain.
-    const gate = checkCritiqueGate(body);
+    // The critique gate (delivery-gate.ts runs gate-critique-on-deliver.sh):
+    // this text-output path is where most delivery markers land. When gated,
+    // the body is withheld from the peer and the refusal is routed back to the
+    // SENDER (see the routing-gate block above) — delivering it to the peer
+    // mis-routed gate feedback into the chain.
+    const gate = await checkDeliveryGate(body);
     if (gate.blocked) {
-      log(`Critique-gate refused delivery to "${toName}": body contained delivery marker, critique_rounds=0`);
+      log(`Critique-gate refused delivery to "${toName}": body contained a delivery marker`);
       scratchpadParts.push(`[critique-gate refused delivery to "${toName}"] ${body}`);
       postOverlayEvent('critique-gate.refused', { destination: toName, reason: gate.reason });
       gateRefusals.push(gate.reason!);
@@ -6422,24 +6174,35 @@ export async function dispatchResultText(
     scratchpad &&
     !danglingOpen
   ) {
-    const internalChannel = routing.channelType === 'system';
-    if (routing.channelType && routing.platformId && !internalChannel) {
-      await writeMessageOut({
-        id: generateId(),
-        in_reply_to: routing.inReplyTo,
-        kind: 'chat',
-        platform_id: routing.platformId,
-        channel_type: routing.channelType,
-        thread_id: routing.threadId,
-        content: JSON.stringify({ text: scratchpad }),
-      });
-      return { sent: 1, hasUnwrapped: false, taskBlocks: [], resultBlocks, undelivered: '' };
-    }
-    if (!internalChannel) {
-      const all = getAllDestinations();
-      if (all.length === 1) {
-        await sendToDestination(all[0], scratchpad, routing);
+    // The shortcut is a delivery door like a <message> block, so the same
+    // critique gate applies. A refused reply stays in the scratchpad, and the
+    // reason goes back to the sender as for a refused block.
+    const shortcutGate = await checkDeliveryGate(scratchpad);
+    if (shortcutGate.blocked) {
+      log('Critique-gate refused the plain-text reply: it contained a delivery marker');
+      postOverlayEvent('critique-gate.refused', { destination: '(plain-text reply)', reason: shortcutGate.reason });
+      gateRefusals.push(shortcutGate.reason!);
+      blocked++;
+    } else {
+      const internalChannel = routing.channelType === 'system';
+      if (routing.channelType && routing.platformId && !internalChannel) {
+        await writeMessageOut({
+          id: generateId(),
+          in_reply_to: routing.inReplyTo,
+          kind: 'chat',
+          platform_id: routing.platformId,
+          channel_type: routing.channelType,
+          thread_id: routing.threadId,
+          content: JSON.stringify({ text: scratchpad }),
+        });
         return { sent: 1, hasUnwrapped: false, taskBlocks: [], resultBlocks, undelivered: '' };
+      }
+      if (!internalChannel) {
+        const all = getAllDestinations();
+        if (all.length === 1) {
+          await sendToDestination(all[0], scratchpad, routing);
+          return { sent: 1, hasUnwrapped: false, taskBlocks: [], resultBlocks, undelivered: '' };
+        }
       }
     }
   }

@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, nv-main, nv-coworkers, nv-dashboard, nv-slang, nv-slangpy, nv-nanoclaw, nv-hermes]
+    branches: [main, nv-main, nv-coworkers, nv-dashboard, nv-slang, nv-slangpy, nv-nanoclaw, nv-hermes, nv-khr]
   # `nv-coworkers` is in the FILTER but deliberately not in the merge loop
   # below. It is the base of the tree setup ships, not a sibling overlay: the
   # deploy compose starts there and merges nv-main plus each project onto it.
@@ -39,6 +39,10 @@ on:
   # must decide whether a push to `main` skips the composed merge the way a PR
   # to `main` does.
 
+# Read-only token for every job, whatever the repository default is.
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-26.04
@@ -46,7 +50,7 @@ jobs:
       matrix:
         node-version: [22, 24]
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
       - name: Merge nv-* branches (test the composed state, not standalone)
@@ -171,8 +175,8 @@ jobs:
             done
             git commit --no-edit
           done
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: pnpm
@@ -395,6 +399,11 @@ jobs:
       - name: Cost ledger drift check tests (Python)
         run: python3 -m unittest scripts/test_verify_cost_ledger.py
 
+      # The OpenCode trace page (scripts/opencode-trace-html.py) is the only readable record of an OpenCode
+      # session: the trace index (:8081) and the transcripts archive (:8080) both render it.
+      - name: OpenCode trace page tests (Python)
+        run: python3 -m unittest scripts/test_opencode_trace_html.py
+
       # The hourly practices check (ops/practices-check/) decides which fleet
       # operating faults Grafana alerts on; a regression there does not fail a
       # build, it just stops counting a class of finding.
@@ -451,8 +460,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version: '1.26.1'
           cache-dependency-path: .claude/skills/add-iron-proxy/front-proxy/go.sum
@@ -483,11 +492,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
           cache: pnpm

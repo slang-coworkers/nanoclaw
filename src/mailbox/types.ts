@@ -48,6 +48,14 @@ export interface MessageRetry {
   processAfter: string | null;
 }
 
+/** A pending trigger row as the stuck-inbound retirement sees it (see getPendingTriggerRows). */
+export interface PendingTriggerRow {
+  id: string;
+  kind: string;
+  /** When the row fell due: the later of `timestamp` and `process_after` (normalized 'YYYY-MM-DD HH:MM:SS', UTC). */
+  dueAt: string;
+}
+
 export interface ProcessingClaim {
   messageId: string;
   statusChanged: string;
@@ -92,11 +100,15 @@ export interface MailboxHistoryMessage {
   timestamp: string;
   kind: string;
   content: string;
+  /** Outbound only: the platform's id for the delivered message, when known. */
+  platformMessageId?: string;
 }
 
 export interface MailboxTimelineMessage {
   timestamp: string;
   content: string;
+  /** The platform's id for the message, when known. Lets a read of the platform's history skip it. */
+  platformMessageId?: string;
 }
 
 export interface MailboxReclaimResult {
@@ -110,6 +122,8 @@ export interface MailboxReclaimResult {
 }
 
 /** Host-visible inbound mailbox behavior. Storage layout and lifecycle are implementation-private. */
+export type WakeEvidence = 'woken' | 'chatter' | 'none';
+
 export interface InboundMailbox {
   setRouting(routing: SessionRouting): void;
   replaceDestinations(entries: Destination[]): void;
@@ -124,9 +138,13 @@ export interface InboundMailbox {
   nextDueAt?(): string | null;
   /**
    * Drop consumed system frames and orphan `delivered` rows older than the
-   * cutoff (host-owned history; see gcInboundHistory). Optional for fakes.
+   * cutoff (host-owned history; see gcInboundHistory). Consumed `ncl` replies
+   * go from the earlier `cliReplyCutoffIso` when one is given. Optional for fakes.
    */
-  gcHistory?(cutoffIso: string): { systemRows: number; deliveredRows: number; more?: boolean };
+  gcHistory?(
+    cutoffIso: string,
+    opts?: { cliReplyCutoffIso?: string },
+  ): { systemRows: number; deliveredRows: number; more?: boolean };
   /**
    * Give freed pages of the HOST-OWNED inbound file back to the filesystem
    * (incremental_vacuum, or a bounded one-time VACUUM on legacy files). Only
@@ -140,6 +158,13 @@ export interface InboundMailbox {
    * the number of rows closed. Optional for fakes.
    */
   expireOrphanedCliResponses?(cutoffIso: string): number;
+  /**
+   * Pending trigger rows, oldest first; with `passedOverMs`, only those the
+   * session's runner has passed over for at least that long while consuming
+   * newer work, and with `dueForMs`, only those due for at least that long
+   * now (see getPendingTriggerRows). Optional for fakes.
+   */
+  getPendingTriggerRows?(opts?: { passedOverMs?: number; dueForMs?: number }): PendingTriggerRow[];
   markMessageFailed(messageId: string): void;
   retryWithBackoff(messageId: string, backoffSec: number): void;
   getMessageForRetry(messageId: string, status: 'pending' | 'processing'): MessageRetry | undefined;
@@ -157,6 +182,8 @@ export interface InboundMailbox {
   getMostRecentPeerSourceSessionId(peerAgentGroupId: string, threadId?: string | null): string | null;
   /** True once another agent has messaged this session, answered or not. */
   hasMessagesFromOtherAgents(selfAgentGroupId: string): boolean;
+  /** Whether anything woke this session, or it holds only silent chat (echoes ignored). */
+  wakeEvidence(): WakeEvidence;
   insertTask(task: Task): Promise<void>;
   cancelTask(taskId?: string): number;
   pauseTask(taskId: string): number;
@@ -174,8 +201,10 @@ export interface InboundMailbox {
    * the completed original — one durable step. Split writes tear on a crash:
    * an inserted next occurrence with the original's recurrence intact
    * re-clones the series on the following tick (duplicate runs), while the
-   * reverse order silently kills the series. Durable when the promise
-   * resolves, like insertTask.
+   * reverse order silently kills the series. The same step drops the content
+   * of the series' older finished occurrences, so a series keeps one copy of
+   * its payload instead of one per run. Durable when the promise resolves,
+   * like insertTask.
    */
   armNextTask(originalId: string, task: Task): Promise<void>;
   /** Pause a series' live rows in one step, returning them with their prior status (see `ncl tasks isolate`). */
@@ -195,6 +224,8 @@ export interface InboundMailbox {
 export interface OutboundMailbox {
   getTerminalProcessingAcks(): ProcessingAck[];
   getProcessingClaims(): ProcessingClaim[];
+  /** The subset of `messageIds` holding a processing_ack row of any status. Optional for fakes. */
+  getAckedMessageIds?(messageIds: readonly string[]): Set<string>;
   deleteOrphanProcessingClaims(): number;
   getContainerState(): ContainerState | null;
   getDueMessages(excludeIds?: ReadonlySet<string>): OutboundMessage[];

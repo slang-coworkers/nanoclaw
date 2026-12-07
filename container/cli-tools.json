@@ -16,10 +16,15 @@
   },
   {
     "name": "@openai/codex",
-    "version": "0.160.0"
+    "version": "0.169.0"
   },
   {
     "name": "@earendil-works/pi-coding-agent",
     "version": "0.84.2"
+  },
+  {
+    "name": "opencode-ai",
+    "version": "1.18.25",
+    "onlyBuilt": true
   }
 ]

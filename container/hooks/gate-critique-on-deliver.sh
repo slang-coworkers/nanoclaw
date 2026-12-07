@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# PreToolUse hook (matcher: mcp__nanoclaw__send_message|Bash):
-# refuse delivery / handoff / PR-create operations until at least one
-# /codex-critique round has been recorded for this session.
+# Critique delivery gate: refuse delivery / handoff / PR-create operations
+# until at least one /codex-critique round has been recorded for this session.
+#
+# Two callers, one implementation:
+#   - the PreToolUse hook on Bash (matcher: Bash), for PR creation and comments;
+#   - the runner's delivery-gate.ts, for every message door: the send_message
+#     and send_file tools, <message> blocks and the plain-text shortcut. It
+#     passes tool_name mcp__nanoclaw__send_message or mcp__nanoclaw__send_file.
 #
 # Symmetric opt-in (Model A): only fires for coworkers whose overlays
 # include `critique-gate`. The composer materializes the marker file at
@@ -9,7 +14,7 @@
 # and exits 0 (no-op) when absent. Coworkers without the overlay can
 # still emit [Fix Report] etc. without enforcement — opt-in by design.
 #
-# Delivery markers (text-prefix on send_message):
+# Delivery markers (text-prefix on send_message / send_file text):
 #   [Fix Report] [Resolution] [Triage Resolution] [Review Verdict] [handoff]
 #   [Approval Decision] (PR-approver types; see delivery_markers in their yaml)
 # PR commands (Bash):
@@ -214,11 +219,24 @@ EOF
   fi
 fi
 
+# A verdict line: a labelled verdict ("- **Verdict:** APPROVE", "Decision:
+# must-fix", "### Verdict: REQUEST_CHANGES") or a verdict token alone on its
+# line ("LGTM", "**APPROVE**"). A mid-sentence mention, a quoted relay ("> ...")
+# and a heading such as "### Must fix" are not verdict lines.
+VERDICT_TOKENS='APPROVE_WITH_NITS|APPROVED|APPROVE|REQUEST_CHANGES|CHANGES_REQUESTED|MUST[-_ ]?FIX|LGTM'
+VERDICT_LABEL='^[[:space:]]*([-*+][[:space:]]+|[0-9]+[.)][[:space:]]+|#{1,6}[[:space:]]+)?(\*\*|__)?(review[[:space:]]+)?(verdict|decision)[[:space:]]*(\*\*|__)?[[:space:]]*(:|=|-|–|—)[[:space:]]*(\*\*|__|`)?[[:space:]]*'
+VERDICT_LABELED="${VERDICT_LABEL}(${VERDICT_TOKENS})([^[:alnum:]_]|\$)"
+VERDICT_BARE='^[[:space:]]*([-*+][[:space:]]+)?(\*\*|__|`)?('"$VERDICT_TOKENS"')[.!]?(\*\*|__|`)?[[:space:]]*[.!]?[[:space:]]*$'
+verdict_line() {
+  grep -qiE "$VERDICT_LABELED" <<< "$1" || grep -qiE "$VERDICT_BARE" <<< "$1"
+}
+
 HIT=""
 EXPLAIN_HIT=""
 RR_HIT=""
+VERDICT_HIT=""
 case "$TOOL" in
-  mcp__nanoclaw__send_message)
+  mcp__nanoclaw__send_message | mcp__nanoclaw__send_file)
     # Anchored to line start (the chain protocol emits markers as message /
     # line prefixes). Unanchored matching burned a denial — and one of the
     # session's 3 soft-cap strikes — every time an agent merely MENTIONED a
@@ -228,6 +246,24 @@ case "$TOOL" in
     # a silent gate bypass.
     if grep -qE "^[[:space:]]*\[($MSG_MARKERS)\]" <<< "$TEXT"; then
       HIT="delivery/handoff message"
+    fi
+    # A verdict sent without any marker. Leaving the marker out must not skip
+    # the critique: the requirement is about the verdict, and the marker is
+    # only how a delivery is detected. So a verdict line in a message with no
+    # bracketed marker counts as a hit, and the refusal asks for the marker as
+    # well. A message under another marker is left alone: the [Report] status
+    # format has its own **Verdict:** field. CRITIQUE_VERDICT_LINE_GATE=0
+    # disables the check; =shadow records would-be refusals in
+    # critique-verdict-line.jsonl next to the state file and refuses nothing.
+    if [ -z "$HIT" ] && [ "${CRITIQUE_VERDICT_LINE_GATE:-1}" != "0" ] \
+      && ! grep -qE '^[[:space:]]*\[[A-Za-z][A-Za-z0-9 _-]*\]' <<< "$TEXT" && verdict_line "$TEXT"; then
+      if [ "${CRITIQUE_VERDICT_LINE_GATE:-1}" = "shadow" ]; then
+        jq -nc --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg tool "$TOOL" --arg text "${TEXT:0:500}" \
+          '{at: $at, tool: $tool, text: $text}' >> "$(dirname "$STATE")/critique-verdict-line.jsonl" 2>/dev/null || true
+      else
+        HIT="verdict without its delivery marker"
+        VERDICT_HIT=1
+      fi
     fi
     # A fix report / review request presents the PR to a reviewer, who reads
     # its description first — so it waits until that describes the pushed head.
@@ -251,17 +287,25 @@ case "$TOOL" in
     if grep -qE "($BASH_PATTERNS)" <<< "$TEXT"; then
       HIT="PR creation"
     fi
-    # gate-pr-description.sh runs in parallel on the same Bash call. When it
-    # refuses the description, step aside: this denial must not be counted (or
-    # escalate) for a command that is already refused for its description.
-    if [ -n "$HIT" ] && [ "${PR_DESCRIPTION_GATE:-1}" != "0" ] && command -v python3 >/dev/null 2>&1; then
-      PR_DESC_LIB="$(dirname "${BASH_SOURCE[0]}")/lib/pr_description.py"
-      if [ -f "$PR_DESC_LIB" ]; then
+    # gate-pr-description.sh and gate-github-comment-body.sh run in parallel on
+    # the same Bash call. When either refuses the description, step aside: this
+    # denial must not be counted (or escalate) for a command that is already
+    # refused for its description.
+    if [ -n "$HIT" ] && command -v python3 >/dev/null 2>&1; then
+      HOOK_LIB="$(dirname "${BASH_SOURCE[0]}")/lib"
+      if [ "${PR_DESCRIPTION_GATE:-1}" != "0" ] && [ -f "$HOOK_LIB/pr_description.py" ]; then
         set +e
-        printf '%s' "$INPUT" | python3 "$PR_DESC_LIB" --quiet >/dev/null 2>&1
+        printf '%s' "$INPUT" | python3 "$HOOK_LIB/pr_description.py" --quiet >/dev/null 2>&1
         pr_desc_rc=$?
         set -e
         [ "$pr_desc_rc" = "2" ] && exit 0
+      fi
+      if [ "${GITHUB_COMMENT_BODY_GATE:-1}" != "0" ] && [ -f "$HOOK_LIB/github_comment_body.py" ]; then
+        set +e
+        printf '%s' "$INPUT" | python3 "$HOOK_LIB/github_comment_body.py" >/dev/null 2>&1
+        body_rc=$?
+        set -e
+        [ "$body_rc" = "2" ] && exit 0
       fi
     fi
     ;;
@@ -278,7 +322,7 @@ esac
 # mislabelling a WOULD_APPROVE as an abstain is decline to approve. Matched on
 # the decision token in the delivered message, anchored so a mid-sentence
 # mention of the word doesn't trip it. CRITIQUE_ABSTAIN_FASTPATH=0 disables.
-if [ "$TOOL" = "mcp__nanoclaw__send_message" ] && [ -z "$EXPLAIN_HIT" ] && [ -z "$RR_HIT" ] \
+if [ "$TOOL" != "Bash" ] && [ -z "$EXPLAIN_HIT" ] && [ -z "$RR_HIT" ] \
   && [ "${CRITIQUE_ABSTAIN_FASTPATH:-1}" != "0" ]; then
   if grep -qE '\b(ABSTAIN_POLICY|ABSTAIN_INFRA)\b' <<< "$TEXT" \
      && ! grep -qE '\b(WOULD_APPROVE|BLOCK)\b' <<< "$TEXT"; then
@@ -398,6 +442,12 @@ fi
 # critique first. Like the comment rule it leaves the denial counter alone: the
 # remedy is an upsert, not a critique round, and the escalation path (retracted
 # only by a new critique round) would card a human for nothing.
+# The markers a verdict may go under, for the refusal text: [Resolution], [handoff], ...
+MARKER_LIST="[${MSG_MARKERS//|/], [}]"
+if [ -n "$VERDICT_HIT" ] && [ -n "$DENIAL_REASON" ]; then
+  DENIAL_REASON="$DENIAL_REASON; also send the verdict under its delivery marker (one of $MARKER_LIST)"
+fi
+
 GATE_TITLE="CRITIQUE REQUIRED"
 REMEDY="Run /codex-critique for the stage named above"
 if [ -z "$DENIAL_REASON" ] && [ -n "$EXPLAIN_HIT" ]; then
@@ -487,6 +537,14 @@ review_request_problem() {
     }
   ' <<< "$body"
 }
+
+# The critique ran, but the verdict still has no marker. Downstream gates and
+# readers find a delivery by its marker, so the verdict goes out only under it.
+# Like the format checks, this refusal does not count toward the escalation.
+if [ -z "$DENIAL_REASON" ] && [ -n "$VERDICT_HIT" ]; then
+  echo "VERDICT WITHOUT ITS MARKER: this message carries a verdict line but does not start with a delivery marker. Resend it starting with its marker (one of $MARKER_LIST), for example [Review Verdict]; a status update goes under [Report]. This does not count toward the critique escalation (CRITIQUE_VERDICT_LINE_GATE=0 disables)." >&2
+  exit 2
+fi
 
 if [ -z "$DENIAL_REASON" ] && [ -n "$RR_HIT" ]; then
   RR_PROBLEM=$(review_request_problem "$TEXT")

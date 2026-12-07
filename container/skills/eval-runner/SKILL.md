@@ -75,13 +75,29 @@ python3 /home/node/.claude/skills/eval-runner/scripts/eval_run.py \
 - The job runs for hours. Run it in the foreground of one turn when the trial count is
   small; otherwise schedule it as a one-shot task of this group with `ncl tasks create
 --process-after <now>` whose prompt is this skill with the arguments, so the run has a
-  session of its own.
+  session of its own. Wait for the runner with Bash calls that declare their timeout
+  (10 minutes at most each), never with one long sleep: the host stops a session whose
+  heartbeat is older than its longest declared call, and the runner stops with it.
+
+## Resume
+
+The runner appends every dispatch and every finish to `<job id>/journal.jsonl`. When the
+run dies before the job ends, start it again with the same arguments plus
+`--resume <job id>`: finished trials are kept, trials still running are polled again from
+their original dispatch time (an answer written while no runner watched is scored), and
+only the trials never dispatched are dispatched. The runner refuses (exit 2) a resume whose
+kind, group, variant, repeat count or model differs from the job's `config.json`, and a new
+run that reuses the id of a job that already ran.
 
 ## Compare a variant to a baseline
 
 Run the variant job with `--compare <baseline job id>`. The report pairs each task (mean over
 repeats on both sides), gives the mean paired difference with a bootstrap 95% interval, and
-marks the comparison `smoke-signal` when fewer than 30 tasks were paired. Report the interval,
+marks the comparison `smoke-signal` when fewer than 30 tasks were paired. For reply and review jobs
+pass the same `--judge-model <id>` to the baseline and the variant: every verifier of the job
+then uses that judge, each trial records the judge its verdict names, and a comparison whose
+trials name more than one judge is flagged `judge-mismatch` (the difference then mixes the
+variant with the judge). Report the interval,
 not just the sign: a difference whose interval contains zero is "no measurable change". Tasks
 flagged `low-signal` are listed; do not cite one of them as evidence. For triage and fixer any
 disagreement between repeats flags the task; for reply and review, whose judge scores always

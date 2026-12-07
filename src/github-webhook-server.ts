@@ -27,6 +27,9 @@ import { getDb } from './db/connection.js';
 import { issueSessionExists } from './db/sessions.js';
 import { acceptWebhookDelivery, completeWebhookDelivery, failWebhookDelivery } from './db/webhook-inbox.js';
 import { readEnvFile } from './env.js';
+import { mentionsHandle } from './github-mention.js';
+import { scheduleGitHubObservation } from './modules/input-gate/index.js';
+import { privilegeForGitHubSender } from './modules/session-privilege/index.js';
 import { log } from './log.js';
 import {
   TRUST_SIGNATURE_HEADER,
@@ -36,7 +39,7 @@ import {
 } from './modules/pr-mapping/register-client.js';
 import { handleRegisterPr } from './modules/pr-mapping/register-endpoint.js';
 import { requiredCheckRunGreen } from './modules/pending-reviewable/ci-check.js';
-import { deleteParked, findParkedByHead } from './modules/pending-reviewable/store.js';
+import { findParkedByHead, markParkReleased } from './modules/pending-reviewable/store.js';
 import { prMappingExists } from './modules/pr-mapping/store.js';
 import {
   deliverGitHubIssueOpened,
@@ -252,8 +255,26 @@ export interface GitHubDeliveryInput {
  * (src/webhook-inbox-drain.ts) both call this, so a replayed delivery is
  * routed exactly like a fresh one. Throws propagate to the caller, which
  * records the failure for retry.
+ *
+ * The input gate observes each routed delivery in shadow mode (decide and
+ * log, block nothing). It is scheduled after routing returns and never awaited
+ * here, so turning it on cannot change, delay or stop any delivery.
  */
 export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise<WebhookResult> {
+  const result = await routeGitHubDelivery(input);
+  const outcome = result.body.outcome;
+  scheduleGitHubObservation({
+    eventType: input.eventType,
+    rawBody: input.rawBody,
+    deliveryId: input.deliveryId,
+    botMention: GITHUB_WEBHOOK_BOT_MENTION,
+    selfLogins: BOT_LOGINS,
+    currentOutcome: typeof outcome === 'string' ? outcome : null,
+  });
+  return result;
+}
+
+async function routeGitHubDelivery(input: GitHubDeliveryInput): Promise<WebhookResult> {
   const { eventType, rawBody, deliveryId, isPeerForward } = input;
   let payload: Record<string, unknown>;
   try {
@@ -264,6 +285,12 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
 
   const repository = payload.repository as Record<string, unknown> | undefined;
   const repoFullName = typeof repository?.full_name === 'string' ? repository.full_name : '';
+
+  // The privilege the sender's session needs (src/modules/session-privilege). Only
+  // events that carry a person's words pass it on: an issue, a ready PR, a review
+  // and a mention. State events (merged, closed, CI failed, a thread resolved) follow
+  // the session that owns the PR, so a merge does not wake a second session.
+  const privilege = privilegeForGitHubSender(payload);
 
   // Owner filter (both trust paths): a delivery for a repo owner this
   // install does not serve is acknowledged and dropped here, before any
@@ -319,6 +346,7 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
       eventType: String(eventType),
       deliveryId: deliveryId,
       botOkLabeled,
+      privilege,
     });
     return { status: 200, body: { ok: true, outcome } };
   }
@@ -354,6 +382,11 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
         return { status: 400, body: { error: 'malformed payload' } };
       }
       const reviewableHead = (reviewablePr?.head as Record<string, unknown> | undefined) ?? {};
+      // The PR's updated_at orders this event for the CI-gate park. A
+      // redelivery keeps the original payload, so this is the event's own time
+      // even when it arrives hours late. Normalized so stored keys compare as
+      // strings.
+      const updatedAtMs = Date.parse(String(reviewablePr?.updated_at ?? ''));
       const outcome = await deliverGitHubPrReviewable({
         repo: repoFullName,
         prNumber: reviewablePrNumber,
@@ -365,6 +398,8 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
         eventType: String(eventType),
         deliveryId: deliveryId,
         headSha: typeof reviewableHead.sha === 'string' ? reviewableHead.sha : '',
+        prUpdatedAt: Number.isNaN(updatedAtMs) ? '' : new Date(updatedAtMs).toISOString(),
+        privilege,
       });
       return { status: 200, body: { ok: true, outcome } };
     }
@@ -455,10 +490,11 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
       // A review whose body @-mentions the bot is first contact even on a PR
       // with no mapping yet — let deliverGitHubPrEvent fall back to the
       // orchestrator instead of dropping.
-      mentionsBot: reviewBody.toLowerCase().includes(GITHUB_WEBHOOK_BOT_MENTION.toLowerCase()),
+      mentionsBot: mentionsHandle(reviewBody, GITHUB_WEBHOOK_BOT_MENTION),
       rawBody,
       eventType: String(eventType),
       deliveryId: deliveryId,
+      privilege,
     });
     return { status: 200, body: { ok: true, outcome } };
   }
@@ -569,7 +605,9 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
         }
       }
       const outcome = await releaseParkedReviewable(parked.rawEventJson);
-      await deleteParked(getDb(), repoFullName, parked.prNumber);
+      // Mark, not delete: the row keeps the newest updated_at seen for the PR,
+      // so an older event replayed after this review cannot park it again.
+      await markParkReleased(getDb(), repoFullName, parked.prNumber, headSha);
       return { status: 200, body: { ok: true, outcome, released: { pr: parked.prNumber, head: headSha } } };
     }
 
@@ -640,7 +678,7 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
 
   // Does this comment address the bot directly? Computed once and reused
   // by both the mention gate and the 👀-reaction decision below.
-  const mentionsBot = commentBody.toLowerCase().includes(GITHUB_WEBHOOK_BOT_MENTION.toLowerCase());
+  const mentionsBot = mentionsHandle(commentBody, GITHUB_WEBHOOK_BOT_MENTION);
 
   // Mention gate, with three ownership-based exemptions. The default is to
   // drop a comment that doesn't @-mention the bot (otherwise we'd react to
@@ -711,6 +749,7 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
     rawBody,
     eventType: String(eventType),
     deliveryId: deliveryId,
+    privilege,
   });
 
   // 👀 ack — only on comments the bot is actually going to work on, i.e.

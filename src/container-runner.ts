@@ -7,7 +7,7 @@
  * here is composition and lifecycle policy: which mounts, which env, restart
  * ordering, exit bookkeeping.
  */
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
@@ -31,6 +31,7 @@ import {
 import { PROJECT_DOC_MAX_BYTES, ProjectDocTooLargeError } from './claude-composer/doc-size-cap.js';
 import { renderProjectDoc, type CapDiagnostics } from './claude-composer/project-doc.js';
 import {
+  CONTAINER_BUILD_JOBS,
   CONTAINER_CPU_LIMIT,
   CONTAINER_IMAGE,
   CONTAINER_IMAGE_BASE,
@@ -42,6 +43,7 @@ import {
   GROUPS_DIR,
   IDLE_TIMEOUT,
   INSTALL_SLUG,
+  MAX_BUSY_CONTAINERS,
   MAX_MESSAGES_PER_PROMPT,
   MCP_PROXY_PORT,
   TIMEZONE,
@@ -54,7 +56,9 @@ import {
   resolveGroupTimezone,
   sanitizeStoredMcpServers,
 } from './container-config.js';
-import { getContainerConfig, updateContainerConfigScalars } from './db/container-configs.js';
+import { getAllContainerConfigs, getContainerConfig, updateContainerConfigScalars } from './db/container-configs.js';
+import { installDefaultProvider, modelPolicyEnv, modelPolicyViolations } from './model-policy.js';
+import { privilegeEnforced, resolveSessionModels, sessionPrivilegeOf } from './modules/session-privilege/index.js';
 // Only the binary name survives here: spawn argv, mounts, kill/stop and orphan
 // reaping now live behind the driver seam (hostGatewayArgs → the driver-private
 // networkArgsFor, readonlyMountArgs → MountSpec + mountArgs, stopContainer →
@@ -74,6 +78,7 @@ import {
 import { getHostInstanceId } from './host-instance.js';
 import { getDb, hasTable } from './db/connection.js';
 import { getSession } from './db/sessions.js';
+import { derivedImageTag, requestDerivedImageRebuild, shouldRebuildDerivedImage } from './derived-image-repair.js';
 import { getSessionDriver, isSessionEventsDriver } from './drivers/index.js';
 import type { SupervisedHandle, SupervisedSnapshot } from './drivers/session-events.js';
 import { GROUP_FOLDER_LABEL, labelValueLegal, specInvalid } from './drivers/types.js';
@@ -136,6 +141,7 @@ import {
   type VolumeMount,
 } from './providers/provider-container-registry.js';
 import {
+  heartbeatMtimeMs,
   heartbeatPath,
   markContainerRunning,
   markContainerStopped,
@@ -144,6 +150,7 @@ import {
   writeSessionContext,
   writeSessionRouting,
 } from './session-manager.js';
+import { BUSY_WINDOW_MS, STARTUP_GRACE_MS, SpawnAdmission, isBusyContainer } from './spawn-admission.js';
 import type { AgentGroup, Session } from './types.js';
 
 /**
@@ -345,6 +352,28 @@ async function releaseClaimQuietly(sessionId: string, incarnation: number): Prom
  * cost-ceiling-adjustment readiness check) must treat that as "nothing to
  * match against yet," not as a match.
  */
+/**
+ * Point groups/<folder>/.workflow-state.json at the state file of the session
+ * being spawned, so an operator (and the dashboard's Checks) reads the plan and
+ * critique state of the running task from the visible group folder. The link
+ * uses an absolute host path because only the host reads it; the container has
+ * the real file at /workspace/.claude/workflow-state.json.
+ *
+ * Every spawn re-points the link. Consider a group whose first session ran in
+ * May: a link that is only created when missing keeps pointing at that May
+ * session forever, and once its file is gone the link dangles, so every later
+ * session's state is invisible from the group folder.
+ */
+export function linkWorkflowState(groupDir: string, sessDir: string): void {
+  const linkPath = path.join(groupDir, '.workflow-state.json');
+  const targetPath = path.join(sessDir, '.claude', 'workflow-state.json');
+  const current = fs.lstatSync(linkPath, { throwIfNoEntry: false });
+  if (current?.isSymbolicLink() && fs.readlinkSync(linkPath) === targetPath) return;
+  // A stale regular file from an old run, or a link to another session.
+  if (current) fs.unlinkSync(linkPath);
+  fs.symlinkSync(targetPath, linkPath);
+}
+
 export function getActiveContainerInstanceId(sessionId: string): string | undefined {
   return activeContainers.get(sessionId)?.instanceId;
 }
@@ -376,6 +405,80 @@ const spawnedClaudeMdHash = new Map<string, string>();
  * double-replies.
  */
 const wakePromises = new Map<string, Promise<boolean>>();
+
+/**
+ * The busy-container limit every new spawn passes (see `src/spawn-admission.ts`).
+ * `admittedSpawns` holds the sessions admitted and not yet registered in
+ * `activeContainers`, so two wakes that pass the limit together are both counted
+ * while they compose their containers.
+ */
+let spawnAdmission = new SpawnAdmission(MAX_BUSY_CONTAINERS);
+let busyWindows = { busyWindowMs: BUSY_WINDOW_MS, startupGraceMs: STARTUP_GRACE_MS };
+const admittedSpawns = new Set<string>();
+
+/** Replace the spawn limit and its time windows; tests only. */
+export function _setSpawnAdmissionForTesting(
+  options: { limit?: number; busyWindowMs?: number; startupGraceMs?: number; waiterTtlMs?: number } = {},
+): void {
+  spawnAdmission = new SpawnAdmission(options.limit ?? MAX_BUSY_CONTAINERS, options.waiterTtlMs);
+  busyWindows = {
+    busyWindowMs: options.busyWindowMs ?? BUSY_WINDOW_MS,
+    startupGraceMs: options.startupGraceMs ?? STARTUP_GRACE_MS,
+  };
+  admittedSpawns.clear();
+}
+
+/**
+ * Count the containers that hold a slot under the busy limit at `nowMs`:
+ * registered containers that `isBusyContainer` calls busy, spawns admitted but
+ * not yet registered, and survivors waiting for a claim-fenced adoption (alive,
+ * but not in the registry). Each session counts once.
+ */
+function busyContainerCount(nowMs: number): number {
+  const busy = new Set<string>([...admittedSpawns, ...pendingAdoptions]);
+  for (const [sessionId, runtime] of activeContainers) {
+    if (busy.has(sessionId)) continue;
+    const activity = {
+      startedAtMs: runtime.startedAtMs,
+      adopted: runtime.adopted,
+      heartbeatMs: heartbeatMtimeMs(runtime.handle.key.agentGroupId, sessionId),
+    };
+    if (isBusyContainer(activity, nowMs, busyWindows)) busy.add(sessionId);
+  }
+  return busy.size;
+}
+
+/**
+ * Ask the busy limit whether `session` may spawn a container now. A held wake
+ * is logged once when it joins the queue and once when it is admitted, so a
+ * burst shows up in the log without a line per session per sweep tick.
+ */
+function admitSpawn(session: Session): boolean {
+  const nowMs = Date.now();
+  const busy = busyContainerCount(nowMs);
+  const decision = spawnAdmission.admit(session.id, busy, nowMs);
+  if (decision.admitted) {
+    if (decision.waitedMs !== undefined) {
+      log.info('Spawning held session — a busy slot is free', {
+        sessionId: session.id,
+        waitedMs: decision.waitedMs,
+        busy,
+        limit: spawnAdmission.limit,
+      });
+    }
+    return true;
+  }
+  const fields = {
+    sessionId: session.id,
+    busy,
+    limit: spawnAdmission.limit,
+    position: decision.position,
+    held: spawnAdmission.held,
+  };
+  if (decision.firstHold) log.info('Holding wake — busy-container limit reached; the sweep retries it', fields);
+  else log.debug('Wake still held at the busy-container limit', fields);
+  return false;
+}
 
 /**
  * Compose CLAUDE.md from the lego coworker model: spine fragments + skills +
@@ -1194,6 +1297,7 @@ async function wakeGuarded(session: Session): Promise<boolean> {
   const current = await getSession(session.id);
   if (current && current.status === 'closed') {
     log.debug('Skipping wake of closed session', { sessionId: session.id });
+    spawnAdmission.forget(session.id);
     return false;
   }
   // Operator kill switch. This is THE choke point every wake path funnels
@@ -1212,7 +1316,16 @@ async function wakeGuarded(session: Session): Promise<boolean> {
       sessionId: session.id,
       agentGroupId: session.agent_group_id,
     });
+    spawnAdmission.forget(session.id);
     return false;
+  }
+  // Busy-container limit. Same choke point, same contract as the pause above:
+  // a held wake returns false, its messages stay pending, and the sweep's
+  // due-message wake asks again next tick. A survivor awaiting adoption is
+  // already running, so reclaiming it is not a new spawn and skips the limit.
+  if (!pendingAdoptions.has(session.id)) {
+    if (!admitSpawn(session)) return false;
+    admittedSpawns.add(session.id);
   }
   try {
     await spawnContainer(session);
@@ -1220,8 +1333,22 @@ async function wakeGuarded(session: Session): Promise<boolean> {
     // eslint-disable-next-line no-catch-all/no-catch-all -- wakeContainer's contract is never-throws
   } catch (err) {
     log.warn('wakeContainer failed — host-sweep will retry', { sessionId: session.id, err });
+    logPolicyRefusal(session.id, err);
     return false;
+  } finally {
+    admittedSpawns.delete(session.id);
   }
+}
+
+/** A start the driver refuses on policy fails the same way on every retry; say so at error level. */
+function logPolicyRefusal(sessionId: string, err: unknown): void {
+  const failure = err as { kind?: unknown; detail?: unknown } | null;
+  if (failure?.kind !== 'denied-by-policy' && failure?.kind !== 'spec-invalid') return;
+  log.error('Container start refused — every retry fails the same way until the cause is fixed', {
+    sessionId,
+    kind: failure.kind,
+    detail: failure.detail,
+  });
 }
 
 async function spawnContainer(session: Session): Promise<void> {
@@ -1299,6 +1426,10 @@ async function spawnContainer(session: Session): Promise<void> {
   // the config object, threaded through provider resolution, buildMounts,
   // and buildContainerArgs so we don't re-read.
   const containerConfig = await materializeContainerJson(agentGroup.id);
+  // Not awaited: a rebuild can take minutes, and callers (the sweep, inbound
+  // routing) wait on this spawn. This container may start on the old image;
+  // the next spawn gets the new one.
+  void refreshStaleGroupImage(agentGroup.id, containerConfig.imageTag);
 
   // initGroupFilesystem must scaffold for the provider the container will
   // actually run, so this resolves through the same call as the contribution.
@@ -1363,6 +1494,8 @@ async function spawnContainer(session: Session): Promise<void> {
     runtimeIdentity: gatewayRuntimeIdentity(gatewayKey),
     groupName: agentGroup.name,
     provider,
+    privilege: privilegeEnforced() ? sessionPrivilegeOf(session) : 'open',
+    openModelsOnly: privilegeEnforced() && sessionPrivilegeOf(session) === 'open',
     containerName,
     capabilities: driver.capabilities(),
   });
@@ -1438,6 +1571,20 @@ async function spawnContainer(session: Session): Promise<void> {
   } catch (err) {
     await releaseClaimQuietly(session.id, claimIncarnation);
     await releaseGatewaySession(gatewaySession, { kind: 'session-ended', reason: 'driver-prepare-failed' });
+    // A group's derived image is the one image this host builds itself, so when the runtime
+    // reports it missing we start the rebuild here instead of waiting for an operator. The wake
+    // still fails; the sweep's first wake after the build spawns from the rebuilt image.
+    if (
+      shouldRebuildDerivedImage({
+        err,
+        imageTag: containerConfig.imageTag,
+        imageBase: CONTAINER_IMAGE_BASE,
+        agentGroupId: agentGroup.id,
+        imageBuild: !!driver.capabilities().imageBuild,
+      })
+    ) {
+      requestDerivedImageRebuild(agentGroup.id, repairDerivedImage);
+    }
     throw err;
   }
 
@@ -2309,10 +2456,12 @@ export function ensurePrDescriptionGate(settingsFile: string): void {
 }
 
 export const EVAL_SANDBOX_GATE_CMD = 'bash /app/hooks/gate-eval-sandbox.sh';
-// The hook refuses the two MCP tools by name and classifies Bash commands; the
-// matcher lists exactly those so unrelated tool calls never spawn it.
+// The hook refuses three MCP tools and Pi's MCP script tool by name, refuses the
+// file tools under the workspace's memory/, and classifies Bash commands; the
+// matcher lists exactly those so unrelated tool calls never spawn it. `McpScript`
+// is Pi's `mcpScript` (pi-extensions/nanoclaw-hooks.ts).
 export const EVAL_SANDBOX_GATE_MATCHER =
-  'Bash|mcp__slang-mcp__discord_send_message|mcp__slang-mcp__github_create_or_update_file|mcp__nanoclaw__append_learning';
+  'Bash|mcp__slang-mcp__discord_send_message|mcp__slang-mcp__github_create_or_update_file|mcp__nanoclaw__append_learning|McpScript|Write|Edit|MultiEdit|NotebookEdit';
 
 /**
  * Register gate-eval-sandbox.sh as a PreToolUse hook in a group's settings.json.
@@ -2385,6 +2534,40 @@ export function ensureReviewLengthGate(settingsFile: string): void {
   }
 }
 
+export const GITHUB_COMMENT_BODY_GATE_CMD = 'bash /app/hooks/gate-github-comment-body.sh';
+// Every tool call that can post a GitHub body: Bash (`gh issue|pr comment|review|create|edit`,
+// `gh api` to an issue, pull request, comment or review endpoint) and the GitHub MCP comment
+// and review tools. The prod MCP servers have no comment tool (slang-mcp's only GitHub write
+// is github_create_or_update_file), so on prod the hook runs on Bash alone.
+export const GITHUB_COMMENT_BODY_GATE_MATCHER =
+  'Bash|mcp__github__add_issue_comment|mcp__github__create_pending_pull_request_review|mcp__github__add_comment_to_pending_review|mcp__github__submit_pending_pull_request_review|mcp__github__create_and_submit_pull_request_review';
+
+/**
+ * Register gate-github-comment-body.sh as a PreToolUse hook in a group's settings.json.
+ *
+ * The hook refuses a GitHub body that would post broken: the literal text `@<path>` (gh reads
+ * a file only for --body-file and `gh api -F key=@<path>`) or a memo's YAML frontmatter. It is
+ * not an overlay gate, so every Claude-surface group carries it; OpenCode and Pi groups run it
+ * from the same settings.json through their hook bridges. Idempotent; registered outside the
+ * dashboard hook block.
+ */
+export function ensureGithubCommentBodyGate(settingsFile: string): void {
+  if (!fs.existsSync(path.join(process.cwd(), 'container', 'hooks', 'gate-github-comment-body.sh'))) return;
+  if (!fs.existsSync(settingsFile)) return;
+  const settings = JSON.parse(fs.readFileSync(settingsFile, 'utf-8'));
+  if (!settings.hooks) settings.hooks = {};
+  const before = JSON.stringify(settings.hooks.PreToolUse ?? []);
+  settings.hooks.PreToolUse = upsertGuardHook(
+    settings.hooks.PreToolUse ?? [],
+    GITHUB_COMMENT_BODY_GATE_MATCHER,
+    'gate-github-comment-body.sh',
+    GITHUB_COMMENT_BODY_GATE_CMD,
+  );
+  if (JSON.stringify(settings.hooks.PreToolUse) !== before) {
+    fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + '\n');
+  }
+}
+
 export async function buildMounts(
   agentGroup: AgentGroup,
   session: Session,
@@ -2441,23 +2624,10 @@ export async function buildMounts(
   const mounts: VolumeMount[] = [];
   const scope = agentGroup.id;
 
-  // Convenience: drop a symlink at groups/<folder>/.workflow-state.json pointing
-  // at the per-session state file. Lets the user inspect plan/critique state from
-  // the visible group folder instead of digging into data/v2-sessions/.../sess-*/.claude/.
-  // The symlink uses an absolute host path because it's only ever read host-side
-  // (the container has the real file at /workspace/.claude/workflow-state.json).
   try {
-    const linkPath = path.join(groupDir, '.workflow-state.json');
-    const targetPath = path.join(sessDir, '.claude', 'workflow-state.json');
-    if (fs.existsSync(linkPath) && !fs.lstatSync(linkPath).isSymbolicLink()) {
-      // Stale regular file from a prior run — replace with symlink.
-      fs.unlinkSync(linkPath);
-    }
-    if (!fs.existsSync(linkPath)) {
-      fs.symlinkSync(targetPath, linkPath);
-    }
+    linkWorkflowState(groupDir, sessDir);
   } catch (err) {
-    log.debug('workflow-state symlink skipped', { folder: agentGroup.folder, err });
+    log.warn('workflow-state symlink not updated', { folder: agentGroup.folder, err });
   }
 
   // Session workspace: mailbox-selected state plus outbox and heartbeat files.
@@ -2777,16 +2947,24 @@ export async function buildMounts(
         // gate-critique-on-deliver.sh refuses delivery markers
         // ([Fix Report]/[Resolution]/[Triage Resolution]/[Review Verdict]/[handoff])
         // and PR-create commands until /codex-critique has run at least once.
-        // Symmetric opt-in: the hook itself first-line checks
-        // /workspace/agent/.overlay-critique-gate and exits 0 if absent, so
-        // wiring it universally is safe — coworkers without the overlay
-        // see no gating at all.
-        if (!hasCmd('PreToolUse', 'gate-critique-on-deliver.sh')) {
-          settings.hooks.PreToolUse.push({
-            matcher: 'mcp__nanoclaw__send_message|Bash',
-            hooks: [{ type: 'command', command: 'bash /app/hooks/gate-critique-on-deliver.sh', timeout: 5 }],
-          });
-        }
+        // Symmetric opt-in: the script first checks the gate's activation and
+        // exits 0 when it is off, so wiring it universally is safe.
+        //
+        // The hook covers Bash only. Every message door (the send_message and
+        // send_file tools, <message> blocks, the plain-text shortcut) runs the
+        // same script from the runner (container/agent-runner/src/delivery-gate.ts)
+        // for every provider. The script is not idempotent on the allow path
+        // (it consumes a one-shot admin bypass), so a send must run it once:
+        // an older entry whose matcher also names send_message is replaced,
+        // not kept beside the new one.
+        settings.hooks.PreToolUse = settings.hooks.PreToolUse.filter(
+          (h: { hooks?: { command?: string }[] }) =>
+            !h.hooks?.some((i: { command?: string }) => i.command?.includes('gate-critique-on-deliver.sh')),
+        );
+        settings.hooks.PreToolUse.push({
+          matcher: 'Bash',
+          hooks: [{ type: 'command', command: 'bash /app/hooks/gate-critique-on-deliver.sh', timeout: 5 }],
+        });
         if (!settings.hooks.PostToolUse) settings.hooks.PostToolUse = [];
         if (!hasCmd('PostToolUse', 'plan-tracker.sh')) {
           settings.hooks.PostToolUse.push({
@@ -2795,18 +2973,18 @@ export async function buildMounts(
           });
         }
       }
+      // track-critique.sh records each successful codex call as a critique
+      // round. The codex MCP bridge runs it for every provider
+      // (container/agent-runner/src/critique-record.ts), so it is no longer a
+      // PostToolUse hook: it counts rounds, and a hook beside the bridge would
+      // count each round twice. An entry left by an older host is removed.
+      if (settings.hooks.PostToolUse) {
+        settings.hooks.PostToolUse = settings.hooks.PostToolUse.filter(
+          (h: { hooks?: { command?: string }[] }) =>
+            !h.hooks?.some((i: { command?: string }) => i.command?.includes('track-critique.sh')),
+        );
+      }
       if (hasCritique) {
-        // track-critique.sh — PostToolUse on every successful mcp__codex__codex
-        // call increments critique_rounds. Filters out buddy invocations by
-        // signature (the codex-CLI thread also used by buddy carries
-        // "You are Buddy" or "BATCH n (" prompts).
-        if (!settings.hooks.PostToolUse) settings.hooks.PostToolUse = [];
-        if (!hasCmd('PostToolUse', 'track-critique.sh')) {
-          settings.hooks.PostToolUse.push({
-            matcher: 'mcp__codex__codex|mcp__codex__codex-reply',
-            hooks: [{ type: 'command', command: 'bash /app/hooks/track-critique.sh', timeout: 5 }],
-          });
-        }
         // gate-explain-on-stop.sh — Stop hook: blocks the end of a turn (once;
         // stop_hook_active lets the next stop through) while a PR this session
         // created or pushed to has a description explaining an older head. Reads
@@ -2841,8 +3019,7 @@ export async function buildMounts(
   // because squash merges copy it into git log; the explanation lives in the
   // explanation comment. Registered for every Claude-surface group, outside the
   // dashboard block above so DASHBOARD_PORT=0 cannot switch it off. Codex groups
-  // (container/codex-hooks.toml) do not get it yet: their PreToolUse deny path
-  // is not exercised anywhere in this repo.
+  // run it from their managed hook file (container/codex-hooks.toml).
   if (defaultSurfaces) ensurePrDescriptionGate(settingsFile);
   // gate-eval-sandbox.sh: an evaluation copy of a coworker (overlay `eval-sandbox`)
   // may write only to the evaluation fork. Self-scoped by the overlay marker, so
@@ -2852,6 +3029,9 @@ export async function buildMounts(
   // reviews under the character cap (summary plus inline comments). Marker-scoped
   // like the eval-sandbox gate, so the registration is universal and inert elsewhere.
   if (defaultSurfaces) ensureReviewLengthGate(settingsFile);
+  // gate-github-comment-body.sh: a GitHub comment, review or issue/PR body is never the
+  // literal text `@<path>` nor a memo's YAML frontmatter. Registered for every group.
+  if (defaultSurfaces) ensureGithubCommentBodyGate(settingsFile);
   // Claude state dir — only for providers using the default Claude surfaces.
   // Under `dataRoot/v2-sessions/<group>`, so 'group-state' is what the policy
   // requires here.
@@ -3258,6 +3438,25 @@ export async function composeSessionSpec(input: ComposeSessionSpecInput): Promis
     }
   }
 
+  // Model policy (src/model-policy.ts): each role of the group (doer, small,
+  // router, critic) gets its resolved model, and a weights=open group that
+  // would call a closed model does not start. The policy's keys go in one lane
+  // only: the provider's contribution (e.g. OPENCODE_SMALL_MODEL from the host
+  // .env) would otherwise win the collision and undo the group's setting.
+  const models = resolveSessionModels(
+    input.provider ?? installDefaultProvider(),
+    (await getContainerConfig(agentGroup.id)) ?? {},
+    session,
+  );
+  const policyProblems = modelPolicyViolations(models);
+  if (policyProblems.length > 0) {
+    throw new Error(`Model policy refuses to start group "${agentGroup.name}": ${policyProblems.join('; ')}`);
+  }
+  for (const [key, value] of Object.entries(modelPolicyEnv(models))) {
+    env[key] = value;
+    delete contributedEnv[key];
+  }
+
   const hostUid = process.getuid?.();
   const hostGid = process.getgid?.();
   // The spec contract (drivers/types.ts, `runAs`): the identity that must read
@@ -3433,6 +3632,9 @@ async function forkContainerEnv(input: ComposeSessionSpecInput): Promise<Record<
   // validates a hand-edited DB value.
   env.TZ = await resolveGroupTimezone(agentGroup.id);
   if (provider) env.AGENT_PROVIDER = provider;
+  // Read by `cmake --build`: each build that passes no -j takes a fair share
+  // of the host's cores, not all of them (config.ts resolveContainerBuildJobs).
+  if (CONTAINER_BUILD_JOBS !== undefined) env.CMAKE_BUILD_PARALLEL_LEVEL = String(CONTAINER_BUILD_JOBS);
 
   // claude-trace: point the SDK's executable at the wrapper mounted by
   // buildMounts. Unlike stock claude-trace (a require-hook, JS-only), this
@@ -3549,13 +3751,19 @@ async function forkContainerEnv(input: ComposeSessionSpecInput): Promise<Record<
     'CODEX_MODEL',
     'CODEX_MODEL_PROVIDER',
     'CODEX_REASONING_EFFORT',
+    // Model the intent-router hook uses in non-Claude groups (default in the hook).
+    'INTENT_ROUTER_OPENAI_MODEL',
     'PI_MODEL',
     'PI_PROVIDER',
     'PI_THINKING_LEVEL',
+    // A custom OpenAI-compatible endpoint for pi (e.g. the NVIDIA gateway).
+    'PI_BASE_URL',
     // gate-pr-description.sh knobs (off switch + limits), read inside the container.
     'PR_DESCRIPTION_GATE',
     'PR_DESCRIPTION_MAX_CHARS',
     'PR_DESCRIPTION_MAX_SECTION_LINES',
+    // gate-github-comment-body.sh off switch, read inside the container.
+    'GITHUB_COMMENT_BODY_GATE',
     // Mailbox history GC + outbound.db free-page reclaim, run by the runner on
     // its own file (defaults: 30 d, 256 MB live cap). Forwarded so one host
     // setting governs both sides — e.g. `0` turns the runner side off too.
@@ -3765,10 +3973,146 @@ TOML_EOF
 # it reappears as a duplicate hooks/list entry per event.
 exec bun run /app/src/index.ts`;
 }
-const execAsync = promisify(exec);
+// Argument lists, not shell strings: DATA_DIR is the install folder, which may hold spaces.
+const execFileAsync = promisify(execFile);
 
-/** Build a per-agent-group Docker image with custom packages. */
-export async function buildAgentGroupImage(agentGroupId: string): Promise<void> {
+// One image job per group at a time: the stale check, `--rebuild` and
+// install_packages all write the same tag through the same Dockerfile path.
+const groupImageJobs = new Map<string, Promise<void>>();
+
+function runGroupImageJob(agentGroupId: string, job: () => Promise<void>): Promise<void> {
+  const next = (groupImageJobs.get(agentGroupId) ?? Promise.resolve()).catch(() => undefined).then(job);
+  groupImageJobs.set(agentGroupId, next);
+  void next
+    .finally(() => {
+      if (groupImageJobs.get(agentGroupId) === next) groupImageJobs.delete(agentGroupId);
+    })
+    .catch(() => undefined);
+  return next;
+}
+
+/**
+ * Build a per-agent-group Docker image with the group's apt and npm packages, tagged
+ * `${CONTAINER_IMAGE_BASE}:<agent-group-id>`.
+ *
+ * Builds of one group run one after another, in call order. Each build reads the package lists
+ * when it starts, so the build that started last also ends last and its image keeps the tag. The
+ * in-process callers can overlap: an approved `install_packages`, `ncl groups restart --rebuild`,
+ * the stale-image refresh, and the wake-path repair of a missing image. scripts/rebuild-derived-images.ts
+ * runs in its own process, outside this queue.
+ *
+ * By default the build also pins the group to the new image. `pin: false` leaves
+ * `container_configs.image_tag` as it is; the wake-path repair uses it, because a pin change made
+ * while a long build runs must not be undone when the build ends.
+ */
+export function buildAgentGroupImage(agentGroupId: string, opts: { pin?: boolean } = {}): Promise<void> {
+  return runGroupImageJob(agentGroupId, () => buildAgentGroupImageNow(agentGroupId, { pin: opts.pin ?? true }));
+}
+
+/**
+ * Rebuild a group's missing derived image for the wake path. The pin already names this image when
+ * the repair starts, so the build leaves the pin alone.
+ */
+export function repairDerivedImage(agentGroupId: string): Promise<void> {
+  return buildAgentGroupImage(agentGroupId, { pin: false });
+}
+
+const DERIVED_FROM_LABEL = 'dev.nanoclaw.derived-from';
+
+/** Agent image id a group's rebuild last failed on, so each spawn does not retry the same failing build. */
+const failedGroupImageRefreshes = new Map<string, string>();
+const queuedGroupImageRefreshes = new Map<string, Promise<void>>();
+
+async function inspectImage(ref: string, format: string): Promise<string | null> {
+  try {
+    // Bounded: a hung daemon must not hold the group's job queue forever.
+    const { stdout } = await execFileAsync(CONTAINER_RUNTIME_BIN, ['image', 'inspect', '--format', format, ref], {
+      timeout: 30_000,
+    });
+    return stdout.trim();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Rebuild a group's own image when it was layered onto an older agent image.
+ * Updates and setup rebuild only the agent image, and spawn prefers the group's
+ * pin, so the group would keep the old tools and agent-runner dependencies
+ * under new agent-runner source. Never throws: on failure the group keeps its
+ * current image, as it did before this check existed.
+ */
+export function refreshStaleGroupImage(agentGroupId: string, imageTag: string | null | undefined): Promise<void> {
+  const derivedTag = `${CONTAINER_IMAGE_BASE}:${agentGroupId}`;
+  // A pin to any other image is the operator's choice, not something this host built.
+  if (imageTag !== derivedTag) return Promise.resolve();
+  // A check that has not started yet reads the newest state anyway, so share it.
+  const queued = queuedGroupImageRefreshes.get(agentGroupId);
+  if (queued) return queued;
+  const refresh = refreshGroupImageNow(agentGroupId, derivedTag).finally(() => {
+    if (queuedGroupImageRefreshes.get(agentGroupId) === refresh) queuedGroupImageRefreshes.delete(agentGroupId);
+  });
+  queuedGroupImageRefreshes.set(agentGroupId, refresh);
+  return refresh;
+}
+
+async function refreshGroupImageNow(agentGroupId: string, derivedTag: string): Promise<void> {
+  try {
+    if (!getSessionDriver().capabilities().imageBuild) return;
+    await runGroupImageJob(agentGroupId, async () => {
+      queuedGroupImageRefreshes.delete(agentGroupId);
+      // Re-read: a queued job can run after the operator re-pinned the group.
+      const row = await getContainerConfig(agentGroupId);
+      if (row?.image_tag !== derivedTag) return;
+      // All packages removed but the pin kept: the build would refuse on every
+      // agent image change, so the group keeps its image as before this check.
+      if (
+        (JSON.parse(row.packages_apt) as string[]).length === 0 &&
+        (JSON.parse(row.packages_npm) as string[]).length === 0
+      ) {
+        return;
+      }
+      const baseId = await inspectImage(CONTAINER_IMAGE, '{{.Id}}');
+      if (!baseId) return;
+      const builtOn = await inspectImage(derivedTag, `{{index .Config.Labels "${DERIVED_FROM_LABEL}"}}`);
+      if (builtOn === baseId || failedGroupImageRefreshes.get(agentGroupId) === baseId) return;
+      log.info('Group image was built on an older agent image, rebuilding it', {
+        agentGroupId,
+        imageTag: derivedTag,
+        builtOn,
+        baseId,
+      });
+      try {
+        // The pin already names this tag; writing it again could undo a re-pin made during the build.
+        await buildAgentGroupImageNow(agentGroupId, { pin: false });
+        failedGroupImageRefreshes.delete(agentGroupId);
+      } catch (err) {
+        failedGroupImageRefreshes.set(agentGroupId, baseId);
+        throw err;
+      }
+    });
+  } catch (err) {
+    log.warn('Could not rebuild the group image on the current agent image; the group keeps its old image', {
+      agentGroupId,
+      fix: `ncl groups restart --id ${agentGroupId} --rebuild`,
+      err,
+    });
+  }
+}
+
+/** Startup pass, so groups are usually current before their first message after an update. */
+export async function refreshStaleGroupImages(): Promise<void> {
+  let rows: Awaited<ReturnType<typeof getAllContainerConfigs>>;
+  try {
+    rows = await getAllContainerConfigs();
+  } catch (err) {
+    log.warn('Could not list group images to check', { err });
+    return;
+  }
+  for (const row of rows) await refreshStaleGroupImage(row.agent_group_id, row.image_tag);
+}
+
+async function buildAgentGroupImageNow(agentGroupId: string, { pin = true } = {}): Promise<void> {
   const agentGroup = await getAgentGroup(agentGroupId);
   if (!agentGroup) throw new Error('Agent group not found');
 
@@ -3781,7 +4125,7 @@ export async function buildAgentGroupImage(agentGroupId: string): Promise<void> 
   }
 
   // Image building is not on the runtime path (drivers never build) and shells
-  // the local Docker daemon. Both call sites gate on the `imageBuild`
+  // the local Docker daemon. Every caller gates on the `imageBuild`
   // capability; this is the backstop for any future caller that forgets.
   if (!getSessionDriver().capabilities().imageBuild) {
     throw new Error('Per-agent-group image builds are unavailable on this runtime driver');
@@ -3791,13 +4135,8 @@ export async function buildAgentGroupImage(agentGroupId: string): Promise<void> 
   // can tell which base a group's packages were layered onto — the image id
   // rather than a RepoDigest, because a locally built base has no RepoDigest at
   // all and an id is unambiguous either way.
-  let baseId = '';
-  try {
-    const { stdout } = await execAsync(`${CONTAINER_RUNTIME_BIN} image inspect --format '{{.Id}}' ${CONTAINER_IMAGE}`);
-    baseId = stdout.trim();
-  } catch {
-    // Non-fatal: the build below fails on its own if the base is really absent.
-  }
+  // Empty is non-fatal: the build below fails on its own if the base is really absent.
+  const baseId = (await inspectImage(CONTAINER_IMAGE, '{{.Id}}')) ?? '';
 
   let dockerfile = `FROM ${CONTAINER_IMAGE}\nUSER root\n`;
   if (aptPackages.length > 0) {
@@ -3824,15 +4163,17 @@ export async function buildAgentGroupImage(agentGroupId: string): Promise<void> 
   dockerfile += 'LABEL dev.nanoclaw.image-source="derived"\n';
   if (baseId) dockerfile += `LABEL dev.nanoclaw.derived-from="${baseId}"\n`;
 
-  const imageTag = `${CONTAINER_IMAGE_BASE}:${agentGroupId}`;
+  const imageTag = derivedImageTag(CONTAINER_IMAGE_BASE, agentGroupId);
 
   log.info('Building per-agent-group image', { agentGroupId, imageTag, apt: aptPackages, npm: npmPackages });
 
-  const tmpDockerfile = path.join(DATA_DIR, `Dockerfile.${agentGroupId}`);
+  // A file of its own per build: rebuild-derived-images.ts builds from another process, outside
+  // the per-group queue, and a shared name let one build delete the other's Dockerfile.
+  const tmpDockerfile = path.join(DATA_DIR, `Dockerfile.${agentGroupId}.${crypto.randomUUID()}`);
   fs.writeFileSync(tmpDockerfile, dockerfile);
   try {
     // Awaited async exec so the single-threaded host stays responsive during
-    // the build (can take minutes) instead of blocking on execSync. exec buffers
+    // the build (can take minutes) instead of blocking on execSync. execFile buffers
     // stdout/stderr (matching the old stdio: 'pipe') and rejects on a non-zero
     // exit, so error propagation is unchanged.
     // --pull=false: the FROM tag is a local-only base image (built by
@@ -3842,17 +4183,17 @@ export async function buildAgentGroupImage(agentGroupId: string): Promise<void> 
     // Note: --pull is a boolean flag in docker buildx — `--pull=never` is
     // INVALID and fails with "strconv.ParseBool: parsing 'never'". Use
     // `--pull=false` (or omit; default is false).
-    await execAsync(`${CONTAINER_RUNTIME_BIN} build --pull=false -t ${imageTag} -f ${tmpDockerfile} .`, {
+    await execFileAsync(CONTAINER_RUNTIME_BIN, ['build', '--pull=false', '-t', imageTag, '-f', tmpDockerfile, '.'], {
       cwd: DATA_DIR,
       timeout: 900_000,
     });
   } finally {
-    fs.unlinkSync(tmpDockerfile);
+    fs.rmSync(tmpDockerfile, { force: true });
   }
 
   // Store the image tag in the DB — container.json is re-materialized from it
   // at the next spawn, so writing the file here would be redundant.
-  await updateContainerConfigScalars(agentGroup.id, { image_tag: imageTag });
+  if (pin) await updateContainerConfigScalars(agentGroup.id, { image_tag: imageTag });
 
-  log.info('Per-agent-group image built', { agentGroupId, imageTag });
+  log.info('Per-agent-group image built', { agentGroupId, imageTag, pinned: pin });
 }

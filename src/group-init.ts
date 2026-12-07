@@ -3,10 +3,10 @@ import path from 'path';
 
 import { AnchoredDir } from './anchored-dir.js';
 import { resolveMirroredSkillScope } from './claude-composer.js';
-import { DATA_DIR, DEFAULT_AGENT_PROVIDER, GROUPS_DIR } from './config.js';
-import { getDb } from './db/connection.js';
+import { DATA_DIR, GROUPS_DIR } from './config.js';
 import { ensureContainerConfig } from './db/container-configs.js';
 import { PERSONA_PREPEND_FILE, stageGroupPersona } from './group-persona.js';
+import { installDefaultProvider } from './model-policy.js';
 import { log } from './log.js';
 import {
   CLAUDE_DEFAULT_SETTINGS,
@@ -123,14 +123,15 @@ export async function initGroupFilesystem(
   const projectRoot = process.cwd();
   const initialized: string[] = [];
 
-  // `opts.provider` absent means "caller has no provider opinion" — for a
-  // brand-new group that resolves to the instance default, so the scaffold and
-  // the stamped config row both match it. A caller that knows the provider
-  // (subagent → parent's, spawn → resolved, setup → operator's pick) passes it
-  // explicitly — including `claude` — which pins the group and skips the
-  // default. ensureContainerConfig is INSERT OR IGNORE, so this only stamps a
-  // genuinely new group; existing rows are never touched.
-  const providerHint = (opts?.provider ?? DEFAULT_AGENT_PROVIDER).toLowerCase();
+  // `opts.provider` absent means "caller has no provider opinion": the group
+  // runs on its own `agent_provider`, else the install default, so the scaffold
+  // is prepared for that one, and the config row stays empty so the group keeps
+  // following the default. A caller that knows the provider (subagent →
+  // parent's, spawn → resolved, setup → operator's pick) passes it explicitly —
+  // including `claude` — which pins the group. ensureContainerConfig is INSERT
+  // OR IGNORE, so this only stamps a genuinely new group; existing rows are
+  // never touched.
+  const providerHint = (opts?.provider ?? group.agent_provider ?? installDefaultProvider()).toLowerCase();
 
   // Default agent surfaces apply unless the provider declares (at registration)
   // that it provides its own.
@@ -211,9 +212,9 @@ export async function initGroupFilesystem(
 
   // Ensure container_configs row exists in the DB. Idempotent — no-op if
   // the row already exists (e.g. created by backfill or group creation). On a
-  // fresh row, stamp the resolved provider hint so a new group is created on
-  // the instance default (or the caller's explicit pick).
-  await ensureContainerConfig(group.id, providerHint);
+  // fresh row, stamp only the caller's explicit pick: a group created without
+  // one follows the install default.
+  await ensureContainerConfig(group.id, opts?.provider);
   initialized.push('container_configs');
 
   // 2. data/v2-sessions/<id>/.claude-shared/ — Claude state + per-group skills
@@ -366,22 +367,10 @@ export async function initGroupFilesystem(
   // (they are simply no longer mounted) so a rollback needs no restore, and
   // deleting an agent's files is not this function's call to make.
 
-  // 4. Codex provider: symlinks + disable overlays (hooks not supported)
-  // Codex CLI doesn't execute settings.json hooks, so overlay enforcement
-  // (plan-gate, critique-gate, edit-counter) is completely inoperative.
-  // Set disable_overlays=1 so the composer doesn't render gate markers that
-  // the agent can't enforce, and create symlinks for native discovery.
+  // 4. Codex provider: symlinks for native discovery. Its overlays stay on:
+  // Codex runs the gate scripts as managed hooks (container/codex-hooks.toml),
+  // so the plan, critique and eval-sandbox gates work as on other backends.
   if (group.agent_provider === 'codex') {
-    if (group.disable_overlays !== 1) {
-      try {
-        // Goes through the async central-DB driver rather than a private
-        // better-sqlite3 handle: `updateAgentGroup` does not expose this column.
-        await getDb().run('UPDATE agent_groups SET disable_overlays = 1 WHERE id = ?', group.id);
-        initialized.push('disable_overlays=1 (codex: hooks unsupported)');
-      } catch {
-        /* non-critical — overlays just render uselessly */
-      }
-    }
     const agentsMdLink = path.join(groupDir, 'AGENTS.md');
     if (!fs.existsSync(agentsMdLink)) {
       try {

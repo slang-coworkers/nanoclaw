@@ -36,8 +36,10 @@ function run(payload: object, env: Record<string, string> = {}): RunResult {
       WORKFLOW_STATE_FILE: stateFile,
       EXPLAIN_DIFF_STATE_FILE: explainStateFile,
       // These tests cover the critique logic on its own; the step-aside for a
-      // description gate-pr-description.sh refuses has its own describe block.
+      // description gate-pr-description.sh or gate-github-comment-body.sh
+      // refuses has its own describe block.
       PR_DESCRIPTION_GATE: '0',
+      GITHUB_COMMENT_BODY_GATE: '0',
       ...env,
     },
     encoding: 'utf-8',
@@ -60,6 +62,110 @@ beforeEach(() => {
 
 afterEach(() => {
   fs.rmSync(tmpRoot, { recursive: true, force: true });
+});
+
+describe('a Codex PreToolUse payload', () => {
+  // Codex runs this script from its managed hook file with the Claude Code
+  // payload plus its own fields (turn_id, permission_mode, model).
+  it('blocks gh pr create without a critique, as for Claude', () => {
+    activateOverlay();
+    const result = run({
+      session_id: '01a1d2a4',
+      turn_id: '01a1d2a4-b8fb',
+      hook_event_name: 'PreToolUse',
+      permission_mode: 'bypassPermissions',
+      model: 'nvidia/moonshotai/kimi-k3',
+      tool_name: 'Bash',
+      tool_use_id: 'call_1',
+      tool_input: { command: 'gh pr create --title "Fix" --body-file /tmp/body.md' },
+    });
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('CRITIQUE REQUIRED');
+  });
+});
+
+describe('the send_file tool is a message door', () => {
+  // delivery-gate.ts runs this script for send_file with the caption and the
+  // file's text, so a report sent as a file is gated like a message.
+  it('a delivery marker in send_file text is refused until a critique round, then passes', () => {
+    activateOverlay();
+    const payload = {
+      tool_name: 'mcp__nanoclaw__send_file',
+      tool_input: { text: 'see file\n[Resolution] PR #9 fixed.' },
+    };
+    const denied = run(payload);
+    expect(denied.status).toBe(2);
+    expect(denied.stderr).toContain('CRITIQUE REQUIRED');
+    fs.writeFileSync(stateFile, JSON.stringify({ critique_rounds: 1 }));
+    expect(run(payload).status).toBe(0);
+  });
+});
+
+describe('a verdict without its delivery marker', () => {
+  // An agent can leave the marker out and still deliver a verdict (seen live:
+  // "PR-review result ... - **Verdict:** APPROVE" with no [Review Verdict]).
+  const send = (text: string, env: Record<string, string> = {}) =>
+    run({ tool_name: 'mcp__nanoclaw__send_message', tool_input: { text } }, env);
+
+  it.each([
+    '**Verdict:** APPROVE',
+    '**PR-review result: o/r#2233** (dry run)\n\n- **Verdict:** APPROVE (recommendation only)',
+    'Verdict: REQUEST_CHANGES',
+    '### Verdict: must-fix',
+    'Review verdict — APPROVE',
+    'Review of PR #12\n\n### Verdict\nmust-fix\n',
+    '**LGTM!**',
+    'Decision: approve',
+    'Verdict:APPROVED.',
+  ])('counts %j as a delivery: refused without a critique, and the refusal asks for the marker', (text) => {
+    activateOverlay();
+    const result = send(text);
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('CRITIQUE REQUIRED');
+    expect(result.stderr).toContain('also send the verdict under its delivery marker');
+  });
+
+  it.each([
+    'slang-reviewer R2 APPROVE_WITH_NITS with 0 bugs',
+    'I will send the verdict once codex approves.',
+    '**Must-fix:** none',
+    '### Must fix',
+    'Verdict: fixed',
+    'Status: approved by reviewer',
+    '> **Verdict:** APPROVE',
+    'Verdicts: APPROVE',
+    // The [Report] status format has its own Verdict field; it is under a marker.
+    '[Report] PR #9\n- **Status:** merged\n- **Verdict:** APPROVE',
+  ])('does not treat %j as a verdict line', (text) => {
+    activateOverlay();
+    expect(send(text).status).toBe(0);
+  });
+
+  it('after the critique, refuses the verdict until it carries its marker, without counting a denial', () => {
+    activateOverlay();
+    fs.writeFileSync(stateFile, JSON.stringify({ critique_rounds: 1 }));
+    const result = send('- **Verdict:** APPROVE');
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain('VERDICT WITHOUT ITS MARKER');
+    expect(result.stderr).toContain('[Resolution]');
+    expect(JSON.parse(fs.readFileSync(stateFile, 'utf-8')).critique_gate_denials).toBeUndefined();
+    expect(send('[Resolution] PR #9\n- **Verdict:** APPROVE').status).toBe(0);
+  });
+
+  it('CRITIQUE_VERDICT_LINE_GATE=0 turns the check off; =shadow records the line and refuses nothing', () => {
+    activateOverlay();
+    expect(send('**Verdict:** APPROVE', { CRITIQUE_VERDICT_LINE_GATE: '0' }).status).toBe(0);
+    expect(send('**Verdict:** APPROVE', { CRITIQUE_VERDICT_LINE_GATE: 'shadow' }).status).toBe(0);
+    const journal = path.join(path.dirname(stateFile), 'critique-verdict-line.jsonl');
+    expect(JSON.parse(fs.readFileSync(journal, 'utf-8').trim())).toMatchObject({
+      tool: 'mcp__nanoclaw__send_message',
+      text: '**Verdict:** APPROVE',
+    });
+  });
+
+  it('is off where the critique gate is off', () => {
+    expect(send('**Verdict:** APPROVE').status).toBe(0);
+  });
 });
 
 describe('Model A: no-op when overlay marker absent', () => {
@@ -1452,8 +1558,24 @@ describe('description gate step-aside (gate-pr-description.sh refuses the descri
     const file = path.join(tmpRoot, 'ok-desc.md');
     fs.writeFileSync(file, '**Summary.** Short.\n\nFixes #1\n');
     fs.writeFileSync(stateFile, JSON.stringify({ critique_rounds: 0 }));
-    const r = run(createWith(file), { PR_DESCRIPTION_GATE: '1' });
+    const r = run(createWith(file), { PR_DESCRIPTION_GATE: '1', GITHUB_COMMENT_BODY_GATE: '1' });
     expect(r.status).toBe(2);
     expect(r.stderr).toContain('PR creation');
+  });
+
+  it('exits 0 without touching critique state when gate-github-comment-body.sh refuses the body', () => {
+    // `--body "@<path>"` posts the path itself, and a description that opens with
+    // YAML frontmatter shows the block as text: the body gate refuses both.
+    activateOverlay();
+    const memo = path.join(tmpRoot, 'memo.md');
+    fs.writeFileSync(memo, '---\ntype: pr\ntitle: Fix\n---\n\n**Summary.** Short.\n');
+    fs.writeFileSync(stateFile, JSON.stringify({ critique_rounds: 0, critique_gate_denials: 2 }));
+    for (const command of [`gh pr create --title t --body "@${memo}"`, `gh pr create --title t --body-file ${memo}`]) {
+      const r = run({ tool_name: 'Bash', tool_input: { command } }, { GITHUB_COMMENT_BODY_GATE: '1' });
+      expect(r.status).toBe(0);
+      expect(r.stderr).toBe('');
+    }
+    expect(JSON.parse(fs.readFileSync(stateFile, 'utf-8')).critique_gate_denials).toBe(2);
+    expect(fs.existsSync(path.join(tmpRoot, 'critique-escalation.json'))).toBe(false);
   });
 });

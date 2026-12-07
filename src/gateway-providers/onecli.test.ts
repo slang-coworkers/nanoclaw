@@ -39,6 +39,12 @@ vi.mock('@onecli-sh/sdk', () => ({
   },
 }));
 // Per run, so parallel runs never share one data directory.
+const modelRule = vi.hoisted(() => ({ ensure: vi.fn(async (): Promise<string> => 'installed') }));
+vi.mock('./onecli-model-rule.js', async (original) => ({
+  ...(await original<typeof import('./onecli-model-rule.js')>()),
+  ensureOpenModelRule: modelRule.ensure,
+}));
+
 const { ADAPTER_DATA } = vi.hoisted(() => ({
   ADAPTER_DATA: `/tmp/nanoclaw-onecli-adapter-${process.pid}-${Date.now()}`,
 }));
@@ -60,8 +66,14 @@ vi.mock('../env.js', () => ({
 
 import {
   _resetEnsuredAgentsForTesting,
+  agentGroupIdOfIdentifier,
+  agentIdentifierFor,
   contributionFromConfig,
+  copyAgentGrants,
+  mirrorAgentSecrets,
   grantProviderCredentials,
+  newAgentSecretNames,
+  restrictNewAgentSecrets,
   HEALTH_FAILURES_BEFORE_UNAVAILABLE,
   HEALTH_PROBE_INTERVAL_MS,
   withProviderEnv,
@@ -750,6 +762,138 @@ describe('OneCLI gateway package', () => {
     }
   });
 
+  describe('a new agent on a gateway with secret modes (1.43 and older)', () => {
+    // Such a gateway creates an agent in mode "all": a new group could use
+    // every secret on the box. ONECLI_NEW_AGENT_SECRETS names the base set.
+    function modeGateway(opts: { agentsStatus?: number } = {}) {
+      const calls: string[] = [];
+      const bodies: Record<string, unknown> = {};
+      const json = (body: unknown, status = 200) =>
+        new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+      const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+        const { pathname } = new URL(String(url));
+        const method = init?.method ?? 'GET';
+        calls.push(`${method} ${pathname}`);
+        if (init?.body) bodies[`${method} ${pathname}`] = JSON.parse(String(init.body));
+        if (pathname === '/api/agents')
+          return opts.agentsStatus
+            ? json({ error: 'not found' }, opts.agentsStatus)
+            : json([{ id: 'oc-g1', identifier: 'g1', secretMode: 'all' }]);
+        if (pathname === '/api/secrets')
+          return json([
+            { id: 'sec-inference', name: 'Inference' },
+            { id: 'sec-gh-read', name: 'GitHub (read)' },
+            { id: 'sec-gh-push', name: 'GitHub (push)' },
+          ]);
+        if (method === 'PUT' || method === 'PATCH') return json({});
+        return json({ error: 'unexpected' }, 500);
+      }) as typeof fetch;
+      return { calls, bodies, fetch: fetchImpl };
+    }
+
+    it('reads the base set from ONECLI_NEW_AGENT_SECRETS; unset means no change', () => {
+      expect(newAgentSecretNames(' Inference, GitHub (read) ,')).toEqual(['Inference', 'GitHub (read)']);
+      expect(newAgentSecretNames('')).toBeNull();
+      expect(newAgentSecretNames(undefined)).toBeNull();
+    });
+
+    it('attaches the named secrets, then switches the agent to selective', async () => {
+      const gateway = modeGateway();
+      await expect(
+        restrictNewAgentSecrets('g1', ['Inference', 'GitHub (read)', 'Missing'], {
+          baseUrl: 'http://gw.test',
+          fetchImpl: gateway.fetch,
+        }),
+      ).resolves.toBe('restricted');
+      expect(gateway.calls).toEqual([
+        'GET /api/agents',
+        'GET /api/secrets',
+        'PUT /api/agents/oc-g1/secrets',
+        'PATCH /api/agents/oc-g1/secret-mode',
+      ]);
+      expect(gateway.bodies['PUT /api/agents/oc-g1/secrets']).toEqual({ secretIds: ['sec-inference', 'sec-gh-read'] });
+      expect(gateway.bodies['PATCH /api/agents/oc-g1/secret-mode']).toEqual({ mode: 'selective' });
+      expect(vi.mocked(log.warn)).toHaveBeenCalledWith(
+        'ONECLI_NEW_AGENT_SECRETS names a secret the vault does not have',
+        { name: 'Missing' },
+      );
+    });
+
+    it('leaves a gateway without these routes alone (1.44 and newer grant per agent)', async () => {
+      const gateway = modeGateway({ agentsStatus: 404 });
+      await expect(
+        restrictNewAgentSecrets('g1', ['Inference'], { baseUrl: 'http://gw.test', fetchImpl: gateway.fetch }),
+      ).resolves.toBe('unsupported');
+      expect(gateway.calls).toEqual(['GET /api/agents']);
+    });
+
+    it('a failed restriction is retried after a host restart', async () => {
+      const saved = process.env.ONECLI_NEW_AGENT_SECRETS;
+      process.env.ONECLI_NEW_AGENT_SECRETS = 'Inference';
+      const gateway = modeGateway();
+      let failNext = true;
+      const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+        if (failNext && String(url).endsWith('/secret-mode')) {
+          failNext = false;
+          return new Response('{}', { status: 503 });
+        }
+        return gateway.fetch(url, init);
+      });
+      try {
+        sdk.ensureAgent.mockResolvedValueOnce({ created: true });
+        const first = new AbortController();
+        await expect(provider.sessions.ensure(input('s1'), first.signal)).rejects.toThrow('secret-mode returned 503');
+        first.abort();
+        // The host restarts: the memos are gone, ensureAgent no longer says created.
+        _resetEnsuredAgentsForTesting();
+        const second = new AbortController();
+        await provider.sessions.ensure(input('s2'), second.signal);
+        second.abort();
+        expect(gateway.calls.filter((c) => c.startsWith('PATCH'))).toEqual(['PATCH /api/agents/oc-g1/secret-mode']);
+      } finally {
+        fetchMock.mockRestore();
+        if (saved === undefined) delete process.env.ONECLI_NEW_AGENT_SECRETS;
+        else process.env.ONECLI_NEW_AGENT_SECRETS = saved;
+      }
+    });
+
+    it('a spawn restricts a NEW agent only, and retries a failed restriction on the next spawn', async () => {
+      const saved = process.env.ONECLI_NEW_AGENT_SECRETS;
+      process.env.ONECLI_NEW_AGENT_SECRETS = 'Inference';
+      const gateway = modeGateway();
+      let failNext = true;
+      const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => {
+        if (failNext && String(url).endsWith('/secret-mode')) {
+          failNext = false;
+          return new Response('{}', { status: 503 });
+        }
+        return gateway.fetch(url, init);
+      });
+      try {
+        sdk.ensureAgent.mockResolvedValueOnce({ created: true });
+        const first = new AbortController();
+        await expect(provider.sessions.ensure(input('s1'), first.signal)).rejects.toThrow('secret-mode returned 503');
+        first.abort();
+        // ensureAgent says created only once; the pending restriction is retried anyway.
+        const second = new AbortController();
+        await provider.sessions.ensure(input('s2'), second.signal);
+        second.abort();
+        expect(gateway.calls.filter((c) => c.startsWith('PATCH'))).toEqual(['PATCH /api/agents/oc-g1/secret-mode']);
+        // An existing agent (created: false, nothing pending) is never touched.
+        _resetEnsuredAgentsForTesting();
+        gateway.calls.length = 0;
+        const third = new AbortController();
+        await provider.sessions.ensure(input('s3'), third.signal);
+        third.abort();
+        expect(gateway.calls).toEqual([]);
+      } finally {
+        fetchMock.mockRestore();
+        if (saved === undefined) delete process.env.ONECLI_NEW_AGENT_SECRETS;
+        else process.env.ONECLI_NEW_AGENT_SECRETS = saved;
+      }
+    });
+  });
+
   describe('ChatGPT login stand-in', () => {
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString('base64url');
     const stubContent = JSON.stringify({
@@ -757,7 +901,11 @@ describe('OneCLI gateway package', () => {
       OPENAI_API_KEY: null,
       tokens: {
         id_token: `${encode({ alg: 'HS256' })}.${encode({
-          'https://api.openai.com/auth': { chatgpt_account_id: 'onecli-managed' },
+          'https://api.openai.com/auth': {
+            chatgpt_plan_type: 'free',
+            chatgpt_user_id: 'onecli-managed',
+            chatgpt_account_id: 'onecli-managed',
+          },
         })}.c2ln`,
         access_token: 'onecli-managed',
         refresh_token: 'onecli-managed',
@@ -778,6 +926,10 @@ describe('OneCLI gateway package', () => {
           'utf8',
         ),
       );
+    const authClaims = (staged: { tokens: { id_token: string } }) =>
+      JSON.parse(Buffer.from(staged.tokens.id_token.split('.')[1], 'base64url').toString())[
+        'https://api.openai.com/auth'
+      ];
 
     it('stages the stored login workspace id from OneCLI secret metadata', async () => {
       withStub();
@@ -797,6 +949,8 @@ describe('OneCLI gateway package', () => {
         const staged = stagedStub(lease);
         expect(staged.tokens.account_id).toBe('ws-real-1');
         expect(staged.tokens.access_token).toBe('onecli-managed');
+        // A made-up free plan hides plan-gated tools such as image generation.
+        expect(authClaims(staged)).toEqual({ chatgpt_user_id: 'onecli-managed', chatgpt_account_id: 'ws-real-1' });
       } finally {
         controller.abort();
         fetchMock.mockRestore();
@@ -830,6 +984,7 @@ describe('OneCLI gateway package', () => {
         try {
           const lease = await provider.sessions.ensure(input('s1'), controller.signal);
           expect(stagedStub(lease).tokens.account_id).toBe('onecli-managed');
+          expect(authClaims(stagedStub(lease))).not.toHaveProperty('chatgpt_plan_type');
           expect(log.warn).toHaveBeenCalledWith(expect.stringContaining('placeholder account id'), expect.anything());
         } finally {
           controller.abort();
@@ -1004,6 +1159,324 @@ function readRecord(dataDir: string): unknown {
   return JSON.parse(fs.readFileSync(path.join(dataDir, 'onecli', 'provider-credentials.json'), 'utf8'));
 }
 
+describe('closed sessions use their own OneCLI agent', () => {
+  const closedInput = (group: string, provider = 'claude'): GatewaySessionInput => ({
+    ...groupInput(group, provider),
+    privilege: 'closed',
+  });
+
+  it('names the agent of a closed session <group>-closed, and maps either identifier back to the group', () => {
+    expect(agentIdentifierFor('g1', 'closed')).toBe('g1-closed');
+    expect(agentIdentifierFor('g1', 'open')).toBe('g1');
+    expect(agentIdentifierFor('g1', undefined)).toBe('g1');
+    expect(agentGroupIdOfIdentifier('g1-closed')).toBe('g1');
+    expect(agentGroupIdOfIdentifier('g1')).toBe('g1');
+  });
+
+  it('copies the grants of the group agent to its closed agent, adding only what is missing', async () => {
+    const world = statefulGateway({ vault: ['sec-model', 'sec-github'] });
+    await world.ensureAgent({ identifier: 'g1' });
+    await world.ensureAgent({ identifier: 'g1-closed' });
+    await fetchGrant(world, 'g1', 'sec-model');
+    await fetchGrant(world, 'g1', 'sec-github');
+    await fetchGrant(world, 'g1-closed', 'sec-model');
+    const opts = { baseUrl: 'http://gw.test', fetchImpl: world.fetch };
+    await expect(copyAgentGrants('g1', 'g1-closed', opts)).resolves.toEqual(['sec-github']);
+    expect(world.held('g1-closed')).toEqual(['sec-github', 'sec-model']);
+    await expect(copyAgentGrants('g1', 'g1-closed', opts)).resolves.toEqual([]);
+    // The group's own agent is never changed.
+    expect(world.held('g1')).toEqual(['sec-github', 'sec-model']);
+  });
+
+  it('returns null on a gateway without grants, and fails when an agent is missing', async () => {
+    const noGrants = fakeGateway({ grantsStatus: 404, grantsBody: { error: { message: 'Unrecognized request URL' } } });
+    const opts = (fetchImpl: typeof fetch) => ({ baseUrl: 'http://gw.test', fetchImpl });
+    await expect(copyAgentGrants('g1', 'g1', opts(noGrants.fetch))).resolves.toBeNull();
+    await expect(copyAgentGrants('g1', 'g1-closed', opts(fakeGateway().fetch))).rejects.toThrow(
+      /OneCLI agent g1-closed not found/,
+    );
+  });
+
+  it('a closed spawn ensures both agents, copies the group grants, and asks for the closed agent config', async () => {
+    writeRecord(ADAPTER_DATA, { claude: ['sec-model'] });
+    const world = statefulGateway({ vault: ['sec-model', 'sec-github'] });
+    sdk.ensureAgent.mockImplementation(world.ensureAgent);
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(world.fetch);
+    const controller = new AbortController();
+    try {
+      // The operator granted a tool secret to the group's agent.
+      await provider.sessions.ensure(groupInput('g1'), controller.signal);
+      await fetchGrant(world, 'g1', 'sec-github');
+      sdk.ensureAgent.mockClear();
+      sdk.getContainerConfig.mockClear();
+
+      await provider.sessions.ensure(closedInput('g1'), controller.signal);
+      expect(sdk.ensureAgent.mock.calls.map(([c]) => c.identifier)).toEqual(['g1-closed']);
+      expect(sdk.ensureAgent.mock.calls[0]![0].name).toBe('g1 (closed)');
+      expect(world.held('g1-closed')).toEqual(['sec-github', 'sec-model']);
+      expect(sdk.getContainerConfig).toHaveBeenCalledWith({ agent: 'g1-closed' });
+    } finally {
+      controller.abort();
+      fetchMock.mockRestore();
+      sdk.ensureAgent.mockImplementation(async (_input: { name: string; identifier: string }) => ({ created: false }));
+    }
+  });
+
+  it('an open spawn never touches a closed agent', async () => {
+    writeRecord(ADAPTER_DATA, { claude: ['sec-model'] });
+    const world = statefulGateway({ vault: ['sec-model'] });
+    sdk.ensureAgent.mockImplementation(world.ensureAgent);
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(world.fetch);
+    const controller = new AbortController();
+    try {
+      await provider.sessions.ensure({ ...groupInput('g1'), privilege: 'open' }, controller.signal);
+      expect(sdk.ensureAgent.mock.calls.map(([c]) => c.identifier)).toEqual(['g1']);
+      expect(sdk.getContainerConfig).toHaveBeenCalledWith({ agent: 'g1' });
+      expect(world.held('g1-closed')).toEqual([]);
+    } finally {
+      controller.abort();
+      fetchMock.mockRestore();
+      sdk.ensureAgent.mockImplementation(async (_input: { name: string; identifier: string }) => ({ created: false }));
+    }
+  });
+
+  it('on a legacy gateway, mirrors the secrets and mode of the group agent, and follows a revocation', async () => {
+    const world = legacyGateway({
+      g1: { secrets: ['sec-model', 'sec-github'], mode: 'selective' },
+      'g1-closed': { secrets: ['sec-model', 'sec-old'], mode: 'all' },
+    });
+    const opts = { baseUrl: 'http://gw.test', fetchImpl: world.fetch };
+    await expect(mirrorAgentSecrets('g1', 'g1-closed', opts)).resolves.toBe('mirrored');
+    expect(world.agent('g1-closed')).toEqual({ secrets: ['sec-github', 'sec-model'], mode: 'selective' });
+    expect(world.agent('g1')).toEqual({ secrets: ['sec-github', 'sec-model'], mode: 'selective' });
+
+    // The operator revokes a secret from the group's agent: the closed agent loses it at the next spawn.
+    world.revoke('g1', 'sec-github');
+    await mirrorAgentSecrets('g1', 'g1-closed', opts);
+    expect(world.agent('g1-closed').secrets).toEqual(['sec-model']);
+  });
+
+  it('on a legacy gateway, an agent that runs every secret stays on every secret in its closed agent', async () => {
+    const world = legacyGateway({
+      g1: { secrets: ['sec-model'], mode: 'all' },
+      'g1-closed': { secrets: [], mode: 'selective' },
+    });
+    await mirrorAgentSecrets('g1', 'g1-closed', { baseUrl: 'http://gw.test', fetchImpl: world.fetch });
+    expect(world.agent('g1-closed')).toEqual({ secrets: ['sec-model'], mode: 'all' });
+  });
+
+  it('reports a gateway without the legacy routes as unsupported, and fails on a missing agent', async () => {
+    const none = (async () => new Response('{}', { status: 404 })) as unknown as typeof fetch;
+    await expect(mirrorAgentSecrets('g1', 'g1-closed', { baseUrl: 'http://gw.test', fetchImpl: none })).resolves.toBe(
+      'unsupported',
+    );
+    const world = legacyGateway({ g1: { secrets: [], mode: 'selective' } });
+    await expect(
+      mirrorAgentSecrets('g1', 'g1-closed', { baseUrl: 'http://gw.test', fetchImpl: world.fetch }),
+    ).rejects.toThrow(/OneCLI agent g1-closed not found/);
+  });
+
+  it('a closed spawn on a legacy gateway gives the closed agent the secrets of the group agent', async () => {
+    const world = legacyGateway({ g1: { secrets: ['sec-model', 'sec-github'], mode: 'selective' } });
+    sdk.ensureAgent.mockImplementation(async ({ identifier }: { name: string; identifier: string }) => {
+      world.ensure(identifier);
+      return { created: false };
+    });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(world.fetch);
+    const controller = new AbortController();
+    try {
+      await provider.sessions.ensure(closedInput('g1'), controller.signal);
+      expect(world.agent('g1-closed')).toEqual({ secrets: ['sec-github', 'sec-model'], mode: 'selective' });
+      expect(sdk.getContainerConfig).toHaveBeenCalledWith({ agent: 'g1-closed' });
+    } finally {
+      controller.abort();
+      fetchMock.mockRestore();
+      sdk.ensureAgent.mockImplementation(async (_input: { name: string; identifier: string }) => ({ created: false }));
+    }
+  });
+
+  it('narrows before it widens: the mode becomes selective first, and a failed list write leaves the closed agent selective', async () => {
+    const opts = (world: ReturnType<typeof legacyGateway>) => ({ baseUrl: 'http://gw.test', fetchImpl: world.fetch });
+    const ok = legacyGateway({
+      g1: { secrets: ['sec-a'], mode: 'all' },
+      'g1-closed': { secrets: [], mode: 'selective' },
+    });
+    await mirrorAgentSecrets('g1', 'g1-closed', opts(ok));
+    expect(ok.events).toEqual([
+      'mode g1-closed selective',
+      'put g1-closed start',
+      'put g1-closed end',
+      'mode g1-closed all',
+    ]);
+
+    // The group's agent is selective now; the closed agent was left on every secret. The list write fails.
+    const failing = legacyGateway(
+      { g1: { secrets: ['sec-a'], mode: 'selective' }, 'g1-closed': { secrets: ['sec-old'], mode: 'all' } },
+      { failPut: true },
+    );
+    await expect(mirrorAgentSecrets('g1', 'g1-closed', opts(failing))).rejects.toThrow(/returned 503/);
+    expect(failing.agent('g1-closed').mode).toBe('selective');
+  });
+
+  it('fails when the group agent changed its mode while its secrets were read', async () => {
+    const world = legacyGateway(
+      { g1: { secrets: ['sec-a'], mode: 'selective' }, 'g1-closed': { secrets: [], mode: 'selective' } },
+      { flipModeOnSecretsRead: 'g1' },
+    );
+    await expect(
+      mirrorAgentSecrets('g1', 'g1-closed', { baseUrl: 'http://gw.test', fetchImpl: world.fetch }),
+    ).rejects.toThrow(/secret mode of g1 changed/);
+    expect(world.events).toEqual([]);
+  });
+
+  it('two closed spawns of one group mirror one after the other', async () => {
+    const world = legacyGateway({ g1: { secrets: ['sec-model'], mode: 'selective' } }, { putDelayMs: 15 });
+    sdk.ensureAgent.mockImplementation(async ({ identifier }: { name: string; identifier: string }) => {
+      world.ensure(identifier);
+      return { created: false };
+    });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(world.fetch);
+    const first = new AbortController();
+    const second = new AbortController();
+    try {
+      await Promise.all([
+        provider.sessions.ensure(closedInput('g1'), first.signal),
+        provider.sessions.ensure(closedInput('g1'), second.signal),
+      ]);
+      const puts = world.events.filter((e) => e.startsWith('put '));
+      expect(puts).toEqual(['put g1-closed start', 'put g1-closed end', 'put g1-closed start', 'put g1-closed end']);
+    } finally {
+      first.abort();
+      second.abort();
+      fetchMock.mockRestore();
+      sdk.ensureAgent.mockImplementation(async (_input: { name: string; identifier: string }) => ({ created: false }));
+    }
+  });
+
+  it('a closed agent deleted out of band is ensured again by the next spawn', async () => {
+    const world = legacyGateway({ g1: { secrets: ['sec-model'], mode: 'selective' } });
+    sdk.ensureAgent.mockImplementation(async ({ identifier }: { name: string; identifier: string }) => {
+      world.ensure(identifier);
+      return { created: false };
+    });
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(world.fetch);
+    const controller = new AbortController();
+    try {
+      await provider.sessions.ensure(closedInput('g1'), controller.signal);
+      world.remove('g1-closed');
+      sdk.ensureAgent.mockClear();
+      await expect(provider.sessions.ensure(closedInput('g1'), controller.signal)).rejects.toThrow(
+        /could not copy the secrets.*the next spawn retries/,
+      );
+      await provider.sessions.ensure(closedInput('g1'), controller.signal);
+      expect(sdk.ensureAgent.mock.calls.map(([c]) => c.identifier)).toContain('g1-closed');
+      expect(world.agent('g1-closed').secrets).toEqual(['sec-model']);
+    } finally {
+      controller.abort();
+      fetchMock.mockRestore();
+      sdk.ensureAgent.mockImplementation(async (_input: { name: string; identifier: string }) => ({ created: false }));
+    }
+  });
+
+  it('refuses a group id that already ends with the closed-agent suffix', () => {
+    expect(() => agentIdentifierFor('g1-closed', 'open')).toThrow(/ends with -closed/);
+  });
+
+  it('routes an approval from the closed agent to the group', async () => {
+    const controller = new AbortController();
+    const decide = vi.fn(async () => 'approve' as const);
+    const owns = vi.fn(async (id: string) => id === 'g1');
+    const running = provider.approvals.subscribe(decide, controller.signal, undefined, { ownsAgentGroup: owns });
+    try {
+      await vi.waitFor(() => expect(sdk.manualApproval).toBeTypeOf('function'));
+      await sdk.manualApproval!({
+        id: 'req-closed',
+        createdAt: new Date(Date.now() + 1000).toISOString(),
+        expiresAt: new Date(Date.now() + 30000).toISOString(),
+        method: 'POST',
+        host: 'api.example.test',
+        path: '/resource',
+        agent: { name: 'g1 (closed)', externalId: 'g1-closed' },
+      });
+      expect(owns).toHaveBeenCalledWith('g1');
+      expect(decide).toHaveBeenCalledWith(expect.objectContaining({ agentGroupId: 'g1' }));
+    } finally {
+      controller.abort();
+      await running;
+    }
+  });
+});
+
+/**
+ * A gateway built on OneCLI 1.42: it lists agents under /v1 and /api, but has no grants route, and an
+ * agent's secrets are one list under /api/agents/<id>/secrets with a mode, `all` or `selective`.
+ */
+function legacyGateway(
+  initial: Record<string, { secrets: string[]; mode: 'all' | 'selective' }>,
+  opts: { failPut?: boolean; putDelayMs?: number; flipModeOnSecretsRead?: string } = {},
+) {
+  const agents = new Map<string, { id: string; identifier: string; secrets: Set<string>; mode: string }>();
+  const events: string[] = [];
+  const add = (identifier: string, secrets: string[] = [], mode = 'selective') =>
+    agents.set(`oc-${identifier}`, { id: `oc-${identifier}`, identifier, secrets: new Set(secrets), mode });
+  for (const [identifier, a] of Object.entries(initial)) add(identifier, a.secrets, a.mode);
+  const json = (body: unknown, status = 200) =>
+    new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
+    const { pathname } = new URL(String(url));
+    const method = init?.method ?? 'GET';
+    const list = () => [...agents.values()].map((a) => ({ id: a.id, identifier: a.identifier, secretMode: a.mode }));
+    if (pathname === '/v1/agents' || pathname === '/api/agents') return json(list());
+    if (pathname === '/api/secrets' || pathname === '/v1/secrets') return json([]);
+    const m = /^\/(?:api|v1)\/agents\/([^/]+)\/(grants|secrets|secret-mode)$/.exec(pathname);
+    const agent = m ? agents.get(decodeURIComponent(m[1]!)) : undefined;
+    if (!m || !agent) return json({ error: { message: 'Agent not found.' } }, 404);
+    if (m[2] === 'grants')
+      return json({ error: { type: 'invalid_request_error', message: 'Unrecognized request URL' } }, 404);
+    if (m[2] === 'secrets' && method === 'GET') {
+      const reply = json([...agent.secrets]);
+      // The operator widens the group's agent right after its list was read.
+      if (opts.flipModeOnSecretsRead === agent.identifier) agent.mode = 'all';
+      return reply;
+    }
+    if (m[2] === 'secrets' && method === 'PUT') {
+      events.push(`put ${agent.identifier} start`);
+      if (opts.putDelayMs) await new Promise((r) => setTimeout(r, opts.putDelayMs));
+      if (opts.failPut) {
+        events.push(`put ${agent.identifier} failed`);
+        return json({ error: 'unavailable' }, 503);
+      }
+      agent.secrets = new Set((JSON.parse(String(init?.body)) as { secretIds: string[] }).secretIds);
+      events.push(`put ${agent.identifier} end`);
+      return json({});
+    }
+    if (m[2] === 'secret-mode' && method === 'PATCH') {
+      agent.mode = (JSON.parse(String(init?.body)) as { mode: string }).mode;
+      events.push(`mode ${agent.identifier} ${agent.mode}`);
+      return json({});
+    }
+    return json({ error: 'unexpected' }, 500);
+  }) as typeof fetch;
+  return {
+    fetch: fetchImpl,
+    events,
+    ensure: (identifier: string) => {
+      if (!agents.has(`oc-${identifier}`)) add(identifier);
+    },
+    remove: (identifier: string) => agents.delete(`oc-${identifier}`),
+    agent: (identifier: string) => {
+      const a = agents.get(`oc-${identifier}`)!;
+      return { secrets: [...a.secrets].sort(), mode: a.mode };
+    },
+    revoke: (identifier: string, secretId: string) => agents.get(`oc-${identifier}`)!.secrets.delete(secretId),
+  };
+}
+
+/** Attach a secret to the agent of `identifier`, through the same gateway route the adapter uses. */
+async function fetchGrant(world: ReturnType<typeof statefulGateway>, identifier: string, secretId: string) {
+  await world.fetch(`http://gw.test/v1/agents/oc-${identifier}/grants/secrets/${secretId}`, { method: 'PUT' });
+}
+
 function fakeGateway(
   opts: {
     grantsStatus?: number;
@@ -1098,3 +1571,104 @@ function statefulGateway(opts: { vault: string[]; failPuts?: number }) {
     },
   };
 }
+
+describe('open sessions are held to open models while privilege is enforced', () => {
+  const openInput = (group: string, enforced: boolean): GatewaySessionInput => ({
+    ...groupInput(group),
+    privilege: 'open',
+    openModelsOnly: enforced,
+  });
+  const run = async (input: GatewaySessionInput) => {
+    const world = statefulGateway({ vault: ['sec-model'] });
+    sdk.ensureAgent.mockImplementation(world.ensureAgent);
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(world.fetch);
+    const controller = new AbortController();
+    try {
+      return await provider.sessions.ensure(input, controller.signal);
+    } finally {
+      controller.abort();
+      fetchMock.mockRestore();
+      sdk.ensureAgent.mockImplementation(async (_input: { name: string; identifier: string }) => ({ created: false }));
+    }
+  };
+  let savedBase: string | undefined;
+  beforeEach(() => {
+    savedBase = process.env.ANTHROPIC_BASE_URL;
+    process.env.ANTHROPIC_BASE_URL = 'https://inference.example.test/anthropic';
+    modelRule.ensure.mockClear();
+    modelRule.ensure.mockImplementation(async () => 'installed');
+    writeRecord(ADAPTER_DATA, { claude: ['sec-model'] });
+  });
+  afterEach(() => {
+    if (savedBase === undefined) delete process.env.ANTHROPIC_BASE_URL;
+    else process.env.ANTHROPIC_BASE_URL = savedBase;
+  });
+
+  it('installs the rule for the group agent, naming the inference host and the open models', async () => {
+    await run(openInput('g1', true));
+    expect(modelRule.ensure).toHaveBeenCalledTimes(1);
+    const [identifier, hosts, globs] = modelRule.ensure.mock.calls[0] as unknown as [string, string[], string[]];
+    expect(identifier).toBe('g1');
+    expect(hosts).toEqual(['inference.example.test']);
+    expect(globs).toContain('nvidia/zai-org/*');
+  });
+
+  it('installs nothing while privilege is not enforced, and nothing for a closed session', async () => {
+    await run(openInput('g1', false));
+    _resetEnsuredAgentsForTesting();
+    await run({ ...groupInput('g1'), privilege: 'closed', openModelsOnly: false });
+    expect(modelRule.ensure).not.toHaveBeenCalled();
+  });
+
+  it('checks the rule again only after a while, not at every spawn', async () => {
+    vi.useFakeTimers();
+    await run(openInput('g1', true));
+    await run(openInput('g1', true));
+    expect(modelRule.ensure).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(6 * 60_000);
+    await run(openInput('g1', true));
+    expect(modelRule.ensure).toHaveBeenCalledTimes(2);
+  });
+
+  it('fails the spawn when the rule cannot be installed, and the next spawn tries again', async () => {
+    modelRule.ensure.mockRejectedValueOnce(new Error('POST /v1/policy/rules returned 422'));
+    await expect(run(openInput('g1', true))).rejects.toThrow(
+      /could not install the open-models-only rule for agent group g1 .*422.*the next spawn retries/,
+    );
+    await run(openInput('g1', true));
+    expect(modelRule.ensure).toHaveBeenCalledTimes(2);
+  });
+
+  it('writes the rules of different agents one at a time, because a publish makes the whole draft live', async () => {
+    let running = 0;
+    let most = 0;
+    modelRule.ensure.mockImplementation(async () => {
+      running += 1;
+      most = Math.max(most, running);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      running -= 1;
+      return 'installed';
+    });
+    const world = statefulGateway({ vault: ['sec-model'] });
+    sdk.ensureAgent.mockImplementation(world.ensureAgent);
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(world.fetch);
+    const controller = new AbortController();
+    try {
+      await Promise.all([
+        provider.sessions.ensure({ ...openInput('g1', true) }, controller.signal),
+        provider.sessions.ensure({ ...openInput('g2', true) }, controller.signal),
+      ]);
+    } finally {
+      controller.abort();
+      fetchMock.mockRestore();
+      sdk.ensureAgent.mockImplementation(async (_input: { name: string; identifier: string }) => ({ created: false }));
+    }
+    expect(modelRule.ensure).toHaveBeenCalledTimes(2);
+    expect(most).toBe(1);
+  });
+
+  it('fails the spawn on a gateway without a policy API, rather than run without the boundary', async () => {
+    modelRule.ensure.mockResolvedValueOnce('unsupported');
+    await expect(run(openInput('g1', true))).rejects.toThrow(/the gateway has no policy API/);
+  });
+});

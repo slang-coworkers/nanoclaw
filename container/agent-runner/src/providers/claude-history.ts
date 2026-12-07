@@ -33,6 +33,12 @@ export interface ClaudeContinuationRotationInput {
   log(message: string): void;
 }
 
+export interface ClaudeContinuationArchiveInput {
+  continuation: string;
+  assistantName?: string;
+  log(message: string): void;
+}
+
 interface ClaudeArchivePlan {
   relativePath: string;
   content: string;
@@ -83,9 +89,68 @@ export function newestClaudeTranscript(): string | null {
 
 /** Archive a transcript as markdown into the conversations directory. Never throws. */
 export function archiveClaudeTranscript(input: ClaudeArchiveInput, fx: ClaudeHistoryClock): boolean {
+  return writeTranscriptArchive(input, fx) !== null;
+}
+
+/**
+ * Write the conversation behind a stored Claude continuation as markdown into
+ * the conversations directory, and return the archive's path. Returns null when
+ * the transcript is gone, too large to convert at start-up, or empty. Never
+ * throws.
+ *
+ * The runner calls this through the runtime contract when a session starts on
+ * another provider: the Claude conversation does not continue there, so we keep
+ * it readable instead. Consider a slang-fixer session that ran on Claude until
+ * 2026-10-30 and starts on OpenCode on 2026-11-17: its 5 MB transcript becomes
+ * `conversations/2026-11-17-claude-<continuation>.md`, and the new conversation
+ * is told where it is. The `.jsonl` stays where it is, so a switch back to
+ * Claude still resumes it.
+ */
+export function archiveClaudeContinuation(
+  input: ClaudeContinuationArchiveInput,
+  fx: ClaudeHistoryClock,
+): string | null {
+  const transcriptPath = findContinuationFile(
+    path.join(claudeConfigDirectory(), 'projects'),
+    `${input.continuation}.jsonl`,
+  );
+  if (typeof transcriptPath !== 'string') {
+    input.log(`No transcript found for continuation ${input.continuation}`);
+    return null;
+  }
+  let size: number;
+  try {
+    size = fs.statSync(transcriptPath).size;
+  } catch {
+    return null;
+  }
+  // The archive is written before the first turn, so a very large transcript
+  // would hold up start-up; it stays on disk unconverted instead.
+  const maxBytes = Number(process.env.CONTINUATION_ARCHIVE_MAX_BYTES) || 64 * 1024 * 1024;
+  if (size > maxBytes) {
+    input.log(
+      `Transcript ${transcriptPath} is ${(size / 1_048_576).toFixed(1)}MB, over the ` +
+        `${(maxBytes / 1_048_576).toFixed(0)}MB archive limit — not archived`,
+    );
+    return null;
+  }
+  return writeTranscriptArchive(
+    {
+      transcriptPath,
+      sessionId: input.continuation,
+      assistantName: input.assistantName,
+      log: input.log,
+      name: `claude-${input.continuation}`,
+    },
+    fx,
+  );
+}
+
+/** Write the archive and return its path, or null when nothing was written. Never throws. */
+function writeTranscriptArchive(input: ClaudeArchiveInput & { name?: string }, fx: ClaudeHistoryClock): string | null {
   if (!input.transcriptPath || !fs.existsSync(input.transcriptPath)) {
     input.log('No transcript found for archiving');
-    return false;
+    return null;
   }
 
   try {
@@ -100,20 +165,26 @@ export function archiveClaudeTranscript(input: ClaudeArchiveInput, fx: ClaudeHis
       }
     }
     const plan = planTranscriptArchive(
-      { transcriptContent, sessionsIndexContent, sessionId: input.sessionId, assistantName: input.assistantName },
+      {
+        transcriptContent,
+        sessionsIndexContent,
+        sessionId: input.sessionId,
+        assistantName: input.assistantName,
+        name: input.name,
+      },
       fx,
     );
-    if (!plan) return false;
+    if (!plan) return null;
 
     const conversationsDir = process.env.NANOCLAW_CONVERSATIONS_DIR || '/workspace/agent/conversations';
     const target = resolveContainedPath(conversationsDir, plan.relativePath, 'Archive planner returned unsafe path');
     fs.mkdirSync(conversationsDir, { recursive: true });
     writeArchivePlan(target, plan);
     input.log(`Archived conversation to ${plan.relativePath}`);
-    return true;
+    return target;
   } catch (error) {
     input.log(`Failed to archive transcript: ${error instanceof Error ? error.message : String(error)}`);
-    return false;
+    return null;
   }
 }
 
@@ -123,6 +194,8 @@ function planTranscriptArchive(
     sessionsIndexContent?: string;
     sessionId?: string;
     assistantName?: string;
+    /** File name after the date prefix; derived from the summary or the clock when absent. */
+    name?: string;
   },
   fx: ClaudeHistoryClock,
 ): ClaudeArchivePlan | null {
@@ -141,16 +214,18 @@ function planTranscriptArchive(
     }
   }
 
-  const name = summary
-    ? summary
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '')
-        .slice(0, 50)
-    : `conversation-${new Date(fx.now()).getHours().toString().padStart(2, '0')}${new Date(fx.now())
-        .getMinutes()
-        .toString()
-        .padStart(2, '0')}`;
+  const name = input.name
+    ? sanitizeArchiveName(input.name)
+    : summary
+      ? summary
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 50)
+      : `conversation-${new Date(fx.now()).getHours().toString().padStart(2, '0')}${new Date(fx.now())
+          .getMinutes()
+          .toString()
+          .padStart(2, '0')}`;
   const filenameDate = new Date(fx.now());
   const headerDate = new Date(fx.now());
   return {
@@ -158,6 +233,14 @@ function planTranscriptArchive(
     content: formatTranscriptMarkdown(messages, summary, input.assistantName, headerDate),
     write: 'replace',
   };
+}
+
+function sanitizeArchiveName(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
 }
 
 function parseTranscript(content: string): ParsedMessage[] {
@@ -209,9 +292,9 @@ function formatTranscriptMarkdown(
 }
 
 /**
- * Before resuming, drop a transcript that has grown too large or too old to
- * cold-resume within the host's idle ceiling. Archives what it can, moves the
- * `.jsonl` aside, and returns the reason; null keeps resuming.
+ * Before resuming, drop a transcript that is gone or has grown too large or too
+ * old to cold-resume within the host's idle ceiling. Archives what it can, moves
+ * the `.jsonl` aside, and returns the reason; null keeps resuming.
  */
 export function rotateClaudeContinuation(
   input: ClaudeContinuationRotationInput,
@@ -221,17 +304,21 @@ export function rotateClaudeContinuation(
     path.join(claudeConfigDirectory(), 'projects'),
     `${input.continuation}.jsonl`,
   );
-  if (!transcriptPath) return null;
+  // A failed lookup proves nothing, so keep resuming.
+  if (transcriptPath === undefined) return null;
+  // Claude Code deletes old transcripts (cleanupPeriodDays, 30 by default).
+  // Resuming one fails the turn with "No conversation found", so start fresh.
+  if (transcriptPath === null) return 'transcript not found';
 
   try {
     const size = fs.statSync(transcriptPath).size;
-    let firstLine = '';
+    let firstDatedLine = '';
     try {
-      firstLine = readFirstLine(transcriptPath);
+      firstDatedLine = readFirstDatedLine(transcriptPath);
     } catch {
       // Size-only rotation must survive an unreadable first entry.
     }
-    const decision = decideContinuationRotation({ size, firstLine }, fx);
+    const decision = decideContinuationRotation({ size, firstDatedLine }, fx);
     if (!decision?.reason) return null;
 
     const archived = archiveClaudeTranscript(
@@ -263,7 +350,7 @@ export function rotateClaudeContinuation(
 }
 
 function decideContinuationRotation(
-  input: { size: number; firstLine: string },
+  input: { size: number; firstDatedLine: string },
   fx: ClaudeHistoryClock,
 ): ClaudeContinuationRotationDecision | null {
   const maxBytes = Number(process.env.CLAUDE_TRANSCRIPT_ROTATE_BYTES) || 12 * 1024 * 1024;
@@ -272,7 +359,7 @@ function decideContinuationRotation(
   const maxAgeMs = !Number.isFinite(days) ? 14 * 86_400_000 : days > 0 ? days * 86_400_000 : Infinity;
   let startMs: number | null = null;
   try {
-    const timestamp = JSON.parse(input.firstLine)?.timestamp;
+    const timestamp = JSON.parse(input.firstDatedLine)?.timestamp;
     const parsed = timestamp ? Date.parse(timestamp) : NaN;
     if (!Number.isNaN(parsed)) startMs = parsed;
   } catch {
@@ -293,26 +380,42 @@ function decideContinuationRotation(
   return null;
 }
 
-function findContinuationFile(root: string, fileName: string): string | null {
+/** The transcript's path, null when it does not exist, undefined when the lookup itself failed. */
+function findContinuationFile(root: string, fileName: string): string | null | undefined {
   let directories: string[];
   try {
     directories = fs.readdirSync(root);
-  } catch {
-    return null;
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? null : undefined;
   }
   for (const directory of directories) {
     const candidate = path.join(root, directory, fileName);
-    if (fs.existsSync(candidate)) return candidate;
+    try {
+      fs.statSync(candidate);
+      return candidate;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ENOENT' && code !== 'ENOTDIR') return undefined;
+    }
   }
   return null;
 }
 
-function readFirstLine(filePath: string): string {
+// A transcript's age is its first entry that carries a timestamp, not its first line: Claude Code
+// 2.1.321 opens a transcript with a session-owner record that has none.
+function readFirstDatedLine(filePath: string): string {
   const fd = fs.openSync(filePath, 'r');
   try {
-    const buffer = Buffer.alloc(4096);
+    const buffer = Buffer.alloc(64 * 1024);
     const bytes = fs.readSync(fd, buffer, 0, buffer.length, 0);
-    return buffer.toString('utf-8', 0, bytes).split('\n', 1)[0];
+    for (const line of buffer.toString('utf-8', 0, bytes).split('\n')) {
+      try {
+        if (typeof JSON.parse(line)?.timestamp === 'string') return line;
+      } catch {
+        // A line cut off by the read window, or one that is not JSON, dates nothing.
+      }
+    }
+    return '';
   } finally {
     fs.closeSync(fd);
   }

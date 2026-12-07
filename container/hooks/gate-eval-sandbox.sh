@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse hook (matcher: Bash|mcp__slang-mcp__discord_send_message|
-# mcp__slang-mcp__github_create_or_update_file|mcp__nanoclaw__append_learning):
+# mcp__slang-mcp__github_create_or_update_file|mcp__nanoclaw__append_learning|McpScript|
+# Write|Edit|MultiEdit|NotebookEdit):
 # keep an evaluation copy of a
 # coworker from writing anywhere but the evaluation fork.
 #
@@ -14,6 +15,8 @@
 #   - the MCP tools that reach humans, write repository files directly or write
 #     the shared learnings (Discord send, GitHub create-or-update-file,
 #     append_learning);
+#   - a Write/Edit/MultiEdit/NotebookEdit under the workspace's memory/ (a note
+#     there reaches the next trial of the same task);
 #   - any Bash command that would write to a GitHub repository outside
 #     EVAL_ALLOWED_REPOS (default slang-coworkers/slang-eval): mutating `gh pr`
 #     / `gh issue` / `gh repo` / `gh release` ... subcommands, `gh api` with a
@@ -64,6 +67,26 @@ case "$TOOL" in
     # production coworkers through the wiki; one that names the task's pull request
     # or what its reviewers asked for hands the answer key to the next repeat.
     deny "append_learning: an evaluation copy keeps its discoveries in its own answer, never in the shared learnings"
+    ;;
+  McpScript)
+    # Pi's mcpScript runs JavaScript that can call any MCP tool, so this gate
+    # cannot see which tools it calls. Single calls through the mcp tool reach
+    # the gate under their own names (mcp__<server>__<tool>) and are judged there.
+    deny "an MCP script: it can call any MCP tool unchecked; make each MCP call on its own with the mcp tool"
+    ;;
+  Write | Edit | MultiEdit | NotebookEdit)
+    # Every trial of a job runs in this one workspace and reads memory/index.md
+    # first, so a note one trial writes about its pull request reaches the next
+    # repeat of the same task, and the repeats stop being independent draws.
+    FILE=$(echo "$INPUT" | jq -r '.tool_input.file_path // .tool_input.notebook_path // ""')
+    CWD=$(echo "$INPUT" | jq -r '.cwd // ""')
+    case "$FILE" in /*) ;; *) FILE="${CWD:-$OVERLAY_DIR}/$FILE" ;; esac
+    case "$(realpath -m -- "$FILE")/" in
+      "$(realpath -m -- "$OVERLAY_DIR")/memory/"*)
+        deny "a memory note: the next trial of the same task would read it; keep what you learn in this trial's answer"
+        ;;
+    esac
+    exit 0
     ;;
   Bash) ;;
   *) exit 0 ;;

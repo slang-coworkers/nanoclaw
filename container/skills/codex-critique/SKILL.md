@@ -8,7 +8,7 @@ allowed-tools: Read, Grep, Glob, Bash(git diff:*), mcp__codex__codex, mcp__codex
 
 # Codex Critique
 
-You call `mcp__codex__codex` yourself — no subagent. Codex runs in a separate process, fresh session, with its git pinned read-only (below). Pass file paths, not contents. Capture `threadId` — needed for rounds 2/3 via `mcp__codex__codex-reply`.
+You call `mcp__codex__codex` yourself — no subagent. Codex runs in a separate process, fresh session, with its git pinned read-only (below). Pass file paths, not contents. Capture `threadId` — needed for rounds 2/3 via `mcp__codex__codex-reply`. The result names it in one of two forms: the `threadId` field when the result reads as JSON, or the last line `codex threadId: <id>` after the critique. Pass that id, never a session or task id of your own.
 
 **IMPORTANT: Always pass `sandbox: "danger-full-access"`.** Any other value (including "read-only") will be rejected by a PreToolUse hook — bwrap sandboxing does not work inside Docker containers.
 
@@ -58,7 +58,7 @@ Where the critique gate is on, public GitHub comments and reviews of 1000+ chara
 You are an independent reviewer with read-only intent but you MAY run read commands (git, cat, grep) to inspect artifacts. Read the artifacts yourself — verify every claim against the code, not by analogy.
 Return ONLY the structured output below.
 Guard against scope shrinkage: if the deliverable reduces scope below spec without evidenced blockers, flag it must-fix.
-Comment hygiene (when a code diff is under review): a comment that restates what the adjacent line already says, or that narrates change-history / scratchpad reasoning / why-an-alternative-was-rejected (that content belongs in the PR body or commit message, not source), is must-fix. A concise comment explaining non-obvious *why* — intent, an invariant, a subtle edge case — is correct: do NOT flag those, and do NOT demand comments on self-evident code.
+Comment hygiene (code diffs): a comment that restates the adjacent line or cites change history, issue/PR numbers or scratchpad reasoning is must-fix. So is an implementation note above a declaration instead of in its body. A doc comment stating the contract is correct. So is a comment giving a non-obvious *why*: the problem, an invariant, why this strategy beats the alternatives. Do NOT flag those, and do NOT demand comments on self-evident code.
 Maintainer requirements (the prompt's `REQUIREMENTS:` field; skip when absent): fetch every cited URL yourself (`gh api`, or `curl` through the proxy) and confirm each quote is verbatim, then scan that thread for maintainer comments (author_association OWNER / MEMBER / COLLABORATOR) newer than the newest one cited. Grade each item met / partial / missed against the artifact. An item the artifact misses, narrows or contradicts, with no linked maintainer comment accepting that, is must-fix in every round. So is a misquote, a missed newer maintainer comment, or `none` while the issue/PR thread carries maintainer design direction.
 ROUNDS (`ROUND: <n>/3` is in the prompt; three is the whole budget and must be enough):
 - Round 1 alone may open must-fix items on pre-existing content. Later rounds may open one only for a regression from the latest edits or a maintainer-requirement miss; anything else is Advisory, prefixed `LATE:`.
