@@ -65,6 +65,8 @@ beforeAll(() => {
   fs.mkdirSync(path.join(groupDir, 'plugins'), { recursive: true });
   fs.writeFileSync(path.join(groupDir, 'container.json'), '{}');
   fs.writeFileSync(path.join(groupDir, 'CLAUDE.md'), '# composed\n');
+  // An evaluation copy's marker adds the read-only managed-settings mount.
+  fs.writeFileSync(path.join(groupDir, '.overlay-eval-sandbox'), 'eval-sandbox\n');
 });
 
 afterAll(() => {
@@ -105,6 +107,7 @@ describe('buildMounts against the policy the drivers enforce', () => {
         '/workspace/agent/plugins',
         '/workspace/agent/CLAUDE.md',
         '/home/node/.claude',
+        '/etc/claude-code/managed-settings.json',
         '/app/src',
       ]),
     );
