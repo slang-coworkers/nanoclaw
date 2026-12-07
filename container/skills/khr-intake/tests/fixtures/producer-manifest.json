@@ -1,0 +1,152 @@
+{
+  "account": {
+    "userId": 4242,
+    "username": "bot-user"
+  },
+  "activationAfter": "2030-01-02T03:04:05.000001+00:00",
+  "pendingReplies": [
+    {
+      "jobId": "demo-dep:p101:merge-request-discussion-note:12:0123456789abcdef0123456789abcdef01234567:5002",
+      "marker": "<!-- khrbot:ack:demo-dep:p101:merge-request-discussion-note:12:0123456789abcdef0123456789abcdef01234567:5002 -->",
+      "noteableIid": 12,
+      "noteableType": "MergeRequest",
+      "projectId": 101
+    },
+    {
+      "jobId": "demo-dep:p202:issue-note:6001",
+      "marker": "<!-- khrbot:ack:demo-dep:p202:issue-note:6001 -->",
+      "noteableIid": 3,
+      "noteableType": "Issue",
+      "projectId": 202
+    },
+    {
+      "jobId": "demo-dep:p202:issue-note:6001",
+      "marker": "<!-- khrbot:failed:demo-dep:p202:issue-note:6001 -->",
+      "noteableIid": 3,
+      "noteableType": "Issue",
+      "projectId": 202
+    }
+  ],
+  "publications": [
+    {
+      "committedSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "jobId": "demo-dep:p101:issue-note:5001",
+      "mergeRequestIid": 31,
+      "projectId": 101,
+      "pushed": true,
+      "repository": "repo-one",
+      "status": "mr-open",
+      "targetBranch": "main",
+      "topicBranch": "topic/demo-a"
+    },
+    {
+      "committedSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "jobId": "demo-dep:p101:issue-note:5001",
+      "mergeRequestIid": 77,
+      "projectId": 303,
+      "pushed": true,
+      "repository": "repo-two",
+      "status": "mr-open",
+      "targetBranch": "dev",
+      "topicBranch": "topic/earlier"
+    },
+    {
+      "committedSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "jobId": "demo-dep:p101:merge-request-discussion-note:12:0123456789abcdef0123456789abcdef01234567:5002",
+      "mergeRequestIid": 12,
+      "projectId": 101,
+      "pushed": true,
+      "repository": "repo-one",
+      "status": "mr-open",
+      "targetBranch": "main",
+      "topicBranch": "topic/demo-b"
+    },
+    {
+      "committedSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "jobId": "demo-dep:p101:merge-request-discussion-note:12:0123456789abcdef0123456789abcdef01234567:5002",
+      "mergeRequestIid": null,
+      "projectId": 404,
+      "pushed": false,
+      "repository": "repo-three",
+      "status": "unpushed",
+      "targetBranch": "main",
+      "topicBranch": "topic/demo-b"
+    },
+    {
+      "committedSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "jobId": "demo-dep:p101:merge-request-discussion-note:12:0123456789abcdef0123456789abcdef01234567:5002",
+      "mergeRequestIid": null,
+      "projectId": 505,
+      "pushed": true,
+      "repository": "repo-four",
+      "status": "failed",
+      "targetBranch": "main",
+      "topicBranch": "topic/demo-b"
+    }
+  ],
+  "replyMarkerPattern": "<!-- khrbot:(ack|complete|failed|rejected|partial):([A-Za-z0-9._-]+:p[0-9]+:(?:issue-note:[0-9]+|merge-request-discussion-note:[0-9]+:[0-9a-f]+:[0-9]+)) -->",
+  "requests": [
+    {
+      "jobId": null,
+      "mergeRequestIid": null,
+      "noteId": 5000,
+      "noteableIid": 7,
+      "noteableType": "Issue",
+      "projectId": 101,
+      "replyNoteId": null,
+      "state": "superseded",
+      "topicBranch": null
+    },
+    {
+      "jobId": "demo-dep:p101:issue-note:5001",
+      "mergeRequestIid": 31,
+      "noteId": 5001,
+      "noteableIid": 7,
+      "noteableType": "Issue",
+      "projectId": 101,
+      "replyNoteId": 8001,
+      "state": "done",
+      "topicBranch": "topic/demo-a"
+    },
+    {
+      "jobId": "demo-dep:p101:merge-request-discussion-note:12:0123456789abcdef0123456789abcdef01234567:5002",
+      "mergeRequestIid": 12,
+      "noteId": 5002,
+      "noteableIid": 12,
+      "noteableType": "MergeRequest",
+      "projectId": 101,
+      "replyNoteId": 8002,
+      "state": "publish-pending",
+      "topicBranch": "topic/demo-b"
+    },
+    {
+      "jobId": "demo-dep:p101:issue-note:5003",
+      "mergeRequestIid": null,
+      "noteId": 5003,
+      "noteableIid": 7,
+      "noteableType": "Issue",
+      "projectId": 101,
+      "replyNoteId": null,
+      "state": "rejected",
+      "topicBranch": null
+    },
+    {
+      "jobId": "demo-dep:p202:issue-note:6001",
+      "mergeRequestIid": null,
+      "noteId": 6001,
+      "noteableIid": 3,
+      "noteableType": "Issue",
+      "projectId": 202,
+      "replyNoteId": null,
+      "state": "failed",
+      "topicBranch": null
+    }
+  ],
+  "schema": "khr-handover/1",
+  "source": {
+    "deploymentId": "demo-dep",
+    "exportedAt": "2026-12-06T07:46:14Z",
+    "sourceSchema": "khrbot-state/17b648b27f5f",
+    "stateSha256": "2fa32900e79154b79b1bcaa07fb88b4374fa3a9e1302fb3df7dd7c6f6d3b4238"
+  }
+}
