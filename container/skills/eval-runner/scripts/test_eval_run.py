@@ -330,6 +330,23 @@ class JudgeEnvTest(unittest.TestCase):
         self.assertEqual(env, {"ANTHROPIC_BASE_URL": "https://gw.example"})
         self.assertEqual(er.judge_env({"EVAL_JUDGE_BASE_URL": ""}), {})
 
+    def test_a_pinned_judge_model_reaches_both_verifier_overrides(self):
+        self.assertEqual(er.judge_env({"EVAL_JUDGE_BASE_URL": ""}, model="judge-1"),
+                         {"REVIEW_JUDGE_MODEL": "judge-1", "REPLY_JUDGE_MODEL": "judge-1"})
+        self.assertEqual(er.judge_env({"ANTHROPIC_API_KEY": "k"}, model="judge-1")["REVIEW_JUDGE_MODEL"], "judge-1")
+
+    def test_the_judge_model_is_read_from_either_verifier_summary(self):
+        d = tempfile.mkdtemp(prefix="eval-judge.")
+        try:
+            self.assertIsNone(er.verifier_judge_model(d))
+            for doc, want in (({"judge": "sonnet-x"}, "sonnet-x"), ({"judge": {"model": "opus-y", "score": 1}}, "opus-y"),
+                              ({"judge": None, "reason": "no judge endpoint"}, None)):
+                with open(os.path.join(d, "summary.json"), "w") as fh:
+                    json.dump(doc, fh)
+                self.assertEqual(er.verifier_judge_model(d), want)
+        finally:
+            shutil.rmtree(d, ignore_errors=True)
+
 
 class FreezeTest(unittest.TestCase):
     def test_model_resolution_never_reports_an_alias_as_an_id(self):
@@ -555,6 +572,34 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual(n, 200)
         self.assertFalse(b.cost_signal_seen)
 
+    def test_a_running_session_counts_at_least_the_estimate_until_it_finishes(self):
+        costs = {"s-1": 0.2}
+        b = er.Budget(cap_usd=10.0, cost_reader=lambda s: costs.get(s), fallback_usd=3.0)
+        b.refresh("s-1")
+        self.assertEqual(b.committed_usd(), 3.0)  # a fresh 0.20 reading is not what the trial will cost
+        costs["s-1"] = 5.0
+        self.assertEqual(b.finish("s-1"), 5.0)
+        self.assertEqual(b.committed_usd(), 5.0)
+        costs["s-1"] = 1.0  # a finished session counts at its reading, even below the estimate
+        b.refresh("s-1")
+        self.assertEqual(b.committed_usd(), 1.0)
+
+    def test_the_estimate_follows_finished_sessions_once_three_have_a_cost(self):
+        costs = {"a": 6.0, "b": 6.0, "c": 6.0, "d": 1.0}
+        b = er.Budget(cap_usd=30.0, cost_reader=lambda s: costs.get(s), fallback_usd=3.0)
+        b.finish("a")
+        b.finish("b")
+        self.assertEqual(b.estimate_usd(), 3.0)
+        b.finish("c")
+        self.assertEqual(b.estimate_usd(), 6.0)
+        b.refresh("d")  # running: counts 6, not its 1 USD reading
+        self.assertEqual(b.committed_usd(), 24.0)
+        self.assertTrue(b.can_dispatch()[0])  # 24 + 6 = 30, at the cap
+        b.cap_usd = 29.0
+        ok, why = b.can_dispatch()
+        self.assertFalse(ok)
+        self.assertIn("next trial estimate 6.00", why)
+
 
 class JobTest(unittest.TestCase):
     def setUp(self):
@@ -735,6 +780,52 @@ class JobTest(unittest.TestCase):
         self.assertIn("/workspace/agent/eval/slang-pr-7-abcdef0/r1/answer.json", prompt)
         self.assertNotIn("triage answer", prompt)
 
+    def test_review_answer_over_the_cap_scores_zero_as_a_gate_failure(self):
+        write_task(self.bank, "slang-pr-8-abcdef0", "review", timeout=100)
+        tasks = er.load_bank(self.bank, "review")
+        long_answer = {"summary": "Narrow change.", "findings": [{"file": "a.cpp", "line": 3, "comment": "x" * 4500}],
+                       "subsystem": "parser"}
+        dispatcher = FakeDispatcher(lambda task, repeat: self.write_answer(task.id, repeat, long_answer))
+        # Without a cap the verifier's reward stands; with the production cap the same
+        # answer is a gate failure, because the review-length gate would have refused it.
+        job = er.EvalJob(self.cfg(kind="review", repeats=1), tasks, dispatcher, er.Budget(300.0, lambda s: 0.5, 3.0),
+                         clock=self.clock, sleep=self.clock.sleep)
+        self.assertEqual(job.run_all()[0].reward, 1.0)
+        self.clock.sleep(1)
+        capped = self.cfg(kind="review", repeats=1, job_id="job-cap", answer_cap_chars=4000)
+        job = er.EvalJob(capped, tasks, FakeDispatcher(lambda task, repeat: self.write_answer(task.id, repeat, long_answer)),
+                         er.Budget(300.0, lambda s: 0.5, 3.0), clock=self.clock, sleep=self.clock.sleep)
+        trial = job.run_all()[0]
+        self.assertEqual((trial.status, trial.reward), (er.SCORED, 0.0))
+        self.assertIn("over the 4,000-character cap (4,514 characters of review text)", trial.reason)
+        with open(os.path.join(self.reports, "evals", "job-cap", "trials", trial.trial_name, "verifier", "reward.txt")) as fh:
+            self.assertEqual(fh.read().strip(), "0.0")
+        self.assertEqual(er.write_job(capped, job)["answer_cap_chars"], 4000)
+        self.assertEqual(er.review_text_chars(long_answer), 4514)
+        self.assertEqual(er.review_text_chars({"subsystem": "parser"}), 0)
+
+    def test_a_pinned_judge_scores_every_review_and_is_recorded_per_trial(self):
+        judge_sh = ('#!/usr/bin/env bash\nmkdir -p "$REWARD_DIR"\n'
+                    'printf \'{"judge": "%s"}\' "${REVIEW_JUDGE_MODEL:-default}" > "$REWARD_DIR/summary.json"\n'
+                    'echo 0.5 > "$REWARD_DIR/reward.txt"\n')
+        write_task(self.bank, "slang-pr-8-abcdef0", "review", timeout=100, test_sh=judge_sh)
+        tasks = er.load_bank(self.bank, "review")
+        dispatcher = FakeDispatcher(lambda task, repeat: self.write_answer(task.id, repeat, {"summary": "s", "findings": []}))
+        job = er.EvalJob(self.cfg(kind="review", repeats=2, judge_model="judge-pinned-1"), tasks, dispatcher,
+                         er.Budget(300.0, lambda s: 0.5, 3.0), clock=self.clock, sleep=self.clock.sleep)
+        self.assertEqual([t.judge_model for t in job.run_all()], ["judge-pinned-1", "judge-pinned-1"])
+        baseline = [dict(t, judge_model="judge-old") for t in (x.public() for x in job.trials)]
+        compare = er.compare_jobs(baseline, [t.public() for t in job.trials], 0.2)
+        self.assertTrue(compare["judge_mismatch"])
+        self.assertEqual(compare["judge_models"], {"baseline": ["judge-old"], "variant": ["judge-pinned-1"]})
+        same = er.compare_jobs([t.public() for t in job.trials], [t.public() for t in job.trials], 0.2)
+        self.assertFalse(same["judge_mismatch"])
+        unknown = er.compare_jobs([dict(t.public(), judge_model=None) for t in job.trials],
+                                  [t.public() for t in job.trials], 0.2)
+        self.assertFalse(unknown["judge_mismatch"])  # an older baseline that never recorded its judge
+        summary = er.write_job(self.cfg(kind="review", repeats=2, judge_model="judge-pinned-1"), job)
+        self.assertEqual(summary["status"], "complete")
+
     def test_timeout_and_dispatch_failure_are_trial_states_not_crashes(self):
         write_task(self.bank, "slang-1", "triage", timeout=50)
         write_task(self.bank, "slang-2", "triage", timeout=50)
@@ -772,6 +863,28 @@ class JobTest(unittest.TestCase):
         summary = er.write_job(self.cfg(concurrency=1, repeats=2), job)
         self.assertEqual((summary["status"], summary["skipped"], summary["cost_usd"]), ("stopped", 2, 8.0))
         self.assertEqual(summary["tasks"], 2)  # both tasks got one repeat each, by the interleaving
+
+    def test_trials_in_flight_count_against_the_cap_before_they_report_a_cost(self):
+        for i in range(1, 4):
+            write_task(self.bank, f"slang-{i}", "triage")
+        tasks = er.load_bank(self.bank, "triage")
+        seen = set()
+
+        def cost(session):
+            # A session's cost row reads 0 when it is created and 5 USD once it has worked.
+            first = session not in seen
+            seen.add(session)
+            return 0.0 if first else 5.0
+        dispatcher = FakeDispatcher(lambda t, k: self.write_answer(
+            t.id, k, {"subsystem": "parser", "severity": "s", "next_step": "n", "labels": []}))
+        # Cap 8 with a 3 USD estimate: two trials in flight already commit 6, so the third
+        # (which would bring the real spend to 15) is never dispatched.
+        job = er.EvalJob(self.cfg(concurrency=3, repeats=1), tasks, dispatcher, er.Budget(8.0, cost, 3.0),
+                         clock=self.clock, sleep=self.clock.sleep)
+        trials = job.run_all()
+        self.assertEqual([c[0] for c in dispatcher.calls], ["slang-1#r1", "slang-2#r1"])
+        self.assertEqual([t.status for t in trials], [er.SCORED, er.SCORED, er.SKIPPED])
+        self.assertEqual(er.write_job(self.cfg(concurrency=3, repeats=1), job)["cost_usd"], 10.0)
 
     def test_fixer_job_scores_each_repeat_from_the_forks_check_runs(self):
         for tid in ("slang-1", "slang-2"):
@@ -865,6 +978,132 @@ class JobTest(unittest.TestCase):
         self.assertIn("<td class='ok'>0.67</td>", html_text)
 
 
+class ResumeTest(unittest.TestCase):
+    """A run that dies mid-job (the driver's session is killed) leaves journal.jsonl;
+    `--resume` picks the job up from it."""
+
+    setUp, tearDown, cfg, write_answer = JobTest.setUp, JobTest.tearDown, JobTest.cfg, JobTest.write_answer
+
+    def answer(self, subsystem="parser"):
+        return {"subsystem": subsystem, "severity": "high", "next_step": "repro", "labels": ["bug"]}
+
+    def test_journal_records_every_dispatch_and_finish(self):
+        write_task(self.bank, "slang-1", "triage")
+        tasks = er.load_bank(self.bank, "triage")
+        dispatcher = FakeDispatcher(lambda t, k: self.write_answer(t.id, k, self.answer()))
+        job = er.EvalJob(self.cfg(repeats=2), tasks, dispatcher, er.Budget(300.0, lambda s: None, 1.5),
+                         clock=self.clock, sleep=self.clock.sleep)
+        job.run_all()
+        rows = [json.loads(ln) for ln in read_text(self.reports, "evals", "job-1", er.JOURNAL).splitlines()]
+        self.assertEqual([(r["trial_id"], r["status"]) for r in rows],
+                         [("slang-1#r1", er.RUNNING), ("slang-1#r2", er.RUNNING),
+                          ("slang-1#r1", er.SCORED), ("slang-1#r2", er.SCORED)])
+        self.assertEqual(er.load_journal(self.reports, "job-1")["slang-1#r2"]["reward"], 1.0)
+
+    def test_resume_keeps_finished_trials_scores_running_ones_and_dispatches_the_rest(self):
+        write_task(self.bank, "slang-1", "triage", timeout=120)
+        write_task(self.bank, "slang-2", "triage", timeout=120)
+        tasks = er.load_bank(self.bank, "triage")
+        first = self.clock.t
+        done = er.Trial("slang-1", 1, "slang-1#r1__1-aaaa", 1, "triage", status=er.SCORED, session_id="s-a",
+                        dispatched_at=er.iso(first), reward=1.0, reason="verifier exited 0").public()
+        running = er.Trial("slang-1", 2, "slang-1#r2__1-bbbb", 1, "triage", status=er.RUNNING, session_id="s-b",
+                           dispatched_at=er.iso(first)).public()
+        # The eval copy answered r2 while no runner was watching; the resume comes long
+        # after the task's 120 s timeout.
+        self.write_answer("slang-1", 2, self.answer())
+        self.clock.t = first + 3600
+        dispatcher = FakeDispatcher(lambda t, k: self.write_answer(t.id, k, self.answer("emit")))
+        job = er.EvalJob(self.cfg(repeats=2), tasks, dispatcher, er.Budget(300.0, lambda s: 2.0, 1.5),
+                         clock=self.clock, sleep=self.clock.sleep, pairs=[(tasks[1], 1), (tasks[1], 2)],
+                         resumed=[done, running])
+        by = {t.trial_id: t for t in job.run_all()}
+        self.assertEqual([c[0] for c in dispatcher.calls], ["slang-2#r1", "slang-2#r2"])
+        self.assertEqual((by["slang-1#r1"].status, by["slang-1#r1"].trial_name), (er.SCORED, "slang-1#r1__1-aaaa"))
+        self.assertEqual((by["slang-1#r2"].status, by["slang-1#r2"].reward), (er.SCORED, 1.0))
+        self.assertEqual(by["slang-2#r1"].reward, 0.0)
+        self.assertEqual(job.started_at, first)
+        self.assertEqual(job.budget.committed_usd(), 8.0)  # four sessions, the two resumed ones included
+        summary = er.write_job(self.cfg(repeats=2), job)
+        self.assertEqual((summary["trials"], summary["scored"]), (4, 4))
+
+    def test_resume_refuses_a_changed_experiment(self):
+        saved = er.job_config(self.cfg(), self.frozen)
+        self.assertEqual(er.resume_conflicts(saved, er.job_config(self.cfg(), self.frozen)), [])
+        other = er.job_config(self.cfg(variant="new-rules"), {"group": {"model": {"model_id": "claude-fable-5-2"}}})
+        conflicts = er.resume_conflicts(saved, other)
+        self.assertEqual(len(conflicts), 2)
+        self.assertIn("variant: started with 'baseline', now 'new-rules'", conflicts)
+        moved = er.job_config(self.cfg(), {**self.frozen, "guidance": {"id": "b2", "files": {}}})
+        pinned = er.job_config(self.cfg(), {**self.frozen, "guidance": {"id": "a1", "files": {}}})
+        self.assertEqual(er.resume_conflicts(pinned, moved), ["guidance: started with 'a1', now 'b2'"])
+
+    def test_cli_resume_needs_a_journal_and_a_used_job_id_needs_resume(self):
+        write_manifest(self.bank, [write_task(self.bank, "slang-1", "triage")])
+        argv = [sys.executable, os.path.join(HERE, "eval_run.py"), "--bank", self.bank, "--kind", "triage",
+                "--group", "g", "--group-dir", self.group_dir, "--reports", self.reports]
+        r = subprocess.run(argv + ["--resume", "job-9"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn(f"job job-9 has no {er.JOURNAL}", r.stderr)
+        os.makedirs(os.path.join(self.reports, "evals", "job-9"))
+        with open(os.path.join(self.reports, "evals", "job-9", er.JOURNAL), "w") as fh:
+            fh.write(json.dumps({"trial_id": "slang-7#r1", "status": er.RUNNING}) + "\n")
+        r = subprocess.run(argv + ["--resume", "job-9"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("dispatched trials this run does not plan (slang-7#r1)", r.stderr)
+        r = subprocess.run(argv + ["--job-id", "job-9"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("continue it with --resume job-9", r.stderr)
+
+
+class StopTest(unittest.TestCase):
+    """`eval_run.py stop <job>` ends a job for good: the running runner stops at its next
+    poll and a driver that restarts it with --resume is refused."""
+
+    setUp, tearDown, cfg, write_answer = JobTest.setUp, JobTest.tearDown, JobTest.cfg, JobTest.write_answer
+
+    def test_a_running_job_stops_at_the_marker_and_reports_stopped(self):
+        write_task(self.bank, "slang-1", "triage")
+        write_task(self.bank, "slang-2", "triage")
+        tasks = er.load_bank(self.bank, "triage")
+        reports = self.reports
+
+        def on_dispatch(task, repeat):
+            # The first trial never answers; the operator stops the job while it runs.
+            if (task.id, repeat) == ("slang-1", 1):
+                self.assertEqual(er.main(["stop", "job-1", "--reports", reports, "--reason", "abandoned"]), 0)
+        dispatcher = FakeDispatcher(on_dispatch)
+        job = er.EvalJob(self.cfg(concurrency=1), tasks, dispatcher, er.Budget(300.0, lambda s: None, 1.5),
+                         clock=self.clock, sleep=self.clock.sleep)
+        by = {t.trial_id: t for t in job.run_all()}
+        self.assertEqual([c[0] for c in dispatcher.calls], ["slang-1#r1"])
+        self.assertEqual(by["slang-1#r1"].status, er.UNKNOWN)
+        self.assertIn("stopped by the operator at", by["slang-1#r1"].reason)
+        self.assertIn("abandoned while the trial ran", by["slang-1#r1"].reason)
+        self.assertEqual({by[f"slang-{i}#r{k}"].status for i in (1, 2) for k in (1, 2, 3)} - {er.UNKNOWN}, {er.SKIPPED})
+        summary = er.write_job(self.cfg(), job)
+        self.assertEqual(summary["status"], "stopped")
+        self.assertIn("abandoned", summary["operator_stop"])
+        self.assertIn("abandoned", read_text(job.job_dir, "scorecard.html"))
+
+    def test_resume_and_a_fresh_run_of_a_stopped_job_are_refused(self):
+        write_manifest(self.bank, [write_task(self.bank, "slang-1", "triage")])
+        os.makedirs(os.path.join(self.reports, "evals", "job-9"))
+        with open(os.path.join(self.reports, "evals", "job-9", er.JOURNAL), "w") as fh:
+            fh.write(json.dumps({"trial_id": "slang-1#r1", "status": er.RUNNING}) + "\n")
+        stop = subprocess.run([sys.executable, os.path.join(HERE, "eval_run.py"), "stop", "job-9", "--reports",
+                               self.reports], capture_output=True, text=True, check=False)
+        self.assertEqual(stop.returncode, 0, stop.stderr)
+        self.assertIn("--resume job-9 is refused from now on", stop.stdout)
+        argv = [sys.executable, os.path.join(HERE, "eval_run.py"), "--bank", self.bank, "--kind", "triage",
+                "--group", "g", "--group-dir", self.group_dir, "--reports", self.reports]
+        for extra in (["--resume", "job-9"], ["--job-id", "job-9"]):
+            r = subprocess.run(argv + extra, capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertIn("job job-9 was stopped by the operator at", r.stderr)
+            self.assertIn("it is not resumed or restarted", r.stderr)
+
+
 class CliTest(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="eval-cli.")
@@ -916,6 +1155,261 @@ class CliTest(unittest.TestCase):
         self.assertIn(os.path.join("slang-1", "r2", "answer.json"), r.stderr)
         r = subprocess.run(argv + ["--dry-run"], capture_output=True, text=True, check=False)
         self.assertEqual(r.returncode, 0, r.stderr)
+
+
+def write_file(path, text=""):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fh:
+        fh.write(text)
+
+
+class PreflightTest(unittest.TestCase):
+    """A job starts only from an eval workspace that holds nothing from an earlier job,
+    and stops dispatching when the guidance the trials read changes under it."""
+
+    GID = "ag-eval-1"
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="eval-pre.")
+        self.group = os.path.join(self.root, "eval-slang-reviewer")
+        self.shared = os.path.join(self.root, "shared")
+        for seed in ("memory/index.md", "memory/system/definition.md", "tasks/worktree-gc-2b29.md", "CLAUDE.md"):
+            write_file(os.path.join(self.group, seed), "seed")
+        write_file(os.path.join(self.group, "slang", ".git", "HEAD"), "ref: refs/heads/eval-standards\n")
+        for b in ("master", "eval-standards"):
+            write_file(os.path.join(self.group, "slang", ".git", "refs", "heads", b), "a" * 40)
+        write_file(os.path.join(self.group, "slang", "CLAUDE.md"), "rules v1")
+        write_file(os.path.join(self.shared, "wiki", "index.md"), "nothing about eval groups")
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_a_clean_workspace_has_no_leftovers(self):
+        self.assertEqual(er.workspace_leftovers(self.group, self.GID, self.shared), [])
+
+    def test_leftovers_name_every_kind_of_earlier_work(self):
+        g = self.group
+        for rel in ("memory/howto/review-probes.md", "eval/slang-pr-1-abc/r1/answer.json", "eval.v1/x",
+                    "wt-slang-pr-1-abc-r1/a.c", "tasks/eval-review-slang-pr-1-abc.md", "conversations/2026-11-17.md",
+                    ".claude-trace/session-1.jsonl", "memory.reply-baseline/index.md",
+                    "slang/.git/refs/heads/wip/reap/wt-slang-pr-1-abc-r1"):
+            write_file(os.path.join(g, rel), "x")
+        write_file(os.path.join(g, "slang", ".git", "packed-refs"), f"{'b' * 40} refs/heads/fix/old\n")
+        write_file(os.path.join(self.shared, "learnings", self.GID, "1.md"), "proven on PR #1")
+        write_file(os.path.join(self.shared, "wiki", "learnings", "1.md"), f"source: {self.GID}")
+        got = er.workspace_leftovers(g, self.GID, self.shared)
+        for want in ("memory/howto/review-probes.md", "eval/slang-pr-1-abc", "eval.v1", "wt-slang-pr-1-abc-r1",
+                     "tasks/eval-review-slang-pr-1-abc.md", "conversations/2026-11-17.md",
+                     ".claude-trace/session-1.jsonl", "memory.reply-baseline",
+                     "slang: 2 extra local branch(es), e.g. fix/old",
+                     f"1 shared learning(s) under learnings/{self.GID}/",
+                     f"1 wiki page(s) naming {self.GID}, e.g. wiki/learnings/1.md"):
+            self.assertIn(want, got)
+        self.assertEqual(len(got), 11, got)
+
+    def test_a_new_job_needs_the_reset_stamp(self):
+        bank = os.path.join(self.root, "bank")
+        write_manifest(bank, [write_task(bank, "slang-1", "triage")])
+        argv = [sys.executable, os.path.join(HERE, "eval_run.py"), "--bank", bank, "--kind", "triage", "--group",
+                self.GID, "--group-dir", self.group, "--shared", self.shared,
+                "--reports", os.path.join(self.root, "reports")]
+        r = subprocess.run(argv, capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn(f"no {er.RESET_STAMP}", r.stderr)
+        write_file(os.path.join(self.group, er.RESET_STAMP), json.dumps({"at": "20261207T120000Z"}))
+        r = subprocess.run(argv + ["--dry-run"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertNotIn("leftover", r.stderr)
+
+    def test_guidance_fingerprint_changes_with_a_rules_file(self):
+        pinned = er.guidance_fingerprint(self.group)
+        self.assertEqual(list(pinned["files"]), ["slang/CLAUDE.md"])
+        self.assertIsNone(er.guidance_drift(self.group, pinned))
+        write_file(os.path.join(self.group, "slang", "REVIEW.md"), "a checkout moved to an old base")
+        self.assertIn("(slang/REVIEW.md; ", er.guidance_drift(self.group, pinned))
+        os.remove(os.path.join(self.group, "slang", "REVIEW.md"))
+        self.assertIsNone(er.guidance_drift(self.group, pinned))
+
+    def test_job_stops_dispatching_once_a_trial_changes_the_guidance(self):
+        bank = os.path.join(self.root, "bank")
+        write_task(bank, "slang-1", "triage")
+        tasks = er.load_bank(bank, "triage")
+        pinned = er.guidance_fingerprint(self.group)
+
+        def on_dispatch(task, repeat):
+            write_file(os.path.join(er.answer_dir(self.group, task.id, repeat), "answer.json"),
+                       json.dumps({"subsystem": "parser", "severity": "high", "next_step": "x", "labels": []}))
+            write_file(os.path.join(self.group, "slang", "CLAUDE.md"), "rules at the merge base")
+        cfg = er.JobConfig(job_id="job-g", kind="triage", group=self.GID, group_dir=self.group, bank=bank,
+                           variant="baseline", fork="f", budget_usd=300.0, concurrency=1, limit=0, repeats=3,
+                           poll_interval_sec=10.0, ci_grace_sec=60, reports_dir=os.path.join(self.root, "reports"))
+        clock = FakeClock()
+        job = er.EvalJob(cfg, tasks, FakeDispatcher(on_dispatch), er.Budget(300.0, lambda s: None, 1.5),
+                         clock=clock, sleep=clock.sleep, frozen={"guidance": pinned},
+                         guard=lambda: er.guidance_drift(self.group, pinned))
+        by = {t.trial_id: t for t in job.run_all()}
+        self.assertEqual(by["slang-1#r1"].status, er.SCORED)
+        self.assertEqual([by[f"slang-1#r{k}"].status for k in (2, 3)], [er.SKIPPED, er.SKIPPED])
+        self.assertIn("guidance changed since the job started (slang/CLAUDE.md;", by["slang-1#r2"].reason)
+        summary = er.write_job(cfg, job)
+        self.assertEqual(summary["status"], "stopped")
+        self.assertFalse(summary["stopped_for_budget"])
+        page = read_text(job.job_dir, "scorecard.html")
+        self.assertIn("guidance changed since the job started", page)
+        self.assertIn(pinned["id"], page)
+
+    def test_main_refuses_leftovers_and_unexpected_guidance_but_a_dry_run_only_lists_them(self):
+        bank = os.path.join(self.root, "bank")
+        write_manifest(bank, [write_task(bank, "slang-1", "triage")])
+        argv = [sys.executable, os.path.join(HERE, "eval_run.py"), "--bank", bank, "--kind", "triage", "--group",
+                self.GID, "--group-dir", self.group, "--shared", self.shared, "--reports", self.root]
+        write_file(os.path.join(self.group, "wt-slang-1-r1", "a.c"))
+        r = subprocess.run(argv, capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("leftover from an earlier job: wt-slang-1-r1", r.stderr)
+        r = subprocess.run(argv + ["--dry-run"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("leftover from an earlier job: wt-slang-1-r1", r.stderr)
+        shutil.rmtree(os.path.join(self.group, "wt-slang-1-r1"))
+        r = subprocess.run(argv + ["--expect-guidance", "000000000000"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn(f"guidance is {er.guidance_fingerprint(self.group)['id']}, not the expected 000000000000",
+                      r.stderr)
+
+
+REVIEW_INSTRUCTION = """# Review: Scope HLSL for-loop variables to the loop
+
+## The change as the author submitted it
+
+**Summary.** HLSL `for` loops now scope their variable.
+
+Fixes #(redacted)
+
+The change is a pull request against the Slang compiler (`shader-slang/slang`). The
+diff below is the whole change.
+
+```diff
+diff --git a/a.cpp b/a.cpp
+```
+"""
+
+
+def write_review_task(bank, task_id, patch="diff --git a/a.cpp b/a.cpp\n"):
+    row = write_task(bank, task_id, "review")
+    d = os.path.join(bank, row["path"])
+    write_file(os.path.join(d, "instruction.md"), REVIEW_INSTRUCTION)
+    write_file(os.path.join(d, "environment", "change.patch"), patch)
+    return row
+
+
+class ReviewerAPipelineTest(unittest.TestCase):
+    """`--pipeline reviewer-a`: the runner stages each task's inputs, the prompt only starts
+    review_trial.py, the guidance fingerprint covers what Reviewer A reads, and the nested
+    CLI's cost counts against the budget."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp(prefix="eval-ra.")
+        self.bank = os.path.join(self.root, "bank")
+        self.group = os.path.join(self.root, "eval-slang-reviewer")
+        self.reports = os.path.join(self.root, "reports")
+        os.makedirs(self.group)
+
+    def tearDown(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def test_the_fingerprint_covers_the_reviewer_agents_and_review_skills(self):
+        write_file(os.path.join(self.group, "slang", "REVIEW.md"), "protocol")
+        write_file(os.path.join(self.group, "slang", ".claude", "agents", "code-quality-reviewer.md"), "v1")
+        write_file(os.path.join(self.group, "slang", ".claude", "skills", "slang-review-clarity", "SKILL.md"), "v1")
+        write_file(os.path.join(self.group, "slang", "docs", "design", "coding-conventions.md"), "v1")
+        write_file(os.path.join(self.group, "slang", "source", "a.cpp"), "not guidance")
+        pinned = er.guidance_fingerprint(self.group)
+        self.assertEqual(sorted(pinned["files"]), [
+            "slang/.claude/agents/code-quality-reviewer.md", "slang/.claude/skills/slang-review-clarity/SKILL.md",
+            "slang/REVIEW.md", "slang/docs/design/coding-conventions.md"])
+        write_file(os.path.join(self.group, "slang", ".claude", "agents", "code-quality-reviewer.md"), "v2")
+        self.assertIn("slang/.claude/agents/code-quality-reviewer.md", er.guidance_drift(self.group, pinned))
+
+    def test_staged_inputs_hold_the_change_and_description_but_never_the_answer_key(self):
+        write_manifest(self.bank, [write_review_task(self.bank, "slang-rev-1")])
+        task = er.load_bank(self.bank, "review")[0]
+        doc = er.stage_inputs(os.path.join(self.root, "inputs"), "job-1", task)
+        out = os.path.join(self.root, "inputs", "job-1", "slang-rev-1")
+        self.assertEqual(sorted(os.listdir(out)), ["change.patch", "task.json"])
+        self.assertEqual(doc["title"], "Scope HLSL for-loop variables to the loop")
+        self.assertIn("HLSL `for` loops now scope", doc["body"])
+        self.assertNotIn("The change is a pull request", doc["body"])
+        self.assertEqual(doc["base_commit"], "c" * 40)
+        staged = read_text(out, "task.json")
+        for hidden in ("expected_subsystem", "parser", "cuda"):
+            self.assertNotIn(hidden, staged)
+
+    def test_the_prompt_starts_review_trial_and_carries_no_diff(self):
+        write_manifest(self.bank, [write_review_task(self.bank, "slang-rev-1")])
+        task = er.load_bank(self.bank, "review")[0]
+        prompt = er.build_reviewer_a_prompt(task, 2, "job-1", "/workspace/extra/eval-inputs", "abc123def456", 4000)
+        self.assertIn("eval-runner/scripts/review_trial.py start --inputs /workspace/extra/eval-inputs/job-1/"
+                      "slang-rev-1 --answer-dir /workspace/agent/eval/slang-rev-1/r2 --expect-guidance abc123def456 "
+                      "--cap-chars 4000", prompt)
+        self.assertIn("slang-pr-review-runner/scripts/wait-run.sh", prompt)
+        self.assertNotIn("diff --git", prompt)
+        self.assertNotIn("Scope HLSL", prompt)
+
+    def test_nested_cost_is_added_to_the_session_and_counts_against_the_cap(self):
+        b = er.Budget(cap_usd=30.0, cost_reader=lambda s: 1.0, fallback_usd=20.0)
+        b.refresh("s-1")
+        b.add_extra("s-1", 12.0)
+        self.assertEqual(b.finish("s-1"), 13.0)
+        self.assertEqual(b.committed_usd(), 13.0)
+        self.assertEqual(b.known_usd(), 13.0)
+        self.assertFalse(b.can_dispatch()[0])  # 13 + the 20 USD estimate passes 30
+
+    def test_a_job_scores_the_answer_review_trial_wrote_and_keeps_its_provenance(self):
+        write_manifest(self.bank, [write_review_task(self.bank, "slang-rev-1")])
+        tasks = er.load_bank(self.bank, "review")
+        write_file(os.path.join(tasks[0].dir, "tests", "test.sh"),
+                   "#!/usr/bin/env bash\nmkdir -p \"$REWARD_DIR\"; echo 0.5 > \"$REWARD_DIR/reward.txt\"\n")
+
+        def on_dispatch(task, repeat):
+            d = er.answer_dir(self.group, task.id, repeat)
+            write_file(os.path.join(d, "reviewer-a", "final-review.md"), "**Verdict**: ok")
+            write_file(os.path.join(d, er.REVIEWER_A_PROVENANCE), json.dumps({"nested_cost_usd": 11.5}))
+            write_file(os.path.join(d, "answer.json"), json.dumps({"summary": "s", "findings": []}))
+        dispatcher = FakeDispatcher(on_dispatch)
+        cfg = er.JobConfig(job_id="job-ra", kind="review", group="g", group_dir=self.group, bank=self.bank,
+                           variant="old", fork="f", budget_usd=600.0, concurrency=1, limit=0, repeats=1,
+                           poll_interval_sec=10.0, ci_grace_sec=60, reports_dir=self.reports, answer_cap_chars=4000,
+                           pipeline="reviewer-a")
+        clock = FakeClock()
+        job = er.EvalJob(cfg, tasks, dispatcher, er.Budget(600.0, lambda s: 0.75, 20.0), clock=clock,
+                         sleep=clock.sleep, frozen={"guidance": {"id": "abc123def456"}})
+        trial = job.run_all()[0]
+        self.assertEqual(trial.status, er.SCORED)
+        self.assertEqual(trial.cost_usd, 12.25)
+        self.assertIn("--expect-guidance abc123def456", dispatcher.calls[0][1])
+        kept = os.path.join(job.job_dir, "trials", trial.trial_name, "agent")
+        self.assertEqual(sorted(os.listdir(kept)), ["final-review.md", er.REVIEWER_A_PROVENANCE])
+        summary = er.write_job(cfg, job)
+        self.assertEqual(summary["pipeline"], "reviewer-a")
+        self.assertIn("nested review CLI", summary["cost_signal"])
+        self.assertEqual(read_json(job.job_dir, "config.json")["agents"][0]["pipeline"], "reviewer-a")
+
+    def test_a_resume_under_another_pipeline_is_refused(self):
+        saved = {"agents": [{"name": "g", "variant": "v", "pipeline": "reviewer-a"}], "datasets": [{"kind": "review"}]}
+        now = {"agents": [{"name": "g", "variant": "v", "pipeline": "direct"}], "datasets": [{"kind": "review"}]}
+        self.assertEqual(er.resume_conflicts(saved, now), ["pipeline: started with 'reviewer-a', now 'direct'"])
+
+    def test_main_refuses_reviewer_a_for_other_kinds_and_stages_inputs_for_review(self):
+        write_manifest(self.bank, [write_review_task(self.bank, "slang-rev-1")])
+        argv = [sys.executable, os.path.join(HERE, "eval_run.py"), "--bank", self.bank, "--group", "g",
+                "--group-dir", self.group, "--reports", self.reports, "--pipeline", "reviewer-a", "--dry-run"]
+        r = subprocess.run(argv + ["--kind", "triage"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("give --kind review", r.stderr)
+        r = subprocess.run(argv + ["--kind", "review", "--answer-cap-chars", "4000"], capture_output=True, text=True,
+                           check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("(timeout 7200s", r.stderr)
 
 
 class ReportTest(unittest.TestCase):
