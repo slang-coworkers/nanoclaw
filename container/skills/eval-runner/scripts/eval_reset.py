@@ -100,8 +100,9 @@ def label(root: str, base: str, rel: str) -> str:
 
 
 def reset_checkout(c: dict, dest: str) -> None:
-    """Bundle and delete the extra branches, save and revert tracked changes, move the
-    untracked files into `dest`, and prune the worktrees whose directories went away."""
+    """Bundle and delete the extra branches, save and revert tracked changes, put the
+    initialized submodules back at the commits HEAD records, move the untracked files into
+    `dest`, and prune the worktrees whose directories went away."""
     checkout = c["dir"]
     os.makedirs(dest, exist_ok=True)
     if c["branches"]:
@@ -116,6 +117,9 @@ def reset_checkout(c: dict, dest: str) -> None:
         with open(os.path.join(dest, "tracked.patch"), "w", encoding="utf-8") as fh:
             fh.write(diff)
         git(checkout, "checkout", "--", ".")
+    # A trial or an earlier `git checkout` can leave an initialized submodule at another
+    # commit than HEAD records; the runner counts that as a change, so put it back.
+    git(checkout, "submodule", "update", "--checkout", "--recursive")
     untracked = git(checkout, "ls-files", "--others", "--exclude-standard", "-z").stdout.split("\0")
     for rel in filter(None, untracked):
         move_aside(os.path.join(checkout, rel), os.path.join(dest, "untracked", rel))
