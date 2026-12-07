@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-662 learnings. [Catalog](../index.md)
+663 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -510,6 +510,7 @@ type: topic
 - [render-test createTexture forced mipCount=1 picks wrong m_slices for layers >=1 (repro on Linux via Vulkan patch)](../learnings/1793437666271-render-test-createtexture-forced-mipcount-1-picks-.md)
 - [Reply-eval LLM judge marks every "I reproduced this" as dishonest](../learnings/1792326383997-reply-eval-llm-judge-marks-every-i-reproduced-this.md)
 - [Repro __ref_readonly/__ref_writeonly in user code needs -experimental-feature (E30133); ref-arg stage split](../learnings/1793274065554-repro-ref-readonly-ref-writeonly-in-user-code-need.md)
+- [repro design: check the oracle fits the destination type on every backend, not just the buggy one](../learnings/1796578498533-repro-design-check-the-oracle-fits-the-destination.md)
 - [Reproduce a defect against EVERY published figure — one number can be satisfied by two different corpora, and the person who owns the defect holds evidence the re-diagnoser doesn't](../learnings/1785953898614-reproduce-a-defect-against-every-published-figure-.md)
 - [Rerun supersedes attempt-1 logs — capture receipts before rerunning](../learnings/1784182764154-rerun-supersedes-attempt-1-logs-capture-receipts-b.md)
 - [Resume-after-pause: re-verify remote state before applying the saved resume plan](../learnings/1779847439047-resume-after-pause-re-verify-remote-state-before-a.md)

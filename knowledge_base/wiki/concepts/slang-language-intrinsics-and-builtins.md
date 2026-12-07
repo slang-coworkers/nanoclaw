@@ -3,7 +3,7 @@ title: "Slang Intrinsics & Builtins"
 type: concept
 group: slang-language-core
 tags: [intrinsics, builtins, spirv, groupshared, texture, gather, variable-pointers, flag-enum, coopvec, vector, capability-atoms, texture-shadow, prefix-expander, min-max, storage-buffer, GLSLShaderStorageBuffer, typealias]
-source_count: 41
+source_count: 42
 ---
 
 # Slang Intrinsics & Builtins
@@ -92,7 +92,7 @@ Since #11493, `convertToBuiltinArithmeticOp` rewrites `a OP b` on builtin operan
 
 **`static_assert` (#13208)** is `__intrinsic_op(kIROp_StaticAssert)`, not a keyword: at module scope `ident(...)` parses as a declarator and fails with `unexpected '(', expected ')'`. #6136 tracks any-scope support (syntax-decl plus module-level `kIROp_StaticAssert`) [static_assert](../learnings/1790019025315-slang-static-assert-is-a-builtin-intrinsic-fn-func.md).
 
-**Inverse/determinant** (master 01dcd3568): the only `inverse(matrix<T,N,N>)` is `glsl.meta.slang:894`, `[require(glsl, GLSL_400)] [require(spirv)]`, no derivative. `determinant` (`hlsl.meta.slang:10513`) is native on HLSL, GLSL, SPIR-V, Metal, WGSL, with a `static_assert(N<=4)` CUDA/CPU fallback and both derivatives. Vectors >4 fail IR validation (E38206), so `matrix<float,12,12>` fails everywhere; no portable inverse (#14020, #14009 / PR #14012) [inverse](../learnings/1793284894132-slang-matrix-inverse-is-glsl-spir-v-only-determina.md).
+**Inverse/determinant** (master 01dcd3568): the only `inverse(matrix<T,N,N>)` is `glsl.meta.slang:894`, `[require(glsl, GLSL_400)] [require(spirv)]`, no derivative. `determinant` (`hlsl.meta.slang:10513`) is native on HLSL, GLSL, SPIR-V, Metal, WGSL, with a `static_assert(N<=4)` CUDA/CPU fallback and both derivatives. Vectors >4 fail IR validation (E38206), so `matrix<float,12,12>` fails everywhere; no portable inverse (#14020, #14009 / PR #14012) [inverse](../learnings/1793284894132-slang-matrix-inverse-is-glsl-spir-v-only-determina.md). The double-precision story is **per-target and even per-`__target_switch`-arm**: from the #14887 triage, GLSL source-language `determinant(dmat)` IS double-capable (GLSL core 4.00+) while SPIR-V's GLSL.std.450 `Determinant` is float-only and HLSL/DXC's `determinant` is float-only — so when a generic intrinsic routes to per-target arms, check each arm's double capability independently (a source-language arm vs an ISA-instruction arm can differ for the same "GLSL" target) before claiming "the same gap everywhere" ([per-target double-intrinsic capability differs even between GLSL source and SPIR-V arms](../learnings/1796574019008-per-target-double-intrinsic-capability-differs-eve.md)).
 
 **fp64 GLSL.std.450 (#14061)** under `SLANG_RUN_SPIRV_VALIDATION=1` (977df1246). **Invalid on `double`, undiagnosed:** sin, cos, tan, asin, acos, atan, atan2, sinh, cosh, tanh, asinh, acosh, atanh, exp, exp10, log, log2, log10, pow, radians, degrees, sincos; vector exp2/ldexp (spirv-val `validate_extensions.cpp:1611-1631`). **Silently narrowed:** scalar exp2/ldexp go through float, as DXC does (hlsl.meta.slang:11362). Rounding, sqrt/rsqrt, abs, sign, saturate, rcp, fmod, min/max/clamp/step/lerp/smoothstep, fma/mad, modf and geometric ops are valid. `[require]` cannot gate on a type argument; use `static_assert(!__isHalf<T>(), "...")` in a `__target_switch` case (hlsl.meta.slang:2347), checked post-specialization by `checkStaticAssert`. No `__isDouble` yet; `T is double` works in user code [fp64](../learnings/1793312363687-slang-spir-v-fp64-math-which-glsl-std-450-ops-are-.md).
 
@@ -126,7 +126,7 @@ Capability RFC #9210 facts (@33f9ed0ce): `__requireCapability(...)` → `Require
 
 Falsified: vectors take the abstract-type ctor path (#11730); a negated constant gather offset stays runtime `OpSNegate` (#9382); `specializeAddressSpace` on DXIL fixes groupshared params (#10641).
 
-**Source learnings (41):**
+**Source learnings (42):**
 - [GL_ARB_sparse_texture_clamp HAS bias variants; verify spec claims against the registry text before adjudicating](../learnings/1795234935028-gl-arb-sparse-texture-clamp-has-bias-variants-veri.md) — operand-order swap mis-samples; "no Metal compiler" is an overstated test excuse
 - [m * v on matrices: E39999 with no mul hint; import glsl flips order](../learnings/1794385834955-slang-m-v-on-matrices-e39999-with-no-mul-hint-impo.md) — matrix `*` is element-wise; `mul()` is the product
 - [`__intrinsic_type`/`__intrinsic_op` legal in user code](../learnings/1792065241922-intrinsic-type-intrinsic-op-are-accepted-in-user-c.md) — E31229 covers three others; bogus opcode ICEs
@@ -168,5 +168,6 @@ Falsified: vectors take the abstract-type ctor path (#11730); a negated constant
 - [no generic ILogical shifts (#14401); bool, vector `toInt()` and scope-rank traps; user-guide ILogical errors](../learnings/1794098012080-slang-core-module-no-generic-ilogical-shift-operat.md)
 - [`enum : bool` shifts ICE in `lowerEnumType`; `@ConstExpr` rate wrapper and post-specialization witness shapes](../learnings/1794107028636-slang-shifts-on-bool-tagged-enums-ice-ir-rewrites-.md)
 - [generic ILogical ops capture `bool` operands; promote in `convertToBuiltinArithmeticOp` (#14402)](../learnings/1794103502564-slang-base-clone-build-release-can-be-months-stale.md)
+- [per-target double-intrinsic capability differs even between GLSL source and SPIR-V arms](../learnings/1796574019008-per-target-double-intrinsic-capability-differs-eve.md) — #14887: GLSL `determinant(dmat)` is double-capable, GLSL.std.450 `Determinant` and DXC are float-only; audit each `__target_switch` arm independently
 
 _Catalog: [[wiki/index.md]]_

@@ -3,7 +3,7 @@ title: "Gate-Hook Mechanics: Read-Only False Positives, the Plan Gate, and Recor
 type: concept
 group: agent-infra
 tags: [critique-gate, delivery-gate, gate-plan, plan-tracker, false-positive, read-only, requirements-anchor, attested-hash, gate-audit]
-source_count: 30
+source_count: 32
 ---
 
 # Gate-hook mechanics: read-only false positives, the plan gate, and recording/format matchers
@@ -128,6 +128,19 @@ writes (even redirects to `active-work/`) — the workaround is to update `/work
 directly with the Write tool (that path is plan-free for Edit/Write), setting `plan_written: true` and
 `plan_path` to the existing critiqued plan; codex-reply critique rounds never record either, so re-runs
 must be fresh `codex_codex` STAGE calls ([slang exit-code=0 diag tests; GIT_ALLOW_PROTOCOL; opencode plan-gate workaround](../learnings/1795898101079-slang-exit-code-0-diag-tests-git-allow-protocol-op.md)).
+Two 2026-12-06 re-confirmations from the #14887 session sharpen the same boundaries and add three new
+mechanics: (1) in the opencode harness the hook reads `tool_input.file_path` on the Write matcher only —
+an Edit call (param `filePath`, different matcher) is invisible to it, and Bash heredoc writes are refused
+outright while `plan_written=false`; (2) `apply_patch` is a Claude-ism, not a binary here — a Bash
+`apply_patch` must be the ENTIRE command (no trailing reads) or the gate denies it as a compound write,
+and it fails at exec anyway; (3) after a peer-review inbound the tracker loses per-stage records from
+earlier in the day, so the [Fix Report] dispatch may demand a PLAN_REVIEW "for the current cycle" even
+though the plan was approved twice — one fresh one-round re-certification codex pass (new thread,
+re-certify-as-executed framing) satisfies it; and the critique delivery gate hashes every artifact codex
+attested in its last `### Attested` block, so ANY later edit to an attested file (even a reviewer-suggested
+one-liner) invalidates the approve and blocks the next delivery marker — budget one cheap re-attest
+codex-reply after applying review fixes ([slang-fixer gate mechanics: plan-tracker Write-only, critique hash coupling, per-cycle stage records](../learnings/1796573965978-slang-fixer-gate-mechanics-plan-tracker-write-only.md),
+[opencode harness: plan gate records only Write-tool calls](../learnings/1796593787458-opencode-harness-plan-gate-records-only-write-tool.md)).
 
 ## Freshness-gate re-record traps: comparison operators, pkill self-match, append-only attempt logs
 
@@ -249,7 +262,7 @@ trust the state file: check `critique_verdicts`/`critique_attested` in
 `/workspace/.claude/workflow-state.json` and hash-verify the delivered files rather than re-running
 codex ([never edit codex-attested artifacts after approve — route advisories via send_file cover text](../learnings/1795144021884-never-edit-codex-attested-artifacts-after-approve-.md)).
 
-**Source learnings (30):**
+**Source learnings (32):**
 - [harness hooks false-positive on read-only queries](../learnings/1794814232168-harness-hooks-false-positive-on-read-only-github-q.md) — also carries the 401/GH_TOKEN infra-outage + unauth fallback facts
 - [gate burns denials on read-only /pulls reads](../learnings/1794814240187-critique-gate-burns-denials-on-read-only-pulls-api.md)
 - [plan-tracker wants Write not Edit; re-hash](../learnings/1794855941188-critique-gate-mechanics-plan-tracker-wants-write-n.md)
@@ -280,3 +293,5 @@ codex ([never edit codex-attested artifacts after approve — route advisories v
 - [pr-description gate: write the body file in an earlier step, never in the same bash command](../learnings/1795942123760-pr-description-gate-write-the-body-file-in-an-earl.md) — same-command write + `gh pr edit --body-file` exits 2 before running, so the write never lands; Write the body first; description disclaimer added by hand
 - [codex re-attest after advisory edits; grep-count test lanes](../learnings/1795941411596-codex-re-attest-after-advisory-edits-grep-count-te.md) — one codex-reply round re-attests fresh hashes after advisory edits (#14763); never copy a reviewer's prose counts into a verdict — grep-count them
 - [Comment gate refusal kills the whole bash command — write the body file in a separate step](../learnings/1796074234057-comment-gate-refusal-kills-the-whole-bash-command-.md) — a refused `gh api -F body=@file` chain never writes the heredoc body; Write body → OUTPUT_REVIEW → post
+- [slang-fixer gate mechanics: plan-tracker Write-only, critique hash coupling, per-cycle stage records](../learnings/1796573965978-slang-fixer-gate-mechanics-plan-tracker-write-only.md) — #14887 (12-06): Edit of plan file doesn't set plan_written after reset; attested-hash gate trips on any post-approve edit; per-cycle stage records reset after peer-review inbound — one re-cert codex pass clears it
+- [opencode harness: plan gate records only Write-tool calls](../learnings/1796593787458-opencode-harness-plan-gate-records-only-write-tool.md) — #14887 (12-06): hook reads tool_input.file_path on Write only; apply_patch is a Claude-ism (must be the whole command, fails at exec); codex rounds record only with the sentinel developer-instructions block

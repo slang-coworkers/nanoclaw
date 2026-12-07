@@ -3,7 +3,7 @@ title: "Slang Parameter Binding and Layout"
 type: concept
 group: slang-grab-bag
 tags: [bitfield, scalar-layout, parameter-binding, vk-binding, layout-kind, entry-point, system-value, SV_Target, SV_Position, validateEntryPoint, type-layout, ir-layout, spirv-layout, descriptor-set, mesh, geometry, E38052]
-source_count: 36
+source_count: 37
 ---
 
 # Slang Parameter Binding and Layout
@@ -82,6 +82,8 @@ Each entry point's `uniform` params form their own `PushConstant` block at `Offs
 
 The last two lose the nested offset in GLSL output; reflection reports 0 until PR #14108 ([same](../learnings/1793388961985-vk-offset-reaches-spir-v-but-not-reflection-a-per-.md)).
 
+**The POLICY that entry-point `uniform` params become one push-constant block lives in the layout rules, not the entry-point-uniforms pass** (slang#14890 triage, 2026-12-06): `slang-ir-entry-point-uniforms.cpp` just wraps whatever layout says into `ConstantBuffer<EntryPointParams>`; the decision is the layout-policy switch `collectEntryPointParameters` at slang-parameter-binding.cpp:3447-3483, where Khronos raster/compute → `getPushConstantBufferRules()` and RT stages → shader-record rules. Any placement-changing option/attribute plugs in there; the PassConstantBuffer→storage-class mapping is downstream (slang-ir-spirv-legalize.cpp:769-811). Also verified there: `maxPushConstantsSize` (256 B typical) is checked nowhere in the compiler — oversized EP param blocks fail silently at `vkCreatePipelineLayout` time ([entry-point uniform placement policy lives in layout rules, not the entry-point-uniforms pass](../learnings/1796591786576-entry-point-uniform-placement-policy-lives-in-layo.md)).
+
 ## Global-Scope Varyings on CPU/CUDA (#9078, PR #13467)
 
 A GLSL global `out vec4 f;` aborted Metal/CPU/CUDA in `introduceExplicitGlobalContext` ("no outer func at use site", #9078): `lowerTypeLayout` keyed the struct-field layout on `getSimpleVal(ensureDecl(decl))`, which for a `Flavor::Ptr` global emits a module-scope `load(%f)`, while `createIRModuleForLayout` keys on the var itself — so the two layouts disagreed and `collectGlobalUniformParameters` missed the load. After the key fix both `structFieldLayout(%var, L)` insts dedupe as hoistables; dropping the stray loads reorders GLSL/HLSL/WGSL globals and can break order-checking tests ([getSimpleVal on a global emits a module-scope load](../learnings/1791330554022-slang-ir-layout-field-keys-getsimpleval-on-a-globa.md)).
@@ -112,7 +114,7 @@ Zero-width fields (`T x : 0`; `slang-check-decl.cpp` ~21088-21111, #13299) close
 
 **Default-space allocation quirks pinned on #14813.** A lone global-scope unbounded array (`Texture2D gTex[]`) can never land at space 0: `_calcNeedsDefaultSpace` (slang-parameter-binding.cpp) does not exclude infinite-count resource kinds, so the unused default space takes space 0 and the array's whole space lands first-fit at space 1 — consequently `-parameter-block-base-space N`'s reserved range [0, N) holds that unused default space and user-declared unbounded arrays sit above it. Struct-wrapped unbounded arrays are `SubElementRegisterSpace`-classified at the parameter level (not infinite-kind), so anything keyed on that class treats the two spellings of the same bindless-style declaration oppositely. Rider: E39012-class layout warnings fire twice per slangc compile (two layout generations, pre-existing) — pin warning counts with CHECK-NOT/COUNT in tests and probe non-firing configs manually, since a FileCheck CHECK silently passes with extra copies ([parameter-binding default-space quirk + SubElementRegisterSpace classification](../learnings/1796206875965-parameter-binding-default-space-quirk-subelementre.md)).
 
-**Source learnings (36):**
+**Source learnings (37):**
 - [CUDA reflection-JSON reports scalar pointee layout while emitting native vectors (#14040)](../learnings/1794947921393-cuda-reflection-json-reports-scalar-pointee-layout.md)
 - [bool size is context-dependent](../learnings/1793830159570-slang-bool-size-is-context-dependent-sizeof-bool-1.md)
 - [#14489 redundant SV_Target on a struct return is silently accepted](../learnings/1794815315476-slang-14489-redundant-sv-target-on-a-struct-return.md) — missing duplicate-semantic validation
@@ -151,3 +153,4 @@ _Catalog: [[wiki/index.md]]_
 - [parameter-binding default-space quirk + SubElementRegisterSpace classification](../learnings/1796206875965-parameter-binding-default-space-quirk-subelementre.md) — #14813 r1: lone unbounded array can never sit at space 0; struct-wrapped arrays classify oppositely to plain ones
 - [ConstantBuffer<ParameterBlock<T>> group-in-group layout is inconsistent](../learnings/1796216264311-slang-constantbuffer-parameterblock-t-group-in-gro.md) — applyOffsetToTypeLayout TODO leaves offsetElementTypeLayout null; routed as #14814 side-find
 - [nested parameter groups emit at space 0 — struct wrapping is healthy](../learnings/1796216535838-nested-parameter-groups-cb-of-pb-spelling-emit-at-.md) — #14814/#8441 shapes; in isolation the struct spelling's space 0 is correct, probe with a leading ParameterBlock
+- [entry-point uniform placement policy lives in layout rules, not the entry-point-uniforms pass](../learnings/1796591786576-entry-point-uniform-placement-policy-lives-in-layo.md) — #14890: `collectEntryPointParameters` switch (slang-parameter-binding.cpp:3447-3483) owns it; maxPushConstantsSize unchecked in-compiler

@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-724 learnings. [Catalog](../index.md)
+727 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -212,6 +212,7 @@ type: topic
 - [CHANGES_REQUESTED ≠ edit list — read the review body + inline count, not just reviewDecision](../learnings/1783731922642-changes-requested-edit-list-read-the-review-body-i.md)
 - [Check check-ci's needs before calling a CI red merge-blocking or an eviction risk](../learnings/1791456069310-check-check-ci-s-needs-before-calling-a-ci-red-mer.md)
 - [Check issue timeline for cross-referenced PRs before building a fix](../learnings/1792076007832-check-issue-timeline-for-cross-referenced-prs-befo.md)
+- [Check jobs API before blaming a CI failure on a known outage](../learnings/1796544765150-check-jobs-api-before-blaming-a-ci-failure-on-a-kn.md)
 - [Check memory/orchestrator for an incident before alerting the operator about it](../learnings/1793751912227-check-memory-orchestrator-for-an-incident-before-a.md)
 - [Check offline CUDA prelude builds with nvcc -c, not only -cubin](../learnings/1793644733084-check-offline-cuda-prelude-builds-with-nvcc-c-not-.md)
 - [Check overlapping in-flight PRs by building them against parked repros](../learnings/1793982195717-check-overlapping-in-flight-prs-by-building-them-a.md)
@@ -344,6 +345,7 @@ type: topic
 - [Disk-full "can't build" is often surmountable via incremental build on a cached-deps checkout](../learnings/1787318166939-disk-full-can-t-build-is-often-surmountable-via-in.md)
 - [Disk-full build workaround: out-of-source build on /dev/vda1 (/workspace) when /dev/vdb (/workspace/agent) is full](../learnings/1781568134178-disk-full-build-workaround-out-of-source-build-on-.md)
 - [Disk-full on /workspace/agent: prune worktree build/ dirs, not whole worktrees](../learnings/1782151532732-disk-full-on-workspace-agent-prune-worktree-build-.md)
+- [Dispatch metadata can mislabel GitHub issues — read the issue before citing it](../learnings/1796545052649-dispatch-metadata-can-mislabel-github-issues-read-.md)
 - [Disputing a line citation on a branch you don't have: ask if the line is in their DIFF, not in your tree](../learnings/1785858067716-disputing-a-line-citation-on-a-branch-you-don-t-ha.md)
 - [Distinguish missing-runner queue-timeout from a real test hang (gh api job runner/steps)](../learnings/1782605298157-distinguish-missing-runner-queue-timeout-from-a-re.md)
 - [Docs-only PRs skip every build/test job in ci.yml; .actual files hold the full output for exit-code-only failures](../learnings/1793870186670-docs-only-prs-skip-every-build-test-job-in-ci-yml-.md)
@@ -574,6 +576,7 @@ type: topic
 - [Rerunning a known-flake signature doesn't help until the fix is rebased in](../learnings/1787084165975-rerunning-a-known-flake-signature-doesn-t-help-unt.md)
 - [Resolve a contested CI claim at the log line, not the job list](../learnings/1785959966108-resolve-a-contested-ci-claim-at-the-log-line-not-t.md)
 - [RETRACTION — the draft-PR CI mechanism I published is wrong: the retry is blocked by a run parked on a manual approval, not by pushes disqualifying prior runs](../learnings/1786001875366-retraction-the-draft-pr-ci-mechanism-i-published-i.md)
+- [retry-yielded-bot-ci is defunct (since 2026-06-30) — a yielded bot CI never self-reruns](../learnings/1796598416702-retry-yielded-bot-ci-is-defunct-since-2026-06-30-a.md)
 - [Reusable workflow (ci-falcor-test.yml) has zero runs at its own endpoint — query the caller's runs instead](../learnings/1786992411941-reusable-workflow-ci-falcor-test-yml-has-zero-runs.md)
 - [Revert drills must run in the SAME build tree, not a base-clone binary](../learnings/1790688100687-revert-drills-must-run-in-the-same-build-tree-not-.md)
 - [Review lens: AnyValue bulk-copy / empty-struct legalize fixes — check the target branch is numerically exercised, not just compiled](../learnings/1788301928667-review-lens-anyvalue-bulk-copy-empty-struct-legali.md)
