@@ -110,6 +110,17 @@ kind, group, variant, repeat count, model or guidance differs from the job's `co
 and a new run that reuses the id of a job that already ran. A resume skips the leftover
 check: the job's own answers are expected in the workspace.
 
+## Stop
+
+`eval_run.py stop <job id> [--reports <dir>] [--reason <text>]` writes a `STOP` marker into
+the job's directory. On the host the reports directory is
+`groups/<driver folder>/reports`. The running runner stops at its next poll: it does not
+dispatch the remaining trials (`skipped`), stops waiting for the running ones (`unknown`),
+writes the report as `stopped` and exits 2. From then on `--resume` and a new run under
+the same job id are refused. When a runner exits saying the job was stopped by the
+operator, report that and end; never restart it. Trials already running finish on their
+own; reset the eval group only after its containers have exited.
+
 ## Compare a variant to a baseline
 
 Run the variant job with `--compare <baseline job id>`. The report pairs each task (mean over

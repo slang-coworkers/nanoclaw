@@ -21,7 +21,9 @@ and writes groups/<folder>/.eval-reset.json, which eval_run.py requires before a
 Shared learnings and wiki pages other coworkers wrote are not moved: eval_run.py lists the
 ones that name a planned task's pull request in the job's `frozen.shared_mentions`.
 
-It refuses while a container of the group runs (a live trial would lose its files).
+It refuses while a container of the group runs (a live trial would lose its files, and Claude
+Code would write its session metadata back into a moved transcript), and when docker cannot be
+asked. After the moves it drops the memory/index.md lines that name a note no longer there.
 Python 3.9+, standard library only; imports the lists from eval_run.py beside it.
 """
 
@@ -54,14 +56,42 @@ def group_id_of(root: str, folder: str) -> str | None:
     return row[0] if row else None
 
 
+# The label the host puts on every agent container (src/drivers/types.ts GROUP_FOLDER_LABEL).
+# Container names carry an install prefix and the session, not the folder, so the label is
+# the only reliable way to find a group's containers.
+GROUP_FOLDER_LABEL = "nanoclaw-group-folder"
+
+
 def running_containers(folder: str) -> list[str]:
-    """Names of running containers of the group (`nanoclaw-<folder>-<session>-<time>`)."""
+    """Names of the running containers of the group, found by GROUP_FOLDER_LABEL. Raises
+    RuntimeError when docker cannot be asked: a reset that cannot see the containers must
+    not assume there are none, because Claude Code in a live container writes its session
+    metadata back into the transcript the reset just moved."""
     try:
-        r = subprocess.run(["docker", "ps", "--format", "{{.Names}}"], capture_output=True, text=True, timeout=20,
-                           check=False)
-    except (OSError, subprocess.SubprocessError):
-        return []
-    return [n for n in r.stdout.split() if f"-{folder}-" in n]
+        r = subprocess.run(["docker", "ps", "--filter", f"label={GROUP_FOLDER_LABEL}={folder}", "--format",
+                            "{{.Names}}"], capture_output=True, text=True, timeout=20, check=False)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError(f"docker ps failed: {exc}") from exc
+    if r.returncode != 0:
+        raise RuntimeError(f"docker ps failed: {r.stderr.strip() or r.returncode}")
+    return r.stdout.split()
+
+
+def prune_memory_index(group_dir: str, dest: str) -> int:
+    """Drop the list lines of memory/index.md that name a note no longer in memory/ (the
+    reset just moved it), keeping the original in `dest`; returns how many lines went."""
+    dangling = er.dangling_index_lines(group_dir)
+    if not dangling:
+        return 0
+    index = os.path.join(group_dir, er.MEMORY_INDEX)
+    os.makedirs(dest, exist_ok=True)
+    shutil.copy2(index, os.path.join(dest, "index.md"))
+    with open(index, encoding="utf-8") as fh:
+        lines = fh.read().splitlines(keepends=True)
+    drop = set(dangling)
+    with open(index, "w", encoding="utf-8") as fh:
+        fh.writelines(ln for ln in lines if ln.rstrip("\r\n") not in drop)
+    return len(dangling)
 
 
 def git(checkout: str, *args: str, **kw) -> subprocess.CompletedProcess:
@@ -92,7 +122,8 @@ def plan(root: str, folder: str, group_id: str) -> dict:
         branches, changes = er.local_branches(checkout), er.checkout_changes(checkout)
         if branches or changes:
             checkouts.append({"dir": checkout, "branches": branches, "changes": changes})
-    return {"group_dir": group_dir, "claude_dir": claude_dir, "paths": paths, "checkouts": checkouts}
+    return {"group_dir": group_dir, "claude_dir": claude_dir, "paths": paths, "checkouts": checkouts,
+            "dangling": er.dangling_index_lines(group_dir)}
 
 
 def label(root: str, base: str, rel: str) -> str:
@@ -157,10 +188,17 @@ def main(argv=None) -> int:
     for c in todo["checkouts"]:
         print(f"checkout {os.path.relpath(c['dir'], root)}: {len(c['branches'])} extra branch(es), "
               f"{len(c['changes'])} uncommitted change(s)")
+    for line in todo["dangling"]:
+        print(f"memory/index.md lists a missing note: {line.strip()[:100]}")
+    dirty = todo["paths"] or todo["checkouts"] or todo["dangling"]
     if not args.reset:
-        print("clean" if not (todo["paths"] or todo["checkouts"]) else "run again with --reset to move these aside")
-        return 0 if not (todo["paths"] or todo["checkouts"]) else 1
-    live = running_containers(args.folder)
+        print("clean" if not dirty else "run again with --reset to move these aside")
+        return 0 if not dirty else 1
+    try:
+        live = running_containers(args.folder)
+    except RuntimeError as exc:
+        print(f"refused: cannot tell whether {args.folder} has a running container ({exc})", file=sys.stderr)
+        return 2
     if live:
         print(f"refused: {args.folder} has a running container ({', '.join(live)}); reset between jobs",
               file=sys.stderr)
@@ -171,7 +209,10 @@ def main(argv=None) -> int:
         move_aside(os.path.join(base, rel), os.path.join(dest, label(root, base, rel)))
     for c in todo["checkouts"]:
         reset_checkout(c, os.path.join(dest, "checkouts", os.path.relpath(c["dir"], root)))
-    stamp = {"at": stamp_at, "quarantine": dest, "moved": len(todo["paths"]),
+    pruned = prune_memory_index(todo["group_dir"], os.path.join(dest, "memory-index"))
+    if pruned:
+        print(f"memory/index.md: dropped {pruned} line(s) naming notes that were moved (original kept in the quarantine)")
+    stamp = {"at": stamp_at, "quarantine": dest, "moved": len(todo["paths"]), "index_lines_dropped": pruned,
              "checkouts": [os.path.relpath(c["dir"], root) for c in todo["checkouts"]]}
     with open(os.path.join(todo["group_dir"], er.RESET_STAMP), "w", encoding="utf-8") as fh:
         json.dump(stamp, fh, indent=2)

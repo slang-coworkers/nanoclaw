@@ -1056,6 +1056,54 @@ class ResumeTest(unittest.TestCase):
         self.assertIn("continue it with --resume job-9", r.stderr)
 
 
+class StopTest(unittest.TestCase):
+    """`eval_run.py stop <job>` ends a job for good: the running runner stops at its next
+    poll and a driver that restarts it with --resume is refused."""
+
+    setUp, tearDown, cfg, write_answer = JobTest.setUp, JobTest.tearDown, JobTest.cfg, JobTest.write_answer
+
+    def test_a_running_job_stops_at_the_marker_and_reports_stopped(self):
+        write_task(self.bank, "slang-1", "triage")
+        write_task(self.bank, "slang-2", "triage")
+        tasks = er.load_bank(self.bank, "triage")
+        reports = self.reports
+
+        def on_dispatch(task, repeat):
+            # The first trial never answers; the operator stops the job while it runs.
+            if (task.id, repeat) == ("slang-1", 1):
+                self.assertEqual(er.main(["stop", "job-1", "--reports", reports, "--reason", "abandoned"]), 0)
+        dispatcher = FakeDispatcher(on_dispatch)
+        job = er.EvalJob(self.cfg(concurrency=1), tasks, dispatcher, er.Budget(300.0, lambda s: None, 1.5),
+                         clock=self.clock, sleep=self.clock.sleep)
+        by = {t.trial_id: t for t in job.run_all()}
+        self.assertEqual([c[0] for c in dispatcher.calls], ["slang-1#r1"])
+        self.assertEqual(by["slang-1#r1"].status, er.UNKNOWN)
+        self.assertIn("stopped by the operator at", by["slang-1#r1"].reason)
+        self.assertIn("abandoned while the trial ran", by["slang-1#r1"].reason)
+        self.assertEqual({by[f"slang-{i}#r{k}"].status for i in (1, 2) for k in (1, 2, 3)} - {er.UNKNOWN}, {er.SKIPPED})
+        summary = er.write_job(self.cfg(), job)
+        self.assertEqual(summary["status"], "stopped")
+        self.assertIn("abandoned", summary["operator_stop"])
+        self.assertIn("abandoned", read_text(job.job_dir, "scorecard.html"))
+
+    def test_resume_and_a_fresh_run_of_a_stopped_job_are_refused(self):
+        write_manifest(self.bank, [write_task(self.bank, "slang-1", "triage")])
+        os.makedirs(os.path.join(self.reports, "evals", "job-9"))
+        with open(os.path.join(self.reports, "evals", "job-9", er.JOURNAL), "w") as fh:
+            fh.write(json.dumps({"trial_id": "slang-1#r1", "status": er.RUNNING}) + "\n")
+        stop = subprocess.run([sys.executable, os.path.join(HERE, "eval_run.py"), "stop", "job-9", "--reports",
+                               self.reports], capture_output=True, text=True, check=False)
+        self.assertEqual(stop.returncode, 0, stop.stderr)
+        self.assertIn("--resume job-9 is refused from now on", stop.stdout)
+        argv = [sys.executable, os.path.join(HERE, "eval_run.py"), "--bank", self.bank, "--kind", "triage",
+                "--group", "g", "--group-dir", self.group_dir, "--reports", self.reports]
+        for extra in (["--resume", "job-9"], ["--job-id", "job-9"]):
+            r = subprocess.run(argv + extra, capture_output=True, text=True, check=False)
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertIn("job job-9 was stopped by the operator at", r.stderr)
+            self.assertIn("it is not resumed or restarted", r.stderr)
+
+
 class CliTest(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="eval-cli.")
