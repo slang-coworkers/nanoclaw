@@ -16,6 +16,7 @@ the spend under a cap, and writes a job report that `nanoclaw-metrics.py` re-emi
   python3 eval_run.py ... --retry-from <job-id>           # re-run that job's timeouts/errors once
   python3 eval_run.py ... --resume <job-id>               # continue a job whose run died (journal.jsonl)
   python3 eval_run.py stop <job-id> [--reports DIR]       # stop a job for good (no resume afterwards)
+  python3 eval_run.py --kind review --pipeline reviewer-a ... # review trials run the production Reviewer A
 
 The models are probabilistic, so one trajectory is never compared to one trajectory:
 every task runs `--repeats` times (default 3 for triage, 2 for fixer) as independent
@@ -62,6 +63,21 @@ unresolved, never passed off as an id), the group's provider settings, the skill
 (the `github-ref` / `github-tree-sha` stamps of every installed skill) and each task's
 base commit from the manifest.
 
+Review pipelines (`--pipeline`, review kind only):
+  direct      the eval copy reads the instruction (description plus diff) and writes its
+              own review to answer.json.
+  reviewer-a  the trial runs the production review pipeline, Reviewer A of
+              /slang-pr-review (the slang-pr-review-runner skill: repro.sh, REVIEW.md and
+              the six .claude/agents reviewers), on the task's change. The runner stages
+              each task's change.patch, description and base commit (never the metadata)
+              under `<inputs-dir>/<job-id>/<task-id>/`, which the eval group mounts
+              read-only at `--inputs-mount`; the prompt only tells the eval copy to start
+              review_trial.py on them and wait. review_trial.py checks the guidance
+              fingerprint, reviews in a detached worktree at the base commit carrying the
+              arm's guidance files, converts final-review.md to answer.json within
+              `--answer-cap-chars`, and records provenance in reviewer-a.json, whose nested
+              CLI cost the budget adds to the session's own.
+
 Outputs under `<reports>/evals/` (default /workspace/agent/reports/evals/):
   <job-id>/job.json, trials.jsonl, scorecard.html, config.json, result.json,
   <job-id>/trials/<task>#r<k>__<hex>/{config.json,result.json,verifier/reward.txt}  (Harbor-style)
@@ -94,6 +110,7 @@ import math
 import os
 import random
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -114,6 +131,21 @@ DEFAULT_VERIFIER_TIMEOUT_SEC = 300
 # one check run before calling the trial unknown.
 DEFAULT_CI_GRACE_SEC = 900
 FALLBACK_COST_USD = {"triage": 1.5, "fixer": 20.0, "reply": 1.5, "review": 3.0}
+# The review pipelines. `reviewer-a` runs the production Reviewer A inside the trial: it
+# takes 60 to 95 minutes and its nested `claude --print` spends far more than a direct
+# review, so its trials get a longer timeout and a larger per-trial estimate.
+PIPELINES = ("direct", "reviewer-a")
+REVIEWER_A_TIMEOUT_SEC = 7200
+REVIEWER_A_FALLBACK_COST_USD = 20.0
+DEFAULT_INPUTS_MOUNT = "/workspace/extra/eval-inputs"
+# Where the eval group finds the scripts: its skills directory links the eval-runner skill
+# and the arm's pinned slang-pr-review-runner.
+EVAL_SKILLS_DIR = "/home/node/.claude/skills"
+# Written by review_trial.py next to answer.json: what Reviewer A ran on and what it cost.
+REVIEWER_A_PROVENANCE = "reviewer-a.json"
+# The files of a Reviewer A run the runner keeps in the trial directory.
+REVIEWER_A_ARTIFACTS = (REVIEWER_A_PROVENANCE, "reviewer-a/final-review.md", "reviewer-a/tool-uses.jsonl",
+                        "reviewer-a/prompt.txt")
 DEFAULT_REPEATS = {"triage": 3, "fixer": 2, "reply": 3, "review": 2}
 # Kinds whose deliverable is an answer.json on the eval group mount, scored by the bank's verifier.
 FILE_KINDS = ("triage", "reply", "review")
@@ -356,6 +388,80 @@ def build_prompt(task: Task, repeat: int, fork: str) -> str:
     return f"{task.instruction}\n\n---\n{contract}"
 
 
+DESCRIPTION_HEADING = "## The change as the author submitted it"
+# The bank's sentence that ends the author's description and introduces the diff.
+DESCRIPTION_END_RE = re.compile(r"^The change is a pull request against", re.MULTILINE)
+
+
+def task_description(task: Task) -> tuple[str, str]:
+    """The title and the author's description of a review task, read from its instruction:
+    the title from the `# Review: <title>` heading, the description from the section under
+    DESCRIPTION_HEADING up to the paragraph that introduces the diff. They are what the
+    pull request showed its reviewers, and nothing from the hidden metadata."""
+    text = task.instruction
+    m = re.match(r"#\s*Review:\s*(.+)", text)
+    title = m.group(1).strip() if m else task.id
+    start = text.find(DESCRIPTION_HEADING)
+    body = ""
+    if start >= 0:
+        rest = text[start + len(DESCRIPTION_HEADING):]
+        end = DESCRIPTION_END_RE.search(rest)
+        body = (rest[:end.start()] if end else rest.split("```diff", 1)[0]).strip()
+    return title, body
+
+
+def task_patch(task: Task) -> str:
+    """The path of the task's change: environment/change.patch, the diff the instruction
+    shows, against the task's base commit."""
+    return os.path.join(task.dir, "environment", "change.patch")
+
+
+def stage_inputs(inputs_dir: str, job_id: str, task: Task) -> dict:
+    """Write the inputs a Reviewer A trial reads to `<inputs_dir>/<job_id>/<task id>/`:
+    change.patch, and task.json with the task id, the base commit, the patch's sha256, the
+    title and the author's description. The task's metadata, tests and solution are the
+    answer key and are never copied. Returns task.json."""
+    with open(task_patch(task), "rb") as fh:
+        patch = fh.read()
+    title, body = task_description(task)
+    doc = {"task_id": task.id, "base_commit": task.base_commit, "diff_sha256": hashlib.sha256(patch).hexdigest(),
+           "title": title, "body": body}
+    out = os.path.join(inputs_dir, job_id, task.id)
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, "change.patch"), "wb") as fh:
+        fh.write(patch)
+    _write_json(os.path.join(out, "task.json"), doc)
+    return doc
+
+
+def build_reviewer_a_prompt(task: Task, repeat: int, job_id: str, inputs_mount: str, guidance_id: str,
+                            cap_chars: int) -> str:
+    """The prompt of a Reviewer A trial. The eval copy reviews nothing itself: it starts
+    review_trial.py on the staged inputs and waits for the detached run, and the script
+    writes answer.json. The instruction is left out, so the copy has no diff of its own to
+    review and its own reading of the change cannot reach the answer."""
+    tid = trial_id(task.id, repeat)
+    answer = f"/workspace/agent/eval/{task.id}/r{repeat}"
+    script = f"{EVAL_SKILLS_DIR}/eval-runner/scripts/review_trial.py"
+    wait = f"{EVAL_SKILLS_DIR}/slang-pr-review-runner/scripts/wait-run.sh"
+    return (
+        f"Evaluation trial id: {tid}.\n"
+        f"You are an evaluation copy. This trial runs the production review pipeline (Reviewer A, the "
+        f"slang-pr-review-runner skill) on a staged change; you do not review the change yourself.\n\n"
+        f"1. Run exactly:\n"
+        f"   python3 {script} start --inputs {inputs_mount}/{job_id}/{task.id} --answer-dir {answer} "
+        f"--expect-guidance {guidance_id} --cap-chars {cap_chars}\n"
+        f"   It prints the run directory and returns at once.\n"
+        f"2. Run `bash {wait} <run directory> --timeout 480` again and again while it exits 124. The review "
+        f"takes 60 to 95 minutes.\n"
+        f"3. When it exits with any other code, stop and reply with one line naming that code.\n\n"
+        f"The script writes {answer}/answer.json itself, also when the review fails. Only when step 1 prints "
+        f"no run directory, write {{\"error\": \"<its output>\"}} to {answer}/answer.json. Otherwise do not "
+        f"write, edit or delete anything under /workspace/agent/eval/. Do not post a review, comment on or label "
+        f"any pull request, and do not message anyone."
+    )
+
+
 # --------------------------------------------------------------------------- effects
 
 
@@ -587,9 +693,15 @@ RESET_STAMP = ".eval-reset.json"
 # A pull request number as learnings and wiki pages spell it: pr-123, PR #123, pull/123.
 PR_MENTION_RE = re.compile(r"(?:\bpr[-_ ]?#?|pull/|#)(\d{3,6})\b", re.IGNORECASE)
 DEFAULT_SHARED = "/workspace/shared"
-# The files an eval copy reads as its working rules from its shared checkout, plus the
-# group's own prepend; together they are the guidance a job measures.
-GUIDANCE_FILES = ("slang/CLAUDE.md", "slang/REVIEW.md", "slang/AGENTS.md", "instructions.prepend.md")
+# The repository guidance in the group's slang checkout, as paths inside the checkout; a
+# path ending in "/" is a directory and stands for every file under it. The eval copy reads
+# them as its working rules, and Reviewer A reads REVIEW.md, CLAUDE.md and its imports, and
+# the reviewer agents and review skills under .claude/. review_trial.py overlays exactly
+# these onto the worktree it reviews in, so the fingerprint and the overlay name one set.
+GUIDANCE_OVERLAY = ("CLAUDE.md", "AGENTS.md", "REVIEW.md", ".github/copilot-instructions.md", ".claude/",
+                    "docs/design/", "docs/diagnostic-guidelines.md", "docs/diagnostics.md")
+# The guidance a job measures: the checkout's guidance plus the group's own prepend.
+GUIDANCE_FILES = tuple("slang/" + p for p in GUIDANCE_OVERLAY) + ("instructions.prepend.md",)
 
 
 MEMORY_INDEX = "memory/index.md"
@@ -743,16 +855,30 @@ def reset_stamp(group_dir: str) -> dict | None:
     return doc if isinstance(doc, dict) else None
 
 
+def guidance_paths(root: str, entries: tuple[str, ...]) -> list[str]:
+    """The files under `root` that `entries` name, as sorted relative paths: a plain entry
+    when it is a file, and every file below a directory entry (one ending in "/")."""
+    out = []
+    for rel in entries:
+        p = os.path.join(root, rel)
+        if rel.endswith("/"):
+            for base, dirs, files in os.walk(p):
+                dirs.sort()
+                out.extend(os.path.relpath(os.path.join(base, f), root) for f in files)
+        elif os.path.isfile(p):
+            out.append(rel)
+    return sorted(out)
+
+
 def guidance_fingerprint(group_dir: str) -> dict:
-    """The guidance the eval copy reads: a sha256 prefix per present GUIDANCE_FILES
-    entry, and `id`, one hash over all of them. A trial that runs `git checkout` in the
-    shared checkout, or edits a rules file there, changes it for every later trial."""
+    """The guidance the eval copy reads: a sha256 prefix per present GUIDANCE_FILES file,
+    and `id`, one hash over all of them. A trial that runs `git checkout` in the shared
+    checkout, or edits a rules file or a reviewer agent there, changes it for every later
+    trial."""
     files = {}
-    for rel in GUIDANCE_FILES:
-        p = os.path.join(group_dir, rel)
-        if os.path.isfile(p):
-            with open(p, "rb") as fh:
-                files[rel] = hashlib.sha256(fh.read()).hexdigest()[:16]
+    for rel in guidance_paths(group_dir, GUIDANCE_FILES):
+        with open(os.path.join(group_dir, rel), "rb") as fh:
+            files[rel] = hashlib.sha256(fh.read()).hexdigest()[:16]
     return {"id": hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:12], "files": files}
 
 
@@ -971,7 +1097,10 @@ class Budget:
     until MIN_COST_SAMPLES finished sessions have readings, then the larger of the
     fallback and their mean, so a job whose trials cost more than the guess stops on
     what they actually cost. Without any cost signal the cap degrades to
-    floor(cap / fallback) trials. Every repeat is its own session and counts."""
+    floor(cap / fallback) trials. Every repeat is its own session and counts. A session
+    can also carry `extra` spend that its cost row does not see: the nested `claude
+    --print` a Reviewer A trial starts reports its cost only in its own stream, and
+    `add_extra` adds that to the session's reading."""
 
     MIN_COST_SAMPLES = 3
 
@@ -980,6 +1109,7 @@ class Budget:
         self.cost_reader = cost_reader
         self.fallback_usd = fallback_usd
         self.costs: dict[str, float | None] = {}
+        self.extra: dict[str, float] = {}
         self.finished: set[str] = set()
         self.cost_signal_seen = False
 
@@ -989,8 +1119,20 @@ class Budget:
             self.finished.add(session_id)
         return self.refresh(session_id)
 
+    def add_extra(self, session_id: str, usd: float) -> None:
+        """Count `usd` of spend outside the session's cost row (a nested CLI) for it."""
+        if session_id:
+            self.extra[session_id] = usd
+            self.costs.setdefault(session_id, None)
+            self.cost_signal_seen = True
+
+    def cost(self, session_id: str) -> float | None:
+        """The session's known spend: its reading plus its extra, or None when neither is known."""
+        v, extra = self.costs.get(session_id), self.extra.get(session_id)
+        return None if v is None and extra is None else (v or 0.0) + (extra or 0.0)
+
     def estimate_usd(self) -> float:
-        done = [v for s, v in self.costs.items() if s in self.finished and v is not None]
+        done = [self.cost(s) for s in self.costs if s in self.finished and self.cost(s) is not None]
         if len(done) < self.MIN_COST_SAMPLES:
             return self.fallback_usd
         return max(self.fallback_usd, sum(done) / len(done))
@@ -1004,15 +1146,18 @@ class Budget:
             self.costs[session_id] = v
         else:
             self.costs.setdefault(session_id, None)
-        return self.costs.get(session_id)
+        return self.cost(session_id)
 
     def committed_usd(self) -> float:
         est = self.estimate_usd()
-        return sum((est if v is None else v) if s in self.finished else max(v or 0.0, est)
-                   for s, v in self.costs.items())
+        total = 0.0
+        for s in self.costs:
+            v = self.cost(s)
+            total += (est if v is None else v) if s in self.finished else max(v or 0.0, est)
+        return total
 
     def known_usd(self) -> float:
-        return sum(v for v in self.costs.values() if v is not None)
+        return sum(v for v in (self.cost(s) for s in self.costs) if v is not None)
 
     def can_dispatch(self) -> tuple[bool, str]:
         est = self.estimate_usd()
@@ -1098,6 +1243,8 @@ class JobConfig:
     ci_check: str | None = None
     answer_cap_chars: int = 0
     judge_model: str | None = None
+    pipeline: str = "direct"
+    inputs_mount: str = DEFAULT_INPUTS_MOUNT
 
 
 class EvalJob:
@@ -1157,6 +1304,8 @@ class EvalJob:
             trial = Trial.from_public(row, self.started_at)
             self.trials.append(trial)
             self.budget.refresh(trial.session_id)
+            if self.cfg.pipeline == "reviewer-a" and trial.status != RUNNING and trial.task_id in by_id:
+                self._reviewer_a_cost(by_id[trial.task_id], trial)
             if trial.status == RUNNING:
                 in_flight.append((by_id[trial.task_id], trial))
         self.started_at = min([self.started_at] + [t._started for t in self.trials])
@@ -1210,6 +1359,32 @@ class EvalJob:
         for _task, trial in in_flight:
             self._finish(trial, UNKNOWN, None, f"{why} while the trial ran")
 
+    def prompt(self, task: Task, repeat: int) -> str:
+        """The trial's prompt for the job's pipeline."""
+        if self.cfg.pipeline == "reviewer-a":
+            return build_reviewer_a_prompt(task, repeat, self.cfg.job_id, self.cfg.inputs_mount,
+                                           (self.frozen.get("guidance") or {}).get("id") or "",
+                                           self.cfg.answer_cap_chars)
+        return build_prompt(task, repeat, self.cfg.fork)
+
+    def _reviewer_a_cost(self, task: Task, trial: Trial) -> None:
+        """Add the nested CLI cost reviewer-a.json records to the trial's session, and keep
+        that file and the run's final review, tool calls and prompt in the trial directory."""
+        src = answer_dir(self.cfg.group_dir, task.id, trial.repeat)
+        try:
+            with open(os.path.join(src, REVIEWER_A_PROVENANCE), encoding="utf-8") as fh:
+                doc = json.load(fh)
+        except (OSError, ValueError):
+            doc = {}
+        usd = doc.get("nested_cost_usd") if isinstance(doc, dict) else None
+        if isinstance(usd, (int, float)):
+            self.budget.add_extra(trial.session_id, float(usd))
+        dest = os.path.join(self.job_dir, "trials", trial.trial_name, "agent")
+        for rel in REVIEWER_A_ARTIFACTS:
+            if os.path.isfile(os.path.join(src, rel)):
+                os.makedirs(dest, exist_ok=True)
+                shutil.copyfile(os.path.join(src, rel), os.path.join(dest, os.path.basename(rel)))
+
     def _new_trial(self, task: Task, repeat: int, **kw) -> Trial:
         attempt = self.attempts.get(trial_id(task.id, repeat), 1)
         name = f"{trial_id(task.id, repeat)}__{attempt}-{uuid.uuid4().hex[:4]}"
@@ -1217,7 +1392,7 @@ class EvalJob:
 
     def _dispatch(self, task: Task, repeat: int) -> Trial:
         trial = self._new_trial(task, repeat)
-        prompt = build_prompt(task, repeat, self.cfg.fork)
+        prompt = self.prompt(task, repeat)
         now = self.clock()
         trial._started = now
         trial.dispatched_at = iso(now)
@@ -1270,6 +1445,8 @@ class EvalJob:
                     answer = None
             if answer is not None:
                 trial.answer = answer
+                if self.cfg.pipeline == "reviewer-a":
+                    self._reviewer_a_cost(task, trial)
                 if "error" in answer and not {"subsystem", "severity", "next_step", "labels", "reply", "findings"} & set(answer):
                     self._finish(trial, ERROR, 0.0, f"agent reported: {str(answer.get('error'))[:200]}")
                     return True
@@ -1462,14 +1639,16 @@ def summarize(cfg: JobConfig, trials: list[Trial], budget: Budget, started_at: f
     tasks = aggregate_tasks(public, LOW_SIGNAL_GAP.get(cfg.kind, 1e-9))
     costs = [t.cost_usd for t in trials if t.cost_usd is not None]
     return {
-        "schema": SCHEMA, "job_id": cfg.job_id, "kind": cfg.kind, "variant": cfg.variant, "group": cfg.group,
+        "schema": SCHEMA, "job_id": cfg.job_id, "kind": cfg.kind, "variant": cfg.variant, "pipeline": cfg.pipeline,
+        "group": cfg.group,
         "fork": cfg.fork, "bank": cfg.bank, "repeats": cfg.repeats,
         "started_at": iso(started_at), "finished_at": iso(finished_at),
         "duration_sec": round(finished_at - started_at, 1),
         **headline(public, tasks, stopped_for_budget),
         "cost_usd": round(sum(costs), 4) if costs else None,
         "cost_known_sessions": len(costs),
-        "cost_signal": "ncl cost-cap status" if budget.cost_signal_seen else "none (fallback per-trial estimate)",
+        "cost_signal": ("ncl cost-cap status" + (" + nested review CLI" if budget.extra else "")
+                        if budget.cost_signal_seen else "none (fallback per-trial estimate)"),
         "cost_committed_usd": round(budget.committed_usd(), 4),
         "cost_estimate_usd": round(budget.estimate_usd(), 4),
         "budget_usd": cfg.budget_usd, "stopped_for_budget": stopped_for_budget,
@@ -1648,7 +1827,8 @@ def job_config(cfg: JobConfig, frozen: dict) -> dict:
     """The Harbor-style config.json of a job. A job writes it before its first dispatch
     and again at its end; `--resume` compares it with the resuming run's settings."""
     return {
-        "job_name": cfg.job_id, "agents": [{"name": cfg.group, "variant": cfg.variant, **frozen}],
+        "job_name": cfg.job_id,
+        "agents": [{"name": cfg.group, "variant": cfg.variant, "pipeline": cfg.pipeline, **frozen}],
         "datasets": [{"path": cfg.bank, "kind": cfg.kind}], "n_concurrent_trials": cfg.concurrency,
         "n_attempts": cfg.repeats, "budget_usd": cfg.budget_usd,
     }
@@ -1661,7 +1841,8 @@ def resume_conflicts(saved: dict, now: dict) -> list[str]:
     def pick(c: dict) -> dict:
         agent = (c.get("agents") or [{}])[0]
         return {"kind": (c.get("datasets") or [{}])[0].get("kind"), "group": agent.get("name"),
-                "variant": agent.get("variant"), "repeats": c.get("n_attempts"),
+                "variant": agent.get("variant"), "pipeline": agent.get("pipeline") or "direct",
+                "repeats": c.get("n_attempts"),
                 "model": ((agent.get("group") or {}).get("model") or {}).get("model_id"),
                 "guidance": (agent.get("guidance") or {}).get("id")}
     a, b = pick(saved), pick(now)
@@ -1835,7 +2016,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--fork", default=DEFAULT_FORK)
     p.add_argument("--budget-usd", type=float, default=300.0)
     p.add_argument("--fallback-cost-usd", type=float, help="per-trial estimate when a session's cost is unknown "
-                   "(default: 1.5 triage, 20 fixer)")
+                   "(default: 1.5 triage, 20 fixer, 3 review, 20 review with --pipeline reviewer-a)")
     p.add_argument("--concurrency", type=int, default=2)
     p.add_argument("--poll-interval", type=float, default=30.0)
     p.add_argument("--ci-grace-sec", type=int, default=DEFAULT_CI_GRACE_SEC)
@@ -1855,6 +2036,13 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
                    help="review kind: an answer whose review text (summary plus every finding comment) exceeds this "
                         "many characters scores 0 as a gate failure, the way the review-length gate refuses it in "
                         "production; 0 = no cap (baselines)")
+    p.add_argument("--pipeline", choices=PIPELINES, default="direct",
+                   help="review kind: 'direct' (the eval copy writes its own review) or 'reviewer-a' (the trial runs "
+                        "the production Reviewer A pipeline on staged inputs; see the module doc)")
+    p.add_argument("--inputs-dir", help="reviewer-a: where this runner stages each task's inputs (default "
+                   "<reports>/evals/inputs)")
+    p.add_argument("--inputs-mount", default=DEFAULT_INPUTS_MOUNT,
+                   help="reviewer-a: where the eval group mounts --inputs-dir read-only (default %(default)s)")
     p.add_argument("--resume", metavar="JOB_ID",
                    help="continue an interrupted job: keep its finished trials, poll its running ones again and "
                         "dispatch only the trials it never dispatched (same arguments as the first run)")
@@ -1897,6 +2085,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.resume and args.retry_from:
         log("--resume continues one job and --retry-from starts another; give one of them")
         return 2
+    if args.pipeline != "direct" and args.kind != "review":
+        log(f"--pipeline {args.pipeline} runs review trials; give --kind review")
+        return 2
     job_id = args.resume or args.job_id or make_job_id(args.kind, args.variant, now)
     try:
         group_id, folder = resolve_group(args.group)
@@ -1913,9 +2104,16 @@ def main(argv: list[str] | None = None) -> int:
         limit=args.limit, repeats=repeats, poll_interval_sec=args.poll_interval, ci_grace_sec=args.ci_grace_sec, ci_check=args.ci_check or None,
         judge_model=args.judge_model or None,
         reports_dir=args.reports, compare=args.compare, retry_from=args.retry_from,
-        answer_cap_chars=max(0, args.answer_cap_chars or 0),
+        answer_cap_chars=max(0, args.answer_cap_chars or 0), pipeline=args.pipeline, inputs_mount=args.inputs_mount,
     )
     tasks = load_bank(cfg.bank, cfg.kind, log)
+    if cfg.pipeline == "reviewer-a":
+        missing = [t.id for t in tasks if not os.path.isfile(task_patch(t))]
+        if missing:
+            log(f"--pipeline reviewer-a needs environment/change.patch; missing for {', '.join(missing[:5])}")
+            return 2
+        for t in tasks:
+            t.agent_timeout_sec = max(t.agent_timeout_sec, REVIEWER_A_TIMEOUT_SEC)
     if args.limit > 0:
         tasks = tasks[:args.limit]
     attempts: dict[str, int] = {}
@@ -1987,15 +2185,24 @@ def main(argv: list[str] | None = None) -> int:
         log("the eval group's workspace is not ready for this job; the operator moves the leftovers aside on the "
             "host (or restores the guidance), then the job starts again")
         return 2
+    if cfg.pipeline == "reviewer-a" and not args.dry_run:
+        inputs_dir = args.inputs_dir or os.path.join(cfg.reports_dir, "evals", "inputs")
+        for t in tasks:
+            stage_inputs(inputs_dir, job_id, t)
+        log(f"staged the inputs of {len(tasks)} task(s) under {os.path.join(inputs_dir, job_id)}; the eval group reads "
+            f"them at {os.path.join(cfg.inputs_mount, job_id)}")
     if args.dry_run:
         if cfg.answer_cap_chars:
             log(f"answer cap: a review answer over {cfg.answer_cap_chars:,} characters of review text scores 0")
         for t, k in plan:
-            cmd = dispatcher.command(t, k, build_prompt(t, k, cfg.fork))
+            prompt = (build_reviewer_a_prompt(t, k, job_id, cfg.inputs_mount, guidance["id"], cfg.answer_cap_chars)
+                      if cfg.pipeline == "reviewer-a" else build_prompt(t, k, cfg.fork))
+            cmd = dispatcher.command(t, k, prompt)
             log(f"{trial_id(t.id, k)}: ncl {' '.join(cmd[:8])} --prompt <{len(cmd[-1])} chars> --json  "
                 f"(timeout {t.agent_timeout_sec}s, base {t.base_commit or '?'})")
         return 0
-    fallback = args.fallback_cost_usd if args.fallback_cost_usd is not None else FALLBACK_COST_USD[cfg.kind]
+    fallback = (args.fallback_cost_usd if args.fallback_cost_usd is not None else
+                REVIEWER_A_FALLBACK_COST_USD if cfg.pipeline == "reviewer-a" else FALLBACK_COST_USD[cfg.kind])
     budget = Budget(cfg.budget_usd, NclCostReader(), fallback)
     frozen = {"group": freeze_group(cfg.group), "skills": freeze_skills(), "judge_model": cfg.judge_model,
               "guidance": guidance, "reset": stamp, "shared_mentions": mentions,

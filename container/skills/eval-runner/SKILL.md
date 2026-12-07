@@ -99,6 +99,33 @@ python3 /home/node/.claude/skills/eval-runner/scripts/eval_run.py \
   (10 minutes at most each), never with one long sleep: the host stops a session whose
   heartbeat is older than its longest declared call, and the runner stops with it.
 
+## Review trials through Reviewer A
+
+`--kind review --pipeline reviewer-a` makes every review trial run the production review
+pipeline, Reviewer A of `/slang-pr-review` (the `slang-pr-review-runner` skill, REVIEW.md and
+the six `.claude/agents` reviewers), instead of a review the eval copy writes itself.
+
+```bash
+python3 /home/node/.claude/skills/eval-runner/scripts/eval_run.py \
+    --bank <bank> --kind review --pipeline reviewer-a --group eval-slang-reviewer \
+    --variant <arm> --repeats 3 --answer-cap-chars 4000 --budget-usd 600 \
+    --expect-guidance <arm's id> --judge-model <id>
+```
+
+- The runner stages each task's `change.patch` and description (never its metadata) under
+  `<reports>/evals/inputs/<job id>/<task id>/`. The eval group must mount that directory
+  read-only at `/workspace/extra/eval-inputs` (`--inputs-mount`); see the README.
+- The prompt tells the eval copy to start `review_trial.py` and wait. That script reviews in
+  a worktree at the task's base commit carrying the arm's guidance, refuses when the group's
+  guidance fingerprint is not the job's, and writes `answer.json` and `reviewer-a.json`.
+- A trial takes 60 to 95 minutes (timeout 7200 s) and costs far more than a direct review:
+  the per-trial estimate is 20 USD, and the nested CLI's cost from `reviewer-a.json` is added
+  to each session's reading. The trial directory keeps `agent/final-review.md`,
+  `agent/reviewer-a.json` and `agent/tool-uses.jsonl`.
+- The guidance fingerprint covers the slang checkout's CLAUDE.md, AGENTS.md, REVIEW.md,
+  `.github/copilot-instructions.md`, `.claude/`, `docs/design/` and the diagnostics guides, so
+  `--expect-guidance` ids of the two arms differ whenever any of those differ.
+
 ## Resume
 
 The runner appends every dispatch and every finish to `<job id>/journal.jsonl`. When the
