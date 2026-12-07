@@ -11,7 +11,9 @@ provides: []
 
 During the shadow stage the source bot and our bot both handle the same GitLab requests. The source bot publishes; ours posts nothing, and its result is a local job directory (`outcome.json`, `result/<repo>.bundle`, `result/note.md`). This tool compares the two results per request and writes a report.
 
-It writes nothing to GitLab or anywhere external. GitLab is read through khr-intake's `ReadOnlyGitLab` (`scripts/gitlab_read.py`, loaded by file path): GET to `/api/v4` on the one configured host, no redirects, no credential, a request budget. The tool holds no token: set `HTTPS_PROXY` and `SSL_CERT_FILE` to the install's credential gateway, as for intake.
+It writes nothing to GitLab or anywhere external. GitLab is read through khr-intake's `ReadOnlyGitLab` (`scripts/gitlab_read.py`, loaded by file path): GET to `/api/v4` on the one configured host, no redirects, no credential, a request budget. The tool holds no token: set `HTTPS_PROXY` and `SSL_CERT_FILE` to the install's credential gateway, as for intake. It uses the **`khr-intake` gateway identity**, with the same mode 0600 `EnvironmentFile` (proxy URL) as the intake service; that URL is never committed or logged. Every GitLab read it makes is a `GET` under `/api/v4` (notes, MRs, MR versions, `repository/compare`, the source account's events), which is all that identity allows (`khr-intake-allow` in `container/spines/khr/gateway-rules.md`). Our side is read from local repositories; git fetches nothing.
+
+The judge inherits the proxy variables (see "Scrubbed environment"), so under the `khr-intake` identity its model calls reach the gateway as `khr-intake`, which has no inference rule or key: they are refused, and judged pairs stay `undecided` (fail closed). Giving the judge model access is an open gateway decision, not covered by these rules.
 
 | Script | Role |
 |---|---|

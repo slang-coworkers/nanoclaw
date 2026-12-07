@@ -27,7 +27,7 @@ These facts come from this repository: `src/gateway-providers/onecli-model-rule.
 
 Each key is attached in selective mode. Both GitLab keys belong to the one bot account. The write key exists only from stage C1 on.
 
-`khr-intake` is the host-side intake poller (`container/skills/khr-intake`), not an agent group. The gateway requires an agent identity on every request, so intake has its own gateway agent, `khr-intake`, with the read key and GitLab API reads only.
+`khr-intake` is the host-side intake poller (`container/skills/khr-intake`), not an agent group. The gateway requires an agent identity on every request, so intake has its own gateway agent, `khr-intake`, with the read key and GitLab API reads only. It is also used by khr-shadow (`container/skills/khr-shadow`), whose GitLab reads are all `GET /api/v4/*`; khr-shadow's Codex judge needs the inference host, which this identity does not allow.
 
 ## Stages
 
