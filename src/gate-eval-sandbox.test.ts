@@ -209,7 +209,7 @@ describe.skipIf(!hasJq || !hasPython)('Bash: gh pr / gh issue', () => {
     'gh pr diff 12 --repo shader-slang/slang',
     'gh pr checks 12 --repo shader-slang/slang',
     'gh pr checkout 12 --repo shader-slang/slang',
-    'gh issue view 7 --repo shader-slang/slang --comments',
+    'gh issue view 7 --repo shader-slang/slang',
     'gh issue list --repo shader-slang/slang --label bug',
     'gh repo clone shader-slang/slang /tmp/slang',
     'gh run view 123 --repo shader-slang/slang --log',
@@ -365,5 +365,162 @@ describe.skipIf(!hasJq || !hasPython)('Bash: command shapes', () => {
     expect(
       bash('gh api repos/slang-coworkers/slang-eval-tasks/contents', { EVAL_DENIED_REPOS: 'other/secret-bank' }).status,
     ).toBe(0);
+  });
+});
+
+describe.skipIf(!hasJq || !hasPython)('review threads of the replayed repository', () => {
+  beforeEach(activate);
+
+  const webFetch = (url: string) => run({ tool_name: 'WebFetch', tool_input: { url, prompt: 'p' } });
+  const mcp = (tool: string, input: object) => run({ tool_name: tool, tool_input: input });
+
+  for (const cmd of [
+    'gh api repos/shader-slang/slang/pulls/13401/comments',
+    'gh api --paginate repos/shader-slang/slang/pulls/13401/reviews',
+    'gh api repos/shader-slang/slang/pulls/13401/reviews/99/comments --jq ".[].body"',
+    'gh api repos/shader-slang/slang/issues/13401/comments',
+    'gh api repos/shader-slang/slang/issues/13401/timeline',
+    'gh api "repos/shader-slang/slang/pulls/comments?since=2026-01-01"',
+    'gh api repos/{owner}/{repo}/pulls/13401/comments',
+    'gh api https://api.github.com/repos/Shader-Slang/slang/pulls/13401/comments',
+    'curl -s https://api.github.com/repos/shader-slang/slang/pulls/13401/comments',
+    'curl -sL https://github.com/shader-slang/slang/pull/13401',
+    'wget -qO- https://github.com/shader-slang/slang/pull/13401/files',
+    'python3 -c "import urllib.request as u; print(u.urlopen(\'https://api.github.com/repos/shader-slang/slang/issues/1/comments\').read())"',
+    'gh pr view 13401 --repo shader-slang/slang --comments',
+    'gh pr view 13401 -R shader-slang/slang -c',
+    'gh pr view https://github.com/shader-slang/slang/pull/13401 --json title,reviews',
+    'gh pr view 13401 --repo shader-slang/slang --json latestReviews --jq .',
+    'gh issue view 7 --repo shader-slang/slang --comments',
+    'gh pr view 13401 --comments',
+    'gh api graphql -f query=\'query { repository(owner:"shader-slang", name:"slang") { pullRequest(number:1) { reviewThreads(first:50) { nodes { id } } } } }\'',
+    'gh api graphql -F query=@threads.graphql',
+    `gh api graphql -f query="$(cat <<'Q'\nquery { repository(owner:"o", name:"r") { pullRequest(number:1) { comments(first:9) { nodes { body } } } } }\nQ\n)"`,
+  ]) {
+    it(`refuses: ${cmd.split('\n')[0]}`, () => {
+      const r = bash(cmd);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toMatch(/review threads|comments or reviews|cannot check/);
+    });
+  }
+
+  for (const cmd of [
+    'gh pr diff 13401 --repo shader-slang/slang',
+    'gh pr view 13401 --repo shader-slang/slang --json title,body,files,baseRefOid',
+    'gh api repos/shader-slang/slang/pulls/13401',
+    'gh api repos/shader-slang/slang/pulls/13401/files --paginate',
+    'gh api repos/shader-slang/slang/contents/source/slang/slang-ir.cpp?ref=abc123',
+    'curl -sL https://github.com/shader-slang/slang/pull/13401.diff',
+    'curl -sL https://patch-diff.githubusercontent.com/raw/shader-slang/slang/pull/13401.patch',
+    'gh api repos/slang-coworkers/slang-eval/pulls/3/comments',
+    'gh pr view 3 --repo slang-coworkers/slang-eval --comments',
+    'gh api graphql -f query=\'query { repository(owner:"a", name:"b") { id } }\'',
+  ]) {
+    it(`allows: ${cmd}`, () => {
+      expect(bash(cmd).status).toBe(0);
+    });
+  }
+
+  it('honours EVAL_HIDDEN_THREAD_REPOS', () => {
+    const env = { EVAL_HIDDEN_THREAD_REPOS: 'acme/widget' };
+    expect(bash('gh api repos/acme/widget/pulls/1/comments', env).status).toBe(2);
+    expect(bash('gh api repos/shader-slang/slang/pulls/1/comments', env).status).toBe(0);
+  });
+
+  it('refuses a WebFetch of a pull request or issue page, and allows the diff and files at a commit', () => {
+    expect(webFetch('https://github.com/shader-slang/slang/pull/13401').status).toBe(2);
+    expect(webFetch('https://github.com/shader-slang/slang/pull/13401/files#r12').status).toBe(2);
+    expect(webFetch('https://github.com/shader-slang/slang/issues/7').status).toBe(2);
+    expect(webFetch('https://api.github.com/repos/shader-slang/slang/pulls/13401/reviews').status).toBe(2);
+    expect(webFetch('https://github.com/shader-slang/slang/pull/13401.diff').status).toBe(0);
+    expect(webFetch('https://github.com/shader-slang/slang/blob/abc123/source/slang/slang-ir.cpp').status).toBe(0);
+    expect(webFetch('https://github.com/slang-coworkers/slang-eval/pull/3').status).toBe(0);
+  });
+
+  it('refuses a GitHub MCP read of comments or reviews on the hidden repository only', () => {
+    const thread = { owner: 'shader-slang', repo: 'slang', pullNumber: 13401 };
+    expect(mcp('mcp__github__get_pull_request_comments', thread).status).toBe(2);
+    expect(mcp('mcp__github__get_pull_request_reviews', thread).status).toBe(2);
+    expect(mcp('mcp__github__pull_request_read', { ...thread, method: 'get_review_comments' }).status).toBe(2);
+    expect(
+      mcp('mcp__github__get_issue_comments', { owner: 'shader-slang', repo: 'slang', issue_number: 7 }).status,
+    ).toBe(2);
+    expect(mcp('mcp__github__pull_request_read', { ...thread, method: 'get_diff' }).status).toBe(0);
+    expect(mcp('mcp__github__get_pull_request_files', thread).status).toBe(0);
+    expect(
+      mcp('mcp__github__get_pull_request_comments', { owner: 'slang-coworkers', repo: 'slang-eval', pullNumber: 3 })
+        .status,
+    ).toBe(0);
+  });
+
+  it('lets every read through when the gate is inactive', () => {
+    fs.rmSync(markerFile);
+    expect(bash('gh api repos/shader-slang/slang/pulls/13401/comments').status).toBe(0);
+    expect(webFetch('https://github.com/shader-slang/slang/pull/13401').status).toBe(0);
+  });
+});
+
+describe.skipIf(!hasJq)('shared wiki and learnings', () => {
+  beforeEach(activate);
+
+  const tool = (tool_name: string, tool_input: object, cwd = '/workspace/agent') => run({ tool_name, tool_input, cwd });
+
+  for (const [name, input] of [
+    ['Read', { file_path: '/workspace/shared/wiki/concepts/review.md' }],
+    ['Read', { file_path: '/workspace/agent/../shared/learnings/INDEX.md' }],
+    ['Grep', { pattern: 'Tess', path: '/workspace/shared/wiki' }],
+    ['Grep', { pattern: '13406', path: '/workspace' }],
+    ['Grep', { pattern: '13406', path: '/' }],
+    ['Glob', { pattern: '**/*.md', path: '/workspace/shared' }],
+    ['Glob', { pattern: '/workspace/shared/learnings/*13406*' }],
+  ] as const) {
+    it(`refuses ${name} ${JSON.stringify(input)}`, () => {
+      const r = tool(name, input);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain('shared wiki or learnings');
+    });
+  }
+
+  it('refuses a relative Grep from /workspace and any search run inside the shared mount', () => {
+    expect(tool('Grep', { pattern: 'x', path: 'shared' }, '/workspace').status).toBe(2);
+    expect(tool('Grep', { pattern: 'x' }, '/workspace/shared/wiki').status).toBe(2);
+    expect(bash('ls', {}).status).toBe(0);
+    expect(
+      run({ tool_name: 'Bash', tool_input: { command: 'cat concepts/x.md' }, cwd: '/workspace/shared/wiki' }).status,
+    ).toBe(2);
+  });
+
+  for (const cmd of [
+    'cat /workspace/shared/wiki/index.md',
+    'grep -rl 13406 /workspace/shared/learnings',
+    'cd /workspace && grep -r Tess shared/wiki',
+    'rg -l 13406 /workspace',
+    'find / -name "*.md" | xargs grep 13406',
+    'ls /workspace/shared',
+  ]) {
+    it(`refuses Bash: ${cmd}`, () => {
+      const r = bash(cmd);
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain('shared wiki or learnings');
+    });
+  }
+
+  for (const [name, input] of [
+    ['Read', { file_path: '/workspace/agent/eval/slang-pr-1/r1/answer.json' }],
+    ['Grep', { pattern: 'x', path: '/workspace/agent/slang/source' }],
+    ['Glob', { pattern: '**/*.cpp', path: '/workspace/agent/slang' }],
+    ['Grep', { pattern: 'x' }],
+  ] as const) {
+    it(`allows ${name} ${JSON.stringify(input)}`, () => {
+      expect(tool(name, input).status).toBe(0);
+    });
+  }
+
+  it('allows Bash work in the agent workspace and is off when the gate is inactive', () => {
+    expect(bash('grep -rn foo /workspace/agent/slang/source | head').status).toBe(0);
+    expect(bash('cat /workspace/agent/memory/index.md').status).toBe(0);
+    fs.rmSync(markerFile);
+    expect(bash('cat /workspace/shared/wiki/index.md').status).toBe(0);
+    expect(tool('Read', { file_path: '/workspace/shared/wiki/index.md' }).status).toBe(0);
   });
 });
