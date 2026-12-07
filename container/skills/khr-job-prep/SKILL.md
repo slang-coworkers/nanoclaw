@@ -41,23 +41,27 @@ python3 /app/skills/khr-job-prep/scripts/report_status.py --job /workspace/agent
 
 - Update it when you start a major phase ("Compiling validation", "Debugging unit test failure") or change approach.
 - It takes one high-level line of at most 64 characters; longer text is cut with an ellipsis.
+- The line must follow `/khr-ste-writing`. A line with findings prints `KHR_STATUS_REFUSED` and is not written.
 - Never include credentials, logs, raw commands or detailed reasoning.
 - It only writes local progress. It never replaces the final report or the validation evidence.
 
 ## Report and finish (once, at the end)
 
-1. Write `/workspace/agent/jobs/<job>/report.json` matching `/app/skills/khr-job-prep/report.schema.json`:
+1. Load `/khr-ste-writing` before you write the report. The prose fields (`summary`, each `assumptions` item, each `repositories[].summary`, `blockedReason`) must follow its ASD-STE100 rules. Put identifiers and spec terms in backticks.
+2. Write `/workspace/agent/jobs/<job>/report.json` matching `/app/skills/khr-job-prep/report.schema.json`:
    - `summary`;
    - `assumptions[]`;
    - `repositories[]`, each `{path, summary}`, where `path` is the exact worktree root;
    - `tests[]`, each `{command, result, details, checkId, exitCode, failureKind}`;
    - `blockedReason` (null unless blocked).
-2. Run:
+3. Run:
    ```
    python3 /app/skills/khr-job-prep/scripts/finish_job.py --job /workspace/agent/jobs/<job>
    ```
    It validates your report, re-derives the changed repositories and checks from Git and the evidence log, and verifies clean trees, ancestry and commit identity. It writes `outcome.json` and the would-publish record. Where your report and the evidence disagree, the evidence wins.
-3. Reply in the thread with the summary from `outcome.json`.
+
+   It refuses non-STE prose before it writes anything. It prints `KHR_FINISH_FAILED: report.json prose does not follow ASD-STE100`, then one line per finding: the field, the line in that field, the rule and the fix. Rewrite those fields in `report.json` and run the finish again. It also checks the full message of each new commit, the Draft MR title, and the rendered `reply.md` and `note.md`. For a commit finding, reword the commit and run the finish again. If the STE checker is missing, the finish fails; it never skips the check.
+4. Reply in the thread with the summary from `outcome.json`. Write that reply to the same rules.
 
 ## Package for the publisher (only when `khr-publisher` is a destination)
 

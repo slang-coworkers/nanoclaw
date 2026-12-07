@@ -88,7 +88,7 @@ Porting a mention-driven GitLab agent harness for Khronos spec and tooling work 
   - [ ] fast-forward only;
   - [ ] Draft title normalization;
   - [ ] partial success;
-  - [ ] reply text;
+  - [ ] reply text (same facts; the wording is ASD-STE100, see Writing);
   - [ ] status phases;
   - [ ] marker dedup.
 - [ ] Operations:
@@ -100,7 +100,7 @@ Porting a mention-driven GitLab agent harness for Khronos spec and tooling work 
   - [ ] same repositories changed;
   - [ ] same test outcomes;
   - [ ] diff similarity;
-  - [ ] reply quality;
+  - [ ] reply substance, not wording (see Writing);
   - [ ] cost and time.
 
 ## Phases
@@ -227,6 +227,31 @@ Still to come: the full toolchain image.
 - **Webhook.** The earlier plan for GitLab webhook support in nv-main is now an optional later source. It would plug in as a second `EventSource`, with no change to gating, staging, state or injection.
 - **Known gap: model overrides.** A valid `{model=…}` block is rejected with a reply, because the job runs on the group's default model only. This is deliberate until a per-job model exists.
 - **Known gap.** In shadow mode the source bot may delete a to-do soon after marking it done. A to-do deleted between two polls is missed. A webhook source would close that gap.
+
+## Writing (ASD-STE100)
+
+This is a deliberate change from the source bot's reply style. Every text that khr posts to GitLab follows ASD-STE100, through the `khr-ste-writing` skill. Its checker is vendored verbatim from `shader-slang/slang-skills` (Apache-2.0), the same checker that the Slang coworkers use.
+
+The source bot wrote free prose. khr writes short sentences with approved words. So the replies differ in wording, even for the same change.
+
+Deterministic scripts enforce the rules, not a hook, because khr runs Codex only:
+
+- `finish_job.py` checks each prose field of `report.json`: `summary`, each `assumptions` item, each `repositories[].summary` and `blockedReason`. A finding refuses the finish and names the field, the line, the rule and the fix. The agent rewrites the text and runs the finish again.
+- `finish_job.py` also checks the full message of each new commit, the Draft MR title, and the rendered `reply.md` and `note.md`. The fixed template text passes the checker.
+- `publish.py` checks the note as posted, the Draft MR title, and each commit message from the quarantined objects, before any write. A package with findings is refused, so nothing that is not STE is posted.
+- `report_status.py` refuses a status line with findings.
+- A missing checker fails all three scripts. They never skip the check.
+- All three use one allowlist in `khrjob.py`, so the checked text is the displayed text. Report prose, commit messages, titles and status lines may hold only plain sentences, blank-line paragraph breaks, `- ` list items and inline code spans. Other markup is refused. Outside code spans and URLs, text may hold only letters, digits, spaces, plain punctuation and issue or MR references. Each other character is refused by name (see `/khr-ste-writing`).
+- The publisher checks the note against the exact form of the finish template. The vendored checker stays verbatim.
+
+The shadow comparison with the source harness must compare substance, not wording:
+
+- the outcome and the job status;
+- the changed repositories and files;
+- the diffs;
+- the test results.
+
+Do not score a reply lower because its wording differs from the source reply. Score it on whether it states the same facts.
 
 ## Coworkers and hand-offs
 

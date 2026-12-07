@@ -5,7 +5,7 @@ type: workflow
 description: 'Handle one publish package from khrbotnv: run the deterministic publisher (verify, plan, and publish only when enabled) and send the one-line result back to khrbotnv. No other writes, no free text.'
 requires: []
 uses:
-  skills: [khr-publishing]
+  skills: [khr-publishing, khr-ste-writing]
 params:
   package: { type: string, required: true }
   sha256: { type: string, required: true }

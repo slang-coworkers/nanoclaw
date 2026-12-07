@@ -22,6 +22,11 @@ Verification trusts nothing in the package:
   regular non-sparse files, bounded in count and size;
 - the outcome is ``complete`` with no incidents or problems, for well-formed job,
   change set and repositories (no duplicates);
+- the note as posted (``safe_note(note.md)``) matches the exact grammar that
+  ``finish_job.render_reply`` emits, its prose passes the khr STE allowlist and
+  the ASD-STE100 checker of the ``khr-ste-writing`` skill, and so does the Draft
+  MR title (the khrjob adapter, as in ``finish_job.py``; a local check, before
+  any GitLab call; a missing checker refuses the package);
 - every changed repository is in the manifest and the job's project scope, with the
   derived ``khr/<job>/<repo>`` topic and the manifest's target-branch policy; both
   projects are private on GitLab and the note's issue or MR exists;
@@ -30,7 +35,8 @@ Verification trusts nothing in the package:
   pushed for that topic. A remote topic must be one this publisher pushed, and the
   head must descend from it (a fast-forward);
 - the commits between base and head are exactly the outcome's, none is a merge,
-  and every author and committer is the manifest identity;
+  every author and committer is the manifest identity, and every full commit
+  message, read from the quarantined objects, passes the same STE check;
 - a note on an MR is allowed only on an MR this publisher created.
 
 Execution, in order, each step journaled (intent first, fsynced) in
@@ -72,7 +78,19 @@ sys.path.insert(
     0, str(Path(__file__).resolve().parents[2] / "khr-job-prep" / "scripts")
 )
 
-from khrjob import JobError, git_env, now_iso, read_json, write_json
+from khrjob import (
+    STE_SHOWN,
+    JobError,
+    SteCheck,
+    commit_message_findings,
+    git_env,
+    load_ste_checker,
+    note_findings,
+    now_iso,
+    read_json,
+    ste_title_findings,
+    write_json,
+)
 
 DEFAULT_MANIFEST = "/workspace/agent/khr-manifest.json"
 DEFAULT_ROOT = "/workspace/agent/publish"
@@ -252,6 +270,28 @@ def _json(members: dict[str, bytes], name: str) -> Any:
         return json.loads(members[name].decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise PublishError(f"{name} is not valid JSON") from exc
+
+
+def _refuse_writing(findings: list[str]) -> None:
+    if findings:
+        shown = "; ".join(findings[:STE_SHOWN])
+        more = len(findings) - STE_SHOWN
+        raise PublishError(
+            "package text does not follow ASD-STE100: "
+            + shown
+            + (f" (+{more} more)" if more > 0 else "")
+        )
+
+
+def check_writing(check: SteCheck, note_body: str, draft_title: str) -> None:
+    """Refuse a note or Draft MR title with ASD-STE100 findings: nothing non-STE is posted.
+
+    ``note_body`` is the text that is posted: ``safe_note(note.md)``.
+    """
+    _refuse_writing(
+        note_findings(check, "note.md", note_body)
+        + ste_title_findings(check, "draftTitle", draft_title.removeprefix("Draft: "))
+    )
 
 
 def safe_note(text: str) -> str:
@@ -518,17 +558,21 @@ def _verify_repository(
         raise PublishError(
             f"{name}: remote {topic} has commits the package lacks (not a fast-forward)"
         )
-    log_lines = _git(
+    records = _git(
         quarantine,
         "log",
         "--no-show-signature",
         "--encoding=UTF-8",
-        "--format=%H%x00%P%x00%an%x00%ae%x00%cn%x00%ce",
+        "--format=%x1e%H%x00%P%x00%an%x00%ae%x00%cn%x00%ce%x00%B",
         f"{base}..{head}",
-    ).stdout.splitlines()
+    ).stdout.split("\x1e")
     shas = []
-    for line in log_lines:
-        sha, parents, an, ae, cn, ce = line.split("\0")
+    writing: list[str] = []
+    for record in records:
+        if not record.strip():
+            continue
+        sha, parents, an, ae, cn, ce, message = record.split("\0", 6)
+        writing += commit_message_findings(ctx["ste"], sha, message)
         if " " in parents:
             raise PublishError(f"{name}: commit {sha[:12]} is a merge")
         if (an, ae) != ctx["identity"] or (cn, ce) != ctx["identity"]:
@@ -538,6 +582,7 @@ def _verify_repository(
         shas.append(sha)
     if shas != [c.get("sha") for c in r.get("commits", [])]:
         raise PublishError(f"{name}: commits differ from the outcome")
+    _refuse_writing([f"{name}: {f}" for f in writing])
     return {
         "repository": name,
         "projectId": project["id"],
@@ -570,6 +615,8 @@ def verify(
         note_text = members["note.md"].decode("utf-8")
     except UnicodeDecodeError as exc:
         raise PublishError("note.md is not UTF-8") from exc
+    check = load_ste_checker()  # a missing checker refuses the package
+    check_writing(check, safe_note(note_text), outcome["draftTitle"])
     scope = manifest.get("jobRepositories", {}).get(str(pid))
     if scope is None:
         raise PublishError(f"project {pid} is not in the manifest's job scope")
@@ -613,6 +660,7 @@ def verify(
         "scope": scope,
         "by_name": {r["name"]: r for r in manifest["repositories"]},
         "identity": (manifest["identity"]["name"], manifest["identity"]["email"]),
+        "ste": check,
     }
     repos = [_verify_repository(r, ctx) for r in changed]
     key = hashlib.sha256(
