@@ -235,6 +235,32 @@
       ]
     },
     {
+      "name": "khr-publisher-no-encoded-api-write",
+      "stages": [
+        "C1",
+        "C2"
+      ],
+      "action": "block",
+      "agents": [
+        "khr-publisher"
+      ],
+      "why": "A raw path with an encoded '..' or '/' can match a scratch or write allow in its as-sent view while the server routes the decoded path elsewhere. publish.py writes by numeric id and never needs '%' in a write path.",
+      "targets": [
+        {
+          "host": "${GITLAB_HOST}",
+          "methods": [
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ],
+          "paths": [
+            "/api/v4/*%*"
+          ]
+        }
+      ]
+    },
+    {
       "name": "khr-publisher-scratch-push",
       "stages": [
         "C1"
@@ -1376,6 +1402,36 @@
       "method": "POST",
       "host": "${GITLAB_HOST}",
       "path": "/api/v4/todos//mark_as_done",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/${SCRATCH_PROJECT_ID}/issues/1/%2e%2e/%2e%2e/%2e%2e/7/issues/5/notes",
+      "body": {
+        "body": "x"
+      },
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5%2Fnotes",
+      "body": {
+        "body": "x"
+      },
       "expect": {
         "A": "block",
         "B": "block",

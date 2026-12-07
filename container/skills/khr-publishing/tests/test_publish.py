@@ -254,9 +254,6 @@ class PublishTest(unittest.TestCase):
     def setUp(self) -> None:
         self.f = Fixture()
         self.api = FakeGitLab()
-        env = mock.patch.dict(os.environ, {"KHR_PUBLISH_ENABLED": "1"})
-        env.start()
-        self.addCleanup(env.stop)
 
     def tearDown(self) -> None:
         self.f.tmp.cleanup()
@@ -289,22 +286,20 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(p["mergeRequests"][0]["title"], "Draft: Add the enum")
         self.assertEqual(p["note"]["kind"], "issue")
 
-    def test_execute_needs_both_switches(self) -> None:
+    def test_execute_needs_the_manifest_switch(self) -> None:
         pkg, sha = self.f.package()
-        for enabled, env in ((True, ""), (False, "1")):
+        for enabled in (False, None, "true", 1):
             self.f.manifest["publishEnabled"] = enabled
             self.f.write_manifest()
-            with mock.patch.dict(os.environ, {"KHR_PUBLISH_ENABLED": env}):
-                result = self.run_(pkg, sha, execute=True)
+            result = self.run_(pkg, sha, execute=True)
             self.assertEqual(result["status"], "verified")
             self.assertIn("not enabled", result["reason"])
         self.assertEqual(self.api.writes(), [])
         self.assertEqual(self.f.remote_topic(), "")
-        with (
-            mock.patch.dict(os.environ, {"KHR_PUBLISH_ENABLED": ""}),
-            self.assertRaises(PublishError),
-        ):
-            publish.execute({"publicationKey": "k"}, self.f.root, self.api)
+
+    def test_no_env_switch(self) -> None:
+        source = (HERE.parent / "scripts" / "publish.py").read_text()
+        self.assertNotIn("KHR_PUBLISH_ENABLED", source)
 
     # --- execution ---------------------------------------------------------------
 
@@ -813,7 +808,6 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
         self.assertEqual(self.plan_of(sha)["mergeRequests"][0]["title"], title)
 
-
     # Codex round-3 examples, in the packaged note.
     ROUND3 = (
         "- # We leverage the robust generator.",
@@ -879,7 +873,6 @@ class PublishTest(unittest.TestCase):
         pkg, sha = self.f.package()
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
 
-
     # Codex round-4 examples, in the packaged note.
     ROUND4 = (
         "The change will $en{su}re$ it.",
@@ -926,7 +919,6 @@ class PublishTest(unittest.TestCase):
         pkg, sha = self.f.package(head=c3)
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
 
-
     # Codex round-5 examples, in the packaged note.
     ROUND5 = (
         "See https://gitlab.example/g/p/-/issues/12+s.",
@@ -958,7 +950,6 @@ class PublishTest(unittest.TestCase):
         )
         pkg, sha = self.f.package(head=c3)
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
-
 
     # Codex round-6 examples, in the packaged note and in a commit.
     ROUND6 = (
@@ -993,7 +984,6 @@ class PublishTest(unittest.TestCase):
         pkg, sha = self.f.package()
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
 
-
     # Codex round-7 examples, in the packaged note.
     ROUND7 = (
         "See https://example.invalid/`We leverage the robust generator`.",
@@ -1019,9 +1009,11 @@ class PublishTest(unittest.TestCase):
         pkg, sha = self.f.package()
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
 
-
     def test_round8_examples(self) -> None:
-        for text in ("The @_robust_ path is used.", "The group/_robust_#123 path is used."):
+        for text in (
+            "The @_robust_ path is used.",
+            "The group/_robust_#123 path is used.",
+        ):
             with self.subTest(text=text):
                 self.api.calls.clear()
                 self.f.note = (

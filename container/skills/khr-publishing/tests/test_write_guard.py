@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 import unittest
 from pathlib import Path
@@ -240,7 +239,6 @@ class GuardTest(unittest.TestCase):
         pkg, sha = f.package()
         args = argparse.Namespace(package=str(pkg), sha256=sha, execute=True)
         with (
-            mock.patch.dict(os.environ, {"KHR_PUBLISH_ENABLED": "1"}),
             mock.patch.object(publish, "check_api", wraps=check_api) as api_check,
             mock.patch.object(publish, "check_push", wraps=check_push) as push_check,
         ):

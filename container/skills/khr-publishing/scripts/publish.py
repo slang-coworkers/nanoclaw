@@ -6,9 +6,11 @@ One process, under one exclusive lock, does everything, so nothing can change
 between the checks and the writes. The manifest is the fixed install file
 (``/workspace/agent/khr-manifest.json``); there is no override. Without
 ``--execute`` it stops after writing ``verified.json`` and ``plan.json``.
-Publishing also needs ``"publishEnabled": true`` in the manifest **and**
-``KHR_PUBLISH_ENABLED=1`` in the environment; otherwise the result is
-``verified`` with the reason, and nothing is written.
+Publishing also needs ``"publishEnabled": true`` in the manifest; otherwise the
+result is ``verified`` with the reason, and nothing is written. That is the
+in-process second check. The publish switch itself is the gateway: the write
+key attached to this agent and the stage C rules of
+``container/spines/khr/gateway-rules.md``.
 
 These switches and checks stop a bad *package*. They are not the boundary
 against a misbehaving publisher agent: that is the gateway, which holds the only
@@ -922,8 +924,6 @@ def _ensure_mr(
 
 
 def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
-    if os.environ.get("KHR_PUBLISH_ENABLED") != "1":
-        raise PublishError("publishing is not enabled on this install")
     key = p["publicationKey"]
     log = read_log(root)
     done = [e for e in log if e.get("kind") == "done" and e.get("key") == key]
@@ -1015,10 +1015,7 @@ def run(
             }
             if not args.execute:
                 return {**summary, "status": "verified", "published": False}
-            if (
-                manifest.get("publishEnabled") is not True
-                or os.environ.get("KHR_PUBLISH_ENABLED") != "1"
-            ):
+            if manifest.get("publishEnabled") is not True:
                 return {
                     **summary,
                     "status": "verified",

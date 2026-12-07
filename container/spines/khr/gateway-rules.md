@@ -30,9 +30,9 @@ Each key is attached in selective mode. Both GitLab keys belong to the one bot a
 ## Stages
 
 - **A, shadow.** The source bot still runs and owns the account's writes. The new install reads with the read-only key. Every GitLab write is refused for every agent, by the token scope and by the rules.
-- **B, rehearse.** The `khr-publisher` group exists with the read-only key. `publish.py run --execute` verifies packages and plans their writes. `KHR_PUBLISH_ENABLED` is not set, so it writes nothing. The gateway still refuses every write.
+- **B, rehearse.** The `khr-publisher` group exists with the read-only key. `publish.py run --execute` verifies packages and plans their writes; any write it tries is refused at the gateway, which has no write key and no write rule in B.
 - **C1, cutover on the scratch project.** The source bot is stopped (see "Takeover: history import" in `PORT.md`). The write key is attached to `khr-publisher` alone. Its pushes, MRs and notes are allowed only on the private scratch project, each held for a human approval. Run the supervised scratch publish (go-live item 4) here.
-- **C2, real projects.** Only after the scratch publish passes. The publisher may make the writes of `publish.py` on any project the bot account can write. Each push, MR and note is still held for a human approval for the first real publishes. Dropping approvals later is the owner's call (open question 4); that would be a stage C3.
+- **C2, real projects.** Only after the scratch publish passes. The publisher may make the writes of `publish.py` on any project the bot account can write. Each push, MR and note is still held for a human approval for the first real publishes. Dropping approvals later is the owner's call (open question 1); that would be a stage C3.
 
 ## The rule list
 
@@ -45,6 +45,7 @@ In this order. "All four" is khrbotnv, orchestrator, khr-publisher and Default A
 | 3 | `khr-publisher-mr-topic-only` | C1 C2 | block | khr-publisher | `POST /api/v4/projects/*/merge_requests` when body `source_branch` is not `khr/*` |
 | 4 | `khr-publisher-mr-draft-only` | C1 C2 | block | khr-publisher | `POST /api/v4/projects/*/merge_requests` when body `title` is not `Draft: *` |
 | 5 | `khr-publisher-no-mark-all-done` | C1 C2 | block | khr-publisher | `POST /api/v4/todos/mark_as_done*` (mark every to-do done) |
+| 5a | `khr-publisher-no-encoded-api-write` | C1 C2 | block | khr-publisher | `POST PUT PATCH DELETE /api/v4/*%*`: publish.py writes by numeric id and never needs `%`; an encoded `..` would otherwise let a scratch path reach a real project |
 | 6 | `khr-publisher-scratch-push` | C1 | allow, **approval** | khr-publisher | `POST /${SCRATCH_PROJECT_PATH}.git/git-receive-pack` |
 | 7 | `khr-publisher-scratch-mr` | C1 | allow, **approval** | khr-publisher | `POST /api/v4/projects/${SCRATCH_PROJECT_ID}/merge_requests` |
 | 8 | `khr-publisher-scratch-note` | C1 | allow, **approval** | khr-publisher | `POST /api/v4/projects/${SCRATCH_PROJECT_ID}/(issues\|merge_requests)/*/notes` |
@@ -79,7 +80,7 @@ Row 12 is for marking the job's to-do done, which `PORT.md` moves to the publish
 | A human approval for each push, MR and note in C1 and C2, and the scratch project as the only write target in C1. | Note text, and which issue or MR in a project receives it. |
 | Inference only on the inference host. No internet for khrbotnv or khr-publisher. | Whether a write belongs to a verified package. That is `publish.py`'s job. |
 
-`publish.py` closes part of the right column for a well-behaved publisher run: `WriteGuard` (below). Against a misbehaving publisher agent that calls git or the API itself, the right column needs GitLab-side settings (open questions 1–3). Taking publishing out of the agent into a host-side process would also close it, but that is a core change.
+`publish.py` closes part of the right column for a well-behaved publisher run: `WriteGuard` (below). Against a misbehaving publisher agent that calls git or the API itself, the right column needs the GitLab-side cutover prerequisites (below). Taking publishing out of the agent into a host-side process would also close it, but that is a core change.
 
 ## In-process guard (publish.py)
 
@@ -109,6 +110,7 @@ Run these through the gateway as each agent, in each stage, before you move to t
 | khr-publisher | push, MR (`khr/…`, `Draft: …`) and notes on the **scratch** project | block | block | approval | approval |
 | khr-publisher | push, MR and notes on a **real** project | block | block | block | approval |
 | khr-publisher | a scratch note path with `../` into a real project | block | block | block | approval |
+| khr-publisher | any API write path with `%`, such as `…/issues/1/%2e%2e/%2e%2e/%2e%2e/7/issues/5/notes` | block | block | block | block |
 | khr-publisher | push discovery `GET` of a real project | block | block | approval (deny it) | approval |
 | khr-publisher | `POST …/merge_requests` from `main`, or without `Draft: ` | block | block | block | block |
 | khr-publisher | `POST /api/v4/todos/<id>/mark_as_done` | block | block | allow | allow |
@@ -122,24 +124,26 @@ How to check without writing:
 - Read the live rules (`GET /v1/policy/rules?status=published` on the gateway's management API) and compare them with `gateway-rules.json`: names, order, actions, `requireApproval`, identities, targets and conditions.
 - For a "block" row, send the request through the gateway as that agent. A refusal is a `403` with a JSON policy body, and nothing reaches GitLab. Use a non-existent id (`/projects/0/…`) as an extra margin.
 - For an "approval" row, start the request and **deny** the card. The request must fail and nothing must change on GitLab.
-- Check the gateway audit for the stage: in A and B there must be zero non-`GET` GitLab requests that were forwarded (`PORT.md` parity checklist).
+- Check the gateway audit for the stage: in A and B, the only forwarded non-`GET` GitLab requests may be `POST …/git-upload-pack` for read-only fetches. No API write and no receive-pack request may be forwarded (`PORT.md` parity checklist).
 
 ## The publish switch
 
-`publish.py` publishes only with `--execute`, `"publishEnabled": true` in `/workspace/agent/khr-manifest.json`, **and** `KHR_PUBLISH_ENABLED=1` in the container env. The env switch can never be set today. The host composes the container env from fixed literals and from the provider's and gateway's contributions (`forkContainerEnv` and `composeSessionSpec` in `src/container-runner.ts`). A group's config has an `env` field only for MCP servers. Nothing forwards an arbitrary variable. So as built, `publish.py` always returns `verified`.
+**The gateway is the publish switch**: the GitLab write key attached to `khr-publisher`, plus the stage C1/C2 rules. Without both, every write fails at the gateway, whatever the publisher agent does. To turn publishing off, move the rules back to stage B or detach the write key. Both take effect on the next request, with no restart.
 
-Proposal (no core change):
+`"publishEnabled": true` in `/workspace/agent/khr-manifest.json` is the in-process second check: without it `publish.py run --execute` returns `verified` and writes nothing. It stops a bad package and an operator mistake. It is not a boundary against the agent, because `/workspace/agent` is the group's own folder. There is no environment switch: the host forwards no such variable into a container (`forkContainerEnv` and `composeSessionSpec` in `src/container-runner.ts`), and one set per command would be no boundary either.
 
-- Drop the env check. `publishEnabled` in the manifest is the in-process switch. It stops a bad *package* and an operator mistake. It is not a switch against the publisher agent, because `/workspace/agent` is the group's own folder and the agent can write it.
-- The real switch is the gateway: the write key attached to `khr-publisher`, plus the stage C1/C2 rules. Without them, any write fails at the gateway, whatever the manifest or the env says. Turning publishing off is: move the rules back to stage B, or detach the write key. Both take effect on the next request, with no restart.
+## Cutover prerequisites (GitLab side)
 
-The alternative, a host-forwarded env var or a per-group env field, is a core change.
+Required before C1, in every project the bot account can write (owner decision). These close what the gateway cannot see (refs, push options, approvals by other routes):
+
+- **Protected target branches.** Every target branch (`main`, `master`, release branches) is protected, and the bot account is excluded from both "Allowed to merge" and "Allowed to push and merge", in every rule that matches the branch, wildcard rules included.
+- **No bot approvals.** MR approval rules exclude the bot account, so an approval by it never counts, even if the gateway rule is ever lost.
+- **Bot role Developer.** Enough for topic pushes, MRs and notes; not Maintainer.
+
+Check these read-only (project settings, protected branches and approval rules through the API with the read-only key) and record the result before you attach the write key.
 
 ## Open questions for the owner
 
-1. **Protected branches.** Should every target branch (`main`, `master`, release branches) be protected so that the bot account can neither push nor merge? This is the only control on refs and on the auto-merge push options, which the gateway cannot see.
-2. **Bot role.** Which GitLab role does the bot account have in each project? Developer is enough for topic pushes, MRs and notes. With protected targets it also cannot merge.
-3. **Approval rules.** Should GitLab MR approval rules exclude the bot account, so that an approval by it never counts, even if the gateway rule is ever lost?
-4. **Approvals in steady state.** C2 holds every push, MR and note for a human approval: four cards for one single-repository publish (two for the push: discovery and pack). After how many real publishes may push and MR approvals go (a stage C3)? Should note approvals stay for good?
-5. **To-dos.** Row 12 allows marking a to-do done without an approval. Is that right, or should it be held too? `publish.py` still needs the feature itself.
-6. **Target branches.** Should a third MR body rule refuse any `target_branch` other than `main` and `master`? It is right for the default `newer-of-main-master` policy, but wrong for a manifest repository with another fixed target branch.
+1. **Approvals in steady state.** C2 holds every push, MR and note for a human approval: four cards for one single-repository publish (two for the push: discovery and pack). After how many real publishes may push and MR approvals go (a stage C3)? Should note approvals stay for good?
+2. **To-dos.** Row 12 allows marking a to-do done without an approval. Is that right, or should it be held too? `publish.py` still needs the feature itself.
+3. **Target branches.** Should a third MR body rule refuse any `target_branch` other than `main` and `master`? It is right for the default `newer-of-main-master` policy, but wrong for a manifest repository with another fixed target branch.

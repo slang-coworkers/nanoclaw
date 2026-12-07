@@ -95,7 +95,7 @@ Porting a mention-driven GitLab agent harness for Khronos spec and tooling work 
   - [ ] restart mid-job;
   - [ ] retention;
   - [ ] cost cap;
-  - [ ] **zero non-GET GitLab requests in the gateway audit**.
+  - [ ] **zero forwarded GitLab writes in the gateway audit; non-GET requests are limited to read-only `POST …/git-upload-pack` fetches**.
 - [ ] Comparison with the source harness, per replayed job:
   - [ ] same repositories changed;
   - [ ] same test outcomes;
@@ -287,7 +287,7 @@ The pieces are in this branch. None of them can write until the operator complet
   - the base is on the remote, the head descends from the base, and the push is a fast-forward;
   - the commit list is exact, has no merges, and every author and committer is the manifest identity;
   - notes on MRs go only to MRs this publisher created.
-- **Publish.** Runs only with `--execute`, `"publishEnabled": true` in the fixed manifest, **and** `KHR_PUBLISH_ENABLED=1`. Otherwise the result is `verified`, and nothing is written. Everything runs under one lock, with each step journaled intent-first:
+- **Publish.** Runs only with `--execute` and `"publishEnabled": true` in the fixed manifest, and writes only where the gateway allows (the gateway write key and stage C rules are the publish switch). Otherwise the result is `verified`, and nothing is written. Everything runs under one lock, with each step journaled intent-first:
   - an MR preflight before any write;
   - a fast-forward push, leased against the verified tip;
   - reuse of its own Draft MR, or creating one (a closed one is never replaced);
@@ -308,7 +308,7 @@ The pieces are in this branch. None of them can write until the operator complet
    - `coworkers/khr-publisher.yaml`, added through an nv-main path-guard change, because `.github/nv-path-guard/nv-khr.txt` is nv-main-owned.
 2. Destinations: `khrbotnv → khr-publisher` and `khr-publisher → khrbotnv`, and nothing else.
 3. In the khr OneCLI only: move the rules to stage C1 of `gateway-rules.md` (exact list, order and verification checklist in `gateway-rules.json`), with the GitLab write key attached to `khr-publisher` alone (selective mode). In C1 the publisher may write only to the private scratch project, and every push, MR and note is held for a human approval. Approve, merge, `PUT`, `PATCH` and `DELETE` stay blocked for every agent.
-4. **Open: the env switch cannot be set.** Nothing forwards `KHR_PUBLISH_ENABLED` into a container (see "The publish switch" in `gateway-rules.md`), so `publish.py` always returns `verified`. Proposed: drop the env check; `publishEnabled` stays the in-process switch; the gateway write key and rules are the real one. Then do one supervised publish to the scratch project in C1, and move to C2 (real projects, writes still approved) only after it passes.
+4. **GitLab-side prerequisites** (`gateway-rules.md`, "Cutover prerequisites"): protected target branches with the bot excluded from both merge permissions, bot approvals excluded by MR approval rules, bot role Developer. Then do one supervised publish to the scratch project in C1, and move to C2 (real projects, writes still approved) only after it passes. The gateway write key and rules are the publish switch; there is no env switch.
 
 ## Takeover: history import
 
