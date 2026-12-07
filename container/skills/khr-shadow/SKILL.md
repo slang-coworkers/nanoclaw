@@ -160,6 +160,7 @@ The safe default holds throughout: anything the script cannot prove equivalent i
 - **Budget-timing races.** A reply edited or posted while a budget-limited run is mid-collection is seen on the next run. Until then the pair may show its previous verdict.
 - **Hostile or huge inputs.** Replies, diffs and hunks are capped (256 KiB per reply, `maxDiffBytes`, `maxAlignTokens`, `maxPagesPerList`). Beyond a cap the evidence is a conflict, opaque or incomplete, so the pair is undecided. Pathological inputs below the caps may still be slow, but parsing is linear.
 - **Odd diff shapes.** Two diffs of the same change that place hunks or change runs differently (other diff algorithms or context sizes, a fallback `.patch`) do not match automatically; the judge decides.
+- **Queued MR follow-ups.** When an `updated` MR gets more than one push between a request's trigger and its reply (a follow-up acknowledged while an earlier job still ran), the request's own starting head is unknown: that repository is incomplete (`multiple-versions-during-request`) and the pair is undecided.
 - **Judge.** Its verdict is a model judgment. A `same` on incomplete, truncated or unverified evidence is refused, but `different` and `unsure` stand as given.
 
 ## Tests

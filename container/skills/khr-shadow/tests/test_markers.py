@@ -436,3 +436,39 @@ class CodexRound8(unittest.TestCase):
         self.assertNotEqual(url[:8], "https://")  # cut scheme: never inspectable
         side = read_reply(daemon_reply(summary=long), HOST)
         self.assertIn("an MR link we cannot inspect", side.conflicts)
+
+
+class VersionWindows(unittest.TestCase):
+    """Final review: an "updated" MR's window must hold exactly one push."""
+
+    def bounds(self, *pushes):
+        from datetime import datetime, timezone
+
+        from ericside import _versions_bounds
+
+        def at(hhmm):
+            return f"2026-12-01T{hhmm}:00Z"
+
+        versions = [
+            {
+                "id": i,
+                "created_at": at(t),
+                "head_commit_sha": sha,
+                "base_commit_sha": "0" * 40,
+            }
+            for i, (t, sha) in enumerate((("09:00", "p" * 40), *pushes), 1)
+        ]
+        since = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
+        until = datetime(2026, 12, 1, 11, 0, tzinfo=timezone.utc)
+        return _versions_bounds(versions, "updated", since, until)
+
+    def test_a_single_update_keeps_its_bounds(self):
+        self.assertEqual(
+            self.bounds(("10:30", "b" * 40)), ("p" * 40, "b" * 40, "versions")
+        )
+
+    def test_two_updates_in_the_window_are_undecided(self):
+        self.assertEqual(
+            self.bounds(("10:15", "a" * 40), ("10:30", "b" * 40)),
+            (None, None, "multiple-versions-during-request"),
+        )

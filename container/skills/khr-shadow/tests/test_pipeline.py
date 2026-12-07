@@ -1354,6 +1354,49 @@ class Pipeline(unittest.TestCase):
             "judge: same, refused because its input was incomplete", row["reasons"]
         )
 
+    # --- final review ----------------------------------------------------------
+
+    def test_final_queued_follow_up_window_with_two_pushes_is_undecided(self):
+        """B was acked while A ran: both pushes fall in B's window."""
+        note = 11501
+        prior = self.w.commit_variant({XML: xml_with("vkCmdEarlierWork")}, "prior")
+        helpers.git(self.w.seed, "push", "-q", str(self.w.cache / "docs"), "prior")
+        self.w.base = prior
+        self.w.our_job(note, iid=12, kind="mr", files={ADOC: OURS_IN_PLACE})
+        # A changes two files; B (this request) one, on top of A.
+        a_head = self.w.commit_variant(
+            {XML: xml_with("vkCmdAWork"), "chapters/a2.adoc": "A text.\n"}, "job-a"
+        )
+        self.w.base = a_head
+        b_head = self.w.commit_variant({ADOC: OURS_IN_PLACE}, "job-b")
+        self.w.base = prior
+        key = f"dep1:p{PID}:merge-request-discussion-note:12:abc123:{note}"
+        self.w.add_note("mr", 12, f"ok\n\n<!-- khrbot:ack:{key} -->",
+                        helpers.SOURCE_USER, "2026-12-01T10:00:30Z")  # fmt: skip
+        body = (
+            "done\n\nDraft merge requests:\n"
+            f"- [docs](https://{helpers.HOST}/grp/docs/-/merge_requests/12) — updated\n"
+            f"\nTests:\n- `make check`: passed\n\n<!-- khrbot:complete:{key} -->"
+        )
+        self.w.add_note("mr", 12, body, helpers.SOURCE_USER, "2026-12-01T11:00:00Z")
+        versions = [
+            {"id": 1, "created_at": "2026-11-30T09:00:00Z", "head_commit_sha": prior,
+             "base_commit_sha": "0" * 40},
+            {"id": 2, "created_at": "2026-12-01T10:15:00Z", "head_commit_sha": a_head,
+             "base_commit_sha": "0" * 40},  # A's push, after B's ack
+            {"id": 3, "created_at": "2026-12-01T10:30:00Z", "head_commit_sha": b_head,
+             "base_commit_sha": "0" * 40},
+        ]  # fmt: skip
+        self.w.mr_routes(12, key, b_head, prior, versions=versions)
+        self.w.run("run", "--no-judge")
+        row = self.pair(note)
+        self.assertEqual((row["status"], row["final"]), ("undecided", False))
+        repo = row["eric"]["repos"]["grp/docs"]
+        self.assertEqual(
+            (repo["complete"], repo["reason"]),
+            (False, "multiple-versions-during-request"),
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

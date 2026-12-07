@@ -210,6 +210,10 @@ def _versions_bounds(
     if action == "updated":
         if since is None:
             return None, None, "no-trigger-time"
+        # A queued acknowledgement can precede its predecessor's push.
+        # Multiple updates do not establish this request's starting head.
+        if sum(since <= t <= until for t, _ in dated) > 1:
+            return None, None, "multiple-versions-during-request"
         before = [v for t, v in dated if t < since]
         if not before:
             return None, None, "no-version-before-trigger"
