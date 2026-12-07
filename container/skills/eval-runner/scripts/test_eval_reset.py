@@ -115,6 +115,25 @@ class ResetTest(unittest.TestCase):
         stamp = er.reset_stamp(self.group)
         self.assertEqual((stamp["quarantine"], stamp["moved"]), (quarantine, 13))
 
+    def test_reset_moves_across_file_systems(self):
+        # A rename across file systems fails with EXDEV; the reset still moves everything.
+        import errno
+        from unittest import mock
+        self.dirty()
+        real_rename = os.rename
+
+        def cross_device(src, dst, *a, **k):
+            if os.path.realpath(src).startswith(os.path.realpath(self.group)):
+                raise OSError(errno.EXDEV, "Invalid cross-device link")
+            return real_rename(src, dst, *a, **k)
+
+        quarantine = os.path.join(self.root, "q")
+        with mock.patch("os.rename", side_effect=cross_device):
+            rc, out = self.run_reset("--reset", "--quarantine", quarantine)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(er.workspace_leftovers(self.group, GID, self.shared, self.claude), [])
+        self.assertTrue(os.path.isfile(os.path.join(quarantine, "groups", FOLDER, "memory", "howto", "probes.md")))
+
     def test_refuses_a_group_that_is_not_an_eval_copy(self):
         err = io.StringIO()
         with redirect_stderr(err):

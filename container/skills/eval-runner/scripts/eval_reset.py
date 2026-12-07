@@ -32,6 +32,7 @@ import datetime as dt
 import glob
 import json
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -117,8 +118,18 @@ def reset_checkout(c: dict, dest: str) -> None:
         git(checkout, "checkout", "--", ".")
     untracked = git(checkout, "ls-files", "--others", "--exclude-standard", "-z").stdout.split("\0")
     for rel in filter(None, untracked):
-        os.renames(os.path.join(checkout, rel), os.path.join(dest, "untracked", rel))
+        move_aside(os.path.join(checkout, rel), os.path.join(dest, "untracked", rel))
     git(checkout, "worktree", "prune")
+
+
+def move_aside(src: str, dst: str) -> None:
+    """Move `src` to `dst`, making the parent folders of `dst`.
+
+    The group folder can sit on another file system than the quarantine (prod keeps eval
+    groups on /ephemeral), so a plain rename fails with EXDEV; shutil.move copies and
+    deletes in that case."""
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    shutil.move(src, dst)
 
 
 def main(argv=None) -> int:
@@ -153,7 +164,7 @@ def main(argv=None) -> int:
     stamp_at = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     dest = os.path.abspath(args.quarantine or os.path.join(root, "eval-quarantine", f"{args.folder}-{stamp_at}"))
     for base, rel in todo["paths"]:
-        os.renames(os.path.join(base, rel), os.path.join(dest, label(root, base, rel)))
+        move_aside(os.path.join(base, rel), os.path.join(dest, label(root, base, rel)))
     for c in todo["checkouts"]:
         reset_checkout(c, os.path.join(dest, "checkouts", os.path.relpath(c["dir"], root)))
     stamp = {"at": stamp_at, "quarantine": dest, "moved": len(todo["paths"]),
