@@ -865,6 +865,81 @@ class JobTest(unittest.TestCase):
         self.assertIn("<td class='ok'>0.67</td>", html_text)
 
 
+class ResumeTest(unittest.TestCase):
+    """A run that dies mid-job (the driver's session is killed) leaves journal.jsonl;
+    `--resume` picks the job up from it."""
+
+    setUp, tearDown, cfg, write_answer = JobTest.setUp, JobTest.tearDown, JobTest.cfg, JobTest.write_answer
+
+    def answer(self, subsystem="parser"):
+        return {"subsystem": subsystem, "severity": "high", "next_step": "repro", "labels": ["bug"]}
+
+    def test_journal_records_every_dispatch_and_finish(self):
+        write_task(self.bank, "slang-1", "triage")
+        tasks = er.load_bank(self.bank, "triage")
+        dispatcher = FakeDispatcher(lambda t, k: self.write_answer(t.id, k, self.answer()))
+        job = er.EvalJob(self.cfg(repeats=2), tasks, dispatcher, er.Budget(300.0, lambda s: None, 1.5),
+                         clock=self.clock, sleep=self.clock.sleep)
+        job.run_all()
+        rows = [json.loads(ln) for ln in read_text(self.reports, "evals", "job-1", er.JOURNAL).splitlines()]
+        self.assertEqual([(r["trial_id"], r["status"]) for r in rows],
+                         [("slang-1#r1", er.RUNNING), ("slang-1#r2", er.RUNNING),
+                          ("slang-1#r1", er.SCORED), ("slang-1#r2", er.SCORED)])
+        self.assertEqual(er.load_journal(self.reports, "job-1")["slang-1#r2"]["reward"], 1.0)
+
+    def test_resume_keeps_finished_trials_scores_running_ones_and_dispatches_the_rest(self):
+        write_task(self.bank, "slang-1", "triage", timeout=120)
+        write_task(self.bank, "slang-2", "triage", timeout=120)
+        tasks = er.load_bank(self.bank, "triage")
+        first = self.clock.t
+        done = er.Trial("slang-1", 1, "slang-1#r1__1-aaaa", 1, "triage", status=er.SCORED, session_id="s-a",
+                        dispatched_at=er.iso(first), reward=1.0, reason="verifier exited 0").public()
+        running = er.Trial("slang-1", 2, "slang-1#r2__1-bbbb", 1, "triage", status=er.RUNNING, session_id="s-b",
+                           dispatched_at=er.iso(first)).public()
+        # The eval copy answered r2 while no runner was watching; the resume comes long
+        # after the task's 120 s timeout.
+        self.write_answer("slang-1", 2, self.answer())
+        self.clock.t = first + 3600
+        dispatcher = FakeDispatcher(lambda t, k: self.write_answer(t.id, k, self.answer("emit")))
+        job = er.EvalJob(self.cfg(repeats=2), tasks, dispatcher, er.Budget(300.0, lambda s: 2.0, 1.5),
+                         clock=self.clock, sleep=self.clock.sleep, pairs=[(tasks[1], 1), (tasks[1], 2)],
+                         resumed=[done, running])
+        by = {t.trial_id: t for t in job.run_all()}
+        self.assertEqual([c[0] for c in dispatcher.calls], ["slang-2#r1", "slang-2#r2"])
+        self.assertEqual((by["slang-1#r1"].status, by["slang-1#r1"].trial_name), (er.SCORED, "slang-1#r1__1-aaaa"))
+        self.assertEqual((by["slang-1#r2"].status, by["slang-1#r2"].reward), (er.SCORED, 1.0))
+        self.assertEqual(by["slang-2#r1"].reward, 0.0)
+        self.assertEqual(job.started_at, first)
+        self.assertEqual(job.budget.committed_usd(), 8.0)  # four sessions, the two resumed ones included
+        summary = er.write_job(self.cfg(repeats=2), job)
+        self.assertEqual((summary["trials"], summary["scored"]), (4, 4))
+
+    def test_resume_refuses_a_changed_experiment(self):
+        saved = er.job_config(self.cfg(), self.frozen)
+        self.assertEqual(er.resume_conflicts(saved, er.job_config(self.cfg(), self.frozen)), [])
+        other = er.job_config(self.cfg(variant="new-rules"), {"group": {"model": {"model_id": "claude-fable-5-2"}}})
+        conflicts = er.resume_conflicts(saved, other)
+        self.assertEqual(len(conflicts), 2)
+        self.assertIn("variant: started with 'baseline', now 'new-rules'", conflicts)
+
+    def test_cli_resume_needs_a_journal_and_a_used_job_id_needs_resume(self):
+        write_manifest(self.bank, [write_task(self.bank, "slang-1", "triage")])
+        argv = [sys.executable, os.path.join(HERE, "eval_run.py"), "--bank", self.bank, "--kind", "triage",
+                "--group", "g", "--group-dir", self.group_dir, "--reports", self.reports]
+        r = subprocess.run(argv + ["--resume", "job-9"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn(f"job job-9 has no {er.JOURNAL}", r.stderr)
+        os.makedirs(os.path.join(self.reports, "evals", "job-9"))
+        with open(os.path.join(self.reports, "evals", "job-9", er.JOURNAL), "w") as fh:
+            fh.write(json.dumps({"trial_id": "slang-7#r1", "status": er.RUNNING}) + "\n")
+        r = subprocess.run(argv + ["--resume", "job-9"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("dispatched trials this run does not plan (slang-7#r1)", r.stderr)
+        r = subprocess.run(argv + ["--job-id", "job-9"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn("continue it with --resume job-9", r.stderr)
+
+
 class CliTest(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp(prefix="eval-cli.")

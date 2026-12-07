@@ -75,7 +75,19 @@ python3 /home/node/.claude/skills/eval-runner/scripts/eval_run.py \
 - The job runs for hours. Run it in the foreground of one turn when the trial count is
   small; otherwise schedule it as a one-shot task of this group with `ncl tasks create
 --process-after <now>` whose prompt is this skill with the arguments, so the run has a
-  session of its own.
+  session of its own. Wait for the runner with Bash calls that declare their timeout
+  (10 minutes at most each), never with one long sleep: the host stops a session whose
+  heartbeat is older than its longest declared call, and the runner stops with it.
+
+## Resume
+
+The runner appends every dispatch and every finish to `<job id>/journal.jsonl`. When the
+run dies before the job ends, start it again with the same arguments plus
+`--resume <job id>`: finished trials are kept, trials still running are polled again from
+their original dispatch time (an answer written while no runner watched is scored), and
+only the trials never dispatched are dispatched. The runner refuses (exit 2) a resume whose
+kind, group, variant, repeat count or model differs from the job's `config.json`, and a new
+run that reuses the id of a job that already ran.
 
 ## Compare a variant to a baseline
 

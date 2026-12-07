@@ -14,6 +14,7 @@ the spend under a cap, and writes a job report that `nanoclaw-metrics.py` re-emi
                       --limit 60 --variant baseline [--repeats 3] [--budget-usd 300] [--concurrency 2]
   python3 eval_run.py ... --compare <baseline-job-id>     # paired per-task comparison with a bootstrap CI
   python3 eval_run.py ... --retry-from <job-id>           # re-run that job's timeouts/errors once
+  python3 eval_run.py ... --resume <job-id>               # continue a job whose run died (journal.jsonl)
 
 The models are probabilistic, so one trajectory is never compared to one trajectory:
 every task runs `--repeats` times (default 3 for triage, 2 for fixer) as independent
@@ -115,6 +116,8 @@ DEFAULT_REPEATS = {"triage": 3, "fixer": 2, "reply": 3, "review": 2}
 # Kinds whose deliverable is an answer.json on the eval group mount, scored by the bank's verifier.
 FILE_KINDS = ("triage", "reply", "review")
 MAX_ATTEMPTS = 2
+# One line per trial state change (dispatch, finish), appended as the job runs.
+JOURNAL = "journal.jsonl"
 # Below this many paired tasks a comparison is a smoke signal, not a result.
 SMOKE_SIGNAL_TASKS = 30
 # A task is low-signal when its repeats disagree by more than this much reward. Triage and
@@ -556,15 +559,20 @@ def existing_answers(group_dir: str, plan: list[tuple[Task, int]]) -> list[str]:
     return [p for p in paths if os.path.isfile(p)]
 
 
-def pr_created_at(pr: dict) -> float | None:
-    """The PR's `created_at` as a POSIX timestamp, or None when GitHub gave none."""
-    raw = pr.get("created_at")
+def parse_iso(raw) -> float | None:
+    """A `YYYY-MM-DDTHH:MM:SSZ` timestamp (GitHub's and this runner's form) as POSIX
+    seconds, or None when it is missing or another shape."""
     if not raw:
         return None
     try:
         return dt.datetime.strptime(str(raw), "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.timezone.utc).timestamp()
     except ValueError:
         return None
+
+
+def pr_created_at(pr: dict) -> float | None:
+    """The PR's `created_at` as a POSIX timestamp, or None when GitHub gave none."""
+    return parse_iso(pr.get("created_at"))
 
 
 def poll_fixer(gh: Callable[[str], object], fork: str, task: Task, repeat: int, not_before: float = 0.0) -> dict | None:
@@ -774,6 +782,17 @@ class Trial:
         d["trial_id"] = self.trial_id
         return d
 
+    @classmethod
+    def from_public(cls, row: dict, now: float) -> Trial:
+        """The trial a journal row describes, ready to poll again: its dispatch time comes
+        back from `dispatched_at`, and a fixer PR it had found restarts its CI grace at
+        `now`."""
+        names = {f for f in cls.__dataclass_fields__ if not f.startswith("_")}
+        trial = cls(**{k: v for k, v in row.items() if k in names})
+        trial._started = parse_iso(trial.dispatched_at) or now
+        trial._pr_seen_at = now if trial.pr else 0.0
+        return trial
+
 
 def iso(t: float) -> str:
     return dt.datetime.fromtimestamp(t, dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
@@ -804,13 +823,17 @@ class EvalJob:
     """One job: dispatch up to `concurrency` trials at a time, poll, score, write.
 
     `pairs` (task, repeat) overrides the default queue of every task × every repeat;
-    a retry job passes only the pairs a previous job left unscored."""
+    a retry job passes only the pairs a previous job left unscored. `resumed` holds the
+    journal rows of trials an interrupted run of this job already dispatched: finished
+    ones are kept as they are and running ones are polled again from their original
+    dispatch time, so `pairs` then lists only the trials that were never dispatched."""
 
     def __init__(self, cfg: JobConfig, tasks: list[Task], dispatcher, budget: Budget,
                  gh: Callable[[str], object] | None = None, run: Runner = default_run,
                  clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
                  log: Callable[[str], None] | None = None, attempts: dict[str, int] | None = None,
-                 frozen: dict | None = None, pairs: list[tuple[Task, int]] | None = None):
+                 frozen: dict | None = None, pairs: list[tuple[Task, int]] | None = None,
+                 resumed: list[dict] | None = None):
         self.cfg = cfg
         self.tasks = tasks
         self.dispatcher = dispatcher
@@ -823,6 +846,7 @@ class EvalJob:
         self.attempts = attempts or {}
         self.frozen = frozen or {}
         self.pairs = pairs
+        self.resumed = resumed or []
         self.trials: list[Trial] = []
         self.stopped_for_budget = False
         self.job_dir = os.path.join(cfg.reports_dir, "evals", cfg.job_id)
@@ -842,6 +866,14 @@ class EvalJob:
         queue = self.queue()
         in_flight: list[tuple[Task, Trial]] = []
         self.started_at = self.clock()
+        by_id = {t.id: t for t in self.tasks}
+        for row in self.resumed:
+            trial = Trial.from_public(row, self.started_at)
+            self.trials.append(trial)
+            self.budget.refresh(trial.session_id)
+            if trial.status == RUNNING:
+                in_flight.append((by_id[trial.task_id], trial))
+        self.started_at = min([self.started_at] + [t._started for t in self.trials])
         while queue or in_flight:
             while queue and len(in_flight) < self.cfg.concurrency:
                 ok, why = self.budget.can_dispatch()
@@ -886,11 +918,13 @@ class EvalJob:
             trial.finished_at = iso(now)
             trial.duration_sec = 0.0
             self.log(f"{trial.trial_id}: {trial.reason}")
+            self._journal(trial)
             return trial
         trial.session_id, trial.series_id = d.session_id, d.series_id
         trial.status = RUNNING
         self.budget.refresh(trial.session_id)
         self.log(f"{trial.trial_id}: dispatched as session {trial.session_id or '?'} ({trial.series_id or '?'})")
+        self._journal(trial)
         return trial
 
     def _finish(self, trial: Trial, status: str, reward: float | None, reason: str) -> None:
@@ -903,19 +937,24 @@ class EvalJob:
         trial.cost_usd = self.budget.refresh(trial.session_id)
         self.log(f"{trial.trial_id}: {status} reward={reward} ({reason})")
         self._write_trial(trial)
+        self._journal(trial)
 
     def _poll(self, task: Task, trial: Trial) -> bool:
         """True when the trial is finished (scored, unknown, timed out or errored)."""
         elapsed = self.clock() - trial._started
         verifier_dir = os.path.join(self.job_dir, "trials", trial.trial_name, "verifier")
+        answer_settling = False
         if task.kind in FILE_KINDS:
             answer = poll_triage(self.cfg.group_dir, task, trial.repeat, not_before=trial._started)
             if answer is not None:
                 # The agent may rewrite its answer moments after the first version
                 # appears, so a version is scored only once two consecutive polls
-                # read it unchanged.
+                # read it unchanged. The poll that first sees an answer does not time
+                # the trial out: a resumed trial meets its answer only after its
+                # timeout has already passed.
                 sig = json.dumps(answer, sort_keys=True)
                 if sig != trial._answer_sig:
+                    answer_settling = not trial._answer_sig
                     trial._answer_sig = sig
                     answer = None
             if answer is not None:
@@ -956,13 +995,20 @@ class EvalJob:
                 if verdict == "none" and self.clock() - trial._pr_seen_at >= self.cfg.ci_grace_sec:
                     self._finish(trial, UNKNOWN, None, why + "; the scorer cannot tell green from red without them")
                     return True
-        if elapsed >= task.agent_timeout_sec:
+        if elapsed >= task.agent_timeout_sec and not answer_settling:
             self._finish(trial, TIMEOUT, 0.0 if trial.pr is None else None,
                          f"no {'answer' if task.kind in FILE_KINDS else 'CI verdict'} within {task.agent_timeout_sec}s")
             return True
         return False
 
     # -- output
+    def _journal(self, trial: Trial) -> None:
+        """Append the trial's current state to journal.jsonl, the record `--resume` reads
+        when this run dies before the job files are written."""
+        os.makedirs(self.job_dir, exist_ok=True)
+        with open(os.path.join(self.job_dir, JOURNAL), "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(trial.public(), sort_keys=True) + "\n")
+
     def _write_reward(self, verifier_dir: str, reward: float) -> None:
         os.makedirs(verifier_dir, exist_ok=True)
         with open(os.path.join(verifier_dir, "reward.txt"), "w", encoding="utf-8") as fh:
@@ -1130,6 +1176,20 @@ def headline(trials: list[dict], tasks: dict[str, dict], stopped_for_budget: boo
     }
 
 
+def load_journal(reports_dir: str, job_id: str) -> dict[str, dict]:
+    """The last journal row of every trial id the job dispatched, keyed by trial id; an
+    empty dict when the job has no journal."""
+    p = os.path.join(reports_dir, "evals", job_id, JOURNAL)
+    rows: dict[str, dict] = {}
+    if os.path.isfile(p):
+        with open(p, encoding="utf-8") as fh:
+            for line in fh:
+                if line.strip():
+                    row = json.loads(line)
+                    rows[row["trial_id"]] = row
+    return rows
+
+
 def load_trials(reports_dir: str, job_id: str) -> list[dict]:
     p = os.path.join(reports_dir, "evals", job_id, "trials.jsonl")
     out = []
@@ -1249,6 +1309,29 @@ def write_job_files(job_dir: str, summary: dict, trials: list[dict], tasks: dict
         fh.write(render_html(summary, trials, tasks, compare, baseline_id, note))
 
 
+def job_config(cfg: JobConfig, frozen: dict) -> dict:
+    """The Harbor-style config.json of a job. A job writes it before its first dispatch
+    and again at its end; `--resume` compares it with the resuming run's settings."""
+    return {
+        "job_name": cfg.job_id, "agents": [{"name": cfg.group, "variant": cfg.variant, **frozen}],
+        "datasets": [{"path": cfg.bank, "kind": cfg.kind}], "n_concurrent_trials": cfg.concurrency,
+        "n_attempts": cfg.repeats, "budget_usd": cfg.budget_usd,
+    }
+
+
+def resume_conflicts(saved: dict, now: dict) -> list[str]:
+    """The settings in which a resuming run's config.json differs from the one the job
+    started with; a job resumed under another kind, group, variant, repeat count or model
+    would mix two experiments in one report."""
+    def pick(c: dict) -> dict:
+        agent = (c.get("agents") or [{}])[0]
+        return {"kind": (c.get("datasets") or [{}])[0].get("kind"), "group": agent.get("name"),
+                "variant": agent.get("variant"), "repeats": c.get("n_attempts"),
+                "model": ((agent.get("group") or {}).get("model") or {}).get("model_id")}
+    a, b = pick(saved), pick(now)
+    return [f"{k}: started with {a[k]!r}, now {b[k]!r}" for k in a if a[k] != b[k]]
+
+
 def write_job(cfg: JobConfig, job: EvalJob) -> dict:
     trials = [t.public() for t in job.trials]
     summary = summarize(cfg, job.trials, job.budget, job.started_at, job.finished_at, job.stopped_for_budget,
@@ -1259,11 +1342,7 @@ def write_job(cfg: JobConfig, job: EvalJob) -> dict:
     job_dir = job.job_dir
     os.makedirs(job_dir, exist_ok=True)
     # Harbor-style job files next to the trial directories.
-    _write_json(os.path.join(job_dir, "config.json"), {
-        "job_name": cfg.job_id, "agents": [{"name": cfg.group, "variant": cfg.variant, **job.frozen}],
-        "datasets": [{"path": cfg.bank, "kind": cfg.kind}], "n_concurrent_trials": cfg.concurrency,
-        "n_attempts": cfg.repeats, "budget_usd": cfg.budget_usd,
-    })
+    _write_json(os.path.join(job_dir, "config.json"), job_config(cfg, job.frozen))
     write_job_files(job_dir, summary, trials, tasks, compare, cfg.compare)
     _write_json(os.path.join(cfg.reports_dir, "evals", "latest.json"), summary)
     with open(os.path.join(cfg.reports_dir, "evals", "history.log"), "a", encoding="utf-8") as fh:
@@ -1409,6 +1488,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--reports", default=DEFAULT_REPORTS)
     p.add_argument("--compare", help="baseline job id to compare against (paired, bootstrap CI)")
     p.add_argument("--retry-from", help="job id whose timed-out / errored trials to re-run (one retry only)")
+    p.add_argument("--resume", metavar="JOB_ID",
+                   help="continue an interrupted job: keep its finished trials, poll its running ones again and "
+                        "dispatch only the trials it never dispatched (same arguments as the first run)")
     p.add_argument("--job-id")
     p.add_argument("--dry-run", action="store_true", help="list the trials and the ncl command; dispatch nothing")
     p.add_argument("--quiet", action="store_true")
@@ -1443,7 +1525,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(raw)
     log = (lambda s: None) if args.quiet else (lambda s: print(s, file=sys.stderr, flush=True))
     now = dt.datetime.now(dt.timezone.utc)
-    job_id = args.job_id or make_job_id(args.kind, args.variant, now)
+    if args.resume and args.retry_from:
+        log("--resume continues one job and --retry-from starts another; give one of them")
+        return 2
+    job_id = args.resume or args.job_id or make_job_id(args.kind, args.variant, now)
     try:
         group_id, folder = resolve_group(args.group)
     except RuntimeError as exc:
@@ -1476,6 +1561,24 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     dispatcher = NclDispatcher(cfg.group)
     plan = pairs if pairs is not None else [(t, k) for k in range(1, repeats + 1) for t in tasks]
+    resumed: list[dict] = []
+    if args.resume:
+        journal = load_journal(cfg.reports_dir, job_id)
+        planned = {trial_id(t.id, k) for t, k in plan}
+        outside = sorted(set(journal) - planned)
+        if not journal or outside:
+            log(f"job {job_id} has no {JOURNAL} to resume" if not journal else
+                f"job {job_id} dispatched trials this run does not plan ({', '.join(outside[:5])}); resume with "
+                f"the first run's --kind, --limit and --repeats")
+            return 2
+        resumed = list(journal.values())
+        plan = [(t, k) for t, k in plan if trial_id(t.id, k) not in journal]
+        pairs = plan
+        log(f"job {job_id}: resuming — {sum(r['status'] == RUNNING for r in resumed)} trial(s) still running, "
+            f"{sum(r['status'] != RUNNING for r in resumed)} finished, {len(plan)} never dispatched")
+    elif not args.dry_run and os.path.isfile(os.path.join(cfg.reports_dir, "evals", job_id, JOURNAL)):
+        log(f"job {job_id} already ran; continue it with --resume {job_id} or pick another --job-id")
+        return 2
     if cfg.kind in FILE_KINDS and not args.dry_run:
         stale = existing_answers(group_dir, plan)
         if stale:
@@ -1496,7 +1599,19 @@ def main(argv: list[str] | None = None) -> int:
               "bank": {"path": cfg.bank, "manifest": os.path.isfile(os.path.join(cfg.bank, "MANIFEST.json"))}}
     if frozen["group"]["model"].get("model_id") is None:
         log("model id could not be resolved to an exact id; recorded as unresolved in job.json")
-    job = EvalJob(cfg, tasks, dispatcher, budget, gh=GhGet(), log=log, attempts=attempts, frozen=frozen, pairs=pairs)
+    config_path = os.path.join(cfg.reports_dir, "evals", job_id, "config.json")
+    if args.resume:
+        try:
+            with open(config_path, encoding="utf-8") as fh:
+                conflicts = resume_conflicts(json.load(fh), job_config(cfg, frozen))
+        except (OSError, ValueError) as exc:
+            conflicts = [f"config.json unreadable: {exc}"]
+        if conflicts:
+            log(f"job {job_id} cannot be resumed with these settings: {'; '.join(conflicts)}")
+            return 2
+    _write_json(config_path, job_config(cfg, frozen))
+    job = EvalJob(cfg, tasks, dispatcher, budget, gh=GhGet(), log=log, attempts=attempts, frozen=frozen, pairs=pairs,
+                  resumed=resumed)
     log(f"job {job_id}: {len(tasks)} {cfg.kind} task(s), {len(plan)} trial(s) → group {cfg.group}, budget "
         f"{cfg.budget_usd} USD, concurrency {cfg.concurrency}")
     job.run_all()
