@@ -9,7 +9,10 @@ the ``khr-publisher`` rule list in ``container/spines/khr/gateway-rules.json``;
 - a smart-HTTP ``git push`` (``git-receive-pack``) of one ``khr/<job>/<repo>``
   topic branch, leased, never a delete or a bare force;
 - ``POST /projects/<id>/merge_requests`` to create a Draft MR from that topic;
-- ``POST /projects/<id>/(issues|merge_requests)/<iid>/notes`` for the job note.
+- ``POST /projects/<id>/(issues|merge_requests)/<iid>/notes`` for the job note,
+  or a reply for a request that ended without a publish;
+- ``POST /todos/<id>/mark_as_done`` for the one to-do of the request that just
+  ended (never ``POST /todos/mark_as_done``, which marks every to-do done).
 
 Everything else is refused before it reaches the network: every ``PUT``,
 ``PATCH`` and ``DELETE``, every other ``POST``, and, whatever the method, every
@@ -38,6 +41,7 @@ API_WRITES: tuple[tuple[str, re.Pattern[str], str], ...] = (
         ),
         "note",
     ),
+    ("POST", re.compile(r"^/todos/[1-9][0-9]*/mark_as_done$"), "todo"),
 )
 
 #: Path segments that approve, merge or change approval state. Refused for every
@@ -65,6 +69,7 @@ _SHA = re.compile(r"^[0-9a-f]{40}$")
 BODY_KEYS = {
     "mr": {"source_branch", "target_branch", "title", "remove_source_branch", "squash"},
     "note": {"body"},
+    "todo": set(),
 }
 
 #: Hard ceiling on writes in one run, whatever the plan says.
@@ -87,7 +92,7 @@ def _views(path: str) -> list[str]:
 
 
 def check_api(method: str, path: str, body: dict[str, Any] | None) -> str | None:
-    """Return the write kind (``mr``/``note``), None for a read, or raise WriteRefused."""
+    """Return the write kind (``mr``/``note``/``todo``), None for a read, or raise WriteRefused."""
     method = method.upper()
     # Reads name a project by its quoted path (``grp%2Fdocs``), so only the path
     # as sent is checked for them; writes are by numeric id, so every decoded view.
@@ -103,6 +108,10 @@ def check_api(method: str, path: str, body: dict[str, Any] | None) -> str | None
         raise WriteRefused(f"{method} {bare}: a write takes no query string")
     for m, pattern, kind in API_WRITES:
         if method == m and pattern.match(bare):
+            if kind == "todo":
+                if body:
+                    raise WriteRefused(f"{method} {bare}: takes no body")
+                return kind
             if not isinstance(body, dict) or set(body) != BODY_KEYS[kind]:
                 raise WriteRefused(
                     f"{method} {bare}: body keys are not exactly {sorted(BODY_KEYS[kind])}"

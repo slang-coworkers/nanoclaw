@@ -1,14 +1,22 @@
 """Package a finished khr job for khr-publisher: one deterministic tar plus its SHA-256.
 
-    python3 package_job.py --job /workspace/agent/jobs/<job>
+    python3 package_job.py --job /workspace/agent/jobs/<job> [--reply]
 
-Only a ``complete`` outcome is packaged. Anything else prints
-``KHR_PACKAGE_SKIPPED`` and exits 3: there is nothing to publish.
+Without ``--reply``, only a ``complete`` outcome is packaged. Anything else
+prints ``KHR_PACKAGE_SKIPPED`` and exits 3: there is nothing to publish.
+
+With ``--reply``, only an outcome that ends without a publish is packaged
+(``rejected``, ``blocked``, ``no-change``, ``complete-with-incidents``): the same
+members without bundles, as ``result/reply-<job>.tar``, printed as
+``KHR_REPLY_PACKAGE: path=... sha256=...``. khr-publisher posts its note once
+(``publish.py reply``).
 
 The tar (``result/publish-<job>.tar``) holds exactly:
 
 - ``outcome.json``, as ``finish_job.py`` wrote it;
-- ``request.json``: only the note target (``project_id``, ``kind``, ``iid``);
+- ``request.json``: only the note target (``project_id``, ``kind``, ``iid``) and
+  the trigger note id (``note_id``) when the request has one, so the publisher
+  can mark that request's to-do done;
 - ``note.md``: the publish-form reply ``finish_job.py`` rendered;
 - ``<repository>.bundle`` for each changed repository.
 
@@ -42,24 +50,34 @@ def _member(name: str, data: bytes) -> tuple[tarfile.TarInfo, io.BytesIO]:
     return info, io.BytesIO(data)
 
 
-def package(job_root: Path) -> tuple[Path, str]:
+REPLY_STATUSES = ("rejected", "blocked", "no-change", "complete-with-incidents")
+
+
+def package(job_root: Path, reply: bool = False) -> tuple[Path, str]:
     outcome = read_json(job_root / "outcome.json")
-    if outcome.get("status") != "complete":
-        raise LookupError(f"outcome status is {outcome.get('status')!r}, not complete")
+    status = outcome.get("status")
+    if reply and status not in REPLY_STATUSES:
+        raise LookupError(f"outcome status is {status!r}, not a reply status")
+    if not reply and status != "complete":
+        raise LookupError(f"outcome status is {status!r}, not complete")
     request = read_json(job_root / "request.json")
     result = job_root / "result"
     members: dict[str, bytes] = {
         "outcome.json": (job_root / "outcome.json").read_bytes(),
         "request.json": (
             json.dumps(
-                {k: request[k] for k in ("project_id", "kind", "iid")},
+                {
+                    k: request[k]
+                    for k in ("project_id", "kind", "iid", "note_id")
+                    if k in request
+                },
                 sort_keys=True,
             )
             + "\n"
         ).encode(),
         "note.md": (result / "note.md").read_bytes(),
     }
-    for repo in outcome["repositories"]:
+    for repo in [] if reply else outcome["repositories"]:
         if repo["changed"]:
             bundle = result / f"{repo['name']}.bundle"
             if not bundle.is_file():
@@ -70,7 +88,7 @@ def package(job_root: Path) -> tuple[Path, str]:
         for name in sorted(members):
             tar.addfile(*_member(name, members[name]))
     data = buf.getvalue()
-    out = result / f"publish-{job_root.name}.tar"
+    out = result / f"{'reply' if reply else 'publish'}-{job_root.name}.tar"
     out.write_bytes(data)
     return out, hashlib.sha256(data).hexdigest()
 
@@ -80,16 +98,18 @@ def main(argv: list[str] | None = None) -> int:
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
     ap.add_argument("--job", required=True)
+    ap.add_argument("--reply", action="store_true")
     args = ap.parse_args(argv)
     try:
-        path, digest = package(Path(args.job).resolve())
+        path, digest = package(Path(args.job).resolve(), args.reply)
     except LookupError as exc:
         print(f"KHR_PACKAGE_SKIPPED: {exc}")
         return 3
     except (JobError, OSError, KeyError) as exc:
         print(f"KHR_PACKAGE_FAILED: {exc}")
         return 2
-    print(f"KHR_PACKAGE: path={path} sha256={digest}")
+    label = "KHR_REPLY_PACKAGE" if args.reply else "KHR_PACKAGE"
+    print(f"{label}: path={path} sha256={digest}")
     return 0
 
 

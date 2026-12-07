@@ -1,6 +1,13 @@
 """Verify a khrbotnv publish package and publish it: leased fast-forward push, Draft MR, one note.
 
     python3 publish.py run --package <tar> --sha256 <hex> [--execute]
+    python3 publish.py reply --package <tar> --sha256 <hex> [--execute]
+
+``run`` publishes a ``complete`` job. ``reply`` posts the finish note of a job
+that ended without a publish (``rejected``, ``blocked``, ``no-change``,
+``complete-with-incidents``): a package with no bundles, the same checks on the
+note, its target and the STE rules, one note with a marker, never repeated.
+After either, the request's own to-do is marked done (one to-do, by id).
 
 One process, under one exclusive lock, does everything, so nothing can change
 between the checks and the writes. The manifest is the fixed install file
@@ -169,7 +176,9 @@ class WriteGuard:
     - a note: only the plan's note target, at most one;
     - an MR: only ``POST`` on a plan project, from a plan topic to its target,
       with the plan's title, at most one per plan MR;
-    - a push: only the plan's URL, topic and head, at most once each.
+    - a push: only the plan's URL, topic and head, at most once each;
+    - a to-do: only an id passed to ``allow_todo`` (the request's own to-do,
+      found by its note), once.
 
     ``WriteGuard(api)`` with no plan allows reads only.
     """
@@ -180,6 +189,7 @@ class WriteGuard:
         self._mrs: list[dict[str, Any]] = []
         self._notes: list[str] = []
         self._pushes: list[tuple[str, str, str]] = []
+        self._todos: list[str] = []
         if p is not None:
             self._mrs = [
                 {
@@ -197,6 +207,12 @@ class WriteGuard:
                 (push["url"], f"refs/heads/{push['topicBranch']}", push["head"])
                 for push in p["pushes"]
             ]
+
+    def allow_todo(self, todo_id: int) -> None:
+        """Allow one ``mark_as_done`` of this to-do id."""
+        if not isinstance(todo_id, int) or isinstance(todo_id, bool) or todo_id <= 0:
+            raise PublishError("write guard: a to-do id must be a positive integer")
+        self._todos.append(f"/todos/{todo_id}/mark_as_done")
 
     def _spend(self) -> None:
         self._writes += 1
@@ -220,6 +236,10 @@ class WriteGuard:
             if not match:
                 raise PublishError(f"write guard: no planned MR for {path}")
             self._mrs.remove(match[0])
+        elif kind == "todo":
+            if path not in self._todos:
+                raise PublishError(f"write guard: no allowed to-do for {path}")
+            self._todos.remove(path)
         if kind is not None:
             self._spend()
         return self._api(method, path, body)
@@ -510,14 +530,40 @@ def _newer_of_main_master(cache: Path, url: str) -> str:
     return "master" if when["master"] > when["main"] else "main"
 
 
-def _check_request(request: Any, outcome: Any) -> tuple[str, int, int]:
-    if not isinstance(request, dict) or set(request) != {"project_id", "kind", "iid"}:
-        raise PublishError("request.json must hold exactly project_id, kind, iid")
+def _positive(v: Any) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v > 0
+
+
+def note_target(request: Any) -> tuple[str, int, int, int | None]:
+    """``(kind, project_id, iid, note_id)`` from ``request.json``; note_id is optional."""
+    keys = {"project_id", "kind", "iid"}
+    if not isinstance(request, dict) or not (
+        set(request) == keys or set(request) == keys | {"note_id"}
+    ):
+        raise PublishError(
+            "request.json must hold exactly project_id, kind, iid and maybe note_id"
+        )
     kind, pid, iid = request["kind"], request["project_id"], request["iid"]
-    if kind not in ("issue", "mr") or not all(
-        isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in (pid, iid)
+    note_id = request.get("note_id")
+    if (
+        kind not in ("issue", "mr")
+        or not all(_positive(v) for v in (pid, iid))
+        or (note_id is not None and not _positive(note_id))
     ):
         raise PublishError("request.json has an invalid note target")
+    return kind, pid, iid, note_id
+
+
+def _check_job(outcome: Any) -> None:
+    if not isinstance(outcome, dict):
+        raise PublishError("outcome.json is not an object")
+    job = outcome.get("job", "")
+    if not isinstance(job, str) or not _JOB.match(job):
+        raise PublishError("outcome job name is malformed")
+
+
+def _check_request(request: Any, outcome: Any) -> tuple[str, int, int]:
+    kind, pid, iid, _ = note_target(request)
     if not isinstance(outcome, dict):
         raise PublishError("outcome.json is not an object")
     job = outcome.get("job", "")
@@ -542,6 +588,101 @@ def _check_request(request: Any, outcome: Any) -> tuple[str, int, int]:
     ):
         raise PublishError("outcome Draft MR title is malformed")
     return kind, pid, iid
+
+
+def check_note_target(
+    api: Api,
+    manifest: dict[str, Any],
+    log: list[dict[str, Any]],
+    kind: str,
+    pid: int,
+    iid: int,
+    own_mr: bool,
+    note_id: int | None = None,
+) -> None:
+    """The note target is in the job scope, private, and exists.
+
+    With ``own_mr``, an MR target must be one this publisher created (the target
+    comes from a package, which khrbotnv chose). With ``note_id``, that note must
+    exist on the target (a template reply goes only where a request was made).
+    """
+    if manifest.get("jobRepositories", {}).get(str(pid)) is None:
+        raise PublishError(f"project {pid} is not in the manifest's job scope")
+    note_project = api("GET", _project(pid), None)
+    if note_project.get("visibility") != "private" or note_project.get("id") != pid:
+        raise PublishError(f"project {pid} is not a private project")
+    coll = "issues" if kind == "issue" else "merge_requests"
+    target_obj = api("GET", f"{_project(pid)}/{coll}/{iid}", None)
+    if not isinstance(target_obj, dict) or target_obj.get("iid") != iid:
+        raise PublishError(f"{kind} {iid} does not exist in project {pid}")
+    if (
+        own_mr
+        and kind == "mr"
+        and not any(
+            e.get("kind") == "mr" and e.get("projectId") == pid and e.get("iid") == iid
+            for e in log
+        )
+    ):
+        raise PublishError(
+            f"MR !{iid} in project {pid} was not created by this publisher"
+        )
+    if note_id is not None:
+        found = api("GET", f"{_project(pid)}/{coll}/{iid}/notes/{note_id}", None)
+        if not isinstance(found, dict) or found.get("id") != note_id:
+            raise PublishError(f"note {note_id} is not on {kind} {iid}")
+
+
+def notes_path(note: dict[str, Any]) -> str:
+    coll = "issues" if note["kind"] == "issue" else "merge_requests"
+    return f"{_project(note['projectId'])}/{coll}/{note['iid']}/notes"
+
+
+def noted(api: Api, path: str, marker: str, me: int) -> bool:
+    """Whether this account already posted a note ending with ``marker`` there."""
+    existing = _list(api, f"{path}?sort=desc&order_by=created_at")
+    return any(
+        str(n.get("body", "")).rstrip().endswith(marker)
+        and n.get("author", {}).get("id") == me
+        for n in existing
+    )
+
+
+def mark_todo(
+    api: WriteGuard, root: Path, key: str, note: dict[str, Any]
+) -> dict[str, Any]:
+    """Mark the request's own pending to-do done: one to-do, found by its note.
+
+    Never ``POST /todos/mark_as_done`` (every to-do). A to-do that is already
+    done, or not found, is left alone. A failure here never undoes the reply or
+    the publication: intake reads done and pending to-dos alike, so a to-do that
+    stays pending does not repeat a request.
+    """
+    note_id = note.get("noteId")
+    if note_id is None:
+        return {"todo": None}
+    target_type = "Issue" if note["kind"] == "issue" else "MergeRequest"
+    q = urllib.parse.urlencode(
+        {"state": "pending", "type": target_type, "project_id": note["projectId"]}
+    )
+    try:
+        todos = _list(api, f"/todos?{q}")
+        mine = [
+            t
+            for t in todos
+            if str(t.get("target_url", "")).endswith(f"#note_{note_id}")
+            and (t.get("target") or {}).get("iid") == note["iid"]
+            and (t.get("project") or {}).get("id") == note["projectId"]
+        ]
+        if len(mine) != 1:
+            return {"todo": None, "todoFound": len(mine)}
+        todo_id = mine[0]["id"]
+        api.allow_todo(todo_id)
+        append_log(root, {"kind": "todo-intent", "key": key, "todo": todo_id})
+        api("POST", f"/todos/{todo_id}/mark_as_done", None)
+        append_log(root, {"kind": "todo", "key": key, "todo": todo_id})
+        return {"todo": todo_id}
+    except PublishError as exc:
+        return {"todo": None, "todoError": str(exc)[:200]}
 
 
 def _verify_repository(
@@ -701,7 +842,9 @@ def verify(
         raise PublishError("unsupported manifest schema")
     members = extract(read_package(package, expected_sha), work)
     outcome = _json(members, "outcome.json")
-    kind, pid, iid = _check_request(_json(members, "request.json"), outcome)
+    request = _json(members, "request.json")
+    kind, pid, iid = _check_request(request, outcome)
+    nid = note_target(request)[3]
     try:
         note_text = members["note.md"].decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -709,26 +852,11 @@ def verify(
     check = load_ste_checker()  # a missing checker refuses the package
     check_writing(check, safe_note(note_text), outcome["draftTitle"])
     scope = manifest.get("jobRepositories", {}).get(str(pid))
-    if scope is None:
-        raise PublishError(f"project {pid} is not in the manifest's job scope")
     names = [r["name"] for r in manifest["repositories"]]
     if len(names) != len(set(names)):
         raise PublishError("manifest has duplicate repository names")
-    note_project = api("GET", _project(pid), None)
-    if note_project.get("visibility") != "private" or note_project.get("id") != pid:
-        raise PublishError(f"project {pid} is not a private project")
-    coll = "issues" if kind == "issue" else "merge_requests"
-    target_obj = api("GET", f"{_project(pid)}/{coll}/{iid}", None)
-    if not isinstance(target_obj, dict) or target_obj.get("iid") != iid:
-        raise PublishError(f"{kind} {iid} does not exist in project {pid}")
     log = read_log(root)
-    if kind == "mr" and not any(
-        e.get("kind") == "mr" and e.get("projectId") == pid and e.get("iid") == iid
-        for e in log
-    ):
-        raise PublishError(
-            f"MR !{iid} in project {pid} was not created by this publisher"
-        )
+    check_note_target(api, manifest, log, kind, pid, iid, own_mr=True)
     all_repos = outcome.get("repositories", [])
     if not isinstance(all_repos, list) or len(
         {r.get("name") for r in all_repos}
@@ -774,7 +902,12 @@ def verify(
         "job": outcome["job"],
         "changeSet": outcome["changeSet"],
         "draftTitle": outcome["draftTitle"],
-        "note": {"projectId": pid, "kind": kind, "iid": iid},
+        "note": {
+            "projectId": pid,
+            "kind": kind,
+            "iid": iid,
+            **({"noteId": nid} if nid is not None else {}),
+        },
         "repositories": repos,
         "verifiedAt": now_iso(),
     }
@@ -936,22 +1069,16 @@ def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
     }
     note = p["note"]
     marker = f"<!-- khr-publish:{key} -->"
-    coll = "issues" if note["kind"] == "issue" else "merge_requests"
-    notes_path = f"{_project(note['projectId'])}/{coll}/{note['iid']}/notes"
+    path = notes_path(note)
     # Looked up before any write, so a too-long thread refuses with nothing written.
-    existing = _list(api, f"{notes_path}?sort=desc&order_by=created_at")
-    noted = any(
-        str(n.get("body", "")).rstrip().endswith(marker)
-        and n.get("author", {}).get("id") == me
-        for n in existing
-    )
+    already = noted(api, path, marker, me)
     for push in p["pushes"]:
         _push(root, key, push, api)
     links = [
         _ensure_mr(root, key, api, mr, reuse[mr["sourceBranch"]])
         for mr in p["mergeRequests"]
     ]
-    if not noted:
+    if not already:
         body = (
             note["body"].rstrip()
             + "\n\n**Draft merge requests:**\n"
@@ -961,9 +1088,82 @@ def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
             + "\n"
         )
         append_log(root, {"kind": "note-intent", "key": key})
-        api("POST", notes_path, {"body": body})
-    result = {"mergeRequests": links, "noted": True}
+        api("POST", path, {"body": body})
+    result = {"mergeRequests": links, "noted": True, **mark_todo(api, root, key, note)}
     append_log(root, {"kind": "done", "key": key, "result": result})
+    return result
+
+
+# --- reply: a job that ended without a publish ----------------------------------
+
+REPLY_STATUSES = ("rejected", "blocked", "no-change", "complete-with-incidents")
+
+
+def verify_reply(
+    package: Path,
+    expected_sha: str,
+    manifest: dict[str, Any],
+    work: Path,
+    root: Path,
+    api: Api,
+) -> dict[str, Any]:
+    """Check a reply package: no bundles, a reply status, the note as posted, its target."""
+    if manifest.get("schema") != 1:
+        raise PublishError("unsupported manifest schema")
+    members = extract(read_package(package, expected_sha), work)
+    if any(n.endswith(".bundle") for n in members):
+        raise PublishError("a reply package holds no bundles")
+    outcome = _json(members, "outcome.json")
+    _check_job(outcome)
+    status = outcome.get("status")
+    if status not in REPLY_STATUSES:
+        raise PublishError(f"outcome status {status!r} is not a reply status")
+    kind, pid, iid, nid = note_target(_json(members, "request.json"))
+    try:
+        note_text = members["note.md"].decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise PublishError("note.md is not UTF-8") from exc
+    body = safe_note(note_text)
+    if body.split("\n", 1)[0] != f"**Job status:** {status}":
+        raise PublishError("note.md does not state the outcome status")
+    _refuse_writing(note_findings(load_ste_checker(), "note.md", body))
+    check_note_target(api, manifest, read_log(root), kind, pid, iid, own_mr=True)
+    note = {
+        "projectId": pid,
+        "kind": kind,
+        "iid": iid,
+        **({"noteId": nid} if nid is not None else {}),
+    }
+    key = hashlib.sha256(
+        json.dumps({"reply": outcome["job"], "note": [pid, kind, iid]}).encode()
+    ).hexdigest()[:32]
+    return {
+        "schema": 1,
+        "packageSha256": expected_sha.lower(),
+        "replyKey": key,
+        "job": outcome["job"],
+        "outcomeStatus": status,
+        "note": {**note, "body": body},
+    }
+
+
+def post_reply(
+    root: Path, api: Api, key: str, note: dict[str, Any], marker: str
+) -> dict[str, Any]:
+    """Post ``note["body"]`` plus ``marker`` once, then mark the request's to-do done."""
+    log = read_log(root)
+    done = [e for e in log if e.get("kind") == "reply-done" and e.get("key") == key]
+    if done:
+        return {**done[-1]["result"], "repeat": True}
+    guard = WriteGuard(api, {"mergeRequests": [], "pushes": [], "note": note})
+    me = guard("GET", "/user", None)["id"]
+    path = notes_path(note)
+    already = noted(guard, path, marker, me)
+    if not already:
+        append_log(root, {"kind": "reply-intent", "key": key})
+        guard("POST", path, {"body": note["body"].rstrip() + "\n\n" + marker + "\n"})
+    result = {"noted": True, "repeatNote": already, **mark_todo(guard, root, key, note)}
+    append_log(root, {"kind": "reply-done", "key": key, "result": result})
     return result
 
 
@@ -1032,6 +1232,51 @@ def run(
         os.close(lock)
 
 
+def run_reply(
+    args: argparse.Namespace,
+    api: Api | None = None,
+    manifest_path: str = DEFAULT_MANIFEST,
+) -> dict[str, Any]:
+    manifest = read_json(Path(manifest_path))
+    root = Path(manifest.get("publishRoot", DEFAULT_ROOT))
+    root.mkdir(parents=True, exist_ok=True, mode=0o700)
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", args.sha256):
+        raise PublishError("--sha256 must be 64 hex digits")
+    api = api or gitlab_api(manifest["gitlabUrl"])
+    lock = os.open(root / ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        (root / "tmp").mkdir(exist_ok=True, mode=0o700)
+        with tempfile.TemporaryDirectory(dir=root / "tmp") as tmp:
+            v = verify_reply(
+                Path(args.package),
+                args.sha256,
+                manifest,
+                Path(tmp),
+                root,
+                WriteGuard(api),
+            )
+        summary = {
+            "job": v["job"],
+            "outcomeStatus": v["outcomeStatus"],
+            "packageSha256": v["packageSha256"],
+        }
+        if not args.execute:
+            return {**summary, "status": "verified", "replied": False}
+        if manifest.get("publishEnabled") is not True:
+            return {
+                **summary,
+                "status": "verified",
+                "replied": False,
+                "reason": "publishing is not enabled on this install",
+            }
+        marker = f"<!-- khr-reply:{v['replyKey']} -->"
+        result = post_reply(root, api, v["replyKey"], v["note"], marker)
+        return {**summary, "status": "replied", "replied": True, **result}
+    finally:
+        os.close(lock)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
@@ -1041,9 +1286,13 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--package", required=True)
     r.add_argument("--sha256", required=True)
     r.add_argument("--execute", action="store_true")
+    rr = sub.add_parser("reply")
+    rr.add_argument("--package", required=True)
+    rr.add_argument("--sha256", required=True)
+    rr.add_argument("--execute", action="store_true")
     args = ap.parse_args(argv)
     try:
-        result = run(args)
+        result = run(args) if args.cmd == "run" else run_reply(args)
     except (
         PublishError,
         JobError,

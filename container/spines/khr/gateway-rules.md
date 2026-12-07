@@ -68,7 +68,7 @@ Changes from the current box rules (`khr-gitlab-no-write`, `khr-khrbotnv-allow`,
 - `khr-gitlab-no-write` blocks `/api/*` writes and receive-pack. Non-API `POST`s, such as web routes, fall to `khr-deny-rest`, because no allow rule covers them. Keep `POST …/git-upload-pack` reachable for khrbotnv: check the box rule's targets against row 8.
 - Rows 2–12 and 17 are new. Rows 2–12 exist only in C1 and C2, and they stand before row 13.
 
-Row 12 is for marking the job's to-do done, which `PORT.md` moves to the publisher at cutover. It is not held for approval: it changes only the bot account's own to-do list. **`publish.py` does not make this call yet**, and `write_policy.py` refuses it until that feature lands with its own allowlist entry and plan binding.
+Row 12 is for marking the job's to-do done, which `PORT.md` moves to the publisher at cutover. It is not held for approval: it changes only the bot account's own to-do list. `publish.py` makes this call after a publish or a reply, for the one to-do whose note is the request's trigger note. `write_policy.py` allows only `POST /todos/<id>/mark_as_done` with no body, and `WriteGuard` only for the id it found, once.
 
 ## What the gateway enforces, and what it cannot
 
@@ -145,5 +145,5 @@ Check these read-only (project settings, protected branches and approval rules t
 ## Open questions for the owner
 
 1. **Approvals in steady state.** C2 holds every push, MR and note for a human approval: four cards for one single-repository publish (two for the push: discovery and pack). After how many real publishes may push and MR approvals go (a stage C3)? Should note approvals stay for good?
-2. **To-dos.** Row 12 allows marking a to-do done without an approval. Is that right, or should it be held too? `publish.py` still needs the feature itself.
+2. **To-dos.** Row 12 allows marking a to-do done without an approval. Is that right, or should it be held too?
 3. **Target branches.** Should a third MR body rule refuse any `target_branch` other than `main` and `master`? It is right for the default `newer-of-main-master` policy, but wrong for a manifest repository with another fixed target branch.

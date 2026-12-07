@@ -29,6 +29,19 @@ It prints one line, `KHR_PUBLISH={...}`:
 
 A refusal is final for that package. Never retry it with edited inputs, and never work around it.
 
+## Replies without a publish
+
+```
+python3 /app/skills/khr-publishing/scripts/publish.py reply --package <tar> --sha256 <hex> [--execute]
+python3 /app/skills/khr-publishing/scripts/reply.py owed --handover /workspace/agent/khr-handover.json [--execute]
+python3 /app/skills/khr-publishing/scripts/reply.py rejections --queue /workspace/agent/replies [--execute]
+```
+
+- `publish.py reply` takes a reply package (`package_job.py --reply`): an outcome of `rejected`, `blocked`, `no-change` or `complete-with-incidents`, its note target and `note.md`, and no bundles. It checks the note as for a publish (finish template, ASD-STE100, private in-scope target), then posts it once with a `<!-- khr-reply:<key> -->` marker and marks the request's to-do done. It prints `KHR_PUBLISH={...}` with `status` `verified`, `replied` or `refused`.
+- `reply.py owed` posts the replies the source bot still owed at cutover: the `pendingReplies` of the validated `khr-handover/1` manifest, for this account only. Each is a fixed ASD-STE100 template chosen by the reply kind. An `ack` whose request reached a final state is skipped; an `ack` for an open request says the job stopped. Each reply ends with the source's own marker, so a reply the source did post is never posted again.
+- `reply.py rejections` posts a fixed reply for each `khr-reply-request/1` file that intake queued, then moves the file to `done/` or `refused/`. Its marker is `<!-- khr-reply:rejected:p<project>:n<note> -->`.
+- Every reply goes only to a private in-scope target where the request's note exists, is journaled, is posted at most once, and passes the same `WriteGuard`. `reply.py` prints `KHR_REPLY={...}`.
+
 ## What it checks
 
 Before any write, in one process under an exclusive lock, using the fixed install manifest:
@@ -53,7 +66,8 @@ Every step is journaled in `publish-log.jsonl`, with the intent written and fsyn
 3. **Push** with `--force-with-lease` against the verified tip, or with "must not exist" for a new branch. The fast-forward check still applies.
 4. **MR.** Reuse the Draft MR, or create it.
 5. **Note.** Post `note.md` with quick-action lines (`/close`, `/ready`…) and HTML comments escaped, plus the MR links and a trailing marker. The thread is checked for the marker before any write, and a note with that marker is never posted again.
+6. **To-do.** When the note target names its trigger note, mark that request's own pending to-do done: one to-do, found by its note, by id. Never "mark all". A to-do that is not found, or found more than once, is left alone; a failure here is reported and never undoes the publication.
 
-Every GitLab call and every push passes `WriteGuard` first (`scripts/write_policy.py`). It allows only the three writes above, each only as the verified plan names it, once, within a per-run budget. It refuses every `PUT`, `PATCH` and `DELETE`, and every approve, unapprove, merge or rebase endpoint. A bot never approves or merges an MR.
+Every GitLab call and every push passes `WriteGuard` first (`scripts/write_policy.py`). It allows only the writes above, each only as the verified plan names it, once, within a per-run budget. It refuses every `PUT`, `PATCH` and `DELETE`, and every approve, unapprove, merge or rebase endpoint. A bot never approves or merges an MR.
 
 **The publish switch is the gateway**: the write key attached to this agent and the stage C rules in `container/spines/khr/gateway-rules.md`. Without them every write is refused. `"publishEnabled": true` in the manifest is the in-process second check; without it the result is `verified` and nothing is written. These checks stop a bad *package*. The boundary against a misbehaving agent is the gateway, which holds the only write key.
