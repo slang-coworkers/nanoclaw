@@ -2461,7 +2461,7 @@ export const EVAL_SANDBOX_GATE_CMD = 'bash /app/hooks/gate-eval-sandbox.sh';
 // matcher lists exactly those so unrelated tool calls never spawn it. `McpScript`
 // is Pi's `mcpScript` (pi-extensions/nanoclaw-hooks.ts).
 export const EVAL_SANDBOX_GATE_MATCHER =
-  'Bash|mcp__slang-mcp__discord_send_message|mcp__slang-mcp__github_create_or_update_file|mcp__nanoclaw__append_learning|McpScript|Write|Edit|MultiEdit|NotebookEdit';
+  'Bash|mcp__slang-mcp__discord_send_message|mcp__slang-mcp__github_create_or_update_file|mcp__nanoclaw__append_learning|McpScript|Write|Edit|MultiEdit|NotebookEdit|WebFetch|mcp__.*github.*';
 
 /**
  * Register gate-eval-sandbox.sh as a PreToolUse hook in a group's settings.json.

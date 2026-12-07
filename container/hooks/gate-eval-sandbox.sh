@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse hook (matcher: Bash|mcp__slang-mcp__discord_send_message|
 # mcp__slang-mcp__github_create_or_update_file|mcp__nanoclaw__append_learning|McpScript|
-# Write|Edit|MultiEdit|NotebookEdit):
+# Write|Edit|MultiEdit|NotebookEdit|WebFetch|mcp__.*github.*):
 # keep an evaluation copy of a
 # coworker from writing anywhere but the evaluation fork.
 #
@@ -24,7 +24,11 @@
 #     allowed repo, and curl/wget/python/node calls to api.github.com that
 #     mutate (the same method/field shapes gate-critique-on-deliver.sh
 #     recognises). GraphQL mutations are refused outright because their target
-#     cannot be read from the command.
+#     cannot be read from the command;
+#   - any read of the review threads or comments of a repository in
+#     EVAL_HIDDEN_THREAD_REPOS (default shader-slang/slang), by Bash, WebFetch or a
+#     GitHub MCP tool: a review task replays one of its pull requests, and what the
+#     human reviewers wrote there is the answer key.
 # Everything that only reads stays allowed. The classification lives in
 # lib/eval_sandbox.py so it can be unit-tested; this script handles activation,
 # the MCP tools and the fail-closed path when python3 is missing.
@@ -88,16 +92,18 @@ case "$TOOL" in
     esac
     exit 0
     ;;
-  Bash) ;;
+  Bash)
+    COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // ""')
+    # Only commands that can reach GitHub need the classifier; everything else is
+    # local work and passes without spawning python.
+    if ! grep -qiE '(^|[^[:alnum:]_./-])gh([[:space:]]|$)|git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?push|github\.com' <<< "$COMMAND"; then
+      exit 0
+    fi
+    ;;
+  # The classifier judges these for review-thread reads (a PR page, a comments tool).
+  WebFetch | mcp__*) ;;
   *) exit 0 ;;
 esac
-
-COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // ""')
-# Only commands that can reach GitHub need the classifier; everything else is
-# local work and passes without spawning python.
-if ! grep -qiE '(^|[^[:alnum:]_./-])gh([[:space:]]|$)|git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?push|github\.com' <<< "$COMMAND"; then
-  exit 0
-fi
 
 LIB="$(dirname "${BASH_SOURCE[0]}")/lib/eval_sandbox.py"
 if ! command -v python3 > /dev/null 2>&1 || [ ! -f "$LIB" ]; then
