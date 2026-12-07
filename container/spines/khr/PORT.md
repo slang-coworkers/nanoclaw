@@ -228,6 +228,17 @@ Still to come: the full toolchain image.
 - **Known gap: model overrides.** A valid `{model=…}` block is rejected with a reply, because the job runs on the group's default model only. This is deliberate until a per-job model exists.
 - **Known gap.** In shadow mode the source bot may delete a to-do soon after marking it done. A to-do deleted between two polls is missed. A webhook source would close that gap.
 
+## Shadow stage: comparison
+
+In the shadow stage the source bot and our watch-only bot handle the same requests. The source bot publishes; ours posts nothing, and its result stays a local job directory. `container/skills/khr-shadow` is a host-side operator tool that compares the two per request and writes a private local report. Like intake, it writes nothing to GitLab: it reads with GET only, through khr-intake's `ReadOnlyGitLab` and the gateway, and holds no token.
+
+- **Pairing.** A pair is `(project, trigger note id)`. Our side is the job directory (or intake's own rejection). The source bot's side is its marked replies on the thread; the latest terminal reply wins, and an `ack` alone is pending. For a `complete` reply, the linked Draft MRs give its diff.
+- **Substance, not wording.** Per changed file, the net change ignores whitespace, asciidoc re-wrapping and commit messages. The script compares outcome, changed repositories, changed files, touched Vulkan identifiers and VUIDs, and test categories.
+- **Deterministic first.** The script's `match` and `mismatch` are final. Only pairs it cannot decide go to a read-only Codex judgment (strict JSON, a timeout, stdin from a file). The report marks those verdicts "codex-judged", with reasons. A judge failure leaves the pair `undecided`; it never guesses.
+- **Statuses:** `match`, `mismatch` (with the dimension), `codex-judged-same`/`-different`, `undecided`, `eric-pending`, `ours-pending`, `eric-only`, `ours-only`.
+
+Details, thresholds and the config are in `khr-shadow/SKILL.md`.
+
 ## Coworkers and hand-offs
 
 | Coworker (type) | Workflow | Talks to | Holds |
