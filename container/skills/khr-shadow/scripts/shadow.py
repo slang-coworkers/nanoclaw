@@ -31,7 +31,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import judge as judge_mod
 from compare import DEFAULT_THRESHOLDS, decide, side_files
-from diffnorm import FileChange, render
+from diffnorm import DEFAULT_MAX_ALIGN_TOKENS, FileChange, render
 from ericside import (
     discover_page,
     fetch_mr_changes,
@@ -46,12 +46,12 @@ from khrread import (
     ReadOnlyError,
     ReadOnlyGitLab,
 )
-from ourside import Limits, scan_intake, scan_jobs, thread_of
+from ourside import Limits, empty_side, scan_intake, scan_jobs, thread_of
 from shadow_state import StateError, Store, verdict_fingerprint
 
 SCRIPTS = Path(__file__).resolve().parent
 # Bump on any change to what makes a verdict, beyond the code hash below.
-POLICY_VERSION = 5
+POLICY_VERSION = 6
 
 REPORT_SCHEMA = "khr-shadow-report/1"
 FINAL_STATUSES = frozenset(
@@ -104,6 +104,7 @@ KEYS = {
     "maxRequests",
     "maxPagesPerList",
     "maxDiffBytes",
+    "maxAlignTokens",
     "maxBundleBytes",
     "maxObjectBytes",
     "proseExtensions",
@@ -211,6 +212,9 @@ def load_config(path: Path, root: Path | None) -> dict[str, Any]:
         "maxPagesPerList": _int(raw.get("maxPagesPerList", 20), "maxPagesPerList"),
         "maxDiffBytes": _int(raw.get("maxDiffBytes", 4 * 1024 * 1024), "maxDiffBytes"),
         "maxBundleBytes": _int(raw.get("maxBundleBytes", 1 << 30), "maxBundleBytes"),
+        "maxAlignTokens": _int(
+            raw.get("maxAlignTokens", DEFAULT_MAX_ALIGN_TOKENS), "maxAlignTokens"
+        ),
         "maxObjectBytes": _int(raw.get("maxObjectBytes", 4 << 30), "maxObjectBytes"),
         "proseExtensions": prose,
         "thresholds": thresholds,
@@ -265,6 +269,8 @@ def policy_digest(cfg: dict) -> str:
         "sourceDeployment": cfg["sourceDeployment"],
         "thresholds": cfg["thresholds"],
         "proseExtensions": cfg["proseExtensions"],
+        "projects": sorted(cfg["projects"]),
+        "maxAlignTokens": cfg["maxAlignTokens"],
         "judge": {
             k: cfg["judge"][k]
             for k in ("codex", "configOverrides", "maxAttempts", "maxPromptBytes")
@@ -422,16 +428,39 @@ class Collector:
             prose=tuple(cfg["proseExtensions"]),
         )
         tmp = _tmp_root(cfg)
+        refused: dict[tuple[int, int], str] = {}
+        unavailable = False
         try:
-            ours.update(
-                scan_jobs(cfg["jobsDir"], cfg["repoCacheDir"], lim, tmp, self.log)
+            jobs, refused = scan_jobs(
+                cfg["jobsDir"], cfg["repoCacheDir"], lim, tmp, self.log
             )
+            ours.update(jobs)
         except OSError as exc:  # jobsDir is not a plain directory (a symlink, a file)
             self.errors += 1
+            unavailable = True
             self.log("jobs-unavailable", error=type(exc).__name__)
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
         ident = our_identity(cfg)
+        # A job collected before that is now refused, missing or unreadable no
+        # longer stands behind its stored snapshot: it becomes "invalid", and
+        # the pair stays undecided (not final) until the job reads again.
+        for key, pair in sorted(self.pairs.items()):
+            prev_ours = pair["ours"]
+            if key in ours or not prev_ours or not prev_ours.get("job"):
+                continue
+            reason = refused.get(key) or (
+                "jobs directory unreadable" if unavailable else "job no longer present"
+            )
+            invalid = {
+                **empty_side(prev_ours["job"], prev_ours["thread"], "invalid"),
+                "state": "invalid",
+                "reason": reason,
+                "identity": ident,
+            }
+            if prev_ours != invalid:
+                pair["ours"] = invalid
+                self.save(key)
         for key, side in sorted(ours.items()):
             if key[0] not in cfg["projects"]:
                 continue
@@ -505,8 +534,16 @@ class Collector:
         cfg, store = self.cfg, self.store
         raw = store.get_meta("discover")
         state = json.loads(raw) if raw else {}
-        ident = self.identity(None)
-        if state.get("since") != cfg["discoverSince"] or state.get("identity") != ident:
+        # Bound to the source identity and the project set: a project added
+        # later may have events on pages already passed. --refresh restarts.
+        ident = _digest(
+            {"source": self.identity(None), "projects": sorted(cfg["projects"])}
+        )
+        if (
+            self.refresh
+            or state.get("since") != cfg["discoverSince"]
+            or state.get("identity") != ident
+        ):
             state = {"since": cfg["discoverSince"], "identity": ident, "page": 1}
         found_new = 0
         try:
@@ -727,10 +764,32 @@ def compare(cfg: dict, store: Store, log, use_judge: bool) -> int:
         None  # checked once, before the batch's first judgment
     )
     for key, pair in sorted(pairs.items()):
+        if key[0] not in cfg["projects"]:
+            continue  # outside the configured allow-list: neither compared nor reported
         fp = verdict_fingerprint(pair["fingerprint"], policy)
         prev = verdicts.get(key)
         stale = identity_problems(cfg, pair)
         if prev and prev["final"] and prev["fingerprint"] == fp and not stale:
+            continue
+        if not stale and (pair.get("ours") or {}).get("state") == "invalid":
+            store.save_verdict(
+                key,
+                {
+                    "fingerprint": fp,
+                    "status": "undecided",
+                    "source": "script",
+                    "dimensions": {"oursInvalid": pair["ours"].get("reason")},
+                    "reasons": [
+                        "our-side-invalid: "
+                        + str(pair["ours"].get("reason"))
+                        + "; its earlier result no longer stands"
+                    ],
+                    "judgeAttempts": 0,
+                    "judgeError": None,
+                    "final": False,
+                },
+            )
+            log("compared", project=key[0], note=key[1], status="undecided")
             continue
         if stale:
             # A side collected under another source or our-side identity (a
@@ -756,7 +815,11 @@ def compare(cfg: dict, store: Store, log, use_judge: bool) -> int:
             log("compared", project=key[0], note=key[1], status="undecided")
             continue
         status, dims, reasons = decide(
-            pair["ours"], pair["eric"], cfg["thresholds"], cfg["proseExtensions"]
+            pair["ours"],
+            pair["eric"],
+            cfg["thresholds"],
+            cfg["proseExtensions"],
+            cfg["maxAlignTokens"],
         )
         verdict = {
             "fingerprint": fp,
@@ -892,10 +955,12 @@ ERIC_FIELDS = (
 )
 
 
-def build_report(store: Store, policy: str) -> dict[str, Any]:
+def build_report(store: Store, policy: str, projects: list[int]) -> dict[str, Any]:
     pairs, verdicts = store.pairs(), store.verdicts()
     rows, counts = [], {s: 0 for s in STATUSES}
     for key, pair in sorted(pairs.items()):
+        if key[0] not in projects:
+            continue
         v = verdicts.get(key)
         fp = verdict_fingerprint(pair["fingerprint"], policy)
         current = v is not None and v["fingerprint"] == fp
@@ -972,7 +1037,7 @@ def _write_private(directory: Path, name: str, text: str) -> Path:
 
 
 def write_report(cfg: dict, store: Store, log) -> int:
-    report = build_report(store, policy_digest(cfg))
+    report = build_report(store, policy_digest(cfg), cfg["projects"])
     data = json.dumps(report, indent=2, sort_keys=True) + "\n"
     _write_private(cfg["reportDir"], "shadow-report.json", data)
     _write_private(cfg["reportDir"], "shadow-report.md", render_markdown(report))
@@ -985,7 +1050,7 @@ def write_report(cfg: dict, store: Store, log) -> int:
 
 
 def status(cfg: dict, store: Store, out: TextIO) -> int:
-    report = build_report(store, policy_digest(cfg))
+    report = build_report(store, policy_digest(cfg), cfg["projects"])
     pending_judge = sum(
         1 for r in report["pairs"] if r["status"] == "undecided" and not r["final"]
     )

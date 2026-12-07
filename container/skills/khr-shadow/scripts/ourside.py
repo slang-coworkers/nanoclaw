@@ -370,7 +370,7 @@ def thread_of(project_id: int, kind: str, iid: int) -> dict[str, Any]:
     return {"projectId": project_id, "kind": kind, "iid": iid}
 
 
-def _empty_side(job: str | None, thread: dict, raw: str) -> dict[str, Any]:
+def empty_side(job: str | None, thread: dict, raw: str) -> dict[str, Any]:
     return {
         "state": "pending",
         "job": job,
@@ -400,7 +400,7 @@ def load_job(
         if got != expect:
             raise UnsafeFile("request.json does not match the job directory name")
         pid, _, iid, note = expect
-        side = _empty_side(name, thread_of(pid, kind, iid), "running")
+        side = empty_side(name, thread_of(pid, kind, iid), "running")
         side["noteCreatedAt"] = request.get("note_created_at")
         try:
             outcome = read_json_at(job_fd, "outcome.json")
@@ -496,12 +496,18 @@ def _our_repos(
 
 def scan_jobs(
     jobs_dir: Path, cache_dir: Path | None, lim: Limits, tmp_root: Path, log
-) -> dict[tuple[int, int], dict[str, Any]]:
+) -> tuple[dict[tuple[int, int], dict[str, Any]], dict[tuple[int, int], str]]:
+    """Every job's side, and every job directory that was refused, by pair key.
+
+    A refused job is returned explicitly (with the exception's type name), so
+    the caller can invalidate what it collected from that job before.
+    """
     out: dict[tuple[int, int], dict[str, Any]] = {}
+    refused: dict[tuple[int, int], str] = {}
     try:
         jobs_fd = open_anchored(jobs_dir)
     except FileNotFoundError:
-        return out
+        return out, refused
     cache_fd = None
     try:
         if cache_dir is not None:
@@ -514,6 +520,11 @@ def scan_jobs(
                 loaded = load_job(jobs_fd, name, cache_fd, lim, tmp_root)
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 log("job-skipped", job=name[:80], reason=type(exc).__name__)
+                m = JOB_DIR.fullmatch(name)
+                if m:
+                    refused[(int(m.group("pid")), int(m.group("note")))] = (
+                        f"job refused ({type(exc).__name__})"
+                    )
                 continue
             if loaded:
                 key, side = loaded
@@ -522,7 +533,7 @@ def scan_jobs(
         os.close(jobs_fd)
         if cache_fd is not None:
             os.close(cache_fd)
-    return out
+    return out, refused
 
 
 INTAKE_FINAL = {
@@ -550,7 +561,7 @@ def scan_intake(state_dir: Path) -> dict[tuple[int, int], dict[str, Any]]:
     for pid, note, ntype, iid, status, reason in rows:
         if status not in INTAKE_FINAL and status not in INTAKE_PENDING:
             continue  # handover-* rows belong to the source bot's own history
-        side = _empty_side(
+        side = empty_side(
             None,
             thread_of(int(pid), "issue" if ntype == "Issue" else "mr", int(iid)),
             f"intake:{status}",

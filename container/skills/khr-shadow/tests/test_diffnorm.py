@@ -294,7 +294,14 @@ class Parsing(unittest.TestCase):
         )
         self.assertTrue(ok)
         self.assertEqual(
-            hunks, [{"oldStart": 3, "oldCount": 2, "lines": [" ctx", "-old", "+new"]}]
+            hunks,
+            [
+                {
+                    "oldStart": 3,
+                    "oldCount": 2,
+                    "lines": [" ctx", "-old", "+new", "\\ No newline at end of file"],
+                }
+            ],
         )
         self.assertFalse(parse_hunks("@@ -1 +1 @@\n-a\ngarbage\n")[1])
 

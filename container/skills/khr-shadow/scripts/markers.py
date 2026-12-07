@@ -28,7 +28,9 @@ both before and after the MR section and can imitate any of it. So:
 - A repeated ``Draft merge requests:``, ``Tests:`` or ``Publication
   failures:`` header, a line in the MR section that is neither an MR link nor
   one of the daemon's two fixed "None" lines, any MR URL on the GitLab host
-  outside the MR section, and any test-result line outside the ``Tests:``
+  outside the MR section, any MR link we cannot inspect (another host or
+  scheme, a query, a malformed path; the authority is compared lower case
+  without the default port), and any test-result line outside the ``Tests:``
   section are **conflicts**. The daemon renders each test as one line,
   ``- `{command}`: {result}[ — {details}]``, without escaping, and the
   ``Tests:`` section is the reply's last: after its header, every non-blank
@@ -69,6 +71,7 @@ _MR_LINK = re.compile(
     r"^- \[(?P<name>[^\]\n]+)\]\((?P<url>https://[^)\s]+)\)(?:\s+—\s+(?P<action>[a-z-]+))?\s*$",
     re.MULTILINE,
 )
+_ANY_URL = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s)\]>\"'`]+")
 _TEST_TAIL = re.compile(r"(?P<result>[a-z_]+)(?: — .*)?")
 TEST_RESULTS = frozenset(
     {"passed", "failed", "infrastructure_error", "timeout", "skipped", "not_run"}
@@ -165,11 +168,25 @@ class ReplyEvidence:
     conflicts: list[str]
 
 
+def authority(netloc: str, scheme: str = "https") -> str:
+    """A URL authority as compared: lower case, without the scheme's default port."""
+    n = netloc.lower()
+    default = {"https": ":443", "http": ":80"}.get(scheme.lower(), "")
+    return n[: -len(default)] if default and n.endswith(default) else n
+
+
 def _mr_url(url: str, host: str) -> tuple[str, int] | None:
     parts = urllib.parse.urlsplit(url)
     path = parts.path.rstrip("/")
     hit = re.fullmatch(r"/(?P<project>.+)/-/merge_requests/(?P<iid>[0-9]+)", path)
-    if parts.netloc != host or not hit or parts.query or parts.fragment or ".." in path:
+    if (
+        parts.scheme.lower() != "https"
+        or authority(parts.netloc, "https") != authority(host)
+        or not hit
+        or parts.query
+        or parts.fragment
+        or ".." in path
+    ):
         return None
     return urllib.parse.unquote(hit.group("project")), int(hit.group("iid"))
 
@@ -204,12 +221,19 @@ def read_reply(body: str, host: str) -> ReplyEvidence:
     if none_lines and links:
         conflicts.append("the MR section lists MRs and says none")
     section_urls = {(m.project_path.lower(), m.iid) for m in links}
-    url_pattern = re.compile(r"https?://" + re.escape(host) + r"/[^\s)\]>\"'`]+")
-    anywhere = {
-        (hit[0].lower(), hit[1])
-        for url in url_pattern.findall(body or "")
-        if (hit := _mr_url(url.rstrip(".,;:"), host)) is not None
-    }
+    anywhere: set[tuple[str, int]] = set()
+    for url in _ANY_URL.findall(body or ""):
+        if "merge_requests" not in url.lower():
+            continue
+        hit = _mr_url(url.rstrip(".,;:"), host)
+        if hit is None:
+            # Another host, another scheme, a query, a malformed path: an MR we
+            # cannot inspect, so its effect cannot be shown equal to ours.
+            conflicts.append("an MR link we cannot inspect")
+        else:
+            anywhere.add((hit[0].lower(), hit[1]))
+    if foreign:
+        conflicts.append("an MR link we cannot inspect")
     if anywhere - section_urls:
         conflicts.append("an MR link outside the MR section")
     tests_at = [i for i, line in enumerate(lines) if line.strip() == TESTS_HEADER]

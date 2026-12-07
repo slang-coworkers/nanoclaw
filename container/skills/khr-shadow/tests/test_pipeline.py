@@ -832,6 +832,100 @@ class Pipeline(unittest.TestCase):
         self.w.run("run", "--no-judge", maxBundleBytes=12345)
         self.assertEqual(self.pair(10901)["status"], "match")
 
+    # --- Codex round 5 regressions ---------------------------------------------
+
+    def test_r5_3_a_refused_or_missing_job_invalidates_its_old_match(self):
+        import shutil
+
+        job = self.w.our_job(11001, status="no-change")
+        self.w.eric_reply(11001, "complete")
+        self.w.run("run", "--no-judge")
+        self.assertEqual(
+            (self.pair(11001)["status"], self.pair(11001)["final"]), ("match", True)
+        )
+        # The job now claims changes, with a note over the 1 MiB read limit.
+        outcome = json.loads((job / "outcome.json").read_text())
+        outcome["status"] = "complete"
+        (job / "outcome.json").write_text(json.dumps(outcome))
+        (job / "result" / "note.md").write_bytes(b"x" * (2 << 20))
+        _, _, err = self.w.run("run", "--no-judge")
+        self.assertIn('"job-skipped"', err)
+        row = self.pair(11001)
+        self.assertEqual((row["status"], row["final"]), ("undecided", False))
+        self.assertTrue(row["reasons"][0].startswith("our-side-invalid: job refused"))
+        shutil.rmtree(job)
+        self.w.run("run", "--no-judge")
+        row = self.pair(11001)
+        self.assertEqual((row["status"], row["final"]), ("undecided", False))
+        self.assertIn("job no longer present", row["reasons"][0])
+
+    def test_r5_4_discovery_restarts_when_the_project_set_changes(self):
+        def event(pid: int, iid: int, n: int) -> dict:
+            body = f"x\n\n<!-- khrbot:complete:dep1:p{pid}:issue-note:{n} -->"
+            return {
+                "project_id": pid,
+                "target_id": n,
+                "note": {
+                    "id": n,
+                    "noteable_type": "Issue",
+                    "noteable_iid": iid,
+                    "body": body,
+                },
+            }
+
+        path = f"/api/v4/users/{helpers.SOURCE_USER}/events?action=commented&after=2026-12-01&sort=asc"
+        self.w.routes[path] = [
+            event(202, 9, 71001),
+            event(101, 40, 71002),
+            event(101, 41, 71003),
+        ]
+        self.w.run("run", "--no-judge", discoverSince="2026-12-01")
+        from shadow_state import Store
+
+        def threads():
+            store = Store(self.w.state)
+            try:
+                return set(store.threads())
+            finally:
+                store.close()
+
+        self.assertNotIn((202, "issue", 9), threads())
+        transport = self.w.transport()
+        self.w.run(
+            "run",
+            "--no-judge",
+            discoverSince="2026-12-01",
+            projects=[PID, 202],
+            transport=transport,
+        )
+        self.assertIn((202, "issue", 9), threads())
+        events = [u for u in transport.requests if "/events" in u]
+        self.assertIn("page=1", events[0])
+        # --refresh restarts discovery from page 1 as well.
+        transport = self.w.transport()
+        self.w.run(
+            "run",
+            "--no-judge",
+            "--refresh",
+            discoverSince="2026-12-01",
+            projects=[PID, 202],
+            transport=transport,
+        )
+        self.assertIn("page=1", next(u for u in transport.requests if "/events" in u))
+
+    def test_r5_5_pairs_outside_the_project_list_are_neither_compared_nor_reported(
+        self,
+    ):
+        self.w.our_job(11005, status="no-change")
+        self.w.eric_reply(11005, "complete")
+        self.w.run("run", "--no-judge")
+        self.assertEqual(self.pair(11005)["status"], "match")
+        _, _, err = self.w.run("compare", "--no-judge", projects=[202])
+        self.assertNotIn('"note": 11005', err)
+        self.w.run("report", projects=[202])
+        self.assertEqual(self.w.report()["pairs"], [])
+        self.assertEqual(sum(self.w.report()["counts"].values()), 0)
+
     # --- pairing ---------------------------------------------------------------
 
     def test_pairing_statuses(self):

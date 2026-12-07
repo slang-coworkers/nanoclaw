@@ -43,7 +43,14 @@ from __future__ import annotations
 
 from typing import Any
 
-from diffnorm import FileChange, jaccard, similarity, structural_change, summarize
+from diffnorm import (
+    DEFAULT_MAX_ALIGN_TOKENS,
+    FileChange,
+    jaccard,
+    similarity,
+    structural_change,
+    summarize,
+)
 
 DEFAULT_THRESHOLDS = {
     "fileJaccardMismatchBelow": 0.5,
@@ -103,7 +110,11 @@ def _pending_status(ours: dict | None, eric: dict | None) -> str | None:
 
 
 def decide(
-    ours: dict | None, eric: dict | None, thresholds: dict[str, float], prose: list[str]
+    ours: dict | None,
+    eric: dict | None,
+    thresholds: dict[str, float],
+    prose: list[str],
+    max_align_tokens: int = DEFAULT_MAX_ALIGN_TOKENS,
 ) -> tuple[str, dict[str, Any], list[str]]:
     pending = _pending_status(ours, eric)
     if pending:
@@ -135,8 +146,8 @@ def decide(
     # Both sides are tokenized with our side's base-file map: a match needs the
     # same base anyway, so the map describes Eric's base file too.
     plain = plain_maps(ours, eric)
-    a = summarize(side_files(ours), prose, plain)
-    b = summarize(side_files(eric), prose, plain)
+    a = summarize(side_files(ours), prose, plain, max_align_tokens)
+    b = summarize(side_files(eric), prose, plain, max_align_tokens)
     repos_a, repos_b = set(ours.get("repos") or {}), set(eric.get("repos") or {})
     files_a, files_b = set(a.files), set(b.files)
     fj, ij = jaccard(files_a, files_b), jaccard(a.identifiers, b.identifiers)

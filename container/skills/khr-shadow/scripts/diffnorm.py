@@ -217,6 +217,7 @@ def parse_hunks(text: str | list[str]) -> tuple[list[dict], bool]:
             elif tag == "+" and need_new:
                 need_new -= 1
             elif tag == "\\" and body:
+                body.append(line)  # "no newline at end of file": kept as an edit token
                 i += 1
                 continue
             else:
@@ -224,6 +225,7 @@ def parse_hunks(text: str | list[str]) -> tuple[list[dict], bool]:
             body.append(line)
             i += 1
         if i < len(lines) and lines[i][:1] == "\\" and body:
+            body.append(lines[i])
             i += 1
         hunks.append({"oldStart": o_start, "oldCount": o_count, "lines": body})
     return hunks, True
@@ -565,6 +567,12 @@ Token = tuple[
 ProseMap = dict
 
 
+def no_newline_lines(hunk: dict) -> set[int]:
+    """Indexes of hunk lines followed by git's "no newline at end of file" marker."""
+    lines = hunk["lines"]
+    return {i - 1 for i, line in enumerate(lines) if line[:1] == "\\" and i}
+
+
 def _line_classes(hunk: dict, prose: bool, pmap: ProseMap | None) -> list[bool]:
     """For every hunk line, whether it may be split into words (plain paragraph text).
 
@@ -576,6 +584,7 @@ def _line_classes(hunk: dict, prose: bool, pmap: ProseMap | None) -> list[bool]:
     that adds or removes a delimiter-like line, or has no map, is all lines.
     """
     lines = hunk["lines"]
+    no_eol = no_newline_lines(hunk)
     if not prose or pmap is None:
         return [False] * len(lines)
     if any(line[:1] in "+-" and _DELIM_ANY.match(strip_cr(line[1:])) for line in lines):
@@ -592,6 +601,8 @@ def _line_classes(hunk: dict, prose: bool, pmap: ProseMap | None) -> list[bool]:
     new_img: list[tuple[int, bool, bool]] = []  # (index, plain on its own, blank)
     for i, line in enumerate(lines):
         tag, text = line[:1], strip_cr(line[1:])
+        if tag == "\\":
+            continue
         if tag in (" ", "-"):
             old_ok[i] = _in_ranges(line_no, plain)
             if tag == " ":
@@ -621,7 +632,9 @@ def _line_classes(hunk: dict, prose: bool, pmap: ProseMap | None) -> list[bool]:
     out = []
     for i, line in enumerate(lines):
         tag = line[:1]
-        if tag == "-":
+        if tag == "\\" or i in no_eol:
+            out.append(False)  # the marker, and a last line without newline: exact
+        elif tag == "-":
             out.append(old_ok[i])
         elif tag == "+":
             out.append(new_ok[i])
@@ -638,9 +651,13 @@ def hunk_mode(hunk: dict, prose: bool, plain: ProseMap | None) -> str:
     return "mixed" if any(classes) else "lines"
 
 
-def _tokens(line: str, words: bool) -> list[tuple[Token, int, str]]:
-    """``(token, index in line, raw text)`` of one line."""
-    text = strip_cr(line)
+def _tokens(line: str, words: bool, crlf: bool = True) -> list[tuple[Token, int, str]]:
+    """``(token, index in line, raw text)`` of one line.
+
+    A trailing CR is dropped only when it is part of a CRLF ending (``crlf``);
+    on a last line without newline it is a real byte and stays.
+    """
+    text = strip_cr(line) if crlf else line
     if not words:
         return [(("L", text), 0, text)]
     if not text:
@@ -651,24 +668,52 @@ def _tokens(line: str, words: bool) -> list[tuple[Token, int, str]]:
 Edit = tuple[int, int, tuple[Token, ...], tuple[Token, ...]]
 
 
+class AlignTooLarge(ValueError):
+    """A hunk has more tokens than the alignment bound allows."""
+
+
+DEFAULT_MAX_ALIGN_TOKENS = 5000
+NO_NEWLINE: Token = ("N", "")  # git's "\ No newline at end of file" after a line
+
+
 def hunk_edits(
-    hunk: dict, prose: bool, plain: ProseMap | None = None
+    hunk: dict,
+    prose: bool,
+    plain: ProseMap | None = None,
+    max_tokens: int = DEFAULT_MAX_ALIGN_TOKENS,
 ) -> tuple[list[Edit], list[str]]:
-    """The located edits of one hunk, and the raw text of every edited token."""
+    """The located edits of one hunk, and the raw text of every edited token.
+
+    A "no newline at end of file" marker is a token of the image(s) its line
+    belongs to, so adding or dropping the final newline is an edit. More than
+    ``max_tokens`` tokens raise ``AlignTooLarge`` before any alignment, which
+    bounds the quadratic ``SequenceMatcher`` work.
+    """
     classes = _line_classes(hunk, prose, plain)
+    no_eol = no_newline_lines(hunk)
     old_t: list[tuple[Token, int, int, str]] = []  # (token, old line, index, raw)
     new_t: list[tuple[Token, int, int, str]] = []
     line_no = first_old_line(hunk)
-    for line, words in zip(hunk["lines"], classes):
+    lines = hunk["lines"]
+    for i, (line, words) in enumerate(zip(lines, classes)):
         tag, text = line[:1], line[1:]
-        toks = _tokens(text, words)
+        if tag == "\\":
+            prev = lines[i - 1][:1] if i else ""
+            if prev in (" ", "-"):
+                old_t.append((NO_NEWLINE, line_no - 1, 1 << 20, ""))
+            if prev in (" ", "+"):
+                new_t.append((NO_NEWLINE, 0, 1 << 20, ""))
+            continue
+        toks = _tokens(text, words, crlf=i not in no_eol)
         if tag in (" ", "-"):
-            old_t += [(t, line_no, i, raw) for t, i, raw in toks]
+            old_t += [(t, line_no, k, raw) for t, k, raw in toks]
             if tag == " ":
-                new_t += [(t, 0, i, raw) for t, i, raw in toks]
+                new_t += [(t, 0, k, raw) for t, k, raw in toks]
             line_no += 1
         elif tag == "+":
-            new_t += [(t, 0, i, raw) for t, i, raw in toks]
+            new_t += [(t, 0, k, raw) for t, k, raw in toks]
+        if len(old_t) + len(new_t) > max_tokens:
+            raise AlignTooLarge(f"more than {max_tokens} tokens in one hunk")
     matcher = difflib.SequenceMatcher(
         None, [t[0] for t in old_t], [t[0] for t in new_t], autojunk=False
     )
@@ -727,6 +772,7 @@ def summarize_file(
     change: FileChange,
     prose_extensions: Iterable[str],
     plain: ProseMap | None = None,
+    max_tokens: int = DEFAULT_MAX_ALIGN_TOKENS,
 ) -> FileSummary:
     prose = is_prose(path, prose_extensions)
     if structural_change(change):
@@ -736,7 +782,12 @@ def summarize_file(
     edits: list[Edit] = []
     idents: set[str] = set()
     for hunk in change.hunks:
-        e, raw = hunk_edits(hunk, prose, plain)
+        try:
+            e, raw = hunk_edits(hunk, prose, plain, max_tokens)
+        except AlignTooLarge:
+            return FileSummary(
+                change.op, change.opaque or "too-large-to-align", [], set()
+            )
         edits += e
         for text in raw:
             idents.update(IDENTIFIER.findall(text))
@@ -756,6 +807,7 @@ def summarize(
     repos: dict[str, dict[str, FileChange]],
     prose_extensions: Iterable[str],
     plain: dict[tuple[str, str], ProseMap | None] | None = None,
+    max_tokens: int = DEFAULT_MAX_ALIGN_TOKENS,
 ) -> SideSummary:
     """``plain`` maps (repo, path) to the base file's plain lines (from our side)."""
     files: dict[tuple[str, str], FileSummary] = {}
@@ -768,6 +820,7 @@ def summarize(
                 repos[repo][path],
                 prose_extensions,
                 (plain or {}).get((repo, path)),
+                max_tokens,
             )
             if not s.substantive:
                 continue

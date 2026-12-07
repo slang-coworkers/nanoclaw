@@ -118,7 +118,14 @@ class ReplyFacts(unittest.TestCase):
             ev.tests, ["passed", "failed", "failed"]
         )  # a stray line still counts
         # "After" follows the Tests section, which is the reply's last.
-        self.assertEqual(ev.conflicts, ["an unrecognized line in the Tests section"])
+        # The "evil" MR on another host cannot be inspected: also a conflict.
+        self.assertEqual(
+            ev.conflicts,
+            [
+                "an MR link we cannot inspect",
+                "an unrecognized line in the Tests section",
+            ],
+        )
         self.assertEqual(tests_category(["passed", "failed"]), "fail")
         self.assertEqual(tests_category(["passed", "skipped"]), "pass")
         self.assertEqual(tests_category(["timeout"]), "infra")

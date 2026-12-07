@@ -196,3 +196,80 @@ class Decide(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CodexRound5(unittest.TestCase):
+    def test_r5_1_a_lone_final_cr_is_a_real_byte(self):
+        from diffnorm import parse_git_diff
+
+        def diff(new: bytes) -> dict:
+            text = (
+                b"diff --git a/run.sh b/run.sh\n--- a/run.sh\n+++ b/run.sh\n"
+                b"@@ -1 +1 @@\n-printf old\n\\ No newline at end of file\n"
+                b"+" + new + b"\n\\ No newline at end of file\n"
+            )
+            files, problems = parse_git_diff(text)
+            self.assertEqual(problems, [])
+            return {"op": "modified", "opaque": None, "hunks": files["run.sh"].hunks}
+
+        def with_files(change):
+            s = side()
+            s["repos"] = {
+                "grp/tools": {
+                    "base": BASE,
+                    "complete": True,
+                    "files": {"run.sh": change},
+                }
+            }
+            return s
+
+        a, b = diff(b"printf new"), diff(b"printf new\r")
+        self.assertEqual(run(with_files(a), with_files(b))[0], "undecided")
+        self.assertEqual(run(with_files(a), with_files(a))[0], "match")
+
+    def test_r5_1_the_final_newline_is_an_edit_and_crlf_still_equalizes(self):
+        c = ("grp/tools", "x.c")
+        add_eol = {c: ["-int x;", "\\ No newline at end of file", "+int x;"]}
+        # Adding the final newline is a real change: the file is substantive.
+        self.assertNotEqual(run(side(files=add_eol), side(files={}))[0], "match")
+        crlf = {c: ["-int x;\r", "+int y;\r"]}
+        lf = {c: ["-int x;", "+int y;"]}
+        self.assertEqual(run(side(files=crlf), side(files=lf))[0], "match")
+
+    def test_r5_2_an_uninspectable_mr_in_a_failed_reply_is_undecided(self):
+        from ericside import group_replies, summarize_replies
+        from test_markers import ISSUE, _reply, daemon_reply
+
+        mr = (
+            "docs",
+            "https://gitlab.example.org/grp/docs/-/merge_requests/7",
+            "created",
+        )
+        body = daemon_reply(
+            mrs=(mr,),
+            failures=("tools: permanent failure",),
+            status="completed with permanent publication failures",
+        )
+        # The configured URL carries the default port: the MR is still ours to inspect.
+        found, _ = group_replies([_reply(1, "failed", body)], ISSUE, None)
+        eric = summarize_replies(found[5], "gitlab.example.org:443", ISSUE)
+        self.assertEqual((eric["foreignLinks"], eric["conflicts"]), (0, []))
+        self.assertEqual(eric["outcome"], "changed")
+        # Another host's MR cannot be inspected: never equal to our early failure.
+        eric = summarize_replies(found[5], "gitlab.other.example", ISSUE)
+        self.assertIn("an MR link we cannot inspect", eric["conflicts"])
+        ours = side("failed", tests="none")
+        self.assertEqual(run(ours, eric)[0], "undecided")
+
+    def test_r5_6_alignment_work_is_bounded(self):
+        import time
+
+        old = ("a b " * 40000).rstrip()
+        new = ("b a " * 40000).rstrip()
+        change = {F: [f"-{old}", f"+{new}"]}
+        plain = {"plain": [[1, 100]], "inBlock": [], "lines": 100}
+        start = time.monotonic()
+        status, _, reasons = run(side(files=change, plain=plain), side(files=change))
+        self.assertLess(time.monotonic() - start, 2.0)
+        self.assertEqual(status, "undecided")
+        self.assertIn("too-large-to-align", " ".join(reasons))
