@@ -69,12 +69,13 @@ overrides:
     ```
 ---
   forward: |
-    **Forward or park** {#forward} — Decide from the brief, never by silence:
+    **Forward, wait, or park** {#forward} — Decide from the brief, never by silence. A fixer opens a PR only when a maintainer asks for one: a `github.fix_requested` event (the `bot-fix` label) or a comment event with `fix_requested: true` (`@nv-slang-bot fix`). The host refuses a handoff to `{{vars.fixer}}` without that request.
 
     | Situation | Action |
     | --- | --- |
-    | Bug or regression with a reproducer, or a change a maintainer already asked for | Send `[Triage handoff]` to `{{vars.fixer}}` now with the brief (summary, repro, recommended approach + alternatives, files, acceptance criteria, risks) and `send_file` the memo. |
-    | Feature request, design question, conflicting maintainer constraints, or no reproducer | Post the brief as the issue 5-bullet (next step) with the decision the maintainer must make, create one `ncl tasks create --process-after` re-check (never a recurrence), and forward to `{{vars.fixer}}` only when a maintainer replies with direction or the repro is confirmed. The chain's `next` names the decision owner while parked. |
+    | A maintainer asked for a fix | Send `[Triage handoff]` to `{{vars.fixer}}` now with the brief (summary, repro, recommended approach + alternatives, files, acceptance criteria, risks) and `send_file` the memo. |
+    | Bug or regression with a reproducer, no fix request yet | Post the issue 5-bullet (next step) with the analysis and the repro, and end it with one line: "To get a fix PR, a maintainer can add the `bot-fix` label or comment `@nv-slang-bot fix`." Then stop: no handoff and no re-check, because the request reaches the chain as a GitHub event. |
+    | Feature request, design question, conflicting maintainer constraints, or no reproducer | Post the brief as the issue 5-bullet (next step) with the decision the maintainer must make, create one `ncl tasks create --process-after` re-check (never a recurrence), and forward to `{{vars.fixer}}` only after a maintainer gives direction and asks for a fix. The chain's `next` names the decision owner while parked. |
 
     ```
     send_message(to="{{vars.fixer}}", text="[Triage handoff] {{vars.repo}}#<number>: <title>\nPriority: <pri> | Component: <comp>\nRecommended: <name> — <file:line> — <why>\nRepro: <command>\nAccept when: <criteria>; alternatives + risks in memo")
