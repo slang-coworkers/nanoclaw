@@ -49,6 +49,7 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eval_run  # the guidance set and its fingerprint are defined there, once
@@ -245,9 +246,11 @@ def subagent_outcomes(stream_path: str) -> dict:
                     rec = json.loads(line)
                 except ValueError:
                     continue
-                if not isinstance(rec, dict) or rec.get("parent_tool_use_id"):
+                if not isinstance(rec, dict) or rec.get("parent_tool_use_id") \
+                        or rec.get("type") not in ("assistant", "user"):
                     continue
-                content = (rec.get("message") or {}).get("content")
+                message = rec.get("message")
+                content = message.get("content") if isinstance(message, dict) else None
                 if not isinstance(content, list):
                     continue
                 for c in content:
@@ -537,6 +540,9 @@ def run_trial(args: argparse.Namespace) -> int:
     except (TrialError, OSError, subprocess.SubprocessError) as exc:
         answer = {"error": str(exc)[:1000]}
         prov["error"] = str(exc)
+    except Exception as exc:  # noqa: BLE001 - the runner waits for answer.json, so every failure writes one
+        answer = {"error": f"review_trial internal error: {type(exc).__name__}: {exc}"[:1000]}
+        prov["error"] = traceback.format_exc()
     finally:
         if os.path.isdir(worktree) and os.path.isdir(checkout):
             try:

@@ -167,7 +167,8 @@ class ReviewTextTest(unittest.TestCase):
             write(d, "s.jsonl", "\n".join(json.dumps(r) for r in subagent_stream(
                 [("a1", "test-coverage-reviewer", "429"), ("a2", "code-quality-reviewer", "ok"),
                  ("a3", "documentation-accuracy-reviewer", "429"), ("a4", "test-coverage-reviewer", "ok"),
-                 ("a5", "security-code-reviewer", "Agent failed: bad input")])) + "\n")
+                 ("a5", "security-code-reviewer", "Agent failed: bad input")])
+                + [{"type": "system", "subtype": "permission_denied", "message": "Bash needs approval"}]) + "\n")
             out = rt.subagent_outcomes(os.path.join(d, "s.jsonl"))
             self.assertEqual(out["dispatched"], 5)
             self.assertEqual(out["infra_errors"], ["test-coverage-reviewer", "documentation-accuracy-reviewer"])
@@ -336,6 +337,17 @@ class TrialTest(unittest.TestCase):
         self.assertIn("infrastructure: reviewer subagent(s) ir-correctness-reviewer", answer["error"])
         prov = json.loads(self.read(self.answer, "reviewer-a.json"))
         self.assertEqual(prov["subagents"]["lost"], ["ir-correctness-reviewer"])
+
+    def test_an_unexpected_exception_still_writes_the_answer(self):
+        real = rt.subagent_outcomes
+        rt.subagent_outcomes = lambda _path: {}.get("x").get("y")
+        try:
+            self.assertEqual(rt.run_trial(self.args()), 1)
+        finally:
+            rt.subagent_outcomes = real
+        answer = json.loads(self.read(self.answer, "answer.json"))
+        self.assertIn("review_trial internal error: AttributeError", answer["error"])
+        self.assertIn("Traceback", json.loads(self.read(self.answer, "reviewer-a.json"))["error"])
 
     def test_tampered_inputs_are_refused(self):
         write(self.inputs, "change.patch", "diff --git a/x b/x\n")
