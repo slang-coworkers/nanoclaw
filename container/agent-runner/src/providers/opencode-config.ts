@@ -74,6 +74,7 @@ export function resolveOpenCodeInference(
   const provider = environment.OPENCODE_PROVIDER || 'anthropic';
   const model = input.model ?? environment.OPENCODE_MODEL;
   const smallModel = environment.OPENCODE_SMALL_MODEL;
+  const fallbackModel = environment.OPENCODE_FALLBACK_MODEL;
   // Reasoning effort from the group's container config (ncl groups config
   // update --effort). OpenCode forwards a free-form per-model `options` object
   // to the ai-sdk provider, which maps reasoningEffort onto reasoning_effort in
@@ -88,7 +89,8 @@ export function resolveOpenCodeInference(
     value?.startsWith(`${provider}/`) ? value.slice(provider.length + 1) : value;
   const providerModelId = stripProviderPrefix(model);
   const providerSmallModelId = stripProviderPrefix(smallModel);
-  const modelsToRegister = [providerModelId, providerSmallModelId]
+  // The fallback model (resolveOpenCodeFallbackModel) is registered so a turn can move to it.
+  const modelsToRegister = [providerModelId, providerSmallModelId, stripProviderPrefix(fallbackModel)]
     .filter(Boolean)
     .filter((mid, i, a) => a.indexOf(mid as string) === i);
 
@@ -220,6 +222,17 @@ export function resolveOpenCodePromptModel(
   const slash = model.indexOf('/');
   if (slash <= 0 || slash === model.length - 1) return undefined;
   return { providerID: model.slice(0, slash), modelID: model.slice(slash + 1) };
+}
+
+/**
+ * The model a turn moves to when its model still fails with a retryable error
+ * after OpenCode's own retries: OPENCODE_FALLBACK_MODEL (written by the host's
+ * model policy), as the prompt API names it, or undefined when none is set.
+ */
+export function resolveOpenCodeFallbackModel(
+  environment: NodeJS.ProcessEnv = process.env,
+): { providerID: string; modelID: string } | undefined {
+  return resolveOpenCodePromptModel({ model: environment.OPENCODE_FALLBACK_MODEL });
 }
 
 // OpenCode's interactive question tool cannot wait for an answer in a headless runner.

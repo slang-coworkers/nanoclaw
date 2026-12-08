@@ -170,6 +170,42 @@ class StalledChains(GateHarness):
         self.serve(payload("stalled"))
         self.assertTrue(self.gate()["wakeAgent"])
 
+    def test_a_flag_left_open_is_shown_again_after_four_hours(self):
+        # A tick that parks a chain and sends nothing must not leave it silent until the
+        # full pass; every wake pushes that pass back.
+        self.serve(payload("stalled"))
+        self.assertTrue(self.gate()["wakeAgent"])
+        self.assertFalse(self.gate()["wakeAgent"])
+        self.set_state(presented={f"{STALLED}|nudge": ago(hours=4, minutes=1)})
+        again = self.gate()
+        self.assertTrue(again["wakeAgent"])
+        self.assertEqual(again["data"]["reasons"], ["nudge"])
+        self.assertEqual(again["data"]["shown_again"], [f"{STALLED}|nudge"])
+        # Shown again restarts its clock, so the next hour stays asleep.
+        self.assertFalse(self.gate()["wakeAgent"])
+
+    def test_a_flag_shown_to_a_tick_that_never_saved_is_shown_again(self):
+        # The woken tick died (a 429) before it saved; the last saved tick is older.
+        memory = self.agent / "memory"
+        memory.mkdir()
+        (memory / "supervisor-state.json").write_text(json.dumps({"_meta": {"at": ago(hours=6)}}))
+        self.serve(payload("stalled"))
+        self.set_state(last_wake_at=ago(hours=3, minutes=1),
+                       presented={f"{STALLED}|nudge": ago(hours=3, minutes=1)})
+        again = self.gate()
+        self.assertTrue(again["wakeAgent"])
+        self.assertEqual(again["data"]["reasons"], ["nudge"])
+        self.assertEqual(again["data"]["unseen_by_a_saved_tick"], [f"{STALLED}|nudge"])
+
+    def test_a_flag_a_saved_tick_saw_is_not_shown_again_before_four_hours(self):
+        memory = self.agent / "memory"
+        memory.mkdir()
+        shown = ago(hours=3, minutes=1)
+        (memory / "supervisor-state.json").write_text(json.dumps({"_meta": {"at": shown}}))
+        self.serve(payload("stalled"))
+        self.set_state(last_wake_at=shown, presented={f"{STALLED}|nudge": shown})
+        self.assertFalse(self.gate()["wakeAgent"])
+
     def test_cold_chain_never_wakes(self):
         self.serve(payload("stalled", cold=[STALLED]))
         out = self.gate()

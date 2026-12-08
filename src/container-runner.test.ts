@@ -1310,10 +1310,10 @@ describe('composeSessionSpec applies the per-group model policy', () => {
     const agent = spec.containers[0];
     expect(agent.env).toMatchObject({
       NANOCLAW_MODEL_WEIGHTS: 'open',
-      OPENCODE_MODEL: 'openai/nvidia/moonshotai/kimi-k3.1-pro',
+      OPENCODE_MODEL: 'openai/nvidia/moonshotai/kimi-k3',
       OPENCODE_SMALL_MODEL: 'openai/nvidia/zai-org/glm-5.3-flash',
       INTENT_ROUTER_OPENAI_MODEL: 'nvidia/zai-org/glm-5.3-flash',
-      NANOCLAW_CRITIC_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
+      NANOCLAW_CRITIC_MODEL: 'nvidia/moonshotai/kimi-k3',
     });
     expect(agent.contributedEnv?.OPENCODE_SMALL_MODEL).toBeUndefined();
   });
@@ -1338,12 +1338,12 @@ describe('composeSessionSpec applies the per-group model policy', () => {
     await seedGroup('ag-policy-open-claude-env', 'opencode', 'open');
     const open = (await compose('ag-policy-open-claude-env')).containers[0].env;
     expect(open).toMatchObject({
-      ANTHROPIC_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
-      ANTHROPIC_DEFAULT_OPUS_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
-      ANTHROPIC_DEFAULT_SONNET_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
+      ANTHROPIC_MODEL: 'nvidia/moonshotai/kimi-k3',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'nvidia/moonshotai/kimi-k3',
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'nvidia/moonshotai/kimi-k3',
       ANTHROPIC_DEFAULT_HAIKU_MODEL: 'nvidia/zai-org/glm-5.3-flash',
       ANTHROPIC_SMALL_FAST_MODEL: 'nvidia/zai-org/glm-5.3-flash',
-      CLAUDE_CODE_SUBAGENT_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
+      CLAUDE_CODE_SUBAGENT_MODEL: 'nvidia/moonshotai/kimi-k3',
       ANTHROPIC_FALLBACK_MODEL: 'nvidia/zai-org/glm-5.3-flash',
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     });
