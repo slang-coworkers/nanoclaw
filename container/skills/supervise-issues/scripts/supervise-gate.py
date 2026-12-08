@@ -28,6 +28,12 @@ again every few hours instead of every hour, and never waits for the full pass,
 which every wake pushes back. A flag that clears is forgotten, so the chain wakes
 the agent again if it stalls again.
 
+Shown is not seen: a woken tick can die before it ends (a 429 at model capacity
+killed four in a row on 2026-12-08). A tick saves supervisor-state.json `_meta`
+(its start time in `at`) as its last step, so a flag counts as seen only once a
+tick that started after the flag was shown has saved. A flag no saved tick has
+seen UNSEEN_AFTER_S after it was shown is shown again.
+
 A chain the incremental pull built from missing or out-of-date data carries
 `cache_cold` and is left out of the decision. The first runs after a deploy warm
 the cache within the time box; until then the full pass covers those chains.
@@ -74,6 +80,12 @@ HERE = Path(__file__).resolve().parent
 FULL_PASS_EVERY_S = 12 * 60 * 60
 # A flag a tick saw and left open wakes the agent again after this long.
 REPRESENT_AFTER_S = 4 * 60 * 60
+# A flag counts as seen only when a tick that started after it was shown saved its
+# state. A tick takes up to about two hours; a flag no saved tick has seen this long
+# after it was shown is shown again (the woken tick died, for example on a 429).
+UNSEEN_AFTER_S = 3 * 60 * 60
+# Gate time and tick start time are both the top of the hour, give or take a run.
+TICK_START_SLACK_S = 5 * 60
 # The task script declares `# nanoclaw-task-timeout: 300`. The pull gets a soft
 # budget (it stops starting new fetches) and a hard limit (its process group is
 # killed); the rest covers scan.py and the bookkeeping.
@@ -145,6 +157,16 @@ def last_tick_at(state: dict, now: dt.datetime):
         times.append(parse_iso(meta.get("ran_at")) or parse_iso(meta.get("at")))
     times = [t for t in times if t is not None and t <= now]
     return max(times) if times else None
+
+
+def last_saved_tick_start():
+    """When the latest tick that saved supervisor-state.json started (`_meta.ran_at`, else
+    `_meta.at`), or None. A tick writes `_meta` only when it saves, as its last step, so a
+    tick that died before the end leaves the previous tick's time in place."""
+    meta = load_json(SUPERVISOR_STATE, {}).get("_meta")
+    if not isinstance(meta, dict):
+        return None
+    return parse_iso(meta.get("ran_at")) or parse_iso(meta.get("at"))
 
 
 def run_pull(last_dir: Path) -> dict:
@@ -244,7 +266,13 @@ def run_gate(mode: str) -> dict:
 
     stale = {f for f in flags & set(presented)
              if (parse_iso(presented[f]) or now) <= now - dt.timedelta(seconds=REPRESENT_AFTER_S)}
-    new = (flags - set(presented)) | stale
+    # A flag shown to a tick that never saved was not seen: show it again.
+    tick_start = last_saved_tick_start()
+    unseen = {f for f in flags & set(presented) - stale
+              if (shown := parse_iso(presented[f])) is not None
+              and shown <= now - dt.timedelta(seconds=UNSEEN_AFTER_S)
+              and (tick_start is None or tick_start < shown - dt.timedelta(seconds=TICK_START_SLACK_S))}
+    new = (flags - set(presented)) | stale | unseen
     reasons = []
     if threads_of(new, "nudge"):
         reasons.append("nudge")
@@ -271,7 +299,8 @@ def run_gate(mode: str) -> dict:
         "nudge": threads_of(new, "nudge")[:MAX_LISTED],
         "escalate": threads_of(new, "escalate")[:MAX_LISTED],
         "already_presented": len(flags - new),
-        "shown_again": sorted(stale)[:MAX_LISTED],
+        "shown_again": sorted(stale | unseen)[:MAX_LISTED],
+        "unseen_by_a_saved_tick": sorted(unseen)[:MAX_LISTED],
         "hours_since_last_tick": hours,
         "chains": {
             "in_flight": summary.get("in_flight"),
