@@ -10,9 +10,12 @@ vi.mock('./config.js', () => ({
   INSTANCE_SLUG: 'prod',
   ROUTE_ISSUES_TO: 'lego',
   INTERNAL_REGISTER_SECRET: 'trust-secret',
+  ISSUE_BOT_OK_LABEL: 'bot-ok',
+  ISSUE_FIX_REQUEST_LABEL: 'bot-fix',
 }));
 
 vi.mock('./webhook-github.js', () => ({
+  deliverGitHubFixRequested: vi.fn(),
   deliverGitHubMention: vi.fn(),
   deliverGitHubIssueOpened: vi.fn(),
   deliverGitHubPrReviewable: vi.fn(),
@@ -39,7 +42,7 @@ vi.mock('./env.js', () => ({
 }));
 
 import { postEyesReaction, startGitHubWebhookServer } from './github-webhook-server.js';
-import { deliverGitHubMention, deliverGitHubPrReviewable } from './webhook-github.js';
+import { deliverGitHubFixRequested, deliverGitHubMention, deliverGitHubPrReviewable } from './webhook-github.js';
 import { prMappingExists } from './modules/pr-mapping/store.js';
 
 describe('postEyesReaction', () => {
@@ -433,5 +436,72 @@ describe('webhook handler: 👀 ack + own-bot gate', () => {
     expect(json).toMatchObject({ outcome: 'forwarded' });
     expect(readyMock).toHaveBeenCalledTimes(1);
     expect(readyMock.mock.calls[0][0]).toMatchObject({ repo: 'org/repo', prNumber: 654 });
+  });
+
+  // A maintainer asks for a fix with `@bot fix` on an issue, or with the bot-fix label.
+  const fixComment = (association: string, body = '@bot fix', extra: Record<string, unknown> = {}) => ({
+    action: 'created',
+    repository: { full_name: 'org/repo' },
+    issue: { number: 42, ...extra },
+    comment: { id: 900, body, user: { login: 'maint' }, author_association: association },
+  });
+
+  it('marks an `@bot fix` comment from a member, owner or collaborator as a fix request', async () => {
+    for (const association of ['MEMBER', 'OWNER', 'COLLABORATOR']) {
+      deliverMock.mockClear();
+      await postComment('issue_comment', fixComment(association));
+      expect(deliverMock.mock.calls[0][0]).toMatchObject({ issueNumber: 42, fixRequestedBy: 'maint' });
+    }
+  });
+
+  it('delivers `@bot fix` from anyone else as an ordinary mention, without a request', async () => {
+    for (const association of ['CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR', 'NONE']) {
+      deliverMock.mockClear();
+      await postComment('issue_comment', fixComment(association));
+      expect(deliverMock.mock.calls[0][0].fixRequestedBy).toBeUndefined();
+    }
+  });
+
+  it('never reads `@bot fix` on a PR or in a quote as a fix request', async () => {
+    await postComment('issue_comment', fixComment('MEMBER', '@bot fix', { pull_request: { url: 'x' } }));
+    await postComment('issue_comment', fixComment('MEMBER', '> @bot fix\n\n@bot why?'));
+    expect(deliverMock.mock.calls.map((c) => c[0].fixRequestedBy)).toEqual([undefined, undefined]);
+  });
+
+  it('delivers the bot-fix label as a fix request from the person who added it', async () => {
+    const fixMock = vi.mocked(deliverGitHubFixRequested).mockReset().mockResolvedValue('local');
+    const json = await postComment('issues', {
+      action: 'labeled',
+      label: { name: 'Bot-Fix' },
+      sender: { login: 'maint' },
+      repository: { full_name: 'org/repo' },
+      issue: {
+        number: 42,
+        title: 'Crash',
+        html_url: 'https://github.com/org/repo/issues/42',
+        user: { login: 'reporter' },
+      },
+    });
+    expect(json).toMatchObject({ outcome: 'local' });
+    expect(fixMock.mock.calls[0][0]).toMatchObject({
+      repo: 'org/repo',
+      issueNumber: 42,
+      author: 'reporter',
+      requestedBy: 'maint',
+      deliveryId: 'test-delivery',
+    });
+  });
+
+  it('ignores the bot-fix label when the bot added it', async () => {
+    const fixMock = vi.mocked(deliverGitHubFixRequested).mockReset();
+    const json = await postComment('issues', {
+      action: 'labeled',
+      label: { name: 'bot-fix' },
+      sender: { login: 'nv-slang-bot[bot]' },
+      repository: { full_name: 'org/repo' },
+      issue: { number: 42, user: { login: 'reporter' } },
+    });
+    expect(json).toMatchObject({ skipped: true, reason: 'fix label not added by a person' });
+    expect(fixMock).not.toHaveBeenCalled();
   });
 });

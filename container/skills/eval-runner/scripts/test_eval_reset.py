@@ -4,6 +4,7 @@ the tests of running_containers itself."""
 
 from __future__ import annotations
 
+import datetime as dt
 import io
 import os
 import shutil
@@ -11,6 +12,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
@@ -41,6 +43,7 @@ class ResetTest(unittest.TestCase):
         con = sqlite3.connect(os.path.join(self.root, "data", "v2.db"))
         con.execute("create table agent_groups (id text, folder text)")
         con.executemany("insert into agent_groups values (?, ?)", [(GID, FOLDER), ("ag-prod", "slang-reviewer")])
+        con.execute("create table sessions (id text, agent_group_id text, thread_id text, status text)")
         con.commit()
         con.close()
         self.group = os.path.join(self.root, "groups", FOLDER)
@@ -62,6 +65,9 @@ class ResetTest(unittest.TestCase):
         patcher = mock.patch.object(eval_reset, "running_containers", return_value=[])
         self.containers = patcher.start()
         self.addCleanup(patcher.stop)
+        stopper = mock.patch.object(eval_reset, "stop_containers")
+        self.stop = stopper.start()
+        self.addCleanup(stopper.stop)
 
     def tearDown(self):
         shutil.rmtree(self.root, ignore_errors=True)
@@ -186,15 +192,123 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("memory/index.md lists a missing note: - [Gone](howto/gone.md)", out)
 
-    def test_reset_refuses_while_a_container_of_the_group_runs(self):
-        self.dirty()
-        self.containers.return_value = ["ncl-41b9e3fd-sess-1-abc"]
+    def session(self, sid, thread="system:tasks:eval-review-slang-rev-1-r1", status="active", group=GID,
+                acks=(), pending=(), tool=None, quiet_sec=3600):
+        """A session row and its mailbox as the host keeps them, and the container label
+        record running_containers returns for it."""
+        con = sqlite3.connect(os.path.join(self.root, "data", "v2.db"))
+        con.execute("insert into sessions values (?, ?, ?, ?)", (sid, group, thread, status))
+        con.commit()
+        con.close()
+        sdir = os.path.join(self.root, "data", "v2-sessions", group, sid)
+        os.makedirs(sdir)
+        inb = sqlite3.connect(os.path.join(sdir, "inbound.db"))
+        inb.execute("create table messages_in (id text, status text, process_after text, trigger integer)")
+        inb.executemany("insert into messages_in values (?, 'pending', ?, 1)", pending)
+        inb.commit()
+        inb.close()
+        out = sqlite3.connect(os.path.join(sdir, "outbound.db"))
+        out.execute("create table processing_ack (message_id text, status text, status_changed text)")
+        out.executemany("insert into processing_ack values (?, ?, '2026-12-08 06:12:07')", acks)
+        out.execute("create table container_state (id integer, current_tool text)")
+        out.execute("insert into container_state values (1, ?)", (tool,))
+        out.commit()
+        out.close()
+        if quiet_sec is not None:
+            write_file(os.path.join(sdir, ".heartbeat"), "")
+            t = time.time() - quiet_sec
+            os.utime(os.path.join(sdir, ".heartbeat"), (t, t))
+        return {"name": f"ncl-41b9e3fd-{sid}", "group": group, "session": sid}
+
+    def at(self, minutes):
+        """An ISO time `minutes` from now, as the host writes process_after."""
+        t = dt.datetime.now(dt.timezone.utc) + dt.timedelta(minutes=minutes)
+        return t.strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+    def trial(self, sid="sess-1-trial", **kw):
+        """The container of a finished trial: its one-shot task acknowledged as completed."""
+        kw.setdefault("acks", [("eval-review-slang-rev-1-r1", "completed")])
+        return self.session(sid, **kw)
+
+    def gc(self, next_fire_min=40, **kw):
+        """The worktree-gc session's container between two hourly fires."""
+        return self.session("sess-1-gc", thread="system:tasks:worktree-gc-2b29",
+                            pending=[("task-next", self.at(next_fire_min))],
+                            acks=[("task-prev", "script-skip:gated")], **kw)
+
+    def refused(self, live, why):
+        """Run --reset with `live` running: it must refuse with `why`, stop nothing and move nothing."""
+        if not os.path.isfile(os.path.join(self.group, "memory", "howto", "probes.md")):
+            self.dirty()
+        self.containers.return_value = live
         err = io.StringIO()
         with redirect_stderr(err):
             rc, _ = self.run_reset("--reset", "--quarantine", os.path.join(self.root, "q"))
         self.assertEqual(rc, 2)
-        self.assertIn("has a running container (ncl-41b9e3fd-sess-1-abc)", err.getvalue())
+        self.assertIn("may have a container at work", err.getvalue())
+        self.assertIn(why, err.getvalue())
+        self.stop.assert_not_called()
         self.assertTrue(os.path.isfile(os.path.join(self.group, "memory", "howto", "probes.md")))
+
+    def test_reset_stops_the_idle_trial_and_gc_containers_then_moves(self):
+        self.dirty()
+        live = [self.trial(), self.gc()]
+        self.containers.side_effect = [live, []]
+        rc, out = self.run_reset("--reset", "--quarantine", os.path.join(self.root, "q"))
+        self.assertEqual(rc, 0, out)
+        self.stop.assert_called_once_with(["ncl-41b9e3fd-sess-1-trial", "ncl-41b9e3fd-sess-1-gc"])
+        self.assertIn("stopped idle container ncl-41b9e3fd-sess-1-gc", out)
+        self.assertFalse(os.path.exists(os.path.join(self.group, "memory", "howto", "probes.md")))
+        self.assertEqual(er.reset_stamp(self.group)["stopped"], [c["name"] for c in live])
+
+    def test_reset_refuses_while_a_turn_is_in_flight(self):
+        # A trial blocked in wait-run.sh writes no heartbeat for minutes, but holds its claim.
+        self.refused([self.trial(acks=[("eval-review-slang-rev-1-r1", "processing")])], "a turn is in flight")
+
+    def test_reset_refuses_while_a_tool_runs(self):
+        self.refused([self.trial(tool="Bash")], "tool Bash is running")
+
+    def test_reset_refuses_a_container_active_within_the_idle_window(self):
+        self.refused([self.trial(quiet_sec=60)], "heartbeat is 60s old")
+
+    def test_reset_refuses_a_container_without_a_heartbeat(self):
+        self.refused([self.trial(quiet_sec=None)], "no heartbeat")
+
+    def test_reset_refuses_when_the_gc_fires_within_the_margin(self):
+        self.refused([self.trial(), self.gc(next_fire_min=2)], "message task-next is due at")
+
+    def test_reset_refuses_a_message_waiting_to_run(self):
+        self.refused([self.trial(pending=[("m-1", None)], acks=[])], "message m-1 is due now")
+
+    def test_reset_refuses_a_bounced_message_the_host_will_redrive(self):
+        self.refused([self.trial(pending=[("m-1", None)], acks=[("m-1", "bounced-transient")])], "m-1 is due now")
+
+    def test_reset_refuses_a_session_that_is_not_a_task_of_the_group(self):
+        self.refused([self.session("sess-chat", thread="thread-42")], "not a task session")
+        self.refused([dict(self.trial("sess-2"), group="ag-prod")], "not ag-eval-1")
+        self.refused([{"name": "x", "group": GID, "session": "sess-unknown"}], "not in data/v2.db")
+
+    def test_reset_refuses_while_a_detached_run_has_no_exit_status(self):
+        write_file(os.path.join(self.group, "eval", "slang-rev-1", "r1", "reviewer-a", "pid"), "42\n")
+        self.refused([self.trial()], "detached run eval/slang-rev-1/r1/reviewer-a has no exit-status")
+
+    def test_reset_refuses_when_a_container_starts_during_the_stop(self):
+        self.dirty()
+        live = [self.trial()]
+        self.containers.side_effect = [live, [self.gc()]]
+        err = io.StringIO()
+        with redirect_stderr(err):
+            rc, _ = self.run_reset("--reset", "--quarantine", os.path.join(self.root, "q"))
+        self.assertEqual(rc, 2)
+        self.assertIn("still running after the stop: ncl-41b9e3fd-sess-1-gc", err.getvalue())
+        self.assertTrue(os.path.isfile(os.path.join(self.group, "memory", "howto", "probes.md")))
+
+    def test_a_dry_run_lists_what_reset_would_stop_and_what_blocks_it(self):
+        self.containers.return_value = [self.trial(), self.gc(next_fire_min=2)]
+        _rc, out = self.run_reset()
+        self.assertIn("container ncl-41b9e3fd-sess-1-trial: idle, --reset stops it", out)
+        self.assertIn("container ncl-41b9e3fd-sess-1-gc: busy, --reset refuses: message task-next is due", out)
+        self.stop.assert_not_called()
 
     def test_reset_refuses_when_docker_cannot_be_asked(self):
         self.dirty()
@@ -203,7 +317,7 @@ class ResetTest(unittest.TestCase):
         with redirect_stderr(err):
             rc, _ = self.run_reset("--reset", "--quarantine", os.path.join(self.root, "q"))
         self.assertEqual(rc, 2)
-        self.assertIn("cannot tell whether eval-slang-reviewer has a running container", err.getvalue())
+        self.assertIn("nothing was moved (docker ps failed: permission denied)", err.getvalue())
         self.assertTrue(os.path.isfile(os.path.join(self.group, "memory", "howto", "probes.md")))
 
     def test_refuses_a_group_that_is_not_an_eval_copy(self):
@@ -219,11 +333,13 @@ class RunningContainersTest(unittest.TestCase):
     `nanoclaw-group-folder` label is what ties it to the group."""
 
     def test_containers_are_found_by_the_group_folder_label(self):
-        done = subprocess.CompletedProcess([], 0, stdout="ncl-41b9e3fd-sess-1-abc\n", stderr="")
+        done = subprocess.CompletedProcess([], 0, stdout=f"ncl-41b9e3fd-sess-1-abc\t{GID}\tsess-1-abc\n", stderr="")
         with mock.patch("subprocess.run", return_value=done) as run:
-            self.assertEqual(eval_reset.running_containers(FOLDER), ["ncl-41b9e3fd-sess-1-abc"])
+            self.assertEqual(eval_reset.running_containers(FOLDER),
+                             [{"name": "ncl-41b9e3fd-sess-1-abc", "group": GID, "session": "sess-1-abc"}])
         argv = run.call_args[0][0]
         self.assertEqual(argv[:4], ["docker", "ps", "--filter", f"label=nanoclaw-group-folder={FOLDER}"])
+        self.assertIn('{{.Label "nanoclaw-session"}}', argv[-1])
 
     def test_a_docker_failure_is_an_error_not_an_empty_list(self):
         with mock.patch("subprocess.run", side_effect=FileNotFoundError("docker")), self.assertRaises(RuntimeError):
