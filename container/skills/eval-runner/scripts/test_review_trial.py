@@ -94,10 +94,12 @@ cd "$REPO_ROOT"
   echo "files=$(cat tmp/pr-files.txt | tr '\n' ' ')"
 } > "$RUN_DIR/seen.txt"
 if [ -n "${STUB_EDIT_ARM:-}" ]; then echo "edited" >> "$STUB_EDIT_ARM"; fi
-echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Agent","input":{}}]}}' > "$RUN_DIR/stream.jsonl"
+if [ -n "${STUB_STREAM:-}" ]; then cp "$STUB_STREAM" "$RUN_DIR/stream.jsonl"; else
+echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Agent","input":{}}]}}' > "$RUN_DIR/stream.jsonl"; fi
 echo '{"type":"result","subtype":"success","total_cost_usd":12.5,"num_turns":40,"duration_ms":3600000,"is_error":false}' >> "$RUN_DIR/stream.jsonl"
 echo '{"name": "Agent", "input": {}}' > "$RUN_DIR/tool-uses.jsonl"
 cp "$STUB_FINAL_REVIEW" "$RUN_DIR/final-review.md"
+cp tmp/pr-diff.patch "$RUN_DIR/pr-diff.seen"
 """
 
 
@@ -159,6 +161,43 @@ class ReviewTextTest(unittest.TestCase):
         finally:
             shutil.rmtree(d)
 
+    def test_a_subagent_lost_to_a_rate_limit_is_named_unless_a_retry_finished(self):
+        d = tempfile.mkdtemp()
+        try:
+            write(d, "s.jsonl", "\n".join(json.dumps(r) for r in subagent_stream(
+                [("a1", "test-coverage-reviewer", "429"), ("a2", "code-quality-reviewer", "ok"),
+                 ("a3", "documentation-accuracy-reviewer", "429"), ("a4", "test-coverage-reviewer", "ok"),
+                 ("a5", "security-code-reviewer", "Agent failed: bad input")])
+                + [{"type": "system", "subtype": "permission_denied", "message": "Bash needs approval"}]) + "\n")
+            out = rt.subagent_outcomes(os.path.join(d, "s.jsonl"))
+            self.assertEqual(out["dispatched"], 5)
+            self.assertEqual(out["infra_errors"], ["test-coverage-reviewer", "documentation-accuracy-reviewer"])
+            # The retried test-coverage reviewer finished; a non-infrastructure error is the review's own.
+            self.assertEqual(out["lost"], ["documentation-accuracy-reviewer"])
+            self.assertEqual(rt.subagent_outcomes(os.path.join(d, "missing")), {})
+        finally:
+            shutil.rmtree(d)
+
+
+def subagent_stream(calls):
+    """Main-thread stream records: one Agent dispatch and its result per (id, type, outcome)."""
+    recs = []
+    for tid, kind, outcome in calls:
+        recs.append({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": tid, "name": "Agent", "input": {"subagent_type": kind}}]}})
+        if outcome == "429":
+            res = {"type": "tool_result", "tool_use_id": tid, "is_error": True,
+                   "content": "Agent terminated early due to an API error: API Error: Request rejected (429)"}
+        elif outcome == "ok":
+            res = {"type": "tool_result", "tool_use_id": tid, "content": [{"type": "text", "text": "findings"}]}
+        else:
+            res = {"type": "tool_result", "tool_use_id": tid, "is_error": True, "content": outcome}
+        recs.append({"type": "user", "message": {"content": [res]}})
+        # A subagent's own records carry parent_tool_use_id and do not count as dispatches.
+        recs.append({"type": "assistant", "parent_tool_use_id": tid, "message": {"content": [
+            {"type": "tool_use", "id": tid + "-sub", "name": "Agent", "input": {"subagent_type": "nested"}}]}})
+    return recs
+
 
 class TrialTest(unittest.TestCase):
     """A whole `run` against a real checkout and the stub runner."""
@@ -178,6 +217,7 @@ class TrialTest(unittest.TestCase):
         write(self.checkout, ".claude/agents/code-quality-reviewer.md", "base agent\n")
         write(self.checkout, ".claude/agents/old-reviewer.md", "an agent the arm removed\n")
         write(self.checkout, "src/a.cpp", "int a = 1;\n")
+        write(self.checkout, "src/w.cpp", "int w = 1;\r\nint v = 1;\r\n")  # CRLF line endings
         sh(self.checkout, "add", "-A")
         sh(self.checkout, "commit", "-q", "-m", "base")
         self.base = sh(self.checkout, "rev-parse", "HEAD").strip()
@@ -285,10 +325,93 @@ class TrialTest(unittest.TestCase):
         self.assertIn("no usable review", answer["error"])
         self.assertIn("bytes", answer["error"])
 
+    def test_a_reviewer_lost_to_a_rate_limit_makes_the_trial_an_infrastructure_error(self):
+        write(self.root, "stream.jsonl", "\n".join(json.dumps(r) for r in subagent_stream(
+            [("a1", "code-quality-reviewer", "ok"), ("a2", "ir-correctness-reviewer", "429")])) + "\n")
+        os.environ["STUB_STREAM"] = os.path.join(self.root, "stream.jsonl")
+        try:
+            self.assertEqual(rt.run_trial(self.args()), 1)
+        finally:
+            os.environ.pop("STUB_STREAM", None)
+        answer = json.loads(self.read(self.answer, "answer.json"))
+        self.assertIn("infrastructure: reviewer subagent(s) ir-correctness-reviewer", answer["error"])
+        prov = json.loads(self.read(self.answer, "reviewer-a.json"))
+        self.assertEqual(prov["subagents"]["lost"], ["ir-correctness-reviewer"])
+
+    def test_an_unexpected_exception_still_writes_the_answer(self):
+        real = rt.subagent_outcomes
+        rt.subagent_outcomes = lambda _path: {}.get("x").get("y")
+        try:
+            self.assertEqual(rt.run_trial(self.args()), 1)
+        finally:
+            rt.subagent_outcomes = real
+        answer = json.loads(self.read(self.answer, "answer.json"))
+        self.assertIn("review_trial internal error: AttributeError", answer["error"])
+        self.assertIn("Traceback", json.loads(self.read(self.answer, "reviewer-a.json"))["error"])
+
     def test_tampered_inputs_are_refused(self):
         write(self.inputs, "change.patch", "diff --git a/x b/x\n")
         self.assertEqual(rt.run_trial(self.args()), 1)
         self.assertIn("does not match the sha256", json.loads(self.read(self.answer, "answer.json"))["error"])
+
+    def revision(self, files):
+        """A commit on top of the base that writes `files` ({path: bytes}); returns its sha."""
+        wt = os.path.join(self.root, "rev-wt")
+        sh(self.checkout, "worktree", "add", "-q", "-b", "revision", wt, self.base)
+        for rel, data in files.items():
+            with open(os.path.join(wt, rel), "wb") as fh:
+                fh.write(data)
+        sh(wt, "commit", "-q", "-am", "revision")
+        sha = sh(wt, "rev-parse", "HEAD").strip()
+        sh(self.checkout, "worktree", "remove", "--force", wt)
+        return sha
+
+    def stage(self, patch, revision):
+        """Stage `patch` (bytes) and a task.json naming `revision` as the trial's inputs."""
+        with open(os.path.join(self.inputs, "change.patch"), "wb") as fh:
+            fh.write(patch)
+        write(self.inputs, "task.json", json.dumps({
+            "task_id": "slang-rev-1", "base_commit": self.base, "revision": revision, "title": "Scope loops",
+            "body": "Why.", "diff_sha256": hashlib.sha256(patch).hexdigest()}))
+
+    # The bank's patch of a change to a CRLF file, as the bank's adapter wrote it: no CR bytes.
+    LF_PATCH = (b"diff --git a/src/w.cpp b/src/w.cpp\n--- a/src/w.cpp\n+++ b/src/w.cpp\n@@ -1,2 +1,2 @@\n"
+                b"-int w = 1;\n+int w = 2;\n int v = 1;\n")
+
+    def test_the_bank_patch_is_staged_when_it_applies(self):
+        self.assertEqual(rt.run_trial(self.args()), 0)
+        prov = json.loads(self.read(self.answer, "reviewer-a.json"))
+        self.assertEqual(prov["patch_source"], "bank")
+        self.assertEqual(prov["staged_diff_sha256"], prov["diff_sha256"])
+
+    def test_a_patch_that_lost_its_cr_bytes_is_replaced_by_the_exact_diff(self):
+        rev = self.revision({"src/w.cpp": b"int w = 2;\r\nint v = 1;\r\n"})
+        self.stage(self.LF_PATCH, rev)
+        self.assertEqual(rt.run_trial(self.args()), 0)
+        prov = json.loads(self.read(self.answer, "reviewer-a.json"))
+        self.assertEqual(prov["patch_source"], "git-diff")
+        with open(os.path.join(self.answer, "reviewer-a", "pr-diff.seen"), "rb") as fh:
+            staged = fh.read()
+        self.assertIn(b"-int w = 1;\r\n+int w = 2;\r\n int v = 1;\r\n", staged)
+        self.assertEqual(prov["staged_diff_sha256"], hashlib.sha256(staged).hexdigest())
+        seen = dict(line.split("=", 1) for line in self.read(self.answer, "reviewer-a", "seen.txt").splitlines())
+        self.assertEqual(json.loads(seen["context"])["diff_sha256"], prov["staged_diff_sha256"])
+        self.assertEqual(seen["files"].split(), ["src/w.cpp"])
+
+    def test_a_revision_with_another_change_is_refused(self):
+        rev = self.revision({"src/w.cpp": b"int w = 3;\r\nint v = 1;\r\n"})
+        self.stage(self.LF_PATCH, rev)
+        self.assertEqual(rt.run_trial(self.args()), 1)
+        self.assertIn("another change", json.loads(self.read(self.answer, "answer.json"))["error"])
+        self.assertFalse(os.path.exists(os.path.join(self.answer, "reviewer-a", "seen.txt")))
+
+    def test_a_patch_that_does_not_apply_without_the_revision_is_refused(self):
+        self.stage(self.LF_PATCH, "f" * 40)
+        self.assertEqual(rt.run_trial(self.args()), 1)
+        error = json.loads(self.read(self.answer, "answer.json"))["error"]
+        self.assertIn("not in the checkout", error)
+        self.assertIn("patch does not apply", error)
+        self.assertEqual(json.loads(self.read(self.answer, "reviewer-a.json")).get("patch_source"), None)
 
     def test_start_refuses_wrong_guidance_at_once_and_writes_the_error(self):
         args = self.args(guidance="000000000000")
