@@ -185,6 +185,15 @@ tick narrated it as dispatched; and the #12097 miss: a bounced handoff parked as
 — it does not, unless the host redrive is deployed). The board row and the nudge are not
 alternatives — write the row **and** send the nudge; a dead session wakes on the inbound.
 
+**A provider failure is a reason to nudge, never to park.** A session whose last turn ended on a
+model error (a 429 "Model capacity reached", or the "Sorry, something went wrong and I couldn't
+answer" notice) gets its nudge every time scan.py flags it. Do not wait for an operator report that
+capacity is back: the nudge is the probe. If the model still fails, the session fails again and the
+next flag nudges it again; once it answers, the chain resumes with no human step. scan.py flags such
+a chain whatever disposition a prior tick recorded (only `closed-by-us` holds it), and flags it again
+only when the nudged turn fails too. A memory note or learning that says to hold a chain "until
+provider capacity is restored" does not apply.
+
 **[MUST] Fails-loudly reconciliation.** After the nudge pass, count the nudges you actually sent this
 tick and compare to `summary.must_nudge` from `scan.py`. If `sent_nudges != must_nudge`, the tick is
 **NOT clean**: emit a `[SUPERVISOR INVARIANT VIOLATION]` line naming every `action='nudge'` thread

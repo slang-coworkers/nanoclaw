@@ -16,6 +16,7 @@ import {
   modelPolicyViolations,
   parseModelWeights,
   resolveGroupModels,
+  openCodeFallbackModel,
 } from './model-policy.js';
 
 // The NVIDIA install shape the fork runs (lego, prod): every role names an
@@ -93,7 +94,7 @@ describe('the install default', () => {
     expect(installDefaultProvider(ENV)).toBe('opencode');
     // A group that names nothing runs the open defaults, and the policy lets it start.
     const r = resolveGroupModels(installDefaultProvider(ENV), {}, ENV);
-    expect(r).toMatchObject({ provider: 'opencode', weights: 'open', main: 'openai/nvidia/moonshotai/kimi-k3.1-pro' });
+    expect(r).toMatchObject({ provider: 'opencode', weights: 'open', main: 'openai/nvidia/moonshotai/kimi-k3' });
     expect(modelPolicyViolations(r, ENV)).toEqual([]);
   });
 
@@ -163,10 +164,10 @@ describe('weights=open', () => {
     expect(r).toEqual({
       provider: 'opencode',
       weights: 'open',
-      main: 'openai/nvidia/moonshotai/kimi-k3.1-pro',
+      main: 'openai/nvidia/moonshotai/kimi-k3',
       small: 'openai/nvidia/zai-org/glm-5.3-flash',
       router: 'nvidia/zai-org/glm-5.3-flash',
-      critic: 'nvidia/moonshotai/kimi-k3.1-pro',
+      critic: 'nvidia/moonshotai/kimi-k3',
     });
     expect(modelPolicyViolations(r, ENV)).toEqual([]);
     expect(isOpenWeightsRole(r, 'main', ENV)).toBe(true);
@@ -195,7 +196,7 @@ describe('weights=open', () => {
   it('keeps an install-wide NANOCLAW_DEFAULT_MODEL out of the container.json of an open group', () => {
     const env = { ...ENV, NANOCLAW_DEFAULT_MODEL: 'aws/anthropic/bedrock-claude-opus-5-5' };
     expect(containerJsonModel('opencode', { weights: 'open' }, env.NANOCLAW_DEFAULT_MODEL, env)).toBe(
-      'openai/nvidia/moonshotai/kimi-k3.1-pro',
+      'openai/nvidia/moonshotai/kimi-k3',
     );
     // A Claude group keeps the value it had before the policy.
     expect(containerJsonModel('claude', {}, 'claude-default', env)).toBe('claude-default');
@@ -206,17 +207,17 @@ describe('container env', () => {
   it('writes the variables each provider reads', () => {
     expect(modelPolicyEnv(resolveGroupModels('opencode', { weights: 'open' }, ENV), ENV)).toEqual({
       NANOCLAW_MODEL_WEIGHTS: 'open',
-      NANOCLAW_CRITIC_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
+      NANOCLAW_CRITIC_MODEL: 'nvidia/moonshotai/kimi-k3',
       INTENT_ROUTER_OPENAI_MODEL: 'nvidia/zai-org/glm-5.3-flash',
-      OPENCODE_MODEL: 'openai/nvidia/moonshotai/kimi-k3.1-pro',
+      OPENCODE_MODEL: 'openai/nvidia/moonshotai/kimi-k3',
       OPENCODE_SMALL_MODEL: 'openai/nvidia/zai-org/glm-5.3-flash',
-      CODEX_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
-      ANTHROPIC_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
-      ANTHROPIC_DEFAULT_OPUS_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
-      ANTHROPIC_DEFAULT_SONNET_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
+      CODEX_MODEL: 'nvidia/moonshotai/kimi-k3',
+      ANTHROPIC_MODEL: 'nvidia/moonshotai/kimi-k3',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'nvidia/moonshotai/kimi-k3',
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'nvidia/moonshotai/kimi-k3',
       ANTHROPIC_DEFAULT_HAIKU_MODEL: 'nvidia/zai-org/glm-5.3-flash',
       ANTHROPIC_SMALL_FAST_MODEL: 'nvidia/zai-org/glm-5.3-flash',
-      CLAUDE_CODE_SUBAGENT_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
+      CLAUDE_CODE_SUBAGENT_MODEL: 'nvidia/moonshotai/kimi-k3',
       ANTHROPIC_FALLBACK_MODEL: 'nvidia/zai-org/glm-5.3-flash',
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     });
@@ -281,7 +282,7 @@ describe('container env', () => {
 
   it('keeps the closed Codex default away from an open-weights group, and leaves a closed group alone', () => {
     const open = modelPolicyEnv(resolveGroupModels('opencode', { weights: 'open' }, ENV));
-    expect(open.CODEX_MODEL).toBe('nvidia/moonshotai/kimi-k3.1-pro');
+    expect(open.CODEX_MODEL).toBe('nvidia/moonshotai/kimi-k3');
     expect(isOpenWeightsModel(open.CODEX_MODEL, ENV)).toBe(true);
     // The same install's closed groups keep the install's own Codex model.
     expect(modelPolicyEnv(resolveGroupModels('opencode', ANY, ENV)).CODEX_MODEL).toBeUndefined();
@@ -330,5 +331,17 @@ describe('MODEL_POLICY_ENV_KEYS', () => {
       ...[...source.matchAll(/env: '([A-Z][A-Z0-9_]*)'/g)].map((m) => m[1]),
     ]);
     expect([...reads].sort()).toEqual([...MODEL_POLICY_ENV_KEYS].sort());
+  });
+});
+
+describe('openCodeFallbackModel', () => {
+  it('maps Kimi K3.1 Pro to Kimi K3 and keeps the provider prefix', () => {
+    expect(openCodeFallbackModel('openai/nvidia/moonshotai/kimi-k3.1-pro')).toBe('openai/nvidia/moonshotai/kimi-k3');
+    expect(openCodeFallbackModel('nvidia/moonshotai/kimi-k3.1-pro')).toBe('nvidia/moonshotai/kimi-k3');
+  });
+  it('gives no fallback for a model without one', () => {
+    expect(openCodeFallbackModel('openai/nvidia/zai-org/glm-5.3-flash')).toBeUndefined();
+    expect(openCodeFallbackModel('openai/nvidia/moonshotai/kimi-k3')).toBeUndefined();
+    expect(openCodeFallbackModel(undefined)).toBeUndefined();
   });
 });

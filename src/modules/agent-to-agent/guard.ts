@@ -31,6 +31,11 @@
  * malformed or names a repo GitHub never reported an issue or PR from is DENIED
  * the same way, before the one-owner check (gh-thread-check.ts). Such a thread
  * comes from a hand-typed id, and its session would sit outside the item's chain.
+ *
+ * Fix on request: a fresh session of a fixer group on a `gh-issue-` thread is
+ * DENIED when no maintainer asked for a fix of that issue (fix-request-gate.ts).
+ * It runs after the one-owner check and, like it, before the self-send allow and
+ * the policy hold, so neither a self-send nor an approval can start a fix.
  */
 import { isAncestorGroup } from '../../db/a2a-session-sources.js';
 import { getAgentGroup } from '../../db/agent-groups.js';
@@ -38,6 +43,7 @@ import { getContainerConfig } from '../../db/container-configs.js';
 import { ALLOW, DENY, HOLD, defineGuardedAction } from '../../guard/index.js';
 import { hasDestination } from './db/agent-destinations.js';
 import { getMessagePolicy } from './db/agent-message-policies.js';
+import { findUnrequestedFix } from './fix-request-gate.js';
 import { findUnknownGhThread } from './gh-thread-check.js';
 import { findItemOwnerConflict } from './item-ownership.js';
 
@@ -53,6 +59,9 @@ export const ITEM_OWNER_DENY_PREFIX = 'one owner per item:';
 
 /** Reason prefix of the unknown-GitHub-thread deny — the router keys its sender notice on it. */
 export const UNKNOWN_GH_THREAD_DENY_PREFIX = 'unknown GitHub thread:';
+
+/** Reason prefix of the fix-on-request deny — the router keys its sender notice on it. */
+export const NO_FIX_REQUEST_DENY_PREFIX = 'no fix request:';
 
 export const agentsCreate = defineGuardedAction({
   action: 'agents.create',
@@ -128,6 +137,10 @@ export const a2aSend = defineGuardedAction({
           `${ITEM_OWNER_DENY_PREFIX} ${conflict.item.key} already has ${to} session(s) ` +
             `${conflict.owners.map((s) => s.id).join(', ')}; refusing a second on ${conflict.requestedThread}`,
         );
+      }
+      const unrequested = await findUnrequestedFix(to, input.resource.thread);
+      if (unrequested) {
+        return DENY(`${NO_FIX_REQUEST_DENY_PREFIX} no maintainer asked for a fix of ${unrequested.key}`);
       }
     }
     if (isSelf) return ALLOW('self-send');

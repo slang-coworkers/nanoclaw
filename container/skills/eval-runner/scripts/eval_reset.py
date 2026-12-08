@@ -21,10 +21,17 @@ and writes groups/<folder>/.eval-reset.json, which eval_run.py requires before a
 Shared learnings and wiki pages other coworkers wrote are not moved: eval_run.py lists the
 ones that name a planned task's pull request in the job's `frozen.shared_mentions`.
 
-It refuses while a container of the group runs (a live trial would lose its files, and Claude
-Code would write its session metadata back into a moved transcript), and when docker cannot be
-asked. After the moves it drops the memory/index.md lines that name a note no longer there.
-Python 3.9+, standard library only; imports the lists from eval_run.py beside it.
+No container of the group may run during the moves: a live trial would lose its files, and
+Claude Code would write its session metadata back into a moved transcript. A trial's container
+outlives its answer, though: the host stops an agent container only when its heartbeat is older
+than CONTAINER_TIMEOUT (3 hours on prod), and the group's hourly worktree-gc task wakes its own
+container every hour, so that one never ages out. With --reset the script therefore stops the
+group's running containers first, but only when every one of them is idle (idle_container_problems:
+a task session of this group with no turn in flight, no running tool, no message due within
+DUE_MARGIN_SEC, no heartbeat for IDLE_STOP_SEC, and no detached Reviewer A run without an
+exit-status in the group). If any container might be doing work, or docker cannot be asked, it
+refuses and moves nothing. After the moves it drops the memory/index.md lines that name a note
+no longer there. Python 3.9+, standard library only; imports the lists from eval_run.py beside it.
 """
 
 from __future__ import annotations
@@ -38,6 +45,8 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import time
+from typing import Callable
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eval_run as er
@@ -56,25 +65,200 @@ def group_id_of(root: str, folder: str) -> str | None:
     return row[0] if row else None
 
 
-# The label the host puts on every agent container (src/drivers/types.ts GROUP_FOLDER_LABEL).
-# Container names carry an install prefix and the session, not the folder, so the label is
-# the only reliable way to find a group's containers.
+# The labels the host puts on every agent container (src/drivers/types.ts). Container names
+# carry an install prefix and the session, not the folder, so the labels are the only reliable
+# way to find a group's containers and the session each one serves.
 GROUP_FOLDER_LABEL = "nanoclaw-group-folder"
+GROUP_LABEL = "nanoclaw-group"
+SESSION_LABEL = "nanoclaw-session"
+
+# A running container is stopped by --reset only when its session has written no heartbeat
+# for this long. A turn waiting on a long Bash call holds a processing claim, which is
+# checked separately, so this window only has to cover the gap between SDK events.
+IDLE_STOP_SEC = 600
+# ... and when none of its session's messages falls due within this window, so the host
+# does not start a new container for it while the reset moves files.
+DUE_MARGIN_SEC = 300
+# The processing_ack states after which the host never runs the message again
+# (src/mailbox/sqlite/session-db.ts getTerminalProcessingAcks). A 'bounced-*' ack is not one
+# of them: the host redrives that message.
+TERMINAL_ACKS = ("completed", "failed", "script-skip:error", "script-skip:gated")
+TASK_THREAD_PREFIX = "system:tasks:"
 
 
-def running_containers(folder: str) -> list[str]:
-    """Names of the running containers of the group, found by GROUP_FOLDER_LABEL. Raises
-    RuntimeError when docker cannot be asked: a reset that cannot see the containers must
-    not assume there are none, because Claude Code in a live container writes its session
-    metadata back into the transcript the reset just moved."""
+def running_containers(folder: str) -> list[dict]:
+    """The running containers of the group, found by GROUP_FOLDER_LABEL, as {name, group,
+    session} from their labels. Raises RuntimeError when docker cannot be asked: a reset that
+    cannot see the containers must not assume there are none, because Claude Code in a live
+    container writes its session metadata back into the transcript the reset just moved."""
+    fmt = "\t".join(["{{.Names}}", f'{{{{.Label "{GROUP_LABEL}"}}}}', f'{{{{.Label "{SESSION_LABEL}"}}}}'])
     try:
-        r = subprocess.run(["docker", "ps", "--filter", f"label={GROUP_FOLDER_LABEL}={folder}", "--format",
-                            "{{.Names}}"], capture_output=True, text=True, timeout=20, check=False)
+        r = subprocess.run(["docker", "ps", "--filter", f"label={GROUP_FOLDER_LABEL}={folder}", "--format", fmt],
+                           capture_output=True, text=True, timeout=20, check=False)
     except (OSError, subprocess.SubprocessError) as exc:
         raise RuntimeError(f"docker ps failed: {exc}") from exc
     if r.returncode != 0:
         raise RuntimeError(f"docker ps failed: {r.stderr.strip() or r.returncode}")
-    return r.stdout.split()
+    out = []
+    for line in r.stdout.splitlines():
+        if line.strip():
+            name, group, session = (line.split("\t") + ["", ""])[:3]
+            out.append({"name": name.strip(), "group": group.strip(), "session": session.strip()})
+    return out
+
+
+def stop_containers(names: list[str]) -> None:
+    """`docker stop` the named containers. The host supervises each container through its
+    attach process, so it sees the exit and tears the session's runtime down the way it does
+    for a container that exits on its own; a task session with no live task is then closed by
+    the next sweep. Raises RuntimeError when docker refuses."""
+    try:
+        r = subprocess.run(["docker", "stop", "-t", "10", *names], capture_output=True, text=True, timeout=120,
+                           check=False)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise RuntimeError(f"docker stop failed: {exc}") from exc
+    if r.returncode != 0:
+        raise RuntimeError(f"docker stop failed: {r.stderr.strip() or r.returncode}")
+
+
+def parse_time(raw: str) -> float | None:
+    """Epoch seconds of an ISO 8601 or SQLite `datetime('now')` timestamp, read as UTC when it
+    names no zone; None when it cannot be read."""
+    text = raw.strip().replace(" ", "T").replace("Z", "+00:00")
+    try:
+        t = dt.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return (t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)).timestamp()
+
+
+def read_only(path: str) -> sqlite3.Connection:
+    return sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+
+
+def idle_container_problems(root: str, group_id: str, container: dict, now: float) -> list[str]:
+    """Why `container` might be doing work, read from the host's records of its session; an
+    empty list means it is idle and --reset may stop it.
+
+    Consider the containers of eval-slang-reviewer after a Reviewer A job: one per trial,
+    whose one-shot task is acknowledged `completed`, and the worktree-gc session's, whose
+    next hourly fire is a pending row due at :07. Each is idle once its heartbeat is older
+    than IDLE_STOP_SEC. Anything outside that shape, or unreadable, counts as work: a
+    container of another group or session, a session that is not a task session of this
+    group, a `processing` claim (a turn in flight, even one blocked in a long Bash call), a
+    running tool, a pending message due within DUE_MARGIN_SEC that carries no terminal ack,
+    or no heartbeat at all."""
+    if container["group"] != group_id:
+        return [f"its {GROUP_LABEL} label is {container['group'] or '(none)'}, not {group_id}"]
+    sid = container["session"]
+    if not sid:
+        return [f"it has no {SESSION_LABEL} label"]
+    try:
+        con = read_only(os.path.join(root, "data", "v2.db"))
+        try:
+            row = con.execute("select agent_group_id, thread_id, status from sessions where id = ?",
+                              (sid,)).fetchone()
+        finally:
+            con.close()
+    except sqlite3.Error as exc:
+        return [f"session {sid} cannot be read from data/v2.db ({exc})"]
+    if not row:
+        return [f"session {sid} is not in data/v2.db"]
+    if row[0] != group_id:
+        return [f"session {sid} belongs to {row[0]}"]
+    if row[2] != "active":
+        return [f"session {sid} is {row[2]}"]
+    if not str(row[1] or "").startswith(TASK_THREAD_PREFIX):
+        return [f"session {sid} is not a task session (thread {row[1]})"]
+    sdir = os.path.join(root, "data", "v2-sessions", group_id, sid)
+    problems = []
+    try:
+        out = read_only(os.path.join(sdir, "outbound.db"))
+        try:
+            acks = dict(out.execute("select message_id, status from processing_ack").fetchall())
+            tool = out.execute("select current_tool from container_state").fetchone()
+        finally:
+            out.close()
+        inb = read_only(os.path.join(sdir, "inbound.db"))
+        try:
+            pending = inb.execute("select id, process_after from messages_in where status = 'pending' "
+                                  "and trigger = 1").fetchall()
+        finally:
+            inb.close()
+    except sqlite3.Error as exc:
+        return [f"the mailbox of session {sid} cannot be read ({exc})"]
+    claimed = sorted(m for m, st in acks.items() if st == "processing")
+    if claimed:
+        problems.append(f"a turn is in flight (message {claimed[0]} is being processed)")
+    if tool and tool[0]:
+        problems.append(f"tool {tool[0]} is running")
+    for mid, after in pending:
+        if acks.get(mid) in TERMINAL_ACKS:
+            continue
+        due = parse_time(after) if after else now
+        if due is None:
+            problems.append(f"message {mid} has an unreadable process_after {after!r}")
+        elif due <= now + DUE_MARGIN_SEC:
+            problems.append(f"message {mid} is due {'now' if due <= now else 'at ' + after}")
+    try:
+        quiet = now - os.path.getmtime(os.path.join(sdir, ".heartbeat"))
+    except OSError:
+        problems.append("it has written no heartbeat")
+    else:
+        if quiet < IDLE_STOP_SEC:
+            problems.append(f"its heartbeat is {int(quiet)}s old (idle means {IDLE_STOP_SEC}s)")
+    return problems
+
+
+def unfinished_runs(group_dir: str) -> list[str]:
+    """The detached run directories of the group (a Reviewer A run under eval/<task>/r<k>/, or
+    a runner run under runs/) that hold a `pid` but no `exit-status`. detach.sh writes
+    exit-status when its command ends, failed or not, so such a run may still be going in a
+    container whose agent turn already ended."""
+    out = []
+    for pid in sorted(glob.glob(os.path.join(group_dir, "eval", "*", "r*", "*", "pid"))
+                      + glob.glob(os.path.join(group_dir, "runs", "*", "pid"))):
+        if not os.path.exists(os.path.join(os.path.dirname(pid), "exit-status")):
+            out.append(os.path.relpath(os.path.dirname(pid), group_dir))
+    return out
+
+
+def print_containers(root: str, folder: str, group_id: str, group_dir: str) -> None:
+    """List the group's running containers and whether --reset would stop them, for a dry run."""
+    try:
+        live = running_containers(folder)
+    except RuntimeError as exc:
+        print(f"containers: unknown ({exc}); --reset will refuse")
+        return
+    t = time.time()
+    for c in live:
+        problems = idle_container_problems(root, group_id, c, t)
+        print(f"container {c['name']}: " + ("idle, --reset stops it" if not problems else
+                                            "busy, --reset refuses: " + "; ".join(problems)))
+    for r in unfinished_runs(group_dir) if live else []:
+        print(f"detached run {r} has no exit-status; --reset refuses while a container runs")
+
+
+def stop_idle_containers(root: str, folder: str, group_id: str, group_dir: str,
+                         now: Callable[[], float] = time.time) -> list[str]:
+    """Stop the group's running containers when every one of them is idle, and return their
+    names. Raises RuntimeError, and stops nothing, when docker cannot be asked, when one of
+    them might be doing work, or when a container is still running afterwards (the host
+    started a new one): the reset must then not move anything."""
+    live = running_containers(folder)
+    if not live:
+        return []
+    t = now()
+    problems = [f"{c['name']}: {p}" for c in live for p in idle_container_problems(root, group_id, c, t)]
+    problems += [f"detached run {r} has no exit-status" for r in unfinished_runs(group_dir)]
+    if problems:
+        raise RuntimeError("a container of the group might be doing work:\n  " + "\n  ".join(problems))
+    names = [c["name"] for c in live]
+    stop_containers(names)
+    left = running_containers(folder)
+    if left:
+        raise RuntimeError(f"still running after the stop: {', '.join(c['name'] for c in left)}")
+    return names
 
 
 def prune_memory_index(group_dir: str, dest: str) -> int:
@@ -192,17 +376,16 @@ def main(argv=None) -> int:
         print(f"memory/index.md lists a missing note: {line.strip()[:100]}")
     dirty = todo["paths"] or todo["checkouts"] or todo["dangling"]
     if not args.reset:
+        print_containers(root, args.folder, group_id, todo["group_dir"])
         print("clean" if not dirty else "run again with --reset to move these aside")
         return 0 if not dirty else 1
     try:
-        live = running_containers(args.folder)
+        stopped = stop_idle_containers(root, args.folder, group_id, todo["group_dir"])
     except RuntimeError as exc:
-        print(f"refused: cannot tell whether {args.folder} has a running container ({exc})", file=sys.stderr)
+        print(f"refused: {args.folder} may have a container at work; nothing was moved ({exc})", file=sys.stderr)
         return 2
-    if live:
-        print(f"refused: {args.folder} has a running container ({', '.join(live)}); reset between jobs",
-              file=sys.stderr)
-        return 2
+    for name in stopped:
+        print(f"stopped idle container {name}")
     stamp_at = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     dest = os.path.abspath(args.quarantine or os.path.join(root, "eval-quarantine", f"{args.folder}-{stamp_at}"))
     for base, rel in todo["paths"]:
@@ -213,7 +396,7 @@ def main(argv=None) -> int:
     if pruned:
         print(f"memory/index.md: dropped {pruned} line(s) naming notes that were moved (original kept in the quarantine)")
     stamp = {"at": stamp_at, "quarantine": dest, "moved": len(todo["paths"]), "index_lines_dropped": pruned,
-             "checkouts": [os.path.relpath(c["dir"], root) for c in todo["checkouts"]]}
+             "checkouts": [os.path.relpath(c["dir"], root) for c in todo["checkouts"]], "stopped": stopped}
     with open(os.path.join(todo["group_dir"], er.RESET_STAMP), "w", encoding="utf-8") as fh:
         json.dump(stamp, fh, indent=2)
         fh.write("\n")

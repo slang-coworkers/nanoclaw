@@ -111,7 +111,7 @@ export const PI_CREDENTIAL_PLACEHOLDER = 'ROUTED_VIA_ONECLI_PROXY';
  * when pi should use its built-in provider. With `PI_BASE_URL` set, `provider`
  * names a custom provider at that URL that serves `model`; for example
  * PI_PROVIDER=nvidia, PI_BASE_URL=https://inference-api.nvidia.com/v1 and
- * PI_MODEL=nvidia/moonshotai/kimi-k3.1-pro (the model policy's open default) run pi on
+ * PI_MODEL=nvidia/moonshotai/kimi-k3 (the model policy's open default) run pi on
  * Kimi through the NVIDIA gateway.
  *
  * The system prompt goes as a `system` message, not `developer`: the gateway's
