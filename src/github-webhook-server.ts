@@ -21,13 +21,14 @@ import {
   INSTANCE_SLUG,
   INTERNAL_REGISTER_SECRET,
   ISSUE_BOT_OK_LABEL,
+  ISSUE_FIX_REQUEST_LABEL,
   ROUTE_ISSUES_TO,
 } from './config.js';
 import { getDb } from './db/connection.js';
 import { issueSessionExists } from './db/sessions.js';
 import { acceptWebhookDelivery, completeWebhookDelivery, failWebhookDelivery } from './db/webhook-inbox.js';
 import { readEnvFile } from './env.js';
-import { mentionsHandle } from './github-mention.js';
+import { mentionsHandle, requestsFix } from './github-mention.js';
 import { scheduleGitHubObservation } from './modules/input-gate/index.js';
 import { privilegeForGitHubSender } from './modules/session-privilege/index.js';
 import { log } from './log.js';
@@ -42,6 +43,7 @@ import { requiredCheckRunGreen } from './modules/pending-reviewable/ci-check.js'
 import { findParkedByHead, markParkReleased } from './modules/pending-reviewable/store.js';
 import { prMappingExists } from './modules/pr-mapping/store.js';
 import {
+  deliverGitHubFixRequested,
   deliverGitHubIssueOpened,
   deliverGitHubMention,
   deliverGitHubPrEvent,
@@ -81,6 +83,13 @@ const BOT_LOGINS = new Set(['nv-slang-bot[bot]', 'nv-slang-bot']);
 function isBotLogin(login: string): boolean {
   return BOT_LOGINS.has(login);
 }
+
+/**
+ * Comment author associations that may ask the bot for a fix: the repo's owner,
+ * members of its organization, and collaborators. GitHub sets
+ * `author_association` on every comment, so the check needs no API call.
+ */
+const FIX_REQUEST_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 function loginOf(obj: unknown): string {
   const user = (obj as Record<string, unknown> | undefined)?.user as Record<string, unknown> | undefined;
@@ -314,6 +323,36 @@ async function routeGitHubDelivery(input: GitHubDeliveryInput): Promise<WebhookR
         ? String((payload.label as Record<string, unknown>).name).toLowerCase()
         : '';
     const botOkLabeled = payload.action === 'labeled' && labeledName === ISSUE_BOT_OK_LABEL;
+    // The fix label is a maintainer's request that a fixer open a PR for the
+    // issue (src/modules/agent-to-agent/fix-request-gate.ts). Adding a label
+    // needs triage access to the repo, so the label itself shows who may ask;
+    // the bot's own label is never a request.
+    if (payload.action === 'labeled' && labeledName === ISSUE_FIX_REQUEST_LABEL) {
+      const sender = (payload.sender as Record<string, unknown> | undefined)?.login;
+      const requestedBy = typeof sender === 'string' ? sender : '';
+      if (!requestedBy || isBotLogin(requestedBy)) {
+        return { status: 200, body: { ok: true, skipped: true, reason: 'fix label not added by a person' } };
+      }
+      const issue = payload.issue as Record<string, unknown> | undefined;
+      const issueNumber = typeof issue?.number === 'number' ? issue.number : 0;
+      if (!repoFullName || !issueNumber || !deliveryId) {
+        log.warn('github-webhook: malformed fix-label payload', { repo: repoFullName, issueNumber, deliveryId });
+        return { status: 400, body: { error: 'malformed payload' } };
+      }
+      const outcome = await deliverGitHubFixRequested({
+        repo: repoFullName,
+        issueNumber,
+        issueUrl: typeof issue?.html_url === 'string' ? issue.html_url : '',
+        title: typeof issue?.title === 'string' ? issue.title : '',
+        author: loginOf(issue),
+        requestedBy,
+        rawBody,
+        eventType: String(eventType),
+        deliveryId,
+        privilege,
+      });
+      return { status: 200, body: { ok: true, outcome } };
+    }
     if (payload.action !== 'opened' && !botOkLabeled) {
       return { status: 200, body: { ok: true, skipped: true, reason: 'issues action not opened' } };
     }
@@ -735,21 +774,28 @@ async function routeGitHubDelivery(input: GitHubDeliveryInput): Promise<WebhookR
     return { status: 400, body: { error: 'malformed payload' } };
   }
 
+  // A maintainer's `@<bot> fix` on an issue is a fix request. Anyone may write
+  // the words; only the owner, an org member or a collaborator makes a request.
+  const commenter = loginOf(comment);
+  const association = typeof comment?.author_association === 'string' ? comment.author_association : '';
+  const fixRequestedBy =
+    !isPr && FIX_REQUEST_ASSOCIATIONS.has(association) && requestsFix(commentBody, GITHUB_WEBHOOK_BOT_MENTION)
+      ? commenter
+      : undefined;
+
   const outcome = await deliverGitHubMention({
     repo: repoFullName,
     issueNumber,
     commentId,
     commentUrl: typeof comment?.html_url === 'string' ? comment.html_url : '',
-    commenter:
-      typeof (comment?.user as Record<string, unknown> | undefined)?.login === 'string'
-        ? String((comment!.user as Record<string, unknown>).login)
-        : '',
+    commenter,
     body: commentBody,
     isPr,
     rawBody,
     eventType: String(eventType),
     deliveryId: deliveryId,
     privilege,
+    fixRequestedBy,
   });
 
   // 👀 ack — only on comments the bot is actually going to work on, i.e.
