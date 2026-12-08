@@ -70,7 +70,7 @@ For an OpenAI-compatible gateway, such as the NVIDIA inference gateway, also set
 ```env
 PI_PROVIDER=nvidia
 PI_BASE_URL=https://inference-api.nvidia.com/v1
-PI_MODEL=nvidia/moonshotai/kimi-k3.1-pro   # or per group: ncl groups config update --model / --weights open
+PI_MODEL=nvidia/moonshotai/kimi-k3   # or per group: ncl groups config update --model / --weights open
 ```
 
 ### Per group / per session

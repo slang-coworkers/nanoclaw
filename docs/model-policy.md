@@ -37,7 +37,7 @@ Groups that existed before the open default keep what they ran on: the upgrade (
 ncl groups config get --id <group-id>
 
 # Set one role for one group ("" clears it back to the install setting)
-ncl groups config update --id <group-id> --critic-model nvidia/moonshotai/kimi-k3.1-pro
+ncl groups config update --id <group-id> --critic-model nvidia/moonshotai/kimi-k3
 
 # Use open-weights models only
 ncl groups update --id <group-id> --agent-provider opencode
@@ -49,17 +49,17 @@ ncl groups restart --id <group-id>
 
 | Role | Default | Install setting that replaces it |
 |---|---|---|
-| `main` | `nvidia/moonshotai/kimi-k3.1-pro` | `NANOCLAW_OPEN_MODEL` |
+| `main` | `nvidia/moonshotai/kimi-k3` | `NANOCLAW_OPEN_MODEL` |
 | `small` | `nvidia/zai-org/glm-5.3-flash` | `NANOCLAW_OPEN_SMALL_MODEL` |
 | `router` | `nvidia/zai-org/glm-5.3-flash` | `NANOCLAW_OPEN_ROUTER_MODEL` |
-| `critic` | `nvidia/moonshotai/kimi-k3.1-pro` | `NANOCLAW_OPEN_CRITIC_MODEL` |
+| `critic` | `nvidia/moonshotai/kimi-k3` | `NANOCLAW_OPEN_CRITIC_MODEL` |
 
 ## Rules
 
 - A model is open-weights when its id starts with an open family prefix, for example `nvidia/zai-org/`. Set `NANOCLAW_OPEN_WEIGHTS_PREFIXES` (comma-separated) to change the list. A model that matches no prefix counts as closed.
 - A group with `--weights open` must resolve each role to an open-weights model. The command refuses a closed model, and the host does not start such a group. The error names each closed role.
 - A Claude group cannot use `--weights open`, because its SDK and its router call Claude models. Switch it to OpenCode first. For the same reason, `ncl groups update --agent-provider claude` is refused for a group under `weights=open`; set `--weights any` first.
-- OpenCode needs its provider prefix on model ids (`openai/nvidia/moonshotai/kimi-k3.1-pro`). The policy adds the prefix to a bare id.
+- OpenCode needs its provider prefix on model ids (`openai/nvidia/moonshotai/kimi-k3`). The policy adds the prefix to a bare id.
 - The host passes the install's Claude settings from `.env` to every container. In a `--weights open` group, the policy replaces each Claude Code model setting with an open model, so a `claude` CLI that a skill starts there asks for an open model: `ANTHROPIC_MODEL`, `ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL` and `CLAUDE_CODE_SUBAGENT_MODEL` get the `main` model, and `ANTHROPIC_DEFAULT_HAIKU_MODEL`, `ANTHROPIC_SMALL_FAST_MODEL` and `ANTHROPIC_FALLBACK_MODEL` get the `small` model (ids without OpenCode's prefix). `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1` stops Claude Code's telemetry, error reports and update checks. Other groups keep the install's settings.
 - Changes take effect at the next container start (`ncl groups restart`).
 
