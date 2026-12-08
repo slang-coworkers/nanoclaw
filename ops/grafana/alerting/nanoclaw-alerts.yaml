@@ -1,7 +1,8 @@
 # Grafana unified-alerting provisioning for the NanoClaw host (Grafana 13, file provisioning).
 # Deployed to /etc/grafana/provisioning/alerting/nanoclaw-alerts.yaml; Grafana reads it at start (and on
-# `systemctl restart grafana-server`). Every rule reads the `nanoclaw_host` measurement written by
-# ops/metrics/nanoclaw-metrics.py every 60 s. Thresholds come from the 2026-09-26 outage
+# `systemctl restart grafana-server`). The nanoclaw-host rules read the `nanoclaw_host` measurement written by
+# ops/metrics/nanoclaw-metrics.py every 60 s; the nanoclaw-work rules read `nanoclaw_turn_failures` and
+# `nanoclaw_supervisor` from the same collector. Thresholds come from the 2026-09-26 outage
 # (reports/prod-outage-2026-09-26-postmortem.html): each rule would have fired hours before a human noticed.
 #
 # Liveness rules read `host_up_n` (integer 1/0), NEVER `host_up`: host_up is a boolean field, and Grafana's
@@ -349,3 +350,48 @@ groups:
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: B, conditions: [ { evaluator: { type: lt, params: [1] } } ] }
+  - orgId: 1
+    name: nanoclaw-work
+    folder: NanoClaw
+    interval: 1m
+    rules:
+      # A model out of capacity fails every turn while the host, the containers and the sweep stay healthy,
+      # so none of the host rules above fire. These two read the work itself.
+      - uid: nc-turn-failures
+        title: NanoClaw turns failing (couldn't answer)
+        condition: C
+        for: 10m
+        labels: { team: nanoclaw, severity: critical }
+        annotations:
+          summary: '{{ $values.B }} "couldn''t answer" notices in the last hour, fleet-wide.'
+          runbook: 'Find the cause in a failing session trace: groups/<folder>/.opencode-trace/session-<id>.events.jsonl, type session.error. A 429 "Model capacity reached" means the model pool is empty: probe the main and fallback models from a coworker container, move the default in src/model-policy.ts by PR.'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: PF3A0F3054C0DA367
+            model: { refId: A, rawQuery: true, resultFormat: time_series, query: 'SELECT last("failure_notices") FROM "nanoclaw_turn_failures" WHERE ("scope" = ''fleet'') AND $timeFilter' }
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, settings: { mode: dropNN } }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: B, conditions: [ { evaluator: { type: gt, params: [5] } } ] }
+      - uid: nc-supervisor-stale
+        title: NanoClaw issue supervisor has not completed a tick in 4 hours
+        condition: C
+        for: 5m
+        labels: { team: nanoclaw, severity: warning }
+        annotations:
+          summary: 'Last supervise-issues tick saved {{ $values.B }} s ago. Stalled issue chains are not being nudged.'
+          runbook: 'groups/main/.supervise-gate/history.log shows whether the gate wakes; the tick session trace shows why the tick died. The gate shows unseen flags again after 3 h (UNSEEN_AFTER_S).'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: PF3A0F3054C0DA367
+            model: { refId: A, rawQuery: true, resultFormat: time_series, query: 'SELECT last("last_tick_age_s") FROM "nanoclaw_supervisor" WHERE $timeFilter' }
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, settings: { mode: dropNN } }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: B, conditions: [ { evaluator: { type: gt, params: [14400] } } ] }

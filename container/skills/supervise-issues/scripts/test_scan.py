@@ -1404,5 +1404,76 @@ class Replay13073(unittest.TestCase):
         self.assertEqual(first["ball"], "human")
 
 
+
+FAILED_NOTICE = ("Sorry, something went wrong and I couldn't answer. "
+                 "Please try again in a moment.")
+
+
+class FailedTurnRetry(unittest.TestCase):
+    """A chain whose newest outbound is the runner's failed-turn notice is ours to
+    retry: the park a tick wrote because of the failure does not hold it, and a
+    failed turn newer than our nudge re-arms the cooldown."""
+
+    ADVISORY = "advisory:operator-decision — provider failure, hold until capacity"
+
+    def _failed(self, issue, disp, text=FAILED_NOTICE):
+        thread, payload = _fixer_bot_last(issue, disp, prior={"disposition": disp})
+        payload["chains"][thread]["last_outbound_text"] = text
+        return thread, payload
+
+    def test_failed_turn_under_advisory_park_is_nudged(self):
+        thread, payload = self._failed(601, self.ADVISORY)
+        r = row_for(run_scan(payload), thread)
+        self.assertEqual(r["state"], "awaiting_us")
+        self.assertTrue(r["needs_nudge"])
+        self.assertEqual(r["action"], "nudge")
+        self.assertIn("couldn't answer", r["nudge_reason"])
+
+    def test_failed_turn_with_no_disposition_is_nudged(self):
+        thread, payload = self._failed(602, None)
+        self.assertTrue(row_for(run_scan(payload), thread)["needs_nudge"])
+
+    def test_closed_by_us_after_the_failure_still_parks(self):
+        # We closed the chain (06-22) after the failed turn (06-21): it stays closed.
+        disp = "closed-by-us: audit found no change needed"
+        thread, payload = self._failed(603, disp)
+        payload["state"][thread]["dispositionAt"] = "2026-06-22T00:00:00Z"
+        r = row_for(run_scan(payload), thread)
+        self.assertFalse(r["needs_nudge"])
+        self.assertEqual(r["action"], "none")
+
+    def test_reply_that_mentions_a_status_code_is_not_a_failure(self):
+        # last_outbound_error_class matches "503" in normal prose; the failed-turn
+        # check reads only the runner's notice, so the advisory park holds.
+        thread, payload = self._failed(605, self.ADVISORY,
+                                       text="CI returned HTTP 503 twice; rerunning the job.")
+        r = row_for(run_scan(payload), thread)
+        self.assertEqual(r["state"], "awaiting_human")
+        self.assertFalse(r["needs_nudge"])
+
+    def _nudged(self, issue, nudged_at, failed_at):
+        thread = f"gh-issue-o/r-{issue}"
+        payload = NudgeCooldown()._awaiting_us(
+            issue, dict(NudgeCooldown._QUIET, nudgedAt=nudged_at),
+            comment_at="2026-06-21T00:00:00Z", our_out=failed_at)
+        payload["chains"][thread]["last_outbound_text"] = FAILED_NOTICE
+        return thread, payload
+
+    def test_failure_after_nudge_rearms_cooldown(self):
+        # Nudged 06-22; the woken turn failed 06-25 -> the nudge did not land.
+        thread, payload = self._nudged(606, "2026-06-22T00:00:00Z", "2026-06-25T00:00:00Z")
+        out = run_scan(payload)
+        r = row_for(out, thread)
+        self.assertTrue(r["needs_nudge"])
+        self.assertEqual(out["summary"]["nudge_cooldown"], 0)
+
+    def test_failure_before_nudge_stays_cooled_down(self):
+        # The failure (06-20) predates our nudge (06-22): wait for the nudged turn.
+        thread, payload = self._nudged(607, "2026-06-22T00:00:00Z", "2026-06-20T00:00:00Z")
+        r = row_for(run_scan(payload), thread)
+        self.assertFalse(r["needs_nudge"])
+        self.assertEqual(r["non_nudge_reason"], "nudge-cooldown")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
