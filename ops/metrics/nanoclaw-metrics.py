@@ -45,6 +45,17 @@ MAX_LOG_SCAN = 8 * 1024 * 1024   # cap a single incremental log read
 DASH_URL = "http://127.0.0.1:3737"
 COST_TOP_SESSIONS = 100      # per-session cardinality cap; overflow is emitted, never silent
 
+# Failed turns. A turn that ends on a model error (for example a 429 "Model capacity reached") is acked
+# 'failed' in its session's outbound.db processing_ack, and the runner sends the user the notice in
+# container/agent-runner/src/formatter.ts. A failure writes the outbound.db, so a session whose file is
+# older than the window cannot hold one, and only recently written files are opened.
+TURN_FAIL_WINDOW_S = 3600
+FAILURE_NOTICE = "couldn't answer"
+
+# The issue supervisor (container/skills/supervise-issues): a tick saves supervisor-state.json `_meta`
+# (`savedAt`) as its last step; the hourly gate writes .supervise-gate/last-run.json on every run.
+SUPERVISOR_DIR = os.path.join(NC, "groups", os.environ.get("NANOCLAW_SUPERVISOR_FOLDER", "main"))
+
 _errors = []
 _out = []
 
@@ -900,6 +911,101 @@ def collect_evals():
     })
 
 
+def _iso_utc(ts):
+    """Return `ts` (epoch seconds) in the ISO form the session DBs store, e.g. 2026-12-08T16:05:31.000Z."""
+    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+
+
+def collect_turn_failures(now_s=None):
+    """Emit nanoclaw_turn_failures: turns acked 'failed' and failure notices sent in the last hour, per
+    coworker and for the fleet. Consider a fleet whose main model is out of capacity: every turn ends on
+    a 429, so failed_turns and failure_notices climb in every group while containers keep running and
+    look healthy on the activity panels.
+
+    Only sessions whose outbound.db changed within the window are opened (read-only), so the scan costs
+    about 0.2 s for 50 recent sessions out of 1,100.
+    """
+    now = now_s if now_s is not None else time.time()
+    since = _iso_utc(now - TURN_FAIL_WINDOW_S)
+    names = {}
+    try:
+        con = connect_ro()
+        try:
+            names = {gid: (name or gid) for gid, name in con.execute("SELECT id, name FROM agent_groups")}
+        finally:
+            con.close()
+    except Exception as exc:  # noqa: BLE001 - group names are labels only; ids still identify the group
+        _errors.append(f"turn_failures:names:{exc}")
+    per = {}
+    fleet = {"failed_turns": 0, "failure_notices": 0, "sessions_failed": 0, "sessions_scanned": 0, "scan_errors": 0}
+    for path in glob.glob(os.path.join(SESSIONS_DIR, "*", "*", "outbound.db")):
+        try:
+            if now - os.path.getmtime(path) > TURN_FAIL_WINDOW_S:
+                continue
+        except OSError:
+            continue
+        gid = os.path.basename(os.path.dirname(os.path.dirname(path)))
+        fleet["sessions_scanned"] += 1
+        try:
+            con = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=1.0)
+            try:
+                con.execute("PRAGMA query_only = 1")
+                failed = con.execute(
+                    "SELECT count(*) FROM processing_ack WHERE status = 'failed' AND status_changed >= ?",
+                    (since,)).fetchone()[0]
+                notices = con.execute(
+                    "SELECT count(*) FROM messages_out WHERE timestamp >= ? AND instr(content, ?) > 0",
+                    (since, FAILURE_NOTICE)).fetchone()[0]
+            finally:
+                con.close()
+        except Exception:  # noqa: BLE001 - one locked or half-created session DB must not hide the rest
+            fleet["scan_errors"] += 1
+            continue
+        g = per.setdefault(gid, {"failed_turns": 0, "failure_notices": 0, "sessions_failed": 0})
+        g["failed_turns"] += failed
+        g["failure_notices"] += notices
+        if failed or notices:
+            g["sessions_failed"] += 1
+    for gid, g in sorted(per.items()):
+        emit("nanoclaw_turn_failures", g, {"scope": "group", "group": names.get(gid, gid)})
+        for k in ("failed_turns", "failure_notices", "sessions_failed"):
+            fleet[k] += g[k]
+    emit("nanoclaw_turn_failures", fleet, {"scope": "fleet"})
+
+
+def collect_supervisor(now_s=None):
+    """Emit nanoclaw_supervisor: how long ago a supervise-issues tick last completed, and what the hourly
+    gate decided last. A tick that dies before it saves (for example on a 429) leaves `_meta.savedAt`
+    unchanged, so last_tick_age_s keeps growing even while the gate wakes the agent every hour.
+    """
+    now = now_s if now_s is not None else time.time()
+    fields = {}
+    try:
+        with open(os.path.join(SUPERVISOR_DIR, "memory", "supervisor-state.json")) as fh:
+            meta = (json.load(fh) or {}).get("_meta") or {}
+        saved = parse_iso(meta.get("savedAt")) or parse_iso(meta.get("ran_at")) or parse_iso(meta.get("at"))
+        if saved is not None:
+            fields["last_tick_age_s"] = int(now - saved)
+        if isinstance(meta.get("tick"), int):
+            fields["last_tick"] = meta["tick"]
+    except FileNotFoundError:
+        pass
+    try:
+        with open(os.path.join(SUPERVISOR_DIR, ".supervise-gate", "last-run.json")) as fh:
+            run = json.load(fh) or {}
+        at = parse_iso(run.get("at"))
+        if at is not None:
+            fields["gate_age_s"] = int(now - at)
+        fields["gate_wake"] = 1 if run.get("wake") else 0
+        fields["gate_flags"] = len(run.get("flags") or [])
+        fields["gate_new_flags"] = len(run.get("new_flags") or [])
+        fields["gate_degraded"] = 1 if run.get("degraded") else 0
+        fields["gate_failures"] = int(run.get("failures") or 0)
+    except FileNotFoundError:
+        pass
+    emit("nanoclaw_supervisor", fields)
+
+
 def main():
     t0 = time.time()
     now_ms = int(t0 * 1000)
@@ -914,7 +1020,9 @@ def main():
                      ("cost", collect_cost),
                      ("practices", collect_practices),
                      ("compliance", collect_compliance),
-                     ("evals", collect_evals)):
+                     ("evals", collect_evals),
+                     ("turn_failures", collect_turn_failures),
+                     ("supervisor", collect_supervisor)):
         try:
             fn()
         except Exception as exc:  # noqa: BLE001 - a collector must never crash the metrics pipeline

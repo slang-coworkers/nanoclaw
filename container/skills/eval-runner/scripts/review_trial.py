@@ -22,7 +22,9 @@ directory and returns. The caller waits with the runner's wait-run.sh.
      reviewer sees a clean tree whose rules are the arm's, as production sees master.
   3. Stage tmp/pr-diff.patch, tmp/pr-files.txt and tmp/context.json the way REVIEW.md
      Step 1 expects them, for the runner's patch mode, and run the runner's repro.sh with
-     REPO_ROOT on the worktree and RUN_DIR on `<answer-dir>/reviewer-a`.
+     REPO_ROOT on the worktree and RUN_DIR on `<answer-dir>/reviewer-a`. The staged patch
+     is the bank's change.patch, or, when that does not apply and the task's revision is in
+     the checkout, `git diff <base> <revision>` (see staged_patch).
   4. Apply compose-and-run.sh's post-run guards (reviewers dispatched, a review of at
      least 500 bytes, no infrastructure error), check the guidance again, convert
      final-review.md to answer.json ({summary, findings: [{file, line, comment}]}) within
@@ -31,8 +33,8 @@ directory and returns. The caller waits with the runner's wait-run.sh.
 answer.json is written last, and on every failure it holds {"error": ...}.
 
 Inputs (`--inputs`, staged read-only by eval_run.stage_inputs): change.patch and
-task.json {task_id, base_commit, diff_sha256, title, body}. Nothing in them comes from
-the task's metadata or tests.
+task.json {task_id, base_commit, revision, diff_sha256, title, body}. Nothing in them
+comes from the task's metadata or tests.
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ import shutil
 import subprocess
 import sys
 import time
+import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eval_run  # the guidance set and its fingerprint are defined there, once
@@ -226,6 +229,49 @@ def nested_run_stats(stream_path: str) -> dict:
     return stats
 
 
+def subagent_outcomes(stream_path: str) -> dict:
+    """Which reviewer subagents the nested CLI's main thread started, which of them ended on an
+    infrastructure error (a 429 or another API error), and which reviewer types never finished.
+
+    The CLI retries its own API calls, but a subagent whose call is rate limited ends with an
+    error tool result, and Reviewer A re-dispatches it only when the model chooses to. A review
+    that lost a reviewer type measures the rate limit, not the guidance, so `lost` names each
+    type with an infrastructure error and no successful dispatch."""
+    started: dict[str, str] = {}
+    results: dict[str, tuple[bool, str]] = {}
+    try:
+        with open(stream_path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(rec, dict) or rec.get("parent_tool_use_id") \
+                        or rec.get("type") not in ("assistant", "user"):
+                    continue
+                message = rec.get("message")
+                content = message.get("content") if isinstance(message, dict) else None
+                if not isinstance(content, list):
+                    continue
+                for c in content:
+                    if not isinstance(c, dict):
+                        continue
+                    if rec.get("type") == "assistant" and c.get("type") == "tool_use" \
+                            and c.get("name") in ("Agent", "Task"):
+                        started[c.get("id")] = (c.get("input") or {}).get("subagent_type") or "general-purpose"
+                    elif rec.get("type") == "user" and c.get("type") == "tool_result":
+                        body = c.get("content")
+                        results[c.get("tool_use_id")] = (bool(c.get("is_error")),
+                                                         body if isinstance(body, str) else json.dumps(body))
+    except OSError:
+        return {}
+    infra = [kind for tid, kind in started.items()
+             if tid in results and results[tid][0] and INFRA_ERROR_RE.search(results[tid][1])]
+    finished = {kind for tid, kind in started.items() if tid in results and not results[tid][0]}
+    return {"dispatched": len(started), "infra_errors": infra,
+            "lost": sorted({kind for kind in infra if kind not in finished})}
+
+
 # --------------------------------------------------------------------------- git
 
 
@@ -263,6 +309,59 @@ def touched_paths(patch: str) -> list[str]:
             if p not in out:
                 out.append(p)
     return out
+
+
+def git_bytes(cwd: str, *args: str, stdin: bytes | None = None) -> bytes:
+    """`git` output as bytes. Text mode would turn CRLF into LF, and a patch read that way
+    no longer applies to a file with CRLF line endings."""
+    r = subprocess.run(["git", "-c", "gc.auto=0", "-C", cwd, *args], input=stdin, capture_output=True,
+                       timeout=600, check=False)
+    if r.returncode != 0:
+        raise TrialError(f"git {' '.join(args[:3])} failed: {r.stderr.decode(errors='replace').strip()[:400]}")
+    return r.stdout
+
+
+def patch_id_without_cr(cwd: str, patch: bytes) -> str:
+    """git's identity of the change `patch` makes, with every CR byte removed first:
+    `git patch-id --verbatim`, which ignores index lines and hunk line numbers but no
+    other whitespace."""
+    out = git_bytes(cwd, "patch-id", "--verbatim", stdin=patch.replace(b"\r", b"")).split()
+    return out[0].decode() if out else ""
+
+
+def staged_patch(worktree: str, patch_file: str, doc: dict) -> str:
+    """Make `patch_file` (a copy of the bank's change.patch) apply to the worktree, and
+    return where its bytes came from: "bank", or "git-diff".
+
+    The bank builds change.patch from the diff GitHub serves, and banks built before
+    slang-eval-tasks#14 lost the CR bytes of every line on the way. Consider a change to
+    tools/slang-unit-test/unit-test-ir-blob.cpp, a file with CRLF line endings: GitHub's diff
+    ends its lines with CR LF, the bank's with LF only, and `git apply --check` fails at the
+    base commit. When the task's revision commit is in the
+    checkout, `git diff <base> <revision>` is the exact change. It replaces the bank's patch
+    only if the two are the same change once CR bytes are removed (patch_id_without_cr); any
+    other difference fails the trial, as a patch that does not apply always did."""
+    r = subprocess.run(["git", "-C", worktree, "apply", "--check", patch_file], capture_output=True, text=True,
+                       check=False)
+    if r.returncode == 0:
+        return "bank"
+    why = (r.stderr or r.stdout).strip()[:400]
+    base, revision = doc["base_commit"], doc.get("revision")
+    if not revision or subprocess.run(["git", "-C", worktree, "cat-file", "-e", revision + "^{commit}"],
+                                      capture_output=True, check=False).returncode != 0:
+        raise TrialError(f"change.patch does not apply at {base} and the task's revision "
+                         f"{revision or '(none)'} is not in the checkout: {why}")
+    with open(patch_file, "rb") as fh:
+        bank = fh.read()
+    exact = git_bytes(worktree, "-c", "diff.renames=true", "diff", "--no-color", "--no-ext-diff", "--no-textconv",
+                      base, revision)
+    if patch_id_without_cr(worktree, exact) != patch_id_without_cr(worktree, bank):
+        raise TrialError(f"change.patch does not apply at {base}, and `git diff {base[:12]} {revision[:12]}` is "
+                         f"another change, not the same one with its CR bytes: {why}")
+    with open(patch_file, "wb") as fh:
+        fh.write(exact)
+    git(worktree, "apply", "--check", patch_file)
+    return "git-diff"
 
 
 def overlay_guidance(checkout: str, worktree: str, touched: set[str]) -> dict:
@@ -399,12 +498,16 @@ def run_trial(args: argparse.Namespace) -> int:
         patch_file = os.path.join(tmp, "pr-diff.patch")
         with open(os.path.join(args.inputs, "change.patch"), "rb") as src, open(patch_file, "wb") as dst:
             dst.write(src.read())
-        git(worktree, "apply", "--check", patch_file)
+        prov["patch_source"] = staged_patch(worktree, patch_file, doc)
+        with open(patch_file, "rb") as fh:
+            staged_sha256 = hashlib.sha256(fh.read()).hexdigest()
+        prov["staged_diff_sha256"] = staged_sha256
         with open(os.path.join(tmp, "pr-files.txt"), "w", encoding="utf-8") as fh:
             fh.write("".join(f"{b}\n" for _a, b in DIFF_PATHS_RE.findall(patch)))
+        # REVIEW.md defines diff_sha256 as the sha256 of tmp/pr-diff.patch.
         write_json_atomic(os.path.join(tmp, "context.json"), {
             "repo": "(local-patch)", "pr": "(patch:pr-diff.patch)", "base_sha": head, "head_sha": "(local patch)",
-            "diff_sha256": doc["diff_sha256"], "title": doc.get("title") or "", "body": doc.get("body") or ""})
+            "diff_sha256": staged_sha256, "title": doc.get("title") or "", "body": doc.get("body") or ""})
         os.makedirs(run_dir, exist_ok=True)
         env = dict(os.environ, MODE="patch", PATCH_FILE=patch_file, REPO_ROOT=worktree, RUN_DIR=run_dir,
                    HERE=os.path.join(args.runner, "scripts"), SKILL_DIR=args.runner,
@@ -415,7 +518,11 @@ def run_trial(args: argparse.Namespace) -> int:
                             check=False).returncode
         prov["repro_exit"] = rc
         prov.update(nested_run_stats(os.path.join(run_dir, "stream.jsonl")))
+        prov["subagents"] = subagent_outcomes(os.path.join(run_dir, "stream.jsonl"))
         fails = review_guards(run_dir)
+        if prov["subagents"].get("lost"):
+            fails.append("infrastructure: reviewer subagent(s) " + ", ".join(prov["subagents"]["lost"])
+                         + " ended on an API error and were not re-run; retry the trial")
         if fails:
             raise TrialError("Reviewer A produced no usable review: " + "; ".join(fails))
         prov["guidance_after"] = check_guidance(args.group_dir, args.expect_guidance, "after the review")
@@ -433,6 +540,9 @@ def run_trial(args: argparse.Namespace) -> int:
     except (TrialError, OSError, subprocess.SubprocessError) as exc:
         answer = {"error": str(exc)[:1000]}
         prov["error"] = str(exc)
+    except Exception as exc:  # noqa: BLE001 - the runner waits for answer.json, so every failure writes one
+        answer = {"error": f"review_trial internal error: {type(exc).__name__}: {exc}"[:1000]}
+        prov["error"] = traceback.format_exc()
     finally:
         if os.path.isdir(worktree) and os.path.isdir(checkout):
             try:
