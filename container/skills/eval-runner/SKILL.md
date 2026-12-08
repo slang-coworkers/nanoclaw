@@ -42,7 +42,9 @@ are under `/workspace/agent/reports/evals/`. The eval copies do the work; the ru
    `<checkout>/eval-quarantine/<folder>-<UTC time>/` (no container mounts it) and writing the
    stamp; ask the operator to run it between jobs:
    `python3 container/skills/eval-runner/scripts/eval_reset.py --root <nanoclaw checkout> --folder <eval folder> --reset`
-   (without `--reset` it only lists). A `--retry-from` or `--resume` job continues its job and
+   (without `--reset` it only lists). With `--reset` it first stops the group's containers
+   when every one is idle (finished trials, the worktree-gc session between fires) and refuses
+   when any might be working. A `--retry-from` or `--resume` job continues its job and
    skips this check. Shared pages other coworkers wrote that name a planned task's pull
    request do not block the job; the runner logs them and records them in `job.json` as
    `frozen.shared_mentions`, so an analysis can set those tasks aside.

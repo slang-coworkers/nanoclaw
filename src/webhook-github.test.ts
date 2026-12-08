@@ -1787,3 +1787,126 @@ describe('deliverGitHubIssueOpened — the bot leaves room for people (R6)', () 
     expect(insertCalls).toHaveLength(2);
   });
 });
+
+describe('fix requests — recorded before the orchestrator sees them', () => {
+  const setup = () => {
+    const order: string[] = [];
+    const recorded: Array<Record<string, unknown>> = [];
+    const delivered: Array<{ id: string; content: string }> = [];
+    vi.doMock('./config.js', () => ({
+      INSTANCE_FORWARD_TARGETS: {},
+      INSTANCE_SLUG: 'prod',
+      INTERNAL_REGISTER_SECRET: SECRET,
+      ROUTE_ISSUES_TO: '',
+      ISSUE_NEWCOMER_LABELS: [],
+      ISSUE_BOT_OK_LABEL: 'bot-ok',
+      APPROVER_CI_GATE: false,
+      CI_GATE_REQUIRED_SUITE: '',
+    }));
+    vi.doMock('./db/fix-requests.js', () => ({
+      recordFixRequest: async (req: Record<string, unknown>) => {
+        order.push('record');
+        recorded.push(req);
+      },
+    }));
+    vi.doMock('./db/connection.js', () => ({
+      getDb: () => ({ get: async () => undefined }),
+    }));
+    vi.doMock('./db/sessions.js', () => ({
+      findSessionByAgentGroup: () => ({ id: 'sess-orch' }),
+      findSessionByAgentThread: () => ({ id: 'sess-orch' }),
+      getSession: async () => undefined,
+      createSession: async () => undefined,
+      updateSessionTitle: async () => true,
+    }));
+    vi.doMock('./db/agent-groups.js', () => ({
+      getAdminAgentGroup: async () => ({ id: 'g-admin', name: 'orchestrator' }),
+      getAgentGroupByFolder: async () => undefined,
+    }));
+    vi.doMock('./mailbox/sqlite/session-db.js', () => ({
+      openInboundDb: () => ({
+        prepare: () => ({ get: () => undefined, run: () => undefined }),
+        close: () => undefined,
+      }),
+      insertMessage: (_db: unknown, msg: { id: string; content: string }) => {
+        order.push('deliver');
+        delivered.push(msg);
+      },
+    }));
+    vi.doMock('./mailbox/sqlite/paths.js', () => ({ inboundDbPath: () => '/tmp/orch.db' }));
+    vi.doMock('./session-manager.js', () => ({
+      inboundDbPath: () => '/tmp/orch.db',
+      initSessionFolder: () => undefined,
+    }));
+    return { order, recorded, delivered };
+  };
+
+  it('a fix label is recorded, then delivered to the orchestrator as github.fix_requested', async () => {
+    const { order, recorded, delivered } = setup();
+    const { deliverGitHubFixRequested } = await import('./webhook-github.js');
+    const outcome = await deliverGitHubFixRequested({
+      repo: 'shader-slang/slang',
+      issueNumber: 13500,
+      issueUrl: 'https://github.com/shader-slang/slang/issues/13500',
+      title: 'Crash in specialization',
+      author: 'reporter',
+      requestedBy: 'maintainer',
+      deliveryId: 'd-label-1',
+    });
+    expect(outcome).toBe('local');
+    expect(order).toEqual(['record', 'deliver']);
+    expect(recorded).toEqual([
+      {
+        repo: 'shader-slang/slang',
+        issueNumber: 13500,
+        deliveryId: 'd-label-1',
+        requestedBy: 'maintainer',
+        source: 'label',
+      },
+    ]);
+    expect(delivered[0].id).toBe('gh-fixreq-d-label-1');
+    expect(JSON.parse(delivered[0].content)).toMatchObject({
+      event: 'github.fix_requested',
+      repo: 'shader-slang/slang',
+      issue_number: 13500,
+      requested_by: 'maintainer',
+      source: 'label',
+    });
+  });
+
+  it('a maintainer comment request is recorded before the comment is delivered, and marked in the event', async () => {
+    const { order, recorded, delivered } = setup();
+    const { deliverGitHubMention } = await import('./webhook-github.js');
+    await deliverGitHubMention({
+      repo: 'shader-slang/slang',
+      issueNumber: 13500,
+      commentId: 77,
+      commentUrl: 'https://github.com/shader-slang/slang/issues/13500#issuecomment-77',
+      commenter: 'maintainer',
+      body: '@nv-slang-bot fix',
+      isPr: false,
+      deliveryId: 'd-comment-1',
+      fixRequestedBy: 'maintainer',
+    });
+    expect(order).toEqual(['record', 'deliver']);
+    expect(recorded[0]).toMatchObject({ deliveryId: 'd-comment-1', requestedBy: 'maintainer', source: 'comment' });
+    expect(JSON.parse(delivered[0].content)).toMatchObject({ fix_requested: true, fix_requested_by: 'maintainer' });
+  });
+
+  it('a comment without a request records nothing and carries no fix_requested field', async () => {
+    const { recorded, delivered } = setup();
+    const { deliverGitHubMention } = await import('./webhook-github.js');
+    await deliverGitHubMention({
+      repo: 'shader-slang/slang',
+      issueNumber: 13500,
+      commentId: 78,
+      commentUrl: '',
+      commenter: 'someone',
+      body: '@nv-slang-bot fix',
+      isPr: false,
+      deliveryId: 'd-comment-2',
+    });
+    expect(recorded).toHaveLength(0);
+    expect(JSON.parse(delivered[0].content).fix_requested).toBeUndefined();
+  });
+});
