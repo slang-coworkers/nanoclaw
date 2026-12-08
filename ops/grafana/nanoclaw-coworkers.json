@@ -5633,6 +5633,736 @@
         },
         "overrides": []
       }
+    },
+    {
+      "id": 87,
+      "type": "row",
+      "title": "\u23f1 Bot reply time (person \u2192 bot)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 171,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 88,
+      "type": "stat",
+      "title": "L1 new issue: reply time (7d)",
+      "description": "L1: a person opens an issue -> the bot's first comment. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. No target yet: set after one week of data.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 172,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L1' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p50"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L1' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p90"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 89,
+      "type": "stat",
+      "title": "L2 issue follow-up: reply time (7d)",
+      "description": "L2: a person comments on an issue the bot already spoke on -> the bot's next comment. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. No target yet: set after one week of data.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 172,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L2' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p50"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L2' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p90"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 90,
+      "type": "stat",
+      "title": "L3 review on bot PR: reply time (7d)",
+      "description": "L3: a person reviews a bot PR (review or inline comments, counted once) -> the bot's next comment, review reply or push. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. No target yet: set after one week of data.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 172,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L3' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p50"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L3' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p90"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 91,
+      "type": "stat",
+      "title": "L4 bot PR thread: reply time (7d)",
+      "description": "L4: a person comments in a bot PR's conversation -> the bot's next comment or review reply. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. No target yet: set after one week of data.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 172,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L4' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p50"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L4' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p90"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 92,
+      "type": "timeseries",
+      "title": "p90 reply time by metric (rolling 7d)",
+      "description": "p90 of the wait for each metric over the person's events of the preceding 7 days. L1: a person opens an issue -> the bot's first comment. L2: a person comments on an issue the bot already spoke on -> the bot's next comment. L3: a person reviews a bot PR (review or inline comments, counted once) -> the bot's next comment, review reply or push. L4: a person comments in a bot PR's conversation -> the bot's next comment or review reply.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 176,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L1' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L1 new issue"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L2' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L2 issue follow-up"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L3' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L3 review on bot PR"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L4' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L4 bot PR thread"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 93,
+      "type": "timeseries",
+      "title": "p50 reply time by metric (rolling 7d)",
+      "description": "Median wait for each metric over the person's events of the preceding 7 days.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 176,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L1' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L1 new issue"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L2' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L2 issue follow-up"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L3' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L3 review on bot PR"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L4' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L4 bot PR thread"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 94,
+      "type": "stat",
+      "title": "No reply within 24 h (7d)",
+      "description": "Events of the last 7 days the bot answered after more than 24 h, or not at all once 24 h passed. L2 includes people talking to each other on an issue the bot is in, so it is never zero.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 184,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"late_24h\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L1' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L1"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"late_24h\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L2' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L2"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"late_24h\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L3' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L3"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"late_24h\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L4' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L4"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 95,
+      "type": "stat",
+      "title": "Waiting now (< 24 h, no reply yet)",
+      "description": "Events younger than 24 h that the bot has not answered yet.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 184,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"waiting\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L1' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L1"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"waiting\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L2' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L2"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"waiting\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L3' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L3"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"waiting\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L4' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L4"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 96,
+      "type": "stat",
+      "title": "Answered events (7d)",
+      "description": "How many events each percentile is computed over. A p90 over a handful of events is noise.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 184,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"answered\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L1' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L1"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"answered\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L2' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L2"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"answered\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L3' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L3"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"answered\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L4' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L4"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
     }
   ],
   "templating": {
