@@ -137,10 +137,21 @@ learnings the eval group wrote. Extra branches of its checkouts go into a bundle
 changes into a patch, untracked files are moved. It then drops the `memory/index.md` lines
 that name a note no longer in `memory/` (the original goes to the quarantine), because a
 trial reads the index first. It writes `.eval-reset.json`, which the runner requires
-before a new job. It refuses while a container of the group runs, found by the host's
-`nanoclaw-group-folder` label, and when `docker ps` fails. A container alive during a reset
-would let Claude Code write its exit metadata (`last-prompt`, `ai-title`, `cost-state`)
-back into a moved transcript.
+before a new job. No container of the group, found by the host's `nanoclaw-group-folder`
+label, may run during the moves: it would let Claude Code write its exit metadata
+(`last-prompt`, `ai-title`, `cost-state`) back into a moved transcript. A trial's container
+outlives its answer until the host's heartbeat ceiling (`CONTAINER_TIMEOUT`, 3 hours on
+prod), and the worktree-gc session's container never ages out, because its hourly fire
+refreshes the heartbeat. `--reset` therefore `docker stop`s the group's running containers first, but
+only when every one is idle (`idle_container_problems`): a task session of this group (by
+its `nanoclaw-group` and `nanoclaw-session` labels and `data/v2.db`) with no `processing`
+claim, no running tool, no pending message due within 5 minutes that lacks a terminal ack,
+a heartbeat older than 10 minutes, and no detached run under `eval/` or `runs/` with a `pid`
+but no `exit-status`. Otherwise, or when `docker ps` fails, it refuses and moves nothing.
+The host sees a stopped container exit as it sees any container that exits on its own, and
+closes a spent task session on its next sweep. The worktree-gc series is not paused: its
+next fire starts a new container. Without `--reset`, the script lists each running
+container as idle or busy.
 Auto-memory is off for every group (`autoMemoryEnabled: false`,
 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`); each trial is a new one-shot session that resumes
 nothing.
