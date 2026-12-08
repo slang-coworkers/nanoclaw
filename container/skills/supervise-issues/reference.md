@@ -142,6 +142,7 @@ gh pr view <pr> --repo <owner>/<repo> --json reviews,comments
 | State | Condition | Action |
 |---|---|---|
 | `cost_stopped` | any session on the chain has `cost_status == 'stopped'` — checked BEFORE every other rule below, regardless of ball direction or staleness | never nudge/escalate; post one factual notice on the tick it (re-)enters this state (Step 3) |
+| failed turn → `awaiting_us` | our newest outbound is the runner's "couldn't answer" notice — checked after `cost_stopped` and before every disposition and read-only-role park except `closed-by-us` | nudge the session to retry; a failed turn newer than `nudgedAt` re-arms the cooldown |
 | `dispatched` | < 5 min ago | fresh — leave alone |
 | `triaging`/`fixing`/`reviewing`/`pr_open` | < 60 min since `last_activity_by_us` | working — leave alone |
 | `awaiting_human` | pending `ask_user_question`, OR bot spoke last and we await a human — **except** the fixer-owned carve-out below | leave alone — blocked on operator/maintainer |
