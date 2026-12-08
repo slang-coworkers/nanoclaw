@@ -418,14 +418,16 @@ def task_patch(task: Task) -> str:
 
 def stage_inputs(inputs_dir: str, job_id: str, task: Task) -> dict:
     """Write the inputs a Reviewer A trial reads to `<inputs_dir>/<job_id>/<task id>/`:
-    change.patch, and task.json with the task id, the base commit, the patch's sha256, the
-    title and the author's description. The task's metadata, tests and solution are the
-    answer key and are never copied. Returns task.json."""
+    change.patch, and task.json with the task id, the base commit, the reviewed revision
+    (the manifest row's `revision`, or null), the patch's sha256, the title and the author's
+    description. review_trial.py uses the revision only to rebuild a patch that lost its CR
+    bytes. The task's metadata, tests and solution are the answer key and are never copied.
+    Returns task.json."""
     with open(task_patch(task), "rb") as fh:
         patch = fh.read()
     title, body = task_description(task)
-    doc = {"task_id": task.id, "base_commit": task.base_commit, "diff_sha256": hashlib.sha256(patch).hexdigest(),
-           "title": title, "body": body}
+    doc = {"task_id": task.id, "base_commit": task.base_commit, "revision": task.manifest.get("revision"),
+           "diff_sha256": hashlib.sha256(patch).hexdigest(), "title": title, "body": body}
     out = os.path.join(inputs_dir, job_id, task.id)
     os.makedirs(out, exist_ok=True)
     with open(os.path.join(out, "change.patch"), "wb") as fh:
