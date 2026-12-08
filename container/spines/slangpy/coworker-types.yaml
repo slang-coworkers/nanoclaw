@@ -65,7 +65,7 @@ slangpy-writer:
     doc: slangpy-docs
 
 slangpy-triage:
-  description: "Read-only first-line investigator for SlangPy issues: reads the issue, researches it (local code, DeepWiki, gh CLI), maps the solution space and hands slangpy-fixer a briefing. It never edits code; its only GitHub write is its own triage comment."
+  description: "Read-only first-line investigator for SlangPy issues: reads the issue, researches it (local code, DeepWiki, gh CLI), maps the solution space, posts the triage on the issue, and hands slangpy-fixer a briefing when a maintainer asks for a fix. It never edits code; its only GitHub write is its own triage comment."
   project: slangpy
   extends: slangpy-reader
   workflows:
