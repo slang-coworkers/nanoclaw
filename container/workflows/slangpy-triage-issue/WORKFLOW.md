@@ -2,7 +2,7 @@
 name: slangpy-triage-issue
 license: MIT
 type: workflow
-description: 'Specialist triage of a SlangPy GitHub issue: research, map the solution space, hand a briefing to slangpy-fixer (flag escalate-to-slang for compiler bugs), then forward the resolution upstream.'
+description: 'Specialist triage of a SlangPy GitHub issue: research, map the solution space, hand a briefing to slangpy-fixer when a maintainer asks for a fix (flag escalate-to-slang for compiler bugs), then forward the resolution upstream.'
 extends: triage-issue
 requires: [issues.read, code.read]
 uses:
@@ -56,7 +56,7 @@ overrides:
     | Duplicate       | link or `no`                                                                                                               |
     | Upstream-Slang? | yes (recommend escalation) / no                                                                                            |
 
-    Write the investigation memo to `/workspace/agent/memory/triage-<number>.md` via the heredoc below (not the `Write` tool — Write requires Read-first which fails on a new file). The fixer reads this; do not skip. Upstream-Slang issues (compiler-side codegen / target-specific failures): set Upstream-Slang=yes and note `escalate-to-slang` in the memo — still forward to slangpy-fixer; the chain decides escalation.
+    Write the investigation memo to `/workspace/agent/memory/triage-<number>.md` via the heredoc below (not the `Write` tool — Write requires Read-first which fails on a new file). The fixer reads this; do not skip. Upstream-Slang issues (compiler-side codegen / target-specific failures): set Upstream-Slang=yes and note `escalate-to-slang` in the memo. The forward rule is the same as for any issue: hand off to slangpy-fixer only when a maintainer asks for a fix, and the chain decides escalation.
 
     ```bash
     cat > /workspace/agent/memory/triage-<number>.md << 'EOF'
