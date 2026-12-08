@@ -387,9 +387,11 @@ describe('shared runtime recovery', () => {
       .run();
     const server: ReturnType<typeof fakeServer> = fakeServer((sid) => onPrompt(server, sid));
     const prompts: string[] = [];
+    const models: Array<{ providerID: string; modelID: string } | undefined> = [];
     const prompt = server.client.session.prompt;
     server.client.session.prompt = ((params) => {
       prompts.push((params.body.parts as Array<{ text: string }>)[0].text);
+      models.push((params.body as { model?: { providerID: string; modelID: string } }).model);
       return prompt(params);
     }) as OpenCodeSessionClient['prompt'];
     installDeps([server]);
@@ -410,7 +412,7 @@ describe('shared runtime recovery', () => {
     const sent = getUndeliveredMessages()
       .filter((row) => row.kind === 'chat')
       .map((row) => (JSON.parse(row.content) as { text: string }).text);
-    return { sent, exchanges, prompts, push: query.push as ReturnType<typeof mock> };
+    return { sent, exchanges, prompts, models, push: query.push as ReturnType<typeof mock> };
   }
 
   it('delivers the wrapped answer once and never sends the narration of earlier steps', async () => {
@@ -445,7 +447,12 @@ describe('shared runtime recovery', () => {
     };
     const saved: Record<string, string | undefined> = {};
     beforeEach(() => {
-      for (const name of ['OPENCODE_MODEL_RETRY_BASE_MS', 'OPENCODE_MODEL_RETRY_BUDGET_MS'])
+      for (const name of [
+        'OPENCODE_MODEL_RETRY_BASE_MS',
+        'OPENCODE_MODEL_RETRY_BUDGET_MS',
+        'OPENCODE_MODEL',
+        'OPENCODE_FALLBACK_MODEL',
+      ])
         saved[name] = process.env[name];
       process.env.OPENCODE_MODEL_RETRY_BASE_MS = '1';
     });
@@ -481,6 +488,39 @@ describe('shared runtime recovery', () => {
         expect(retry).toContain('This is an automatic retry');
         expect(retry).toContain('Do not repeat a step');
       }
+    });
+
+    it('moves to the fallback model at once when the main model is at capacity', async () => {
+      process.env.OPENCODE_MODEL = 'openai/nvidia/moonshotai/kimi-k3.1-pro';
+      process.env.OPENCODE_FALLBACK_MODEL = 'openai/nvidia/moonshotai/kimi-k3';
+      // A zero budget proves the move does not wait on the backoff.
+      process.env.OPENCODE_MODEL_RETRY_BUDGET_MS = '0';
+      let attempt = 0;
+      const turn = await chatTurn((server, sid) => {
+        attempt += 1;
+        if (attempt === 1) server.fail(sid, RATE_LIMITED);
+        else server.reply(sid, '<message to="main">verdict</message>');
+      });
+      expect(turn.sent).toEqual(['verdict']);
+      expect(turn.exchanges).toHaveLength(1);
+      expect(turn.exchanges[0].status).toBe('completed');
+      expect(turn.models.map((m) => m && `${m.providerID}/${m.modelID}`)).toEqual([
+        'openai/nvidia/moonshotai/kimi-k3.1-pro',
+        'openai/nvidia/moonshotai/kimi-k3',
+      ]);
+      expect(turn.prompts[1]).toContain('This is an automatic retry');
+    });
+
+    it('fails the turn when the fallback model is at capacity too and the budget is spent', async () => {
+      process.env.OPENCODE_MODEL = 'openai/nvidia/moonshotai/kimi-k3.1-pro';
+      process.env.OPENCODE_FALLBACK_MODEL = 'openai/nvidia/moonshotai/kimi-k3';
+      process.env.OPENCODE_MODEL_RETRY_BUDGET_MS = '0';
+      const turn = await chatTurn((server, sid) => server.fail(sid, RATE_LIMITED));
+      expect(turn.models.map((m) => m?.modelID)).toEqual([
+        'nvidia/moonshotai/kimi-k3.1-pro',
+        'nvidia/moonshotai/kimi-k3',
+      ]);
+      expect(turn.exchanges[0].status).toBe('error');
     });
 
     it('fails the turn as before once the retry budget is spent', async () => {

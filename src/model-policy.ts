@@ -105,6 +105,27 @@ const OPEN_WEIGHTS_PREFIXES = [
   'nvidia/nvidia/',
 ];
 
+// The model an OpenCode turn moves to when its main model still returns a
+// retryable error (a 429 at capacity) after OpenCode's own retries (operator
+// decision, 2026-12-08: Kimi K3 backs Kimi K3.1 Pro). Keyed by the endpoint id;
+// the OpenCode provider prefix of the main model is kept.
+const OPENCODE_FALLBACKS: Record<string, string> = {
+  'nvidia/moonshotai/kimi-k3.1-pro': 'nvidia/moonshotai/kimi-k3',
+};
+
+/**
+ * Return the fallback of an OpenCode main model, with the main model's provider
+ * prefix, or undefined when it has none. Consider `openai/nvidia/moonshotai/kimi-k3.1-pro`:
+ * its fallback is `openai/nvidia/moonshotai/kimi-k3`.
+ */
+export function openCodeFallbackModel(main: string | undefined): string | undefined {
+  if (!main) return undefined;
+  for (const [primary, fallback] of Object.entries(OPENCODE_FALLBACKS)) {
+    if (main === primary || main.endsWith(`/${primary}`)) return main.slice(0, main.length - primary.length) + fallback;
+  }
+  return undefined;
+}
+
 const ROUTER_DEFAULT = 'openai/openai/gpt-6-luna'; // the intent-router hook's own default
 const CRITIC_DEFAULT = 'openai/openai/gpt-6.1-sol'; // the codex config.toml template default
 
@@ -347,6 +368,8 @@ export function modelPolicyEnv(resolved: ResolvedModels, env: Env = process.env)
   if (provider === 'opencode') {
     if (main) out.OPENCODE_MODEL = main;
     if (small) out.OPENCODE_SMALL_MODEL = small;
+    const fallback = openCodeFallbackModel(main);
+    if (fallback) out.OPENCODE_FALLBACK_MODEL = fallback;
   } else if (provider === 'codex') {
     if (main) out.CODEX_MODEL = main;
   } else if (provider === 'pi') {

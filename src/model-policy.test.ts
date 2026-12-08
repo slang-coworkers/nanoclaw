@@ -16,6 +16,7 @@ import {
   modelPolicyViolations,
   parseModelWeights,
   resolveGroupModels,
+  openCodeFallbackModel,
 } from './model-policy.js';
 
 // The NVIDIA install shape the fork runs (lego, prod): every role names an
@@ -208,6 +209,7 @@ describe('container env', () => {
       NANOCLAW_MODEL_WEIGHTS: 'open',
       NANOCLAW_CRITIC_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
       INTENT_ROUTER_OPENAI_MODEL: 'nvidia/zai-org/glm-5.3-flash',
+      OPENCODE_FALLBACK_MODEL: 'openai/nvidia/moonshotai/kimi-k3',
       OPENCODE_MODEL: 'openai/nvidia/moonshotai/kimi-k3.1-pro',
       OPENCODE_SMALL_MODEL: 'openai/nvidia/zai-org/glm-5.3-flash',
       CODEX_MODEL: 'nvidia/moonshotai/kimi-k3.1-pro',
@@ -330,5 +332,17 @@ describe('MODEL_POLICY_ENV_KEYS', () => {
       ...[...source.matchAll(/env: '([A-Z][A-Z0-9_]*)'/g)].map((m) => m[1]),
     ]);
     expect([...reads].sort()).toEqual([...MODEL_POLICY_ENV_KEYS].sort());
+  });
+});
+
+describe('openCodeFallbackModel', () => {
+  it('maps Kimi K3.1 Pro to Kimi K3 and keeps the provider prefix', () => {
+    expect(openCodeFallbackModel('openai/nvidia/moonshotai/kimi-k3.1-pro')).toBe('openai/nvidia/moonshotai/kimi-k3');
+    expect(openCodeFallbackModel('nvidia/moonshotai/kimi-k3.1-pro')).toBe('nvidia/moonshotai/kimi-k3');
+  });
+  it('gives no fallback for a model without one', () => {
+    expect(openCodeFallbackModel('openai/nvidia/zai-org/glm-5.3-flash')).toBeUndefined();
+    expect(openCodeFallbackModel('openai/nvidia/moonshotai/kimi-k3')).toBeUndefined();
+    expect(openCodeFallbackModel(undefined)).toBeUndefined();
   });
 });
