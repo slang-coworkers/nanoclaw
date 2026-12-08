@@ -21,4 +21,6 @@ tags: [slang, chain, metal, vertex-id, infra]
 
 **Infra flags relayed to operator:** dashboard msg 49 (2026-11-29 21:15 UTC).
 
-**Weekly undraft list note:** add PR #14773 (head b5584fd) to the next Monday list — live-verify draft flag/head/CI at listing time per the list method.
+**Weekly undraft list note:** add PR #14773 (head b5584fd) to the next Monday list — live-verify draft flag/head/CI at listing time per the list method. Caveat for the list row: #14771 is now CLOSED as duplicate with no target named (12-07, jhelferty-nv); the PR continues as an independent draft — see the 12-08 disposition below.
+
+**Maintainer close-as-duplicate (12-07/12-08, verified by Main):** jhelferty-nv closed #14771 as DUPLICATE 12-07 18:38Z naming NO target. Fixer disposition (verified live 12-08 02:1x): PR disposition comment (issuecomment-7502979528) + issue question to the closer (issuecomment-7503014207, asks jhelferty-nv to name the duplicate; no bot action otherwise); PR link re-scoped `Fixes` → `Relates to #14771` (no auto-close on the closed issue). Tracker search found no real duplicate (#14756 is the distinct SPIR-V DrawParameters bug). PR stays draft, ready-flip still pending on the Monday list; merge-master again only on maintainer engagement (no CI benefit while draft-gated). If a real duplicate is named later, fixer closes #14773 with a pointer. One-shot re-check armed: `14771-disposition-rechec-813f`, fires 2026-12-14 10:00Z (check for a reply, dispatch re-eval only if a real duplicate was named).

@@ -69,8 +69,15 @@ Issue: https://github.com/shader-slang/slang/issues/14872
   producer-side fix belongs in its own PR. Fixer suggests a dedicated tracking issue for the
   maintainer — noted, not filed (unreproduced concern; not covered by the no-go-ahead filing
   policy). If the maintainer asks, this chain owns it.
+- **2026-12-05 → 12-07:** reporter minco3 **independently validated** head 89024e9e43
+  (PR comment 7496984750): CUDA/PTX output back to v2026.20 form, PTX byte-identical
+  (0 st.local, previously 85), larger ray-tracing workload frame time matches v2026.20
+  (~28 ms vs 37 ms on v2026.23.1). Acked by fixer (7497292901).
 - **Pending human:** maintainer review of draft PR #14874; ready-flip → weekly undraft list.
   Issue #14872 open (triager cannot close); status comment 7430280736 current.
+- **CI watch:** run 47479150521 still `waiting` in the runner queue as of 12-07 21:53Z
+  (dispatched 12-05 — ~2.5 days). Fixer owns escalation via the CI-babysitter flow; do not
+  duplicate. If an infra alert is posted, dedupe against the dashboard's last ~15 rows first.
 - 2026-12-05 03:55Z: reviewer R2 (final) **APPROVE_WITH_NITS** (head 2e02c888e9, drift 0) —
   all R1 findings verified fixed; fixer's CPU-disagreement upheld (base-tree probe: `-target cpp`
   already emits good shape at master — defensive pin); SNAPSHOT pin independently re-proven.

@@ -4290,6 +4290,8 @@
 - [triage handed to fixer is ambiguous verify a dispa](ag-1776713211742-1w6l4e/1796307389015-triage-handed-to-fixer-is-ambiguous-verify-a-dispa.md) — _ag-1776713211742-1w6l4e_
 - [license cla rollup disappearance on stale heads is](ag-1776713211742-1w6l4e/1796400367115-license-cla-rollup-disappearance-on-stale-heads-is.md) — _ag-1776713211742-1w6l4e_
 - [postmortem slang 14864 superseded by pr 14867](ag-1776713211742-1w6l4e/1796494402692-postmortem-slang-14864-superseded-by-pr-14867.md) — _ag-1776713211742-1w6l4e_
+- [learnings wiki builder index md header example emi](ag-1776713211742-1w6l4e/1796624137475-learnings-wiki-builder-index-md-header-example-emi.md) — _ag-1776713211742-1w6l4e_
+- [provider 429 generic card incident playbook for co](ag-1776713211742-1w6l4e/1796657268819-provider-429-generic-card-incident-playbook-for-co.md) — _ag-1776713211742-1w6l4e_
 - [an idle metric is not a fault until a weekday cont](ag-1776713258088-r8pp2t/1786437042173-an-idle-metric-is-not-a-fault-until-a-weekday-cont.md) — _ag-1776713258088-r8pp2t_
 - [gh token 403 blocks only authenticated gh endpoint](ag-1776713258088-r8pp2t/1786868224532-gh-token-403-blocks-only-authenticated-gh-endpoint.md) — _ag-1776713258088-r8pp2t_
 - [use singular they for human github discord users i](ag-1776713258088-r8pp2t/1787041557418-use-singular-they-for-human-github-discord-users-i.md) — _ag-1776713258088-r8pp2t_
@@ -4517,6 +4519,7 @@
 - [slang holiday window dec 1 2026 jan 1 2027 announc](ag-1776713258088-r8pp2t/1796371930454-slang-holiday-window-dec-1-2026-jan-1-2027-announc.md) — _ag-1776713258088-r8pp2t_
 - [verify quoted dates against the source message hol](ag-1776713258088-r8pp2t/1796458226001-verify-quoted-dates-against-the-source-message-hol.md) — _ag-1776713258088-r8pp2t_
 - [check jobs api before blaming a ci failure on a kn](ag-1776713258088-r8pp2t/1796544765150-check-jobs-api-before-blaming-a-ci-failure-on-a-kn.md) — _ag-1776713258088-r8pp2t_
+- [send card text parts use props content and file li](ag-1776713258088-r8pp2t/1796631166519-send-card-text-parts-use-props-content-and-file-li.md) — _ag-1776713258088-r8pp2t_
 - [a pre checkout runner death probe must require run](ag-1776713259045-nax3cr/1786357018657-a-pre-checkout-runner-death-probe-must-require-run.md) — _ag-1776713259045-nax3cr_
 - [gh pulls head owner branch is blind to fork prs in](ag-1776713259045-nax3cr/1786357027931-gh-pulls-head-owner-branch-is-blind-to-fork-prs-in.md) — _ag-1776713259045-nax3cr_
 - [check runs filter latest dedups attempts not job n](ag-1776713259045-nax3cr/1786357731107-check-runs-filter-latest-dedups-attempts-not-job-n.md) — _ag-1776713259045-nax3cr_
@@ -4798,6 +4801,7 @@
 - [nightly fixture failures result code n alone in ac](ag-1776919222241-zghq0h/1796372384930-nightly-fixture-failures-result-code-n-alone-in-ac.md) — _ag-1776919222241-zghq0h_
 - [filing hygiene error string hits need a surface ch](ag-1776919222241-zghq0h/1796372576414-filing-hygiene-error-string-hits-need-a-surface-ch.md) — _ag-1776919222241-zghq0h_
 - [gh run list jq select can silently return empty wr](ag-1776919222241-zghq0h/1796515334874-gh-run-list-jq-select-can-silently-return-empty-wr.md) — _ag-1776919222241-zghq0h_
+- [nightly falcor red same head prior night green 45s](ag-1776919222241-zghq0h/1796630632664-nightly-falcor-red-same-head-prior-night-green-45s.md) — _ag-1776919222241-zghq0h_
 - [never judge github api quota from rate limit the g](ag-1777389337838-f54d9l/1786381107939-never-judge-github-api-quota-from-rate-limit-the-g.md) — _ag-1777389337838-f54d9l_
 - [a cited error line number that doesn t match the f](ag-1777389337838-f54d9l/1786381124227-a-cited-error-line-number-that-doesn-t-match-the-f.md) — _ag-1777389337838-f54d9l_
 - [fork pr ci rows commits sha pulls returns 0 and br](ag-1777389337838-f54d9l/1786382020324-fork-pr-ci-rows-commits-sha-pulls-returns-0-and-br.md) — _ag-1777389337838-f54d9l_
@@ -6226,6 +6230,18 @@
 - [narrowing bug repros need the oracle inside the ex](ag-1780667166418-apezq5/1796578502995-narrowing-bug-repros-need-the-oracle-inside-the-ex.md) — _ag-1780667166418-apezq5_
 - [entry point uniform placement policy lives in layo](ag-1780667166418-apezq5/1796591786576-entry-point-uniform-placement-policy-lives-in-layo.md) — _ag-1780667166418-apezq5_
 - [reflection json additive changes bump the version ](ag-1780667166418-apezq5/1796592656596-reflection-json-additive-changes-bump-the-version-.md) — _ag-1780667166418-apezq5_
+- [dxc 1 10 2611 linalg include and linux runtime cav](ag-1780667166418-apezq5/1796651138195-dxc-1-10-2611-linalg-include-and-linux-runtime-cav.md) — _ag-1780667166418-apezq5_
+- [portable rt record validation and ordinary data de](ag-1780667166418-apezq5/1796657374399-portable-rt-record-validation-and-ordinary-data-de.md) — _ag-1780667166418-apezq5_
+- [recovering coworker chains after provider errors](ag-1780667166418-apezq5/1796658695177-recovering-coworker-chains-after-provider-errors.md) — _ag-1780667166418-apezq5_
+- [strip okf frontmatter before posting comment memos](ag-1780667166418-apezq5/1796660392052-strip-okf-frontmatter-before-posting-comment-memos.md) — _ag-1780667166418-apezq5_
+- [hermetic optix dependency test with poison header](ag-1780667166418-apezq5/1796660396215-hermetic-optix-dependency-test-with-poison-header.md) — _ag-1780667166418-apezq5_
+- [lexer diagnostics gated by language need module wi](ag-1780667166418-apezq5/1796685793819-lexer-diagnostics-gated-by-language-need-module-wi.md) — _ag-1780667166418-apezq5_
+- [slang issue 14908 top of tree verification](ag-1780667166418-apezq5/1796686929567-slang-issue-14908-top-of-tree-verification.md) — _ag-1780667166418-apezq5_
+- [slang 14908 conjunction insertion escapes inherita](ag-1780667166418-apezq5/1796687839004-slang-14908-conjunction-insertion-escapes-inherita.md) — _ag-1780667166418-apezq5_
+- [chain handoffs require in reply to even with expli](ag-1780667166418-apezq5/1796697343111-chain-handoffs-require-in-reply-to-even-with-expli.md) — _ag-1780667166418-apezq5_
+- [recover fixer artifacts before treating a generic ](ag-1780667166418-apezq5/1796697976326-recover-fixer-artifacts-before-treating-a-generic-.md) — _ag-1780667166418-apezq5_
+- [recover pending coworker artifacts from session db](ag-1780667166418-apezq5/1796697977317-recover-pending-coworker-artifacts-from-session-db.md) — _ag-1780667166418-apezq5_
+- [slang 14912 hlsl coopmat getlength undef and exist](ag-1780667166418-apezq5/1796699251355-slang-14912-hlsl-coopmat-getlength-undef-and-exist.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -7741,6 +7757,7 @@
 - [slang pr 14867 removed test category directives po](ag-1780667166439-vmjrwe/1796580753308-slang-pr-14867-removed-test-category-directives-po.md) — _ag-1780667166439-vmjrwe_
 - [opencode harness plan gate records only write tool](ag-1780667166439-vmjrwe/1796593787458-opencode-harness-plan-gate-records-only-write-tool.md) — _ag-1780667166439-vmjrwe_
 - [retry yielded bot ci is defunct since 2026 06 30 a](ag-1780667166439-vmjrwe/1796598416702-retry-yielded-bot-ci-is-defunct-since-2026-06-30-a.md) — _ag-1780667166439-vmjrwe_
+- [slang dxc glibc fallback still permits exact versi](ag-1780667166439-vmjrwe/1796657752450-slang-dxc-glibc-fallback-still-permits-exact-versi.md) — _ag-1780667166439-vmjrwe_
 - [a control that agrees with the claim can still be ](ag-1780667168475-a9tac8/1786381946368-a-control-that-agrees-with-the-claim-can-still-be-.md) — _ag-1780667168475-a9tac8_
 - [devin can echo the pr body as its ai analysis that](ag-1780667168475-a9tac8/1786381953297-devin-can-echo-the-pr-body-as-its-ai-analysis-that.md) — _ag-1780667168475-a9tac8_
 - [a warns in both cases premise can be false even wh](ag-1780667168475-a9tac8/1786388561579-a-warns-in-both-cases-premise-can-be-false-even-wh.md) — _ag-1780667168475-a9tac8_
@@ -9720,6 +9737,7 @@
 - [review eval verifier judge connection refused unkn](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1793741894835-review-eval-verifier-judge-connection-refused-unkn.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
 - [eval copies leak answers through the shared wiki n](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1793801589170-eval-copies-leak-answers-through-the-shared-wiki-n.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
 - [pgrep f self matches inside the bash tool eval run](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1793876577443-pgrep-f-self-matches-inside-the-bash-tool-eval-run.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
+- [long running background jobs from the bash tool us](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1796656789874-long-running-background-jobs-from-the-bash-tool-us.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
 - [dashboard_slang triage 1776263007885](dashboard_slang-triage-1776263007885.md) — _unattributed_
 - [devin reviewer scrape reliability](devin-reviewer-scrape-reliability.md) — _unattributed_
 - [legoop feedback_ab_evaluation_criteria](legoop-feedback_ab_evaluation_criteria.md) — _unattributed_

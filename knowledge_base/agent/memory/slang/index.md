@@ -6,16 +6,36 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang chains
 
+> **#14902 (IMPLEMENTATION PRESERVED; CRITIQUE 429-BLOCKED 12-08 02:42Z):** feature/medium/frontend/
+> P2, Issue Type `Feature`. Fixer `sess-1796685718441-7k9ql7` reports two commits on
+> `fix/issue-14902` and green focused tests; triager verified the recovered 15-file/+158 patch
+> applies to current master (SHA-256 `af16c765…1009`). Current artifact comment 7504148806 carries
+> the 03:15Z critique checkpoint; no PR until the gate clears. Main's redundant 03:08 re-check was
+> canceled; fixer one-shot `slang-14902-critique-ret-d24a` owns the 03:15Z checkpoint. No PR before both
+> reviews approve. [record](14902-drop-mid-token-backslash-newlines.md) ·
+> [patch](/workspace/inbox/a2a-1796697765730-p5uvgn/fix-14902.patch) ·
+> [plan](/workspace/inbox/a2a-1796697801743-i3565i/slang-14902.md) ·
+> [critique log](/workspace/inbox/a2a-1796698649242-u43d1g/slang-14902-critique.log)
+
+> **✅ #14893 (TRIAGED, TERMINAL bot-side 12-07):** SCCP reports E30002 from a provisional
+> loop-carried zero before convergence; both issue cases reproduced on master `dd5ca459`, findings
+> comment 7480721459 live. Recommended deferred final-lattice check. skiminki-nv explicitly asked
+> for reproduction only and owns the fix in PR #14860 — NO fixer, bot PR, or polling. Resume only
+> on fresh human/operator direction. [record](14893-sccp-unsettled-div-zero.md) ·
+> [triage memo](triage-memos/triage-14893.md)
+
 > **#14891 (PARKED on maintainer 12-06, re-check 12-20):** Full type emission for
 > `-reflection-json` (external feat req; structs named by base only, resources unnamed) — triager
 > recommends uniform `fullName` field via `getFullName()` + version 1.1→1.2 (#12310 design-first
 > precedent); brief on the issue, one-shot re-check `i14891-recheck-ae45` 2026-12-20; fixer on
 > sign-off. [record](14891-reflection-json-full-type-names.md)
 
-> **#14759 (PARKED on maintainer, re-checked 12-06):** Metal mesh `set_vertex` lowering semantics —
-> triaged 11-29 (Approach A per-thread buffer + flush vs Approach C diagnostic-only); one-shot
-> re-check 12-06: no maintainer direction, nothing posted. No further re-check (webhook covers the
-> resume); in the parked-chains digest. [record](14759-metal-mesh-set-vertex-lowering.md)
+> **#14759 (MAINTAINER DIRECTION 12-07; C-only fixer handoff pending):** jhelferty-nv says full
+> Metal mesh lowering is non-trivial and welcomes an improved-diagnostic PR (comment 7492068913).
+> Main relayed the decision to slang-triager for a diagnostics-only handoff (E56104 typo +
+> whole-struct-via-local hint); no full lowering and no duplicate dispatch.
+> [chain record](14759-metal-mesh-set-vertex-lowering.md) ·
+> [technical notes](14759-metal-mesh-output-memberwise-writes.md)
 
 > **#14885 (FILED-ONLY 12-06, our own Terminal filing):** bot-filed docs issue — stale
 > "does not currently support mesh shaders" note in `docs/user-guide/09-targets.md` D3D12
@@ -40,8 +60,9 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > closed + pinned by 4 keyword tests (one end-to-end). Maintainer review pending; ready-flip →
 > weekly undraft list. [record](14875-diagnostic-test-to-test.md)
 
-> **✅ #14872 → draft PR #14874 (CHAIN COMPLETE bot-side 12-05 04:39Z, resting on human
-> review):** external (minco3, high quality) — v2026.21 CUDA/PTX regression from #13715:
+> **✅ #14872 → draft PR #14874 (CHAIN COMPLETE bot-side 12-05; reporter-validated 12-07;
+> resting on human review):** external (minco3, high quality) — v2026.21 CUDA/PTX regression
+> from #13715:
 > ConstantBuffer struct passed by value to `[noinline]` fn copied to local memory (35 µs →
 > 4384 µs). Fix: one-line late `undoParameterCopy` re-run before the borrow pass
 > (slang-emit.cpp, CPU/CUDA/Metal gate; placement deviation adjudicated CORRECT and pinned by
@@ -106,8 +127,8 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > (`if (T is double)`); float/half emission byte-identical; GLSL nuance: dmat IS double-capable
 > (uniformity there, not precision). **Final head `4ed34cdb`** (r1+r2 APPROVE_WITH_NITS 0 bugs, nits applied; new determinant-double.slang 6/6 w/ independent oracles; tests/hlsl-intrinsic 782/782; CI re-run in flight at final head — confirm green before listing). Maintainer decision point:
 > behavior fix (implemented) vs diagnostic vs docs-only — redirect signals on the PR reopen the
-> chain. Ready-flip → 12-07 weekly list; webhook-parked on PR #14888. [record](14887-determinant-double-hlsl.md)
-> **Side-find #14889** (integer determinant narrows through float on HLSL, same class — hlsl.meta.slang:10747): filed + triaged 12-06, **parked filed-only until #14888 merges**; follow-up pre-authorized = same fixer session widens the shared `__determinantExpansion` to the integer overload (`Fixes #14889`); contingency on a #14888 redirect → re-decide. [record](14889-integer-determinant-hlsl.md)
+> chain. Ready-flip → 12-07 weekly list; webhook-parked on PR #14888. **12-08 scope update: #14889 recovered into the same PR by jkwak-work's direction — implementation now in flight on the existing branch, PR to cover both issues (see below).** [record](14887-determinant-double-hlsl.md)
+> **Side-find #14889** (integer determinant narrows through float on HLSL, hlsl.meta.slang:10747): **RECOVERED ACTIVE 12-08** — jkwak-work directed changing existing PR #14888 to use the default/manual expansion (cmt 7490926721); triager ack 7503628947 + approach-A handoff to fixer (remove only integer `case hlsl:` arm, preserve double fix, exact diag(2^25+1) oracle + emission coverage, PR covers both issues). PR @ `4ed34cdb0`, implementation pending; Main relayed the -O0/mangled-FileCheck trap (msg 95007, delivered). [record](14889-integer-determinant-hlsl.md)
 
 > **✅ #14834 → draft PR #14839 (CHAIN COMPLETE bot-side 12-03 17:35Z, resting on human
 > review):** maintainer-filed (skiminki-nv, self-assigned — not a stand-down) — default-on
@@ -405,7 +426,7 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > same E41037 id — second merge renumbers. Rests on human review; ready-flip → weekly list.
 > Also side-filed off this chain (all bot filings, issue_opened = self-echo, no dispatch): **#14744**
 > (host-cpp empty capability profile — **CLOSED 12-03 by jkwak-work, "too early", reopen candidate**),
-> **#14817** (host-cpp + no explicit `-entry` hangs; my find, filed 12-02, OPEN), and
+> **#14817** (host-cpp + no explicit `-entry` hangs; my find, filed 12-02, OPEN; jkwak-work 12-07: host-cpp unofficial, warning/`-experimental-feature` gating to be discussed in a meeting; one-shot re-check `recheck-hostcpp-14817-14-8cfd` pending 12-12 09:00 UTC), and
 > **#14820** (L1 split: host-cpp accepts/expects a device-style entry point; filed per tangent-vector's explicit
 > ask, cmt 7356108475 ack; OPEN — #14817/#14820 fix chains gate on csyonghe/maintainer direction).
 > [record](14738-target-switch-empty-body.md) · [triage memo](14738-triage-memo.md)
@@ -441,13 +462,6 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > branch on slang-coworkers fork — workflows can't be pushed by the App token). Rests with a
 > human: review + ready-flip (weekly list). #13308 header half is adjacent parked scope.
 > [record](9203-libslang-compat-removal.md)
-
-> **🆕 #14759 (PARKED-ON-MAINTAINER, 11-29):** Metal rejects member-wise mesh-output
-> writes (E56104; `IRMeshOutputRef` vs `IRMetalSetVertex`, slang-ir-metal-legalize.cpp:261).
-> Feature/P2, reproduced; decision A (lowering) vs C (diagnostics-only) asked on the issue
-> (cmt 7252349547); triager re-check 2026-12-06, fixer only after approval. (My "posts didn't
-> land" nudge was a race — its comment landed the same minute as my check; verified good after.)
-> [record](14759-metal-mesh-output-memberwise-writes.md)
 
 > **🆕 #14730 (FIX-HELD-ON-MAINTAINER, 11-26):** explicit `-bindless-space-index 0`
 > preempted by auto-allocated ParameterBlock/$Globals (E39012, ordering bug in
