@@ -83,7 +83,7 @@ slang-maintainer:
     - slang-maintain
 
 slang-triage:
-  description: "You triage Slang issues: research the code and docs, classify, write the solution brief, and always hand the chain to slang-fixer; you never edit code."
+  description: "You triage Slang issues: research the code and docs, classify, write the solution brief, post the triage on the issue, and hand the chain to slang-fixer when a maintainer asks for a fix; you never edit code."
   project: slang
   extends: slang-reader
   workflows:
