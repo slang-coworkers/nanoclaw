@@ -19,12 +19,14 @@ tokens whether a tick is needed now:
 A woken agent runs the normal /supervise-issues tick, which covers every chain.
 
 "Newly" matters. scan.py stops flagging a chain once the tick records that it
-nudged it (`nudgedAt`), but a tick can also judge a flag a false positive and send
-nothing, and then the flag stays. So the gate keeps the flags it has already shown
-a tick (`presented` in its state) and wakes only for one it has not: a flag that
-persists after a tick saw it waits for the next full pass instead of waking the
-agent every hour. A flag that clears is forgotten, so the chain wakes the agent
-again if it stalls again.
+nudged it (`nudgedAt`), but a tick can also judge a flag a false positive, or park
+the chain (for example until provider capacity returns), and send nothing; then the
+flag stays. So the gate keeps the flags it has already shown a tick (`presented` in
+its state, with the time it was shown) and wakes only for one it has not, or for one
+it showed REPRESENT_AFTER_S ago or more. A flag a tick left open is therefore shown
+again every few hours instead of every hour, and never waits for the full pass,
+which every wake pushes back. A flag that clears is forgotten, so the chain wakes
+the agent again if it stalls again.
 
 A chain the incremental pull built from missing or out-of-date data carries
 `cache_cold` and is left out of the decision. The first runs after a deploy warm
@@ -70,6 +72,8 @@ HERE = Path(__file__).resolve().parent
 
 # The periodic full discovery pass: the agent is woken at least this often.
 FULL_PASS_EVERY_S = 12 * 60 * 60
+# A flag a tick saw and left open wakes the agent again after this long.
+REPRESENT_AFTER_S = 4 * 60 * 60
 # The task script declares `# nanoclaw-task-timeout: 300`. The pull gets a soft
 # budget (it stops starting new fetches) and a hard limit (its process group is
 # killed); the rest covers scan.py and the bookkeeping.
@@ -238,7 +242,9 @@ def run_gate(mode: str) -> dict:
     except GateDegraded as e:
         degraded = str(e)
 
-    new = flags - set(presented)
+    stale = {f for f in flags & set(presented)
+             if (parse_iso(presented[f]) or now) <= now - dt.timedelta(seconds=REPRESENT_AFTER_S)}
+    new = (flags - set(presented)) | stale
     reasons = []
     if threads_of(new, "nudge"):
         reasons.append("nudge")
@@ -256,7 +262,7 @@ def run_gate(mode: str) -> dict:
 
     if not degraded:
         # On a wake the tick sees every current flag; otherwise flags that cleared are forgotten.
-        presented = ({f: presented.get(f) or iso(now) for f in flags} if wake
+        presented = ({f: iso(now) if f in new else presented.get(f) or iso(now) for f in flags} if wake
                      else {f: t for f, t in presented.items() if f in flags})
     report = load_json(STATE_DIR / "cache" / "report.json", {})
     hours = round((now - last_tick).total_seconds() / 3600, 1) if last_tick else None
@@ -265,6 +271,7 @@ def run_gate(mode: str) -> dict:
         "nudge": threads_of(new, "nudge")[:MAX_LISTED],
         "escalate": threads_of(new, "escalate")[:MAX_LISTED],
         "already_presented": len(flags - new),
+        "shown_again": sorted(stale)[:MAX_LISTED],
         "hours_since_last_tick": hours,
         "chains": {
             "in_flight": summary.get("in_flight"),
