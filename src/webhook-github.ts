@@ -41,6 +41,7 @@ import {
 } from './config.js';
 import { getAdminAgentGroup } from './db/agent-groups.js';
 import { getDb } from './db/connection.js';
+import { recordFixRequest } from './db/fix-requests.js';
 import { recordGhThreadOrigin } from './db/gh-thread-origin.js';
 import { openInboundDb, insertMessage } from './mailbox/sqlite/session-db.js';
 import {
@@ -80,6 +81,34 @@ export interface GitHubMentionEvent {
    * `closed` for an approved person, `open` for any other person. Absent for an
    * automated sender, whose event follows the session that already exists.
    */
+  privilege?: SessionPrivilege;
+  /**
+   * Set to the commenter's login when the comment is a maintainer's fix request
+   * on an issue (`@<bot> fix`, see requestsFix). The delivery records the request
+   * before the orchestrator sees the comment (src/db/fix-requests.ts).
+   */
+  fixRequestedBy?: string;
+}
+
+/**
+ * A maintainer added the fix label to an issue: a request that a fixer
+ * coworker open a PR for it (src/modules/agent-to-agent/fix-request-gate.ts).
+ */
+export interface GitHubFixRequestEvent {
+  repo: string;
+  issueNumber: number;
+  issueUrl: string;
+  title: string;
+  /** The issue's author, recorded as the thread origin when this event starts the chain. */
+  author: string;
+  /** The login that added the label. */
+  requestedBy: string;
+  /** Raw webhook body, preserved for forwarding to a peer when ROUTE_ISSUES_TO is set. */
+  rawBody?: string;
+  /** GitHub event type header, propagated to peer on forward. */
+  eventType?: string;
+  /** GitHub delivery id: the request's identity and the messages_in row id. */
+  deliveryId: string;
   privilege?: SessionPrivilege;
 }
 
@@ -533,6 +562,7 @@ export async function deliverGitHubMention(event: GitHubMentionEvent): Promise<D
     comment_url: event.commentUrl,
     commenter: event.commenter,
     body: event.body,
+    ...(event.fixRequestedBy ? { fix_requested: true, fix_requested_by: event.fixRequestedBy } : {}),
   });
 
   // Dev-route comments on plain issues (not PRs) to a peer when configured.
@@ -570,6 +600,19 @@ export async function deliverGitHubMention(event: GitHubMentionEvent): Promise<D
       haveBody: Boolean(event.rawBody),
     });
     return 'dropped';
+  }
+
+  // A maintainer's fix request is recorded before any session sees the comment,
+  // so the triager's handoff that follows passes the fix gate. The peer that
+  // receives a forwarded comment records it there instead.
+  if (event.fixRequestedBy && !event.isPr) {
+    await recordFixRequest({
+      repo: event.repo,
+      issueNumber: event.issueNumber,
+      deliveryId: event.deliveryId || `comment-${event.commentId}`,
+      requestedBy: event.fixRequestedBy,
+      source: 'comment',
+    });
   }
 
   // Check PR→session mapping first — routes webhooks to the session that
@@ -707,6 +750,71 @@ export async function deliverGitHubIssueOpened(event: GitHubIssueOpenedEvent): P
     rowId: `gh-issue-${event.repo}-${event.issueNumber}`,
     threadId: `gh-issue-${event.repo}-${event.issueNumber}`,
     eventContent,
+    mintPerThread: true,
+    displayTitle: event.title
+      ? `${event.repo} #${event.issueNumber}: ${event.title}`
+      : `${event.repo} #${event.issueNumber}`,
+    origin: { kind: 'issue', author: event.author },
+    privilege: event.privilege,
+  });
+}
+
+/**
+ * Record a maintainer's fix label and deliver it to the orchestrator as a
+ * `github.fix_requested` event on the issue's canonical thread, or forward it to
+ * a peer when ROUTE_ISSUES_TO dev-routes issues there (the peer then records it).
+ * The orchestrator relays the request to the issue's triager, whose handoff to
+ * the fixer now passes the fix gate.
+ */
+export async function deliverGitHubFixRequested(event: GitHubFixRequestEvent): Promise<DeliveryOutcome> {
+  if (ROUTE_ISSUES_TO && INSTANCE_SLUG && ROUTE_ISSUES_TO !== INSTANCE_SLUG) {
+    const target = INSTANCE_FORWARD_TARGETS[ROUTE_ISSUES_TO];
+    if (target && event.rawBody && INTERNAL_REGISTER_SECRET) {
+      forwardWebhookToPeer({
+        url: target,
+        secret: INTERNAL_REGISTER_SECRET,
+        rawBody: event.rawBody,
+        event: event.eventType ?? 'issues',
+        delivery: event.deliveryId,
+      });
+      log.info('github-webhook: dev-routed fix request to peer', {
+        repo: event.repo,
+        issue: event.issueNumber,
+        peer: ROUTE_ISSUES_TO,
+      });
+      return 'forwarded';
+    }
+    log.warn('github-webhook: ROUTE_ISSUES_TO set but cannot forward fix request — dropping', {
+      repo: event.repo,
+      issue: event.issueNumber,
+      peer: ROUTE_ISSUES_TO,
+    });
+    return 'dropped';
+  }
+
+  await recordFixRequest({
+    repo: event.repo,
+    issueNumber: event.issueNumber,
+    deliveryId: event.deliveryId,
+    requestedBy: event.requestedBy,
+    source: 'label',
+  });
+
+  const threadId = `gh-issue-${event.repo}-${event.issueNumber}`;
+  return await deliverToOrchestrator({
+    repo: event.repo,
+    issueNumber: event.issueNumber,
+    rowId: `gh-fixreq-${event.deliveryId}`,
+    threadId,
+    eventContent: JSON.stringify({
+      event: 'github.fix_requested',
+      repo: event.repo,
+      issue_number: event.issueNumber,
+      issue_url: event.issueUrl,
+      title: event.title,
+      requested_by: event.requestedBy,
+      source: 'label',
+    }),
     mintPerThread: true,
     displayTitle: event.title
       ? `${event.repo} #${event.issueNumber}: ${event.title}`
