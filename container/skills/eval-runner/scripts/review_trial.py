@@ -228,6 +228,47 @@ def nested_run_stats(stream_path: str) -> dict:
     return stats
 
 
+def subagent_outcomes(stream_path: str) -> dict:
+    """Which reviewer subagents the nested CLI's main thread started, which of them ended on an
+    infrastructure error (a 429 or another API error), and which reviewer types never finished.
+
+    The CLI retries its own API calls, but a subagent whose call is rate limited ends with an
+    error tool result, and Reviewer A re-dispatches it only when the model chooses to. A review
+    that lost a reviewer type measures the rate limit, not the guidance, so `lost` names each
+    type with an infrastructure error and no successful dispatch."""
+    started: dict[str, str] = {}
+    results: dict[str, tuple[bool, str]] = {}
+    try:
+        with open(stream_path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                if not isinstance(rec, dict) or rec.get("parent_tool_use_id"):
+                    continue
+                content = (rec.get("message") or {}).get("content")
+                if not isinstance(content, list):
+                    continue
+                for c in content:
+                    if not isinstance(c, dict):
+                        continue
+                    if rec.get("type") == "assistant" and c.get("type") == "tool_use" \
+                            and c.get("name") in ("Agent", "Task"):
+                        started[c.get("id")] = (c.get("input") or {}).get("subagent_type") or "general-purpose"
+                    elif rec.get("type") == "user" and c.get("type") == "tool_result":
+                        body = c.get("content")
+                        results[c.get("tool_use_id")] = (bool(c.get("is_error")),
+                                                         body if isinstance(body, str) else json.dumps(body))
+    except OSError:
+        return {}
+    infra = [kind for tid, kind in started.items()
+             if tid in results and results[tid][0] and INFRA_ERROR_RE.search(results[tid][1])]
+    finished = {kind for tid, kind in started.items() if tid in results and not results[tid][0]}
+    return {"dispatched": len(started), "infra_errors": infra,
+            "lost": sorted({kind for kind in infra if kind not in finished})}
+
+
 # --------------------------------------------------------------------------- git
 
 
@@ -474,7 +515,11 @@ def run_trial(args: argparse.Namespace) -> int:
                             check=False).returncode
         prov["repro_exit"] = rc
         prov.update(nested_run_stats(os.path.join(run_dir, "stream.jsonl")))
+        prov["subagents"] = subagent_outcomes(os.path.join(run_dir, "stream.jsonl"))
         fails = review_guards(run_dir)
+        if prov["subagents"].get("lost"):
+            fails.append("infrastructure: reviewer subagent(s) " + ", ".join(prov["subagents"]["lost"])
+                         + " ended on an API error and were not re-run; retry the trial")
         if fails:
             raise TrialError("Reviewer A produced no usable review: " + "; ".join(fails))
         prov["guidance_after"] = check_guidance(args.group_dir, args.expect_guidance, "after the review")
