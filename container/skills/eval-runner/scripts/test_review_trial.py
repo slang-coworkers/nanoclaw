@@ -94,7 +94,8 @@ cd "$REPO_ROOT"
   echo "files=$(cat tmp/pr-files.txt | tr '\n' ' ')"
 } > "$RUN_DIR/seen.txt"
 if [ -n "${STUB_EDIT_ARM:-}" ]; then echo "edited" >> "$STUB_EDIT_ARM"; fi
-echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Agent","input":{}}]}}' > "$RUN_DIR/stream.jsonl"
+if [ -n "${STUB_STREAM:-}" ]; then cp "$STUB_STREAM" "$RUN_DIR/stream.jsonl"; else
+echo '{"type":"assistant","message":{"content":[{"type":"tool_use","name":"Agent","input":{}}]}}' > "$RUN_DIR/stream.jsonl"; fi
 echo '{"type":"result","subtype":"success","total_cost_usd":12.5,"num_turns":40,"duration_ms":3600000,"is_error":false}' >> "$RUN_DIR/stream.jsonl"
 echo '{"name": "Agent", "input": {}}' > "$RUN_DIR/tool-uses.jsonl"
 cp "$STUB_FINAL_REVIEW" "$RUN_DIR/final-review.md"
@@ -159,6 +160,42 @@ class ReviewTextTest(unittest.TestCase):
             self.assertEqual(rt.nested_run_stats(os.path.join(d, "missing")), {})
         finally:
             shutil.rmtree(d)
+
+    def test_a_subagent_lost_to_a_rate_limit_is_named_unless_a_retry_finished(self):
+        d = tempfile.mkdtemp()
+        try:
+            write(d, "s.jsonl", "\n".join(json.dumps(r) for r in subagent_stream(
+                [("a1", "test-coverage-reviewer", "429"), ("a2", "code-quality-reviewer", "ok"),
+                 ("a3", "documentation-accuracy-reviewer", "429"), ("a4", "test-coverage-reviewer", "ok"),
+                 ("a5", "security-code-reviewer", "Agent failed: bad input")])) + "\n")
+            out = rt.subagent_outcomes(os.path.join(d, "s.jsonl"))
+            self.assertEqual(out["dispatched"], 5)
+            self.assertEqual(out["infra_errors"], ["test-coverage-reviewer", "documentation-accuracy-reviewer"])
+            # The retried test-coverage reviewer finished; a non-infrastructure error is the review's own.
+            self.assertEqual(out["lost"], ["documentation-accuracy-reviewer"])
+            self.assertEqual(rt.subagent_outcomes(os.path.join(d, "missing")), {})
+        finally:
+            shutil.rmtree(d)
+
+
+def subagent_stream(calls):
+    """Main-thread stream records: one Agent dispatch and its result per (id, type, outcome)."""
+    recs = []
+    for tid, kind, outcome in calls:
+        recs.append({"type": "assistant", "message": {"content": [
+            {"type": "tool_use", "id": tid, "name": "Agent", "input": {"subagent_type": kind}}]}})
+        if outcome == "429":
+            res = {"type": "tool_result", "tool_use_id": tid, "is_error": True,
+                   "content": "Agent terminated early due to an API error: API Error: Request rejected (429)"}
+        elif outcome == "ok":
+            res = {"type": "tool_result", "tool_use_id": tid, "content": [{"type": "text", "text": "findings"}]}
+        else:
+            res = {"type": "tool_result", "tool_use_id": tid, "is_error": True, "content": outcome}
+        recs.append({"type": "user", "message": {"content": [res]}})
+        # A subagent's own records carry parent_tool_use_id and do not count as dispatches.
+        recs.append({"type": "assistant", "parent_tool_use_id": tid, "message": {"content": [
+            {"type": "tool_use", "id": tid + "-sub", "name": "Agent", "input": {"subagent_type": "nested"}}]}})
+    return recs
 
 
 class TrialTest(unittest.TestCase):
@@ -286,6 +323,19 @@ class TrialTest(unittest.TestCase):
         answer = json.loads(self.read(self.answer, "answer.json"))
         self.assertIn("no usable review", answer["error"])
         self.assertIn("bytes", answer["error"])
+
+    def test_a_reviewer_lost_to_a_rate_limit_makes_the_trial_an_infrastructure_error(self):
+        write(self.root, "stream.jsonl", "\n".join(json.dumps(r) for r in subagent_stream(
+            [("a1", "code-quality-reviewer", "ok"), ("a2", "ir-correctness-reviewer", "429")])) + "\n")
+        os.environ["STUB_STREAM"] = os.path.join(self.root, "stream.jsonl")
+        try:
+            self.assertEqual(rt.run_trial(self.args()), 1)
+        finally:
+            os.environ.pop("STUB_STREAM", None)
+        answer = json.loads(self.read(self.answer, "answer.json"))
+        self.assertIn("infrastructure: reviewer subagent(s) ir-correctness-reviewer", answer["error"])
+        prov = json.loads(self.read(self.answer, "reviewer-a.json"))
+        self.assertEqual(prov["subagents"]["lost"], ["ir-correctness-reviewer"])
 
     def test_tampered_inputs_are_refused(self):
         write(self.inputs, "change.patch", "diff --git a/x b/x\n")
