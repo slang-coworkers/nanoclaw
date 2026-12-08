@@ -24,6 +24,23 @@ export function mentionsHandle(body: string, handle: string): boolean {
   return re.test(prose);
 }
 
+/**
+ * Does a comment body ask the bot to fix the issue? It does when a line of prose
+ * starts with the bot's handle followed by the word `fix`: `@nv-slang-bot fix`,
+ * or `@nv-slang-bot fix it, the repro above is enough`. `@nv-slang-bot fixed?`
+ * and `please @nv-slang-bot fix` do not count, so a request is always deliberate.
+ * Code and `>` quoted lines are ignored as in mentionsHandle, so quoting an
+ * earlier request does not repeat it. Whether the commenter may ask is the
+ * caller's decision (src/github-webhook-server.ts).
+ */
+export function requestsFix(body: string, handle: string): boolean {
+  const login = handle.trim().replace(/^@/, '');
+  if (!login || !body) return false;
+  const escaped = login.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`^[ \\t]*@${escaped}[ \\t]+fix(?![\\w-])`, 'im');
+  return re.test(stripNonProse(body));
+}
+
 function stripNonProse(body: string): string {
   const out: string[] = [];
   let fence: string | null = null;
