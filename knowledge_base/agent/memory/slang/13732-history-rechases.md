@@ -138,8 +138,14 @@ New dated entries go **here**. When this file nears 12 KB, condense the oldest "
   requested reviewer, no human review, no new comments or timeline activity.
   Weekly dashboard rows sent 11-26 and 12-03; successor one-shot scheduled
   2026-12-07T15:00Z (off-cadence no-row check); next weekly row 12-10.
+- 12-07 15:00Z: no change — PR #13734 OPEN at `caf4c9c96`, `mergeable_state`
+  behind, jkwak-work still the only requested reviewer, no human maintainer review,
+  no new issue/PR/review comments or PR timeline events since 12-03 15:00Z.
+  Comment 6278114155 remains updated 11-22 15:39:41Z and names the current head.
+  Off-cadence check: no dashboard row sent; successor one-shot scheduled for
+  2026-12-10T15:00Z (weekly-row fire).
 - Side finding (storeCoherent split-member OpStores, probe
-  scratch-13732/store-coh2.slang): re-checked at every reading through 12-03
-  (dashboard sess-1776713576150-9fon2n rows scanned, newest 400 at 12-03) —
+  scratch-13732/store-coh2.slang): re-checked at every reading through 12-07
+  (dashboard sess-1776713576150-9fon2n rows scanned, newest 400 at 12-07) —
   still no operator answer to the 10-29/11-05 asks; not re-asked, not filed.
   Canonical statement in the chain record.

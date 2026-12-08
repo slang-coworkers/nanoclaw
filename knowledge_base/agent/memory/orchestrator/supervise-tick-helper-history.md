@@ -251,3 +251,25 @@ and board274 priority — putting it in v[0] rendered 0 new/upd in split.
 Board 3 parts (93159/93161/93163), verified byte-for-byte vs msg files;
 state _meta.tick=447; tracker appended (both guards OK); runbook pointer
 advanced tick446 → tick447.
+
+## tick 449 (12-08 01:00 gate nudge tick)
+
+tick449 = tick448 helpers (sibling-run tick), paths repointed, since= reset to
+2026-12-07T10:00, disp-overrides reset {}, nudged/real-updates reset [],
+notes carried + demoted (2 stale 🆕/🔼), prev-la from tick448/sessions2.json
+(11,210), lo-cache from tick448/payload3.json (all 2,652 chains). Warm pull
+2,658 chains + mid-tick #14912 = 2,659; 11,265 sessions / 6,184 gh-issue at
+pull; refetch_lo 2 (incl. gate chain #14902), refetch_none 0. 🆕 7,
+🔼 13 real. Raw 10 nudge rows → 8 verified false positives + 2 real recovery
+(#14889/#14890); 4 further blind-spot/bookkeeping wakes (#14771/#14902/
+#14908/#14817). Six total messages, all landed + nudgedAt stamped; final
+must_nudge 0. #14890 posted its maintainer reply + cancelled stale recheck;
+#14771 proved DISTINCT, posted both artifacts + re-scoped Fixes→Relates;
+#14902/#14908 second provider failures → operator recovery, no more retries.
+CI 4 changes, zero CI nudges; AM sweep 3 human-owned; newly archived 5;
+#14840's existing postmortem learning recorded without duplication. GC 915 GB,
+coverage 16 ok / 2 paused. **split.py header bug fixed: m2 said 2/2 even when
+m3 non-empty; now rewrites to 2/3 when b is non-empty, verified idempotent
+byte-for-byte against the delivered files.** Board 3 parts (94995/94997/94999),
+state _meta.tick=449 + tracker appended (both guards OK); runbook pointer
+advanced tick447 → tick449 (tick448 was a sibling run).
