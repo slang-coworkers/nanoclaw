@@ -142,6 +142,7 @@ gh pr view <pr> --repo <owner>/<repo> --json reviews,comments
 | State | Condition | Action |
 |---|---|---|
 | `cost_stopped` | any session on the chain has `cost_status == 'stopped'` — checked BEFORE every other rule below, regardless of ball direction or staleness | never nudge/escalate; post one factual notice on the tick it (re-)enters this state (Step 3) |
+| failed turn → `awaiting_us` | our newest outbound is the runner's "couldn't answer" notice — checked after `cost_stopped` and before every disposition and read-only-role park except `closed-by-us` | nudge the session to retry; a failed turn newer than `nudgedAt` re-arms the cooldown |
 | `dispatched` | < 5 min ago | fresh — leave alone |
 | `triaging`/`fixing`/`reviewing`/`pr_open` | < 60 min since `last_activity_by_us` | working — leave alone |
 | `awaiting_human` | pending `ask_user_question`, OR bot spoke last and we await a human — **except** the fixer-owned carve-out below | leave alone — blocked on operator/maintainer |
@@ -270,10 +271,10 @@ script: `FULL_PASS_EVERY_S` (12 h), `PULL_BUDGET_S` (150), `PULL_HARD_S` (230), 
 | Pull | `pull-universe.sh --state memory/supervisor-state.json --cache-dir .supervise-gate/cache --budget-s 150`, in its own process group. Past `PULL_HARD_S` the group is killed and the run is *degraded*. |
 | Classify | `scan.py`'s `run()` in-process — the tick's own rules. The gate never writes `supervisor-state.json`. |
 | Flags | `<thread>\|nudge` for `action == 'nudge'`, `<thread>\|escalate` for `escalate == true`. A row whose chain carries `cache_cold` raises no flag. |
-| Presented | The flags the last wake showed a tick. The gate wakes only for a flag not in that set; a flag that clears leaves it, so the chain wakes the agent again if it stalls again. A tick that judges a flag a false positive and sends nothing is not woken for it every hour; the next full pass shows it again. |
+| Presented | The flags the last wake showed a tick. The gate wakes only for a flag not in that set; a flag that clears leaves it, so the chain wakes the agent again if it stalls again. A tick that judges a flag a false positive and sends nothing is not woken for it every hour. A flag is shown again 4 h after it was shown (`REPRESENT_AFTER_S`), or 3 h after (`UNSEEN_AFTER_S`) when no tick that started after it was shown has saved `_meta` (the woken tick died). |
 | Full pass | Due when 12 h have passed since the later of the gate's last wake and `_meta.ran_at` (else `_meta.at`) in `supervisor-state.json`, so a hand-run tick counts. |
 | Degraded | A failed or killed pull, or a failed scan: no flags, `presented` kept, `failures` + 1. The `FAILURE_WAKE_AFTER`-th degraded run in a row wakes the agent once; the full pass fires on time regardless. |
-| Output | One JSON line on stdout, exit 0, always: `{"wakeAgent": bool, "data": {reasons, nudge, escalate, already_presented, hours_since_last_tick, chains: {in_flight, must_nudge, escalate, cold}, degraded, record}}`. The runner's contract is `container/agent-runner/src/scheduling/task-script.ts` (last stdout line, boolean `wakeAgent`, exit 0; anything else counts as a failed run and backs the series off). |
+| Output | One JSON line on stdout, exit 0, always: `{"wakeAgent": bool, "data": {reasons, nudge, escalate, already_presented, shown_again, unseen_by_a_saved_tick, hours_since_last_tick, chains: {in_flight, must_nudge, escalate, cold}, degraded, record}}`. The runner's contract is `container/agent-runner/src/scheduling/task-script.ts` (last stdout line, boolean `wakeAgent`, exit 0; anything else counts as a failed run and backs the series off). |
 
 **The cached pull** (`universe_cache.py`, `pull-universe.sh --cache-dir`). GitHub data is refetched
 for a chain when the repo's change listing (`GET /repos/{repo}/issues?state=all&since=…`, issues and

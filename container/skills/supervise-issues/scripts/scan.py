@@ -337,6 +337,28 @@ HUMAN_OWNED_DISPOSITION = (
 # maintainer-driving / advisory) name a human owner and never expire.
 SELF_STOP_DISPOSITION = ("stood-down", "closed-by-us", "awaiting-pickup")
 
+# The notice the agent runner sends in place of an answer when a turn fails
+# (container/agent-runner/src/formatter.ts), matched in lower case.
+FAILED_TURN_NOTICE = "something went wrong and i couldn't answer"
+
+# The one disposition that ends a chain (reference.md: terminal -> _archived); a
+# failed turn from before we closed it does not reopen it.
+CLOSED_DISPOSITION = "closed-by-us"
+
+
+def last_turn_failed(chain):
+    """True iff our newest outbound on this chain is the runner's failed-turn notice.
+
+    The notice is the runner's own text for a turn that ended on an error (a 429
+    at model capacity, a provider outage), so unlike last_outbound_error_class,
+    which also matches a normal reply that mentions "503", it never fires on work
+    that succeeded. Consider a triager whose turn hit "Model capacity reached":
+    the user got "Sorry, something went wrong and I couldn't answer", the issue
+    got nothing, and the chain stays failed until a later turn of that session
+    answers and replaces the notice as the newest outbound.
+    """
+    return FAILED_TURN_NOTICE in (chain.get("last_outbound_text") or "").lower()
+
 
 def disposition_expired(chain, last_by_us):
     """True iff the chain's disposition is a self-stop park that our own later
@@ -426,15 +448,16 @@ def acted_and_quiet(marker_ts, newest_material_ts):
     marker.
 
     `newest_material_ts` is the max observation time of the events a human could be
-    waiting on: a fresh non-bot comment/review, a coarse PR-state transition, or a
-    cost-cap episode (see run()). It is a DURABLE, level comparison against the marker
+    waiting on: a fresh non-bot comment/review, a coarse PR-state transition, a
+    cost-cap episode, or a failed turn of ours after the marker (see run()). It is
+    a DURABLE, level comparison against the marker
     — not an edge comparison to the previous tick — so a re-arm survives ticks on
     which the LLM took no action (the round-3 permanent-suppression bug). It
     deliberately excludes the classified `state` and last_activity_by_us: both are
     functions of our own clock (a nudge advances our_last_outbound, and `state` is
     derived from silent_age), so keying re-arm on either lets a sent nudge re-trigger
-    itself with no external change — the self-rearm bug. None of the three material
-    events is advanced by our own action, so a marker set after them stays quiet."""
+    itself with no external change — the self-rearm bug. None of the material events
+    is advanced by a nudge that lands, so a marker set after them stays quiet."""
     if marker_ts is None:
         return False
     return newest_material_ts is None or newest_material_ts <= marker_ts
@@ -553,6 +576,19 @@ def classify(now, chain, sessions_by_id, bot_logins):
     # does a self-stop disposition our later activity expired (run() strips it
     # first; see disposition_expired).
     disp = (chain.get("disposition") or "").lower()
+
+    # failed turn — our newest outbound is the runner's failed-turn notice, so the
+    # last thing a session of ours tried did not happen. That is ours to retry
+    # whatever a prior tick recorded: a park written because of the failure
+    # ("advisory:operator-decision — provider failure") would otherwise hold the
+    # chain until a human acts, and the nudge itself is the capacity probe.
+    # Checked before the human-owned park for that reason; closed-by-us still wins
+    # (a later failed turn has already expired it in run()). The run() cooldown
+    # re-arms the nudge when the nudged turn fails again, at most once per gate run.
+    if last_turn_failed(chain) and CLOSED_DISPOSITION not in disp:
+        return ("awaiting_us", ball, last_by_us, True,
+                "our last turn failed (couldn't answer); wake the session to retry")
+
     if any(tok in disp for tok in HUMAN_OWNED_DISPOSITION):
         return ("awaiting_human", ball, last_by_us, False, "")
 
@@ -799,12 +835,13 @@ def run(payload):
         # `snap = dict(prior)` below carries them forward untouched.
         #
         # We suppress only while the newest EXTERNAL, human-observable event on the
-        # chain is not newer than the marker. Three such events, each recorded with a
+        # chain is not newer than the marker. Four such events, each recorded with a
         # DURABLE observation timestamp (carried forward in the snapshot, so a re-arm
         # survives ticks the LLM skipped — the round-3 permanent-suppression fix):
         #   * a fresh non-bot comment/review        (newest_inbound_ts, from the payload)
         #   * a coarse PR-state transition           (pr_state_changed_at)
         #   * a cost-cap episode (stop/resume)       (cost_stopped_at)
+        #   * a failed turn after our nudge          (failed_turn_at, see below)
         # None is advanced by our own nudge (unlike last_activity_by_us / the
         # silent_age-derived `state`), so a sent nudge cannot re-arm itself. A genuine
         # ball-flip arrives WITH a new comment, so it re-arms via newest_inbound. A
@@ -828,9 +865,14 @@ def run(payload):
         if state == "cost_stopped":
             cost_stopped_at = now_iso
 
+        # A failed turn newer than our nudge means the nudge did not land (the woken
+        # turn failed too), so it re-arms like an external event. A nudge that lands
+        # produces a normal outbound, never the notice, so this cannot self-rearm.
+        failed_turn_at = parse_ts(chain.get("our_last_outbound")) if last_turn_failed(chain) else None
+
         newest_material_ts = max(
             (t for t in (newest_inbound_ts, parse_ts(pr_state_changed_at),
-                         parse_ts(cost_stopped_at)) if t is not None),
+                         parse_ts(cost_stopped_at), failed_turn_at) if t is not None),
             default=None,
         )
 

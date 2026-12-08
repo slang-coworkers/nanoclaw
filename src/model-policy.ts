@@ -27,9 +27,9 @@
  *
  * Consider an OpenCode group switched with
  * `ncl groups config update --id <g> --weights open`: main resolves to
- * `openai/nvidia/moonshotai/kimi-k3.1-pro` (OpenCode needs its provider prefix), small and
+ * `openai/nvidia/moonshotai/kimi-k3` (OpenCode needs its provider prefix), small and
  * router to `nvidia/zai-org/glm-5.3-flash`, and critic to
- * `nvidia/moonshotai/kimi-k3.1-pro`, unless the group or the install's
+ * `nvidia/moonshotai/kimi-k3`, unless the group or the install's
  * NANOCLAW_OPEN_*_MODEL settings name other open models.
  */
 
@@ -84,13 +84,13 @@ export const MODEL_POLICY_ENV_KEYS = [
 ] as const;
 
 // The fork's open-weights defaults on NVIDIA inference (operator decision,
-// 2026-12-07): Kimi K3.1 Pro for the doer and the critic, GLM flash for the small
-// model and the router.
+// 2026-12-08, after Kimi K3.1 Pro ran out of capacity): Kimi K3 for the doer and
+// the critic, GLM flash for the small model and the router.
 const OPEN_DEFAULTS: Record<ModelRole, { env: string; id: string }> = {
-  main: { env: 'NANOCLAW_OPEN_MODEL', id: 'nvidia/moonshotai/kimi-k3.1-pro' },
+  main: { env: 'NANOCLAW_OPEN_MODEL', id: 'nvidia/moonshotai/kimi-k3' },
   small: { env: 'NANOCLAW_OPEN_SMALL_MODEL', id: 'nvidia/zai-org/glm-5.3-flash' },
   router: { env: 'NANOCLAW_OPEN_ROUTER_MODEL', id: 'nvidia/zai-org/glm-5.3-flash' },
-  critic: { env: 'NANOCLAW_OPEN_CRITIC_MODEL', id: 'nvidia/moonshotai/kimi-k3.1-pro' },
+  critic: { env: 'NANOCLAW_OPEN_CRITIC_MODEL', id: 'nvidia/moonshotai/kimi-k3' },
 };
 
 // Model id prefixes of open-weights families on NVIDIA inference. A model that
@@ -104,6 +104,27 @@ const OPEN_WEIGHTS_PREFIXES = [
   'nvidia/mistralai/',
   'nvidia/nvidia/',
 ];
+
+// The model an OpenCode turn moves to when its main model still returns a
+// retryable error (a 429 at capacity) after OpenCode's own retries (operator
+// decision, 2026-12-08: Kimi K3 backs Kimi K3.1 Pro). Keyed by the endpoint id;
+// the OpenCode provider prefix of the main model is kept.
+const OPENCODE_FALLBACKS: Record<string, string> = {
+  'nvidia/moonshotai/kimi-k3.1-pro': 'nvidia/moonshotai/kimi-k3',
+};
+
+/**
+ * Return the fallback of an OpenCode main model, with the main model's provider
+ * prefix, or undefined when it has none. Consider `openai/nvidia/moonshotai/kimi-k3.1-pro`:
+ * its fallback is `openai/nvidia/moonshotai/kimi-k3`.
+ */
+export function openCodeFallbackModel(main: string | undefined): string | undefined {
+  if (!main) return undefined;
+  for (const [primary, fallback] of Object.entries(OPENCODE_FALLBACKS)) {
+    if (main === primary || main.endsWith(`/${primary}`)) return main.slice(0, main.length - primary.length) + fallback;
+  }
+  return undefined;
+}
 
 const ROUTER_DEFAULT = 'openai/openai/gpt-6-luna'; // the intent-router hook's own default
 const CRITIC_DEFAULT = 'openai/openai/gpt-6.1-sol'; // the codex config.toml template default
@@ -163,7 +184,7 @@ function openCodePrefix(env: Env): string {
 /**
  * Return `id` as OpenCode expects it: `<OPENCODE_PROVIDER>/<model>`. OpenCode
  * reads the first path segment as its provider and sends the rest to the
- * endpoint, so a bare NVIDIA id such as `nvidia/moonshotai/kimi-k3.1-pro` would name a
+ * endpoint, so a bare NVIDIA id such as `nvidia/moonshotai/kimi-k3` would name a
  * provider "nvidia" that is not enabled, and every turn would fail.
  */
 export function openCodeModelId(id: string, env: Env): string {
@@ -295,8 +316,8 @@ export function modelPolicyViolations(resolved: ResolvedModels, env: Env = proce
  * group needs them. An OpenCode, Codex or Pi group with weights=open does not
  * run Claude Code itself, but a skill may start the `claude` CLI inside it, and
  * that CLI would then ask for the install's Claude model first. Consider an
- * OpenCode group with main model `openai/nvidia/moonshotai/kimi-k3.1-pro`: the main,
- * Opus, Sonnet and subagent variables become `nvidia/moonshotai/kimi-k3.1-pro` (the
+ * OpenCode group with main model `openai/nvidia/moonshotai/kimi-k3`: the main,
+ * Opus, Sonnet and subagent variables become `nvidia/moonshotai/kimi-k3` (the
  * endpoint's id, without OpenCode's provider prefix), and the Haiku,
  * small-fast and fallback variables become the small model
  * `nvidia/zai-org/glm-5.3-flash`, so the fallback differs from the main model
@@ -347,6 +368,8 @@ export function modelPolicyEnv(resolved: ResolvedModels, env: Env = process.env)
   if (provider === 'opencode') {
     if (main) out.OPENCODE_MODEL = main;
     if (small) out.OPENCODE_SMALL_MODEL = small;
+    const fallback = openCodeFallbackModel(main);
+    if (fallback) out.OPENCODE_FALLBACK_MODEL = fallback;
   } else if (provider === 'codex') {
     if (main) out.CODEX_MODEL = main;
   } else if (provider === 'pi') {
