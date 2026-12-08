@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { mentionsHandle } from './github-mention.js';
+import { mentionsHandle, requestsFix } from './github-mention.js';
 
 const BOT = '@nv-slang-bot';
 
@@ -69,5 +69,29 @@ describe('mentionsHandle', () => {
 
   it('returns false for an empty handle', () => {
     expect(mentionsHandle('Hey @', '')).toBe(false);
+  });
+});
+
+describe('requestsFix', () => {
+  it.each([
+    ['@nv-slang-bot fix', 'the bare command'],
+    ['@nv-slang-bot fix it, the repro above is enough', 'with a reason after it'],
+    ['Thanks for the triage.\n@nv-slang-bot fix', 'on its own line after prose'],
+    ['  @NV-SLANG-BOT Fix', 'in another case, after indentation'],
+  ])('counts %j (%s)', (body) => {
+    expect(requestsFix(body, BOT)).toBe(true);
+  });
+
+  it.each([
+    ['@nv-slang-bot fixed?', 'a longer word'],
+    ['please @nv-slang-bot fix', 'the handle not at the start of the line'],
+    ['@nv-slang-bot\nfix', 'the word on the next line'],
+    ['> @nv-slang-bot fix', 'a quoted earlier request'],
+    ['`@nv-slang-bot fix`', 'inline code'],
+    ['```\n@nv-slang-bot fix\n```', 'a code block'],
+    ['@nv-slang-bot-x fix', 'a longer login'],
+    ['@nv-slang-bot please look', 'a mention without the command'],
+  ])('ignores %j (%s)', (body) => {
+    expect(requestsFix(body, BOT)).toBe(false);
   });
 });
