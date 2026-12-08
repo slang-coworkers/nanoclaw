@@ -1331,9 +1331,12 @@ class ReviewerAPipelineTest(unittest.TestCase):
         self.assertIn("slang/.claude/agents/code-quality-reviewer.md", er.guidance_drift(self.group, pinned))
 
     def test_staged_inputs_hold_the_change_and_description_but_never_the_answer_key(self):
-        write_manifest(self.bank, [write_review_task(self.bank, "slang-rev-1")])
+        row = write_review_task(self.bank, "slang-rev-1")
+        row["revision"] = "d" * 40
+        write_manifest(self.bank, [row])
         task = er.load_bank(self.bank, "review")[0]
         doc = er.stage_inputs(os.path.join(self.root, "inputs"), "job-1", task)
+        self.assertEqual(doc["revision"], "d" * 40)
         out = os.path.join(self.root, "inputs", "job-1", "slang-rev-1")
         self.assertEqual(sorted(os.listdir(out)), ["change.patch", "task.json"])
         self.assertEqual(doc["title"], "Scope HLSL for-loop variables to the loop")

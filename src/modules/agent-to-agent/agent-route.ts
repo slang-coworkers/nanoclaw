@@ -18,6 +18,7 @@
  * `channel_type === 'agent'` check. When the module is absent the check in
  * core throws with a "module not installed" message so retry → mark failed.
  */
+import { GITHUB_WEBHOOK_BOT_MENTION, ISSUE_FIX_REQUEST_LABEL } from '../../config.js';
 import { AnchoredDir, copyRegularFile } from '../../anchored-dir.js';
 import { fenceForCard, quoteForCard } from '../../card-text.js';
 import { MAX_CARD_QUESTION_LENGTH } from '../../channels/ask-question.js';
@@ -41,7 +42,13 @@ import { readSessionCostCapStatus } from '../../cli/session-cost-cap.js';
 import { notifyAgent, requestApproval } from '../approvals/index.js';
 import { mayDeliverInto, sessionPrivilegeOf } from '../session-privilege/index.js';
 import { evaluateEchoDrop, extractText } from '../runaway/echo-drop.js';
-import { A2A_MESSAGE_GATE_ACTION, ITEM_OWNER_DENY_PREFIX, UNKNOWN_GH_THREAD_DENY_PREFIX, a2aSend } from './guard.js';
+import {
+  A2A_MESSAGE_GATE_ACTION,
+  ITEM_OWNER_DENY_PREFIX,
+  NO_FIX_REQUEST_DENY_PREFIX,
+  UNKNOWN_GH_THREAD_DENY_PREFIX,
+  a2aSend,
+} from './guard.js';
 import { findItemOwnerConflict } from './item-ownership.js';
 
 /**
@@ -600,6 +607,11 @@ async function routeAgentMessageOnce(
       await refuseUnknownGhThread(msg, session, targetAgentGroupId, decision.reason);
       return true;
     }
+    if (decision.reason.startsWith(NO_FIX_REQUEST_DENY_PREFIX)) {
+      // Deterministic until a maintainer acts, which a retry cannot cause.
+      await refuseUnrequestedFix(msg, session, targetAgentGroupId, decision.reason);
+      return true;
+    }
     throw new GuardDenyError(decision.reason);
   }
 
@@ -692,6 +704,34 @@ async function refuseUnknownGhThread(
     `Your message to ${targetName} was not delivered: ${detail}. ` +
       "Resend it on the item's canonical thread, gh-issue-<owner>/<repo>-<number> as the webhook writes it, " +
       'or leave thread_id empty to stay on your own thread.',
+  );
+}
+
+/**
+ * The sender asked a fixer to start on an issue that no maintainer asked to have
+ * fixed (fix-request-gate.ts). Tell the sender once how a maintainer asks, so it
+ * reports the triage on the issue and waits instead of retrying the handoff.
+ */
+async function refuseUnrequestedFix(
+  msg: RoutableAgentMessage,
+  session: Session,
+  targetAgentGroupId: string,
+  reason: string,
+): Promise<void> {
+  const targetName = (await getAgentGroup(targetAgentGroupId))?.name ?? targetAgentGroupId;
+  const detail = reason.slice(NO_FIX_REQUEST_DENY_PREFIX.length).trim();
+  log.info('a2a fixer session without a fix request refused', {
+    from: session.agent_group_id,
+    to: targetAgentGroupId,
+    msgId: msg.id,
+    reason: detail,
+  });
+  await notifyAgent(
+    session,
+    `Your message to ${targetName} was not delivered: ${detail}. ` +
+      `A fix starts only when a maintainer asks for one: the ${ISSUE_FIX_REQUEST_LABEL} label on the issue, ` +
+      `or a comment "${GITHUB_WEBHOOK_BOT_MENTION} fix". Post the triage on the issue, say how to ask for a fix, ` +
+      'and stop; the request reaches the chain as a GitHub event.',
   );
 }
 

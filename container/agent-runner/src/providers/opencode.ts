@@ -20,6 +20,7 @@ import type {
 import {
   buildOpenCodeConfig,
   buildOpenCodeServerEnv,
+  resolveOpenCodeFallbackModel,
   resolveOpenCodeInference,
   resolveOpenCodePromptModel,
   withCloneClaudeMdInstructions,
@@ -630,6 +631,7 @@ export class OpenCodeProvider implements AgentProvider {
           ? await self.runtime.getRuntime(self.options, input.cwd)
           : await ensureSharedRuntime(self.options, input.cwd, self.configuration);
         const pump = eventPump(runtime);
+        const fallbackModel = resolveOpenCodeFallbackModel();
         const promptModel = resolveOpenCodePromptModel(
           (self.configuration?.inference ?? resolveOpenCodeInference(self.options, process.env)) as Record<
             string,
@@ -676,6 +678,10 @@ export class OpenCodeProvider implements AgentProvider {
           // way, without a wait and at most MAX_OUTPUT_LIMIT_CONTINUES times
           // (opencode-output-limit.ts).
           const backoff = new ModelRetryBackoff(modelRetryPolicyFromEnv());
+          // A turn starts on the configured model. When that model still fails with a
+          // retryable error after OpenCode's own retries, the turn moves to the fallback
+          // model at once (no wait), and the backoff applies from then on.
+          let model = promptModel;
           let continues = 0;
           let text = turn;
           startedAt = Date.now();
@@ -692,7 +698,7 @@ export class OpenCodeProvider implements AgentProvider {
               pump,
               sessionId,
               parts: [{ type: 'text', text }],
-              model: promptModel,
+              model,
               prepare: async () => {
                 await prepareOpenCodeMemory(
                   self.memorySessionHook!,
@@ -714,6 +720,16 @@ export class OpenCodeProvider implements AgentProvider {
             if (abort.signal.aborted) break;
             const tokens = mergeTurnTokens(retriedTokens, attemptTokens);
             const retryable = result.isError ? retryableModelError(nativeError) : undefined;
+            if (retryable && fallbackModel && !sameModel(model, fallbackModel)) {
+              retriedTokens = tokens;
+              log(
+                `Model error (status ${retryable.statusCode ?? 'n/a'}) on ${modelName(model)} after OpenCode's own ` +
+                  `retries; the turn moves to the fallback ${modelName(fallbackModel)}`,
+              );
+              model = fallbackModel;
+              text = modelRetryPrompt(retryable);
+              continue;
+            }
             const waitMs = retryable ? backoff.next(retryable) : undefined;
             if (retryable && waitMs !== undefined) {
               retriedTokens = tokens;
@@ -797,3 +813,13 @@ registerProvider(
   'opencode',
   (opts, configuration) => new OpenCodeProvider(opts, undefined, configuration, settingsSessionHooks()),
 );
+
+type PromptModel = { providerID: string; modelID: string };
+
+function sameModel(a: PromptModel | undefined, b: PromptModel): boolean {
+  return a?.providerID === b.providerID && a?.modelID === b.modelID;
+}
+
+function modelName(model: PromptModel | undefined): string {
+  return model ? `${model.providerID}/${model.modelID}` : 'the default model';
+}
