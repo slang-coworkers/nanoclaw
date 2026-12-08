@@ -31,6 +31,8 @@ const envConfig = readEnvFile([
   'ROUTE_ISSUES_TO',
   'ISSUE_NEWCOMER_LABELS',
   'ISSUE_BOT_OK_LABEL',
+  'ISSUE_FIX_REQUEST_LABEL',
+  'ISSUE_FIX_REQUEST_REPOS',
   'ROUTE_READY_PRS_TO',
   'APPROVER_CI_GATE',
   'APPROVAL_LEDGER_WRITERS',
@@ -411,6 +413,24 @@ export const ISSUE_NEWCOMER_LABELS = (
 export const ISSUE_BOT_OK_LABEL = (process.env.ISSUE_BOT_OK_LABEL || envConfig.ISSUE_BOT_OK_LABEL || 'bot-ok')
   .trim()
   .toLowerCase();
+
+// A fixer coworker opens a PR for an issue only when a maintainer asks for one:
+// the maintainer adds ISSUE_FIX_REQUEST_LABEL or comments `<bot mention> fix`
+// (src/db/fix-requests.ts). ISSUE_FIX_REQUEST_REPOS lists the repos where a2a.send
+// refuses a fresh fixer session on an issue thread without such a request:
+// `*` (the default) for every repo, `none` for no repo, or a comma-separated
+// list of `owner/repo` names. Names are case-insensitive.
+export const ISSUE_FIX_REQUEST_LABEL = (
+  process.env.ISSUE_FIX_REQUEST_LABEL ||
+  envConfig.ISSUE_FIX_REQUEST_LABEL ||
+  'bot-fix'
+)
+  .trim()
+  .toLowerCase();
+export const ISSUE_FIX_REQUEST_REPOS = (process.env.ISSUE_FIX_REQUEST_REPOS || envConfig.ISSUE_FIX_REQUEST_REPOS || '*')
+  .split(',')
+  .map((s) => s.trim().toLowerCase())
+  .filter(Boolean);
 
 // Dev-route PR `ready_for_review` (draft→ready) events to a peer instance,
 // which hands them to a PR-approver coworker. Same trust-channel mechanism as

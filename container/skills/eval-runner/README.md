@@ -28,10 +28,10 @@ task's change, so a job measures the repository guidance that pipeline reads.
 
 | Step | Mechanism |
 | ---- | --------- |
-| stage | `stage_inputs` copies `environment/change.patch` and writes `task.json` (`task_id`, `base_commit`, `diff_sha256`, title and author description from `instruction.md`) to `<inputs-dir>/<job>/<task>/`; metadata, tests and solution are never copied |
+| stage | `stage_inputs` copies `environment/change.patch` and writes `task.json` (`task_id`, `base_commit`, the manifest row's `revision`, `diff_sha256`, title and author description from `instruction.md`) to `<inputs-dir>/<job>/<task>/`; metadata, tests and solution are never copied |
 | mount | the eval group mounts the inputs directory read-only: `allowedRoots` in `~/.config/nanoclaw/mount-allowlist.json` names `groups/<driver>/reports/evals/inputs` (read-only), and `ncl groups config add-mount --id <eval group> --host-path <that dir> --container-path eval-inputs --readonly` |
 | prompt | `build_reviewer_a_prompt`: run `review_trial.py start --inputs ... --answer-dir ... --expect-guidance <job's id> --cap-chars <cap>`, then the runner's `wait-run.sh` until it exits with anything but 124; no instruction and no diff |
-| trial | `review_trial.py run` (detached): refuse on a guidance mismatch; `git worktree add --detach` at the base commit under a flock in the checkout's `.git`; copy `GUIDANCE_OVERLAY` from the arm's checkout, except files the change touches, and commit it; stage `tmp/pr-diff.patch`, `tmp/pr-files.txt`, `tmp/context.json` (REVIEW.md Step 1) ; run the runner's `repro.sh` in patch mode; apply compose-and-run.sh's guards; check the guidance again; convert `final-review.md` to `answer.json` within the cap; write `reviewer-a.json`; remove the worktree |
+| trial | `review_trial.py run` (detached): refuse on a guidance mismatch; `git worktree add --detach` at the base commit under a flock in the checkout's `.git`; copy `GUIDANCE_OVERLAY` from the arm's checkout, except files the change touches, and commit it; stage `tmp/pr-diff.patch`, `tmp/pr-files.txt`, `tmp/context.json` (REVIEW.md Step 1): the bank's patch, or `git diff <base> <revision>` when the bank's patch does not apply, the revision is in the checkout and the two are the same change once CR bytes are removed (`patch_source` in `reviewer-a.json`); run the runner's `repro.sh` in patch mode; apply compose-and-run.sh's guards; check the guidance again; convert `final-review.md` to `answer.json` within the cap; write `reviewer-a.json`; remove the worktree |
 | cost | `reviewer-a.json` `nested_cost_usd` (the nested CLI's `total_cost_usd`) is added to the session's cost reading; the per-trial estimate is 20 USD |
 
 The conversion keeps the verdict line and summary paragraph (at most a quarter of the cap),
@@ -137,10 +137,21 @@ learnings the eval group wrote. Extra branches of its checkouts go into a bundle
 changes into a patch, untracked files are moved. It then drops the `memory/index.md` lines
 that name a note no longer in `memory/` (the original goes to the quarantine), because a
 trial reads the index first. It writes `.eval-reset.json`, which the runner requires
-before a new job. It refuses while a container of the group runs, found by the host's
-`nanoclaw-group-folder` label, and when `docker ps` fails. A container alive during a reset
-would let Claude Code write its exit metadata (`last-prompt`, `ai-title`, `cost-state`)
-back into a moved transcript.
+before a new job. No container of the group, found by the host's `nanoclaw-group-folder`
+label, may run during the moves: it would let Claude Code write its exit metadata
+(`last-prompt`, `ai-title`, `cost-state`) back into a moved transcript. A trial's container
+outlives its answer until the host's heartbeat ceiling (`CONTAINER_TIMEOUT`, 3 hours on
+prod), and the worktree-gc session's container never ages out, because its hourly fire
+refreshes the heartbeat. `--reset` therefore `docker stop`s the group's running containers first, but
+only when every one is idle (`idle_container_problems`): a task session of this group (by
+its `nanoclaw-group` and `nanoclaw-session` labels and `data/v2.db`) with no `processing`
+claim, no running tool, no pending message due within 5 minutes that lacks a terminal ack,
+a heartbeat older than 10 minutes, and no detached run under `eval/` or `runs/` with a `pid`
+but no `exit-status`. Otherwise, or when `docker ps` fails, it refuses and moves nothing.
+The host sees a stopped container exit as it sees any container that exits on its own, and
+closes a spent task session on its next sweep. The worktree-gc series is not paused: its
+next fire starts a new container. Without `--reset`, the script lists each running
+container as idle or busy.
 Auto-memory is off for every group (`autoMemoryEnabled: false`,
 `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`); each trial is a new one-shot session that resumes
 nothing.
