@@ -6,15 +6,41 @@ For architectural context — spines, workflows, overlays, traits, bindings (the
 
 | Branch | Scope | Total merged |
 |---|---|---:|
-| `nv-main` | Host process, composer, base spines/workflows, CI | 904 |
-| `nv-dashboard` | Pixel Office dashboard (standalone) | 334 |
-| `nv-slang` | slang project spine, skills, workflows | 238 |
-| `nv-slangpy` | slangpy project spine, skills, workflows | 146 |
-| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 123 |
+| `nv-main` | Host process, composer, base spines/workflows, CI | 914 |
+| `nv-dashboard` | Pixel Office dashboard (standalone) | 335 |
+| `nv-slang` | slang project spine, skills, workflows | 239 |
+| `nv-slangpy` | slangpy project spine, skills, workflows | 147 |
+| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 124 |
 
 Cap: ≤10 bullets per branch per day; on busy days, related PRs are grouped or remaining ones are summarized as a tail line. Entry shape: `**#NNN** title`. Today's section uses richer bullets with one-line context per PR. Dates in Asia/Kolkata (IST), newest first.
 
 <!-- BEGIN AUTO -->
+
+## 📅 2026-12-08
+
+### nv-main (10 PRs)
+- **#2642** `eval-runner: stage the exact diff when the bank's patch lost its CR bytes`
+- **#2643** `eval-runner: let the reset stop the eval group's idle containers`
+- **#2644** `Eval trial: a reviewer lost to a rate limit is an infrastructure error`
+- **#2645** `eval: review_trial always writes answer.json (fix #2644 crash)`
+- **#2647** `Move an OpenCode turn to Kimi K3 when Kimi K3.1 Pro is at capacity`
+- **#2646** `supervise-gate: show an open flag again after 4 h`
+- **#2649** `supervise-issues: a provider failure is a reason to nudge, never to park`
+- **#2648** `Make Kimi K3 the open-weights default for the main model and the critic`
+- **#2651** `supervise-issues: retry chains whose last turn failed`
+- **#2650** `Show failed turns and supervisor liveness on the Grafana dashboard`
+
+### nv-dashboard (1 PRs)
+- **#2635** `Sync nv-dashboard with upstream/main`
+
+### nv-slang (1 PRs)
+- **#2636** `Sync nv-slang with upstream/main`
+
+### nv-slangpy (1 PRs)
+- **#2637** `Sync nv-slangpy with upstream/main`
+
+### nv-nanoclaw (1 PRs)
+- **#2638** `Sync nv-nanoclaw with upstream/main`
 
 ## 📅 2026-12-07
 
