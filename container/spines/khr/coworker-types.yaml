@@ -29,6 +29,15 @@ khr-common:
     - container/spines/khr/context/bounded-context.md
     - container/spines/khr/context/layout.md
     - container/spines/khr/context/install-scope.md
+  # base-common's rules (its Decision table and Report formats) are inherited
+  # and cannot be dropped: the composer appends rules along the extends chain.
+  # This fragment renders after them in the same `## Rules` section and takes
+  # precedence for every khr job. Two base rows broke parity with the source
+  # bot: "Cannot reproduce: stop" (it reads the code, fixes and adds a focused
+  # test) and "Build/verify fails twice: blocked" (a failed check alone never
+  # blocks a Draft MR, see invariants/completeness.md).
+  rules:
+    - container/spines/khr/context/job-rules.md
   skills:
     - khr-job-prep
     - khr-repo-tools
