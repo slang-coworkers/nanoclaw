@@ -284,6 +284,35 @@ class SupervisorTest(unittest.TestCase):
             ["the khr-shadow config sets directGitLab (tests only)"],
         )
 
+    def test_judge_overrides_may_set_only_model_settings(self):
+        self.i.shadow["judge"]["configOverrides"] = [
+            'model="gpt-test"',
+            'model_reasoning_effort="high"',
+        ]
+        self.assertEqual(supervisor.preflight(self.cfg(), ENVIRON), [])
+        for bad in (
+            "features.shell_tool=true",
+            'mcp_servers.x.command="sh"',
+            'sandbox_mode="workspace-write"',
+            'web_search="live"',
+        ):
+            with self.subTest(bad):
+                self.i.shadow["judge"]["configOverrides"] = [bad]
+                self.i.shadow["judge"]["enabled"] = False  # checked even when off
+                problems = supervisor.preflight(self.cfg(), ENVIRON)
+                self.assertEqual(len(problems), 1, problems)
+                self.assertIn("configOverrides may set only", problems[0])
+                self.assertIn(repr(bad.split("=")[0]), problems[0])
+        self.i.shadow["judge"]["configOverrides"] = []
+        self.i.shadow["judge"]["codex"] = "/tmp/elsewhere/codex"
+        self.assertEqual(
+            supervisor.preflight(self.cfg(), ENVIRON),
+            ["judge: codex must be the image's codex (a bare name)"],
+        )
+        self.i.shadow["judge"]["codex"] = "codex"
+        # Production runs no judge and reads no khr-shadow config.
+        self.assertEqual(supervisor.preflight(self.cfg("production"), ENVIRON), [])
+
     def test_judge_proxy_is_checked_only_when_the_judge_runs(self):
         no_judge = {k: v for k, v in ENVIRON.items() if k != "KHR_SHADOW_JUDGE_PROXY"}
         self.assertEqual(supervisor.preflight(self.cfg("production"), no_judge), [])

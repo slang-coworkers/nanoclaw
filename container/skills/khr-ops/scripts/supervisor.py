@@ -74,6 +74,13 @@ STOP_GRACE = 20
 STATUS_EVERY = 30
 # The exit code of a preflight refusal: the unit does not restart on it.
 PREFLIGHT_EXIT = 3
+# The only judge.configOverrides keys allowed in khr-ops: model settings. The
+# judge's no-tools capability gate is the barrier between it and everything a
+# process in khr-ops can reach (the install's data/, with the host's ncl
+# socket), so no override that could change what the judge may do is accepted.
+JUDGE_OVERRIDE_KEYS = frozenset(
+    {"model", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity"}
+)
 
 
 def now_utc() -> datetime:
@@ -194,6 +201,19 @@ def preflight(
             for p in gl.gateway_problems(renv, gitlab("khr-shadow"), expect)
         ]
         judge = docs.get("khr-shadow", {}).get("judge") or {}
+        # Checked even with the judge off: an in-place edit of the mounted
+        # config could turn it on without a restart.
+        overrides = judge.get("configOverrides", []) if isinstance(judge, dict) else []
+        for item in overrides if isinstance(overrides, list) else ["?"]:
+            key = str(item).split("=", 1)[0].strip()
+            if key not in JUDGE_OVERRIDE_KEYS:
+                problems.append(
+                    f"judge: configOverrides may set only {sorted(JUDGE_OVERRIDE_KEYS)}, "
+                    f"not {key[:60]!r} (it could give the judge a tool)"
+                )
+        codex = judge.get("codex", "codex") if isinstance(judge, dict) else None
+        if not isinstance(codex, str) or not codex or "/" in codex:
+            problems.append("judge: codex must be the image's codex (a bare name)")
         on = isinstance(judge, dict) and judge.get("enabled", True) is not False
         if on and docs.get("report", {}).get("shadowJudge") is True:
             problem = gl.proxy_problem(

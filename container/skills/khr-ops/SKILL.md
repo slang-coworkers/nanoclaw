@@ -39,7 +39,8 @@ khr-ops starts nothing (no intake, no khr-shadow, no judge) unless every GitLab 
 - in shadow mode, when the judge runs (`shadowJudge` in the report config and `judge.enabled` in khr-shadow's), `KHR_SHADOW_JUDGE_PROXY` points there too;
 - no `NO_PROXY` sends the GitLab host around the proxy;
 - `SSL_CERT_FILE`, the gateway CA (`caFile`), is a non-empty file;
-- no config of the mode sets `directGitLab` (tests only).
+- no config of the mode sets `directGitLab` (tests only);
+- in shadow mode, khr-shadow's `judge.configOverrides` sets only model settings (`model`, `model_reasoning_effort`, `model_reasoning_summary`, `model_verbosity`), even with the judge off: anything else could give the judge a tool (see "Not covered").
 
 If a check fails it logs `preflight-refused` with the reasons (never a proxy URL) and exits **3**. The unit does not restart on 3 (`RestartPreventExitStatus=3`): fix the env file or the config, then start it again. The launcher runs the same checks on the host before `docker run` (`check` shows the reasons). It also checks the network: it must be **internal**, and `gateway.host` must be the gateway container's name, one of its aliases or its address on it. So even a child that ignored its proxy could not reach GitLab. These refusals exit 3 too. A docker query that fails (the daemon or the gateway container not up yet) exits 2, and the unit retries.
 
@@ -248,7 +249,10 @@ Other intake commands: `import-handled` and `dismiss` need no network and run on
 
 ## Not covered
 
-- One container: the report run has the same mounts as intake, also `data/` with the CLI socket. It does not use them.
+- **The host's `ncl` socket is reachable.** The read-only `data/` mount (intake needs `cli.sock` and the confirmation reads there) also holds `data/ncl.sock`, the host's `ncl` socket. The host runs every command on it as the operator (`caller` host, full rights); its only guard is mode 0600 and the owner uid, and khr-ops runs as that uid. A read-only bind does not block `connect()` on a Unix socket, and masking it with an overmount is not reliable: the host recreates the socket when it restarts. Moving the sockets out of `data/` is a core change, out of scope here. So any process in khr-ops could run operator `ncl` commands.
+
+  Accepted for now because of what runs there. Intake, khr-shadow and the report are our own deterministic code, which ran on the host as the same user before. The judge is the one model-driven process, and it has no tools: shell, every feature but the `ALLOWED_ON` protocol flags, MCP and web search are off, and khr-shadow's capability gate refuses a batch if codex would offer any tool. **That gate is the barrier.** A judge config that could enable a tool must be refused: the preflight allows only model settings in `judge.configOverrides`, and `judge.codex` must be the image's codex. Do not relax either, or add a tool-using process to khr-ops, before the sockets move.
+- One container: the report run has the same mounts as intake, also `data/` with both sockets. It does not use them.
 - No gateway audit inside khr-ops: N7 and the production health report's audit line are `unknown`; the operator reads the gateway audit.
 - A config edit needs a restart (file mounts).
 - The docker CLI is root-equivalent; the operator account already has it. khr-ops itself gets no docker socket.

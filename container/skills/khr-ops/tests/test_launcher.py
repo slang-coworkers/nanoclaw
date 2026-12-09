@@ -283,6 +283,12 @@ class LauncherTest(unittest.TestCase):
                 self.assertIn(want, str(ctx.exception))
                 self.assertNotIn("token", str(ctx.exception))
 
+    def test_a_judge_override_that_could_give_it_a_tool_is_refused(self):
+        self.i.shadow["judge"]["configOverrides"] = ["features.shell_tool=true"]
+        with self.assertRaises(opsconfig.GatewayRefusal) as ctx:
+            self.argv()
+        self.assertIn("configOverrides may set only", str(ctx.exception))
+
     def test_production_needs_no_judge_proxy(self):
         self.i.ops["mode"] = "production"
         self.i.write_env("KHR_INTAKE_PROXY=http://intake-token@gateway:10255\n")
