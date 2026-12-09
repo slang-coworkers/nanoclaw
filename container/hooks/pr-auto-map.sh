@@ -8,6 +8,8 @@
 # a PR created, a branch pushed, an explanation comment written by upsert_pr_body.py.
 # Receipts are best effort — a write failure never changes the reminder.
 #
+# For each created PR it also requests one CodeRabbit review (lib/coderabbit-review.sh).
+#
 # Stdin: JSON with tool_name, tool_input, tool_response.
 # shellcheck disable=SC2016  # the single-quoted $names are jq variables
 set -euo pipefail
@@ -138,6 +140,9 @@ if is_pr_create "$COMMAND"; then
             branch: (if $branch == "" then (.[$key].branch // null) else $branch end),
             created_at: $now, created_seq: $s}))' \
         --arg key "$REPO#$PR_NUM" --arg repo "$REPO" --arg num "$PR_NUM" --arg branch "$BRANCH"
+      # Request one CodeRabbit review (lib/coderabbit-review.sh). It runs detached with every
+      # stream on /dev/null, so its GitHub calls never hold this hook past its timeout.
+      bash "$HOOK_DIR/lib/coderabbit-review.sh" "$REPO" "$PR_NUM" </dev/null >/dev/null 2>&1 &
       # Output instruction for the agent: (1) claim the PR for webhook routing,
       # (2) produce the HTML explanation that accompanies every PR we open
       # (container/skills/explain-diff-html — declared by the `implement`
