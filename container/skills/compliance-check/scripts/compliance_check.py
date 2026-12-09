@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import argparse
 import datetime as dt
+import fnmatch
 import html
 import importlib.util
 import json
@@ -55,6 +56,7 @@ import math
 import os
 import re
 import ssl
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -188,10 +190,12 @@ def load_vendored(name):
 class Report:
     """Collects one entry per rule. A rule registers exactly one state; a rule that
     cannot be scored registers UNKNOWN with the reason, because an absent row would
-    read as a pass to anyone scanning the table."""
+    read as a pass to anyone scanning the table. `volume` holds the PR volume section,
+    which reports numbers rather than rule states."""
 
     def __init__(self):
         self.rules = []
+        self.volume = None
 
     def add(self, check, state, summary, results=None, reason=None):
         meta = RULE_BY_CHECK[check]
@@ -345,6 +349,18 @@ def search_login(bot_login):
     return "app/" + bot_login[: -len("[bot]")] if bot_login.endswith("[bot]") else bot_login
 
 
+def bot_user_login(bot_login):
+    """The bot's user-account login, which is also its @-mention handle: the App login
+    without the `[bot]` suffix."""
+    return bot_login.removesuffix("[bot]")
+
+
+def is_person(login, bot_login=BOT_LOGIN):
+    """True when `login` is a person. The bot posts as its App and as its user account,
+    and other apps carry the `[bot]` suffix; none of those is a person."""
+    return bool(login) and not login.endswith("[bot]") and login != bot_user_login(bot_login)
+
+
 def collect(gh, repo, since, bot_login=BOT_LOGIN):
     """Everything the bot posted in `repo` since `since`, plus the metadata the rules
     need about each item's parent.
@@ -354,13 +370,21 @@ def collect(gh, repo, since, bot_login=BOT_LOGIN):
     review-comment feeds since the window start (filtered to the bot locally, because
     GitHub offers no per-author feed), and the reviews of every PR the bot reviewed in
     the window. Returns a dict with `items` (normalised), `problems` (sources that
-    failed or were truncated, each a reason) and `calls`.
+    failed or were truncated, each a reason) and `feedback`: the comments people left on
+    the bot's PRs, which the two comment feeds return anyway and the volume section reads.
     """
     since_s = since.strftime("%Y-%m-%dT%H:%M:%SZ")
     since_d = since.strftime("%Y-%m-%d")
     qlogin = search_login(bot_login)
-    items, problems = [], []
+    items, problems, feedback = [], [], []
+    pr_numbers = set()
     owner_repo = repo.split("/")[-1]
+
+    def keep_feedback(c, url_key, kind):
+        number = int(str(c.get(url_key, "")).rstrip("/").rsplit("/", 1)[-1] or 0)
+        login = (c.get("user") or {}).get("login")
+        if number in pr_numbers and is_person(login, bot_login):
+            feedback.append({"number": number, "kind": kind, "login": login, "url": c.get("html_url"), "body": c.get("body") or ""})
 
     def parent_of(number):
         try:
@@ -405,6 +429,7 @@ def collect(gh, repo, since, bot_login=BOT_LOGIN):
                     problems.append(f"{repo}#{pr['number']}: file list truncated")
             except GitHubUnavailable as e:
                 problems.append(f"{repo}#{pr['number']}: files unreadable: {e}")
+            pr_numbers.add(pr["number"])
             items.append(
                 norm("pr", pr["number"], pr["html_url"], pr.get("body"), pr.get("created_at"), pr.get("title"), pr.get("labels"), files=files)
             )
@@ -434,6 +459,7 @@ def collect(gh, repo, since, bot_login=BOT_LOGIN):
             problems.append(f"{repo}: issue-comment feed truncated at {gh.max_pages} pages")
         for c in comments:
             if (c.get("user") or {}).get("login") != bot_login:
+                keep_feedback(c, "issue_url", "comment")
                 continue
             number = int(str(c.get("issue_url", "")).rstrip("/").rsplit("/", 1)[-1] or 0)
             parent = parent_of(number)
@@ -448,6 +474,7 @@ def collect(gh, repo, since, bot_login=BOT_LOGIN):
             problems.append(f"{repo}: review-comment feed truncated at {gh.max_pages} pages")
         for c in rcs:
             if (c.get("user") or {}).get("login") != bot_login:
+                keep_feedback(c, "pull_request_url", "review_comment")
                 continue
             number = int(str(c.get("pull_request_url", "")).rstrip("/").rsplit("/", 1)[-1] or 0)
             parent = parent_of(number)
@@ -489,7 +516,7 @@ def collect(gh, repo, since, bot_login=BOT_LOGIN):
     except GitHubUnavailable as e:
         problems.append(f"{repo}: reviewed-PR search failed: {e}")
 
-    return {"repo": repo, "items": items, "problems": problems}
+    return {"repo": repo, "items": items, "problems": problems, "feedback": feedback}
 
 
 def attribute(item, bot_login=BOT_LOGIN):
@@ -1011,13 +1038,349 @@ def check_judge_rules(rep, items, judge):
     rep.conclude("docs-updated", results)
 
 
+# ---------- PR volume ----------
+#
+# Maintainers asked the bot for small PRs, for PRs only when someone asked, for a
+# backlog people can review, and for changes that stay in scope. The volume section
+# measures five things per repo and for all repos: M1 size, M2 PRs nobody asked for,
+# M3 PRs opened per week and open now, M4 scope comments, M5 merge rate and time to
+# merge. It reports numbers, not rule states, so it never changes the status or the
+# exit code.
+
+# A path is a test file when a directory segment is `test` or `tests`, or the basename
+# matches one of these globs. The PR size-warning hook uses the same rule, so its
+# warning and this report count the same lines.
+TEST_DIR_SEGMENTS = ("test", "tests")
+TEST_BASENAME_GLOBS = ("test_*", "*_test.*", "*.test.*", "*.spec.*")
+SIZE_LIMIT_LINES = 100
+
+# From this time on the host refuses to start a fixer on an issue unless a maintainer
+# asked (src/modules/agent-to-agent/fix-request-gate.ts). A request is the fix label
+# added by a person, or a comment by an owner, member or collaborator with a prose line
+# that starts with `@<bot> fix` (requestsFix in src/github-mention.ts).
+FIX_REQUEST_GATE = dt.datetime(2026, 12, 8, 19, 37, 14, tzinfo=dt.timezone.utc)
+FIX_REQUEST_LABEL = "bot-fix"
+FIX_REQUEST_ASSOCIATIONS = ("OWNER", "MEMBER", "COLLABORATOR")
+
+# GitHub's closing keywords, then `#N`, `owner/repo#N` or an issue URL.
+CLOSING_REF_RE = re.compile(
+    r"\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?[ \t]+"
+    r"(?:(?P<repo>[\w.-]+/[\w.-]+)#|https://github\.com/(?P<url_repo>[\w.-]+/[\w.-]+)/issues/|#)(?P<number>\d+)",
+    re.IGNORECASE,
+)
+
+# Phrases a reviewer uses when a PR changes more than it should. A keyword count is
+# approximate both ways: "the CI failure is unrelated" matches, and a scope complaint
+# in other words does not.
+SCOPE_KEYWORDS = ("out of scope", "outside the scope", "beyond the scope", "scope creep", "unrelated", "not related to this", "separate pr")
+SCOPE_RE = re.compile(r"\b(?:" + "|".join(re.escape(k) for k in SCOPE_KEYWORDS) + r")\b", re.IGNORECASE)
+
+# Markdown that is not prose, read as the host's stripNonProse reads it: fenced
+# blocks, `>` quoted lines and inline code spans.
+FENCE_OPEN_RE = re.compile(r"^\s{0,3}(`{3,}(?!.*`)|~{3,})")
+FENCE_CLOSE_RE = re.compile(r"^\s{0,3}(`{3,}|~{3,})[ \t]*$")
+QUOTE_RE = re.compile(r"^\s{0,3}>")
+CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)")
+
+
+def is_test_path(path):
+    """True when `path` is a test file: a directory segment is `test` or `tests`, or the
+    basename matches `test_*`, `*_test.*`, `*.test.*` or `*.spec.*` (case-sensitive)."""
+    parts = path.split("/")
+    if any(seg in TEST_DIR_SEGMENTS for seg in parts[:-1]):
+        return True
+    return any(fnmatch.fnmatchcase(parts[-1], g) for g in TEST_BASENAME_GLOBS)
+
+
+def pr_size(files):
+    """A PR's changed lines (additions plus deletions) as `(non_test, with_tests)`."""
+    non_test = with_tests = 0
+    for f in files:
+        n = int(f.get("additions") or 0) + int(f.get("deletions") or 0)
+        with_tests += n
+        if not is_test_path(f.get("filename") or ""):
+            non_test += n
+    return non_test, with_tests
+
+
+def closing_refs(body, repo):
+    """The issues a PR body closes (`Fixes #12`, `closes owner/repo#12`, `Resolves
+    https://github.com/owner/repo/issues/12`) as `(repo, number)` pairs in order of first
+    mention. A bare `#N` names an issue in the PR's own repo."""
+    refs = []
+    for m in CLOSING_REF_RE.finditer(body or ""):
+        ref = (m.group("repo") or m.group("url_repo") or repo, int(m.group("number")))
+        if ref not in refs:
+            refs.append(ref)
+    return refs
+
+
+def prose_lines(body):
+    """The prose lines of a Markdown body: fenced blocks and `>` quoted lines dropped,
+    inline code spans blanked. A request shown as code or quoted from an earlier comment
+    is not a new request, and the host reads comments the same way."""
+    fence, out = None, []
+    for line in (body or "").replace("\r\n", "\n").split("\n"):
+        if fence:
+            m = FENCE_CLOSE_RE.match(line)
+            if m and m.group(1)[0] == fence[0] and len(m.group(1)) >= len(fence):
+                fence = None
+            continue
+        m = FENCE_OPEN_RE.match(line)
+        if m:
+            fence = m.group(1)
+        elif not QUOTE_RE.match(line):
+            out.append(CODE_SPAN_RE.sub(" ", line))
+    return out
+
+
+def requests_fix(body, handle):
+    """True when a prose line of `body` starts with `@<handle> fix`, as the host's
+    requestsFix decides: `@nv-slang-bot fix it` asks; `please @nv-slang-bot fix` and
+    `@nv-slang-bot fixed?` do not."""
+    pattern = re.compile(rf"^[ \t]*@{re.escape(handle)}[ \t]+fix(?![\w-])", re.IGNORECASE)
+    return any(pattern.match(ln) for ln in prose_lines(body))
+
+
+def first_fix_request(timeline, bot_login=BOT_LOGIN):
+    """When a maintainer first asked for a fix on an issue, read from the issue's
+    timeline, or None. A `bot-fix` label counts when a person added it; a comment counts
+    when its author is an owner, member or collaborator and it asks as requests_fix()
+    reads it."""
+    handle = bot_user_login(bot_login)
+    times = []
+    for ev in timeline:
+        if ev.get("event") == "labeled":
+            label = str((ev.get("label") or {}).get("name", "")).lower()
+            asked = label == FIX_REQUEST_LABEL and is_person((ev.get("actor") or {}).get("login"), bot_login)
+        elif ev.get("event") == "commented":
+            asked = ev.get("author_association") in FIX_REQUEST_ASSOCIATIONS and requests_fix(ev.get("body"), handle)
+        else:
+            asked = False
+        if asked and parse_ts(ev.get("created_at")):
+            times.append(parse_ts(ev.get("created_at")))
+    return min(times) if times else None
+
+
+def fix_request_state(gh, pr, timelines, problems, bot_login=BOT_LOGIN, gate=None):
+    """M2 for one bot PR, as `(state, linked issues)`. The state is `before-gate` for a PR
+    opened before the gate; `no-issue` when its body closes no issue (such a PR is not
+    gated, for example a review fix on a person's PR); `requested` when a linked issue
+    had a fix request before the PR was opened; `unreadable` when none was found and a
+    timeline could not be read; and `unrequested` otherwise. `timelines` maps each issue
+    already read in this run to `(readable, first request)`, so each is read once."""
+    gate = FIX_REQUEST_GATE if gate is None else gate
+    created = parse_ts(pr["created_at"])
+    if created < gate:
+        return "before-gate", []
+    refs = closing_refs(pr["body"], pr["repo"])
+    linked = [f"{r}#{n}" for r, n in refs]
+    if not refs:
+        return "no-issue", linked
+    unreadable = False
+    for ref in refs:
+        if ref not in timelines:
+            try:
+                events, trunc = gh.paginate(f"repos/{ref[0]}/issues/{ref[1]}/timeline", {})
+                if trunc:
+                    problems.append(f"{ref[0]}#{ref[1]}: timeline truncated")
+                timelines[ref] = (True, first_fix_request(events, bot_login))
+            except GitHubUnavailable as e:
+                problems.append(f"{ref[0]}#{ref[1]}: timeline unreadable: {e}")
+                timelines[ref] = (False, None)
+        readable, asked = timelines[ref]
+        if asked is not None and asked < created:
+            return "requested", linked
+        unreadable = unreadable or not readable
+    return ("unreadable" if unreadable else "unrequested"), linked
+
+
+def scope_hits(notes):
+    """The comments and reviews people left on one PR whose prose contains a scope
+    keyword, one `{"url", "by", "kind", "keyword"}` per comment."""
+    hits = []
+    for note in notes:
+        for line in prose_lines(note["body"]):
+            m = SCOPE_RE.search(line)
+            if m:
+                hits.append({"url": note["url"], "by": note["login"], "kind": note["kind"], "keyword": m.group(0).lower()})
+                break
+    return hits
+
+
+def collect_volume(gh, col, since, bot_login=BOT_LOGIN, gate=None):
+    """The volume inputs for the repo of one collect() result: a record per bot PR
+    opened in the window, the bot PRs closed in the window, and the count of bot PRs
+    open now.
+
+    It reuses what collect() read: each PR's file list (M1) and people's comments from
+    the two comment feeds (M4). The reads it adds per repo are one search for the open
+    count (M3), one paged search for the PRs closed in the window (M5), one paged read
+    of each bot PR's reviews (M4), and one paged timeline read per issue closed by a PR
+    opened after the gate (M2)."""
+    repo = col["repo"]
+    qlogin = search_login(bot_login)
+    start, problems = gh.calls, []
+    out = {"repo": repo, "prs": [], "closed": [], "openNow": None, "problems": problems}
+
+    try:
+        data = gh.get("search/issues", {"q": f"repo:{repo} is:pr is:open author:{qlogin}", "per_page": 1})
+        out["openNow"] = int(data.get("total_count") or 0)
+    except GitHubUnavailable as e:
+        problems.append(f"{repo}: open bot PR count failed: {e}")
+
+    try:
+        closed, trunc = gh.paginate(
+            "search/issues", {"q": f"repo:{repo} is:pr author:{qlogin} closed:>={since.strftime('%Y-%m-%d')}"}, items_key="items"
+        )
+        if trunc:
+            problems.append(f"{repo}: closed bot PR list truncated at {gh.max_pages} pages")
+        for pr in closed:
+            closed_at = parse_ts(pr.get("closed_at"))
+            if closed_at is not None and closed_at >= since:
+                out["closed"].append({"url": pr.get("html_url"), "createdAt": pr.get("created_at"), "mergedAt": (pr.get("pull_request") or {}).get("merged_at")})
+    except GitHubUnavailable as e:
+        problems.append(f"{repo}: closed bot PR search failed: {e}")
+
+    notes_by_pr, timelines = {}, {}
+    for note in col.get("feedback") or []:
+        notes_by_pr.setdefault(note["number"], []).append(note)
+    for it in col["items"]:
+        if it["kind"] != "pr":
+            continue
+        notes = list(notes_by_pr.get(it["number"], []))
+        try:
+            reviews, rtrunc = gh.paginate(f"repos/{repo}/pulls/{it['number']}/reviews", {})
+            if rtrunc:
+                problems.append(f"{repo}#{it['number']}: review list truncated")
+            for rv in reviews:
+                login = (rv.get("user") or {}).get("login")
+                if is_person(login, bot_login) and (rv.get("body") or "").strip():
+                    notes.append({"number": it["number"], "kind": "review", "login": login, "url": rv.get("html_url"), "body": rv["body"]})
+        except GitHubUnavailable as e:
+            problems.append(f"{repo}#{it['number']}: reviews unreadable: {e}")
+        non_test, with_tests = pr_size(it["files"]) if it.get("files") is not None else (None, None)
+        state, linked = fix_request_state(gh, it, timelines, problems, bot_login, gate)
+        out["prs"].append(
+            {"url": it["url"], "createdAt": it["created_at"], "nonTestLines": non_test, "lines": with_tests, "request": state, "linkedIssues": linked, "scope": scope_hits(notes)}
+        )
+    out["calls"] = gh.calls - start
+    return out
+
+
+def median(values):
+    return statistics.median(values) if values else None
+
+
+def nearest_rank(values, q):
+    """The q-th percentile of `values` by nearest rank, the method the metrics collector
+    uses for latencies, or None when there are no values."""
+    if not values:
+        return None
+    s = sorted(values)
+    return s[max(0, math.ceil(len(s) * q / 100) - 1)]
+
+
+def week_of(ts):
+    """The UTC date of the Monday that starts the week `ts` falls in."""
+    return (ts - dt.timedelta(days=ts.weekday())).date().isoformat()
+
+
+def summarize_volume(prs, closed, open_now, since, until):
+    """The five volume metrics over one scope (a repo, or all repos pooled) from the
+    records collect_volume() made. Every week of the window has a bucket, so a quiet
+    week shows as zero; the first and last weeks are partial."""
+    measured = [p for p in prs if p["nonTestLines"] is not None]
+    non_test = [p["nonTestLines"] for p in measured]
+    over = sum(1 for n in non_test if n > SIZE_LIMIT_LINES)
+    states = [p["request"] for p in prs]
+    weeks, day = {}, since
+    while day < until:
+        weeks[week_of(day)] = 0
+        day += dt.timedelta(days=7)
+    weeks[week_of(until)] = 0
+    for p in prs:
+        key = week_of(parse_ts(p["createdAt"]))
+        weeks[key] = weeks.get(key, 0) + 1
+    merged = [c for c in closed if c["mergedAt"]]
+    hours = [(parse_ts(c["mergedAt"]) - parse_ts(c["createdAt"])).total_seconds() / 3600 for c in merged]
+    window_weeks = (until - since).total_seconds() / (7 * 86400)
+    scoped = [p for p in prs if p["scope"]]
+    return {
+        "size": {
+            "prs": len(prs),
+            "measured": len(measured),
+            "medianNonTest": median(non_test),
+            "p90NonTest": nearest_rank(non_test, 90),
+            "over100": over,
+            "shareOver100": round(over / len(non_test), 4) if non_test else None,
+            "medianWithTests": median([p["lines"] for p in measured]),
+        },
+        "requests": {
+            "afterGate": len(prs) - states.count("before-gate"),
+            "requested": states.count("requested"),
+            "unrequested": states.count("unrequested"),
+            "unreadable": states.count("unreadable"),
+            "noLinkedIssue": states.count("no-issue"),
+            "beforeGate": states.count("before-gate"),
+            "unrequestedPrs": [p["url"] for p in prs if p["request"] == "unrequested"],
+        },
+        "backlog": {
+            "opened": len(prs),
+            "perWeek": dict(sorted(weeks.items())),
+            "perWeekAverage": round(len(prs) / window_weeks, 1) if window_weeks > 0 else None,
+            "openNow": open_now,
+        },
+        "merges": {
+            "closed": len(closed),
+            "merged": len(merged),
+            "mergeRate": round(len(merged) / len(closed), 4) if closed else None,
+            "medianHoursToMerge": round(median(hours), 1) if hours else None,
+        },
+        "scope": {
+            "prs": len(prs),
+            "withScopeComment": len(scoped),
+            "comments": [dict(h, pr=p["url"]) for p in scoped for h in p["scope"]],
+        },
+    }
+
+
+def build_volume(per_repo, since, until, problems, gate=None):
+    """The report's `volume` part: the five metrics per repo and for all repos pooled,
+    each bot PR's record, the definitions a reader needs, the reads the part added, and
+    its problems. It is incomplete when any GitHub read failed, collect()'s included,
+    because its counts then describe a subset."""
+    gate = FIX_REQUEST_GATE if gate is None else gate
+    pooled = [p for v in per_repo for p in v["prs"]]
+    open_counts = [v["openNow"] for v in per_repo]
+    own = [p for v in per_repo for p in v["problems"]]
+    return {
+        "since": since.isoformat(timespec="seconds"),
+        "until": until.isoformat(timespec="seconds"),
+        "repos": {v["repo"]: summarize_volume(v["prs"], v["closed"], v["openNow"], since, until) for v in per_repo},
+        "all": summarize_volume(pooled, [c for v in per_repo for c in v["closed"]], None if None in open_counts else sum(open_counts), since, until),
+        "prs": [{k: v for k, v in p.items() if k != "scope"} for p in pooled],
+        "definitions": {
+            "testFile": "a directory segment is test or tests, or the basename matches " + ", ".join(TEST_BASENAME_GLOBS),
+            "sizeLimitLines": SIZE_LIMIT_LINES,
+            "fixRequestGate": gate.isoformat(timespec="seconds"),
+            "windowStartsBeforeGate": since < gate,
+            "scopeKeywords": list(SCOPE_KEYWORDS),
+        },
+        "calls": sum(v["calls"] for v in per_repo),
+        "problems": own,
+        "complete": not own and not problems,
+    }
+
+
 # ---------- orchestration ----------
 
 
 def run_all(rep, gh, repos, since, judge, discord_export=None, bot_login=BOT_LOGIN):
     """Collect, then score every rule, containing failures: an exception inside a rule
-    becomes that rule's UNKNOWN, so one broken source cannot blank the rest."""
-    items, problems = [], []
+    becomes that rule's UNKNOWN, so one broken source cannot blank the rest. The PR
+    volume section is computed last into `rep.volume`."""
+    items, problems, collected = [], [], []
     for repo in repos:
         try:
             col = collect(gh, repo, since, bot_login)
@@ -1026,6 +1389,7 @@ def run_all(rep, gh, repos, since, judge, discord_export=None, bot_login=BOT_LOG
             continue
         items.extend(col["items"])
         problems.extend(col["problems"])
+        collected.append(col)
 
     def guarded(check, fn):
         try:
@@ -1070,6 +1434,12 @@ def run_all(rep, gh, repos, since, judge, discord_export=None, bot_login=BOT_LOG
     # Rules are reported in the standard's order regardless of scoring order.
     order = {r["check"]: i for i, r in enumerate(RULES)}
     rep.rules.sort(key=lambda r: order[r["check"]])
+
+    try:
+        per_repo = [collect_volume(gh, col, since, bot_login) for col in collected]
+        rep.volume = build_volume(per_repo, since, utcnow(), problems)
+    except Exception as e:  # noqa: BLE001 — the volume section is not a rule; its failure must not cost the rule scores
+        rep.volume = {"error": f"{type(e).__name__}: {e}", "complete": False}
     return items, problems
 
 
@@ -1120,21 +1490,28 @@ def build_document(rep, started, since, repos, items, problems, judge, gh, bot_l
         "judge": judge.describe(),
         "github": {"calls": gh.calls, "problems": problems},
         "rules": rep.rules,
+        "volume": rep.volume,
     }
 
 
 # ---------- output ----------
 
 
+REPORT_MODE = 0o644
+
+
 def write_atomic(path, text):
     """Temp file, fsync, rename. The metrics collector and the dashboard read these
     files on their own schedule; a half-written file would parse as corrupt exactly
-    when it is read."""
+    when it is read. The collector runs as another user (telegraf on prod), and
+    mkstemp creates the file with mode 0600, so we set REPORT_MODE before the
+    rename makes the file visible."""
     d = os.path.dirname(os.path.abspath(path))
     os.makedirs(d, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=d, prefix=".compliance-check.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            os.fchmod(fh.fileno(), REPORT_MODE)
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())
@@ -1180,6 +1557,54 @@ def write_report(doc, out_dir):
 
 def pct(rate):
     return "—" if rate is None else f"{round(rate * 100)}%"
+
+
+def num(value, unit=""):
+    """A number for the page: thousands separated, at most one decimal, `—` for none."""
+    return "—" if value is None else f"{value:,.1f}".rstrip("0").rstrip(".") + unit
+
+
+def render_volume(vol):
+    """The PR volume section of the page: one row per repo and one for all repos, the
+    definitions behind each column, and links to the largest PRs, the unrequested PRs
+    and the scope comments."""
+    e = html.escape
+    if not vol:
+        return ""
+    if "error" in vol:
+        return f"<h2>PR volume</h2><p>The volume section could not be computed: {e(vol['error'])}</p>"
+    rows = []
+    for name, m in list(vol["repos"].items()) + [("all repos", vol["all"])]:
+        s, r, b, g, sc = m["size"], m["requests"], m["backlog"], m["merges"], m["scope"]
+        asked = r["requested"] + r["unrequested"] + r["unreadable"]
+        rows.append(
+            f"<tr><td>{e(name)}</td><td class='num'>{b['opened']} <small>{num(b['perWeekAverage'])}/week</small></td>"
+            f"<td class='num'>{num(b['openNow'])}</td><td class='num'>{num(s['medianNonTest'])} / {num(s['p90NonTest'])}</td>"
+            f"<td class='num'>{s['over100']}/{s['measured']} <small>{pct(s['shareOver100'])}</small></td><td class='num'>{num(s['medianWithTests'])}</td>"
+            f"<td class='num'>{r['unrequested']}/{asked}</td><td class='num'>{r['noLinkedIssue']}</td>"
+            f"<td class='num'>{g['merged']}/{g['closed']} <small>{pct(g['mergeRate'])}</small></td><td class='num'>{num(g['medianHoursToMerge'], ' h')}</td>"
+            f"<td class='num'>{sc['withScopeComment']}/{sc['prs']}</td></tr>"
+        )
+    d, a = vol["definitions"], vol["all"]
+    gate_note = (
+        f"M2 counts only PRs opened after {e(d['fixRequestGate'])}, when the host's fix gate went live; "
+        f"{a['requests']['beforeGate']} PR(s) in the window are older and not counted."
+        if d["windowStartsBeforeGate"] else "M2 counts every PR opened in the window."
+    )
+    largest = sorted((p for p in vol["prs"] if p["nonTestLines"] is not None), key=lambda p: -p["nonTestLines"])[:10]
+    lists = [
+        ("Largest PRs (non-test lines)", [f"<a href='{e(p['url'])}'>{e(p['url'])}</a> {num(p['nonTestLines'])} lines ({num(p['lines'])} with tests)" for p in largest]),
+        ("PRs nobody asked for (M2)", [f"<a href='{e(u)}'>{e(u)}</a>" for u in a["requests"]["unrequestedPrs"]]),
+        ("Scope comments (M4, keyword matches)", [f"<a href='{e(c['url'])}'>{e(c['pr'])}</a> {e(c['by'])} ({e(c['kind'])}): &ldquo;{e(c['keyword'])}&rdquo;" for c in a["scope"]["comments"][:20]]),
+    ]
+    blocks = "".join(f"<h3>{e(t)}</h3><ol>" + "".join(f"<li>{x}</li>" for x in xs) + "</ol>" for t, xs in lists if xs)
+    weeks = ", ".join(f"{e(k)}: {v}" for k, v in a["backlog"]["perWeek"].items())
+    problems = "".join(f"<li>{e(p)}</li>" for p in vol["problems"][:20])
+    return f"""<h2>PR volume</h2>
+<div class="wrap"><table><thead><tr><th>Repo</th><th>M3 opened</th><th>M3 open now</th><th>M1 non-test lines median / p90</th><th>M1 over {d['sizeLimitLines']}</th><th>M1 median with tests</th><th>M2 unrequested / gated with an issue</th><th>M2 no linked issue</th><th>M5 merged / closed</th><th>M5 median time to merge</th><th>M4 PRs with a scope comment</th></tr></thead>
+<tbody>{''.join(rows)}</tbody></table></div>
+<p class="muted">Bot PRs opened in the window (M1, M2, M3, M4) and closed in the window (M5). M1 counts additions plus deletions; a test file is one where {e(d['testFile'])}. The old baseline was a median of 254 lines with tests. {gate_note} A PR whose description closes no issue is not gated (for example a review fix on a person's PR) and is counted under "no linked issue". M4 is a keyword count over people's reviews, review comments and PR comments ({e(', '.join(d['scopeKeywords']))}); it is approximate both ways. PRs opened per week for all repos (week starting Monday; the first and last weeks are partial): {weeks}. This section made {vol['calls']} GitHub reads{'' if vol['complete'] else '; it is incomplete because a GitHub read failed'}.</p>
+{blocks}{'<h3>Volume source problems</h3><ul>' + problems + '</ul>' if problems else ''}"""
 
 
 def render_html(doc, prev=None):
@@ -1257,8 +1682,25 @@ th {{ background:var(--card); position:sticky; top:0; }} td.num {{ text-align:ri
 {'<h2>UNKNOWN — rules that could not be scored</h2><ul>' + ''.join(unknowns) + '</ul><p>UNKNOWN means the rule could not be scored. That is not a pass.</p>' if unknowns else ''}
 {'<h2>Worst items per rule</h2>' + ''.join(worst) if worst else '<h2>Worst items per rule</h2><p>No failing items.</p>'}
 {'<h2>Source problems</h2><ul>' + problems + '</ul>' if problems else ''}
+{render_volume(doc.get('volume'))}
 </body></html>
 """
+
+
+def volume_line(vol):
+    """One printed line with the volume numbers for all repos, for the task's delivery."""
+    if not vol or "error" in vol:
+        return f"volume: not computed ({(vol or {}).get('error', 'no data')})"
+    a = vol["all"]
+    s, r, b, g, sc = a["size"], a["requests"], a["backlog"], a["merges"], a["scope"]
+    return (
+        f"volume: {b['opened']} bot PRs opened ({num(b['perWeekAverage'])}/week), {num(b['openNow'])} open now; "
+        f"non-test lines median {num(s['medianNonTest'])}, p90 {num(s['p90NonTest'])}, {s['over100']}/{s['measured']} over {SIZE_LIMIT_LINES} "
+        f"(median {num(s['medianWithTests'])} with tests); {r['unrequested']} unrequested of {r['requested'] + r['unrequested'] + r['unreadable']} gated "
+        f"with an issue, {r['noLinkedIssue']} with no linked issue; {g['merged']}/{g['closed']} closed PRs merged, median "
+        f"{num(g['medianHoursToMerge'], ' h')} to merge; {sc['withScopeComment']} PRs with a scope comment (keyword count)"
+        f"{'' if vol['complete'] else '; incomplete'}"
+    )
 
 
 def main(argv=None):
@@ -1305,6 +1747,7 @@ def main(argv=None):
     )
     if c["unknown"]:
         print("UNKNOWN means the rule could not be scored. That is not a pass — fix the cause or this tool is blind to that rule.")
+    print(volume_line(doc.get("volume")))
     return code
 
 

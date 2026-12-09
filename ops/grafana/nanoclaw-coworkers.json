@@ -28,6 +28,290 @@
   "graphTooltip": 1,
   "panels": [
     {
+      "id": 97,
+      "type": "text",
+      "title": "How to read this dashboard",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 6
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Start with the row below: four tiles that say if the fleet is healthy.** All green means nothing to do. The supervisor (an hourly gate plus the supervise-issues tick) finds stuck or failed work and nudges it again by itself; these tiles show whether that loop runs.\n\n| Tile | Red means | Do this |\n|---|---|---|\n| Host up | The NanoClaw host process is down | `systemctl --user status nanoclaw` on the box |\n| Supervisor alive | No supervise tick completed for 4 h, so nothing is nudged | Check the gate task and its container |\n| Failed turns (1 h) | More than 5 \"couldn't answer\" notices: a model or provider outage | Check model capacity; the supervisor retries each hour |\n| Unanswered gate wake | The gate woke the supervisor 2 h ago and no tick answered | The tick is stuck or busy; check its session |\n\nHover the \u24d8 next to any panel title for what it counts and where the number comes from. The rows below are detail for diagnosis."
+      }
+    },
+    {
+      "id": 98,
+      "type": "row",
+      "title": "\u2705 Are we green?",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 99,
+      "type": "stat",
+      "title": "Host up",
+      "description": "1 when the NanoClaw host process runs, 0 when it is down. At 0 no coworker runs and GitHub events are lost.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 6,
+        "h": 5
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "no data",
+          "unit": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"host_up_n\") FROM \"nanoclaw_host\" WHERE $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series"
+        }
+      ]
+    },
+    {
+      "id": 100,
+      "type": "stat",
+      "title": "Supervisor alive",
+      "description": "Time since a supervise-issues tick last completed. Green under 2 h, orange under 4 h, red from 4 h: no tick means no chain is nudged or escalated.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 7,
+        "w": 6,
+        "h": 5
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "no data",
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 7200
+              },
+              {
+                "color": "red",
+                "value": 14400
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"last_tick_age_s\") FROM \"nanoclaw_supervisor\" WHERE $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series"
+        }
+      ]
+    },
+    {
+      "id": 101,
+      "type": "stat",
+      "title": "Failed turns (last 1 h)",
+      "description": "\"Sorry, something went wrong and I couldn't answer\" notices sent by all coworkers in the last hour. Green at 0, orange from 1, red above 5 (a model or provider outage). The supervisor nudges each failed session again on its next tick.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 7,
+        "w": 6,
+        "h": 5
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "no data",
+          "unit": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 6
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"failure_notices\") FROM \"nanoclaw_turn_failures\" WHERE (\"scope\" = 'fleet') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series"
+        }
+      ]
+    },
+    {
+      "id": 102,
+      "type": "stat",
+      "title": "Unanswered gate wake",
+      "description": "How long the oldest hourly gate wake has waited for a supervise tick to complete; 0 when every wake is answered. A tick can take 45 minutes, so green under 1 h, orange under 2 h, red from 2 h.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 7,
+        "w": 6,
+        "h": 5
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "no data",
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 3600
+              },
+              {
+                "color": "red",
+                "value": 7200
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"unanswered_wake_age_s\") FROM \"nanoclaw_supervisor\" WHERE $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series"
+        }
+      ]
+    },
+    {
       "type": "row",
       "title": "Fleet at a glance",
       "id": 1,
@@ -37,7 +321,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 0
+        "y": 12
       }
     },
     {
@@ -52,7 +336,7 @@
         "h": 4,
         "w": 4,
         "x": 0,
-        "y": 1
+        "y": 13
       },
       "fieldConfig": {
         "defaults": {
@@ -115,7 +399,7 @@
         "h": 4,
         "w": 4,
         "x": 4,
-        "y": 1
+        "y": 13
       },
       "fieldConfig": {
         "defaults": {
@@ -185,7 +469,7 @@
         "h": 4,
         "w": 4,
         "x": 8,
-        "y": 1
+        "y": 13
       },
       "fieldConfig": {
         "defaults": {
@@ -240,7 +524,8 @@
           "rawQuery": true,
           "resultFormat": "time_series"
         }
-      ]
+      ],
+      "description": "The longest time any running container has gone without an event, in seconds. A container can be up and still silent: liveness is not progress. Containers stop at the 3 h ceiling, so a value far above 3 h points at a session that the host does not stop."
     },
     {
       "type": "stat",
@@ -254,7 +539,7 @@
         "h": 4,
         "w": 4,
         "x": 12,
-        "y": 1
+        "y": 13
       },
       "fieldConfig": {
         "defaults": {
@@ -317,7 +602,7 @@
         "h": 4,
         "w": 4,
         "x": 16,
-        "y": 1
+        "y": 13
       },
       "fieldConfig": {
         "defaults": {
@@ -387,7 +672,7 @@
         "h": 4,
         "w": 4,
         "x": 20,
-        "y": 1
+        "y": 13
       },
       "fieldConfig": {
         "defaults": {
@@ -435,7 +720,8 @@
           "rawQuery": true,
           "resultFormat": "time_series"
         }
-      ]
+      ],
+      "description": "Bot PRs that are parked while they wait for CI (pending_reviewable_prs rows not yet released). When CI finishes, the row is released and the PR goes to review. A number that only grows means CI results are not arriving."
     },
     {
       "type": "row",
@@ -447,7 +733,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 5
+        "y": 17
       }
     },
     {
@@ -462,7 +748,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 6
+        "y": 18
       },
       "fieldConfig": {
         "defaults": {
@@ -574,7 +860,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 6
+        "y": 18
       },
       "fieldConfig": {
         "defaults": {
@@ -645,7 +931,8 @@
           "resultFormat": "time_series",
           "alias": "Hook events"
         }
-      ]
+      ],
+      "description": "Tool and lifecycle hook events from all coworkers in the last 5 minutes, over time. A drop to near 0 while containers run means the coworkers are stuck or idle."
     },
     {
       "type": "row",
@@ -657,7 +944,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 14
+        "y": 26
       }
     },
     {
@@ -672,7 +959,7 @@
         "h": 10,
         "w": 8,
         "x": 0,
-        "y": 15
+        "y": 27
       },
       "fieldConfig": {
         "defaults": {
@@ -737,7 +1024,7 @@
         "h": 10,
         "w": 8,
         "x": 8,
-        "y": 15
+        "y": 27
       },
       "fieldConfig": {
         "defaults": {
@@ -802,7 +1089,7 @@
         "h": 10,
         "w": 8,
         "x": 16,
-        "y": 15
+        "y": 27
       },
       "fieldConfig": {
         "defaults": {
@@ -867,7 +1154,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 25
+        "y": 37
       },
       "description": "The table view: every value in the row above, readable without colour.",
       "fieldConfig": {
@@ -1014,7 +1301,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 45
+        "y": 57
       }
     },
     {
@@ -1029,7 +1316,7 @@
         "h": 8,
         "w": 8,
         "x": 0,
-        "y": 46
+        "y": 58
       },
       "fieldConfig": {
         "defaults": {
@@ -1162,7 +1449,7 @@
         "h": 8,
         "w": 10,
         "x": 8,
-        "y": 46
+        "y": 58
       },
       "fieldConfig": {
         "defaults": {
@@ -1212,7 +1499,8 @@
           "resultFormat": "time_series",
           "alias": "$tag_reason"
         }
-      ]
+      ],
+      "description": "How many approval decisions carry each reason code (top 15, all time). The reason code says which clause of the approval policy decided the result."
     },
     {
       "type": "bargauge",
@@ -1226,7 +1514,7 @@
         "h": 8,
         "w": 6,
         "x": 18,
-        "y": 46
+        "y": 58
       },
       "fieldConfig": {
         "defaults": {
@@ -1276,7 +1564,8 @@
           "resultFormat": "time_series",
           "alias": "$tag_mode"
         }
-      ]
+      ],
+      "description": "How many approval decisions were made in each mode (for example shadow or enforce), all time."
     },
     {
       "type": "row",
@@ -1288,7 +1577,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 54
+        "y": 66
       }
     },
     {
@@ -1303,7 +1592,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 55
+        "y": 67
       },
       "fieldConfig": {
         "defaults": {
@@ -1519,7 +1808,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 55
+        "y": 67
       },
       "fieldConfig": {
         "defaults": {
@@ -1616,7 +1905,8 @@
           "resultFormat": "time_series",
           "alias": "ERROR"
         }
-      ]
+      ],
+      "description": "New WARN and ERROR lines in the host error log (logs/nanoclaw.error.log) per interval. A step up after a deploy is the first sign of a regression."
     },
     {
       "type": "row",
@@ -1628,7 +1918,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 63
+        "y": 75
       }
     },
     {
@@ -1643,7 +1933,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 64
+        "y": 76
       },
       "fieldConfig": {
         "defaults": {
@@ -1781,7 +2071,7 @@
         "h": 4,
         "w": 3,
         "x": 12,
-        "y": 64
+        "y": 76
       },
       "fieldConfig": {
         "defaults": {
@@ -1848,7 +2138,8 @@
           "rawQuery": true,
           "resultFormat": "time_series"
         }
-      ]
+      ],
+      "description": "1 when the GitHub webhook receiver on port 3841 accepts a connection, 0 when it does not. At 0, GitHub events are lost (GitHub does not retry)."
     },
     {
       "type": "stat",
@@ -1862,7 +2153,7 @@
         "h": 4,
         "w": 3,
         "x": 15,
-        "y": 64
+        "y": 76
       },
       "fieldConfig": {
         "defaults": {
@@ -1929,7 +2220,8 @@
           "rawQuery": true,
           "resultFormat": "time_series"
         }
-      ]
+      ],
+      "description": "1 when the NanoClaw dashboard on port 3737 accepts a connection, 0 when it does not."
     },
     {
       "type": "stat",
@@ -1943,7 +2235,7 @@
         "h": 4,
         "w": 3,
         "x": 18,
-        "y": 64
+        "y": 76
       },
       "fieldConfig": {
         "defaults": {
@@ -2010,7 +2302,8 @@
           "rawQuery": true,
           "resultFormat": "time_series"
         }
-      ]
+      ],
+      "description": "1 when InfluxDB on port 8086 accepts a connection, 0 when it does not. At 0, this dashboard gets no new data."
     },
     {
       "type": "stat",
@@ -2024,7 +2317,7 @@
         "h": 4,
         "w": 3,
         "x": 21,
-        "y": 64
+        "y": 76
       },
       "fieldConfig": {
         "defaults": {
@@ -2079,7 +2372,8 @@
           "rawQuery": true,
           "resultFormat": "time_series"
         }
-      ]
+      ],
+      "description": "GPU temperature from nvidia-smi, in \u00b0C."
     },
     {
       "type": "stat",
@@ -2093,7 +2387,7 @@
         "h": 4,
         "w": 3,
         "x": 12,
-        "y": 68
+        "y": 80
       },
       "fieldConfig": {
         "defaults": {
@@ -2159,7 +2453,7 @@
         "h": 4,
         "w": 3,
         "x": 15,
-        "y": 68
+        "y": 80
       },
       "fieldConfig": {
         "defaults": {
@@ -2214,7 +2508,8 @@
           "rawQuery": true,
           "resultFormat": "time_series"
         }
-      ]
+      ],
+      "description": "How long one run of the metrics collector took, in ms. It runs every 60 s; a run near 60 000 ms means points arrive late or not at all."
     },
     {
       "type": "stat",
@@ -2228,7 +2523,7 @@
         "h": 4,
         "w": 3,
         "x": 18,
-        "y": 68
+        "y": 80
       },
       "fieldConfig": {
         "defaults": {
@@ -2276,7 +2571,8 @@
           "rawQuery": true,
           "resultFormat": "time_series"
         }
-      ]
+      ],
+      "description": "Questions from coworkers that wait for an operator answer (pending_questions rows). Each one blocks the session that asked."
     },
     {
       "type": "stat",
@@ -2290,7 +2586,7 @@
         "h": 4,
         "w": 3,
         "x": 21,
-        "y": 68
+        "y": 80
       },
       "fieldConfig": {
         "defaults": {
@@ -2338,7 +2634,8 @@
           "rawQuery": true,
           "resultFormat": "time_series"
         }
-      ]
+      ],
+      "description": "PRs bound to the session that owns them. GitHub events on a mapped PR go straight to that session; an unmapped PR event is dropped."
     },
     {
       "id": 33,
@@ -2348,7 +2645,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 72
+        "y": 84
       },
       "collapsed": false,
       "panels": []
@@ -2365,7 +2662,7 @@
         "h": 5,
         "w": 4,
         "x": 0,
-        "y": 73
+        "y": 85
       },
       "targets": [
         {
@@ -2402,7 +2699,7 @@
         "h": 5,
         "w": 4,
         "x": 4,
-        "y": 73
+        "y": 85
       },
       "targets": [
         {
@@ -2456,7 +2753,7 @@
         "h": 5,
         "w": 4,
         "x": 8,
-        "y": 73
+        "y": 85
       },
       "targets": [
         {
@@ -2509,7 +2806,7 @@
         "h": 5,
         "w": 4,
         "x": 12,
-        "y": 73
+        "y": 85
       },
       "targets": [
         {
@@ -2562,7 +2859,7 @@
         "h": 5,
         "w": 4,
         "x": 16,
-        "y": 73
+        "y": 85
       },
       "targets": [
         {
@@ -2616,7 +2913,7 @@
         "h": 5,
         "w": 4,
         "x": 20,
-        "y": 73
+        "y": 85
       },
       "targets": [
         {
@@ -2652,7 +2949,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 73
+        "y": 85
       },
       "targets": [
         {
@@ -2689,7 +2986,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 73
+        "y": 85
       },
       "targets": [
         {
@@ -2726,7 +3023,7 @@
         "h": 5,
         "w": 6,
         "x": 0,
-        "y": 80
+        "y": 92
       },
       "targets": [
         {
@@ -2771,7 +3068,7 @@
         "h": 5,
         "w": 6,
         "x": 6,
-        "y": 80
+        "y": 92
       },
       "targets": [
         {
@@ -2824,7 +3121,7 @@
         "h": 5,
         "w": 12,
         "x": 12,
-        "y": 80
+        "y": 92
       },
       "targets": [
         {
@@ -2858,7 +3155,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 35
+        "y": 47
       }
     },
     {
@@ -2873,7 +3170,7 @@
         "h": 9,
         "w": 14,
         "x": 0,
-        "y": 36
+        "y": 48
       },
       "description": "Each coworker's configured model tier, from container_configs (the value `ncl groups config update --model` writes, materialized to container.json and passed to the SDK as the query model). An empty Model means the group inherits the host/provider default, shown as tier 'default' rather than a guessed tier. Activity (5m) is the rolling hook-event count \u2014 an approximate turn/work proxy, NOT billed cost. Scan the Tier column for drift. Current state: reads only the last 5 minutes, so a coworker that changed provider or tier shows once, with its new value.",
       "fieldConfig": {
@@ -3033,7 +3330,7 @@
         "h": 9,
         "w": 5,
         "x": 14,
-        "y": 36
+        "y": 48
       },
       "description": "Sum of the 5m hook-event activity across all coworkers on each model tier (collector-side rollup, measurement nanoclaw_tier). Shows how the fleet's work splits across opus / sonnet / haiku / default. Activity is a turn/work proxy, not billed cost. Current state: reads only the last 5 minutes, so a coworker that changed provider or tier shows once, with its new value.",
       "fieldConfig": {
@@ -3098,7 +3395,7 @@
         "h": 9,
         "w": 5,
         "x": 19,
-        "y": 36
+        "y": 48
       },
       "description": "How many coworkers are configured on each model tier right now (nanoclaw_tier.coworkers). Makes tiering drift obvious: if a coworker flips opus\u2194sonnet, the bar counts move. Current state: reads only the last 5 minutes, so a coworker that changed provider or tier shows once, with its new value.",
       "fieldConfig": {
@@ -3160,7 +3457,7 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 90
+        "y": 102
       },
       "panels": []
     },
@@ -3176,7 +3473,7 @@
         "h": 4,
         "w": 5,
         "x": 0,
-        "y": 91
+        "y": 103
       },
       "fieldConfig": {
         "defaults": {
@@ -3239,7 +3536,7 @@
         "h": 4,
         "w": 5,
         "x": 5,
-        "y": 91
+        "y": 103
       },
       "fieldConfig": {
         "defaults": {
@@ -3302,7 +3599,7 @@
         "h": 4,
         "w": 5,
         "x": 19,
-        "y": 91
+        "y": 103
       },
       "fieldConfig": {
         "defaults": {
@@ -3365,7 +3662,7 @@
         "h": 4,
         "w": 5,
         "x": 10,
-        "y": 91
+        "y": 103
       },
       "fieldConfig": {
         "defaults": {
@@ -3428,7 +3725,7 @@
         "h": 4,
         "w": 4,
         "x": 15,
-        "y": 91
+        "y": 103
       },
       "fieldConfig": {
         "defaults": {
@@ -3491,7 +3788,7 @@
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 95
+        "y": 107
       },
       "fieldConfig": {
         "defaults": {
@@ -3593,7 +3890,7 @@
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 95
+        "y": 107
       },
       "fieldConfig": {
         "defaults": {
@@ -3658,7 +3955,7 @@
         "h": 10,
         "w": 24,
         "x": 0,
-        "y": 103
+        "y": 115
       },
       "description": "Per-session breakdown, top-100 by USD (collector cardinality cap; overflow count emitted as scope=session_overflow).",
       "fieldConfig": {
@@ -3742,7 +4039,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 113,
+        "y": 125,
         "w": 24,
         "h": 1
       },
@@ -3759,7 +4056,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 114,
+        "y": 126,
         "w": 3,
         "h": 4
       },
@@ -3840,7 +4137,7 @@
       },
       "gridPos": {
         "x": 3,
-        "y": 114,
+        "y": 126,
         "w": 3,
         "h": 4
       },
@@ -3905,7 +4202,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 114,
+        "y": 126,
         "w": 3,
         "h": 4
       },
@@ -3969,7 +4266,7 @@
       },
       "gridPos": {
         "x": 9,
-        "y": 114,
+        "y": 126,
         "w": 3,
         "h": 4
       },
@@ -4033,7 +4330,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 114,
+        "y": 126,
         "w": 3,
         "h": 4
       },
@@ -4098,7 +4395,7 @@
       },
       "gridPos": {
         "x": 15,
-        "y": 114,
+        "y": 126,
         "w": 3,
         "h": 4
       },
@@ -4162,7 +4459,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 114,
+        "y": 126,
         "w": 3,
         "h": 4
       },
@@ -4218,7 +4515,7 @@
       },
       "gridPos": {
         "x": 21,
-        "y": 114,
+        "y": 126,
         "w": 3,
         "h": 4
       },
@@ -4278,7 +4575,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 118,
+        "y": 130,
         "w": 12,
         "h": 8
       },
@@ -4366,7 +4663,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 118,
+        "y": 130,
         "w": 12,
         "h": 8
       },
@@ -4460,7 +4757,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 126,
+        "y": 138,
         "w": 12,
         "h": 8
       },
@@ -4554,7 +4851,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 126,
+        "y": 138,
         "w": 12,
         "h": 8
       },
@@ -4632,7 +4929,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 134,
+        "y": 146,
         "w": 12,
         "h": 8
       },
@@ -4721,7 +5018,7 @@
       "title": "Firing NanoClaw alerts",
       "gridPos": {
         "x": 12,
-        "y": 134,
+        "y": 146,
         "w": 12,
         "h": 8
       },
@@ -4755,7 +5052,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 142,
+        "y": 154,
         "w": 6,
         "h": 4
       },
@@ -4814,7 +5111,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 142,
+        "y": 154,
         "w": 6,
         "h": 4
       },
@@ -4881,7 +5178,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 142,
+        "y": 154,
         "w": 12,
         "h": 8
       },
@@ -4984,7 +5281,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 150,
+        "y": 162,
         "w": 6,
         "h": 4
       },
@@ -5043,7 +5340,7 @@
       },
       "gridPos": {
         "x": 6,
-        "y": 150,
+        "y": 162,
         "w": 18,
         "h": 8
       },
@@ -5115,7 +5412,7 @@
       "collapsed": false,
       "gridPos": {
         "x": 0,
-        "y": 158,
+        "y": 170,
         "w": 24,
         "h": 1
       },
@@ -5132,7 +5429,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 159,
+        "y": 171,
         "w": 5,
         "h": 4
       },
@@ -5196,7 +5493,7 @@
       },
       "gridPos": {
         "x": 5,
-        "y": 159,
+        "y": 171,
         "w": 5,
         "h": 4
       },
@@ -5260,7 +5557,7 @@
       },
       "gridPos": {
         "x": 10,
-        "y": 159,
+        "y": 171,
         "w": 4,
         "h": 4
       },
@@ -5317,14 +5614,14 @@
       "id": 82,
       "type": "stat",
       "title": "Last completed supervise tick",
-      "description": "Time since a supervise-issues tick last saved supervisor-state.json. A tick that dies (for example on a 429) does not save, so this grows even while the gate wakes the agent every hour.",
+      "description": "Time since a supervise-issues tick last completed: the newest of savedAt, ran_at and at in supervisor-state.json. A tick that dies (for example on a 429) stamps none, so this grows even while the gate wakes the agent every hour.",
       "datasource": {
         "type": "influxdb",
         "uid": "PF3A0F3054C0DA367"
       },
       "gridPos": {
         "x": 14,
-        "y": 159,
+        "y": 171,
         "w": 5,
         "h": 4
       },
@@ -5389,7 +5686,7 @@
       },
       "gridPos": {
         "x": 19,
-        "y": 159,
+        "y": 171,
         "w": 5,
         "h": 4
       },
@@ -5444,7 +5741,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 163,
+        "y": 175,
         "w": 12,
         "h": 8
       },
@@ -5519,7 +5816,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 163,
+        "y": 175,
         "w": 6,
         "h": 8
       },
@@ -5581,7 +5878,7 @@
       },
       "gridPos": {
         "x": 18,
-        "y": 163,
+        "y": 175,
         "w": 6,
         "h": 8
       },
@@ -5632,6 +5929,979 @@
           }
         },
         "overrides": []
+      }
+    },
+    {
+      "id": 87,
+      "type": "row",
+      "title": "\u23f1 Bot reply time (person \u2192 bot)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 183,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 88,
+      "type": "stat",
+      "title": "L1 new issue: reply time (7d)",
+      "description": "L1: a person opens an issue -> the bot's first comment. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. No target yet: set after one week of data.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 184,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L1' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p50"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L1' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p90"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 89,
+      "type": "stat",
+      "title": "L2 issue follow-up: reply time (7d)",
+      "description": "L2: a person comments on an issue the bot already spoke on -> the bot's next comment. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. No target yet: set after one week of data.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 184,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L2' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p50"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L2' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p90"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 90,
+      "type": "stat",
+      "title": "L3 review on bot PR: reply time (7d)",
+      "description": "L3: a person reviews a bot PR (review or inline comments, counted once) -> the bot's next comment, review reply or push. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. No target yet: set after one week of data.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 184,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L3' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p50"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L3' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p90"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 91,
+      "type": "stat",
+      "title": "L4 bot PR thread: reply time (7d)",
+      "description": "L4: a person comments in a bot PR's conversation -> the bot's next comment or review reply. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. No target yet: set after one week of data.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 184,
+        "w": 6,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L4' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p50"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L4' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "p90"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 92,
+      "type": "timeseries",
+      "title": "p90 reply time by metric (rolling 7d)",
+      "description": "p90 of the wait for each metric over the person's events of the preceding 7 days. L1: a person opens an issue -> the bot's first comment. L2: a person comments on an issue the bot already spoke on -> the bot's next comment. L3: a person reviews a bot PR (review or inline comments, counted once) -> the bot's next comment, review reply or push. L4: a person comments in a bot PR's conversation -> the bot's next comment or review reply.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 188,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L1' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L1 new issue"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L2' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L2 issue follow-up"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L3' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L3 review on bot PR"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p90_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L4' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L4 bot PR thread"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 93,
+      "type": "timeseries",
+      "title": "p50 reply time by metric (rolling 7d)",
+      "description": "Median wait for each metric over the person's events of the preceding 7 days.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 188,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L1' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L1 new issue"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L2' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L2 issue follow-up"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L3' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L3 review on bot PR"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT max(\"p50_s\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L4' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter GROUP BY time($__interval) fill(none)",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L4 bot PR thread"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "fillOpacity": 10,
+            "lineWidth": 2
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 94,
+      "type": "stat",
+      "title": "No reply within 24 h (7d)",
+      "description": "Events of the last 7 days the bot answered after more than 24 h, or not at all once 24 h passed. L2 includes people talking to each other on an issue the bot is in, so it is never zero.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 196,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"late_24h\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L1' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L1"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"late_24h\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L2' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L2"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"late_24h\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L3' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L3"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"late_24h\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L4' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L4"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 95,
+      "type": "stat",
+      "title": "Waiting now (< 24 h, no reply yet)",
+      "description": "Events younger than 24 h that the bot has not answered yet.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 196,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"waiting\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L1' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L1"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"waiting\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L2' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L2"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"waiting\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L3' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L3"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"waiting\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L4' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L4"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 96,
+      "type": "stat",
+      "title": "Answered events (7d)",
+      "description": "How many events each percentile is computed over. A p90 over a handful of events is noise.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 196,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"answered\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L1' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L1"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"answered\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L2' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L2"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"answered\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L3' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L3"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "influxdb",
+            "uid": "PF3A0F3054C0DA367"
+          },
+          "query": "SELECT last(\"answered\") FROM \"nanoclaw_reply_latency\" WHERE (\"metric\" = 'L4' AND \"window\" = '7d' AND \"repo\" = 'all') AND $timeFilter",
+          "rawQuery": true,
+          "resultFormat": "time_series",
+          "alias": "L4"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "justifyMode": "center"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 103,
+      "type": "row",
+      "title": "Maintainer asks: PR volume and size",
+      "gridPos": {
+        "x": 0,
+        "y": 200,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 104,
+      "type": "stat",
+      "title": "Non-test lines per bot PR (30d)",
+      "description": "Median and p90 of additions plus deletions outside test files per bot PR (test files are the ones the PR size-warning hook skips). Red from 100 lines, the size maintainers asked for. Values come from the last weekly compliance run (compliance-check latest.json, volume part) over the bot PRs opened in its 30-day window, all repos.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 201,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "SELECT last(\"size_median_non_test\") AS \"median\", last(\"size_p90_non_test\") AS \"p90\" FROM \"nanoclaw_compliance_volume\" WHERE \"repo\" = 'all' AND $timeFilter",
+          "rawQuery": true,
+          "alias": "$col"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 100
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 105,
+      "type": "stat",
+      "title": "Bot PRs over 100 non-test lines (30d)",
+      "description": "Share of bot PRs with more than 100 non-test lines. Red from 50%. Values come from the last weekly compliance run (compliance-check latest.json, volume part) over the bot PRs opened in its 30-day window, all repos.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 201,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "SELECT last(\"size_share_over_100\") FROM \"nanoclaw_compliance_volume\" WHERE \"repo\" = 'all' AND $timeFilter",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.5
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 106,
+      "type": "stat",
+      "title": "Bot PRs with no fix request (30d)",
+      "description": "Bot PRs opened after the fix-request gate went live (2026-12-08) that close an issue no maintainer asked the bot to fix (no bot-fix label from a person, no '@bot fix' comment from a member). Target 0: red from 1. A PR that closes no issue is not gated and not counted; the compliance report lists the PRs. Values come from the last weekly compliance run (compliance-check latest.json, volume part) over the bot PRs opened in its 30-day window, all repos.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 201,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "SELECT last(\"req_unrequested\") FROM \"nanoclaw_compliance_volume\" WHERE \"repo\" = 'all' AND $timeFilter",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 107,
+      "type": "stat",
+      "title": "Bot PRs per week (30d)",
+      "description": "Bot PRs opened per week, as the 30-day count divided by about 4.3, and bot PRs open now. Open now is left out when any repo's open count could not be read. Values come from the last weekly compliance run (compliance-check latest.json, volume part) over the bot PRs opened in its 30-day window, all repos.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 205,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "SELECT last(\"prs_per_week\") AS \"per week\", last(\"open_now\") AS \"open now\" FROM \"nanoclaw_compliance_volume\" WHERE \"repo\" = 'all' AND $timeFilter",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 108,
+      "type": "stat",
+      "title": "Bot PR merge rate (30d)",
+      "description": "Share of the closed bot PRs that were merged. Values come from the last weekly compliance run (compliance-check latest.json, volume part) over the bot PRs opened in its 30-day window, all repos.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 205,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "SELECT last(\"merge_rate\") FROM \"nanoclaw_compliance_volume\" WHERE \"repo\" = 'all' AND $timeFilter",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 109,
+      "type": "stat",
+      "title": "Median hours to merge (30d)",
+      "description": "Median hours from open to merge for the merged bot PRs. Values come from the last weekly compliance run (compliance-check latest.json, volume part) over the bot PRs opened in its 30-day window, all repos.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 205,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "SELECT last(\"median_hours_to_merge\") FROM \"nanoclaw_compliance_volume\" WHERE \"repo\" = 'all' AND $timeFilter",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "h",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        }
       }
     }
   ],
