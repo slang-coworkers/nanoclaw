@@ -22,6 +22,7 @@ import {
   EVAL_SANDBOX_GATE_MATCHER,
   GITHUB_COMMENT_BODY_GATE_CMD,
   GITHUB_COMMENT_BODY_GATE_MATCHER,
+  PR_SIZE_GATE_CMD,
   REVIEW_LENGTH_GATE_CMD,
   REVIEW_LENGTH_GATE_MATCHER,
   buildMounts,
@@ -146,6 +147,18 @@ describe('overlay hook registration', () => {
     const hooks = (JSON.parse(fs.readFileSync(settingsFile, 'utf-8')) as { hooks: Record<string, HookEntry[]> }).hooks;
     expect(count(hooks.PreToolUse, 'gate-pr-description.sh')).toBe(1);
     expect(hooks.PreToolUse[0]).toMatchObject({ matcher: 'Bash' });
+  });
+
+  it('registers gate-pr-size.sh as a PostToolUse Bash hook for every group, once', async () => {
+    // A warning after the tool, never a PreToolUse refusal: the PR is created either way.
+    // The timeout covers the hook's GitHub read of the PR's files (8 s at most).
+    let hooks = await settingsAfterSpawn();
+    expect(count(hooks.PostToolUse, 'gate-pr-size.sh')).toBe(1);
+    expect(count(hooks.PreToolUse, 'gate-pr-size.sh')).toBe(0);
+    const entry = hooks.PostToolUse.find((e) => e.hooks?.some((h) => h.command?.includes('gate-pr-size.sh')));
+    expect(entry).toMatchObject({ matcher: 'Bash', hooks: [{ command: PR_SIZE_GATE_CMD, timeout: 10 }] });
+    hooks = await settingsAfterSpawn({ disable_overlays: 1 });
+    expect(count(hooks.PostToolUse, 'gate-pr-size.sh')).toBe(1);
   });
 
   it('registers gate-eval-sandbox.sh as a PreToolUse hook for every group, once', async () => {
