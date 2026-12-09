@@ -1406,4 +1406,3 @@ class ContinueTest(unittest.TestCase):
     def test_handover_for_another_deployment_is_refused(self) -> None:
         self.handover(deployment="other-dep")
         self.refused("is for another deployment")
-
