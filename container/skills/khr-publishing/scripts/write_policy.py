@@ -4,18 +4,26 @@ This is the in-process half of the guard on publisher writes. The gateway half i
 the ``khr-publisher`` rule list in ``container/spines/khr/gateway-rules.json``;
 ``tests/test_gateway_rules.py`` checks that the two agree.
 
-``publish.py`` makes exactly three kinds of write:
+``publish.py`` and ``reply.py`` make exactly these kinds of write:
 
 - a smart-HTTP ``git push`` (``git-receive-pack``) of one ``khr/<job>/<repo>``
   topic branch, leased, never a delete or a bare force;
 - ``POST /projects/<id>/merge_requests`` to create a Draft MR from that topic;
 - ``POST /projects/<id>/(issues|merge_requests)/<iid>/notes`` for the job note,
-  or a reply for a request that ended without a publish;
+  a reply for a request that ended without a publish, or the status note (the
+  acknowledgement);
+- ``PUT /projects/<id>/(issues|merge_requests)/<iid>/notes/<note>`` with only a
+  ``body`` that is a status note (``STATUS_NOTE``): the edit of its ``Job
+  status:`` line as the job moves on;
 - ``POST /todos/<id>/mark_as_done`` for the one to-do of the request that just
-  ended (never ``POST /todos/mark_as_done``, which marks every to-do done).
+  ended (never ``POST /todos/mark_as_done``, which marks every to-do done);
+- ``POST /projects/<id>/(issues|merge_requests)/<iid>/notes/<note>/award_emoji``
+  with exactly ``{"name": "eyes"}``: the emoji acknowledgement on a request's
+  own note (``ackStyle`` ``emoji`` or ``note+emoji``).
 
-Everything else is refused before it reaches the network: every ``PUT``,
-``PATCH`` and ``DELETE``, every other ``POST``, and, whatever the method, every
+Everything else is refused before it reaches the network: every other
+``PUT``, every ``PATCH`` and ``DELETE``, every other ``POST``, and, whatever the
+method, every
 approve, unapprove, approval-rule, merge, rebase or auto-merge endpoint. A bot
 never approves or merges an MR (owner rule).
 
@@ -43,6 +51,33 @@ API_WRITES: tuple[tuple[str, re.Pattern[str], str], ...] = (
         "note",
     ),
     ("POST", re.compile(r"^/todos/[1-9][0-9]*/mark_as_done$"), "todo"),
+    (
+        "POST",
+        re.compile(
+            r"^/projects/[1-9][0-9]*/(?:issues|merge_requests)/[1-9][0-9]*"
+            r"/notes/[1-9][0-9]*/award_emoji$"
+        ),
+        "award",
+    ),
+    (
+        "PUT",
+        re.compile(
+            r"^/projects/[1-9][0-9]*/(?:issues|merge_requests)/[1-9][0-9]*"
+            r"/notes/[1-9][0-9]*$"
+        ),
+        "edit",
+    ),
+)
+
+#: The only award emoji the publisher may give: the acknowledgement.
+ACK_EMOJI = "eyes"
+
+#: The only note body an edit may write: the source bot's status note, whose
+#: ``Job status:`` line changes as the job moves on (``status_note.py``).
+STATUS_NOTE = re.compile(
+    r"khrbot accepted this request as `[^`\n]+`\.\n\n"
+    r"Job status: [a-z]+\n\n"
+    r"<!-- khrbot:ack:[A-Za-z0-9._:-]+ -->"
 )
 
 #: Path segments that approve, merge or change approval state. Refused for every
@@ -71,6 +106,8 @@ BODY_KEYS = {
     "mr": {"source_branch", "target_branch", "title", "remove_source_branch", "squash"},
     "note": {"body"},
     "todo": set(),
+    "award": {"name"},
+    "edit": {"body"},
 }
 
 #: Hard ceiling on writes in one run, whatever the plan says.
@@ -93,7 +130,7 @@ def _views(path: str) -> list[str]:
 
 
 def check_api(method: str, path: str, body: dict[str, Any] | None) -> str | None:
-    """Return the write kind (``mr``/``note``/``todo``), None for a read, or raise WriteRefused."""
+    """Return the write kind (``mr``/``note``/``todo``/``award``/``edit``), None for a read, or raise WriteRefused."""
     method = method.upper()
     # Reads name a project by its quoted path (``grp%2Fdocs``), so only the path
     # as sent is checked for them; writes are by numeric id, so every decoded view.
@@ -119,8 +156,13 @@ def check_api(method: str, path: str, body: dict[str, Any] | None) -> str | None
                 )
             if kind == "mr":
                 _check_mr_body(body)
+            elif kind == "award":
+                if body["name"] != ACK_EMOJI:
+                    raise WriteRefused(f"the only award emoji is {ACK_EMOJI!r}")
             elif not isinstance(body["body"], str):
                 raise WriteRefused("note body must be text")
+            elif kind == "edit" and not STATUS_NOTE.fullmatch(body["body"]):
+                raise WriteRefused("an edit writes only a status note")
             return kind
     raise WriteRefused(f"{method} {bare} is not in the publisher write allowlist")
 

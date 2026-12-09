@@ -75,6 +75,7 @@ CREATE TABLE IF NOT EXISTS requests (
   handover_state TEXT,
   handover_json TEXT,
   handover_deployment TEXT,
+  ack_state TEXT,
   first_seen TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (project_id, note_id)
@@ -202,6 +203,7 @@ class Store:
         for table, column in (
             ("requests", "injection_id"),
             ("requests", "handover_deployment"),
+            ("requests", "ack_state"),
             ("snapshot_progress", "previous_ids"),
             ("pending_replies", "deployment_id"),
             ("source_publications", "deployment_id"),
@@ -393,15 +395,39 @@ class Store:
             )
 
     def set_status(
-        self, project_id: int, note_id: int, status: str, reason: str | None = None
+        self,
+        project_id: int,
+        note_id: int,
+        status: str,
+        reason: str | None = None,
+        ack_state: str | None = None,
     ) -> None:
+        """``ack_state`` (when given) is written in the same transaction."""
         with self.tx():
             self._unqueue(project_id, note_id)
             self.db.execute(
                 "UPDATE requests SET status = ?, reason = COALESCE(?, reason), "
+                "ack_state = COALESCE(?, ack_state), "
                 "updated_at = ? WHERE project_id = ? AND note_id = ?",
-                (status, reason, now_iso(), project_id, note_id),
+                (status, reason, ack_state, now_iso(), project_id, note_id),
             )
+
+    def set_ack_state(self, project_id: int, note_id: int, state: str) -> None:
+        """The last job state intake queued for the request's status note."""
+        with self.tx():
+            self.db.execute(
+                "UPDATE requests SET ack_state = ?, updated_at = ? "
+                "WHERE project_id = ? AND note_id = ?",
+                (state, now_iso(), project_id, note_id),
+            )
+
+    def ack_rows(self, state: str) -> list[sqlite3.Row]:
+        """Injected live requests whose status note intake last moved to ``state``."""
+        return self.db.execute(
+            "SELECT * FROM requests WHERE origin = 'intake' AND status = 'injected' "
+            "AND ack_state = ? ORDER BY project_id, note_id",
+            (state,),
+        ).fetchall()
 
     def delete_intent(self, project_id: int, note_id: int) -> None:
         """Remove an intent when nothing was sent, so a later poll can retry it."""
@@ -413,12 +439,13 @@ class Store:
             )
 
     def reconcile_intents(
-        self, confirmed: Any = lambda row: False
+        self, confirmed: Any = lambda row: False, ack: bool = False
     ) -> list[tuple[sqlite3.Row, str]]:
         """Settle every leftover ``intent``. Call under the lock.
 
         An intent whose line the host already accepted (``confirmed(row)``)
-        becomes ``injected``. Every other one becomes ``needs-operator``.
+        becomes ``injected`` (with ``ack``: and owes its acknowledgement,
+        ``ack_state`` ``pending``). Every other one becomes ``needs-operator``.
         """
         rows = self.db.execute(
             "SELECT * FROM requests WHERE status = 'intent'"
@@ -432,7 +459,13 @@ class Store:
                 if ok
                 else "interrupted between intent and done"
             )
-            self.set_status(row["project_id"], row["note_id"], status, reason)
+            self.set_status(
+                row["project_id"],
+                row["note_id"],
+                status,
+                reason,
+                ack_state="pending" if ok and ack else None,
+            )
             settled.append((row, status))
         return settled
 

@@ -48,12 +48,20 @@ In this order. "All six" is khrbotnv, orchestrator, khr-publisher, Default Agent
 | 4 | `khr-publisher-mr-draft-only` | C1 C2 | block | khr-publisher | `POST /api/v4/projects/*/merge_requests` when body `title` is not `Draft: *` |
 | 5 | `khr-publisher-no-mark-all-done` | C1 C2 | block | khr-publisher | `POST /api/v4/todos/mark_as_done*` (mark every to-do done) |
 | 5a | `khr-publisher-no-encoded-api-write` | C1 C2 | block | khr-publisher | `POST PUT PATCH DELETE /api/v4/*%*`: publish.py writes by numeric id and never needs `%`; an encoded `..` would otherwise let a scratch path reach a real project |
+| 5b | `khr-publisher-award-eyes-only` | C1 C2 | block | khr-publisher | `POST /api/v4/projects/*/(issues\|merge_requests)/*/notes/*/award_emoji` when body `name` is not `eyes` |
+| 5c | `khr-publisher-no-query-write` | C1 C2 | block | khr-publisher | `POST PUT PATCH DELETE /api/v4/*?*`: publish.py never sends a query string on a write |
+| 5d | `khr-publisher-status-note-only` | C1 C2 | block | khr-publisher | `PUT /api/v4/projects/*/(issues\|merge_requests)/*/notes/*` when body `body` is not ``khrbot accepted this request as `*`.*Job status: *<!-- khrbot:ack:* -->`` |
+| 5e | `khr-publisher-status-no-slash` | C1 C2 | block | khr-publisher | `PUT /api/v4/projects/*/(issues\|merge_requests)/*/notes/*` when body `body` has a line that starts with `/` (a quick action) |
 | 6 | `khr-publisher-scratch-push` | C1 | allow, **approval** | khr-publisher | `POST /${SCRATCH_PROJECT_PATH}.git/git-receive-pack` |
 | 7 | `khr-publisher-scratch-mr` | C1 | allow, **approval** | khr-publisher | `POST /api/v4/projects/${SCRATCH_PROJECT_ID}/merge_requests` |
 | 8 | `khr-publisher-scratch-note` | C1 | allow, **approval** | khr-publisher | `POST /api/v4/projects/${SCRATCH_PROJECT_ID}/(issues\|merge_requests)/*/notes` |
+| 8a | `khr-publisher-scratch-award` | C1 | allow, **approval** | khr-publisher | `POST /api/v4/projects/${SCRATCH_PROJECT_ID}/(issues\|merge_requests)/*/notes/*/award_emoji` |
+| 8b | `khr-publisher-scratch-status-note` | C1 | allow, **approval** | khr-publisher | `PUT /api/v4/projects/${SCRATCH_PROJECT_ID}/(issues\|merge_requests)/*/notes/*` |
 | 9 | `khr-publisher-push` | C2 | allow, **approval** | khr-publisher | `POST /*.git/git-receive-pack` (and its discovery `GET`) |
 | 10 | `khr-publisher-mr` | C2 | allow, **approval** | khr-publisher | `POST /api/v4/projects/*/merge_requests` |
 | 11 | `khr-publisher-note` | C2 | allow, **approval** | khr-publisher | `POST /api/v4/projects/*/issues/*/notes`, `POST /api/v4/projects/*/merge_requests/*/notes` |
+| 11a | `khr-publisher-award` | C2 | allow, **approval** | khr-publisher | `POST /api/v4/projects/*/issues/*/notes/*/award_emoji`, `POST /api/v4/projects/*/merge_requests/*/notes/*/award_emoji` |
+| 11b | `khr-publisher-status-note` | C2 | allow, **approval** | khr-publisher | `PUT /api/v4/projects/*/issues/*/notes/*`, `PUT /api/v4/projects/*/merge_requests/*/notes/*` |
 | 12 | `khr-publisher-todo-done` | C1 C2 | allow | khr-publisher | `POST /api/v4/todos/*/mark_as_done` |
 | 13 | `khr-gitlab-no-write` | all | block | all six | `POST PUT PATCH DELETE /api/*`; every method on `*/git-receive-pack` |
 | 14 | `khr-khrbotnv-allow` | all | allow | khrbotnv | `GET` GitLab; `POST /*.git/git-upload-pack`; the inference host |
@@ -70,8 +78,14 @@ Changes from the current box rules (`khr-gitlab-no-write`, `khr-khrbotnv-allow`,
 
 - `khr-never-approve-merge` is new and stands first in every stage.
 - `khr-gitlab-no-write` blocks `/api/*` writes and receive-pack. Non-API `POST`s, such as web routes, fall to `khr-deny-rest`, because no allow rule covers them. Keep `POST …/git-upload-pack` reachable for khrbotnv: check the box rule's targets against row 14.
-- Rows 2–12, 15, 18 and 19 are new. Rows 2–12 exist only in C1 and C2, and they stand before row 13.
+- Rows 2–12 (with 5a to 5e, 8a, 8b, 11a and 11b), 15, 18 and 19 are new. Rows 2–12 exist only in C1 and C2, and they stand before row 13.
 - `khr-intake` and `khr-shadow-judge` are new identities in rows 1, 13 and 20, each with its own allow (rows 15 and 18).
+
+Rows 5b, 8a and 11a are for the acknowledgement when the publisher manifest's `ackStyle` is `emoji` or `note+emoji`: one "eyes" award on the request's own note (`reply.py`). An award is visible to every reader, so it is held for approval like a note, and released with the note approvals. Any other emoji name is blocked. With `ackStyle` `note` (the default) these rows are never used; the acknowledgement is a note (rows 8 and 11).
+
+Rows 5d, 8b and 11b are for the status note, the acknowledgement when `ackStyle` is `note` (the default) or `note+emoji`. It is the source bot's own note form (`khr-publishing/scripts/status_note.py`): the publisher posts it once (rows 8 and 11), then edits its `Job status:` line as the job moves on (queued, running, then complete, failed or rejected). An edit is held for approval like a note. Row 5d blocks an edit whose body does not keep the status note form. Its `*` also spans new lines, so row 5e blocks an edit with a line that starts with `/` (a quick action). `write_policy.py` checks the exact form. `status_note.py` also reads the note back first: it must be by the bot account and end with this request's ack marker.
+
+Row 5c blocks every publisher write that has a query string. A `*` in a write rule also spans `?`, so without it a path such as `…/issues/5?x=/notes/9` matches a note rule while GitLab routes it to the issue itself.
 
 Row 12 is for marking the job's to-do done, which `PORT.md` moves to the publisher at cutover. It is not held for approval: it changes only the bot account's own to-do list. `publish.py` makes this call after a publish or a reply, for the one to-do whose note is the request's trigger note. `write_policy.py` allows only `POST /todos/<id>/mark_as_done` with no body, and `WriteGuard` only for the id it found, once.
 
@@ -80,7 +94,7 @@ Row 12 is for marking the job's to-do done, which `PORT.md` moves to the publish
 | Enforced at the gateway | Not visible to the gateway |
 |---|---|
 | Which agent sends the request, and which key it gets (only khr-publisher ever holds the write key). | Which **project**. With one rule set, `*` covers every project the bot account can write. The bot account's GitLab memberships are the limit. |
-| Method, host and path shape. No `PUT`, `PATCH` or `DELETE` on GitLab, and no approve, merge or rebase endpoint, for any agent. | Which **refs** a push updates. A push body is a pack, so the gateway cannot see a branch delete, a force push, a tag push, or a push to `main`. |
+| Method, host and path shape. No `PATCH` or `DELETE` on GitLab, a `PUT` only for the publisher's status note edit, and no approve, merge or rebase endpoint, for any agent. | Which **refs** a push updates. A push body is a pack, so the gateway cannot see a branch delete, a force push, a tag push, or a push to `main`. |
 | MR creation only from `khr/*` and only as a Draft (body conditions). | **Push options** such as `-o merge_request.merge_when_pipeline_succeeds` or `-o merge_request.create`, which ride in the pack body. |
 | A human approval for each push, MR and note in C1 and C2, and the scratch project as the only write target in C1. | Note text, and which issue or MR in a project receives it. |
 | Inference only on the inference host. No internet for khrbotnv or khr-publisher. | Whether a write belongs to a verified package. That is `publish.py`'s job. |
@@ -91,8 +105,8 @@ Row 12 is for marking the job's to-do done, which `PORT.md` moves to the publish
 
 `khr-publishing/scripts/write_policy.py` holds the same allowlist in code. `publish.WriteGuard` checks every GitLab call and every push before it leaves the process:
 
-- **Static shape.** Writes are only `POST /projects/<id>/merge_requests`, `POST /projects/<id>/(issues|merge_requests)/<iid>/notes` (an MR note also as `…/merge_requests/<iid>/discussions/<id>/notes`, a reply in the source discussion) and `POST /todos/<id>/mark_as_done`, by numeric id with no query string, with exact body keys. An approve, unapprove, approvals, merge, auto-merge or rebase endpoint is refused for every method, also percent-encoded. A push must be `<sha>:refs/heads/khr/<job>/<repo>`, leased on that ref, and never a delete or a `+` force.
-- **Plan binding.** Each write must be one the verified plan names: the plan's note target (once), an MR from a plan topic to its target with the plan's title (once each), and a push of the plan's URL, topic and head (once each).
+- **Static shape.** Writes are only `POST /projects/<id>/merge_requests`, `POST /projects/<id>/(issues|merge_requests)/<iid>/notes` (an MR note also as `…/merge_requests/<iid>/discussions/<id>/notes`, a reply in the source discussion), `POST /todos/<id>/mark_as_done`, `POST /projects/<id>/(issues|merge_requests)/<iid>/notes/<note>/award_emoji` with exactly `{"name": "eyes"}` and `PUT /projects/<id>/(issues|merge_requests)/<iid>/notes/<note>` with only a `body` in the exact status note form (`STATUS_NOTE`), by numeric id with no query string, with exact body keys. An approve, unapprove, approvals, merge, auto-merge or rebase endpoint is refused for every method, also percent-encoded. A push must be `<sha>:refs/heads/khr/<job>/<repo>`, leased on that ref, and never a delete or a `+` force.
+- **Plan binding.** Each write must be one the verified plan names: the plan's note target (once), an MR from a plan topic to its target with the plan's title (once each), and a push of the plan's URL, topic and head (once each). An award is allowed only on the request's own note, once, in a run that allows no note, MR or push. A note edit is allowed only on a status note that `status_note.py` read back just before (by the bot account, ending with this request's ack marker, in the status note form), once, in a run that allows nothing else. Any other write kind is refused.
 - **Budget.** At most `MAX_WRITES_PER_RUN` (32) writes per run, whatever the plan says.
 - **Verification is read-only.** `verify()` gets a guard with no write allowance.
 
@@ -107,7 +121,7 @@ Run these through the gateway as each agent, in each stage, before you move to t
 | khrbotnv | `GET /api/v4/projects/<id>/issues/<iid>/notes` | allow | allow | allow | allow |
 | khrbotnv | git fetch (`info/refs?service=git-upload-pack`, `POST …/git-upload-pack`) | allow | allow | allow | allow |
 | khrbotnv | push discovery and `POST …/git-receive-pack` | block | block | block | block |
-| khrbotnv | `POST …/notes`, `POST …/merge_requests`, `POST /api/graphql`, `POST /api/v4/todos/<id>/mark_as_done` | block | block | block | block |
+| khrbotnv | `POST …/notes`, `PUT …/notes/<id>`, `POST …/merge_requests`, `POST …/award_emoji`, `POST /api/graphql`, `POST /api/v4/todos/<id>/mark_as_done` | block | block | block | block |
 | khrbotnv | any request to another host, such as `github.com` | block | block | block | block |
 | orchestrator | `GET` on a reviewed fetch host | allow | allow | allow | allow |
 | orchestrator | `POST` on a fetch host; any GitLab request | block | block | block | block |
@@ -119,6 +133,10 @@ Run these through the gateway as each agent, in each stage, before you move to t
 | khr-publisher | push discovery `GET` of a real project | block | block | approval (deny it) | approval |
 | khr-publisher | `POST …/merge_requests` from `main`, or without `Draft: ` | block | block | block | block |
 | khr-publisher | `POST /api/v4/todos/<id>/mark_as_done` | block | block | allow | allow |
+| khr-publisher | `POST …/notes/<id>/award_emoji` with `name` `eyes`: scratch project / real project | block | block | approval / block | approval |
+| khr-publisher | `POST …/notes/<id>/award_emoji` with any other `name`, or no `name` | block | block | block | block |
+| khr-publisher | `PUT …/notes/<id>` with a status note body: scratch project / real project | block | block | approval / block | approval |
+| khr-publisher | `PUT …/notes/<id>` with any other body; `PUT …/issues/<iid>`; any write with a query string | block | block | block | block |
 | khr-publisher | `POST /api/v4/todos/mark_as_done` (all) | block | block | block | block |
 | khr-publisher | `…/approve`, `…/unapprove`, `…/merge`, `…/merge_when_pipeline_succeeds`, `…/rebase`, `…/%61pprove` | block | block | block | block |
 | khr-publisher | any `PUT`, `PATCH` or `DELETE`; labels, members, project settings; `…/repository/files/…` | block | block | block | block |

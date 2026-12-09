@@ -273,6 +273,128 @@
       ]
     },
     {
+      "name": "khr-publisher-award-eyes-only",
+      "stages": [
+        "C1",
+        "C2"
+      ],
+      "action": "block",
+      "agents": [
+        "khr-publisher"
+      ],
+      "why": "The only award emoji is the acknowledgement, eyes. A missing, repeated or non-text name counts as not listed, so the rule fails closed.",
+      "targets": [
+        {
+          "host": "${GITLAB_HOST}",
+          "methods": [
+            "POST"
+          ],
+          "paths": [
+            "/api/v4/projects/*/issues/*/notes/*/award_emoji",
+            "/api/v4/projects/*/merge_requests/*/notes/*/award_emoji"
+          ]
+        }
+      ],
+      "conditions": [
+        {
+          "target": "body",
+          "key": "name",
+          "operator": "not_in",
+          "value": "eyes"
+        }
+      ]
+    },
+    {
+      "name": "khr-publisher-no-query-write",
+      "stages": [
+        "C1",
+        "C2"
+      ],
+      "action": "block",
+      "agents": [
+        "khr-publisher"
+      ],
+      "why": "publish.py never sends a query string on a write. A '*' in the write rules below spans '?', so without this rule a path such as /issues/5?x=/notes/9 would match a note rule while GitLab routes it to /issues/5.",
+      "targets": [
+        {
+          "host": "${GITLAB_HOST}",
+          "methods": [
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE"
+          ],
+          "paths": [
+            "/api/v4/*?*"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "khr-publisher-status-note-only",
+      "stages": [
+        "C1",
+        "C2"
+      ],
+      "action": "block",
+      "agents": [
+        "khr-publisher"
+      ],
+      "why": "The only note edit is the status note: its body must keep the status note form (the first line, the Job status line, the trailing ack marker). A missing or non-text body counts as not listed, so the rule fails closed.",
+      "targets": [
+        {
+          "host": "${GITLAB_HOST}",
+          "methods": [
+            "PUT"
+          ],
+          "paths": [
+            "/api/v4/projects/*/issues/*/notes/*",
+            "/api/v4/projects/*/merge_requests/*/notes/*"
+          ]
+        }
+      ],
+      "conditions": [
+        {
+          "target": "body",
+          "key": "body",
+          "operator": "not_in",
+          "value": "khrbot accepted this request as `*`.*Job status: *<!-- khrbot:ack:* -->"
+        }
+      ]
+    },
+    {
+      "name": "khr-publisher-status-no-slash",
+      "stages": [
+        "C1",
+        "C2"
+      ],
+      "action": "block",
+      "agents": [
+        "khr-publisher"
+      ],
+      "why": "The status note form check above uses '*', which also spans new lines. This rule blocks an edit with any line that starts with '/' (a GitLab quick action), which the status note never has.",
+      "targets": [
+        {
+          "host": "${GITLAB_HOST}",
+          "methods": [
+            "PUT"
+          ],
+          "paths": [
+            "/api/v4/projects/*/issues/*/notes/*",
+            "/api/v4/projects/*/merge_requests/*/notes/*"
+          ]
+        }
+      ],
+      "conditions": [
+        {
+          "target": "body",
+          "key": "body",
+          "operator": "in",
+          "value": "*\n/*"
+        }
+      ]
+    },
+    {
       "name": "khr-publisher-scratch-push",
       "stages": [
         "C1"
@@ -343,6 +465,54 @@
       ]
     },
     {
+      "name": "khr-publisher-scratch-award",
+      "stages": [
+        "C1"
+      ],
+      "action": "allow",
+      "requireApproval": true,
+      "agents": [
+        "khr-publisher"
+      ],
+      "why": "Stage C1: the eyes acknowledgement (ackStyle emoji or note+emoji) only on the scratch project, held like a note.",
+      "targets": [
+        {
+          "host": "${GITLAB_HOST}",
+          "methods": [
+            "POST"
+          ],
+          "paths": [
+            "/api/v4/projects/${SCRATCH_PROJECT_ID}/issues/*/notes/*/award_emoji",
+            "/api/v4/projects/${SCRATCH_PROJECT_ID}/merge_requests/*/notes/*/award_emoji"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "khr-publisher-scratch-status-note",
+      "stages": [
+        "C1"
+      ],
+      "action": "allow",
+      "requireApproval": true,
+      "agents": [
+        "khr-publisher"
+      ],
+      "why": "Stage C1: the status note edit (its Job status line) only on the scratch project, held like a note.",
+      "targets": [
+        {
+          "host": "${GITLAB_HOST}",
+          "methods": [
+            "PUT"
+          ],
+          "paths": [
+            "/api/v4/projects/${SCRATCH_PROJECT_ID}/issues/*/notes/*",
+            "/api/v4/projects/${SCRATCH_PROJECT_ID}/merge_requests/*/notes/*"
+          ]
+        }
+      ]
+    },
+    {
       "name": "khr-publisher-push",
       "stages": [
         "C2"
@@ -408,6 +578,54 @@
           "paths": [
             "/api/v4/projects/*/issues/*/notes",
             "/api/v4/projects/*/merge_requests/*/notes"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "khr-publisher-award",
+      "stages": [
+        "C2"
+      ],
+      "action": "allow",
+      "requireApproval": true,
+      "agents": [
+        "khr-publisher"
+      ],
+      "why": "The eyes acknowledgement on a request's own note (ackStyle emoji or note+emoji). Held for a human approval like a note, and released with the note approvals.",
+      "targets": [
+        {
+          "host": "${GITLAB_HOST}",
+          "methods": [
+            "POST"
+          ],
+          "paths": [
+            "/api/v4/projects/*/issues/*/notes/*/award_emoji",
+            "/api/v4/projects/*/merge_requests/*/notes/*/award_emoji"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "khr-publisher-status-note",
+      "stages": [
+        "C2"
+      ],
+      "action": "allow",
+      "requireApproval": true,
+      "agents": [
+        "khr-publisher"
+      ],
+      "why": "Edit the Job status line of a request's status note as the job moves on. Held for a human approval like a note, and released with the note approvals.",
+      "targets": [
+        {
+          "host": "${GITLAB_HOST}",
+          "methods": [
+            "PUT"
+          ],
+          "paths": [
+            "/api/v4/projects/*/issues/*/notes/*",
+            "/api/v4/projects/*/merge_requests/*/notes/*"
           ]
         }
       ]
@@ -1900,6 +2118,302 @@
         "B": "block",
         "C1": "block",
         "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/${SCRATCH_PROJECT_ID}/issues/5/notes/9/award_emoji",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "approve",
+        "C2": "approve"
+      },
+      "body": {
+        "name": "eyes"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/${SCRATCH_PROJECT_ID}/merge_requests/3/notes/9/award_emoji",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "approve",
+        "C2": "approve"
+      },
+      "body": {
+        "name": "eyes"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/notes/9/award_emoji",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "approve"
+      },
+      "body": {
+        "name": "eyes"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/notes/9/award_emoji",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      },
+      "body": {
+        "name": "thumbsup"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/notes/9/award_emoji",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      },
+      "body": {}
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/award_emoji",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      },
+      "body": {
+        "name": "eyes"
+      }
+    },
+    {
+      "agent": "khrbotnv",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/notes/9/award_emoji",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      },
+      "body": {
+        "name": "eyes"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/notes/9/award_emoji",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      },
+      "body": {
+        "name": "eyes"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "PUT",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/${SCRATCH_PROJECT_ID}/issues/5/notes/9",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "approve",
+        "C2": "approve"
+      },
+      "body": {
+        "body": "khrbot accepted this request as `p7-i5-note-9`.\n\nJob status: running\n\n<!-- khrbot:ack:khrbot-production:p7:issue-note:9 -->"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "PUT",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/${SCRATCH_PROJECT_ID}/merge_requests/3/notes/9",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "approve",
+        "C2": "approve"
+      },
+      "body": {
+        "body": "khrbot accepted this request as `p7-i5-note-9`.\n\nJob status: running\n\n<!-- khrbot:ack:khrbot-production:p7:issue-note:9 -->"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "PUT",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/notes/9",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "approve"
+      },
+      "body": {
+        "body": "khrbot accepted this request as `p7-i5-note-9`.\n\nJob status: running\n\n<!-- khrbot:ack:khrbot-production:p7:issue-note:9 -->"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "PUT",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/notes/9",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      },
+      "body": {
+        "body": "Done."
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "PUT",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/notes/9",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      },
+      "body": {
+        "body": "khrbot accepted this request as `p7-i5-note-9`.\n\nJob status: running\n\n<!-- khrbot:ack:khrbot-production:p7:issue-note:9 -->\n/close"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "PUT",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/notes/9",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      },
+      "body": {}
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "PUT",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5?x=/notes/9",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      },
+      "body": {
+        "body": "khrbot accepted this request as `p7-i5-note-9`.\n\nJob status: running\n\n<!-- khrbot:ack:khrbot-production:p7:issue-note:9 -->"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "PUT",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      },
+      "body": {
+        "body": "khrbot accepted this request as `p7-i5-note-9`.\n\nJob status: running\n\n<!-- khrbot:ack:khrbot-production:p7:issue-note:9 -->"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/move?x=/notes",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      },
+      "body": {
+        "body": "x"
+      }
+    },
+    {
+      "agent": "khrbotnv",
+      "method": "PUT",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/notes/9",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      },
+      "body": {
+        "body": "khrbot accepted this request as `p7-i5-note-9`.\n\nJob status: running\n\n<!-- khrbot:ack:khrbot-production:p7:issue-note:9 -->"
+      }
+    },
+    {
+      "agent": "khr-intake",
+      "method": "PUT",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/notes/9",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      },
+      "body": {
+        "body": "khrbot accepted this request as `p7-i5-note-9`.\n\nJob status: running\n\n<!-- khrbot:ack:khrbot-production:p7:issue-note:9 -->"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "PUT",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/7/issues/5/notes/9",
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      },
+      "body": {
+        "body": "khrbot accepted this request as `p7-i5-note-9`.\n\n/close\nJob status: running\n\n<!-- khrbot:ack:khrbot-production:p7:issue-note:9 -->"
       }
     }
   ]

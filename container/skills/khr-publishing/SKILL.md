@@ -38,8 +38,34 @@ python3 /app/skills/khr-publishing/scripts/reply.py rejections --queue /workspac
 ```
 
 - `publish.py reply` takes a reply package (`package_job.py --reply`): an outcome of `rejected`, `blocked`, `no-change` or `complete-with-incidents`, its note target and `note.md`, and no bundles. It checks the note as for a publish (finish template, ASD-STE100, private in-scope target), then posts it once with a `<!-- khr-reply:<key> -->` marker and marks the request's to-do done. It prints `KHR_PUBLISH={...}` with `status` `verified`, `replied` or `refused`.
-- `reply.py owed` posts the replies the source bot still owed at cutover: the `pendingReplies` of the validated `khr-handover/1` manifest, for this account only. Each is a fixed ASD-STE100 template chosen by the reply kind. An `ack` whose request reached a final state is skipped; an `ack` for an open request says the job stopped and carries the source's terminal `failed` marker for that job. Each reply ends with the source's own marker, so a reply the source did post is never posted again. A reply to an MR discussion goes into that discussion.
-- `reply.py rejections` posts a fixed reply for each `khr-reply-request/1` file that intake queued, then moves the file to `done/` or `refused/`. A file whose post hit a 429, a 5xx or an unreachable GitLab stays queued (`pending`) for the next run. Its marker is `<!-- khr-reply:rejected:p<project>:n<note> -->`.
+- `reply.py owed` posts the replies the source bot still owed at cutover: the `pendingReplies` of the validated `khr-handover/1` manifest, for this account only. Each is a fixed ASD-STE100 template chosen by the reply kind. Each reply ends with the source's own marker, so a reply the source did post is never posted again. A reply to an MR discussion goes into that discussion. An owed `ack` is a status edit that the source did not deliver: the publisher takes over that status note (the request's `replyNoteId`) and edits it to the request's state (`done` → `complete`, `failed`, `rejected`; a job still open at cutover stopped, so `failed`). An `ack` for an open request also gets a reply that says the job stopped, with the source's terminal `failed` marker for that job.
+- `reply.py rejections` empties intake's reply queue: each `khr-reply-request/1` file that intake queued, then moves the file to `done/` or `refused/`. A file whose post hit a 429, a 5xx or an unreachable GitLab stays queued (`pending`) for the next run.
+  - A rejection the author can fix gets a fixed reply. Its marker is `<!-- khr-reply:rejected:p<project>:n<note> -->`.
+  - A request intake started (reason `accepted`) gets the **acknowledgement**, in the manifest's `ackStyle`:
+
+    | `ackStyle` | Acknowledgement |
+    |---|---|
+    | `note` (default) | The source bot's **status note**, in the requester's thread (an MR request: in its discussion), edited as the job moves on (below). |
+    | `emoji` | One "eyes" award on the request's own note (`POST …/notes/<note>/award_emoji`, `name` `eyes`). The award list is read first: an "eyes" this account already gave, or a `409`, counts as done. No status note. |
+    | `note+emoji` | Both: the status note, then the award. |
+
+    Any other value refuses the run. Either form marks the request's to-do done. An acknowledgement is never an answer: the job's own reply follows. One whose request already has its final reply (a publish or a reply package, journaled as `final` in `publish-log.jsonl`) is `skipped`. Latency is the interval of the scheduled `KHR_REPLIES rejections` task.
+  - A request whose job the worker started (reason `running`, queued by intake when `prepare_job.py` wrote `targets.json`) moves its status note to `running`.
+- **The status note** (`scripts/status_note.py`) is the source bot's acknowledgement, byte for byte, so its users see no change at cutover:
+
+  ```
+  khrbot accepted this request as `<short id>`.
+
+  Job status: <state>
+
+  <!-- khrbot:ack:<source key> -->
+  ```
+
+  - The source key is `<deployment>:p<project>:issue-note:<note>` or `<deployment>:p<project>:merge-request-discussion-note:<mr iid>:<discussion>:<note>`. `<deployment>` is the manifest's `deploymentId` (default `khrbot-production`, the source bot's own). The short id is `p<project>-i<iid>-note-<note>` or `p<project>-i<iid>-mr-note-<note>`.
+  - The state is one of the source's words: `queued`, `running`, then `complete`, `failed` or `rejected` once the job's final reply is posted (`complete-with-incidents` and `no-change` show `complete`, `blocked` shows `failed`). It never moves back.
+  - It is posted once per source key. Before a post, the thread is read for a note by this account that ends with the key's ack marker; one that exists, also the source bot's own, is adopted. So a request never gets a second acknowledgement.
+  - An edit (`PUT …/notes/<id>`) changes only the `Job status:` line. It is made only on a note that this account wrote, that ends with this request's ack marker and that has the exact form above, all read back just before. After `owed` or `rejections`, every status note whose request moved on is edited, once. A refused edit is journaled and not tried again for that state; a 429, a 5xx or an unreachable GitLab leaves it for the next run.
+  - The STE checker accepts the template for every state.
 - Every reply to an MR request goes into the request's discussion (named by the package or the handover job id, else found by the trigger note; no unique match refuses).
 - Every reply goes only to a private in-scope target where the request's note exists, is journaled, is posted at most once, and passes the same `WriteGuard`. `reply.py` prints `KHR_REPLY={...}`.
 
@@ -69,6 +95,6 @@ Every step is journaled in `publish-log.jsonl`, with the intent written and fsyn
 5. **Note.** Post `note.md` with quick-action lines (`/close`, `/ready`…) and HTML comments escaped, plus the MR links and a trailing marker. On an MR request with a trigger note id, the note goes into the discussion that holds that note, as the source bot's replies do (no such discussion, or more than one, refuses). The thread is checked for the marker before any write, and a note with that marker is never posted again.
 6. **To-do.** When the note target names its trigger note, mark that request's own pending to-do done: one to-do, found by its note, by id. Never "mark all". A to-do that is not found, or found more than once, is left alone; a failure here is reported and never undoes the publication.
 
-Every GitLab call and every push passes `WriteGuard` first (`scripts/write_policy.py`). It allows only the writes above, each only as the verified plan names it, once, within a per-run budget. It refuses every `PUT`, `PATCH` and `DELETE`, and every approve, unapprove, merge or rebase endpoint. A bot never approves or merges an MR.
+Every GitLab call and every push passes `WriteGuard` first (`scripts/write_policy.py`). It allows only the writes above (and, for an acknowledgement, the "eyes" award on the request's own note and the edit of a status note that was read back first), each only as the verified plan names it, once, within a per-run budget. It refuses every other `PUT`, every `PATCH` and `DELETE`, any other write kind, and every approve, unapprove, merge or rebase endpoint. A bot never approves or merges an MR.
 
 **The publish switch is the gateway**: the write key attached to this agent and the stage C rules in `container/spines/khr/gateway-rules.md`. Without them every write is refused. `"publishEnabled": true` in the manifest is the in-process second check; without it the result is `verified` and nothing is written. These checks stop a bad *package*. The boundary against a misbehaving agent is the gateway, which holds the only write key.
