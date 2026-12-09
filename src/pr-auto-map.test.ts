@@ -5,7 +5,8 @@
 // until it is rewritten. The hook reads repo, branch and new head from git's own push report
 // and reminds the agent. It also keeps the receipts the refresh gates read
 // (container/hooks/lib/explain-diff-owed.sh): PR created, branch pushed,
-// explanation comment written by upsert_pr_body.py.
+// explanation comment written by upsert_pr_body.py. For each created PR it starts
+// lib/coderabbit-review.sh in the background, which requests one CodeRabbit review.
 
 import { spawnSync } from 'child_process';
 import fs from 'fs';
@@ -15,30 +16,70 @@ import path from 'path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const SCRIPT = path.resolve(process.cwd(), 'container', 'hooks', 'pr-auto-map.sh');
+const CODERABBIT = path.resolve(process.cwd(), 'container', 'hooks', 'lib', 'coderabbit-review.sh');
+
+// A fake `gh` first on PATH, for every test, so no test reaches GitHub. It logs each call to
+// $FAKE_GH/log and serves one PR's comments from $FAKE_GH/comments.json: `--jq` filters them,
+// `-f body=…` appends one. `.coderabbit.yaml` exists when $FAKE_GH/coderabbit does; every call
+// fails when $FAKE_GH/fail exists, and each call first sleeps $FAKE_GH_DELAY seconds.
+const FAKE_GH = `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$FAKE_GH/log"
+sleep "\${FAKE_GH_DELAY:-0}"
+[ -f "$FAKE_GH/fail" ] && { echo 'HTTP 502: Bad Gateway' >&2; exit 1; }
+case "$*" in *contents/.coderabbit.yaml*) [ -f "$FAKE_GH/coderabbit" ]; exit ;; esac
+comments="$FAKE_GH/comments.json" filter=. body=
+[ -f "$comments" ] || echo '[]' > "$comments"
+while [ $# -gt 0 ]; do
+  case "$1" in --jq) filter="$2"; shift ;; -f) body="\${2#body=}"; shift ;; esac
+  shift
+done
+if [ -n "$body" ]; then
+  jq --arg b "$body" '. + [{id: (length + 1), body: $b}]' "$comments" > "$comments.tmp" && mv "$comments.tmp" "$comments"
+else
+  jq -r "$filter" "$comments"
+fi
+`;
 
 let tmpRoot: string;
 let receiptsFile: string;
+let fakeGh: string;
+let testPath: string;
 
 beforeEach(() => {
   tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-auto-map-test-'));
   receiptsFile = path.join(tmpRoot, 'claude', 'explain-diff-state.json');
+  fakeGh = path.join(tmpRoot, 'fake-gh');
+  fs.mkdirSync(path.join(fakeGh, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(fakeGh, 'bin', 'gh'), FAKE_GH, { mode: 0o755 });
+  testPath = `${path.join(fakeGh, 'bin')}${path.delimiter}${process.env.PATH || ''}`;
 });
 
 afterEach(() => {
-  fs.rmSync(tmpRoot, { recursive: true, force: true });
+  // A background review request may still be writing its gh log.
+  fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5 });
 });
 
-function hook(command: string, stdout: string, stderr: string): string {
+function runHook(command: string, stdout: string, stderr: string, env: Record<string, string> = {}) {
   const payload = {
     tool_name: 'Bash',
     tool_input: { command },
     tool_response: { stdout, stderr, interrupted: false },
   };
-  const proc = spawnSync('bash', [SCRIPT], {
+  return spawnSync('bash', [SCRIPT], {
     input: JSON.stringify(payload),
-    env: { PATH: process.env.PATH || '', EXPLAIN_DIFF_STATE_FILE: receiptsFile },
+    env: {
+      PATH: testPath,
+      FAKE_GH: fakeGh,
+      OVERLAY_MARKER_DIR: tmpRoot,
+      EXPLAIN_DIFF_STATE_FILE: receiptsFile,
+      ...env,
+    },
     encoding: 'utf-8',
   });
+}
+
+function hook(command: string, stdout: string, stderr: string, env: Record<string, string> = {}): string {
+  const proc = runHook(command, stdout, stderr, env);
   expect(proc.status).toBe(0);
   const out = (proc.stdout ?? '').trim();
   return out ? JSON.parse(out).hookSpecificOutput.additionalContext : '';
@@ -285,7 +326,7 @@ describe('pr-auto-map.sh — receipts for the explanation comment refresh gates'
         tool_input: { command: 'gh pr create --fill' },
         tool_response: { stdout: 'https://github.com/o/r/pull/1\n', stderr: '' },
       }),
-      env: { PATH: process.env.PATH || '', EXPLAIN_DIFF_STATE_FILE: custom },
+      env: { PATH: testPath, FAKE_GH: fakeGh, EXPLAIN_DIFF_STATE_FILE: custom },
       encoding: 'utf-8',
     });
     expect(proc.status).toBe(0);
@@ -303,7 +344,7 @@ describe('pr-auto-map.sh — receipts for the explanation comment refresh gates'
           tool_input: { command: 'gh pr create --fill' },
           tool_response: { stdout: 'https://github.com/o/r/pull/1\n', stderr: '' },
         }),
-        env: { PATH: process.env.PATH || '', EXPLAIN_DIFF_STATE_FILE: path.join(ro, 'sub', 'r.json') },
+        env: { PATH: testPath, FAKE_GH: fakeGh, EXPLAIN_DIFF_STATE_FILE: path.join(ro, 'sub', 'r.json') },
         encoding: 'utf-8',
       });
       expect(proc.status).toBe(0);
@@ -311,5 +352,88 @@ describe('pr-auto-map.sh — receipts for the explanation comment refresh gates'
     } finally {
       fs.chmodSync(ro, 0o700);
     }
+  });
+});
+
+describe('pr-auto-map.sh — one CodeRabbit review request per created PR', () => {
+  const CREATE = 'gh pr create --base main --title t --body-file /tmp/b.md';
+  const URL = 'https://github.com/o/r/pull/7';
+  const COMMAND = '@coderabbitai review';
+  const ghCalls = (): string[] => {
+    const log = path.join(fakeGh, 'log');
+    return fs.existsSync(log) ? fs.readFileSync(log, 'utf-8').split('\n').filter(Boolean) : [];
+  };
+  const comments = (): string[] => {
+    const file = path.join(fakeGh, 'comments.json');
+    return fs.existsSync(file)
+      ? (JSON.parse(fs.readFileSync(file, 'utf-8')) as { body: string }[]).map((c) => c.body)
+      : [];
+  };
+  const until = async (done: () => boolean): Promise<void> => {
+    for (const end = Date.now() + 10_000; !done(); await new Promise((r) => setTimeout(r, 50))) {
+      if (Date.now() > end) throw new Error(`timed out; gh calls: ${JSON.stringify(ghCalls())}`);
+    }
+  };
+  /** Run lib/coderabbit-review.sh for o/r#7 in the foreground, as the hook does in the background. */
+  const review = (env: Record<string, string> = {}) =>
+    spawnSync('bash', [CODERABBIT, 'o/r', '7'], {
+      env: { PATH: testPath, FAKE_GH: fakeGh, OVERLAY_MARKER_DIR: tmpRoot, ...env },
+      encoding: 'utf-8',
+    });
+  const CHECK_YAML = 'api repos/o/r/contents/.coderabbit.yaml --silent';
+  const POST = `api repos/o/r/issues/7/comments -f body=${COMMAND} --silent`;
+
+  beforeEach(() => fs.writeFileSync(path.join(fakeGh, 'coderabbit'), ''));
+
+  it('a PR created on a repo with .coderabbit.yaml gets the comment, after the hook has returned', async () => {
+    // Each gh call takes a second; the hook returns before the first one ends.
+    expect(hook(CREATE, `${URL}\n`, '', { FAKE_GH_DELAY: '1' })).toContain('PR created: o/r#7');
+    expect(comments()).toEqual([]);
+    await until(() => comments().length > 0);
+    expect(comments()).toEqual([COMMAND]);
+    expect(ghCalls()).toEqual([
+      CHECK_YAML,
+      expect.stringMatching(/^api --paginate repos\/o\/r\/issues\/7\/comments --jq /),
+      POST,
+    ]);
+  });
+
+  it('a PR that already has the comment gets no second one', () => {
+    expect(review().status).toBe(0);
+    expect(review().status).toBe(0);
+    expect(comments()).toEqual([COMMAND]);
+    expect(ghCalls().filter((c) => c === POST)).toHaveLength(1);
+  });
+
+  it('a repo without .coderabbit.yaml gets no comment', () => {
+    fs.rmSync(path.join(fakeGh, 'coderabbit'));
+    expect(review().status).toBe(0);
+    expect(ghCalls()).toEqual([CHECK_YAML]);
+  });
+
+  it('an evaluation group makes no GitHub call', () => {
+    expect(review({ EVAL_SANDBOX_ACTIVE: '1' }).status).toBe(0);
+    fs.writeFileSync(path.join(tmpRoot, '.overlay-eval-sandbox'), '');
+    expect(review().status).toBe(0);
+    expect(ghCalls()).toEqual([]);
+  });
+
+  it('a gh failure posts nothing and shows the model nothing', async () => {
+    fs.writeFileSync(path.join(fakeGh, 'fail'), '');
+    const proc = runHook(CREATE, `${URL}\n`, '');
+    expect(proc.status).toBe(0);
+    expect(proc.stderr).toBe('');
+    expect(JSON.parse(proc.stdout).hookSpecificOutput.additionalContext).toContain('PR created: o/r#7');
+    await until(() => ghCalls().length > 0);
+    expect(review().status).toBe(0);
+    expect(ghCalls()).toEqual([CHECK_YAML, CHECK_YAML]);
+    expect(comments()).toEqual([]);
+  });
+
+  it('a command that creates no PR starts no request', async () => {
+    hook('git status', 'On branch main\n', '');
+    hook('curl -X POST https://api.github.com/repos/o/r/pulls/7/comments -d @c.json', `{"html_url": "${URL}"}`, '');
+    await new Promise((r) => setTimeout(r, 500));
+    expect(ghCalls()).toEqual([]);
   });
 });

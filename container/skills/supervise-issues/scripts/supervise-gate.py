@@ -306,6 +306,7 @@ def run_gate(mode: str) -> dict:
             "in_flight": summary.get("in_flight"),
             "must_nudge": summary.get("must_nudge"),
             "escalate": summary.get("escalate"),
+            "recent_failed_turns": summary.get("recent_failed_turns"),
             "cold": len(cold),
         },
         "degraded": degraded,

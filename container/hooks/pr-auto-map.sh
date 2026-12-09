@@ -8,6 +8,8 @@
 # a PR created, a branch pushed, an explanation comment written by upsert_pr_body.py.
 # Receipts are best effort — a write failure never changes the reminder.
 #
+# For each created PR it also requests one CodeRabbit review (lib/coderabbit-review.sh).
+#
 # Stdin: JSON with tool_name, tool_input, tool_response.
 # shellcheck disable=SC2016  # the single-quoted $names are jq variables
 set -euo pipefail
@@ -32,6 +34,8 @@ STDOUT_TEXT=$(echo "$INPUT" | jq -r 'if (.tool_response | type) == "object"
 HOOK_DIR=$(dirname "${BASH_SOURCE[0]}")
 # shellcheck source=lib/explain-diff-owed.sh
 [ -f "$HOOK_DIR/lib/explain-diff-owed.sh" ] && . "$HOOK_DIR/lib/explain-diff-owed.sh"
+# shellcheck source=lib/created-pr.sh
+. "$HOOK_DIR/lib/created-pr.sh"
 STATE_FILE="${EXPLAIN_DIFF_STATE:-${EXPLAIN_DIFF_STATE_FILE:-/workspace/.claude/explain-diff-state.json}}"
 NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
@@ -109,23 +113,9 @@ case "$COMMAND" in
     ;;
 esac
 
-# PR-creating commands: gh pr create, or a POST to the bare /pulls route
-# (`/pulls/<n>/…` is a comment or review on an existing PR, not a creation).
-IS_PR_CREATE=false
-case "$COMMAND" in
-  *"gh pr create"*) IS_PR_CREATE=true ;;
-esac
-if grep -qE '(POST|post).*(/repos/|api\.github).*/pulls([^/[:alnum:]]|$)' <<< "$COMMAND" \
-  || grep -qE '(/repos/|api\.github).*/pulls([^/[:alnum:]]|$).*(POST|post)' <<< "$COMMAND"; then
-  IS_PR_CREATE=true
-fi
-
-if [ "$IS_PR_CREATE" = "true" ]; then
-  # Extract PR URL: https://github.com/<owner>/<repo>/pull/<number>
-  PR_URL=$(grep -oE 'https://github\.com/[^/"]+/[^/"]+/pull/[0-9]+' <<< "$RESPONSE" | head -n 1 || true)
-  if [ -z "$PR_URL" ]; then
-    PR_URL=$(echo "$RESPONSE" | jq -r '.html_url // empty' 2>/dev/null | grep -oE 'https://github\.com/[^/]+/[^/]+/pull/[0-9]+' | head -n 1 || true)
-  fi
+# A PR-creating command and the PR it created (lib/created-pr.sh).
+if is_pr_create "$COMMAND"; then
+  PR_URL=$(created_pr_url "$RESPONSE")
   if [ -n "$PR_URL" ]; then
     REPO=$(printf '%s' "$PR_URL" | sed -E 's#^https://github\.com/([^/]+/[^/]+)/pull/.*#\1#')
     PR_NUM=$(printf '%s' "$PR_URL" | sed -E 's#.*/pull/([0-9]+)$#\1#')
@@ -150,6 +140,9 @@ if [ "$IS_PR_CREATE" = "true" ]; then
             branch: (if $branch == "" then (.[$key].branch // null) else $branch end),
             created_at: $now, created_seq: $s}))' \
         --arg key "$REPO#$PR_NUM" --arg repo "$REPO" --arg num "$PR_NUM" --arg branch "$BRANCH"
+      # Request one CodeRabbit review (lib/coderabbit-review.sh). It runs detached with every
+      # stream on /dev/null, so its GitHub calls never hold this hook past its timeout.
+      bash "$HOOK_DIR/lib/coderabbit-review.sh" "$REPO" "$PR_NUM" </dev/null >/dev/null 2>&1 &
       # Output instruction for the agent: (1) claim the PR for webhook routing,
       # (2) produce the HTML explanation that accompanies every PR we open
       # (container/skills/explain-diff-html — declared by the `implement`
