@@ -973,21 +973,51 @@ def collect_turn_failures(now_s=None):
     emit("nanoclaw_turn_failures", fleet, {"scope": "fleet"})
 
 
+def oldest_unanswered_wake(history_lines, tick_at):
+    """Return the epoch time of the oldest gate run that woke the supervisor (`wake=true`) after the
+    last completed tick, or None when every wake has been answered.
+
+    Consider a tick that saved at 17:26 and gate runs at 18:00 (wake=true) and 19:00 (wake=false):
+    the 18:00 wake is unanswered until a tick saves after it, so this returns 18:00. Each history
+    line starts with the run's ISO time, for example "2026-12-08T18:00:00Z wake=true reasons=nudge".
+    """
+    for line in history_lines:
+        stamp, _, rest = line.partition(" ")
+        at = parse_iso(stamp)
+        if at is None or "wake=true" not in rest:
+            continue
+        if tick_at is None or at > tick_at:
+            return at
+    return None
+
+
 def collect_supervisor(now_s=None):
-    """Emit nanoclaw_supervisor: how long ago a supervise-issues tick last completed, and what the hourly
-    gate decided last. A tick that dies before it saves (for example on a 429) leaves `_meta.savedAt`
-    unchanged, so last_tick_age_s keeps growing even while the gate wakes the agent every hour.
+    """Emit nanoclaw_supervisor: how long ago a supervise-issues tick last completed, what the hourly
+    gate decided last, and how long the oldest gate wake has waited for a tick.
+
+    A tick stamps `_meta` with some of savedAt / ran_at / at, so the newest of them is when it
+    completed. A tick that dies before it saves (for example on a 429) stamps none, so
+    last_tick_age_s keeps growing even while the gate wakes the agent every hour, and
+    unanswered_wake_age_s grows from the first wake that no tick answered.
     """
     now = now_s if now_s is not None else time.time()
     fields = {}
+    tick_at = None
     try:
         with open(os.path.join(SUPERVISOR_DIR, "memory", "supervisor-state.json")) as fh:
             meta = (json.load(fh) or {}).get("_meta") or {}
-        saved = parse_iso(meta.get("savedAt")) or parse_iso(meta.get("ran_at")) or parse_iso(meta.get("at"))
-        if saved is not None:
-            fields["last_tick_age_s"] = int(now - saved)
+        stamps = [t for t in (parse_iso(meta.get(k)) for k in ("savedAt", "ran_at", "at")) if t is not None]
+        if stamps:
+            tick_at = max(stamps)
+            fields["last_tick_age_s"] = int(now - tick_at)
         if isinstance(meta.get("tick"), int):
             fields["last_tick"] = meta["tick"]
+    except FileNotFoundError:
+        pass
+    try:
+        with open(os.path.join(SUPERVISOR_DIR, ".supervise-gate", "history.log")) as fh:
+            wake_at = oldest_unanswered_wake(fh.read().splitlines()[-200:], tick_at)
+        fields["unanswered_wake_age_s"] = int(now - wake_at) if wake_at is not None else 0
     except FileNotFoundError:
         pass
     try:
