@@ -6793,6 +6793,116 @@
           }
         }
       }
+    },
+    {
+      "id": 107,
+      "type": "stat",
+      "title": "Bot PRs per week (30d)",
+      "description": "Bot PRs opened per week, as the 30-day count divided by about 4.3, and bot PRs open now. Open now is left out when any repo's open count could not be read. Values come from the last weekly compliance run (compliance-check latest.json, volume part) over the bot PRs opened in its 30-day window, all repos.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 205,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "SELECT last(\"prs_per_week\") AS \"per week\", last(\"open_now\") AS \"open now\" FROM \"nanoclaw_compliance_volume\" WHERE \"repo\" = 'all' AND $timeFilter",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 108,
+      "type": "stat",
+      "title": "Bot PR merge rate (30d)",
+      "description": "Share of the closed bot PRs that were merged. Values come from the last weekly compliance run (compliance-check latest.json, volume part) over the bot PRs opened in its 30-day window, all repos.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 205,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "SELECT last(\"merge_rate\") FROM \"nanoclaw_compliance_volume\" WHERE \"repo\" = 'all' AND $timeFilter",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 109,
+      "type": "stat",
+      "title": "Median hours to merge (30d)",
+      "description": "Median hours from open to merge for the merged bot PRs. Values come from the last weekly compliance run (compliance-check latest.json, volume part) over the bot PRs opened in its 30-day window, all repos.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 205,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "SELECT last(\"median_hours_to_merge\") FROM \"nanoclaw_compliance_volume\" WHERE \"repo\" = 'all' AND $timeFilter",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "h",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        }
+      }
     }
   ],
   "templating": {
