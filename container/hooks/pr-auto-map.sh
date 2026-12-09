@@ -32,6 +32,8 @@ STDOUT_TEXT=$(echo "$INPUT" | jq -r 'if (.tool_response | type) == "object"
 HOOK_DIR=$(dirname "${BASH_SOURCE[0]}")
 # shellcheck source=lib/explain-diff-owed.sh
 [ -f "$HOOK_DIR/lib/explain-diff-owed.sh" ] && . "$HOOK_DIR/lib/explain-diff-owed.sh"
+# shellcheck source=lib/created-pr.sh
+. "$HOOK_DIR/lib/created-pr.sh"
 STATE_FILE="${EXPLAIN_DIFF_STATE:-${EXPLAIN_DIFF_STATE_FILE:-/workspace/.claude/explain-diff-state.json}}"
 NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
@@ -109,23 +111,9 @@ case "$COMMAND" in
     ;;
 esac
 
-# PR-creating commands: gh pr create, or a POST to the bare /pulls route
-# (`/pulls/<n>/…` is a comment or review on an existing PR, not a creation).
-IS_PR_CREATE=false
-case "$COMMAND" in
-  *"gh pr create"*) IS_PR_CREATE=true ;;
-esac
-if grep -qE '(POST|post).*(/repos/|api\.github).*/pulls([^/[:alnum:]]|$)' <<< "$COMMAND" \
-  || grep -qE '(/repos/|api\.github).*/pulls([^/[:alnum:]]|$).*(POST|post)' <<< "$COMMAND"; then
-  IS_PR_CREATE=true
-fi
-
-if [ "$IS_PR_CREATE" = "true" ]; then
-  # Extract PR URL: https://github.com/<owner>/<repo>/pull/<number>
-  PR_URL=$(grep -oE 'https://github\.com/[^/"]+/[^/"]+/pull/[0-9]+' <<< "$RESPONSE" | head -n 1 || true)
-  if [ -z "$PR_URL" ]; then
-    PR_URL=$(echo "$RESPONSE" | jq -r '.html_url // empty' 2>/dev/null | grep -oE 'https://github\.com/[^/]+/[^/]+/pull/[0-9]+' | head -n 1 || true)
-  fi
+# A PR-creating command and the PR it created (lib/created-pr.sh).
+if is_pr_create "$COMMAND"; then
+  PR_URL=$(created_pr_url "$RESPONSE")
   if [ -n "$PR_URL" ]; then
     REPO=$(printf '%s' "$PR_URL" | sed -E 's#^https://github\.com/([^/]+/[^/]+)/pull/.*#\1#')
     PR_NUM=$(printf '%s' "$PR_URL" | sed -E 's#.*/pull/([0-9]+)$#\1#')
