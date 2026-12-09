@@ -51,6 +51,7 @@ python3 /app/skills/khr-publishing/scripts/reply.py rejections --queue /workspac
 
     Any other value refuses the run. Either form marks the request's to-do done. An acknowledgement is never an answer: the job's own reply follows. One whose request already has its final reply (a publish or a reply package, journaled as `final` in `publish-log.jsonl`) is `skipped`. Latency is the interval of the scheduled `KHR_REPLIES rejections` task.
   - A request whose job the worker started (reason `running`, queued by intake when `prepare_job.py` wrote `targets.json`) moves its status note to `running`.
+  - A request whose job intake gave up on (reason `stalled`: no progress after its resume lines, see khr-intake "Stalled jobs") gets the job's one **failure reply**: the source bot's header (`khrbot job `<short id>` failed before completion:`), a fixed ASD-STE100 sentence that says the job stopped and how to try again, and the source's terminal marker `<!-- khrbot:failed:<source key> -->`. It is posted like a job reply (in the MR discussion for an MR request) and journaled as `final`, so the status note moves to `failed`. If the request already has its final reply, or a reply with that marker is on the thread, nothing more is posted; for a late finish of the same job, a publish is refused and a reply package posts nothing, because the request is already answered.
 - **The status note** (`scripts/status_note.py`) is the source bot's acknowledgement, byte for byte, so its users see no change at cutover:
 
   ```

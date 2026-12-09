@@ -37,6 +37,7 @@ python3 /app/skills/khr-validation/scripts/run_check.py \
 - Use the wrapper for every dependency-setup attempt, generator, build and validation command. Don't run a check directly and then rerun it through the wrapper just to create a record.
 - Setup runs use `--kind setup`; real checks use `--kind validation`. `--repository` is the exact affected worktree root.
 - Retries of the same logical check reuse the same stable `--name`. Never add `final`, `fixed`, `retry` or `attempt` suffixes.
+- While it runs, the wrapper holds `<job>/.khr-validation/activity.lock` (a shared lock), from before any build or GPU lease wait until its record is written. khr-intake's stalled-job watchdog reads that lock: a job with a check in progress is never resumed or given up. Never create, remove or hold that file yourself.
 - Copy the printed `checkId` into the matching `tests[]` entry of your report. The finish step reconciles the command, result, failure category and exit code from the wrapper's evidence log, and that log is authoritative.
 
 ## Per repository: discover, then validate

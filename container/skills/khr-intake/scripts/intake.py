@@ -28,6 +28,12 @@ One poll, for each configured project:
 - confirm: wait until the line is a ``messages_in`` row in the session's
   ``inbound.db`` (read-only).
 
+Each poll also watches the jobs it injected (``_watch``, ``watchdog.py``). A
+job with no ``outcome.json`` and no progress for ``stallMinutes`` gets one
+resume line (``/khr-implement job=<id> resume``), at most ``maxResumes`` times;
+after that it is recorded as stalled, and with ``replyGroupDir`` its failure
+reply is queued for khr-publisher (reason ``stalled``).
+
 Every request is keyed by ``(project_id, note_id)`` and injected at most once,
 even across crashes. The intent is committed before staging; ``injected`` only
 after the confirmation. Anything uncertain becomes ``needs-operator``, never a
@@ -44,6 +50,7 @@ import random
 import secrets
 import signal
 import socket
+import sqlite3
 import stat
 import sys
 import time
@@ -57,6 +64,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import handover
 import staging
+import watchdog
 from confirm import InboundConfirmer, ThreadPolicy, token_line
 from context import find_hunk, position_of, reference_context, snapshot, split_budget
 from gitlab_read import (
@@ -98,6 +106,11 @@ ACK_REASON = "accepted"
 # The worker started the job (``prepare_job.py`` wrote ``targets.json``): the
 # status note moves to "running".
 RUNNING_REASON = "running"
+# The job stopped without an outcome and resumes did not help: khr-publisher
+# posts the source bot's failure reply once (``reply.py``).
+STALLED_REASON = "stalled"
+DEFAULT_STALL_MINUTES = 20
+DEFAULT_MAX_RESUMES = 2
 
 MODEL_OVERRIDE_REPLY = (
     "model overrides are not supported yet; the job runs on the default model "
@@ -130,6 +143,8 @@ _CONFIG_KEYS = {
     "confirmTimeoutSeconds",
     "modelAliases",
     "directGitLab",
+    "stallMinutes",
+    "maxResumes",
 }
 
 
@@ -211,6 +226,9 @@ class Config:
     confirm_timeout: float = 30.0
     model_aliases: frozenset[str] = DEFAULT_MODEL_ALIASES
     reply_group_dir: Path | None = None
+    # The stalled-job watchdog; 0 minutes turns it off.
+    stall_minutes: int = DEFAULT_STALL_MINUTES
+    max_resumes: int = DEFAULT_MAX_RESUMES
     # Tests only: skip the gateway guard (they read through a fake transport).
     direct_gitlab: bool = False
 
@@ -455,6 +473,8 @@ def load_config(path: Path, root: Path | None) -> Config:
         if aliases
         else DEFAULT_MODEL_ALIASES,
         reply_group_dir=reply_group_dir,
+        stall_minutes=_nonneg_int(doc, "stallMinutes", DEFAULT_STALL_MINUTES),
+        max_resumes=_nonneg_int(doc, "maxResumes", DEFAULT_MAX_RESUMES),
         direct_gitlab=direct,
     )
 
@@ -474,6 +494,13 @@ def make_logger(out: TextIO) -> Callable[..., None]:
 
 
 # --- injection ---------------------------------------------------------------------
+
+
+def _maybe_ts(value: Any) -> datetime | None:
+    try:
+        return parse_ts(value) if value else None
+    except ValueError:
+        return None
 
 
 def job_id(project_id: int, kind: str, iid: int, note_id: int) -> str:
@@ -748,6 +775,7 @@ class Intake:
                     row["note_id"],
                 )
             self._report_started()
+            self._watch()
         self.verify_identity()
         for project_id in self.config.projects:
             if self.stop:
@@ -1014,6 +1042,148 @@ class Intake:
                 f"p{row['project_id']}-n{row['note_id']}-running.json",
             ):
                 self.store.set_ack_state(row["project_id"], row["note_id"], "running")
+
+    # -- the stalled-job watchdog --
+
+    def _watch(self) -> None:
+        """Resume, then give up, injected jobs that stopped without an outcome.
+
+        Never in a dry run. Each job is decided on fresh evidence
+        (``watchdog.py``); a resume is reserved in the state before its line is
+        sent and is never sent twice. A failure here is logged and never stops
+        the poll.
+        """
+        for row in self.store.stall_reply_rows():
+            self._queue_stalled(row)  # also when the watchdog was turned off since
+        if self.config.stall_minutes <= 0:
+            return
+        for row in self.store.watch_rows():
+            if self.stop:
+                return
+            try:
+                self._watch_one(row)
+            except (OSError, sqlite3.Error, StateError, ValueError) as exc:
+                self.log(
+                    "watch-error",
+                    project=row["project_id"],
+                    note=row["note_id"],
+                    job=row["job_id"],
+                    error=type(exc).__name__,
+                )
+
+    def _thread_of(self, row: Any) -> str:
+        kind = "issue" if row["noteable_type"] == "Issue" else "mr"
+        return thread_id(row["project_id"], kind, row["noteable_iid"])
+
+    def _watch_one(self, row: Any) -> None:
+        cfg = self.config
+        pid, nid, job = row["project_id"], row["note_id"], row["job_id"]
+        thread = self._thread_of(row)
+        if row["resume_state"] == "intent":
+            # An interrupted resume: settle it from the inbound.db, never resend.
+            at = _maybe_ts(row["resume_at"])
+            ok = (
+                bool(row["resume_token"])
+                and at is not None
+                and self.confirmer.found(row["resume_token"], thread, at)
+            )
+            self.store.settle_resume(pid, nid, "confirmed" if ok else "uncertain")
+            self.log("resume-settled", project=pid, note=nid, job=job, confirmed=ok)
+            return
+        now = self.now()
+        act = watchdog.probe_job(cfg.group_dir, cfg.jobs_parts, job, self.uid, now)
+        if act.finished or act.missing or act.busy:
+            return
+        sessions, _ = self.confirmer.route(thread)
+        watchdog.probe_sessions(cfg.data_dir, cfg.agent_group_id, sessions, act, now)
+        if act.busy:
+            return
+        if row["resume_state"] in ("confirmed", "uncertain"):
+            act.saw(_maybe_ts(row["resume_at"]), now)  # a line that may have arrived
+        if act.last is None or now - act.last < timedelta(minutes=cfg.stall_minutes):
+            return  # no usable evidence (every time in the future), or recent
+        idle = int((now - act.last).total_seconds())
+        if row["resume_count"] < cfg.max_resumes:
+            self._resume(row, thread, idle)
+            return
+        if self.store.mark_stalled(
+            pid, nid, now_iso(), reply=cfg.reply_group_dir is not None
+        ):
+            self.log(
+                "stalled",
+                project=pid,
+                note=nid,
+                job=job,
+                resumes=row["resume_count"],
+                idleSeconds=idle,
+            )
+            fresh = self.store.get(pid, nid)
+            if fresh is not None and fresh["stall_reply_state"] == "pending":
+                self._queue_stalled(fresh)
+
+    def _resume(self, row: Any, thread: str, idle: int) -> None:
+        cfg = self.config
+        pid, nid, job = row["project_id"], row["note_id"], row["job_id"]
+        token = secrets.token_hex(16)
+        at = self.now()
+        if not self.store.reserve_resume(
+            pid, nid, token, at.isoformat(), row["resume_count"]
+        ):
+            return
+        n = row["resume_count"] + 1
+        text = (
+            f"/khr-implement job={job} resume\n\n"
+            f"The last turn of this job ended before the job was finished "
+            f"(resume {n} of {cfg.max_resumes}). Continue the job from its current "
+            f"state, as the workflow says for a resume line.\n"
+            f"{token_line(token)}"
+        )
+        to = {
+            "channelType": cfg.channel_type,
+            "platformId": cfg.platform_id,
+            "threadId": thread,
+        }
+        try:
+            assert self.sender is not None
+            self.sender(text, to)
+        except SendNotStarted as exc:
+            self.store.settle_resume(pid, nid, "not-sent")
+            self.log("resume-not-sent", project=pid, note=nid, job=job, error=str(exc))
+            return
+        except OSError as exc:
+            # Part of the line may have gone out: the attempt counts, never resent.
+            self.store.settle_resume(pid, nid, "uncertain")
+            self.log(
+                "resume-uncertain",
+                project=pid,
+                note=nid,
+                job=job,
+                error=type(exc).__name__,
+            )
+            return
+        ok = self.confirmer.confirmed(token, thread, at, cfg.confirm_timeout)
+        self.store.settle_resume(pid, nid, "confirmed" if ok else "uncertain")
+        self.log(
+            "resumed" if ok else "resume-uncertain",
+            project=pid,
+            note=nid,
+            job=job,
+            resume=n,
+            idleSeconds=idle,
+        )
+
+    def _queue_stalled(self, row: Any) -> None:
+        if self._queue(
+            row["project_id"],
+            row["noteable_type"],
+            row["noteable_iid"],
+            row["note_id"],
+            STALLED_REASON,
+            f"p{row['project_id']}-n{row['note_id']}-stalled.json",
+        ):
+            self.store.set_stall_reply_state(
+                row["project_id"], row["note_id"], "queued"
+            )
 
     def _queue(
         self,
@@ -1644,6 +1814,7 @@ def cmd_status(config: Config, out: TextIO) -> int:
             "pendingReplies": store.db.execute(
                 "SELECT COUNT(*) FROM pending_replies"
             ).fetchone()[0],
+            "watchdog": store.watch_summary(),
         }
     finally:
         store.close()

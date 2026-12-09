@@ -25,7 +25,14 @@ that was still open at cutover stopped: ``failed``, plus the "stopped" reply).
   follows. One whose request already has its final reply on GitLab
   (``publish.py`` journals it) is skipped;
 - a request whose job the worker started (reason ``running``) moves its status
-  note to ``running``.
+  note to ``running``;
+- a request whose job stopped without an outcome, after intake's resumes did
+  not help (reason ``stalled``), gets the source bot's failure reply: its job
+  line ("khrbot job `<short id>` failed before completion:"), a fixed text and
+  the source's ``failed`` marker for the request. It is the request's one
+  terminal reply: one already on the thread (either bot's, or the job's own
+  late finish) is the answer and nothing is posted, and a job that finishes
+  later finds this one, so its publication writes nothing.
 
 After either command, every status note whose request moved on (``running``, or
 a final reply that ``publish.py`` journaled) is edited to the new state, once.
@@ -69,7 +76,14 @@ sys.path.insert(0, str(HERE.parents[1] / "khr-handover" / "scripts"))
 import publish
 import status_note
 import validate_manifest
-from khrjob import JobError, load_ste_checker, read_json, ste_findings
+from khrjob import (
+    JobError,
+    load_ste_checker,
+    read_json,
+    reply_header,
+    reply_marker,
+    ste_findings,
+)
 from publish import (
     DEFAULT_MANIFEST,
     DEFAULT_ROOT,
@@ -111,6 +125,13 @@ REJECTED = {
 ACK_REASON = "accepted"
 #: Intake's reason for a request whose job the worker started.
 RUNNING_REASON = "running"
+#: Intake's reason for a request whose job stopped without an outcome.
+STALLED_REASON = "stalled"
+#: The text after the source bot's failure line, for a job intake gave up on.
+STALLED = (
+    "The job for this request stopped before it was complete. "
+    "To try again, send the command again."
+)
 #: The forms of the acknowledgement, set per install by the manifest's ``ackStyle``.
 ACK_STYLES = ("note", "emoji", "note+emoji")
 DEFAULT_ACK_STYLE = "note"
@@ -333,6 +354,23 @@ def ack(ctx: dict[str, Any], req: dict[str, Any], execute: bool) -> dict[str, An
     return {**out, "status": "acknowledged" if execute else "verified"}
 
 
+def stalled(ctx: dict[str, Any], req: dict[str, Any], execute: bool) -> dict[str, Any]:
+    """The source bot's failure reply for a job intake gave up on, once (module doc)."""
+    note = _note(
+        req["projectId"], req["noteableType"], req["noteableIid"], req["noteId"], ""
+    )
+    _check(ctx, note)
+    target = resolve_discussion(ctx["reader"], note)
+    key = publish.note_source_key(ctx["manifest"], target)
+    header = reply_header(publish.note_request(target), "blocked")
+    body = header + "\n\n" + _text(ctx["check"], STALLED_REASON, STALLED)
+    out = _send(ctx, {**target, "body": body}, reply_marker("failed", key), execute)
+    if execute:
+        # The status note shows the answer on GitLab: an earlier one's, if any.
+        publish.log_final(ctx["root"], target, out.get("answeredAs") or "failed")
+    return out
+
+
 def running(ctx: dict[str, Any], req: dict[str, Any], execute: bool) -> dict[str, Any]:
     """The worker started the job: its status note moves to ``running`` (``sync``)."""
     if execute:
@@ -361,6 +399,7 @@ def parse_request(raw: bytes) -> dict[str, Any]:
     if req["reason"] not in REJECTED and req["reason"] not in (
         ACK_REASON,
         RUNNING_REASON,
+        STALLED_REASON,
     ):
         raise PublishError(f"no reply for reason {req['reason']!r}")
     return req
@@ -382,6 +421,8 @@ def rejections(ctx: dict[str, Any], queue: Path, execute: bool) -> list[dict[str
                 entry.update(ack(ctx, req, execute))
             elif req["reason"] == RUNNING_REASON:
                 entry.update(running(ctx, req, execute))
+            elif req["reason"] == STALLED_REASON:
+                entry.update(stalled(ctx, req, execute))
             else:
                 body = _text(ctx["check"], req["reason"], REJECTED[req["reason"]])
                 note = _note(

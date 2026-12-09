@@ -79,10 +79,12 @@ One JSON file, install-local, **outside the repository checkout**. Intake refuse
 | `maxPagesPerScan` | to-do pages read per poll, across the sweep, default 20 (100 per page) |
 | `doneIntervalSeconds` | the shortest time between the starts of two sweeps, default 10 (0 allowed) |
 | `modelAliases` | the `{model=…}` alias set, copied from the source bot's config. With none, every `{model=…}` block is rejected as `unknown-model`. A valid block is still rejected for now (see "Model overrides") |
-| `replyGroupDir` | optional: khr-publisher's group folder on the host (not `groupDir`). For a rejection the author can fix (`empty-command`, `invalid-model-block`, `unknown-model`, `model-override-unsupported`), intake writes one `khr-reply-request/1` file into its `replies/`, through the same staging checks. The publisher posts a fixed reply once (`reply.py rejections`). For each request it injects (status `injected`, also one settled after an interruption), intake queues an acknowledgement the same way: `p<project>-n<note>-ack.json`, reason `accepted`. The publisher posts it once, in its manifest's `ackStyle` (the source bot's status note at `queued`, an "eyes" award, or both), so the author knows the bot saw the tag; it is not an answer. When the worker has prepared the job (a regular `targets.json` in `<jobsDir>/<job>/`, read with `lstat` only), intake queues `p<project>-n<note>-running.json`, reason `running`, once (the row's `ack_state`), and the publisher moves the status note to `running`. Without the key, those rejections and acknowledgements stay silent on GitLab. A dry run queues nothing |
+| `replyGroupDir` | optional: khr-publisher's group folder on the host (not `groupDir`). For a rejection the author can fix (`empty-command`, `invalid-model-block`, `unknown-model`, `model-override-unsupported`), intake writes one `khr-reply-request/1` file into its `replies/`, through the same staging checks. The publisher posts a fixed reply once (`reply.py rejections`). For each request it injects (status `injected`, also one settled after an interruption), intake queues an acknowledgement the same way: `p<project>-n<note>-ack.json`, reason `accepted`. The publisher posts it once, in its manifest's `ackStyle` (the source bot's status note at `queued`, an "eyes" award, or both), so the author knows the bot saw the tag; it is not an answer. When the worker has prepared the job (a regular `targets.json` in `<jobsDir>/<job>/`, read with `lstat` only), intake queues `p<project>-n<note>-running.json`, reason `running`, once (the row's `ack_state`), and the publisher moves the status note to `running`. A job the watchdog gives up gets `p<project>-n<note>-stalled.json`, reason `stalled` (see "Stalled jobs"). Without the key, those rejections, acknowledgements and failure replies stay silent on GitLab. A dry run queues nothing |
 | `drainRequests` | the share of `maxRequestsPerProject` kept for draining the queue, default half. It must be at least `snapshotPagesPerPoll + 4` (see "Errors and limits"). Discovery gets the rest, which must be at least 1 request per poll. Drain also gets what discovery did not use |
 | `snapshotPagesPerPoll` | discussion pages read per request per poll, default 10. Each snapshot is read twice (see "Stable snapshot"). A longer list is read over several polls; there is no upper limit |
 | `confirmTimeoutSeconds` | how long to wait for the line in `inbound.db`, default 30 |
+| `stallMinutes` | how long an injected job may show no progress before the watchdog acts, default 20. 0 turns the watchdog off (see "Stalled jobs") |
+| `maxResumes` | resume lines the watchdog sends to one stalled job before it gives the job up, default 2. 0 gives a stalled job up at once |
 | `dataDir` | the install's `data/` directory, which holds `v2.db` and `v2-sessions/`. Default: the directory of `cliSocket` |
 | `directGitLab` | `true` skips the gateway guard below. **Tests only** (they read through a fake transport); khr-ops refuses a config that sets it. Default false |
 
@@ -107,7 +109,7 @@ python3 -I $I --config <config> dismiss --project-id P --note-id N [--reason TEX
 ```
 
 - `--dry-run` opens the state read-only (or not at all) and does not take the lock. It still reads GitLab.
-- `status` prints JSON: the counts per status, the last poll per project, the `needs-operator` and `handover-open` items, the imports and the number of pending replies.
+- `status` prints JSON: the counts per status, the last poll per project, the `needs-operator` and `handover-open` items, the imports and the number of pending replies. Its `watchdog` key holds the resumed jobs, the resume lines sent, how many of them were not confirmed, and the stalled jobs (see "Stalled jobs").
 - `dismiss` closes a `needs-operator` item after the operator has checked its thread. It never sends anything.
 - Every event is one JSON line on stderr. Lines carry ids, statuses and reasons, never note bodies, response bodies or tokens.
 - Exit codes: 0 success, 1 a GitLab or socket failure, 2 a refusal (config, state, manifest).
@@ -186,6 +188,25 @@ Each injection has a unique id: 128 random bits as 32 hex characters. Intake sto
 Intake opens each `<dataDir>/v2-sessions/<agentGroupId>/<session>/inbound.db` with `mode=ro`, and polls until such a row appears or `confirmTimeoutSeconds` passes.
 
 Intake never writes to either database.
+
+## Stalled jobs
+
+A worker turn can end before the job is finished: the provider ends a turn at its time limit, or refuses one. If nothing wakes the session after that, the job never writes `outcome.json` and the author gets no answer. So every poll (not a dry run, and not with `stallMinutes` 0) intake watches each row it injected that has a job and is not yet given up. The decision is in `Intake._watch`; the evidence comes from `scripts/watchdog.py`, which only reads.
+
+1. **Finished or gone.** A job with `outcome.json`, or with no job directory, is left alone.
+2. **Busy now.** No decision this poll while any of these holds:
+   - the job's validation lock is held (`run_check.py` holds `.khr-validation/activity.lock` from before a build or a GPU lease wait until its record is written, so a long silent build is not a stall);
+   - a session of the job's thread (routed as in "Confirmation") has a `processing` claim in its `outbound.db` that changed within 6 minutes (the provider's 5-minute turn ceiling plus a margin). An older claim is a leftover, not a turn;
+   - the session's `.heartbeat` moved within 2 minutes;
+   - something cannot be read: an unsafe job path, a locked database.
+3. **Last progress** is the newest of: the job directory, its top-level entries, `.khr-validation` and its `outputs/`, the session heartbeat and claim times, and the last resume line that may have arrived. A time more than 60 s in the future is ignored. If the job showed progress within `stallMinutes`, nothing happens.
+4. **Resume.** While the row has had fewer than `maxResumes` resume lines, intake sends one: `/khr-implement job=<id> resume`, a sentence that says which resume it is, and its own `khr-injection:` token line. The `khr-implement` workflow continues the job from where it stopped. Like an injection, the resume is reserved in the state (`resume_state` `intent`, `resume_count` + 1) before the line is sent, and confirmed in `inbound.db` after it.
+   - The socket was missing or refused the connection: nothing was sent, so the count is given back (`not-sent`).
+   - Any other send failure, or no confirmation within `confirmTimeoutSeconds`: `uncertain`. The attempt counts and is never sent again.
+   - A process that stopped between the reservation and the settle leaves `intent`; the next poll settles it from `inbound.db` and never resends it.
+5. **Stalled.** A job that is still idle after `maxResumes` resume lines is given up: `stalled_at` is set, once. The row keeps status `injected`. With `replyGroupDir` set, intake queues `p<project>-n<note>-stalled.json`, reason `stalled`, and khr-publisher posts the request's one failure reply (see khr-publishing). In shadow mode (no `replyGroupDir`) nothing is queued; khr-shadow reads `stalled_at` and counts the request as failed.
+
+The watchdog covers only requests intake injected. A line injected by hand or by a replay tool has no intake row and is not watched. A failure while watching one job is logged (`watch-error`) and never stops the poll. Events: `resumed`, `resume-uncertain`, `resume-not-sent`, `resume-settled`, `stalled`.
 
 ## Staging safety
 

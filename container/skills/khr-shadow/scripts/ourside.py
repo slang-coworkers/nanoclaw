@@ -533,29 +533,74 @@ INTAKE_FINAL = {
 INTAKE_PENDING = frozenset({"intent", "injected", "needs-operator"})
 
 
+#: ``rawStatus`` of a job intake's watchdog gave up on (``khr-intake`` ``stalled_at``).
+STALLED = "intake:stalled"
+
+
 def scan_intake(state_dir: Path) -> dict[tuple[int, int], dict[str, Any]]:
-    """Requests intake decided itself (rejected, superseded) or holds, read with mode=ro."""
+    """Requests intake decided itself (rejected, superseded, stalled) or holds, read with mode=ro.
+
+    A stalled job (intake's watchdog resumed it and then gave up) is final and
+    ``failed``: in production its failure reply is the request's one answer, and
+    a later finish of the job publishes nothing (``stalled_over``).
+    """
     path = state_dir / "intake.sqlite3"
     if not path.is_file():
         return {}
     con = sqlite3.connect("file:" + str(path.resolve()) + "?mode=ro", uri=True)
     try:
+        have = {r[1] for r in con.execute("PRAGMA table_info(requests)")}
+        stalled_col = "stalled_at" if "stalled_at" in have else "NULL"
         rows = con.execute(
-            "SELECT project_id, note_id, noteable_type, noteable_iid, status, reason "
-            "FROM requests ORDER BY project_id, note_id"
+            "SELECT project_id, note_id, noteable_type, noteable_iid, status, reason, "
+            f"{stalled_col} FROM requests ORDER BY project_id, note_id"
         ).fetchall()
     finally:
         con.close()
     out: dict[tuple[int, int], dict[str, Any]] = {}
-    for pid, note, ntype, iid, status, reason in rows:
+    for pid, note, ntype, iid, status, reason, stalled_at in rows:
         if status not in INTAKE_FINAL and status not in INTAKE_PENDING:
             continue  # handover-* rows belong to the source bot's own history
+        stalled = status == "injected" and stalled_at is not None
         side = empty_side(
             None,
             thread_of(int(pid), "issue" if ntype == "Issue" else "mr", int(iid)),
-            f"intake:{status}",
+            STALLED if stalled else f"intake:{status}",
         )
         if status in INTAKE_FINAL:
             side.update(state="final", outcome=INTAKE_FINAL[status], reason=reason)
+        elif stalled:
+            side.update(state="final", outcome="failed", reason="stalled")
         out[(int(pid), int(note))] = side
+    return out
+
+
+def stalled_over(
+    intake: dict[tuple[int, int], dict[str, Any]],
+    jobs: dict[tuple[int, int], dict[str, Any]],
+) -> dict[tuple[int, int], dict[str, Any]]:
+    """Each stalled request's side, over its job's (kept for the job name).
+
+    Stalled wins also over a job that finished later: on GitLab the failure
+    reply is the answer, and that job's publication is refused.
+    """
+    out = {}
+    for key, side in intake.items():
+        if side["rawStatus"] != STALLED:
+            continue
+        job = jobs.get(key)
+        out[key] = (
+            side
+            if job is None
+            else {
+                **job,
+                "state": "final",
+                "rawStatus": STALLED,
+                "outcome": "failed",
+                "reason": "stalled",
+                "repos": {},
+                "tests": None,
+                "note": None,
+            }
+        )
     return out

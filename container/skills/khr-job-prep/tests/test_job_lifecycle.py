@@ -325,6 +325,152 @@ class LifecycleTests(unittest.TestCase):
         ti = json.loads((jr / "trusted-instructions.json").read_text())["repositories"]
         self.assertEqual([e["instructions"] for e in ti], ["trusted v1\n"])
 
+    def journal(self, *entries: dict) -> None:
+        path = khrjob.journal_path(self.f.agent / "jobs" / "any")
+        path.write_text("".join(json.dumps(e) + "\n" for e in entries))
+
+    @staticmethod
+    def entry(job: str, head: str, **over) -> dict:
+        return {
+            "changeSet": "p7:issue:5",
+            "job": job,
+            "repositories": {"docs": {"head": head, "topicBranch": "t"}},
+            **over,
+        }
+
+    def test_journal_entry_records_the_request_time(self) -> None:
+        jr = self.f.job("j1", note_id=3)
+        wt = Path(self.prepare(jr)["repositories"][0]["path"])
+        self.agent_commit(wt)
+        out = self.finish_with(
+            jr, report(repositories=[{"path": str(wt), "summary": "enum"}])
+        )
+        self.assertTrue(out["repositories"][0]["changed"])
+        entry = khrjob.read_journal(jr)[-1]
+        self.assertEqual(entry["job"], "j1")
+        self.assertEqual(
+            (entry["noteId"], entry["noteCreatedAt"]), (3, "2026-11-20T00:00:00Z")
+        )
+
+    def test_a_job_never_continues_itself(self) -> None:
+        # The same job sent again (its old directory archived) starts from its
+        # request's base, not from the commits of its own earlier run.
+        jr = self.f.job("j3", note_id=5)
+        self.journal(self.entry("j3", "a" * 40, noteId=5))
+        self.assertEqual(
+            prepare_job.prior_heads(jr, json.loads((jr / "request.json").read_text())),
+            {},
+        )
+        t = self.prepare(jr)["repositories"][0]
+        self.assertEqual(t["base"], self.f.c2)
+        self.assertFalse(t["continuesChangeSet"])
+
+    def test_only_earlier_requests_feed_a_follow_up(self) -> None:
+        jr = self.f.job("j3", note_id=5, note_created_at="2026-11-20T00:00:00Z")
+        req = json.loads((jr / "request.json").read_text())
+        self.journal(
+            self.entry("j0", "d" * 40),  # written before note ids were recorded
+            self.entry("j1", "c" * 40, noteId=2),
+            self.entry("j2", "e" * 40, noteId=5),  # the same request, another job
+            self.entry("j9", "b" * 40, noteId=7),  # a later request
+            self.entry("j8", "f" * 40, noteCreatedAt="2026-11-21T00:00:00Z"),
+            self.entry("j7", "9" * 40, noteCreatedAt="bad"),
+            {**self.entry("j6", "8" * 40, noteId=1), "changeSet": "p7:issue:6"},
+        )
+        self.assertEqual(prepare_job.prior_heads(jr, req), {"docs": "c" * 40})
+        self.journal(
+            self.entry("j1", "c" * 40, noteId=2),
+            self.entry("j4", "7" * 40, noteCreatedAt="2026-11-19T00:00:00Z"),
+        )
+        self.assertEqual(prepare_job.prior_heads(jr, req), {"docs": "7" * 40})
+
+    def test_older_entries_are_ordered_by_their_job_id(self) -> None:
+        # Entries written before note ids were recorded: the job id names the note.
+        jr = self.f.job("j3", note_id=5)
+        req = json.loads((jr / "request.json").read_text())
+        self.journal(
+            self.entry("p7-i5-n2", "1" * 40),  # an earlier request
+            self.entry("p7-i5-n8", "2" * 40),  # a later request
+            self.entry("j0", "d" * 40),  # order unknown: never a base
+        )
+        self.assertEqual(prepare_job.prior_heads(jr, req), {"docs": "1" * 40})
+        self.journal(self.entry("j0", "d" * 40))
+        self.assertEqual(prepare_job.prior_heads(jr, req), {})
+
+    def rerun(self, name: str, **req) -> Path:
+        """Move the job directory away, as an operator does, and stage it again."""
+        old = self.f.agent / "jobs" / name
+        old.rename(self.f.agent / f"archived-{name}")
+        return self.f.job(name, **req)
+
+    def test_rerun_replaces_the_missing_registration_and_archives_the_branch(
+        self,
+    ) -> None:
+        jr = self.f.job("j1")
+        wt = Path(self.prepare(jr)["repositories"][0]["path"])
+        self.agent_commit(wt)
+        cache = self.f.agent / "khr-cache" / "docs"
+        old_head = sh(cache, "git", "rev-parse", "refs/heads/khr/j1/docs")
+        # Another job's live worktree in the same cache is never touched.
+        other = self.prepare(self.f.job("j9", note_id=9))["repositories"][0]["path"]
+        jr2 = self.rerun("j1")
+        t = self.prepare(jr2)["repositories"][0]
+        self.assertEqual(t["base"], self.f.c2)  # not the earlier run's commit
+        self.assertEqual(sh(Path(t["path"]), "git", "rev-parse", "HEAD"), self.f.c2)
+        archived = sh(
+            cache,
+            "git",
+            "for-each-ref",
+            "--format=%(refname) %(objectname)",
+            "refs/khr-archive/",
+        ).split()
+        self.assertEqual(len(archived), 2)
+        self.assertRegex(archived[0], r"^refs/khr-archive/j1-[0-9]{8}T[0-9]{6}Z/docs$")
+        self.assertEqual(archived[1], old_head)
+        listed = sh(cache, "git", "worktree", "list", "--porcelain")
+        self.assertEqual(listed.count(f"worktree {os.path.realpath(t['path'])}\n"), 1)
+        self.assertIn(f"worktree {os.path.realpath(other)}\n", listed)
+        self.assertTrue(Path(other, ".git").exists())
+
+    def test_a_prepare_that_stopped_part_way_runs_again(self) -> None:
+        jr = self.f.job("j1")
+        first = self.prepare(jr)["repositories"][0]
+        # The turn ended after the worktree was made, before targets.json.
+        (jr / "targets.json").unlink()
+        cache = self.f.agent / "khr-cache" / "docs"
+        other = self.prepare(self.f.job("j9", note_id=9))["repositories"][0]["path"]
+        t = self.prepare(jr)["repositories"][0]
+        self.assertEqual(t["path"], first["path"])
+        self.assertEqual(sh(Path(t["path"]), "git", "rev-parse", "HEAD"), first["base"])
+        self.assertEqual(sh(Path(t["path"]), "git", "status", "--porcelain"), "")
+        archived = sh(
+            cache, "git", "for-each-ref", "--format=%(refname)", "refs/khr-archive/"
+        )
+        self.assertRegex(archived, r"^refs/khr-archive/j1-[0-9]{8}T[0-9]{6}Z/docs$")
+        listed = sh(cache, "git", "worktree", "list", "--porcelain")
+        self.assertEqual(listed.count(f"worktree {os.path.realpath(t['path'])}\n"), 1)
+        self.assertIn(f"worktree {os.path.realpath(other)}\n", listed)
+
+    def test_rerun_refuses_a_branch_still_checked_out(self) -> None:
+        jr = self.f.job("j1")
+        self.prepare(jr)
+        cache = self.f.agent / "khr-cache" / "docs"
+        # The earlier run is still in place under another path: its worktree
+        # holds the branch, so the new run must not take it.
+        sh(
+            cache,
+            "git",
+            "worktree",
+            "move",
+            str(jr / "repos" / "docs"),
+            str(self.f.agent / "elsewhere"),
+        )
+        jr.rename(self.f.agent / "archived-j1")
+        jr2 = self.f.job("j1")
+        with self.assertRaisesRegex(JobError, "checked out at"):
+            self.prepare(jr2)
+        self.assertEqual(sh(cache, "git", "for-each-ref", "refs/khr-archive/"), "")
+
     def test_live_pins_tip(self) -> None:
         jr = self.f.job("j1", mode="live")
         self.assertEqual(self.prepare(jr)["repositories"][0]["base"], self.f.c3)
@@ -540,6 +686,32 @@ class RunCheckTests(unittest.TestCase):
 
     def py(self, code: str) -> list[str]:
         return [sys.executable, "-c", code]
+
+    def test_activity_lock_is_held_for_the_whole_check(self) -> None:
+        import argparse
+        import fcntl
+        from unittest import mock
+
+        lock = self.job / ".khr-validation" / run_check.ACTIVITY_LOCK
+
+        def held() -> bool:
+            fd = os.open(lock, os.O_RDONLY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                return True
+            finally:
+                os.close(fd)
+            return False
+
+        seen: list[bool] = []
+        with mock.patch.object(
+            run_check, "_run", side_effect=lambda a: seen.append(held()) or {}
+        ):
+            run_check.run(argparse.Namespace(job=str(self.job)))
+        self.assertEqual(seen, [True])  # held while the check runs
+        self.assertFalse(held())  # and released after it
+        self.assertEqual(lock.stat().st_mode & 0o777, 0o600)
 
     def test_classification(self) -> None:
         self.assertEqual(self.check(*self.py("pass"))["result"], "passed")

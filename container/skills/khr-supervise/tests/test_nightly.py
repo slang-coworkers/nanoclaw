@@ -85,7 +85,7 @@ class Fixture:
         self.intake(activation="2026-01-10T00:00:00Z")
         self.shadow([])
 
-    def intake(self, activation, needs=(), polls=None):
+    def intake(self, activation, needs=(), polls=None, watchdog=None):
         (self.state / "status.json").write_text(
             json.dumps(
                 {
@@ -96,6 +96,7 @@ class Fixture:
                     or {"101": {"lastOk": "x", "lastError": None, "failures": 0}},
                     "needsOperator": list(needs),
                     "pendingReplies": 0,
+                    **({"watchdog": watchdog} if watchdog is not None else {}),
                 }
             )
         )
@@ -238,6 +239,40 @@ class NightlyTest(unittest.TestCase):
         self.assertTrue(
             any(a.startswith("stuck job p1-i1-n10") for a in r["attention"])
         )
+
+    def test_watchdog_counts_and_stalled_jobs(self):
+        r = self.run_once()
+        self.assertEqual(r["intake"]["watchdog"]["stalled"], [])
+        self.assertIn(
+            "- watchdog: 0 jobs resumed (0 lines), 0 stalled",
+            (self.f.reports / "latest.md").read_text(),
+        )
+        self.f.intake(
+            activation="2026-01-10T00:00:00Z",
+            watchdog={
+                "resumedJobs": 2,
+                "resumes": 3,
+                "resumesUncertain": 1,
+                "stalled": [
+                    {
+                        "project_id": 1,
+                        "note_id": 10,
+                        "job_id": "p1-i1-n10",
+                        "stalled_at": "2026-01-19T00:00:00Z",
+                        "reply": "queued",
+                    }
+                ],
+            },
+        )
+        r = self.run_once()
+        self.assertEqual(r["intake"]["watchdog"]["resumes"], 3)
+        self.assertIn(
+            "stalled job p1-i1-n10: project 1 note 10 (resumes did not help)",
+            r["attention"],
+        )
+        self.assertIn("unconfirmed resume lines: 1", r["attention"])
+        md = (self.f.reports / "latest.md").read_text()
+        self.assertIn("- watchdog: 2 jobs resumed (3 lines), 1 stalled", md)
 
     def test_judge_flag_and_partial_data(self):
         os.environ["FAKE_SHADOW_RC"] = "1"

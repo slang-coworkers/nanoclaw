@@ -460,7 +460,32 @@ def _gpu_setup(args, job: Path, env: dict) -> tuple[dict, dict, Lease]:
     return env, gpu, Lease(lock, readonly=True)
 
 
+#: Held (shared) by every run of this wrapper in a job, from before a lease wait
+#: to the record. khr-intake's stalled-job watchdog probes it without blocking:
+#: a held lock means the job is busy (a silent build, a lease wait), not stalled.
+ACTIVITY_LOCK = "activity.lock"
+
+
 def run(args: argparse.Namespace) -> dict:
+    """Run one check while holding the job's activity lock (``ACTIVITY_LOCK``)."""
+    job = Path(args.job).resolve()
+    if not job.is_dir():
+        return _run(args)
+    evidence = job / ".khr-validation"
+    evidence.mkdir(exist_ok=True)
+    fd = os.open(
+        evidence / ACTIVITY_LOCK,
+        os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+        0o600,
+    )
+    try:
+        fcntl.flock(fd, fcntl.LOCK_SH)
+        return _run(args)
+    finally:
+        os.close(fd)  # releases the lock
+
+
+def _run(args: argparse.Namespace) -> dict:
     job = Path(args.job).resolve()
     repo = Path(args.repository).resolve()
     if not repo.is_dir() or job not in repo.parents:

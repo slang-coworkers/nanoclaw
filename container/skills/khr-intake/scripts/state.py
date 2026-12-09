@@ -37,6 +37,19 @@ Request statuses:
 | ``dismissed`` | an operator closed a ``needs-operator`` item |
 | ``handover-done`` | the source bot finished it (terminal); ignored forever |
 | ``handover-open`` | the source bot had it open; never injected automatically |
+
+The stalled-job watchdog (``watchdog.py``) keeps its own columns on an
+``injected`` row; the status stays ``injected``:
+
+| column | meaning |
+|---|---|
+| ``resume_count`` | resume lines reserved for the job (an uncertain send counts) |
+| ``resume_token`` | the injection id of the latest resume line |
+| ``resume_at`` | when the latest resume was reserved |
+| ``resume_state`` | ``intent`` (reserved, send not settled), ``confirmed``, ``uncertain`` or ``not-sent`` |
+| ``resume_uncertain`` | resume lines of the job that were never confirmed (each may or may not have arrived) |
+| ``stalled_at`` | when the job was given up as stalled (terminal) |
+| ``stall_reply_state`` | ``pending`` (the failure reply is owed to khr-publisher) or ``queued`` |
 """
 
 from __future__ import annotations
@@ -76,6 +89,13 @@ CREATE TABLE IF NOT EXISTS requests (
   handover_json TEXT,
   handover_deployment TEXT,
   ack_state TEXT,
+  resume_count INTEGER NOT NULL DEFAULT 0,
+  resume_token TEXT,
+  resume_at TEXT,
+  resume_state TEXT,
+  resume_uncertain INTEGER NOT NULL DEFAULT 0,
+  stalled_at TEXT,
+  stall_reply_state TEXT,
   first_seen TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   PRIMARY KEY (project_id, note_id)
@@ -200,17 +220,24 @@ class Store:
     def _add_missing_columns(self) -> None:
         """Columns added after a state file was first made (same schema version)."""
         self._rekey_pending_replies()
-        for table, column in (
-            ("requests", "injection_id"),
-            ("requests", "handover_deployment"),
-            ("requests", "ack_state"),
-            ("snapshot_progress", "previous_ids"),
-            ("pending_replies", "deployment_id"),
-            ("source_publications", "deployment_id"),
+        for table, column, kind in (
+            ("requests", "injection_id", "TEXT"),
+            ("requests", "handover_deployment", "TEXT"),
+            ("requests", "ack_state", "TEXT"),
+            ("requests", "resume_count", "INTEGER NOT NULL DEFAULT 0"),
+            ("requests", "resume_token", "TEXT"),
+            ("requests", "resume_at", "TEXT"),
+            ("requests", "resume_state", "TEXT"),
+            ("requests", "resume_uncertain", "INTEGER NOT NULL DEFAULT 0"),
+            ("requests", "stalled_at", "TEXT"),
+            ("requests", "stall_reply_state", "TEXT"),
+            ("snapshot_progress", "previous_ids", "TEXT"),
+            ("pending_replies", "deployment_id", "TEXT"),
+            ("source_publications", "deployment_id", "TEXT"),
         ):
             have = {r[1] for r in self.db.execute(f"PRAGMA table_info({table})")}
             if column not in have:
-                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} TEXT")
+                self.db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
         self._backfill_deployments()
         # A snapshot completed before the stability check (round 6), or with
         # the older unfiltered evidence (a JSON list), has no usable
@@ -428,6 +455,108 @@ class Store:
             "AND ack_state = ? ORDER BY project_id, note_id",
             (state,),
         ).fetchall()
+
+    # --- stalled-job watchdog ---------------------------------------------------
+
+    def has_watch_columns(self) -> bool:
+        """False for a read-only open of a state file older than the watchdog."""
+        have = {r[1] for r in self.db.execute("PRAGMA table_info(requests)")}
+        return {"stalled_at", "resume_uncertain"} <= have
+
+    def watch_rows(self) -> list[sqlite3.Row]:
+        """Injected live jobs the watchdog has not given up on, oldest first."""
+        return self.db.execute(
+            "SELECT * FROM requests WHERE origin = 'intake' AND status = 'injected' "
+            "AND job_id IS NOT NULL AND stalled_at IS NULL "
+            "ORDER BY project_id, note_id"
+        ).fetchall()
+
+    def reserve_resume(
+        self, project_id: int, note_id: int, token: str, at: str, expect: int
+    ) -> bool:
+        """Reserve the next resume (state ``intent``) before anything is sent.
+
+        ``expect`` is the ``resume_count`` the caller read: a row that moved on
+        since (another resume, a stall) is not touched, and False is returned.
+        """
+        with self.tx():
+            cur = self.db.execute(
+                "UPDATE requests SET resume_count = resume_count + 1, "
+                "resume_token = ?, resume_at = ?, resume_state = 'intent' "
+                "WHERE project_id = ? AND note_id = ? AND status = 'injected' "
+                "AND stalled_at IS NULL AND resume_count = ? "
+                "AND (resume_state IS NULL OR resume_state != 'intent')",
+                (token, at, project_id, note_id, expect),
+            )
+            return cur.rowcount == 1
+
+    def settle_resume(self, project_id: int, note_id: int, state: str) -> None:
+        """``confirmed`` or ``uncertain``; ``not-sent`` gives the attempt back."""
+        if state not in ("confirmed", "uncertain", "not-sent"):
+            raise ValueError(f"bad resume state {state!r}")
+        back = 1 if state == "not-sent" else 0
+        unsure = 1 if state == "uncertain" else 0
+        with self.tx():
+            # Only an ``intent`` is settled, so an attempt is counted once.
+            self.db.execute(
+                "UPDATE requests SET resume_state = ?, "
+                "resume_count = resume_count - ?, "
+                "resume_uncertain = resume_uncertain + ? "
+                "WHERE project_id = ? AND note_id = ? AND resume_state = 'intent'",
+                (state, back, unsure, project_id, note_id),
+            )
+
+    def mark_stalled(self, project_id: int, note_id: int, at: str, reply: bool) -> bool:
+        """Give the job up (terminal). With ``reply``, its failure reply is owed."""
+        with self.tx():
+            cur = self.db.execute(
+                "UPDATE requests SET stalled_at = ?, stall_reply_state = ? "
+                "WHERE project_id = ? AND note_id = ? AND status = 'injected' "
+                "AND stalled_at IS NULL",
+                (at, "pending" if reply else None, project_id, note_id),
+            )
+            return cur.rowcount == 1
+
+    def stall_reply_rows(self) -> list[sqlite3.Row]:
+        return self.db.execute(
+            "SELECT * FROM requests WHERE stall_reply_state = 'pending' "
+            "ORDER BY project_id, note_id"
+        ).fetchall()
+
+    def set_stall_reply_state(self, project_id: int, note_id: int, state: str) -> None:
+        with self.tx():
+            self.db.execute(
+                "UPDATE requests SET stall_reply_state = ? "
+                "WHERE project_id = ? AND note_id = ?",
+                (state, project_id, note_id),
+            )
+
+    def watch_summary(self) -> dict[str, Any]:
+        """Counts and ids for ``status`` (empty for a state file older than the watchdog)."""
+        if not self.has_watch_columns():
+            return {}
+        rows = self.db.execute(
+            "SELECT project_id, note_id, job_id, resume_count, resume_uncertain, "
+            "stalled_at, stall_reply_state FROM requests WHERE origin = 'intake' "
+            "AND (resume_count > 0 OR stalled_at IS NOT NULL) "
+            "ORDER BY project_id, note_id"
+        ).fetchall()
+        return {
+            "resumedJobs": sum(1 for r in rows if r["resume_count"] > 0),
+            "resumes": sum(r["resume_count"] for r in rows),
+            "resumesUncertain": sum(r["resume_uncertain"] for r in rows),
+            "stalled": [
+                {
+                    "project_id": r["project_id"],
+                    "note_id": r["note_id"],
+                    "job_id": r["job_id"],
+                    "stalled_at": r["stalled_at"],
+                    "reply": r["stall_reply_state"],
+                }
+                for r in rows
+                if r["stalled_at"] is not None
+            ],
+        }
 
     def delete_intent(self, project_id: int, note_id: int) -> None:
         """Remove an intent when nothing was sent, so a later poll can retry it."""
