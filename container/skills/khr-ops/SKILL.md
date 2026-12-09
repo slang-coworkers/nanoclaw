@@ -1,7 +1,7 @@
 ---
 name: khr-ops
 license: MIT
-description: 'Runs the khr host tools in one container, khr-ops, whose only way out is the khr gateway: a stdlib supervisor keeps khr-intake polling and runs the khr-supervise report (with the khr-shadow comparison in shadow mode) every hour. Two modes: shadow (stage A and B) and production (after cutover: production intake and a health report, never khr-shadow). A host launcher builds the one docker run from a mode 0600 ops config: the agent image, one network, read-only root, no capabilities, and only the mounts the configs name. An operator component on the install host, never run by an agent.'
+description: 'Runs the khr host tools in one container, khr-ops, whose only way out is the khr gateway: a stdlib supervisor keeps khr-intake polling and runs the khr-supervise report (with the khr-shadow comparison in shadow mode) every hour. Two modes: shadow (stage A and B) and production (after cutover: production intake and a health report, never khr-shadow). It starts nothing unless every proxy points at the khr gateway, on an internal network. A host launcher builds the one docker run from a mode 0600 ops config: the agent image, one internal network, read-only root, no capabilities, and only the mounts the configs name. An operator component on the install host, never run by an agent.'
 provides: []
 ---
 
@@ -9,7 +9,7 @@ provides: []
 
 **This is a host-side operator component.** No coworker type lists it, and no agent runs it.
 
-khr-intake, khr-shadow and the khr-supervise report used to run as host processes, which could reach any network the host can. khr-ops runs them in one container, attached only to the khr gateway's docker network, so the gateway is their only way out. Nothing in it writes to GitLab: intake and khr-shadow read with `GET` only, through their gateway identities.
+khr-intake, khr-shadow and the khr-supervise report used to run as host processes, which could reach any network the host can. khr-ops runs them in one container, attached only to an internal docker network (no route out) that the khr gateway is on, so the gateway is their only way out. Nothing in it writes to GitLab: intake and khr-shadow read with `GET` only, through their gateway identities.
 
 | File | Role |
 |---|---|
@@ -27,7 +27,23 @@ One long-running container. Inside it, under `--init`, the supervisor runs:
 
 The two are independent. A report run that fails, hangs or cannot start never stops, restarts or delays intake, and the other way round.
 
+After each report run the supervisor kills whatever the run left behind: everything in the container except itself and intake. The judge runs codex in a session of its own, so a kill of the report's process group alone would miss it.
+
 The supervisor writes `<opsDir>/run/status.json` (mode 0600) every 30 s: the intake child's state (`running`, `restarting`, `refused`, `stopped`), its restarts in the last 24 hours and the last report run. The report reads it as its service section (`serviceStatusFile`).
+
+## Before anything starts
+
+khr-ops starts nothing (no intake, no khr-shadow, no judge) unless every GitLab read and the judge go through the khr gateway. Before any loop, the supervisor checks the environment each child would get:
+
+- intake's `HTTPS_PROXY` (from `KHR_INTAKE_PROXY`), and in shadow mode khr-shadow's, points exactly at `gateway.host:gateway.port`;
+- in shadow mode, when the judge runs (`shadowJudge` in the report config and `judge.enabled` in khr-shadow's), `KHR_SHADOW_JUDGE_PROXY` points there too;
+- no `NO_PROXY` sends the GitLab host around the proxy;
+- `SSL_CERT_FILE`, the gateway CA (`caFile`), is a non-empty file;
+- no config of the mode sets `directGitLab` (tests only).
+
+If a check fails it logs `preflight-refused` with the reasons (never a proxy URL) and exits **3**. The unit does not restart on 3 (`RestartPreventExitStatus=3`): fix the env file or the config, then start it again. The launcher runs the same checks on the host before `docker run` (`check` shows the reasons). It also checks the network: it must be **internal**, and `gateway.host` must be the gateway container's name, one of its aliases or its address on it. So even a child that ignored its proxy could not reach GitLab.
+
+khr-intake's `poll` and khr-shadow's `collect` and `run` have the same guard of their own, for runs by hand ("The gateway guard" in khr-intake's SKILL.md).
 
 ## Modes
 
@@ -48,7 +64,8 @@ The ops config: JSON, outside the checkout, mode 0600. Unknown keys are refused.
 {
   "mode": "shadow",
   "image": "nanoclaw-agent-v2-<slug>:latest",
-  "network": "<the khr gateway's docker network>",
+  "network": "<an internal docker network the khr gateway is on>",
+  "gateway": {"container": "<khr gateway container>", "host": "<its name or alias on that network>", "port": 10255},
   "checkout": "/home/op/khr-install",
   "envFile": "/home/op/.config/khr-ops/ops.env",
   "caFile": "/home/op/khr-install/data/<gateway CA>.pem",
@@ -71,7 +88,8 @@ The ops config: JSON, outside the checkout, mode 0600. Unknown keys are refused.
 | `mode` | `shadow` or `production` |
 | `name` | the container name, default `khr-ops`. A second instance (for example the stage B rehearsal intake) needs its own name, ops config and `opsDir` |
 | `image` | the install's agent image (it has `python3`, `git` and the pinned `@openai/codex`). Never pulled (`--pull never`) |
-| `network` | the one docker network where the khr gateway is reachable. Not `host` or `none` |
+| `network` | the one docker network: **internal** (`docker network inspect <network> --format '{{.Internal}}'` prints `true`), with the khr gateway attached. Not `host` or `none`. See "The network" |
+| `gateway` | where the khr gateway's proxy is on that network: `container` (the gateway container), `host` (its container name, an alias or its IP there) and `port` (its proxy port **inside** the container, 10255 for OneCLI). Every proxy URL in the env file must point exactly at `host:port` |
 | `checkout` | the install checkout. The skill scripts are mounted from it, read only |
 | `envFile` | the proxy URLs, see "The env file" |
 | `caFile` | the khr gateway's CA, mounted read only; `SSL_CERT_FILE` for intake and khr-shadow, also `CODEX_CA_CERTIFICATE` for the judge |
@@ -101,7 +119,7 @@ The supervisor builds each child's environment from these, never from the contai
 
 A proxy URL is only right for the place it is used from. The identity part of the URL is the same in both; the address and port differ.
 
-- **Inside khr-ops** (this env file): the gateway container's **in-network** address and its **container** proxy port: `<gateway container name or IP>:<proxy port>`. `127.0.0.1` inside khr-ops is khr-ops itself.
+- **Inside khr-ops** (this env file): the gateway's **in-network** address and its **container** proxy port, exactly `gateway.host:gateway.port` from the ops config. `127.0.0.1` inside khr-ops is khr-ops itself.
 - **On the host** (the host intake unit, kept for rollback): `127.0.0.1:<host port>`, the port the gateway publishes on the host. Never the container port on the host: another OneCLI gateway on the same host can own it (see khr-intake's SKILL.md).
 
 Find them:
@@ -113,7 +131,21 @@ docker port <khr gateway container>
 # "<proxy port>/tcp -> 127.0.0.1:<host port>": the left side is the container port
 ```
 
-A name resolves only on a user-defined network, not on docker's default `bridge`; there use the IP. Check before you write the env file. Pick the khr gateway's network: on a host with another install (production), its gateway has its own network, which khr-ops must not join.
+### The network
+
+The network must be **internal**: a normal bridge (docker's default `bridge` included) routes out, so a child that ignored its proxy would reach GitLab directly. The launcher refuses any other.
+
+- If the khr install runs with egress lockdown (`NANOCLAW_EGRESS_LOCKDOWN=true`), its egress network (`NANOCLAW_EGRESS_NETWORK`, default `nanoclaw-egress`) is internal, with the gateway attached as `host.docker.internal`, and the host keeps it attached. Use it: `gateway.host` is `host.docker.internal`.
+- Otherwise create one and attach the khr gateway:
+
+  ```bash
+  docker network create --internal khr-ops-egress
+  docker network connect --alias khr-gateway khr-ops-egress <khr gateway container>
+  ```
+
+  `gateway.host` is then `khr-gateway`. A connection made by hand is lost when the gateway container is re-created; khr-ops then refuses to start (`check` says why) until you connect it again.
+
+Never use a network that another install's gateway is on (on a host with production, its gateway has its own): the launcher checks that `gateway.host` names the khr gateway, not that no other gateway is there.
 
 ## The container
 
@@ -164,7 +196,7 @@ khr-shadow's judge runs in **binary mode** (`judge.codex: "codex"`): the codex i
 
 ## Operator setup
 
-1. **Configs.** Write the ops config and the env file (both mode 0600, outside the checkout). Point the report config at `serviceStatusFile` `<opsDir>/run/status.json`, and set intake's `intervalSeconds` to 60 for stage A.
+1. **Configs.** Pick or create the internal network ("The network"). Write the ops config and the env file (both mode 0600, outside the checkout). Point the report config at `serviceStatusFile` `<opsDir>/run/status.json`, and set intake's `intervalSeconds` to 60 for stage A.
 2. **Check.** `python3 -I <checkout>/container/skills/khr-ops/scripts/khr_ops.py --config <ops.json> check`. Read the argv: one `--network`, only the mounts above.
 3. **Unit** (`~/.config/systemd/user/khr-ops.service`):
 
@@ -180,6 +212,8 @@ khr-shadow's judge runs in **binary mode** (`judge.codex: "codex"`): the codex i
    Restart=on-failure
    RestartSec=60
    TimeoutStopSec=60
+   # 3: the preflight refused (wrong proxy, CA or network). Fix it first.
+   RestartPreventExitStatus=3
    UMask=0077
    NoNewPrivileges=yes
 
@@ -191,7 +225,12 @@ khr-shadow's judge runs in **binary mode** (`judge.codex: "codex"`): the codex i
 4. **Move intake from the host unit** (same state directory, so `activationAfter` and every request's state carry over):
 
    ```bash
-   systemctl --user disable --now khr-intake-shadow       # the host unit
+   # Only if the old host report timer is installed (khr-supervise's earlier setup):
+   systemctl --user disable --now khr-supervise.timer
+   systemctl --user stop khr-supervise.service
+   # The host intake unit: khr-intake-shadow on the stage A box
+   # (khr-intake's example unit is khr-intake; use the name you installed).
+   systemctl --user disable --now khr-intake-shadow
    python3 -I <checkout>/container/skills/khr-intake/scripts/intake.py --config <intake.json> status
    systemctl --user daemon-reload
    systemctl --user enable --now khr-ops
@@ -202,7 +241,7 @@ khr-shadow's judge runs in **binary mode** (`judge.codex: "codex"`): the codex i
 
    `status` reads only the state, so it runs on the host as before. Verify: `activationAfter` and the counts are unchanged; a new poll per project within a few minutes, with no error; after `reportFirstDelaySeconds`, a new `latest.json` in the report directory and its copy in the orchestrator's folder. Intake's lock (`<stateDir>/intake.lock`) is shared across the host and the container, so a host `poll` cannot run next to it.
 
-   **Rollback:** `systemctl --user disable --now khr-ops`, then `systemctl --user enable --now khr-intake-shadow`. The state and configs are the same files; the host unit's env file keeps the host-port proxy URL.
+   **Rollback:** `systemctl --user disable --now khr-ops`, then `systemctl --user enable --now khr-intake-shadow` (the host intake unit you disabled). The state and configs are the same files; the host unit's env file keeps the host-port proxy URL. The old report timer stays off: the report needs khr-ops' status file.
 5. **Nightly message:** the orchestrator's scheduled task, see khr-supervise's SKILL.md.
 
 Other intake commands: `import-handled` and `dismiss` need no network and run on the host, as before (the lock keeps them from running next to a poll). A command that reads GitLab runs in a one-off container with the same mounts and network: `khr_ops.py --config <ops.json> intake -- poll --dry-run`.
@@ -213,6 +252,7 @@ Other intake commands: `import-handled` and `dismiss` need no network and run on
 - No gateway audit inside khr-ops: N7 and the production health report's audit line are `unknown`; the operator reads the gateway audit.
 - A config edit needs a restart (file mounts).
 - The docker CLI is root-equivalent; the operator account already has it. khr-ops itself gets no docker socket.
+- The network check proves that the network is internal and that `gateway.host` is the khr gateway on it, not that no other container is on it.
 
 ## Tests
 
@@ -220,4 +260,4 @@ Other intake commands: `import-handled` and `dismiss` need no network and run on
 python3 -m unittest discover -s container/skills/khr-ops/tests -t container/skills/khr-ops/tests
 ```
 
-The launcher tests check the exact argv for both modes (the mounts, one network, no proxy on the command line, no shadow state in production) and every refusal. The supervisor tests run the loop with fake processes and a fake clock: production never schedules khr-shadow, a failing, hanging or crashing report never touches intake, the child environments come from allowlists, the status file holds no secret. No docker, no network.
+The launcher tests check the exact argv for both modes (the mounts, one network, no proxy on the command line, no shadow state in production), every refusal, the preflight on the env file and the network check (against a fake docker). The supervisor tests run the loop with fake processes and a fake clock: production never schedules khr-shadow, a failing, hanging or crashing report never touches intake, a report's leftovers are killed but never intake, the child environments come from allowlists, the status file holds no secret, and a refused preflight (no or wrong proxy, missing or empty CA, `directGitLab`) starts nothing and exits 3. No docker, no network.

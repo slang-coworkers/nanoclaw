@@ -957,15 +957,29 @@ def publish(pub: Path, files: dict[str, str]) -> None:
     """Write into ``publishDir`` without following a symlink.
 
     The directory is in an agent's group folder, which that agent can write:
-    ``publishDir`` itself is opened with O_NOFOLLOW under its parent, and each
-    file is written and renamed relative to that descriptor.
+    every directory from ``/`` down to ``publishDir`` is opened with O_NOFOLLOW
+    relative to the one above it (so a directory the agent replaced with a
+    symlink is refused, not followed), and each file is written and renamed
+    relative to the last descriptor.
     """
     uid = os.getuid()
-    parent = os.open(pub.parent, os.O_RDONLY | os.O_DIRECTORY)
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    if not pub.is_absolute():
+        raise ConfigError("publishDir must be an absolute path")
+    parent = os.open("/", flags)
+    try:
+        for part in pub.parent.parts[1:]:
+            child = os.open(part, flags, dir_fd=parent)
+            os.close(parent)
+            parent = child
+    except OSError:
+        os.close(parent)
+        raise ConfigError(
+            "publishDir's parents must be directories, none of them a symlink"
+        ) from None
     try:
         if os.fstat(parent).st_uid != uid:
             raise ConfigError("publishDir's parent must be owned by this user")
-        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
         try:
             fd = os.open(pub.name, flags, dir_fd=parent)
         except FileNotFoundError:

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import io
 import json
 import os
 import sys
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -258,6 +261,137 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(os.readlink(private / "contexts"), str(original / "contexts"))
         self.assertEqual((private / "config.json").stat().st_mode & 0o777, 0o600)
 
+    def test_preflight_refuses_a_proxy_that_is_not_the_khr_gateway(self):
+        judge = "KHR_SHADOW_JUDGE_PROXY=http://judge-token@gateway:10255\n"
+        intake = "KHR_INTAKE_PROXY=http://intake-token@gateway:10255\n"
+        cases = {
+            "intake: HTTPS_PROXY points at gateway:10256, not the khr gateway at "
+            "gateway:10255": "KHR_INTAKE_PROXY=http://intake-token@gateway:10256\n"
+            + judge,
+            "intake: HTTPS_PROXY points at 127.0.0.1:10255": (
+                "KHR_INTAKE_PROXY=http://intake-token@127.0.0.1:10255\n" + judge
+            ),
+            "judge: KHR_SHADOW_JUDGE_PROXY points at other:10255": intake
+            + "KHR_SHADOW_JUDGE_PROXY=http://judge-token@other:10255\n",
+            "judge: KHR_SHADOW_JUDGE_PROXY is not set": intake,
+        }
+        for want, text in cases.items():
+            with self.subTest(want):
+                self.i.write_env(text)
+                with self.assertRaises(OpsConfigError) as ctx:
+                    self.argv()
+                self.assertIn(want, str(ctx.exception))
+                self.assertNotIn("token", str(ctx.exception))
+
+    def test_production_needs_no_judge_proxy(self):
+        self.i.ops["mode"] = "production"
+        self.i.write_env("KHR_INTAKE_PROXY=http://intake-token@gateway:10255\n")
+        self.argv()
+
+    def test_preflight_refuses_an_empty_ca_and_direct_gitlab(self):
+        (self.i.data / "ca.pem").write_text("")
+        with self.assertRaisesRegex(OpsConfigError, "SSL_CERT_FILE is not a non-empty"):
+            self.argv()
+        (self.i.data / "ca.pem").write_text("ca\n")
+        for what, doc in (("intake", self.i.intake), ("khr-shadow", self.i.shadow)):
+            with self.subTest(what):
+                doc["directGitLab"] = True
+                with self.assertRaisesRegex(
+                    OpsConfigError, f"the {what} config sets directGitLab"
+                ):
+                    self.argv()
+                del doc["directGitLab"]
+
+    def fake_docker(self, internal="true", networks=None, rc=0):
+        on = {
+            "Aliases": ["gateway"],
+            "DNSNames": ["khr-gateway", "gateway"],
+            "IPAddress": "172.20.0.2",
+        }
+        networks = {"khr-gateway-net": on} if networks is None else networks
+        asked = []
+
+        def query(argv):
+            asked.append(argv)
+            if argv[0] == "network":
+                return rc, internal + "\n"
+            return 0, json.dumps(networks)
+
+        return query, asked
+
+    def test_the_network_must_be_internal_with_the_gateway_on_it(self):
+        cfg = self.i.load()
+        query, asked = self.fake_docker()
+        khr_ops.check_network(cfg, query)
+        self.assertEqual(
+            asked,
+            [
+                [
+                    "network",
+                    "inspect",
+                    "khr-gateway-net",
+                    "--format",
+                    "{{json .Internal}}",
+                ],
+                [
+                    "container",
+                    "inspect",
+                    "khr-gateway",
+                    "--format",
+                    "{{json .NetworkSettings.Networks}}",
+                ],
+            ],
+        )
+        for host in ("172.20.0.2", "khr-gateway"):
+            self.i.ops["gateway"] = {
+                "container": "khr-gateway",
+                "host": host,
+                "port": 1,
+            }
+            khr_ops.check_network(self.i.load(), self.fake_docker()[0])
+        self.i.ops["gateway"] = {
+            "container": "khr-gateway",
+            "host": "gateway",
+            "port": 1,
+        }
+        cfg = self.i.load()
+        refusals = {
+            "is not internal": self.fake_docker(internal="false"),
+            "cannot be inspected": self.fake_docker(rc=1),
+            "is not on khr-gateway-net": self.fake_docker(
+                networks={"bridge": {"Aliases": ["gateway"]}}
+            ),
+        }
+        for want, (query, _) in refusals.items():
+            with self.subTest(want), self.assertRaisesRegex(OpsConfigError, want):
+                khr_ops.check_network(cfg, query)
+        self.i.ops["gateway"] = {"container": "khr-gateway", "host": "other", "port": 1}
+        with self.assertRaisesRegex(OpsConfigError, "not the name, an alias"):
+            khr_ops.check_network(self.i.load(), self.fake_docker()[0])
+
+    def check_command(self, query) -> tuple[int, str, str]:
+        env = {"PATH": "/usr/bin", "HOME": str(self.i.root / "home")}
+        self.i.save()
+        argv = ["--config", str(self.i.ops_path), "check"]
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            redirect_stdout(out),
+            redirect_stderr(err),
+        ):
+            code = khr_ops.main(argv, query=query)
+        return code, out.getvalue(), err.getvalue()
+
+    def test_check_command_runs_every_check(self):
+        code, out, err = self.check_command(self.fake_docker()[0])
+        self.assertEqual(code, 0, err)
+        self.assertIn("khr-gateway-net", out)
+        self.assertNotIn("token", out)
+        code, out, err = self.check_command(self.fake_docker(internal="false")[0])
+        self.assertEqual(code, 2)
+        self.assertIn("is not internal", err)
+        self.assertEqual(out, "")
+
     def test_ops_config_rules(self):
         self.i.ops["mode"] = "staging"
         with self.assertRaisesRegex(OpsConfigError, "mode"):
@@ -271,7 +405,20 @@ class LauncherTest(unittest.TestCase):
         with self.assertRaisesRegex(OpsConfigError, "unknown"):
             self.i.load()
         del self.i.ops["extra"]
+        for bad in (
+            {"container": "khr-gateway", "host": "gateway", "port": "10255"},
+            {"container": "khr-gateway", "host": "gate/way", "port": 10255},
+            {"container": "khr-gateway", "host": "gateway"},
+        ):
+            self.i.ops["gateway"] = bad
+            with self.assertRaisesRegex(OpsConfigError, "gateway must be"):
+                self.i.load()
+        del self.i.ops["gateway"]
+        with self.assertRaisesRegex(OpsConfigError, "missing ops config keys"):
+            self.i.load()
+        self.i.ops["gateway"] = {"container": "khr-gateway", "host": "GW", "port": 1}
         cfg = self.i.load()
+        self.assertEqual(opsconfig.expect(cfg), ("gw", 1))
         self.assertEqual(
             opsconfig.status_file(cfg), self.i.root / "ops/run/status.json"
         )

@@ -15,7 +15,9 @@ uses them as they are.
 What the container gets, and nothing else:
 
 - the install's agent image, ``--pull never``, run as the host user's uid:gid;
-- one network (``network``), where the khr gateway is reachable;
+- one network (``network``): an ``--internal`` docker network (no route out)
+  that the khr gateway is attached to, as ``gateway.host``. So the gateway's
+  proxy is the only way out, whatever a child's environment says;
 - ``--read-only``, a ``/tmp`` tmpfs (also ``HOME`` and codex's ``CODEX_HOME``),
   ``--cap-drop ALL``, ``no-new-privileges``, ``--pids-limit``, ``--memory``,
   ``--init``;
@@ -43,6 +45,13 @@ mounts only its own state: the launcher refuses to start when a mount of the
 active mode is, contains or is inside a state or report directory of the other
 mode.
 
+**Before the start** (``check``, ``run``, ``intake``) the launcher refuses
+unless the network is internal and ``gateway.host`` is the gateway container's
+name, alias or address on it, and runs the supervisor's preflight on the env
+file: every proxy URL points at ``gateway.host:gateway.port``, the CA is a
+non-empty file, no config sets ``directGitLab``. The supervisor runs the same
+preflight again inside the container.
+
 The docker CLI runs with a scrubbed environment and a private ``DOCKER_CONFIG``
 that holds only the operator's current context, so the client's ``proxies``
 and registry credentials never reach the container.
@@ -58,11 +67,12 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import opsconfig
+import supervisor
 from opsconfig import OpsConfigError
 
 LABEL = "io.nanoclaw.khr-ops"
@@ -435,9 +445,14 @@ def plan_mounts(cfg: dict) -> list[Mount]:
     return Plan(cfg).mounts()
 
 
-def check_all(cfg: dict, uid: int, home: Path | None) -> list[Mount]:
+def check_all(
+    cfg: dict, uid: int, home: Path | None, intake_only: bool = False
+) -> list[Mount]:
     mounts = plan_mounts(cfg)
-    read_env_file(cfg, uid)
+    values = read_env_file(cfg, uid)
+    problems = supervisor.preflight(cfg, values, intake_only=intake_only)
+    if problems:
+        raise OpsConfigError("; ".join(problems))
     prepare(cfg, mounts, uid)
     for m in mounts:
         check_source(m, uid, home)
@@ -543,6 +558,69 @@ def docker_env(cfg: dict, environ: dict[str, str]) -> dict[str, str]:
     return env
 
 
+Query = Callable[[list[str]], tuple[int, str]]
+
+
+def docker_query(env: dict[str, str]) -> Query:
+    def run(argv: list[str]) -> tuple[int, str]:
+        try:
+            proc = subprocess.run(
+                ["docker", *argv],
+                env=env,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            return 1, ""
+        return proc.returncode, proc.stdout
+
+    return run
+
+
+def check_network(cfg: dict, query: Query) -> None:
+    """The network has no route out, and gateway.host is the khr gateway on it."""
+    net, gw = cfg["network"], cfg["gateway"]
+    rc, out = query(["network", "inspect", net, "--format", "{{json .Internal}}"])
+    if rc != 0:
+        raise OpsConfigError(f"network {net} cannot be inspected (does it exist?)")
+    if out.strip() != "true":
+        # A normal bridge routes out: a child without the proxy would reach
+        # GitLab directly. Only an internal network makes the gateway the
+        # one way out.
+        raise OpsConfigError(
+            f"network {net} is not internal (docker network create --internal)"
+        )
+    rc, out = query(
+        [
+            "container",
+            "inspect",
+            gw["container"],
+            "--format",
+            "{{json .NetworkSettings.Networks}}",
+        ]
+    )
+    try:
+        networks = json.loads(out) if rc == 0 else None
+    except ValueError:
+        networks = None
+    if not isinstance(networks, dict):
+        raise OpsConfigError(f"gateway container {gw['container']} cannot be inspected")
+    entry = networks.get(net)
+    if not isinstance(entry, dict):
+        raise OpsConfigError(f"the khr gateway {gw['container']} is not on {net}")
+    names = {gw["container"], entry.get("IPAddress")}
+    for key in ("Aliases", "DNSNames"):
+        names.update(entry.get(key) or [])
+    if gw["host"] not in {str(n).lower() for n in names if n}:
+        raise OpsConfigError(
+            f"gateway.host {gw['host']} is not the name, an alias or the address "
+            f"of {gw['container']} on {net}"
+        )
+
+
 def leftover(cfg: dict, env: dict[str, str]) -> bool:
     """True when a container with this name exists and carries our label."""
     proc = subprocess.run(
@@ -573,7 +651,7 @@ def cleanup(cfg: dict, env: dict[str, str]) -> None:
         )
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, query: Query | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
@@ -596,7 +674,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "cleanup":
             cleanup(cfg, docker_env(cfg, dict(os.environ)))
             return 0
-        mounts = check_all(cfg, uid, home)
+        mounts = check_all(cfg, uid, home, intake_only=args.cmd == "intake")
+        env = docker_env(cfg, dict(os.environ))
+        check_network(cfg, query or docker_query(env))
         if args.cmd == "intake":
             rest = args.args[1:] if args.args[:1] == ["--"] else args.args
             if not rest:
@@ -609,7 +689,6 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "check":
             print(json.dumps({"mode": cfg["mode"], "argv": argv_out}, indent=1))
             return 0
-        env = docker_env(cfg, dict(os.environ))
         if args.cmd == "run":
             cleanup(cfg, env)
         os.execvpe("docker", argv_out, env)

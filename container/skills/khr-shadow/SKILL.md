@@ -13,6 +13,8 @@ During the shadow stage the source bot and our bot both handle the same GitLab r
 
 It writes nothing to GitLab or anywhere external. GitLab is read through khr-intake's `ReadOnlyGitLab` (`scripts/gitlab_read.py`, loaded by file path): GET to `/api/v4` on the one configured host, no redirects, no credential, a request budget. The tool holds no token: set `HTTPS_PROXY` and `SSL_CERT_FILE` to the install's credential gateway, as for intake. It uses the **`khr-intake` gateway identity**, with the same mode 0600 `EnvironmentFile` (proxy URL) as the intake service; that URL is never committed or logged. Every GitLab read it makes is a `GET` under `/api/v4` (notes, MRs, MR versions, `repository/compare`, the source account's events), which is all that identity allows (`khr-intake-allow` in `container/spines/khr/gateway-rules.md`). Our side is read from local repositories; git fetches nothing.
 
+`collect` and `run` check the environment first, with khr-intake's gateway guard (`require_gateway`, see khr-intake's SKILL.md): without `HTTPS_PROXY`, with a `NO_PROXY` that covers the GitLab host, or without a non-empty `SSL_CERT_FILE`, they refuse (exit 2) before they open the state or read anything. `compare`, `report` and `status` read no GitLab. A config may set `"directGitLab": true` to skip the guard: tests only.
+
 The tool uses **two gateway identities**, each with its own mode 0600 `EnvironmentFile` for the service:
 
 | Identity | Variable | Reaches |
@@ -91,6 +93,7 @@ One JSON file, install-local, **outside the repository checkout**. `stateDir` an
 | `maxBundleBytes` | the largest job bundle copied, default 1 GiB |
 | `maxObjectBytes` | the largest object snapshot copied from the repository cache for one diff, default 4 GiB |
 | `thresholds` | see "Match rules" |
+| `directGitLab` | `true` skips the gateway guard. Tests only; khr-ops refuses it. Not in the policy digest |
 | `judge` | `enabled` (default true), `codex` (the codex binary, default `codex`; the command around it is fixed), `timeoutSeconds` (600), `maxAttempts` (2), `maxPromptBytes` (200000), `configOverrides` (extra `key=value` passed as `-c`, e.g. the model), `envPassthrough` (extra environment variable names passed to the judge) |
 
 ## Pairing

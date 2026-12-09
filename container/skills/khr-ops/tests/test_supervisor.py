@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
+import signal
 import subprocess
 import sys
 import unittest
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -222,6 +225,129 @@ class SupervisorTest(unittest.TestCase):
         h.run_for(320)
         self.assertEqual(len(h.of("intake")), 3)
         self.assertEqual(h.sup.status()["intake"]["restarts24h"], 2)
+
+    # --- preflight: nothing starts around the khr gateway ---------------------
+
+    def test_preflight_passes_a_complete_setup(self):
+        for mode in ("shadow", "production"):
+            with self.subTest(mode):
+                self.assertEqual(supervisor.preflight(self.cfg(mode), ENVIRON), [])
+
+    def test_preflight_names_each_problem_and_no_secret(self):
+        cfg = self.cfg()
+        base = dict(ENVIRON)
+        without = {k: v for k, v in base.items() if k != "KHR_INTAKE_PROXY"}
+        cases = {
+            "intake: KHR_INTAKE_PROXY is not set": without,
+            "intake: HTTPS_PROXY points at gateway:10256, not the khr gateway at "
+            "gateway:10255": dict(
+                base, KHR_INTAKE_PROXY="http://intake-secret@gateway:10256"
+            ),
+            "khr-shadow: HTTPS_PROXY points at 127.0.0.1:10255, not the khr "
+            "gateway at gateway:10255": dict(
+                base, KHR_INTAKE_PROXY="http://intake-secret@127.0.0.1:10255"
+            ),
+            "intake: HTTPS_PROXY is not a proxy URL with a host and a port": dict(
+                base, KHR_INTAKE_PROXY="gateway"
+            ),
+            "judge: KHR_SHADOW_JUDGE_PROXY is not set": {
+                k: v for k, v in base.items() if k != "KHR_SHADOW_JUDGE_PROXY"
+            },
+            "judge: KHR_SHADOW_JUDGE_PROXY points at elsewhere:10255, not the khr "
+            "gateway at gateway:10255": dict(
+                base, KHR_SHADOW_JUDGE_PROXY="http://judge-secret@elsewhere:10255"
+            ),
+        }
+        for want, environ in cases.items():
+            with self.subTest(want):
+                problems = supervisor.preflight(cfg, environ)
+                self.assertIn(want, problems)
+                self.assertNotIn("secret", json.dumps(problems))
+
+    def test_preflight_checks_the_ca_and_direct_gitlab(self):
+        cfg = self.cfg()
+        ca = self.i.data / "ca.pem"
+        ca.write_text("")
+        self.assertIn(
+            "intake: SSL_CERT_FILE is not a non-empty file",
+            supervisor.preflight(cfg, ENVIRON),
+        )
+        ca.unlink()
+        self.assertIn(
+            "intake: SSL_CERT_FILE does not exist", supervisor.preflight(cfg, ENVIRON)
+        )
+        ca.write_text("ca\n")
+        self.i.shadow["directGitLab"] = True
+        cfg = self.cfg()
+        self.assertEqual(
+            supervisor.preflight(cfg, ENVIRON),
+            ["the khr-shadow config sets directGitLab (tests only)"],
+        )
+
+    def test_judge_proxy_is_checked_only_when_the_judge_runs(self):
+        no_judge = {k: v for k, v in ENVIRON.items() if k != "KHR_SHADOW_JUDGE_PROXY"}
+        self.assertEqual(supervisor.preflight(self.cfg("production"), no_judge), [])
+        self.i.report["shadowJudge"] = False
+        self.assertEqual(supervisor.preflight(self.cfg(), no_judge), [])
+        self.i.report["shadowJudge"] = True
+        self.i.shadow["judge"]["enabled"] = False
+        self.assertEqual(supervisor.preflight(self.cfg(), no_judge), [])
+
+    def test_a_refused_preflight_starts_nothing(self):
+        self.cfg()
+        environ = {k: v for k, v in ENVIRON.items() if k != "KHR_INTAKE_PROXY"}
+        for argv in (["run"], ["intake", "--", "poll", "--dry-run"]):
+            with (
+                self.subTest(argv),
+                mock.patch.dict(os.environ, environ, clear=True),
+                mock.patch.object(supervisor, "Supervisor") as sup,
+                mock.patch.object(supervisor, "prepare_home") as home,
+                mock.patch.object(supervisor.subprocess, "run") as run,
+            ):
+                code = supervisor.main(["--config", str(self.i.ops_path), *argv])
+                self.assertEqual(code, supervisor.PREFLIGHT_EXIT)
+                sup.assert_not_called()
+                run.assert_not_called()
+                home.assert_not_called()
+
+    # --- leftovers of a report run ------------------------------------------
+
+    def test_report_leftovers_are_killed_but_never_intake(self):
+        cfg = self.cfg(reportFirstDelaySeconds=0)
+        h = Harness(cfg)
+        killed = []
+        h.sup.kill = lambda pid, sig: killed.append((pid, sig))
+        h.run_for(2)
+        intake, report = h.of("intake")[0], h.of("report")[0]
+        h.sup.procs = lambda: [
+            (1, 1),
+            (os.getpid(), os.getpgrp()),
+            (intake.pid, intake.pid),
+            (intake.pid + 500, intake.pid),  # a child of intake
+            (900, 900),  # the judge's codex, in its own session
+            (901, 900),
+        ]
+        report.done = True
+        h.run_for(1)
+        self.assertEqual(sorted(killed), [(900, signal.SIGKILL), (901, signal.SIGKILL)])
+        self.assertIsNone(intake.poll())
+
+    def test_report_timeout_also_kills_the_leftovers(self):
+        cfg = self.cfg(reportFirstDelaySeconds=0, reportTimeoutSeconds=600)
+        h = Harness(cfg)
+        killed = []
+        h.sup.kill = lambda pid, sig: killed.append(pid)
+        h.sup.procs = lambda: [(900, 900)]
+        h.run_for(602)
+        self.assertEqual(h.sup.report["timeouts"], 1)
+        self.assertIn(900, killed)
+
+    def test_without_procs_nothing_is_swept(self):
+        h = Harness(self.cfg(reportFirstDelaySeconds=0))
+        self.assertIsNone(h.sup.procs)
+        h.run_for(2)
+        h.of("report")[0].done = True
+        h.run_for(1)  # no /proc scan outside the container
 
     def test_no_intake_proxy_means_no_intake(self):
         cfg = self.cfg(reportFirstDelaySeconds=86400)

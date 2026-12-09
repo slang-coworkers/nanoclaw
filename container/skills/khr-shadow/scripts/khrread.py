@@ -28,3 +28,5 @@ GitLabError = _gl.GitLabError
 ReadOnlyError = _gl.ReadOnlyError
 ReadOnlyGitLab = _gl.ReadOnlyGitLab
 urllib_transport = _gl.urllib_transport
+GatewayError = _gl.GatewayError
+require_gateway = _gl.require_gateway

@@ -9,6 +9,9 @@
 A host-side operator process, not an agent. It reads GitLab with GET only,
 through the install's credential gateway, and never writes to GitLab: it does
 not mark to-dos done and posts nothing.
+``poll`` refuses to start unless ``HTTPS_PROXY`` points at a proxy and
+``SSL_CERT_FILE`` is the gateway CA (``gitlab_read.require_gateway``), so a
+run without the gateway environment never reads GitLab directly.
 
 One poll, for each configured project:
 
@@ -56,7 +59,13 @@ import handover
 import staging
 from confirm import InboundConfirmer, ThreadPolicy, token_line
 from context import find_hunk, position_of, reference_context, snapshot, split_budget
-from gitlab_read import BudgetExceeded, GitLabError, ReadOnlyError, ReadOnlyGitLab
+from gitlab_read import (
+    BudgetExceeded,
+    GitLabError,
+    ReadOnlyError,
+    ReadOnlyGitLab,
+    require_gateway,
+)
 from mention import DEFAULT_MODEL_ALIASES, parse_mention
 from sources import Candidate, EventSource, TodoSource, parse_ts
 from state import StateError, Store, instance_lock, now_iso, row_dict
@@ -120,6 +129,7 @@ _CONFIG_KEYS = {
     "doneIntervalSeconds",
     "confirmTimeoutSeconds",
     "modelAliases",
+    "directGitLab",
 }
 
 
@@ -201,6 +211,8 @@ class Config:
     confirm_timeout: float = 30.0
     model_aliases: frozenset[str] = DEFAULT_MODEL_ALIASES
     reply_group_dir: Path | None = None
+    # Tests only: skip the gateway guard (they read through a fake transport).
+    direct_gitlab: bool = False
 
     @property
     def account(self) -> dict[str, Any]:
@@ -412,6 +424,9 @@ def load_config(path: Path, root: Path | None) -> Config:
         ReadOnlyGitLab(doc["gitlabUrl"], transport=lambda _url: ([], {}))
     except ReadOnlyError as exc:
         raise ConfigError(str(exc)) from None
+    direct = doc.get("directGitLab", False)
+    if type(direct) is not bool:
+        raise ConfigError("directGitLab must be true or false (true only in tests)")
     return Config(
         gitlab_url=doc["gitlabUrl"],
         username=account["username"],
@@ -440,6 +455,7 @@ def load_config(path: Path, root: Path | None) -> Config:
         if aliases
         else DEFAULT_MODEL_ALIASES,
         reply_group_dir=reply_group_dir,
+        direct_gitlab=direct,
     )
 
 
@@ -1697,6 +1713,8 @@ def main(
     try:
         config = load_config(Path(args.config).expanduser(), root)
         if args.cmd == "poll":
+            # Before anything else: never read GitLab around the gateway.
+            require_gateway(os.environ, config.gitlab_url, direct=config.direct_gitlab)
             return cmd_poll(config, args, out, log, transport)
         if args.cmd == "import-handled":
             return cmd_import(config, args, out, root)

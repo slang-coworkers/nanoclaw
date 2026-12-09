@@ -3,6 +3,14 @@
     python3 -I supervisor.py --config <ops.json> run
     python3 -I supervisor.py --config <ops.json> intake -- <intake args>
 
+Before anything starts, ``preflight`` checks the environment each child will
+get: its ``HTTPS_PROXY`` points at the khr gateway (``gateway.host`` and
+``gateway.port`` in the ops config), ``NO_PROXY`` does not send GitLab around
+it, ``SSL_CERT_FILE`` (the gateway CA) is a non-empty file, the judge's proxy
+points at the same gateway, and no config of the mode sets ``directGitLab``.
+If anything is wrong it exits 3 and starts nothing (intake, khr-shadow or the
+judge).
+
 ``run`` keeps two children going:
 
 - **intake**: ``khr-intake poll`` with the active mode's intake config, for as
@@ -25,6 +33,9 @@ for the judge, and a fresh empty ``CODEX_HOME``; the production report run gets
 no proxy at all. A proxy variable that docker put into the container (for
 example from the client's ``proxies`` config) reaches no child.
 
+After each report run, whatever it left behind is killed: the judge runs codex
+in a session of its own, which a kill of the report's process group misses.
+
 The supervisor writes ``<opsDir>/run/status.json`` (mode 0600): the intake
 child's state and restarts in the last 24 hours, and the last report run. The
 report reads it as its service section. Proxy values are never logged.
@@ -45,6 +56,7 @@ import sys
 import tempfile
 import time
 from collections import deque
+from collections.abc import Mapping
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -60,6 +72,8 @@ INTAKE_REFUSED_BACKOFF = 600
 INTAKE_HEALTHY_AFTER = 600
 STOP_GRACE = 20
 STATUS_EVERY = 30
+# The exit code of a preflight refusal: the unit does not restart on it.
+PREFLIGHT_EXIT = 3
 
 
 def now_utc() -> datetime:
@@ -124,6 +138,98 @@ def report_env(
     return env
 
 
+# --- preflight --------------------------------------------------------------------
+
+
+def read_json(path: Path) -> dict | None:
+    try:
+        doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return doc if isinstance(doc, dict) else None
+
+
+def preflight(
+    cfg: dict, environ: Mapping[str, str], intake_only: bool = False
+) -> list[str]:
+    """Why nothing may start, or []. Never quotes a proxy URL (a credential).
+
+    Checks the environment each child would get, built the same way, with
+    khr-intake's gateway guard and the gateway's (host, port) from the config.
+    """
+    gl = opsconfig.gitlab_read()
+    expect = opsconfig.expect(cfg)
+    active = cfg["active"]
+    shadow = cfg["mode"] == "shadow" and not intake_only
+    problems: list[str] = []
+    docs: dict[str, dict] = {}
+    names = {"intake": active["intakeConfig"]}
+    if shadow:
+        names["khr-shadow"] = active["shadowConfig"]
+        names["report"] = active["reportConfig"]
+    for what, path in names.items():
+        doc = read_json(path)
+        if doc is None:
+            problems.append(f"cannot read the {what} config")
+            continue
+        docs[what] = doc
+        if what != "report" and doc.get("directGitLab", False) is not False:
+            problems.append(f"the {what} config sets directGitLab (tests only)")
+
+    def gitlab(what: str) -> str:
+        url = docs.get(what, {}).get("gitlabUrl")
+        return url if isinstance(url, str) else ""
+
+    env = intake_env(cfg, environ)
+    if env is None:
+        problems.append(f"intake: {opsconfig.INTAKE_PROXY} is not set")
+    else:
+        problems += [
+            f"intake: {p}" for p in gl.gateway_problems(env, gitlab("intake"), expect)
+        ]
+    if shadow:
+        renv = report_env(cfg, environ, None)
+        problems += [
+            f"khr-shadow: {p}"
+            for p in gl.gateway_problems(renv, gitlab("khr-shadow"), expect)
+        ]
+        judge = docs.get("khr-shadow", {}).get("judge") or {}
+        on = isinstance(judge, dict) and judge.get("enabled", True) is not False
+        if on and docs.get("report", {}).get("shadowJudge") is True:
+            problem = gl.proxy_problem(
+                environ.get(opsconfig.JUDGE_PROXY), opsconfig.JUDGE_PROXY, expect
+            )
+            if problem:
+                problems.append(f"judge: {problem}")
+    return problems
+
+
+# --- leftovers of a report run ----------------------------------------------------
+
+
+def container_procs() -> list[tuple[int, int]]:
+    """(pid, process group) of each live process in this PID namespace."""
+    found = []
+    try:
+        entries = os.listdir("/proc")
+    except OSError:
+        return found
+    for entry in entries:
+        if not entry.isdigit():
+            continue
+        try:
+            with open(f"/proc/{entry}/stat", "rb") as fh:
+                data = fh.read().decode("ascii", "replace")
+        except OSError:
+            continue
+        # pid (comm) state ppid pgrp ...; comm may hold spaces and parentheses.
+        fields = data[data.rfind(")") + 2 :].split()
+        if len(fields) < 3 or fields[0] in ("Z", "X") or not fields[2].isdigit():
+            continue
+        found.append((int(entry), int(fields[2])))
+    return found
+
+
 # --- the plan ---------------------------------------------------------------------
 
 
@@ -162,8 +268,14 @@ class Supervisor:
         clock: Callable[[], float] = time.monotonic,
         wall: Callable[[], datetime] = now_utc,
         killpg: Callable[[int, int], None] = os.killpg,
+        procs: Callable[[], list[tuple[int, int]]] | None = None,
+        kill: Callable[[int, int], None] = os.kill,
     ) -> None:
         self.cfg = cfg
+        # Only the container's own main() passes procs: a sweep outside the
+        # container's PID namespace would hit unrelated processes.
+        self.procs = procs
+        self.kill = kill
         self.environ = environ
         self.spawn = spawn
         self.clock = clock
@@ -266,8 +378,29 @@ class Supervisor:
             rp["failures"] += 1
         home = rp["codexHome"]
         rp["codexHome"] = None
+        self._sweep()
         if home is not None:
             shutil.rmtree(home, ignore_errors=True)
+
+    def _sweep(self) -> None:
+        """Kill what the report run left: anything but us, init and intake."""
+        if self.procs is None:
+            return
+        keep = {1, os.getpid()}
+        groups = {os.getpgrp()}
+        intake = self.intake["proc"]
+        if intake is not None:
+            groups.add(intake.pid)  # a session leader: start_new_session
+        stray = [
+            pid for pid, pgid in self.procs() if pid not in keep and pgid not in groups
+        ]
+        for pid in stray:
+            try:
+                self.kill(pid, signal.SIGKILL)
+            except OSError:
+                pass
+        if stray:
+            log("report-leftovers-killed", count=len(stray))
 
     def _report_tick(self, now: float) -> None:
         rp = self.report
@@ -424,14 +557,17 @@ def main(argv: list[str] | None = None) -> int:
         log("refused", reason=str(exc)[:200])
         return 2
     os.umask(0o077)
-    prepare_home()
     environ = dict(os.environ)
+    # Before any loop: every GitLab read and the judge go through the khr
+    # gateway, or nothing starts.
+    problems = preflight(cfg, environ, intake_only=args.cmd == "intake")
+    if problems:
+        log("preflight-refused", problems=problems)
+        return PREFLIGHT_EXIT
+    prepare_home()
     if args.cmd == "intake":
         rest = args.args[1:] if args.args[:1] == ["--"] else args.args
         env = intake_env(cfg, environ)
-        if env is None:
-            log("refused", reason=f"{opsconfig.INTAKE_PROXY} is not set")
-            return 2
         command = plan(cfg)["intake"][:-1] + rest
         return subprocess.run(
             command,
@@ -440,7 +576,7 @@ def main(argv: list[str] | None = None) -> int:
             cwd=opsconfig.CONTAINER_TMP,
             check=False,
         ).returncode
-    return Supervisor(cfg, environ).run()
+    return Supervisor(cfg, environ, procs=container_procs).run()
 
 
 if __name__ == "__main__":

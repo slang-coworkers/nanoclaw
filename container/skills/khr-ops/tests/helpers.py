@@ -70,6 +70,7 @@ class Install:
         co = str(self.checkout)
         g = f"{co}/groups"
         self.intake = {
+            "gitlabUrl": "https://gitlab.example.test",
             "stateDir": self.p("state/intake"),
             "groupDir": f"{g}/khrbotnv",
             "jobsDir": f"{g}/khrbotnv/jobs",
@@ -78,6 +79,7 @@ class Install:
             "intervalSeconds": 60,
         }
         self.shadow = {
+            "gitlabUrl": "https://gitlab.example.test",
             "jobsDir": f"{g}/khrbotnv/jobs",
             "repoCacheDir": f"{g}/khrbotnv/khr-cache",
             "intakeStateDir": self.p("state/intake"),
@@ -110,6 +112,7 @@ class Install:
             "mode": "shadow",
             "image": "nanoclaw-agent-v2-test:latest",
             "network": "khr-gateway-net",
+            "gateway": {"container": "khr-gateway", "host": "gateway", "port": 10255},
             "checkout": co,
             "envFile": str(self.env_file),
             "caFile": str(self.data / "ca.pem"),

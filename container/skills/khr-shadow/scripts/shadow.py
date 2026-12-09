@@ -10,7 +10,9 @@ A host-side operator tool. It writes nothing to GitLab or anywhere else
 external: GitLab is read with GET only, through khr-intake's ``ReadOnlyGitLab``
 and the install's credential gateway. It holds no token. Exit codes: 0
 success, 1 a GitLab failure (the rest of the run still completes), 2 a refusal
-(config, state, lock). See SKILL.md.
+(config, state, lock). ``collect`` and ``run`` refuse to start unless
+``HTTPS_PROXY`` points at a proxy and ``SSL_CERT_FILE`` is the gateway CA
+(khr-intake's ``require_gateway``). See SKILL.md.
 """
 
 from __future__ import annotations
@@ -45,6 +47,7 @@ from khrread import (
     GitLabError,
     ReadOnlyError,
     ReadOnlyGitLab,
+    require_gateway,
 )
 from ourside import Limits, empty_side, scan_intake, scan_jobs, thread_of
 from shadow_state import StateError, Store, verdict_fingerprint
@@ -109,6 +112,7 @@ KEYS = {
     "maxObjectBytes",
     "thresholds",
     "judge",
+    "directGitLab",
 }
 JUDGE_KEYS = {
     "enabled",
@@ -191,6 +195,9 @@ def load_config(path: Path, root: Path | None) -> dict[str, Any]:
     deployment = raw.get("sourceDeployment")
     if deployment is not None and not isinstance(deployment, str):
         raise ConfigError("sourceDeployment must be a string")
+    direct = raw.get("directGitLab", False)
+    if type(direct) is not bool:
+        raise ConfigError("directGitLab must be true or false (true only in tests)")
     cfg = {
         "gitlabUrl": str(raw["gitlabUrl"]),
         "projects": sorted(_int(p, "projects[]") for p in projects),
@@ -216,6 +223,8 @@ def load_config(path: Path, root: Path | None) -> dict[str, Any]:
         ),
         "maxObjectBytes": _int(raw.get("maxObjectBytes", 4 << 30), "maxObjectBytes"),
         "thresholds": thresholds,
+        # Tests only: skip the gateway guard. Not in the policy digest.
+        "directGitLab": direct,
         "judge": {
             "enabled": bool(j.get("enabled", True)),
             "codex": codex,
@@ -1177,6 +1186,9 @@ def main(
     root = root if root is not None else repo_root()
     try:
         cfg = load_config(Path(args.config).expanduser(), root)
+        if args.cmd in ("collect", "run"):
+            # Before anything else: never read GitLab around the gateway.
+            require_gateway(os.environ, cfg["gitlabUrl"], direct=cfg["directGitLab"])
         if args.cmd in ("report", "status"):
             store = Store(cfg["stateDir"], readonly=True)
             try:

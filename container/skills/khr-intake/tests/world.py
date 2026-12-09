@@ -392,6 +392,8 @@ class Env:
             "dataDir": str(self.dir / "data"),
             "confirmTimeoutSeconds": 1,
             "snapshotPagesPerPoll": 40,
+            # The tests read through a fake transport, never the network.
+            "directGitLab": True,
             **config,
         }
 

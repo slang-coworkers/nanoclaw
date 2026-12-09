@@ -8,15 +8,23 @@ credential gateway injects the token at the network boundary. Point
 Each client has a request budget. A request past the budget raises
 ``BudgetExceeded`` before anything is sent. Errors carry the HTTP status and
 any ``Retry-After`` value, never the response body.
+
+``require_gateway`` is the startup guard every caller that reads GitLab for
+real runs first (intake ``poll``, khr-shadow ``collect`` and ``run``, the
+khr-ops supervisor): without ``HTTPS_PROXY`` a read would go straight to
+GitLab, around the gateway. A config sets ``"directGitLab": true`` to skip it;
+only tests do, with a fake transport.
 """
 
 from __future__ import annotations
 
 import json
+import os
+import stat
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 Transport = Callable[[str], tuple[Any, dict[str, str]]]
@@ -77,6 +85,105 @@ def urllib_transport(timeout: float = 60.0) -> Transport:
             raise GitLabError(f"GET {path} failed: {type(exc).__name__}") from None
 
     return fetch
+
+
+# --- the gateway guard ------------------------------------------------------------
+
+GATEWAY_HINT = (
+    "Load the khr gateway environment first: HTTPS_PROXY at the khr gateway's "
+    "proxy URL and SSL_CERT_FILE at its CA (khr-intake's SKILL.md), or run it "
+    "in khr-ops"
+)
+
+
+class GatewayError(ReadOnlyError):
+    """The environment would send GitLab reads around the credential gateway."""
+
+
+def proxy_problem(
+    url: str | None, name: str, expect: tuple[str, int] | None = None
+) -> str | None:
+    """Why ``url`` is not a usable proxy URL, or None. Never quotes the URL:
+    it carries the gateway credential. ``expect`` is the gateway's (host, port)."""
+    if not url:
+        return f"{name} is not set"
+    try:
+        parts = urllib.parse.urlsplit(url)
+        port = parts.port
+    except ValueError:
+        return f"{name} is not a proxy URL"
+    if parts.scheme not in ("http", "https") or not parts.hostname or port is None:
+        return f"{name} is not a proxy URL with a host and a port"
+    if expect is not None:
+        host, want = expect
+        if (parts.hostname.lower(), port) != (host.lower(), want):
+            return (
+                f"{name} points at {parts.hostname}:{port}, "
+                f"not the khr gateway at {host}:{want}"
+            )
+    return None
+
+
+def gateway_problems(
+    environ: Mapping[str, str],
+    gitlab_url: str,
+    expect: tuple[str, int] | None = None,
+) -> list[str]:
+    """Everything in ``environ`` that would let a read of ``gitlab_url`` miss
+    the gateway, or fail its TLS. Empty when the environment is right."""
+    problems = []
+    upper = environ.get("HTTPS_PROXY", "")
+    lower = environ.get("https_proxy", "")
+    if upper and lower and upper != lower:
+        problems.append("HTTPS_PROXY and https_proxy differ")
+    # urllib prefers the lower-case name.
+    problem = proxy_problem(lower or upper, "HTTPS_PROXY", expect)
+    if problem:
+        problems.append(problem)
+    host = urllib.parse.urlsplit(gitlab_url).hostname or ""
+    for name in ("no_proxy", "NO_PROXY"):
+        value = environ.get(name, "")
+        if (
+            value
+            and host
+            and urllib.request.proxy_bypass_environment(host, {"no": value})
+        ):
+            problems.append(f"{name} sends {host} around the proxy")
+    cert = environ.get("SSL_CERT_FILE", "")
+    if not cert:
+        problems.append("SSL_CERT_FILE is not set")
+    else:
+        try:
+            st = os.stat(cert)
+        except OSError:
+            problems.append("SSL_CERT_FILE does not exist")
+        else:
+            if not stat.S_ISREG(st.st_mode) or st.st_size == 0:
+                problems.append("SSL_CERT_FILE is not a non-empty file")
+    return problems
+
+
+def require_gateway(
+    environ: Mapping[str, str],
+    gitlab_url: str,
+    *,
+    direct: bool = False,
+    expect: tuple[str, int] | None = None,
+) -> None:
+    """Raise ``GatewayError`` unless GitLab reads will go through the gateway.
+
+    ``direct`` is the config's ``directGitLab``: tests only.
+    """
+    if direct is True:
+        return
+    problems = gateway_problems(environ, gitlab_url, expect)
+    if problems:
+        raise GatewayError(
+            "refusing to read GitLab around the credential gateway: "
+            + "; ".join(problems)
+            + ". "
+            + GATEWAY_HINT
+        )
 
 
 class ReadOnlyGitLab:

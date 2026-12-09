@@ -63,7 +63,7 @@ Stage A ends when N1 and N2 are both met, and N3 to N7 hold at that time.
 - [ ] khr install is up: host service, khr OneCLI, the shadow writer group and `orchestrator`. `khr-publisher` is **not** created.
 - [ ] The khr gateway holds only the read-only GitLab token (`read_api`, `read_repository`) for the bot account, with the stage A policy.
 - [ ] Intake config: `activationAfter` is the stage A start time, not the source bot's boundary. So intake never replays old history.
-- [ ] Intake and the hourly report run in the `khr-ops` container, `mode` `shadow` (`container/skills/khr-ops`). The host intake unit is stopped and disabled. The khr-ops env file's proxy URLs use the khr gateway's in-network address and container proxy port (`docker inspect <khr gateway container>`), not the host port. Checked before the env file is written.
+- [ ] Intake and the hourly report run in the `khr-ops` container, `mode` `shadow` (`container/skills/khr-ops`). The host intake unit is stopped and disabled. khr-ops is on an internal docker network that the khr gateway is on, and the env file's proxy URLs use the gateway's in-network address and container proxy port (`gateway` in the ops config), not the host port. `khr_ops.py check` passes: it refuses otherwise, and so does the container.
 - [ ] Intake `intervalSeconds` is 60 for stage A (owner decision).
 - [ ] `cli:local` is a member of the shadow writer group.
 - [ ] Owner OK to start stage A.

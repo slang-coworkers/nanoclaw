@@ -51,7 +51,9 @@ def pair(pid, note, status, job=None, dims=None):
 class Fixture:
     def __init__(self):
         self.tmp = tempfile.TemporaryDirectory()
-        base = Path(self.tmp.name)
+        # Resolved: on macOS the temp dir is behind a symlink, and publish
+        # refuses a symlink anywhere in publishDir's path.
+        base = self.base = Path(os.path.realpath(self.tmp.name))
         self.install = base / "install"
         for rel, body in ((nightly.INTAKE, INTAKE_STUB), (nightly.SHADOW, SHADOW_STUB)):
             path = self.install / rel
@@ -269,7 +271,7 @@ class NightlyTest(unittest.TestCase):
         (old / "report-2025-01-01.json").write_text("{}")
         (old / "report-20251201T010000Z.json").write_text("{}")
         (old / "report-20260101T010000Z.json").write_text("{}")
-        pub = Path(self.f.tmp.name) / "pub"
+        pub = self.f.base / "pub"
         self.run_once(publishDir=str(pub))
         self.assertFalse((old / "report-2025-01-01.json").exists())
         self.assertFalse((old / "report-20251201T010000Z.json").exists())
@@ -293,7 +295,7 @@ class NightlyTest(unittest.TestCase):
         self.assertEqual(r["changes"][0]["was"], "ours-pending")
 
     def test_production_mode_is_a_health_report_without_khr_shadow(self):
-        status = Path(self.f.tmp.name) / "status.json"
+        status = self.f.base / "status.json"
         status.write_text(
             json.dumps(
                 {
@@ -328,7 +330,7 @@ class NightlyTest(unittest.TestCase):
             nightly.load_config(self.f.cfg_path)
 
     def test_ops_status_file_is_the_service_section(self):
-        status = Path(self.f.tmp.name) / "status.json"
+        status = self.f.base / "status.json"
 
         def write(state, updated, restarts=0):
             status.write_text(
@@ -353,16 +355,23 @@ class NightlyTest(unittest.TestCase):
         self.assertFalse(r["allGreen"])
 
     def test_publish_never_follows_a_symlink(self):
-        target = Path(self.f.tmp.name) / "elsewhere"
+        target = self.f.base / "elsewhere"
         target.mkdir()
-        pub = Path(self.f.tmp.name) / "pub"
+        pub = self.f.base / "pub"
         pub.symlink_to(target)
         cfg = self.f.config(publishDir=str(pub))
         r = nightly.build(cfg, NOW)
         with self.assertRaises(nightly.ConfigError):
             nightly.save(cfg, r, NOW)
         self.assertEqual(list(target.iterdir()), [])
+        # A symlinked directory above publishDir is refused too.
         pub.unlink()
+        upper = self.f.base / "upper"
+        upper.symlink_to(target)
+        nested = self.f.config(publishDir=str(upper / "pub"))
+        with self.assertRaises(nightly.ConfigError):
+            nightly.save(nested, r, NOW)
+        self.assertEqual(list(target.iterdir()), [])
         pub.mkdir()
         (pub / f".latest.json.{os.getpid()}.tmp").symlink_to(target / "planted")
         nightly.save(cfg, r, NOW)
@@ -370,7 +379,7 @@ class NightlyTest(unittest.TestCase):
         self.assertTrue((pub / "latest.json").is_file())
 
     def test_symlinked_job_is_skipped(self):
-        target = Path(self.f.tmp.name) / "elsewhere"
+        target = self.f.base / "elsewhere"
         target.mkdir()
         (target / "outcome.json").write_text(json.dumps({"status": "complete"}))
         os.symlink(target, self.f.jobs / "p1-i9-n99")
@@ -387,7 +396,7 @@ class NightlyTest(unittest.TestCase):
             {"host": "forge.invalid", "method": "PUT", "path": "/api/v4/x"},
             {"host": "other.invalid", "method": "POST", "path": "/x"},
         ]
-        script = Path(self.f.tmp.name) / "audit.py"
+        script = self.f.base / "audit.py"
         script.write_text(
             "import json\n"
             + "".join(f"print(json.dumps({json.dumps(x)}))\n" for x in lines)

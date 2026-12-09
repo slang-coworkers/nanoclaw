@@ -1,15 +1,18 @@
 """The khr-ops config: one JSON file, read by the host launcher and the supervisor.
 
-Only validation of the file itself is here. The launcher (``khr_ops.py``) also
-reads the intake, khr-shadow and report configs to derive the mounts; the
-supervisor (``supervisor.py``, inside the container) needs none of that.
+Only validation of the file itself is here, and the loader of khr-intake's
+gateway guard (``gitlab_read.py``), which the launcher and the supervisor both
+run. The launcher (``khr_ops.py``) also reads the intake, khr-shadow and report
+configs to derive the mounts.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -19,6 +22,7 @@ TOP_KEYS = {
     "name",
     "image",
     "network",
+    "gateway",
     "checkout",
     "envFile",
     "caFile",
@@ -33,7 +37,16 @@ TOP_KEYS = {
     "pidsLimit",
     "tmpSize",
 }
-REQUIRED = {"mode", "image", "network", "checkout", "envFile", "caFile", "opsDir"}
+REQUIRED = {
+    "mode",
+    "image",
+    "network",
+    "gateway",
+    "checkout",
+    "envFile",
+    "caFile",
+    "opsDir",
+}
 # The configs each mode runs. Production never names a khr-shadow config.
 MODE_KEYS = {
     "shadow": ("intakeConfig", "shadowConfig", "reportConfig"),
@@ -41,6 +54,8 @@ MODE_KEYS = {
 }
 NAME = re.compile(r"^[a-z][a-z0-9-]{0,40}$")
 NETWORK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
+# The gateway's address on the network: a container name, alias or IPv4.
+HOST = re.compile(r"^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$")
 SIZE = re.compile(r"^[1-9][0-9]{0,5}[kmg]$")
 ENV_NAME = re.compile(r"^[A-Z][A-Z0-9_]{0,63}$")
 # The env file's own keys. Proxy URLs are credentials: only these names carry
@@ -156,6 +171,29 @@ def load(path: Path) -> dict[str, Any]:
         # host's network stack, never none, never another container's.
         raise OpsConfigError("network must be a docker network name (not host or none)")
     cfg["network"] = network
+    gw = raw["gateway"]
+    if (
+        not isinstance(gw, dict)
+        or set(gw) != {"container", "host", "port"}
+        or not isinstance(gw["container"], str)
+        or not NETWORK.match(gw["container"])
+        or not isinstance(gw["host"], str)
+        or not HOST.match(gw["host"])
+        or not isinstance(gw["port"], int)
+        or isinstance(gw["port"], bool)
+        or not 1 <= gw["port"] <= 65535
+    ):
+        # Where the khr gateway's proxy is, on that network: every proxy URL
+        # in the env file must point exactly there.
+        raise OpsConfigError(
+            "gateway must be {container, host, port}: the khr gateway container, "
+            "its address on the network and its proxy port"
+        )
+    cfg["gateway"] = {
+        "container": gw["container"],
+        "host": gw["host"].lower(),
+        "port": gw["port"],
+    }
     for key in ("checkout", "envFile", "caFile", "opsDir"):
         cfg[key] = _abs(raw[key], key)
     blocks: dict[str, dict[str, Path]] = {}
@@ -205,6 +243,28 @@ def load(path: Path) -> dict[str, Any]:
         cfg[key] = value
     cfg["pidsLimit"] = _int(raw, "pidsLimit", 256, 32, 4096)
     return cfg
+
+
+def expect(cfg: dict) -> tuple[str, int]:
+    """The (host, port) every proxy URL must point at."""
+    return cfg["gateway"]["host"], cfg["gateway"]["port"]
+
+
+_GITLAB_READ = (
+    Path(__file__).resolve().parents[2] / "khr-intake" / "scripts" / "gitlab_read.py"
+)
+
+
+def gitlab_read():
+    """khr-intake's ``gitlab_read`` (the gateway guard), loaded by file path."""
+    existing = sys.modules.get("gitlab_read")
+    if existing is not None and Path(existing.__file__ or "").resolve() == _GITLAB_READ:
+        return existing
+    spec = importlib.util.spec_from_file_location("gitlab_read", _GITLAB_READ)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["gitlab_read"] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def skill_dir(cfg: dict, name: str) -> Path:
