@@ -38,6 +38,19 @@ The judge is a subprocess that can do nothing but answer. It fails closed:
   The process gets its own session and is killed, with its group, at the
   timeout.
 
+**Container mode** (``Container``, config ``judge.container``) runs the same
+command and the same gate with the codex inside the install's agent image
+instead of a host binary: ``docker run --rm -i`` with a read-only root, one
+small tmpfs (``/judge``) for every file codex writes, the gateway CA as the only
+mount (read-only), one pinned network, every capability dropped,
+``no-new-privileges``, pids and memory limits and ``--pull never``. The
+container's environment is written to a private ``--env-file`` (never argv):
+the judge's in-network proxy URL (from the variable ``judge.container.proxyEnv``
+names) as ``HTTPS_PROXY``/``HTTP_PROXY`` and lower case, the CA variables, the
+tmpfs paths, and ``judge.envPassthrough``. The docker CLI itself gets no proxy.
+The verdict file is printed to stdout by a fixed wrapper; codex's own output is
+discarded inside. At the timeout the container is killed by name.
+
 The answer must be strict JSON with exactly ``verdict`` (``same``,
 ``different`` or ``unsure``) and ``reasons`` (1 to 10 strings). Anything else
 is a judge failure: the pair stays ``undecided``. The caller also refuses a
@@ -47,12 +60,16 @@ is a judge failure: the pair stays ``undecided``. The caller also refuses a
 from __future__ import annotations
 
 import json
+import math
 import os
+import re
 import secrets
+import shlex
 import shutil
 import signal
 import subprocess
 import tempfile
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -325,6 +342,15 @@ def judge_env(tmp: Path, extra: list[str]) -> dict[str, str]:
     return env
 
 
+def _fill(command: list[str], places: dict[str, str]) -> list[str]:
+    out = []
+    for arg in command:
+        for k, v in places.items():
+            arg = arg.replace(k, v)
+        out.append(arg)
+    return out
+
+
 class _Workspace:
     """A private temp dir with log/, sqlite/ and an empty work/ (the cwd)."""
 
@@ -335,18 +361,15 @@ class _Workspace:
             (self.tmp / name).mkdir(mode=0o700)
 
     def fill(self, command: list[str], instructions: str, **more: str) -> list[str]:
-        places = {
-            "{logdir}": str(self.tmp / "log"),
-            "{sqlitedir}": str(self.tmp / "sqlite"),
-            "{instructions}": toml_string(instructions),
-            **{"{" + k + "}": v for k, v in more.items()},
-        }
-        out = []
-        for arg in command:
-            for k, v in places.items():
-                arg = arg.replace(k, v)
-            out.append(arg)
-        return out
+        return _fill(
+            command,
+            {
+                "{logdir}": str(self.tmp / "log"),
+                "{sqlitedir}": str(self.tmp / "sqlite"),
+                "{instructions}": toml_string(instructions),
+                **{"{" + k + "}": v for k, v in more.items()},
+            },
+        )
 
     def close(self) -> None:
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -357,6 +380,283 @@ def _with_overrides(argv: list[str], overrides: list[str] | None) -> list[str]:
     if argv and argv[-1] == "-":
         return argv[:-1] + extra + ["-"]
     return argv + extra
+
+
+# --- container mode ------------------------------------------------------------
+
+#: The codex executable inside the agent image (on the image's PATH).
+CONTAINER_CODEX = "codex"
+#: The one writable place in the container: a tmpfs, gone with the container.
+C_ROOT = "/judge"
+#: Where the gateway CA file is mounted, read-only.
+C_CA = "/etc/khr-shadow-judge/ca.pem"
+C_PLACES = {
+    "{logdir}": f"{C_ROOT}/log",
+    "{sqlitedir}": f"{C_ROOT}/sqlite",
+    "{schema}": f"{C_ROOT}/schema.json",
+    "{out}": f"{C_ROOT}/out.json",
+}
+C_TMPFS = f"{C_ROOT}:rw,nosuid,nodev,noexec,size=256m,mode=1777"
+C_LIMITS = ("--pids-limit", "256", "--memory", "2g", "--memory-swap", "2g")
+#: What the docker CLI itself may see: enough to reach the daemon, no proxy.
+DOCKER_CLI_ENV = (
+    "PATH",
+    "HOME",
+    "DOCKER_HOST",
+    "DOCKER_CONTEXT",
+    "DOCKER_CONFIG",
+    "DOCKER_CERT_PATH",
+    "DOCKER_TLS_VERIFY",
+    "XDG_RUNTIME_DIR",
+)
+_PREPARE = (
+    "umask 077 && mkdir -p "
+    + " ".join(f"{C_ROOT}/{d}" for d in ("work", "log", "sqlite", "home", "tmp"))
+    + f" && cd {C_ROOT}/work"
+)
+#: The fixed wrapper around ``codex exec``: write the schema into the tmpfs, run
+#: codex with its own output discarded, then print the verdict file (bounded).
+RUN_SCRIPT = (
+    _PREPARE
+    + " && printf '%s' "
+    + shlex.quote(json.dumps(SCHEMA))
+    + f" > {C_PLACES['{schema}']} || exit 125\n"
+    + '"$@" >/dev/null 2>&1 || exit $?\n'
+    + f"[ -f {C_PLACES['{out}']} ] || exit 0\n"
+    + f"exec head -c {64 * 1024 + 1} {C_PLACES['{out}']}\n"
+)
+#: The wrapper around the gate's probes: their stdout is the answer.
+PROBE_SCRIPT = _PREPARE + ' || exit 125\nexec "$@" 2>/dev/null\n'
+#: Runs first in every container: an absolute deadline (epoch seconds) that
+#: holds even when ``docker kill`` fails or the start was slow.
+DEADLINE_SCRIPT = (
+    'deadline="$1"; shift\n'
+    "remaining=$((deadline - $(date +%s)))\n"
+    '[ "$remaining" -gt 0 ] || exit 124\n'
+    'exec timeout -s KILL "$remaining" /bin/sh -c "$@"\n'
+)
+
+_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+_NETWORK = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
+_IMAGE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/:@+-]{0,254}")
+CONTAINER_KEYS = frozenset({"image", "network", "proxyEnv", "caFile"})
+
+
+@dataclass(frozen=True)
+class Container:
+    """``judge.container``: run codex inside the agent image, not on the host."""
+
+    image: str
+    network: str
+    proxy_env: str  # the NAME of the variable holding the in-network proxy URL
+    ca_file: str
+    docker: str = "docker"
+
+    @classmethod
+    def from_config(cls, raw: object) -> Container:
+        """Validate ``judge.container``; ValueError names the bad field."""
+        if not isinstance(raw, dict) or set(raw) != CONTAINER_KEYS:
+            raise ValueError(
+                f"judge.container must have exactly {sorted(CONTAINER_KEYS)}"
+            )
+        image, network = raw["image"], raw["network"]
+        proxy_env, ca_file = raw["proxyEnv"], raw["caFile"]
+        if not isinstance(image, str) or not _IMAGE.fullmatch(image):
+            raise ValueError("judge.container.image must be an image reference")
+        if (
+            not isinstance(network, str)
+            or not _NETWORK.fullmatch(network)
+            or network in ("host", "none")
+        ):
+            raise ValueError(
+                "judge.container.network must name a docker network (not host or none)"
+            )
+        if (
+            not isinstance(proxy_env, str)
+            or not _NAME.fullmatch(proxy_env)
+            or proxy_env in (*PROXY_VARS, JUDGE_PROXY_VAR)
+        ):
+            raise ValueError(
+                "judge.container.proxyEnv must name the variable holding the "
+                f"in-network proxy URL (not a proxy variable or {JUDGE_PROXY_VAR})"
+            )
+        if (
+            not isinstance(ca_file, str)
+            or not os.path.isabs(ca_file)
+            or any(c in ca_file for c in ",=\n\r\0")
+        ):
+            raise ValueError(
+                "judge.container.caFile must be an absolute path without , or ="
+            )
+        return cls(image, network, proxy_env, ca_file)
+
+    def proxy(self) -> str | None:
+        """The in-network proxy URL, or None when unset. Never logged or printed."""
+        return os.environ.get(self.proxy_env) or None
+
+    def env(self, extra: list[str]) -> dict[str, str] | None:
+        """The container's whole environment; None when it cannot be passed."""
+        proxy = self.proxy()
+        if proxy is None:
+            return None
+        fixed = {
+            **dict.fromkeys(
+                ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy"), proxy
+            ),
+            "SSL_CERT_FILE": C_CA,
+            "CODEX_CA_CERTIFICATE": C_CA,
+            "HOME": f"{C_ROOT}/home",
+            "CODEX_HOME": f"{C_ROOT}/home",
+            "TMPDIR": f"{C_ROOT}/tmp",
+            "CODEX_SQLITE_HOME": C_PLACES["{sqlitedir}"],
+        }
+        blocked = {*PROXY_VARS, JUDGE_PROXY_VAR, self.proxy_env, *fixed}
+        blocked |= {"PATH", "SSL_CERT_DIR"}
+        env = {k: os.environ[k] for k in extra if k in os.environ and k not in blocked}
+        env.update(fixed)
+        if any(c in v for v in env.values() for c in "\n\r\0"):
+            return None
+        return env
+
+    def argv(
+        self,
+        name: str,
+        env_file: Path,
+        script: str,
+        inner: list[str],
+        stdin: bool,
+        timeout: float,
+    ) -> list[str]:
+        return [
+            self.docker,
+            "run",
+            "--rm",
+            *(["-i"] if stdin else []),
+            "--pull",
+            "never",
+            "--name",
+            name,
+            "--read-only",
+            "--tmpfs",
+            C_TMPFS,
+            "--mount",
+            f"type=bind,source={self.ca_file},target={C_CA},readonly",
+            "--network",
+            self.network,
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            *C_LIMITS,
+            "--env-file",
+            str(env_file),
+            "--workdir",
+            "/",
+            "--entrypoint",
+            "/bin/sh",
+            self.image,
+            "-c",
+            DEADLINE_SCRIPT,
+            "khr-shadow-deadline",
+            str(math.ceil(time.time() + timeout)),
+            script,
+            "khr-shadow-judge",
+            *inner,
+        ]
+
+
+def mode_problem(codex: str | None, container: Container | None) -> str | None:
+    """Why the judge cannot run in either mode, or None: exactly one is set."""
+    if codex is not None and container is not None:
+        return "judge.codex and judge.container are both set; set exactly one"
+    if codex is None and container is None:
+        return "neither judge.codex nor judge.container is set; set exactly one"
+    return None
+
+
+def _docker_cli_env(tmp: Path) -> dict[str, str]:
+    """The docker CLI's environment, with a private client config.
+
+    The operator's ``config.json`` can carry ``proxies`` (which the CLI adds to
+    every container's environment, over ``--env-file``) and registry
+    credentials; the private copy keeps only the context selection.
+    """
+    env = {k: os.environ[k] for k in DOCKER_CLI_ENV if k in os.environ}
+    source = Path(env.get("DOCKER_CONFIG") or Path(env.get("HOME", "/")) / ".docker")
+    original = source / "config.json"
+    config = (
+        json.loads(original.read_text(encoding="utf-8")) if original.is_file() else {}
+    )
+    if not isinstance(config, dict):
+        raise TypeError("docker config.json is not an object")
+    private = tmp / "docker-config"
+    if not private.exists():
+        private.mkdir(mode=0o700)
+        context = config.get("currentContext")
+        (private / "config.json").write_text(
+            json.dumps({"currentContext": context} if isinstance(context, str) else {}),
+            encoding="utf-8",
+        )
+        if (source / "contexts").is_dir():
+            (private / "contexts").symlink_to(
+                (source / "contexts").resolve(), target_is_directory=True
+            )
+    # TLS client certificates default to the config directory; keep finding them.
+    if not env.get("DOCKER_CERT_PATH"):
+        env["DOCKER_CERT_PATH"] = str(source.resolve())
+    env["DOCKER_CONFIG"] = str(private)
+    return env
+
+
+def _write_env_file(path: Path, env: dict[str, str]) -> None:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        fh.write("".join(f"{k}={v}\n" for k, v in env.items()))
+
+
+def _container_name() -> str:
+    return f"khr-shadow-judge-{secrets.token_hex(8)}"
+
+
+def _docker_run(
+    spec: Container, name: str, argv: list[str], stdin, cwd: Path, timeout: float
+) -> tuple[int | None, bytes, str | None]:
+    """``(exit code, stdout, error)``; at the timeout the container is killed by name."""
+    try:
+        cli_env = _docker_cli_env(cwd.parent)
+        proc = subprocess.Popen(
+            argv,
+            stdin=stdin,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            cwd=cwd,
+            env=cli_env,
+            start_new_session=True,
+        )
+    except (OSError, ValueError, TypeError):
+        return None, b"", "not-started"
+    try:
+        out, _ = proc.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            subprocess.run(
+                [spec.docker, "kill", name],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=cli_env,
+                timeout=30,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except OSError:
+            pass
+        proc.communicate()
+        return None, b"", "timeout"
+    return proc.returncode, out, None
 
 
 @dataclass
@@ -408,27 +708,59 @@ def check_capabilities(
     overrides: list[str] | None = None,
     env_passthrough: list[str] | None = None,
     timeout: float = 60,
+    container: Container | None = None,
 ) -> Gate:
     """Prove that the judge command offers the model no capability at all.
 
-    Without the judge's own proxy URL the gate fails: no judgment runs.
+    Without the judge's own proxy URL the gate fails: no judgment runs. With
+    ``container`` the probes run in the agent image (``codex`` is not used).
     """
-    if judge_proxy() is None:
+    if container is None and judge_proxy() is None:
         return Gate(False, NO_JUDGE_PROXY, [], [])
+    if container is not None:
+        if container.proxy() is None:
+            return Gate(False, f"{container.proxy_env} is not set", [], [])
+        if not os.path.isfile(container.ca_file):
+            return Gate(False, "judge.container.caFile is not a file", [], [])
     ws = _Workspace()
     try:
-        home = ws.tmp / "probe-home"
-        home.mkdir(mode=0o700)
-        env = judge_env(ws.tmp, env_passthrough or [])
-        env["CODEX_HOME"] = str(
-            home
-        )  # no user config, as --ignore-user-config gives exec
         instructions, _ = build_request({})
-        flags = _with_overrides(ws.fill(SHARED_FLAGS, instructions), overrides)
+        env_file = ws.tmp / "container.env"
+        env: dict[str, str] = {}
+        if container is None:
+            home = ws.tmp / "probe-home"
+            home.mkdir(mode=0o700)
+            env = judge_env(ws.tmp, env_passthrough or [])
+            # No user config, as --ignore-user-config gives exec.
+            env["CODEX_HOME"] = str(home)
+            flags = _with_overrides(ws.fill(SHARED_FLAGS, instructions), overrides)
+        else:
+            cenv = container.env(env_passthrough or [])
+            if cenv is None:
+                return Gate(False, "a judge environment value has a line break", [], [])
+            _write_env_file(env_file, cenv)
+            places = {**C_PLACES, "{instructions}": toml_string(instructions)}
+            flags = _with_overrides(_fill(SHARED_FLAGS, places), overrides)
 
-        def run(args: list[str]) -> subprocess.CompletedProcess | None:
+        def run(args: list[str]) -> tuple[int, str] | None:
+            if container is not None:
+                name = _container_name()
+                argv = container.argv(
+                    name,
+                    env_file,
+                    PROBE_SCRIPT,
+                    [CONTAINER_CODEX, *args],
+                    stdin=False,
+                    timeout=timeout,
+                )
+                code, out, error = _docker_run(
+                    container, name, argv, subprocess.DEVNULL, ws.tmp / "work", timeout
+                )
+                if error is not None or code is None:
+                    return None
+                return code, out.decode("utf-8", errors="replace")
             try:
-                return subprocess.run(
+                done = subprocess.run(
                     [codex, *args],
                     stdin=subprocess.DEVNULL,
                     capture_output=True,
@@ -441,12 +773,13 @@ def check_capabilities(
                 )
             except (OSError, subprocess.SubprocessError):
                 return None
+            return done.returncode, done.stdout
 
         listing = run(["features", "list", *flags])
-        if listing is None or listing.returncode != 0:
+        if listing is None or listing[0] != 0:
             return Gate(False, "features list failed", [], [])
         on = []
-        for line in listing.stdout.splitlines():
+        for line in listing[1].splitlines():
             parts = line.split()
             if not parts:
                 continue
@@ -459,10 +792,10 @@ def check_capabilities(
                 False, "features left on: " + ", ".join(sorted(on)), sorted(on), []
             )
         shown = run(["debug", "prompt-input", *flags, "probe"])
-        if shown is None or shown.returncode != 0:
+        if shown is None or shown[0] != 0:
             return Gate(False, "prompt-input failed", [], [])
         try:
-            items = json.loads(shown.stdout)
+            items = json.loads(shown[1])
         except json.JSONDecodeError:
             return Gate(False, "prompt-input unreadable", [], [])
         tools = _tool_names(items)
@@ -479,14 +812,31 @@ def check_capabilities(
         ws.close()
 
 
+def _read_verdict(text: str) -> Verdict:
+    if len(text) > 64 * 1024:
+        return Verdict(None, [], "too-large")
+    try:
+        return validate(json.loads(text))
+    except json.JSONDecodeError:
+        return Verdict(None, [], "invalid-json")
+
+
 def run_judge(
     command: list[str],
     request: tuple[str, str],
     timeout: float,
     overrides: list[str] | None = None,
     env_passthrough: list[str] | None = None,
+    container: Container | None = None,
 ) -> Verdict:
-    """Run one judgment. ``request`` is ``build_request``'s (instructions, data)."""
+    """Run one judgment. ``request`` is ``build_request``'s (instructions, data).
+
+    With ``container``, ``command`` runs inside the agent image.
+    """
+    if container is not None:
+        return _run_in_container(
+            container, command, request, timeout, overrides, env_passthrough
+        )
     if judge_proxy() is None:
         return Verdict(None, [], "no-judge-proxy")
     instructions, data = request
@@ -532,12 +882,54 @@ def run_judge(
             return Verdict(None, [], f"exit-{code}")
         try:
             text = out.read_text(encoding="utf-8")
-            if len(text) > 64 * 1024:
-                return Verdict(None, [], "too-large")
-            return validate(json.loads(text))
         except FileNotFoundError:
             return Verdict(None, [], "no-output")
-        except (json.JSONDecodeError, UnicodeDecodeError):
+        except UnicodeDecodeError:
             return Verdict(None, [], "invalid-json")
+        return _read_verdict(text)
+    finally:
+        ws.close()
+
+
+def _run_in_container(
+    spec: Container,
+    command: list[str],
+    request: tuple[str, str],
+    timeout: float,
+    overrides: list[str] | None,
+    env_passthrough: list[str] | None,
+) -> Verdict:
+    if spec.proxy() is None:
+        return Verdict(None, [], "no-judge-proxy")
+    if not os.path.isfile(spec.ca_file):
+        return Verdict(None, [], "no-ca-file")
+    env = spec.env(env_passthrough or [])
+    if env is None:
+        return Verdict(None, [], "bad-env")
+    instructions, data = request
+    ws = _Workspace()
+    try:
+        env_file, data_file = ws.tmp / "container.env", ws.tmp / "data.txt"
+        _write_env_file(env_file, env)
+        data_file.write_text(data, encoding="utf-8")
+        places = {**C_PLACES, "{instructions}": toml_string(instructions)}
+        inner = _with_overrides(_fill(command, places), overrides)
+        name = _container_name()
+        argv = spec.argv(name, env_file, RUN_SCRIPT, inner, stdin=True, timeout=timeout)
+        with open(data_file, "rb") as stdin:
+            code, out, error = _docker_run(
+                spec, name, argv, stdin, ws.tmp / "work", timeout
+            )
+        if error is not None:
+            return Verdict(None, [], error)
+        if code != 0:
+            return Verdict(None, [], f"exit-{code}")
+        if not out:
+            return Verdict(None, [], "no-output")
+        try:
+            text = out.decode("utf-8")
+        except UnicodeDecodeError:
+            return Verdict(None, [], "invalid-json")
+        return _read_verdict(text)
     finally:
         ws.close()

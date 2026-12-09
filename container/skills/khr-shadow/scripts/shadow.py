@@ -113,6 +113,7 @@ KEYS = {
 JUDGE_KEYS = {
     "enabled",
     "codex",
+    "container",
     "timeoutSeconds",
     "maxAttempts",
     "maxPromptBytes",
@@ -168,9 +169,17 @@ def load_config(path: Path, root: Path | None) -> dict[str, Any]:
     j = raw.get("judge") or {}
     if not isinstance(j, dict) or set(j) - JUDGE_KEYS:
         raise ConfigError(f"judge keys must be among {sorted(JUDGE_KEYS)}")
-    codex = j.get("codex", "codex")
-    if not isinstance(codex, str) or not codex or codex.startswith("-"):
+    codex = j.get("codex")
+    if codex is not None and (
+        not isinstance(codex, str) or not codex or codex.startswith("-")
+    ):
         raise ConfigError("judge.codex must be the codex executable (a name or a path)")
+    container = None
+    if j.get("container") is not None:
+        try:
+            container = judge_mod.Container.from_config(j["container"])
+        except ValueError as exc:
+            raise ConfigError(str(exc)) from None
     overrides = j.get("configOverrides", [])
     if not isinstance(overrides, list) or not all(
         isinstance(o, str) and re.fullmatch(r"[A-Za-z0-9_.]+=.+", o) for o in overrides
@@ -219,6 +228,7 @@ def load_config(path: Path, root: Path | None) -> dict[str, Any]:
         "judge": {
             "enabled": bool(j.get("enabled", True)),
             "codex": codex,
+            "container": container,
             "timeoutSeconds": _int(
                 j.get("timeoutSeconds", 600), "judge.timeoutSeconds"
             ),
@@ -269,8 +279,14 @@ def policy_digest(cfg: dict) -> str:
         "projects": sorted(cfg["projects"]),
         "maxAlignTokens": cfg["maxAlignTokens"],
         "judge": {
-            k: cfg["judge"][k]
-            for k in ("codex", "configOverrides", "maxAttempts", "maxPromptBytes")
+            **{
+                k: cfg["judge"][k]
+                for k in ("codex", "configOverrides", "maxAttempts", "maxPromptBytes")
+            },
+            # The image decides the codex that judges; the rest is plumbing.
+            "containerImage": cfg["judge"]["container"].image
+            if cfg["judge"]["container"]
+            else None,
         },
         "version": POLICY_VERSION,
         "code": code,
@@ -834,7 +850,11 @@ def compare(cfg: dict, store: Store, log, use_judge: bool) -> int:
     pairs, verdicts = store.pairs(), store.verdicts()
     jcfg = cfg["judge"]
     policy = policy_digest(cfg)
-    command = judge_mod.codex_command(jcfg["codex"])
+    container = jcfg["container"]
+    command = judge_mod.codex_command(
+        judge_mod.CONTAINER_CODEX if container else (jcfg["codex"] or "codex")
+    )
+    mode_problem = judge_mod.mode_problem(jcfg["codex"], container)
     gate: judge_mod.Gate | None = (
         None  # checked once, before the batch's first judgment
     )
@@ -918,8 +938,15 @@ def compare(cfg: dict, store: Store, log, use_judge: bool) -> int:
                 use_judge and jcfg["enabled"] and attempts < jcfg["maxAttempts"]
             )
             if wants_judge and gate is None:
-                gate = judge_mod.check_capabilities(
-                    jcfg["codex"], jcfg["configOverrides"], jcfg["envPassthrough"]
+                gate = (
+                    judge_mod.Gate(False, mode_problem, [], [])
+                    if mode_problem
+                    else judge_mod.check_capabilities(
+                        jcfg["codex"] or "",
+                        jcfg["configOverrides"],
+                        jcfg["envPassthrough"],
+                        container=container,
+                    )
                 )
                 log("judge-gate", ok=gate.ok, reason=gate.reason)
             if wants_judge and gate is not None and not gate.ok:
@@ -938,6 +965,7 @@ def compare(cfg: dict, store: Store, log, use_judge: bool) -> int:
                     jcfg["timeoutSeconds"],
                     jcfg["configOverrides"],
                     jcfg["envPassthrough"],
+                    container=container,
                 )
                 verdict["judgeAttempts"] = attempts + 1
                 verdict["judgeError"] = result.error

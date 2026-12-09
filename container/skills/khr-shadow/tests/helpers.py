@@ -76,6 +76,21 @@ def fake_codex(
     return path
 
 
+FAKE_DOCKER = HERE / "fixtures" / "fake_docker.py"
+
+
+def fake_docker(root: Path, mode: str) -> tuple[Path, Path]:
+    """An executable ``docker`` (see fixtures) and the directory it records into."""
+    record = root / f"docker-{mode}"
+    record.mkdir(parents=True, exist_ok=True)
+    path = record / "docker"
+    path.write_text(
+        f'#!/bin/sh\nexec "{sys.executable}" "{FAKE_DOCKER}" {mode} "{record}" "$@"\n'
+    )
+    path.chmod(0o755)
+    return path, record
+
+
 class World:
     """One temp tree: a bare cache repo, a jobs dir, state and report dirs."""
 

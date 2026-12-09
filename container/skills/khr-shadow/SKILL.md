@@ -18,11 +18,16 @@ The tool uses **two gateway identities**, each with its own mode 0600 `Environme
 | Identity | Variable | Reaches |
 |---|---|---|
 | `khr-intake` | `HTTPS_PROXY` (intake's proxy URL, the same file as the intake service) | GitLab, `GET /api/v4/*` only |
-| `khr-shadow-judge` | `KHR_SHADOW_JUDGE_PROXY` (the judge's proxy URL) | the inference host only (`khr-shadow-judge-inference`) |
+| `khr-shadow-judge` | `KHR_SHADOW_JUDGE_PROXY` (host mode), or the variable `judge.container.proxyEnv` names (container mode) | the inference host only (`khr-shadow-judge-inference`) |
 
-Both URLs use the khr gateway's **host** port mapping (`docker port <khr gateway container> <proxy port>/tcp`), never the in-container proxy port that the gateway's container config gives. Another OneCLI gateway on the same host can own that port; a URL with it reaches the wrong gateway, which refuses the request (see khr-intake's SKILL.md). Check the mapping before you write either env file.
+**Two contexts, two ports.** A proxy URL is only right for the place it is used from:
 
-The judge's child gets `KHR_SHADOW_JUDGE_PROXY` as its only proxy (`HTTPS_PROXY`, `HTTP_PROXY` and their lower-case forms), plus the CA variables. The inherited intake proxy, `ALL_PROXY` and `NO_PROXY` never reach it, and `judge.envPassthrough` cannot bring them back. Without `KHR_SHADOW_JUDGE_PROXY` the judge does not run: undecided pairs stay `undecided`, not final, with the reason `judge-capabilities: KHR_SHADOW_JUDGE_PROXY is not set`, and no attempt is spent. Both URLs are credentials: they are never committed, written into the config, or logged; the tool never prints either.
+- **From the host** (`HTTPS_PROXY` for intake and this tool, `KHR_SHADOW_JUDGE_PROXY` for a host-binary judge): the khr gateway's **host** port mapping, `127.0.0.1:<host port>`, where `<host port>` is what `docker port <khr gateway container> <proxy port>/tcp` prints. Never the in-container proxy port that the gateway's container config gives: another OneCLI gateway on the same host can own that port on the host, and a URL with it reaches the wrong gateway, which refuses the request (see khr-intake's SKILL.md).
+- **From a container on the gateway's network** (the judge in container mode, `judge.container`): the gateway container's **in-network** address and its **container** proxy port, `<gateway container name or IP>:<proxy port>`. The host port is wrong here: `127.0.0.1` inside the judge container is the judge itself. Find the network and address with `docker inspect <khr gateway container>` (under `NetworkSettings.Networks`: the network name, the container's `IPAddress` and `Aliases`) or `docker network inspect <network>` (the `Containers` list), and the proxy port as the left-hand side of `docker port <khr gateway container>` (`<proxy port>/tcp -> 127.0.0.1:<host port>`). The name resolves only on a user-defined network, not on the default `bridge`.
+
+Both forms carry the same identity's credential part of the URL; only the address and port differ. Check before you write any env file.
+
+The judge's child gets its judge proxy URL (`KHR_SHADOW_JUDGE_PROXY`, or in container mode the `proxyEnv` variable) as its only proxy (`HTTPS_PROXY`, `HTTP_PROXY` and their lower-case forms), plus the CA variables. The inherited intake proxy, `ALL_PROXY` and `NO_PROXY` never reach it, and `judge.envPassthrough` cannot bring them back. Without it the judge does not run: undecided pairs stay `undecided`, not final, with the reason `judge-capabilities: KHR_SHADOW_JUDGE_PROXY is not set` (or `<proxyEnv> is not set`), and no attempt is spent. Both URLs are credentials: they are never committed, written into the config, or logged; the tool never prints either.
 
 | Script | Role |
 |---|---|
@@ -91,7 +96,7 @@ One JSON file, install-local, **outside the repository checkout**. `stateDir` an
 | `maxBundleBytes` | the largest job bundle copied, default 1 GiB |
 | `maxObjectBytes` | the largest object snapshot copied from the repository cache for one diff, default 4 GiB |
 | `thresholds` | see "Match rules" |
-| `judge` | `enabled` (default true), `codex` (the codex binary, default `codex`; the command around it is fixed), `timeoutSeconds` (600), `maxAttempts` (2), `maxPromptBytes` (200000), `configOverrides` (extra `key=value` passed as `-c`, e.g. the model), `envPassthrough` (extra environment variable names passed to the judge) |
+| `judge` | `enabled` (default true); **exactly one of** `codex` (host mode: the codex binary, a name or a path; the command around it is fixed) and `container` (container mode, see "The judge"), else the judge does not run (`judge-capabilities: … set exactly one`, not final, no attempt spent); `timeoutSeconds` (600), `maxAttempts` (2), `maxPromptBytes` (200000), `configOverrides` (extra `key=value` passed as `-c`, e.g. the model), `envPassthrough` (extra environment variable names passed to the judge; never a proxy variable, and in container mode never one the container's environment fixes) |
 
 ## Pairing
 
@@ -155,6 +160,35 @@ Only undecided pairs go to the judge. It is a subprocess with no capabilities be
 - **Scrubbed environment.** Only `PATH`, `HOME`, `CODEX_HOME`, the CA variables, `LANG`/`LC_ALL` and `judge.envPassthrough` are passed, plus the judge's own proxy (`KHR_SHADOW_JUDGE_PROXY`, as `HTTPS_PROXY`/`HTTP_PROXY`). No inherited proxy variable is passed, and no proxy bypass.
 - **Input as data.** The evidence comes on **stdin from a file**, so stdin is never left open; a bare `codex exec` hangs on "Reading additional input from stdin". The untrusted material (both outcomes, test categories, rendered diffs and replies, and the incomplete evidence) is one JSON document between `BEGIN-DATA-<nonce>` and `END-DATA-<nonce>`, with a random nonce per run.
 - stdout and stderr are discarded. The judge gets its own process group and is killed at `timeoutSeconds`.
+
+### Container mode
+
+`judge.container` runs the same command and the same capability gate with the codex **inside the install's agent image** (it pins `@openai/codex` in `container/cli-tools.json`), so the host needs no `codex` binary:
+
+```json
+"judge": {"container": {"image": "<the install's agent image tag>", "network": "<the khr gateway's docker network>", "proxyEnv": "KHR_SHADOW_JUDGE_CONTAINER_PROXY", "caFile": "<host path of the khr gateway CA>"}, "configOverrides": ["model=\"<model>\""]}
+```
+
+All four keys are required. `network` is a docker network name (not `host` or `none`); `proxyEnv` is the **name** of the service variable holding the judge's in-network proxy URL (see "Two contexts, two ports"; not `HTTPS_PROXY` or another proxy variable, not `KHR_SHADOW_JUDGE_PROXY`); `caFile` is an absolute host path. Every gate probe and every judgment is one `docker run`:
+
+```
+docker run --rm [-i] --pull never --name khr-shadow-judge-<random> --read-only
+  --tmpfs /judge:rw,nosuid,nodev,noexec,size=256m,mode=1777
+  --mount type=bind,source=<caFile>,target=/etc/khr-shadow-judge/ca.pem,readonly
+  --network <network> --cap-drop ALL --security-opt no-new-privileges
+  --pids-limit 256 --memory 2g --memory-swap 2g
+  --env-file <private file> --workdir / --entrypoint /bin/sh
+  <image> -c <fixed wrapper> khr-shadow-judge codex exec … (the command above)
+```
+
+- **No other mount.** The CA file is the only host path in the container, read-only. Everything codex writes (`{schema}`, `{out}`, `{logdir}`, `{sqlitedir}`, `HOME`, `CODEX_HOME`, `TMPDIR`) is on the `/judge` tmpfs, gone with the container. The image is never pulled.
+- **One network.** Only `<network>`, where the khr gateway is reachable.
+- **Environment from a file, not argv.** The container's whole environment is a mode 0600 `--env-file` in the private temporary directory, deleted afterwards: the in-network proxy URL as `HTTPS_PROXY`/`HTTP_PROXY` and lower case, `SSL_CERT_FILE` and `CODEX_CA_CERTIFICATE` (the mounted CA), the tmpfs paths, and `judge.envPassthrough`. A value with a line break is refused. The docker CLI itself runs with only `PATH`, `HOME` and the `DOCKER_*` and `XDG_RUNTIME_DIR` variables: no proxy, no credential.
+- **The wrapper** (`RUN_SCRIPT`) makes the tmpfs directories, writes the schema, runs codex with its stdout and stderr discarded, and prints the verdict file (at most 64 KiB + 1); the gate's wrapper (`PROBE_SCRIPT`) passes the probe's stdout. The evidence is the container's stdin (`-i`, from the data file); the probes get none.
+- **Timeout.** At `timeoutSeconds` the container is killed by name (`docker kill`) and the CLI with it. Inside, a fixed first wrapper (`DEADLINE_SCRIPT`) holds an absolute deadline of start + `timeoutSeconds` and runs everything under `timeout -s KILL`, so a failed `docker kill` or a slow start cannot leave a judgment running past it.
+- **Docker client config.** The CLI gets a private `DOCKER_CONFIG` holding only the operator's `currentContext` (and a link to its `contexts`; `DOCKER_CERT_PATH` defaults to the original directory, for TLS daemons), so `proxies` and registry credentials in `~/.docker/config.json` never reach the container or the run.
+- The configured image **reference** is in the policy digest: changing it re-judges; rebuilding or retagging the same reference does not. Give each image version a distinct reference (an `@sha256:` digest or a unique tag).
+- Missing `caFile` or an unset `proxyEnv` variable: no container starts, the pairs stay open (`judge-capabilities: …`).
 
 The answer must be strict JSON: exactly `verdict` (`same`, `different` or `unsure`) and `reasons` (1 to 10 strings). A non-zero exit, a timeout, no output, invalid JSON or extra keys is a judge failure, and the pair stays `undecided`. A `same` is **refused** (the pair stays `undecided`, final, with the reason) when the judge's input was incomplete: a repository incomplete, an opaque file, or a diff or reply cut at `maxPromptBytes`. The judge never guesses for us.
 

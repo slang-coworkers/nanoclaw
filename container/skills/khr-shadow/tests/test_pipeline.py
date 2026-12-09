@@ -578,6 +578,83 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(self.w.judge_calls(), 1)
         self.assertNotIn(helpers.TEST_JUDGE_PROXY, out + err)
 
+    def container_cfg(self) -> dict:
+        ca = self.w.root / "gateway-ca.pem"
+        ca.write_text("invented CA\n")
+        return {
+            "image": "agent-image.invalid/agent:test",
+            "network": "khr-gateway-net",
+            "proxyEnv": "KHR_SHADOW_JUDGE_CONTAINER_PROXY",
+            "caFile": str(ca),
+        }
+
+    def test_judge_needs_exactly_one_mode(self):
+        # judge.codex and judge.container together, or neither: the judge never
+        # runs and the pair stays open with the reason.
+        self.w.our_job(10713, files={ADOC: add_sentence("The count must: be even.")})
+        head = self.w.commit_variant(
+            {ADOC: add_sentence("Use an even count.")}, "eric-10713"
+        )
+        self.w.eric_reply(10713, "complete", head=head)
+        for judge_cfg, word in (
+            ({"container": self.container_cfg()}, "both"),
+            ({"codex": None}, "neither"),
+        ):
+            code, _, err = self.w.run("run", judge=judge_cfg)
+            self.assertEqual(code, 0, err)
+            row = self.pair(10713)
+            self.assertEqual(
+                (row["status"], row["judgeError"], row["final"], row["judgeAttempts"]),
+                ("undecided", "judge-capabilities", False, 0),
+            )
+            self.assertTrue(
+                any(
+                    r.startswith("judge-capabilities: ") and word in r
+                    for r in row["reasons"]
+                ),
+                row["reasons"],
+            )
+        self.assertEqual(self.w.judge_calls(), 0)
+        # A disabled judge needs neither.
+        code, _, err = self.w.run("run", judge={"codex": None, "enabled": False})
+        self.assertEqual(code, 0, err)
+
+    def test_judge_in_a_container(self):
+        import judge as judge_mod
+
+        self.w.our_job(10714, files={ADOC: add_sentence("The count must: be even.")})
+        head = self.w.commit_variant(
+            {ADOC: add_sentence("Use an even count.")}, "eric-10714"
+        )
+        self.w.eric_reply(10714, "complete", head=head)
+        docker, record = helpers.fake_docker(self.w.root, "different")
+        real = judge_mod.Container.from_config
+
+        def with_fake_docker(raw):
+            spec = real(raw)
+            return judge_mod.Container(
+                spec.image, spec.network, spec.proxy_env, spec.ca_file, str(docker)
+            )
+
+        env = {**os.environ, "KHR_SHADOW_JUDGE_CONTAINER_PROXY": "http://gw.invalid:4"}
+        with (
+            mock.patch.dict(os.environ, env, clear=True),
+            mock.patch.object(
+                judge_mod.Container, "from_config", side_effect=with_fake_docker
+            ),
+        ):
+            code, out, err = self.w.run(
+                "run", judge={"codex": None, "container": self.container_cfg()}
+            )
+        self.assertEqual(code, 0, err)
+        row = self.pair(10714)
+        self.assertEqual(
+            (row["status"], row["verdictSource"]), ("codex-judged-different", "codex")
+        )
+        self.assertEqual(self.w.judge_calls(), 0)  # the host codex never ran
+        self.assertEqual(len(list(record.glob("run-*.json"))), 3)  # 2 probes, 1 exec
+        self.assertNotIn("gw.invalid", out + err)
+
     def test_r2_6_compare_uses_straight_true(self):
         self.w.our_job(10707, files={ADOC: OURS_IN_PLACE})
         head = self.w.commit_variant({ADOC: OURS_IN_PLACE}, "eric-10707")
