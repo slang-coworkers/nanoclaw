@@ -15,13 +15,49 @@
 # (noDataState: Alerting); those rules set noDataState: OK so one cause does not page several times as
 # DatasourceNoData. The other rules keep Grafana's default (NoData).
 #
-# Notifications: none yet (see below). Rules still evaluate and show as Firing on the dashboard's
-# "Firing NanoClaw alerts" panel and under Alerting → Alert rules.
+# Notifications: every rule goes to the Orchestrator's main session through the NanoClaw dashboard chat API
+# (POST 127.0.0.1:3737/api/chat/send, group "main"), so the supervisor that keeps the fleet green also hears
+# when the fleet is not. Brev has no Slack. The dashboard routes by group, so the message reaches whichever
+# main session is live. The API needs no credential while DASHBOARD_SECRET is empty; if one is set, add
+# authorization_scheme/authorization_credentials to the receiver or every notification fails with 401.
+# A "host down" alert cannot arrive this way (the dashboard forwards through the host); it still shows on the
+# dashboard's "Firing NanoClaw alerts" panel.
 apiVersion: 1
 
-# Contact point / policy: add them when a Slack webhook exists — a Slack receiver with an empty url makes Grafana's
-# provisioning module FAIL AT START (observed 2026-09-28 08:18Z: 'recipient must be specified when using the Slack chat API').
-# Until then rules use the default receiver and are visible on the dashboard's alert-list panel.
+templates:
+  - orgId: 1
+    name: nanoclaw-orchestrator
+    template: |
+      {{ define "nanoclaw.chat.text" -}}
+      [Grafana alert] {{ .Status | toUpper }}
+      {{ range .Alerts }}- {{ .Labels.alertname }} ({{ .Labels.severity }}, {{ .Status }}): {{ .Annotations.summary }}
+      {{ end -}}
+      This is an automated alert from the NanoClaw Grafana dashboard. Record it on your board. If it says the issue supervisor has not completed a tick, run /supervise-issues now. Otherwise check the cause; if you cannot fix it, tell the operator with ask_user_question.
+      {{- end }}
+      {{ define "nanoclaw.chat.payload" -}}
+      {{ coll.Dict "group" "main" "content" (tmpl.Exec "nanoclaw.chat.text" .) | data.ToJSON }}
+      {{- end }}
+
+contactPoints:
+  - orgId: 1
+    name: nanoclaw-orchestrator
+    receivers:
+      - uid: nc-orchestrator-chat
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          url: http://127.0.0.1:3737/api/chat/send
+          httpMethod: POST
+          payload:
+            template: '{{ template "nanoclaw.chat.payload" . }}'
+
+policies:
+  - orgId: 1
+    receiver: nanoclaw-orchestrator
+    group_by: ['grafana_folder', 'alertname']
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 6h
 
 groups:
   - orgId: 1

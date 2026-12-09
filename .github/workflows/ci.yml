@@ -370,6 +370,11 @@ jobs:
       - name: explain-diff-html upsert tests (Python)
         run: python3 -m unittest discover -s container/skills/explain-diff-html/scripts -p 'test_*.py'
 
+      # The PR size warning (container/hooks/gate-pr-size.sh) counts lines with git in
+      # the agent's checkout; its suite builds small repositories and runs the hook.
+      - name: Hook library tests (Python)
+        run: python3 -m unittest discover -s container/hooks/lib -p 'test_*.py'
+
       # The KB observability producers are Python too, and their suite ran NOWHERE:
       # #1124 added 32 tests and CI never executed one of them, so the review's
       # "32/32 passed" was a hand-run that nothing repeats. These two tools decide
