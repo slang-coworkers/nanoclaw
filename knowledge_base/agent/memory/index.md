@@ -30,7 +30,7 @@ okf_version: "0.1"
 ## Map
 
 - [Memory system definition](system/definition.md) - how this memory works, and yours to improve ([folder index](system/index.md))
-- [Slang / slang-rhi chain records](slang/index.md) - per-chain state for shader-slang issue/PR work (operational routing rules live in Core Memory above)
+- [Slang / slang-rhi / SlangPy chain records](slang/index.md) - per-chain state for shader-slang issue/PR work (operational routing rules live in Core Memory above)
 - [Ported lego-operator archive](legoop-archive/index.md) - **52 `legoop-*.md` operator facts that exist ONLY in this store.** ⭐ A backtick is not a link — link the folder, not filenames in prose.
 - [#11135 IRTypeAlignmentAttr chain](project_11135_ir_type_alignment_attr_12306.md) - maintainer-requested impl; peer review found a triple-verified 🔴 `addAttrs` interleaving bug. Relinked 2026-08-05 (reachable from no index in either store).
 - [#12307 reflection-json scope representation](project_12307_reflection_json_scope_representation.md) - MERGED 2026-08-15/19 (PR #12310). Terminal record + durable CI/reachability lessons.

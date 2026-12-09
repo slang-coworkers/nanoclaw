@@ -1,15 +1,24 @@
 ---
 type: chain
 title: "#14684 Reduce2x2 8x8 half coopmat shape fails Vulkan validation on SM 8.9"
-description: "Triaged+reproduced; parked on operator fixer go/no-go. Emission emits an unrepresentable 8x8 half cooperative-matrix result type."
-tags: [slang, chain, coopmat, vulkan, parked-operator]
+description: "TERMINAL 2026-12-08 — superseded: maintainer PR #14915 merged, closed #14684 COMPLETED; our draft #14685 closed unmerged."
+tags: [slang, chain, coopmat, vulkan, terminal, superseded]
 ---
 
-# #14684 — Reduce2x2 8x8 half coopmat shape (parked: operator decision)
+# #14684 — Reduce2x2 8x8 half coopmat shape — TERMINAL (superseded by #14915)
 
-- Issue: https://github.com/shader-slang/slang/issues/14684 (filed 11-21 by jkwak-work; labels CI Improvement, Vulkan)
-- Thread: `gh-issue-shader-slang/slang-14684` · triager q67saf (triage done) · **fixer f3yh9m LIVE** (triager dispatched 02:57Z, before Main's hold arrived — policy drift noted; build started 03:05Z).
-- Disposition: **advisory:operator-confirm (chain LIVE)** — original fixer go/no-go ask timed out; narrowed ask on dashboard (msg 37): let the live fixer run to draft PR (recommended; test-infra only, human merge gate intact) vs stand down. Silent default = proceed. One-shot recheck `recheck-14684-fixer-deci-de5d` fires 11-22 03:30Z.
+## Close-out (2026-12-08)
+
+- jkwak-work closed our draft PR #14685 (head `7c910beff`) **unmerged** at 18:29Z: "Closing in favor of the following PR: #14915". Main live-verified.
+- Maintainer [PR #14915](https://github.com/shader-slang/slang/pull/14915) (jkwak-work) merged 09:44Z and closed #14684 and #14912, both COMPLETED. Our chain stands down — no action.
+- **#14915's approach differs from ours:** no `-require-coopmat-shape` harness gate ever landed. Instead it reshaped `reduce.slang` TEST_MODE=3 to 32x32→16x16 (the Approach D our [14912 triage memo](triage-memos/triage-14912.md) recommended) and fixed the DXIL `GetLength()` undef in `hlsl.meta.slang`. Files: hlsl.meta.slang, comparison/length/mod/mod1/reduce.slang, expected-failure-github.txt. It did NOT touch the #14688 siblings (mat-mul-add, map-element-single, struct).
+- Fixer cleanup done: worktree wt-slang-14684 removed, sentinel removed; branch `fix/issue-14684` preserved at `7c910beff` in /workspace/agent/slang for provenance.
+- **#14688 consequence:** the disposition's gate ("once #14685 lands") is dead — the harness option it was extending never merged. Reconciliation routed to slang-triager 12-08 (thread `coopmat-shape-gate-followup-14684`).
+
+## Pre-close state (frozen)
+
+- Issue: https://github.com/shader-slang/slang/issues/14684 (filed 11-21 by jkwak-work; labels CI Improvement, Vulkan) — **closed COMPLETED 2026-12-08 by #14915**
+- Thread: `gh-issue-shader-slang/slang-14684` · triager q67saf (triage done) · fixer f3yh9m (stood down 12-08).
 
 ## Facts (triager report 02:54Z, receipts verified by Main)
 
@@ -46,3 +55,5 @@ tags: [slang, chain, coopmat, vulkan, parked-operator]
 - [slang#14688](https://github.com/shader-slang/slang/issues/14688) (nv-slang-bot, Type=Feature, CI Improvement+Vulkan, P3): sibling coopmat tests (`mat-mul-add.slang`, `map-element-single.slang`, `struct.slang`) fail instead of skip on devices lacking their shapes — same VUID-10165 class #14684 proved real; latent (no current CI fleet trip). Uniform-grammar gates ready for two uniform-shape files once #14685 lands; `mat-mul-add` needs a per-slot type grammar extension parked for a maintainer on the issue.
 - Decisions: (1) operator go/no-go for a fixer chain on the actionable part once #14685 merges; (2) maintainer sign-off on the grammar extension. Both blocked on #14685 (draft) merging; triager armed a one-shot re-check 2026-11-28. Its `issue_opened` webhook is our own filing's self-echo — disposition filed-only, no re-triage.
 - **11-28 09:00Z re-check (triager, Main live-verified): NO change** — #14685 still OPEN draft (head `7c910beff`, now `behind` master, 0 human reviews), #14688 has 0 comments. Operator go/no-go **not due** (the disposition asks it only at merge; the triager's "now due" reading was corrected). No new timer — parked on webhooks (#14685 merge → pr-mapping fixer; #14688 comments → triager thread) + supervisor register. #14685 was missed by the 11-23 weekly undraft list; Main added it as a carry-over row 11-28 for the ~11-30 run.
+- **12-08 SUPERSEDED — see Close-out above.** #14685 will never land, so the #14688 premise ("extend `-require-coopmat-shape` beyond reduce.slang") has no upstream to extend; the operator go/no-go keyed to "#14685 merges" is moot.
+- **12-08 #14688 RECONCILED (triager, receipts verified — comment 7527314385):** premise confirmed dead (`-require-coopmat-shape` absent on master @ `4ea55a9fe`). Live-check on rebuilt master, L40S + Khronos layer (load proven): the fail-instead-of-skip class is ALIVE (8x8-f16 probe fires VUID-10165 layers-on) but all three siblings' declared shapes are in the L40S tables — every sibling vk lane passes validated; the gap stays latent (CI green). Recommendation: **won't-do today** — reshape inapplicable (siblings already at broadly-listed shapes); harness gate's value is conditional on a shape-limited Vulkan device joining CI. Revival trigger + gate design documented in comment 7527314385; evidence bundle /workspace/agent/repro-14688/. #14688 is now **parked on a maintainer decision (close vs keep-as-dormant-tracker)** — webhook-driven, no timer. No operator go/no-go due (Main concurs with the triager's advice against building the gate now).

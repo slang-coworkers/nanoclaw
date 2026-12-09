@@ -8,7 +8,8 @@ resource: raw/triage-14099.md
 # shader-slang/slang#14099 — HLSL sibling for-loop variable redeclaration
 
 This chain also owns the two follow-ups it spawned: [[slang-14118-unbraced-body-local-visible-early.md]]
-(PR #14119) and [[slang-14120-target-switch-catch-for-local-visible-early.md]] (parked). Both were
+(🔚 12-08: PR #14119 closed unmerged, superseded by maintainer PR #14923) and
+[[slang-14120-target-switch-catch-for-local-visible-early.md]] (maintainer-held by jkwak-work). Both were
 bot-filed by the triager session below, so **their `issue_opened` webhooks need no dispatch**.
 
 ## State (10-31 04:20Z)

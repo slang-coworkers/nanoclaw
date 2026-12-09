@@ -1,7 +1,7 @@
 ---
 type: chain
 title: "slang#14690 — coverage-macos: 8 metal coopmat tests fail cpu/llvm legs (#14662 targets=all × #14540 require-enforcement) — TOT-scan find, filed-only"
-description: RESOLVED 2026-11-23 (found resolved, no fixer needed): coverage-macos metal-coopmat red was fixed by #14674 (CI test-tiering, 411af9b9, 11-21 13:26Z — 5h after the filing) rewriting the 8 files to targets=all-cpu-llvm, excluding the failing cpu/llvm legs. Resolution comment posted 11-23 (id 7100454117); GO offered 11-21 withdrawn; issue left for maintainer close. Coverage-macos green on 11-23 nightly.
+description: RESOLVED 2026-11-23 (found resolved, no fixer needed): coverage-macos metal-coopmat red was fixed by #14674 (CI test-tiering, 411af9b9, 11-21 13:26Z — 5h after the filing) rewriting the 8 files to targets=all-cpu-llvm, excluding the failing cpu/llvm legs. Resolution comment posted 11-23 (id 7100454117); GO offered 11-21 withdrawn; issue left for maintainer close. Re-evaluated 2026-12-08 at maintainer jkwak-work's ask (comment 7531479863): coverage-macos green on all 5 recent nightlies (12-04–12-08; only merge-and-deploy Pages-size red, slang-coverage-reports#5); files since re-touched by #14862 + #14867, now targets=metal again. Confirmed-close comment 7531566454; close left to maintainer.
 tags: [slang, coverage-macos, cooperative-matrix, targets-all, require-enforcement, tot-scan, filed-only]
 ---
 

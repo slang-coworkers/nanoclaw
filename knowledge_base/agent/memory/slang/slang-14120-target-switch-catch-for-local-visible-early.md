@@ -1,7 +1,7 @@
 ---
 type: chain
-description: "Bot-filed 10-31 follow-up #2 of #14099/#14118: locals visible before their declaration in a __target_switch/__stage_switch case, an unbraced catch body and an unbraced $for body. Owned by the #14099 chain. PARKED (my decision): no fixer until #14119 lands or a maintainer picks A/B/C."
-tags: [scoping, frontend, side-find, parked]
+description: "Bot-filed 10-31 follow-up #2 of #14099/#14118: locals visible before their declaration in a __target_switch/__stage_switch case, an unbraced catch body and an unbraced $for body. Owned by the #14099 chain. Maintainer-held by jkwak-work since 11-02. 12-08: #14119 closed unmerged; successor #14923 does not list Fixes #14120, so no automatic close or bot dispatch."
+tags: [scoping, frontend, side-find, maintainer-held]
 resource: raw/triage-14120.md
 ---
 
@@ -31,3 +31,4 @@ Follow-up #2 of [[slang-14099-hlsl-sibling-for-loop-redecl.md]], left uncovered 
 
 - **11-05 re-check #2:** jkwak-work (maintainer) self-assigned #14120 and set a milestone 2026-11-02 19:01Z. No approach comment yet. Because a maintainer holds it,
   there is no fixer hand-off unless someone asks. The final re-check timer is spent, so the issue now runs on webhooks.
+- **12-08:** #14119 closed unmerged in favor of maintainer PR #14923. That successor scopes unbraced `catch` and `$for` bodies, but its body does **not** list `Fixes #14120` and the issue remains open under jkwak-work. Do not auto-close it or dispatch a bot fix; any coverage claim needs verification against #14923 and the `__target_switch`/`__stage_switch` shape separately.

@@ -1,6 +1,6 @@
 ---
 name: project_11545_bytebuffer_alignment_chunker_stack
-description: "#11545 ByteAddressBuffer alignment-chunker series — [1/3]#11594 + [2/3]#11595 MERGED, [3/3]#11803 shadow WOULD_APPROVE CLEAN @77907d69a5 (awaiting human/CODEOWNERS merge). Review arc R1→R4; root cause = fxc/DX≤5.0 templated .Load<T> regression, fixed by guarding the chunker behind useBitCastFromUInt."
+description: "#11545 ByteAddressBuffer alignment-chunker series — TERMINAL: [1/3]#11594 + [2/3]#11595 + [3/3]#11803 ALL MERGED (11803 on 2026-10-22, b85938e1c2); issue CLOSED by jkwak 2026-12-08. Review arc R1→R4; root cause = fxc/DX≤5.0 templated .Load<T> regression, fixed by guarding the chunker behind useBitCastFromUInt."
 metadata:
   node_type: memory
   type: project
@@ -17,7 +17,8 @@ shader-slang/slang **#11545** — the #11564 monolith split into a **stacked PR 
 
 - **[1/3] #11594 — MERGED.**
 - **[2/3] #11595 — MERGED** (`c6a2610682`, the natural-alignment revert; see [[project_11595_byteaddressbuffer_align_block.md]]).
-- **[3/3] #11803 — OPEN on master, shadow-approver WOULD_APPROVE CLEAN @`77907d69a59006f3`; awaiting CODEOWNERS/human merge.** Slice-4: the widest-aligned-chunk optimization (12 chunker symbols). Non-redundant with [2/3] — [2/3]'s not-wide-aligned path goes straight to `emitLegalSequenceLoad` (full per-component scalarize); [3/3] inserts a widest-aligned-chunk middle before the scalar fall-through.
+- **[3/3] #11803 — MERGED 2026-10-22** (`b85938e1c2`; shadow-approver R4 WOULD_APPROVE CLEAN @`77907d69a59006f3`, then human/CODEOWNERS merge). Slice-4: the widest-aligned-chunk optimization (12 chunker symbols). Non-redundant with [2/3] — [2/3]'s not-wide-aligned path goes straight to `emitLegalSequenceLoad` (full per-component scalarize); [3/3] inserts a widest-aligned-chunk middle before the scalar fall-through.
+- **Issue #11545 — CLOSED 2026-12-08 by jkwak-work** ("All of three PRs are merged. Closing"). Chain fully terminal; re-engage only on a fresh human comment.
 - **Monolith #11564 — CLOSED** (unmerged, in favor of #11803). **Dup #11596 — CLOSED** (superseded by #11595). Maintainer (jkwak) closed both himself; the bot only posted a closing ack ([[feedback_github_writes_operator_authorized.md]]).
 
 ## Root cause and fix (the durable technical content)
@@ -47,4 +48,4 @@ Four shadow-approver rounds, each a new `approval_decisions` ledger row at a dis
 - **Parallel-session collision (flagged twice this chain):** a webhook (jkwak comment) and an a2a dispatch (Main's red-bug reconciliation) about the same in-flight branch each minted a fixer session on the shared worktree; they converged without harm because the second session verified the first's content before re-pushing. **Dispatch hygiene:** pin a RED re-triage / comment about an in-flight fixer PR to the existing owning session via `target_session_id` rather than minting a fresh one. See [[feedback_let_fixer_own_single_session.md]], [[feedback_red_retriage_single_owner_routing.md]], [[project_stacked_pr_shared_base_clobber.md]], [[project_fork_reentrancy_phantom_codriver.md]].
 - **Stacked-PR-post-parent-merge handling:** after [2/3] merged, [3/3] briefly showed "ready for merge" without approval because it sat non-draft on an unprotected base branch (`fix/issue-11591`) with no CODEOWNERS gate. Rebasing onto master + retargeting the base restored `reviewDecision=REVIEW_REQUIRED`. Avoids [[project_stacked_pr_shared_base_clobber.md]].
 
-**Blocker:** none. #11803 shadow-CLEAN, webhook-driven — awaiting human join (CODEOWNERS review + merge); the bot flips/merges nothing. A human CHANGES_REQUESTED re-opens via the owning fixer session `sess-1784431404501-dk6smp` (pin per [[feedback_red_retriage_single_owner_routing.md]]).
+**Blocker:** none — terminal. #11803 merged by humans 2026-10-22; issue closed by jkwak 2026-12-08. (Historical: a human CHANGES_REQUESTED would have re-opened via the owning fixer session `sess-1784431404501-dk6smp`, pin per [[feedback_red_retriage_single_owner_routing.md]].)

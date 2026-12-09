@@ -52,7 +52,10 @@ jkwak-work closed #13645 and asked the bot for a proper PR. The objection was ai
 - **Duplicate bot status comments on all three follow-ups:** the fixer posts a fresh status comment
   instead of editing the triager's. I proposed a fixer `instructions.prepend.md` rule to the operator
   (19:48Z); no answer yet.
-- Open on the operator (another chain): #13636 has bot draft #13650 and reporter PR #13644 at once.
+- ~~Open on the operator (another chain): #13636 has bot draft #13650 and reporter PR #13644 at once.~~
+  **Resolved 2026-12-08:** #13644 MERGED 10-21 (auto-closed #13636); bot draft #13650 closed unmerged by
+  jkwak-work 12-08 "in favor of #13644" (issuecomment-7526879972). Fixer verified its extra tests have
+  counterparts in the merged PR — no coverage gap. Branch `fix/issue-13636` @ ffc3bd89a1 retained.
 
 ## GPU re-verify 2026-10-16 (after GPU passthrough restored)
 
@@ -68,7 +71,7 @@ Triager memo `memory/issues/gpu-reverify-2026-10-16-wgsl-nonfinite.md`; fixer re
 2. `perf` label on #13682.
 3. Fixer `instructions.prepend.md` rule: edit an existing bot status comment instead of posting a new one.
    (On #13657 R2 the fixer DID edit in place — the pattern may be self-correcting.)
-4. #13636 duplicate: bot draft #13650 vs reporter PR #13644 (another chain).
+4. ~~#13636 duplicate: bot draft #13650 vs reporter PR #13644~~ — resolved 2026-12-08 (see Lessons above).
 
 **11-04 04:3xZ, possible overlap:** bot draft #14285 (fix for #14278, P1 regression) also changes `isStaticConst` in
 `slang-emit-wgsl.cpp`, so it never emits a `const` over an `override`. My #13767 record says #13816 carries the same

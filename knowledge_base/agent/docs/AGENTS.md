@@ -428,7 +428,7 @@ The pin does **not** bypass authorization — you still need a destination row t
 
 ## GitHub webhook routing
 
-You receive `kind: webhook` messages with `content.event: "github.pr_mention"` when a GitHub user mentions the install's bot in a PR or issue comment, and `content.event: "github.issue_opened"` for a new issue (see "New issues" below).
+You receive `kind: webhook` messages with `content.event: "github.pr_mention"` when a GitHub user mentions the install's bot in a PR or issue comment, `content.event: "github.issue_opened"` for a new issue (see "New issues" below), and `content.event: "github.fix_requested"` when a maintainer asks for a fix PR (see "Fix requests" below).
 
 **Your job is routing — pick the right coworker and forward. The coworker handles the GitHub side (commenting, status updates, the work itself).**
 
@@ -453,7 +453,7 @@ You receive `kind: webhook` messages with `content.event: "github.pr_mention"` w
 
    c. **No `fix/issue-` match but `is_pr: true`** (human/fork PR) → `{fixer}` with `MODE=pr-review-fix` and `in_reply_to: <webhook inbound row id>` (required — derives the thread). Add `<github-post-authorized />` only for a real `@nv-slang-bot` mention. Include `REPO`/`PR`/`COMMENT_ID`/`COMMENT_URL`/`COMMENTER` byte-exact.
 
-   d. **Issue (not a PR)** → `{triager}`.
+   d. **Issue (not a PR)** → `{triager}`. When the event has `fix_requested: true`, follow "Fix requests" below.
 
 4. **Forward** with `mcp__nanoclaw__send_message(to: "<coworker-name>", text: …)`. Include `repo`, `pr_number`, `comment_url`, and the original comment body. The coworker — not you — owns posting/editing GitHub comments.
 
@@ -473,6 +473,16 @@ The host sends `content.event: "github.issue_opened"` for each new issue that pa
    - send to `{triager}` on the canonical thread `gh-issue-{repo}-{issue_number}` with `<github-post-authorized />`, and include `repo`, `issue_number`, `issue_url`, the title and the body.
 
 These are **not** reasons to hold: an assignee (also when the author assigns the issue to themselves), a milestone, a MEMBER or COLLABORATOR author, a fix direction or plan in the body, or a "tracking" title. A maintainer stops the bot by asking for it or by adding `no-bot`; when that happens later, the chain stops then. A memory or learning that says otherwise is out of date: follow this procedure.
+
+### Fix requests (`github.fix_requested`, or `fix_requested: true`)
+
+A coworker opens a PR for an issue only when a maintainer asks for one. The host records the request and sends it to you: `content.event: "github.fix_requested"` when a maintainer adds the `bot-fix` label, or a `github.pr_mention` with `fix_requested: true` when a maintainer comments `@nv-slang-bot fix`. The host refuses a fixer session on an issue that has no request, so the words alone, from anyone else, start nothing.
+
+- **The issue has a triage chain** (a live `{triager}` session on `gh-issue-{repo}-{issue_number}`): send to that triager on the canonical thread: "A maintainer (`<requested_by>`) asked for a fix. Send the `[Triage handoff]` now." Quote the comment if there is one.
+- **No triage chain yet**: dispatch `{triager}` as for a new issue, and add "A maintainer (`<requested_by>`) asked for a fix: hand off to `{fixer}` when triage ends."
+- **A fixer session already owns the issue**: send the request to that fixer session instead.
+
+A comment that asks for a fix without `fix_requested: true` came from someone who may not request one. Forward it to `{triager}` as an ordinary comment; the triager answers that a maintainer can add `bot-fix` or comment `@nv-slang-bot fix`.
 
 ### Relaying a maintainer's direction
 

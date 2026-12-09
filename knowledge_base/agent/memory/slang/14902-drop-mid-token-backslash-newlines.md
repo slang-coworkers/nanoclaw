@@ -35,7 +35,7 @@ tags: [lexer, language-version, provider-failure]
   language/version resolution. This covers later-primary-file `#language` directives while keeping
   allowed trivia and token boundaries; the future lexer optimization/fork is out of scope.
 - `slang-fixer` session `sess-1796685718441-7k9ql7` is active on the canonical thread and has both
-  the triage handoff and [solution-space memo](/workspace/inbox/a2a-1796685676682-5l239c/triage-14902.md).
+  the triage handoff and solution-space memo (`triage-14902.md`; inbox attachment expired).
   The memo records boundary cases, three approaches, repro guidance and acceptance criteria.
 - The triager's final report confirms no labels were changed and no duplicate comment/reaction was
   added. It will forward the eventual fix report as the triage resolution and refresh the same issue
@@ -79,10 +79,10 @@ tags: [lexer, language-version, provider-failure]
   731/731 and gh-4667 1/1. Those paths/results are fixer-reported, not independently verified in
   the triager container.
 - The fixer transferred the patch and implementation plan as attachments. The triager independently
-  checked the [recovered patch](/workspace/inbox/a2a-1796697765730-p5uvgn/fix-14902.patch) against
-  current master: `git apply --check` passes; 15 files, +158 lines. Main verified SHA-256
+  checked the recovered patch (`fix-14902.patch`; inbox attachment expired) against current
+  master: `git apply --check` passes; 15 files, +158 lines. Main verified SHA-256
   `af16c765b4d41b79d37d747fed5cc512174ed2970a465f28fc4c926ed5871009`.
-- The [implementation plan/requirement mapping](/workspace/inbox/a2a-1796697801743-i3565i/slang-14902.md)
+- The implementation plan/requirement mapping (`slang-14902.md`; inbox attachment expired)
   is also recovered. Main verified SHA-256
   `08c4a7eda57b71f2ac7ad6fe050c6c7e9f1de2f86fc24050f85dd2e69b77cbf4`; it records R1-R4,
   implementation files, focused test coverage and correctness risks.
@@ -93,7 +93,7 @@ tags: [lexer, language-version, provider-failure]
   `codex bridge: exceeded retry limit, last status: 429 Too Many Requests (after 4 retries)` and
   the same error after 3 retries. No PR is to be opened until that gate completes; no blind
   implementation retry is needed.
-- The [critique log](/workspace/inbox/a2a-1796698649242-u43d1g/slang-14902-critique.log) records
+- The critique log (`slang-14902-critique.log`; inbox attachment expired) records
   attempts 1/2/4 as Codex 429s after 4/3/2 retries and attempt 3 as `Tool execution aborted` while
   the artifact request arrived. Fixer-reported one-shot `slang-14902-critique-ret-d24a` is
   scheduled for 03:15Z; no PR before CODE_REVIEW and OUTPUT_REVIEW approve. Main must not schedule

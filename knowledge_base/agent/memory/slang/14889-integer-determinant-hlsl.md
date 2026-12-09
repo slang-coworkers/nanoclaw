@@ -1,7 +1,7 @@
 ---
 type: chain
 title: "#14889 integer determinant silently narrows through float on HLSL — recovered active chain"
-description: Bot-filed follow-up of the #14887 defect class. RECOVERED 12-08 after jkwak-work directed changing existing draft PR #14888 to use the default/manual implementation for HLSL integer matrices. Triager acknowledged (cmt 7503628947) and handed approach A to slang-fixer on the canonical thread: remove only the integer overload's native HLSL arm, preserve the double fix, add exact-oracle + emission coverage, update the PR for both issues. PR #14888 @ 4ed34cdb open/draft/behind; implementation pending. Supplemental -O0/mangled-FileCheck trap relayed and delivery-verified (msg 95007).
+description: Bot-filed follow-up of the #14887 defect class. RECOVERED 12-08 after jkwak-work directed changing existing draft PR #14888 to use default/manual expansion for HLSL integer matrices; approach A handed to fixer (remove only integer HLSL arm, preserve double fix, cover both issues). PR @ 4ed34cdb. 05:39Z INFRA-BLOCKED after three consecutive generic fixer failures (04:18/05:21/05:38); no diff/tests, no more retries. Operator recovery escalated (msg 95473); one-shot i14889-fixer-recovery-cc9f at 06:30Z. Supplemental -O0/mangled-FileCheck trap delivered (msg 95007).
 ---
 
 # #14889 — integer determinant on HLSL (filed-only)
@@ -49,3 +49,21 @@ nv-slang-bot 02:34:41Z, verified) and handed the fixer a source-grounded memo on
   [Triage Resolution] after [Fix Report].** A separate 02:44Z critique-gate notification to the
   fixer reports critic 429s (missing PLAN/CODE/OUTPUT stages); no fixer escalation report yet —
   handle on its outcome, no duplicate alert from Main now.
+
+**04:27Z — attempt-1 runtime failure; one recovery resume in flight (triager [Report], Main-verified).**
+Fixer turn ended with the generic NanoClaw failure at 04:18Z; PR #14888 remains `4ed34cdb0` with no
+visible integer diff/test report. Triager sent a same-thread recovery resume at 04:24Z (fixer seq 10)
+and refreshed the issue status comment 7503628947 at 04:25:46Z. Scope/approach A unchanged; preserve
+local work and the existing PR. Next required artifact is [Fix Report] or a concrete blocker with
+worktree/log details; a second runtime failure will be escalated as blocked rather than silently
+retried. No additional Main nudge — the owner already resumed it.
+
+**05:39Z — INFRA-BLOCKED after three consecutive fixer failures; operator recovery escalated.**
+Fixer returned the generic NanoClaw error at 04:18, 05:21 and 05:38Z (messages 6/12/18; latest seq 15
+verified). No integer diff/test report; PR #14888 still `4ed34cdb0`. Triager sent no further retry,
+refreshed issue comment 7503628947 at 05:39:13Z to blocked-on-automation-infrastructure, and armed
+one-shot recovery re-check **`i14889-fixer-recovery-cc9f` for 06:30Z** (task session
+`sess-1796707859189-x83dda` verified). Parent also emitted a generic failure at 04:50Z. Main sent the
+operator-dashboard recovery ask (**msg 95473**, dedupe-checked): inspect runtime logs and restore the
+worker; no replacement chain, preserve PR/local work, no maintainer decision needed. Chain is parked
+on operator infrastructure recovery plus the one-shot re-check.

@@ -1,10 +1,51 @@
 ---
 type: index
-title: Slang / slang-rhi chain records
+title: Slang / slang-rhi / SlangPy chain records
 description: Per-chain records for shader-slang issue and PR work driven through this orchestrator
 ---
 
-# Slang chains
+# Slang family chains
+
+> **#8792 (TRIAGED + PARKED on maintainer fix request, 12-08):** UX umbrella (expipiplus1) —
+> API-boundary exception capture in libslang.so; jkwak-work proposed `SLANG_ASSERT=throw-exception`
+> and asked for a PR, but the mention carried no `fix_requested` flag → ordinary-comment route,
+> no fixer. Triage cmt 7531577780 (verified): approach A (new mode in `handleAssert`,
+> slang-signal.cpp:97-131 + docs) sound; the default path already throws `InternalError` in
+> exceptions-enabled builds. Resume only on `github.fix_requested` (`bot-fix` label /
+> `@nv-slang-bot fix`); no polling. [record](8792-slang-assert-throw-exception.md) ·
+> [triage memo](raw/triage-8792.md)
+
+> **#14926 → draft PR #14928 (BOT-SIDE COMPLETE; HUMAN REVIEW/CI PENDING 12-08 18:29Z):**
+> CoopVec precision-conversion autodiff silently returned zero gradient on HLSL; producer fix drops
+> the opaque HLSL-only `copyFrom` asm arm. Current head `69be082ed7`; reviewer reports
+> APPROVE_WITH_NITS (0 bugs, nits applied), Codex approve; fixer reports 2001/2001 focused tests and
+> VK numeric `[1..8]` on L40S. CI run `48127947005` was waiting at 18:15Z. Issue comments
+> `7524046636`/`7525624639`/`7526859138`, explanation comment `7525270233`, PR mapping live.
+> Follow-up #14929 is our own Terminal filing for the remaining E41022 guard gap — do not dispatch
+> a fresh triage chain on its webhook. [record](14926-coopvec-precision-conversion-autodiff.md)
+
+> **#14912 (TERMINAL — SUPERSEDED 12-08):** maintainer PR #14915 (jkwak-work) merged 09:44Z and
+> closed #14912 COMPLETED, implementing exactly our memo's recommendations (DXIL `GetLength()`
+> temporary init in hlsl.meta.slang + four tests re-enabled; Vulkan reduce.slang mode 3 reshaped
+> 32x32→16x16 = our Approach D). Operator recover-vs-park decision moot; one-shot
+> `recheck-14912-operator-d-978b` canceled. Fixer local branch `4edde698e5` + worktree are
+> provenance-only.
+> [record](14912-coopmat-dxil-vulkan.md) · [triage memo](triage-memos/triage-14912.md)
+
+> **#10097 → PR #14938 (TERMINAL 12-09 00:12Z):** maintainer revalidation ask confirmed the
+> regression on master; operator authorized the **test-only fix**; jkwak-work's SPIR-V-spec question
+> was answered (comment 7531481743). **PR #14938 MERGED by jkwak-work** (squash `7937572af`),
+> closing the issue. Fixer cleaned worktree/sentinel; nothing remains.
+> [record](10097-atomic-in-struct-regression.md) · [triage memo](triage-memos/triage-10097.md)
+
+> **✅ slangpy #519 (TRIAGE ANSWERED, TERMINAL bot-side 12-08 15:58Z):** explicit CUDA
+> zero-copy `torch.Tensor` wrapping already exists through merged PR #1090 native-handle Buffer
+> import; direct cursor binding still copies and transparent cross-backend raw-tensor binding is
+> not provided. Triager's evidence-backed answer is comment 7522671628 (L40S tests reported 5/5 +
+> real-torch dispatch). No fixer; maintainer decides close-as-implemented vs remaining scope.
+> Earlier provider outage resolved; one-shot re-check already fired and closed.
+> [record](slangpy-519-torch-tensor-buffer.md) ·
+> memo `519-torch-native-buffer-zero-copy.md` (inbox attachment expired; findings distilled in the record)
 
 > **#14902 (IMPLEMENTATION PRESERVED; CRITIQUE 429-BLOCKED 12-08 02:42Z):** feature/medium/frontend/
 > P2, Issue Type `Feature`. Fixer `sess-1796685718441-7k9ql7` reports two commits on
@@ -13,9 +54,7 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > the 03:15Z critique checkpoint; no PR until the gate clears. Main's redundant 03:08 re-check was
 > canceled; fixer one-shot `slang-14902-critique-ret-d24a` owns the 03:15Z checkpoint. No PR before both
 > reviews approve. [record](14902-drop-mid-token-backslash-newlines.md) ·
-> [patch](/workspace/inbox/a2a-1796697765730-p5uvgn/fix-14902.patch) ·
-> [plan](/workspace/inbox/a2a-1796697801743-i3565i/slang-14902.md) ·
-> [critique log](/workspace/inbox/a2a-1796698649242-u43d1g/slang-14902-critique.log)
+> patch/plan/critique-log artifacts expired from the inbox; the record cites them by name
 
 > **✅ #14893 (TRIAGED, TERMINAL bot-side 12-07):** SCCP reports E30002 from a provisional
 > loop-carried zero before convergence; both issue cases reproduced on master `dd5ca459`, findings
@@ -24,11 +63,12 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > on fresh human/operator direction. [record](14893-sccp-unsettled-div-zero.md) ·
 > [triage memo](triage-memos/triage-14893.md)
 
-> **#14891 (PARKED on maintainer 12-06, re-check 12-20):** Full type emission for
+> **#14891 (PARKED on maintainer design debate 12-08, re-check 12-20):** Full type emission for
 > `-reflection-json` (external feat req; structs named by base only, resources unnamed) — triager
-> recommends uniform `fullName` field via `getFullName()` + version 1.1→1.2 (#12310 design-first
-> precedent); brief on the issue, one-shot re-check `i14891-recheck-ae45` 2026-12-20; fixer on
-> sign-off. [record](14891-reflection-json-full-type-names.md)
+> recommends uniform `fullName` + version 1.1→1.2 (#12310 design-first precedent); jkwak-work
+> 12-07 pushed back on the unstructured-string approach (wants generic param structure? asked
+> @tangent-vector), relayed to triager absorb-only; one-shot re-check `i14891-recheck-ae45`
+> 2026-12-20; fixer on maintainer decision. [record](14891-reflection-json-full-type-names.md)
 
 > **#14759 (MAINTAINER DIRECTION 12-07; C-only fixer handoff pending):** jhelferty-nv says full
 > Metal mesh lowering is non-trivial and welcomes an improved-diagnostic PR (comment 7492068913).
@@ -37,19 +77,28 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > [chain record](14759-metal-mesh-set-vertex-lowering.md) ·
 > [technical notes](14759-metal-mesh-output-memberwise-writes.md)
 
-> **#14885 (FILED-ONLY 12-06, our own Terminal filing):** bot-filed docs issue — stale
-> "does not currently support mesh shaders" note in `docs/user-guide/09-targets.md` D3D12
-> chapter contradicts actual mesh/amplification/task support (tests/pipeline/rasterization/mesh/,
-> 21 files, DXIL+SPIR-V+Metal). Filed by the slang-discord-support chain
-> (`discord-threads-2026-12-06`, sess-1796544841528-n5n1ru) from the 12-05 Discord mesh-shader
-> thread. No triage/fixer dispatch (filing policy: low-severity held filed-only); operator
-> reported. [record](14885-docs-mesh-shader-stale-note.md)
+> **✅ #14885 → draft PR #14934 (CHAIN COMPLETE bot-side 12-08 19:53Z, resting on human
+> review/ready flip):** bot-filed docs issue — stale "does not currently support mesh shaders" note
+> in `docs/user-guide/09-targets.md` D3D12 chapter contradicted actual mesh/amplification/task
+> support. Filed by the slang-discord-support chain (`discord-threads-2026-12-06`). jkwak-work
+> directed 12-07: re-word as "experimental" and make a PR. Owner fixer `sess-1796665520295-cv7qls`
+> failed twice on provider HTTP 429 (redriven once; operator alerted; 19:17Z re-check re-escalated,
+> no duplicate nudge), recovered 12-08 and posted draft PR #14934 (`fix/issue-14885`,
+> `pr: non-breaking`, MERGEABLE). After slang-reviewer APPROVE_WITH_NITS the head is
+> `f026c6728055`: the note says support is experimental and links the Metal/SPIR-V target-specific
+> notes (anchors verified). Docs-only: diff-check + formatting PASS, CI run 48146538854 SUCCESS.
+> PR explanation cmt 7528612351; issue reply cmt 7528623885. Ready-flip → weekly list; no second
+> owner session. [record](14885-docs-mesh-shader-stale-note.md)
 
-> **✅ #14882 (resolved-elsewhere, 12-05):** human (ippqw5) self-filed with own fix PR
-> **#14878** (non-draft) already open — restricts the `m_needVariablePointer` fast path
-> in `legalizeCall` to StorageBuffer/GroupShared. NO dispatch (triage would restate the
-> body; fixer would duplicate the PR); re-open only on a bot mention or #14878 closing
-> unmerged. [record](14882-spirv-variable-pointers-call-arg.md)
+> **✅ #14882 → draft PR #14931 (CHAIN COMPLETE bot-side 12-08 19:17Z, resting on CI/human
+> review):** #14904 verified/merged; jkwak-work closed #14878 and asked for a test-only PR.
+> Fixer opened #14931 (`fix/issue-14882`, final head `b74ccf1ed8`, 2 commits/1 test file)
+> adding the exact Function/Private derived-pointer repro as
+> `tests/spirv/variable-pointers-function-private-storage-call-arg.slang`; peer review
+> APPROVE_WITH_NITS (0 bugs, all nits applied), revert-drilled against #14904, `tests/spirv/`
+> 1254/1254 with validation. CI run 48138771714 dispatched at final head but still waiting when
+> checked. Live TODO 7526345293 current; ready-flip → weekly undraft list.
+> [record](14882-spirv-variable-pointers-call-arg.md)
 
 > **✅ #14875 → draft PR #14877 (CHAIN COMPLETE bot-side 12-05 09:26Z, resting on human
 > review):** maintainer-filed (jkwak-work) — replace `DIAGNOSTIC_TEST` with `TEST` in slang-test.
@@ -94,9 +143,9 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > converted lines under tests/; the nightly's second gather root `docs/generated/tests` migrated —
 > 151 files + generator prompts — after r1's blocking find, post a by-design retraction; r2/r2b
 > APPROVE_WITH_NITS fully applied, reviewer close-out verified every item). Suite set-identical to
-> master; nightly-shape run 151 gather errors → zero. Shepherd jkwak-work (board-sync +
-> review-requested). Ready-flip → 12-07 weekly list (confirm CI run 47311394732 green); watch dx12
-> wave-broadcast leg + real nightly CI-side. Side-find (regenerate.py lint, pre-existing master)
+> master; nightly-shape run 151 gather errors → zero. **12-08: MAINTAINER HOLD** — jkwak-work
+> defers the merge a few weeks until old-format PRs drain (issue cmt 7532265664); PR stays draft,
+> no ready-flip; drain re-check task 12-30. Side-find (regenerate.py lint, pre-existing master)
 > routed to triager. [record](14653-slang-test-oldformat-target-arg-error.md)
 
 > **🆕 #14854 (filed-only, 12-04):** master regression — #14809 (class-reference field access, merged
@@ -424,6 +473,8 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > follow-ups bot-filed: **#14742** (module-load operand validation — self-echo, no dispatch) and **#14743**
 > (stale targets.md sentence — self-echo; fix start gates on #14740's merge). HAZARD: draft #13564 claims the
 > same E41037 id — second merge renumbers. Rests on human review; ready-flip → weekly list.
+> 12-07/08: reporter szihs confirmed he is not working on it after jhelferty-nv's question; issue assigned
+> to jkwak-work. Fixer verified PR still OPEN/draft + CI clean, posted no reply, holds for explicit direction.
 > Also side-filed off this chain (all bot filings, issue_opened = self-echo, no dispatch): **#14744**
 > (host-cpp empty capability profile — **CLOSED 12-03 by jkwak-work, "too early", reopen candidate**),
 > **#14817** (host-cpp + no explicit `-entry` hangs; my find, filed 12-02, OPEN; jkwak-work 12-07: host-cpp unofficial, warning/`-experimental-feature` gating to be discussed in a meeting; one-shot re-check `recheck-hostcpp-14817-14-8cfd` pending 12-12 09:00 UTC), and
@@ -575,6 +626,12 @@ acting on a chain — these hold verified receipts (shas, job ids, log line numb
 decay and must be re-read, not remembered.
 
 ## Map
+- [slang#14896 — optix_coopvec capability made every CUDA compile require OptiX headers](14896-optix-coopvec-cuda-header-requirement.md) —
+  regression 12-07; our fixer chain was provider-blocked/operator-held. **SUPERSEDED/TERMINAL 12-08:
+  maintainer PR #14935 MERGED by jkwak-work 23:09:15Z (`Fixes #14896`, issue closed)**; postmortem
+  saved; no bot work remains.
+- [slang#14924 — interface-dispatch capability check misses witness-resolved impl requirements](14924-interface-dispatch-capability-witness.md) —
+  skallweitNV 12-08; reproduced (StructuredBuffer coopVecMatMul through interface dispatch emits DXC-rejected HLSL while direct call errors E36107). **FIXED: draft PR #14930 @ `25a78c10d8`** (SpecializedInterfaceDispatchScanner; repro now E36107; 16433/16436, 3 pre-existing fp8). Review APPROVE_WITH_NITS after two rounds; codex approve; CI waiting. Awaiting human review; accepted `__target_switch`-case limitation documented.
 - [slang#14864 — remove the test category feature from slang-test](14864-remove-test-category-feature.md) —
   maintainer (jkwak-work, self-assigned). **SUPERSEDED 12-05: his own PR #14867 MERGED 06:26Z**
   (issue closed); our shipped draft PR #14870 @ `1b944b5378` (12 commits, two REQUEST_CHANGES rounds
@@ -597,7 +654,7 @@ decay and must be re-read, not remembered.
   entries; tests/disabled-tests.txt is a LIVE registry — do not blanket-delete); verdict =
   issuecomment-7047631095. Reopen re-triages from [raw/triage-14670.md](raw/triage-14670.md),
   the standing fix brief.
-- [slang#14684 — Reduce2x2 8x8 half coopmat shape fails Vulkan validation on SM 8.9](14684-reduce2x2-coopmat-shape-validation.md) — LIVE: draft PR #14685 @ `7c910beff` (test-infra gate only, L40S-verified; Fix Report COMPLETE, 0 bugs; ready-flip → weekly list **carry-over added 11-28 — missed by the 11-23 list**, human review is the gate). Follow-up #14688 filed-only; 11-28 re-check no change (operator go/no-go NOT due until #14685 merges — corrected); parked on webhooks + register, no new timer.
+- [slang#14684 — Reduce2x2 8x8 half coopmat shape fails Vulkan validation on SM 8.9](14684-reduce2x2-coopmat-shape-validation.md) — **TERMINAL 12-08, SUPERSEDED**: jkwak-work closed our draft PR #14685 unmerged "in favor of #14915"; maintainer PR #14915 merged 09:44Z and closed #14684 COMPLETED (test reshape 32x32→16x16, no harness gate landed). Branch fix/issue-14684 preserved for provenance. Follow-up #14688 reconciled 12-08 (triager, comment 7527314385): premise dead, sibling shapes all listed on SM 8.9 so gap stays latent — recommendation won't-do today; #14688 parked on maintainer close-vs-dormant decision (webhook-driven, no timer).
 - [slang#12161 — NonUniform DescriptorHandle round-trip: non-SPIR-V test coverage (PR #14667)](12161-nonuniform-heap-test-coverage.md) — maintainer-directed (jhelferty-nv "small, targeted PR"). TERMINAL our side: draft PR #14667 @ `8ac38d6e9` — maintainer reviewed inline himself (5 findings, all applied); R2 APPROVE_WITH_NITS; CI pending. Ready-flip on weekly list; maintainer verdict awaited (shepherd engaged).
 - [slang#5667 — metal: re-enable Metal render tests (PR #14666)](5667-metal-render-tests.md) — maintainer-directed (jhelferty-nv). **LIVE: maintainer flipped PR ready; Metal rows pass except nointerpolation (genuinely fails, kept as expected-failure (mtl) row); CI re-running at head `2f634ea81`.** Webhook-driven; nointerpolation residual = follow-up candidate. Detail in the record.
 - [slang#14664 — Support [require] attributes on enum cases](14664-require-enum-cases-feature.md) — FIX COMPLETE 11-20 @ head 3166d2fa (PR #14665, repro 14/14, review clean); awaiting maintainer merge — re-approval is the one human action outstanding; merge-order watch with #14663 stands. Detail in the record.
@@ -698,7 +755,7 @@ decay and must be re-read, not remembered.
 - [slang#14468 — Fold vector/matrix arithmetic on constant operands in SCCP](14468-sccp-vector-matrix-constant-folding.md) — TRIAGED enhancement/P3 ready-for-fix (make-tree lattice approach, sub-issue of #14478); PARKED on jkwak-work's reply (bot draft PR vs self-implement) — routes to Main first. Detail in the record.
 - [slang#12443 — enum tag-type coercion source-order bug / PR #12479 (re-review round)](12443-enum-tag-coercion-pr12479.md) — merge-master complete 11-20 (`2b75fc823`, suites green; cmt 7036370634) — **RESTING ON HUMAN RE-REVIEW** (MERGEABLE, no re-request). Detail in the record.
 - [slang#14462 — `->` member write through read-only pointer](14462-readonly-ptr-arrow-member-write-no-dispatch.md) — NEEDS NO DISPATCH: skiminki-nv triaged personally (root cause slang-check-expr.cpp:712); reporter's fix PR #14495 in review; `->` writes warning-only in Slang 2026, pending tangent-vector confirm. Webhooks stood down. Detail in the record.
-- [slang#14466 — HLSL combined sampler GetDimensions/Load emit the sampler as an extra first arg](14466-hlsl-combined-sampler-getdimensions-load-dup.md) — TRIAGED dup of the #13737/#10522 family, repro FIXED at PR #13741 head; rung-4 HOLD, no bot comment (staged draft parked for an @mention); open item = fixer's gated retry to add `Fixes #14466` to the PR #13741 body. Detail in the record.
+- [slang#14466 — HLSL combined sampler GetDimensions/Load emit the sampler as an extra first arg](14466-hlsl-combined-sampler-getdimensions-load-dup.md) — TRIAGED dup of the #13737/#10522 family; rung-4 HOLD, no bot comment. `Fixes #14466` landed in the #13741 body 11-16, but **PR #13741 was closed unmerged 12-08** → #14466 is open & unfixed again; decision with the operator (see the #13737 entry). Detail in the record.
 - [slang#14465 — infinite loop resolving function-style preprocessor cycle](14465-preprocessor-func-cycle-infinite-loop.md) — human (tcauchois) 11-13; jkwak-work self-assigned same day, Bug + Q4 2026 milestone. HELD rung 4: no dispatch, no post. **FIXED 11-18:** his PR #14475 merged 04:20Z; resolution comment posted — close is maintainer-only (bot guardrail), left to a human.
 - [slang#14496 — mixed `[nonmutating] set` + `[mutating] ref` subscript writable on read-only base, lowered through the mutating `ref`](14496-mixed-nonmutating-set-mutating-ref-subscript-readonly-base.md) — human 11-16; triaged bug/high-severity P2 (silent write through read-only `Ptr`, repro'd on master cdca151fb). Fixer live on canonical thread (route A: `tryGetAddress` guard + setter round-trip fallback).
 - [slang#14494 — CUDA: short-circuit `||` chains emitted as bool temporaries (u16 select chains in PTX/SASS, not branches)](14494-cuda-short-circuit-or-bool-temporaries.md) — **CHAIN COMPLETE 11-17: draft PR #14506 head `42746186d`, reviewer-verified**; ready-flip weekly list, jhelferty-nv review = merge gate. Detail in the record.
@@ -978,7 +1035,7 @@ decay and must be re-read, not remembered.
 - [slang#13011 + #13061 — optional-constraint lookup leak](13011-optional-constraint-lookup.md) —
   slang-fixer (session `ex6aw0`) released 10-30 → draft PR #14096 fixing both; the guarded-call gap is filed as #14127 (same owner).
 - [slang#13948 — structType assert, pointer field of a local struct copy passed to a function](13948-ptr-field-local-copy-structtype-assert.md) —
-  bot DRAFT PR #13951 (AWN applied): ready-flip pending, on the weekly un-draft list (`weekly-undraft-list-4573`); per-PR asks stopped after #3 (11-03), no timer. Owner: slang-fixer `sess-1792961824237-auyd5v`.
+  bot DRAFT PR #13951 (AWN applied): ready-flip pending, on the weekly un-draft list (`weekly-undraft-list-4573`); per-PR asks stopped after #3 (11-03), no timer. Owner: slang-fixer `sess-1792961824237-auyd5v`. 12-08: emptyngton's second repro shape (parameter-struct pointer, no local copy) verified COVERED — regression test added, head now `def0f17`, reply posted (issue comment 7524697181).
 - [slang#13931 — clip/cull distance varying params (PR #13939)](13931-clip-cull-distance-legalization.md) —
   slang-fixer chain. tangent-vector REQUEST_CHANGES 11-13: redesign to a target-independent post-legalization
   pass across ALL targets. Redesign in progress locally; push/reply blocked by the GitHub-auth outage.
@@ -1100,7 +1157,7 @@ decay and must be re-read, not remembered.
   one fixer chain for both; DRAFT PR #14017 (stacked on #13741 — never push to #13741) PARKED on falcor-ci + ready flip + #14042-fold (operator, unanswered since 10-29); jkwak-work self-assigned the issues 11-02. Owns #14041/#14042 (no dispatch). One-shot 11-12.
   - [Dated history](14007-metal-parameterblock-history.md)
 - [slang#13737 — HLSL combined-sampler `Load`/`GetDimensions` extra sampler arg](13737-hlsl-combined-sampler-texture-only-ops.md) —
-  DRAFT PR #13741 R4 APPROVE; CI waits on `falcor-ci`, ready flip = operator. Owns follow-ups #14123–#14126 + #14041 (no dispatch on their webhooks). Re-check 11-14 (11-07: no change).
+  PR #13741 (R4 APPROVE @fb36938) **CLOSED UNMERGED by jkwak-work 12-08** — "linked #13737 already closed", but that close was reporter Buriola's manual 10-18 one; the fix never landed. Recoverable: branch `fix/issue-13737` kept @fb36938e7. #10522/#14298/#14466 stay open & unfixed; escalated to operator 12-08 (reopen / re-submit / accept). Owns follow-ups #14123–#14126 + #14041 (no dispatch on their webhooks).
   - [Dated history](13737-hlsl-combined-sampler-history.md)
 - [slang#13766 — WGSL pack_clamp_u8(int4) negative lane → 255](13766-wgsl-pack-clamp-u8-negative-lane.md) —
   **CLOSED 10-22** by reporter PR #13775. Operator item: whether to file the D3DCOLORtoUBYTE4 WGSL finding.
@@ -1203,7 +1260,7 @@ decay and must be re-read, not remembered.
 - [slang#13556 — CUDA/PTX `SampleGrad` via `tex*Grad`](13556-cuda-samplegrad.md) —
   **MERGED 2026-10-15** (#13559, combined-sampler only; separate-sampler stays E36107 per jkwak-work). Possible unfiled follow-up: separate-sampler `Sample`/`SampleLevel` on CUDA.
 - [slang#13544 — C++14 `'` digit separators](13544-digit-separators.md) —
-  CLOSED 10-13 (completed). Drafts #13547 (float `_`, blocked by skiminki-nv) and #13546 (`#if`, `Fixes #13545`) still live; CI waits on falcor-ci. PARKED on an inbound; no further re-chase.
+  CLOSED 10-13 (completed). Drafts still live: #13547 (float `_`; skiminki-nv's block obsolete since `_` settled — jkwak-work asked him 12-08 to keep or close; PARKED on that, re-check 12-12) and #13546 (`#if`, `Fixes #13545`; CI waits on falcor-ci).
   - [#13544 triage, drafts, maintainer rounds and close (history)](13544-history-triage-to-close.md)
 
 - [slangpy#1214: SlangPy Tests red on every Slang PR since slangpy#1199](slangpy-1214-cuda-cap-ci-latest-slang.md) —
@@ -1362,9 +1419,9 @@ decay and must be re-read, not remembered.
 - [slang#14099 — HLSL sibling `for (int i…)` loops conflict](slang-14099-hlsl-sibling-for-loop-redecl.md) —
   🔚 **Terminal for the bot:** PR #14115 closed unmerged 11-05; maintainer PR #14360 (tangent-vector) supersedes it. No timer.
 - [slang#14118 — unbraced if/else/while/do body local visible before its declaration](slang-14118-unbraced-body-local-visible-early.md) —
-  bot-filed follow-up of #14099, **owned by that chain** (no dispatch on its issue_opened). Medium/P2; draft PR #14119 R2 APPROVE_WITH_NITS. ⛔ **BLOCKED 11-03 by skiminki-nv** on the #12266 maintainer discussion. Competing maintainer PR #12389 (approach C, breaking) says Fixes #14118. #14119 parked; un-draft ask withdrawn.
+  bot-filed follow-up of #14099, **owned by that chain** (no dispatch on its issue_opened). 🔚 **Terminal for the bot 12-08:** skiminki-nv closed draft PR #14119 unmerged at 055a6b8c7 in favor of his open, non-draft maintainer PR #14923 (`pr: breaking change`; Fixes #12266/#14118). Local branch retained; no timer.
 - [slang#14120 — locals visible before declaration in `__target_switch` case / unbraced `catch` / unbraced `$for` body](slang-14120-target-switch-catch-for-local-visible-early.md) —
-  bot-filed follow-up #2 of #14099, **owned by that chain** (no dispatch). P3; parked until #14119 lands or a maintainer picks; final re-check `recheck-14115-ready-2-3f50` 11-05 17:00Z.
+  bot-filed follow-up #2 of #14099, **owned by that chain** (no dispatch). P3; maintainer-held by jkwak-work since 11-02. #14119 closed unmerged 12-08; successor #14923 does not list Fixes #14120, so no automatic close or bot dispatch. Webhooks only.
 - [slang-rhi#961 — Metal/CUDA dispatch-time thread-group size + `dispatchThreads`](slang-rhi-961-dispatch-time-threadgroup-size.md) — feature/P2, HELD: maintainer-owned (jkwak-work, Q4 2026), no bot post, no timer. Owns bot #14143 (no dispatch).
 - [slang-rhi#962 — Metal timestamp queries not implemented](slang-rhi-962-metal-timestamp-queries.md) — human feature request 11-01; feature/medium/P2. **Reporter draft PR #963** implements it; skallweitNV wants a Metal 4-only design. **Maintainer-owned since 11-02** (jkwak-work, Q4 2026): held, no bot post, no fixer, no timer (t-497cc3 cancelled 11-05).
 - [slang-rhi#964 — Metal compute pass costs 16-30 us (per-encoder queue-fence wait/update)](slang-rhi-964-metal-compute-pass-fence-cost.md) — human perf report 11-01; P2, after reporter PR #963. **Maintainer-owned since 11-02** (jkwak-work, Q4 2026): held, no bot post; draft posts only on a mention or operator go.
@@ -1461,3 +1518,6 @@ decay and must be re-read, not remembered.
 - [#14843/#14844/#14845 clamp/status matrix staging batch](14843-14845-clamp-status-matrix-batch.md) — bot-filed 12-03 split of #14671 per #14683. **Filed-only: no triage dispatch; #14845 fixer waits on #14843/#14844 landing.**
 
 - [slang#14673 — runtime test coverage tracking goal](14673-runtime-test-coverage-parked.md) — triaged 11-20 (5-chain decomposition, no fixer chain per directive); both one-shot re-checks exhausted 12-04, no maintainer direction. **Operator decision escalated 12-04: (a) start coverage-audit tool unprompted, (b) keep waiting, (c) @jkwak-work nudge (triager rec). Awaiting operator on orchestrator-dashboard.**
+
+- [slang#14929 — autodiff E41022 guard gap (link-time-specialized generic escapes check)](14929-autodiff-e41022-guard-gap.md) — bot-filed follow-up of #14926, 12-08. **Filed-only: no dispatch on its `issue_opened`; resume only on maintainer/operator direction.**
+- [slang#14932 — docs prescribe bare `extras/formatting.sh` (prints help, exit 0, formats nothing)](14932-formatting-sh-bare-docs.md) — bot-filed Terminal tracking issue, 12-08. **Filed-only: no triage dispatch on its `issue_opened` (rule from #14548); resume only on maintainer/operator ask.** Correct invocation `--modified --no-version-check`; fix is docs/workflow-text + the generated page's generator.
