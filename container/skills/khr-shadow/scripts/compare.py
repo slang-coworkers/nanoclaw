@@ -22,14 +22,17 @@ rules are only applied to complete evidence.
    which is undecided (a blocked job and one that found nothing to do can be
    the same answer).
 2. **Equal outcomes without a change**: ``pass`` against ``fail`` tests is a
-   ``mismatch``; otherwise ``match`` (neither side produced anything).
+   ``mismatch``; ``unverified`` against ``fail`` is undecided; otherwise
+   ``match`` (neither side produced anything).
 3. **Both changed.**
    - Repos (by project path) must be equal, else ``mismatch``.
    - When both sides' file lists are complete: changed-file Jaccard below
      ``fileJaccardMismatchBelow`` is a ``mismatch``; and when no file is
      opaque, touched-identifier Jaccard below
      ``identifierJaccardMismatchBelow`` is a ``mismatch``.
-   - Tests ``pass`` against ``fail``: ``mismatch``.
+   - Tests ``pass`` against ``fail``: ``mismatch``. ``unverified`` (some
+     checks passed, others never ran or hit an infrastructure error) against
+     ``fail`` is never a match: undecided, for the judge.
    - ``match`` only when every repository is complete on both sides, both
      sides diffed from the **same base commit**, no file is opaque (binary,
      mode, rename, empty file, too large, too large to align, undecodable,
@@ -110,6 +113,9 @@ def decide(
         dims["conflicts"] = conflicts
         return "undecided", dims, ["source reply is ambiguous: " + "; ".join(conflicts)]
     tests_conflict = {to, te} == {"pass", "fail"}
+    # One side's tests failed and the other's never covered its checks: not a
+    # contradiction, but not agreement either, so it is never a match.
+    tests_unclear = {to, te} == {"unverified", "fail"}
     if oo != eo:
         if {oo, eo} == {"no-change", "failed"}:
             return "undecided", dims, ["outcome: no-change against failed"]
@@ -119,6 +125,8 @@ def decide(
         if tests_conflict:
             dims["decidedBy"] = "tests"
             return "mismatch", dims, [f"tests: ours {to}, eric {te}"]
+        if tests_unclear:
+            return "undecided", dims, [f"tests: ours {to}, eric {te}"]
         return "match", dims, [f"outcome: both {oo}, no change on either side"]
 
     # Both sides are tokenized with our side's base-file map: a match needs the
@@ -185,6 +193,8 @@ def decide(
     )
     if differing:
         reasons.append("edits differ in: " + ", ".join(differing))
+    if tests_unclear:
+        reasons.append(f"tests: ours {to}, eric {te}")
     if reasons:
         return "undecided", dims, reasons
     return "match", dims, ["same base, same files, identical located edits"]

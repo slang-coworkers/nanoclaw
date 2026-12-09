@@ -131,6 +131,15 @@ class ReplyFacts(unittest.TestCase):
         )
         self.assertEqual(tests_category(["passed", "failed"]), "fail")
         self.assertEqual(tests_category(["passed", "skipped"]), "pass")
+        # Passes next to a check that never ran, or whose infrastructure failed,
+        # do not cover the declared tests: never "pass".
+        self.assertEqual(tests_category(["passed", "not_run"]), "unverified")
+        self.assertEqual(
+            tests_category(["passed", "infrastructure_error", "not_run"]), "unverified"
+        )
+        self.assertEqual(tests_category(["passed", "timeout"]), "unverified")
+        self.assertEqual(tests_category(["not_run", "failed", "passed"]), "fail")
+        self.assertEqual(tests_category(["not_run"]), "none")
         self.assertEqual(tests_category(["timeout"]), "infra")
         self.assertEqual(tests_category([]), "none")
 

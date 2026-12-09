@@ -51,7 +51,7 @@ from shadow_state import StateError, Store, verdict_fingerprint
 
 SCRIPTS = Path(__file__).resolve().parent
 # Bump on any change to what makes a verdict, beyond the code hash below.
-POLICY_VERSION = 10
+POLICY_VERSION = 11
 
 REPORT_SCHEMA = "khr-shadow-report/1"
 FINAL_STATUSES = frozenset(
