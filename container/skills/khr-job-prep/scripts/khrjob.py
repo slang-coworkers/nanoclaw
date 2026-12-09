@@ -559,7 +559,9 @@ _SECTION_ORDER = (
 )
 _LABEL = re.compile(r"^\*\*([A-Za-z ]+):\*\*$")
 _CODE = r"`[^`\n]+`"
-_CHANGE_ITEM = re.compile(rf"^- {_CODE}: Draft MR from {_CODE}, \d+ commit\(s\)\.$")
+_CHANGE_ITEM = re.compile(
+    rf"^- {_CODE}: (?:Draft )?MR from {_CODE}, \d+ commit\(s\)\.$"
+)
 _CHECK_ITEM = re.compile(rf"^- {_CODE}: ({_CHECK_RESULTS})( \(unverified\))?$")
 
 
@@ -785,3 +787,80 @@ def append_journal(job_root: Path, entry: dict[str, Any]) -> None:
 
 def change_set_key(request: dict[str, Any]) -> str:
     return f"p{request['project_id']}:{request['kind']}:{request['iid']}"
+
+
+# --- branch names: the source bot's own, so its MRs and ours are one change set ---
+
+#: The source deployment's id. It is part of every job's source key and branch
+#: name, so the install keeps it (manifest ``deploymentId``) to stay continuous
+#: with the source bot's branches.
+DEFAULT_DEPLOYMENT = "khrbot-production"
+_DEPLOYMENT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
+_DISCUSSION_ID = re.compile(r"^[0-9a-f]{1,64}$")
+#: The shape of every khrbot branch name (a deployment id can hold dashes).
+BRANCH = re.compile(
+    r"^codex/khrbot-[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
+    r"-p[0-9]{1,12}-i[0-9]{1,12}-(?:mr-)?note-[0-9]{1,15}-[0-9a-f]{12}$"
+)
+
+
+def deployment_id(manifest: dict[str, Any]) -> str:
+    dep = manifest.get("deploymentId", DEFAULT_DEPLOYMENT)
+    if not isinstance(dep, str) or not _DEPLOYMENT.match(dep):
+        raise JobError("manifest deploymentId is malformed")
+    return dep
+
+
+def _note_fields(request: dict[str, Any]) -> tuple[str, int, int, int]:
+    kind, pid = request.get("kind"), request.get("project_id")
+    iid, note = request.get("iid"), request.get("note_id")
+    ids = (pid, iid, note)
+    if kind not in ("issue", "mr") or not all(
+        isinstance(v, int) and not isinstance(v, bool) and v > 0 for v in ids
+    ):
+        raise JobError("the request has no valid note target and trigger note id")
+    return str(kind), int(pid), int(iid), int(note)  # type: ignore[arg-type]
+
+
+def source_key(request: dict[str, Any], deployment: str) -> str:
+    """The source bot's job id for the request's trigger note."""
+    kind, pid, iid, note = _note_fields(request)
+    if kind == "issue":
+        return f"{deployment}:p{pid}:issue-note:{note}"
+    disc = request.get("discussion_id")
+    if not isinstance(disc, str) or not _DISCUSSION_ID.match(disc):
+        raise JobError("an MR request has no valid discussion id")
+    return f"{deployment}:p{pid}:merge-request-discussion-note:{iid}:{disc}:{note}"
+
+
+def short_id(request: dict[str, Any]) -> str:
+    """The id users see: ``p<P>-i<IID>-note-<N>``, or ``p<P>-i<IID>-mr-note-<N>``."""
+    kind, pid, iid, note = _note_fields(request)
+    return f"p{pid}-i{iid}-{'mr-' if kind == 'mr' else ''}note-{note}"
+
+
+def topic_branch(request: dict[str, Any], deployment: str) -> str:
+    """The branch of a job's new work: the same name in each repository it changes."""
+    digest = sha256(source_key(request, deployment).encode())[:12]
+    return f"codex/khrbot-{deployment}-{short_id(request)}-{digest}"
+
+
+def thread_branch(branch: Any, deployment: str, pid: int, kind: str, iid: int) -> bool:
+    """Whether ``branch`` is the branch of a job made on the thread (pid, kind, iid).
+
+    An issue job's name is checked in full: its digest needs only the note id.
+    An MR job's digest also needs its discussion id, so only its prefix is.
+    """
+    if not isinstance(branch, str) or not BRANCH.match(branch):
+        return False
+    m = re.fullmatch(
+        rf"codex/khrbot-{re.escape(deployment)}-p{pid}-i{iid}-"
+        rf"{'mr-' if kind == 'mr' else ''}note-([0-9]+)-([0-9a-f]{{12}})",
+        branch,
+    )
+    if m is None:
+        return False
+    if kind == "mr":
+        return True
+    key = f"{deployment}:p{pid}:issue-note:{int(m.group(1))}"
+    return sha256(key.encode())[:12] == m.group(2)

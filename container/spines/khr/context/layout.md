@@ -2,9 +2,9 @@
 
 A job root is `/workspace/agent/jobs/<job>/`:
 
-- `repos/<name>/`: one worktree per repository in scope, on its topic branch at its pinned base, with the commit identity configured.
+- `repos/<name>/`: one worktree per repository in scope, on a job-local work branch at its pinned base, with the commit identity configured.
 - `request.json`: the request, its source and author.
-- `targets.json`: per repository, the target branch, pinned base, topic branch and any continuation.
+- `targets.json`: per repository, the target branch, pinned base, topic branch (`topicBranch`), work branch (`workBranch`) and any continuation (`continues`).
 - `trusted-instructions.json`: the trusted repository instructions.
 - `reference-context.md`: the bounded, untrusted reference.
 - `issue-discussions.json` or `mr-discussions.json`: the untrusted snapshot.

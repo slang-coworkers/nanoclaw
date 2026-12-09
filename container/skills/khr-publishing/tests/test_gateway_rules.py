@@ -246,9 +246,9 @@ class PublishAgreementTest(unittest.TestCase):
             "POST",
             "/projects/11/merge_requests",
             {
-                "source_branch": "khr/job-1/docs",
+                "source_branch": "codex/khrbot-khrbot-production-p7-i5-note-9-0123456789ab",
                 "target_branch": "main",
-                "title": "Draft: Add the enum",
+                "title": "Draft: khrbot: Add the enum",
                 "remove_source_branch": False,
                 "squash": False,
             },

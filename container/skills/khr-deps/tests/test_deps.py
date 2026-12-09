@@ -311,6 +311,17 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(res[0]["status"], "fetched")
 
 
+def no_open_mrs(url: str) -> tuple[object, dict]:
+    """GitLab for a live issue request with no change set yet: no open bot MRs."""
+    path = url.split("?", 1)[0].split("/api/v4", 1)[1]
+    if path == "/user":
+        return {"id": 9}, {}
+    if path == "/projects/g%2Fvvl":
+        return {"id": 7, "path_with_namespace": "g/vvl"}, {}
+    if path == "/projects/7/merge_requests":
+        return [], {}
+    raise AssertionError(url)
+
 class InventoryTests(unittest.TestCase):
     def test_prepare_writes_inventory_then_ready_after_fetch(self) -> None:
         with tempfile.TemporaryDirectory() as t:
@@ -353,7 +364,16 @@ class InventoryTests(unittest.TestCase):
             agent = base / "agent"
             (agent / "jobs" / "j").mkdir(parents=True)
             (agent / "jobs" / "j" / "request.json").write_text(
-                json.dumps({"project_id": 7, "kind": "issue", "iid": 1, "mode": "live"})
+                json.dumps(
+                    {
+                        "project_id": 7,
+                        "kind": "issue",
+                        "iid": 1,
+                        "note_id": 2,
+                        "discussion_id": "d" * 40,
+                        "mode": "live",
+                    }
+                )
             )
             manifest = agent / "m.json"
             manifest.write_text(
@@ -379,7 +399,9 @@ class InventoryTests(unittest.TestCase):
             )
             deps = base / "shared"
             with mock.patch.dict(os.environ, {"KHR_DEPS_ROOT": str(deps)}):
-                out = prepare_job.prepare(agent / "jobs" / "j", manifest)
+                out = prepare_job.prepare(
+                    agent / "jobs" / "j", manifest, transport=no_open_mrs
+                )
                 self.assertEqual(out["dependencies"]["missing"], 1)
                 req = json.loads(
                     (agent / "jobs" / "j" / "pin-request.json").read_text()

@@ -171,7 +171,7 @@
       "agents": [
         "khr-publisher"
       ],
-      "why": "An MR may come only from a khr/<job>/<repo> topic. A missing, repeated or non-text source_branch counts as not listed, so the rule fails closed.",
+      "why": "An MR may come only from a codex/khrbot-* job branch, the source bot naming. A missing, repeated or non-text source_branch counts as not listed, so the rule fails closed.",
       "targets": [
         {
           "host": "${GITLAB_HOST}",
@@ -188,7 +188,7 @@
           "target": "body",
           "key": "source_branch",
           "operator": "not_in",
-          "value": "khr/*"
+          "value": "codex/khrbot-*"
         }
       ]
     },
@@ -202,7 +202,7 @@
       "agents": [
         "khr-publisher"
       ],
-      "why": "An MR is created as a Draft only.",
+      "why": "An MR is created as a Draft only, titled Draft: khrbot: <source title> as the source bot did.",
       "targets": [
         {
           "host": "${GITLAB_HOST}",
@@ -219,7 +219,7 @@
           "target": "body",
           "key": "title",
           "operator": "not_in",
-          "value": "Draft: *"
+          "value": "Draft: khrbot: *"
         }
       ]
     },
@@ -972,8 +972,8 @@
       "host": "${GITLAB_HOST}",
       "path": "/api/v4/projects/11/merge_requests",
       "body": {
-        "source_branch": "khr/j/docs",
-        "title": "Draft: x"
+        "source_branch": "codex/khrbot-dep-p1-i2-note-3-0123456789ab",
+        "title": "Draft: khrbot: x"
       },
       "expect": {
         "A": "block",
@@ -1181,9 +1181,9 @@
       "host": "${GITLAB_HOST}",
       "path": "/api/v4/projects/11/merge_requests",
       "body": {
-        "source_branch": "khr/job-1/docs",
+        "source_branch": "codex/khrbot-dep-p1-i2-note-3-0123456789ab",
         "target_branch": "main",
-        "title": "Draft: Add the enum",
+        "title": "Draft: khrbot: Add the enum",
         "remove_source_branch": false,
         "squash": false
       },
@@ -1201,7 +1201,7 @@
       "path": "/api/v4/projects/11/merge_requests",
       "body": {
         "source_branch": "main",
-        "title": "Draft: x"
+        "title": "Draft: khrbot: x"
       },
       "expect": {
         "A": "block",
@@ -1217,6 +1217,38 @@
       "path": "/api/v4/projects/11/merge_requests",
       "body": {
         "source_branch": "khr/j/docs",
+        "title": "Draft: khrbot: x"
+      },
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/11/merge_requests",
+      "body": {
+        "source_branch": "codex/khrbot-dep-p1-i2-note-3-0123456789ab",
+        "title": "Draft: Add the enum"
+      },
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "block",
+        "C2": "block"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/11/merge_requests",
+      "body": {
+        "source_branch": "codex/khrbot-dep-p1-i2-note-3-0123456789ab",
         "title": "Add the enum"
       },
       "expect": {
@@ -1232,7 +1264,7 @@
       "host": "${GITLAB_HOST}",
       "path": "/api/v4/projects/11/merge_requests",
       "body": {
-        "title": "Draft: x"
+        "title": "Draft: khrbot: x"
       },
       "expect": {
         "A": "block",
@@ -1403,8 +1435,8 @@
       "host": "${GITLAB_HOST}",
       "path": "/api/v4/projects/11/repository/files/merge_requests",
       "body": {
-        "source_branch": "khr/j/docs",
-        "title": "Draft: x"
+        "source_branch": "codex/khrbot-dep-p1-i2-note-3-0123456789ab",
+        "title": "Draft: khrbot: x"
       },
       "expect": {
         "A": "block",
@@ -1593,9 +1625,9 @@
       "host": "${GITLAB_HOST}",
       "path": "/api/v4/projects/${SCRATCH_PROJECT_ID}/merge_requests",
       "body": {
-        "source_branch": "khr/job-1/docs",
+        "source_branch": "codex/khrbot-dep-p1-i2-note-3-0123456789ab",
         "target_branch": "main",
-        "title": "Draft: Add the enum",
+        "title": "Draft: khrbot: Add the enum",
         "remove_source_branch": false,
         "squash": false
       },
@@ -1614,7 +1646,7 @@
       "body": {
         "source_branch": "main",
         "target_branch": "main",
-        "title": "Draft: Add the enum",
+        "title": "Draft: khrbot: Add the enum",
         "remove_source_branch": false,
         "squash": false
       },

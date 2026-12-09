@@ -2,24 +2,78 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
+import urllib.parse
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "scripts"))
 sys.path.insert(0, str(HERE.parents[1] / "khr-validation" / "scripts"))
+sys.path.insert(0, str(HERE.parents[1] / "khr-intake" / "scripts"))
 
 import finish_job
+import khrjob
 import prepare_job
 import report_status
 import run_check
+from gitlab_read import GitLabError
 from khrjob import JobError
 
 IDENT = {"name": "khrbotnv", "email": "bot@example.invalid"}
 ENV = {**os.environ, "GIT_AUTHOR_DATE": "", "GIT_COMMITTER_DATE": ""}
+ME = 99
+
+
+class FakeLab:
+    """The GitLab reads prepare_job makes, as a ``gitlab_read`` transport."""
+
+    def __init__(self) -> None:
+        self.mrs: dict[int, dict] = {}
+        self.versions: dict[int, list[dict]] = {}
+        self.urls: list[str] = []
+
+    def mr(self, iid: int, branch: str, sha: str, **over) -> dict:
+        self.mrs[iid] = {
+            "iid": iid,
+            "state": "opened",
+            "author": {"id": ME},
+            "source_project_id": 7,
+            "target_project_id": 7,
+            "source_branch": branch,
+            "target_branch": "main",
+            "sha": sha,
+            "merge_when_pipeline_succeeds": False,
+            **over,
+        }
+        return self.mrs[iid]
+
+    def __call__(self, url: str) -> tuple[object, dict]:
+        self.urls.append(url)
+        parts = urllib.parse.urlsplit(url)
+        query = dict(urllib.parse.parse_qsl(parts.query))
+        path = parts.path
+        if path == "/api/v4/user":
+            return {"id": ME}, {}
+        if path == "/api/v4/projects/grp%2Fdocs":
+            return {"id": 7, "path_with_namespace": "grp/docs"}, {}
+        if path == "/api/v4/projects/7/merge_requests":
+            found = [
+                m
+                for m in self.mrs.values()
+                if m["state"] == query.get("state")
+                and m["author"]["id"] == int(query.get("author_id", 0))
+            ]
+            return (found if query.get("page") == "1" else []), {}
+        m = re.fullmatch(r"/api/v4/projects/7/merge_requests/([0-9]+)(/versions)?", path)
+        if m and int(m[1]) in self.mrs:
+            if m[2]:
+                return self.versions.get(int(m[1]), []), {}
+            return self.mrs[int(m[1])], {}
+        raise GitLabError(f"404 {path}", status=404)
 
 
 def sh(cwd: Path, *args: str, env: dict | None = None) -> str:
@@ -138,13 +192,128 @@ def report(**over) -> dict:
 class LifecycleTests(unittest.TestCase):
     def setUp(self) -> None:
         self.f = Fixture()
+        self.gl = FakeLab()
 
     def tearDown(self) -> None:
         self.f.cleanup()
 
     def prepare(self, jr: Path) -> dict:
-        prepare_job.prepare(jr, self.f.manifest)
+        prepare_job.prepare(jr, self.f.manifest, self.gl)
         return json.loads((jr / "targets.json").read_text())
+
+    def bot_branch(self, branch: str, text: str = "bot\n") -> str:
+        """Push a bot commit on top of main to ``branch`` on the remote; return it."""
+        sh(self.f.src, "git", "checkout", "-q", "-B", "work", self.f.c3)
+        sha = commit(self.f.src, "spec.adoc", text, "Bot change", who=tuple(IDENT.values()))
+        sh(self.f.src, "git", "push", "-q", str(self.f.origin), f"{sha}:refs/heads/{branch}")
+        return sha
+
+    # --- follow-ups continue the change set on GitLab -------------------------------
+
+    def test_live_issue_follow_up_continues_the_open_mr_of_its_thread(self) -> None:
+        earlier = {"project_id": 7, "kind": "issue", "iid": 5, "note_id": 1}
+        branch = khrjob.topic_branch(earlier, "khrbot-production")
+        tip = self.bot_branch(branch)
+        self.gl.mr(8, branch, tip)
+        jr = self.f.job("j2", mode="live", note_id=2)
+        t = self.prepare(jr)["repositories"][0]
+        self.assertEqual(t["base"], tip)
+        self.assertEqual(
+            t["continues"], {"mergeRequestIid": 8, "sourceBranch": branch, "head": tip}
+        )
+        self.assertTrue(t["continuesChangeSet"])
+        # New work is named for this request; the worktree's branch is job-local.
+        self.assertEqual(
+            t["topicBranch"],
+            khrjob.topic_branch({**earlier, "note_id": 2}, "khrbot-production"),
+        )
+        self.assertEqual(t["workBranch"], "khr/j2/docs")
+        ti = json.loads((jr / "trusted-instructions.json").read_text())["repositories"]
+        self.assertEqual([e["targetCommit"] for e in ti], [self.f.c3])
+
+    def test_live_issue_ignores_mrs_outside_its_thread(self) -> None:
+        other = {"project_id": 7, "kind": "issue", "iid": 6, "note_id": 1}
+        self.gl.mr(8, khrjob.topic_branch(other, "khrbot-production"), self.f.c3)
+        forged = "codex/khrbot-khrbot-production-p7-i5-note-1-000000000000"
+        self.gl.mr(9, forged, self.f.c3)
+        mine = khrjob.topic_branch({**other, "iid": 5}, "khrbot-production")
+        self.gl.mr(10, mine, self.f.c3, author={"id": ME + 1})
+        self.gl.mr(11, "feature/x", self.f.c3)
+        t = self.prepare(self.f.job("j2", mode="live", note_id=2))["repositories"][0]
+        self.assertEqual(t["base"], self.f.c3)
+        self.assertNotIn("continues", t)
+        self.assertFalse(t["continuesChangeSet"])
+
+    def test_live_mr_request_continues_its_own_mr(self) -> None:
+        tip = self.bot_branch("feature/by-the-bot")
+        self.gl.mr(8, "feature/by-the-bot", tip, draft=False)
+        jr = self.f.job("m1", mode="live", kind="mr", iid=8)
+        t = self.prepare(jr)["repositories"][0]
+        self.assertEqual(t["base"], tip)
+        self.assertEqual(t["continues"]["sourceBranch"], "feature/by-the-bot")
+        self.assertEqual(
+            t["topicBranch"],
+            khrjob.topic_branch(
+                {"project_id": 7, "kind": "mr", "iid": 8, "note_id": 1, "discussion_id": "d"},
+                "khrbot-production",
+            ),
+        )
+
+    def test_persons_mr_starts_a_new_change_set_from_the_target(self) -> None:
+        tip = self.bot_branch("feature/person")
+        self.gl.mr(3, "feature/person", tip, author={"id": ME + 1})
+        for mode, base in (("live", self.f.c3), ("replay-dry-run", self.f.c2)):
+            with self.subTest(mode=mode):
+                jr = self.f.job(f"m-{mode}", mode=mode, kind="mr", iid=3)
+                t = self.prepare(jr)["repositories"][0]
+                # Never the person's branch: the target (as of the note in a replay).
+                self.assertEqual(t["base"], base)
+                self.assertNotIn("continues", t)
+                self.assertEqual(t["targetBranch"], "main")
+                self.assertRegex(
+                    t["topicBranch"], r"^codex/khrbot-khrbot-production-p7-i3-mr-note-1-"
+                )
+
+    def test_persons_mr_thread_continues_the_bot_mr_made_for_it(self) -> None:
+        self.gl.mr(3, "feature/person", self.f.c3, author={"id": ME + 1})
+        earlier = {"project_id": 7, "kind": "mr", "iid": 3, "note_id": 1}
+        branch = khrjob.topic_branch({**earlier, "discussion_id": "d"}, "khrbot-production")
+        tip = self.bot_branch(branch)
+        self.gl.mr(9, branch, tip)
+        jr = self.f.job("m2", mode="live", kind="mr", iid=3, note_id=2)
+        t = self.prepare(jr)["repositories"][0]
+        self.assertEqual(t["base"], tip)
+        self.assertEqual(t["continues"]["mergeRequestIid"], 9)
+
+    def test_mr_set_to_auto_merge_fails(self) -> None:
+        tip = self.bot_branch("feature/x")
+        self.gl.mr(3, "feature/x", tip, merge_when_pipeline_succeeds=True)
+        jr = self.f.job("m1", mode="live", kind="mr", iid=3)
+        with self.assertRaisesRegex(JobError, "merge when its pipeline succeeds"):
+            prepare_job.prepare(jr, self.f.manifest, self.gl)
+
+    def test_mr_that_moved_while_preparing_fails(self) -> None:
+        self.bot_branch("feature/x")
+        self.gl.mr(3, "feature/x", self.f.c2)  # GitLab's head is not the branch tip
+        jr = self.f.job("m1", mode="live", kind="mr", iid=3)
+        with self.assertRaisesRegex(JobError, "moved while the job was prepared"):
+            prepare_job.prepare(jr, self.f.manifest, self.gl)
+
+    def test_replay_mr_request_starts_at_the_version_before_the_note(self) -> None:
+        old = self.bot_branch("keep/old", "old\n")  # reachable: the cache fetches it
+        new = self.bot_branch("feature/x", "new\n")
+        self.gl.mr(3, "feature/x", new, state="merged")
+        self.gl.versions[3] = [
+            {"created_at": "2026-11-21T00:00:00Z", "head_commit_sha": new},
+            {"created_at": "2026-11-19T00:00:00Z", "head_commit_sha": old},
+        ]
+        t = self.prepare(self.f.job("m1", kind="mr", iid=3))["repositories"][0]
+        self.assertEqual(t["base"], old)
+        self.assertEqual(t["continues"]["head"], old)
+
+    def test_replay_issue_follow_up_reads_no_gitlab(self) -> None:
+        self.prepare(self.f.job("j1"))
+        self.assertEqual(self.gl.urls, [])
 
     def test_replay_pins_target_as_of_the_note_and_reads_trusted_instructions_from_base(
         self,
@@ -183,12 +352,7 @@ class LifecycleTests(unittest.TestCase):
         self.prepare(jr)
         self.assertEqual(oct((jr / "targets.json").stat().st_mode & 0o777), "0o444")
         with self.assertRaises(JobError):
-            prepare_job.prepare(jr, self.f.manifest)
-
-    def test_mr_not_owned_fails_explicitly(self) -> None:
-        jr = self.f.job("m1", kind="mr", iid=3)
-        with self.assertRaisesRegex(JobError, "not a Draft MR this install owns"):
-            prepare_job.prepare(jr, self.f.manifest)
+            prepare_job.prepare(jr, self.f.manifest, self.gl)
 
     def test_newer_of_main_master(self) -> None:
         sh(self.f.src, "git", "checkout", "-q", "-b", "master", self.f.c1)

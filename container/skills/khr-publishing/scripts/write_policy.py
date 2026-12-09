@@ -6,9 +6,13 @@ the ``khr-publisher`` rule list in ``container/spines/khr/gateway-rules.json``;
 
 ``publish.py`` and ``reply.py`` make exactly these kinds of write:
 
-- a smart-HTTP ``git push`` (``git-receive-pack``) of one ``khr/<job>/<repo>``
-  topic branch, leased, never a delete or a bare force;
-- ``POST /projects/<id>/merge_requests`` to create a Draft MR from that topic;
+- a smart-HTTP ``git push`` (``git-receive-pack``) of one job branch
+  (``codex/khrbot-<deployment>-<short id>-<digest>``, the source bot's naming),
+  leased, never a delete or a bare force; or a leased fast-forward of the
+  existing source branch of an open MR the bot account owns (a follow-up that
+  continues its change set), never a branch creation;
+- ``POST /projects/<id>/merge_requests`` to create a Draft MR from a job branch,
+  titled ``Draft: khrbot: <source title>``;
 - ``POST /projects/<id>/(issues|merge_requests)/<iid>/notes`` for the job note,
   a reply for a request that ended without a publish, or the status note (the
   acknowledgement);
@@ -96,8 +100,23 @@ FORBIDDEN_SEGMENTS = (
 )
 _FORBIDDEN = re.compile(r"/(" + "|".join(FORBIDDEN_SEGMENTS) + r")(/|$)", re.IGNORECASE)
 
-#: The only branch a push may update.
-TOPIC_REF = re.compile(r"^refs/heads/khr/[A-Za-z0-9._-]{1,128}/[A-Za-z0-9._-]{1,128}$")
+#: A job branch the publisher creates (and the source of every MR it creates):
+#: ``codex/khrbot-<deployment>-p<P>-i<IID>-[mr-]note-<N>-<12 hex>``, as the
+#: source bot named its branches. ``publish.py`` binds the exact name.
+TOPIC_REF = re.compile(
+    r"^refs/heads/codex/khrbot-[A-Za-z0-9][A-Za-z0-9._-]{0,63}"
+    r"-p[0-9]{1,12}-i[0-9]{1,12}-(?:mr-)?note-[0-9]{1,15}-[0-9a-f]{12}$"
+)
+#: Every MR the publisher creates has this title prefix, as the source bot's had.
+MR_TITLE_PREFIX = "Draft: khrbot: "
+#: The existing source branch of an owned MR that a follow-up continues. Only an
+#: update of a branch that exists: the lease names its current tip.
+CONTINUED_REF = re.compile(
+    r"^refs/heads/(?!-)(?!.*\.\.)(?!.*//)(?!.*@\{)(?!.*\.lock(?:/|$))"
+    r"[A-Za-z0-9._/-]{1,200}(?<![/.])$"
+)
+#: Branch names a continued push never updates, whatever the plan says.
+NEVER_CONTINUED = frozenset({"main", "master", "HEAD"})
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 
 #: Exact body keys per write kind; anything more (``merge_when_pipeline_succeeds``,
@@ -170,26 +189,40 @@ def check_api(method: str, path: str, body: dict[str, Any] | None) -> str | None
 def _check_mr_body(body: dict[str, Any]) -> None:
     source = body["source_branch"]
     if not isinstance(source, str) or not TOPIC_REF.match(f"refs/heads/{source}"):
-        raise WriteRefused("an MR source branch must be a khr/<job>/<repo> topic")
+        raise WriteRefused("an MR source branch must be a codex/khrbot-* job branch")
     if body["remove_source_branch"] is not False or body["squash"] is not False:
         raise WriteRefused("an MR must keep its source branch and not squash")
     title = body["title"]
-    if not isinstance(title, str) or not title.startswith("Draft: "):
-        raise WriteRefused("an MR must be created as a Draft")
+    if not isinstance(title, str) or not title.startswith(MR_TITLE_PREFIX):
+        raise WriteRefused(f"an MR must be created as a Draft titled {MR_TITLE_PREFIX!r}")
 
 
 def check_push(refspec: str, lease: str) -> None:
-    """A push must be ``<sha>:refs/heads/khr/<job>/<repo>`` with a lease on that ref."""
+    """A push is ``<sha>:refs/heads/<branch>`` with a lease on that ref.
+
+    The branch is a ``codex/khrbot-*`` job branch (the lease may say "must not
+    exist"), or the existing source branch of an owned MR that a follow-up
+    continues: then the lease must name the branch's current tip, so the push
+    can only update a branch that exists, never create one. ``main``,
+    ``master`` and ``HEAD`` are never continued. Which branch and which tip is
+    bound by ``publish.WriteGuard`` to the verified plan.
+    """
     src, sep, dst = refspec.partition(":")
-    if (
-        not sep
-        or src.startswith("+")
-        or not _SHA.match(src)
-        or not TOPIC_REF.match(dst)
-    ):
+    if not sep or src.startswith("+") or not _SHA.match(src):
         raise WriteRefused(
             f"push {refspec!r} is not a fast-forward of a khr topic branch"
         )
     ref, sep, expect = lease.partition(":")
     if not sep or ref != dst or (expect and not _SHA.match(expect)):
         raise WriteRefused("a push must be leased against the verified topic tip")
+    if TOPIC_REF.match(dst):
+        return
+    branch = dst.removeprefix("refs/heads/")
+    if not CONTINUED_REF.match(dst) or branch in NEVER_CONTINUED:
+        raise WriteRefused(
+            f"push {refspec!r} is not a fast-forward of a khr topic branch"
+        )
+    if not expect:
+        raise WriteRefused(
+            "a push to an existing MR branch must be leased against its current tip"
+        )

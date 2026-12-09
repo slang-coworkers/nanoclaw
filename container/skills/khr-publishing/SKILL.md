@@ -76,22 +76,23 @@ Before any write, in one process under an exclusive lock, using the fixed instal
 - **The package.** It is read once, and its SHA-256 matches the message. The same bytes are extracted into a fresh directory. Only `outcome.json`, `request.json`, `note.md` and `<repo>.bundle` are allowed, as plain, non-sparse files within count and size limits.
 - **The outcome.** It is `complete`, with no incidents or problems.
 - **The writing.** The note as posted has the exact form of the finish template. Its prose and the Draft MR title pass the `khr-ste-writing` allowlist and ASD-STE100 checker. This is the same check that `finish_job.py` ran. This is a local check, done before any GitLab call. If the checker is missing, the package is refused.
-- **Scope and policy.** Every changed repository is in the manifest and the job's project scope. Each has the derived `khr/<job>/<repo>` topic, and its target branch follows the manifest's policy. Both projects are private, and the note's issue or MR exists.
+- **Scope and policy.** Every changed repository is in the manifest and the job's project scope. Each has the request's derived branch, `codex/khrbot-<deployment>-<short id>-<digest>` (the source bot's scheme, the same in every repository; `deploymentId` in the manifest, default `khrbot-production`), and its target branch follows the manifest's policy. A new MR is titled `Draft: khrbot: <source title>`. Both projects are private, and the note's issue or MR and the trigger note exist.
 - **The bundle.** It names exactly the topic at the outcome head. It is imported into a per-run quarantine repository that borrows the cache's objects. All checks and the push run there, and the quarantine is discarded on every exit, so a rejected bundle leaves nothing in the persistent cache.
 - **History.**
   - The base is on the remote target, or is a head this publisher pushed.
   - A remote topic must be one this publisher pushed, and the head must fast-forward it.
   - The commits are exactly the outcome's. None is a merge, and each has the manifest identity.
-- **MR notes.** A note on an MR goes only to an MR this publisher created.
+- **Continued MRs (follow-ups).** A repository whose outcome continues an existing MR pushes to that MR's source branch instead of a new one. The MR must be in the change set: the MR the request was made on when the bot account owns it, or an MR in the publisher's records for the same request thread (`mr` journal entries, plus the `publications` of the validated `khr-handover.json` in the publish root, whose account and deployment must match). GitLab is then read again: the MR is open, authored by the bot account, in the same project (no fork), has no auto-merge, and its source branch is not protected (wildcards too), not its target, not the default branch and not `main`, `master` or `HEAD`. The base is the branch's current remote head, which must equal the MR head, and the push is a leased fast-forward of it. Draft state, title and description are never changed. Two repositories cannot continue the same MR.
+- **MRs the bot does not own.** A request on a person's MR starts a new change set (an `mr-note` branch, a new Draft MR from the target branch tip) and the reply goes into the request's MR discussion. The person's branch is never pushed.
 
 ## How it writes
 
 Every step is journaled in `publish-log.jsonl`, with the intent written and fsynced first:
 
 1. A publication already done (same job, target and heads) returns its recorded result, so a repacked package writes nothing.
-2. **MR preflight, before the push.** Every MR from the topic branch must be this publisher's own open Draft MR for the same target. A closed or merged one is never replaced.
+2. **MR preflight, before the push.** Every MR from a new topic branch must be this publisher's own open Draft MR for the same target. A closed or merged one is never replaced. A continued MR is read again just before the push and must still pass every check above, at the verified head.
 3. **Push** with `--force-with-lease` against the verified tip, or with "must not exist" for a new branch. The fast-forward check still applies.
-4. **MR.** Reuse the Draft MR, or create it.
+4. **MR.** Reuse the Draft MR, or create it. A continued MR is reused as it is.
 5. **Note.** Post `note.md` with quick-action lines (`/close`, `/ready`…) and HTML comments escaped, plus the MR links and a trailing marker. On an MR request with a trigger note id, the note goes into the discussion that holds that note, as the source bot's replies do (no such discussion, or more than one, refuses). The thread is checked for the marker before any write, and a note with that marker is never posted again.
 6. **To-do.** When the note target names its trigger note, mark that request's own pending to-do done: one to-do, found by its note, by id. Never "mark all". A to-do that is not found, or found more than once, is left alone; a failure here is reported and never undoes the publication.
 

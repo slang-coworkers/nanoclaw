@@ -62,8 +62,11 @@ Porting a mention-driven GitLab agent harness for Khronos spec and tooling work 
 - [ ] Coordination:
   - [ ] issue change set across repositories;
   - [ ] issue follow-up reuses it;
-  - [ ] MR follow-up continues only an owned MR;
-  - [ ] human-owned, closed or retargeted MR fails explicitly;
+  - [ ] MR follow-up continues only a bot-owned MR, draft or ready, including MRs the source bot opened (handover `publications`);
+  - [ ] a follow-up adds commits by a leased fast-forward of the MR's branch, and never changes draft state, title or description;
+  - [ ] a request on a person's MR starts a new change set and a new Draft MR, and never pushes to the person's branch;
+  - [ ] branch names (`codex/khrbot-<deployment>-<short id>-<digest>`), the MR title prefix (`Draft: khrbot: `) and the commit author match the source bot's;
+  - [ ] closed, merged, forked, auto-merge, protected or moved MR fails explicitly;
   - [ ] FIFO per lane;
   - [ ] parallel lanes.
 - [ ] Execution:
@@ -291,7 +294,8 @@ The pieces are in this branch. None of them can write until the operator complet
   - the bundle names exactly the topic at the outcome head;
   - the base is on the remote, the head descends from the base, and the push is a fast-forward;
   - the commit list is exact, has no merges, and every author and committer is the manifest identity;
-  - notes on MRs go only to MRs this publisher created.
+  - a continued MR is in the change set (the owned MR of the request, this publisher's records for the thread, or the handover `publications`) and is re-checked on GitLab: open, bot-authored, same project, no auto-merge, branch not protected and not the target or default branch;
+  - a note on an MR goes into the request's discussion, also on a person's MR, whose branch is never pushed.
 - **Publish.** Runs only with `--execute` and `"publishEnabled": true` in the fixed manifest, and writes only where the gateway allows (the gateway write key and stage C rules are the publish switch). Otherwise the result is `verified`, and nothing is written. Everything runs under one lock, with each step journaled intent-first:
   - an MR preflight before any write;
   - a fast-forward push, leased against the verified tip;
@@ -301,7 +305,7 @@ The pieces are in this branch. None of them can write until the operator complet
   The model writes no text that reaches GitLab. See `khr-publishing/SKILL.md`.
 - **Reply.** The one-line `KHR_PUBLISH={...}` result goes back to `khrbotnv`, which relays the links or the refusal to the thread.
 
-**Trust boundary.** `publish.py` stops a bad *package*: one crafted by a compromised or prompt-injected khrbotnv. It is not the boundary against a misbehaving publisher *agent*, which could call git or the API directly. That boundary is the gateway, which holds the only write key and attaches it to this agent alone. The rules (`gateway-rules.md`, one set for the single bot account) narrow writes to the three endpoints the script uses, refuse every approve, merge and rebase endpoint for every agent, allow MRs only from `khr/*` as a Draft, and hold each write for a human approval. They cannot see which project, which refs a push updates, push options, or note text: those need GitLab-side settings (protected target branches, the bot's role), or publishing moved out of the agent into a host-side process, which is a core change. Inside the script, `WriteGuard` (`write_policy.py`) refuses any write outside the same allowlist or outside the verified plan, with a per-run budget.
+**Trust boundary.** `publish.py` stops a bad *package*: one crafted by a compromised or prompt-injected khrbotnv. It is not the boundary against a misbehaving publisher *agent*, which could call git or the API directly. That boundary is the gateway, which holds the only write key and attaches it to this agent alone. The rules (`gateway-rules.md`, one set for the single bot account) narrow writes to the three endpoints the script uses, refuse every approve, merge and rebase endpoint for every agent, allow MRs only from `codex/khrbot-*` as a Draft titled `Draft: khrbot: …`, and hold each write for a human approval. They cannot see which project, which refs a push updates, push options, or note text: those need GitLab-side settings (protected target branches, the bot's role), or publishing moved out of the agent into a host-side process, which is a core change. Inside the script, `WriteGuard` (`write_policy.py`) refuses any write outside the same allowlist or outside the verified plan, with a per-run budget.
 
 **Residual risk with a trusted publisher agent.** A compromised khrbotnv can choose which in-scope issue gets the note, and which job name (and so topic branch) its verified commits go to. It cannot publish unverified history, write outside the manifest projects, rewrite or force-push a branch, or touch an MR the publisher didn't create.
 

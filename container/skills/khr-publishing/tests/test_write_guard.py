@@ -20,7 +20,7 @@ from write_policy import WriteRefused, check_api, check_push
 
 HEAD = "a" * 40
 TIP = "b" * 40
-TOPIC = "khr/job-1/docs"
+TOPIC = "codex/khrbot-khrbot-production-p7-i5-note-40-c0ffee0c0ffe"
 URL = "https://gl.invalid/grp/docs.git"
 PLAN = {
     "pushes": [
@@ -38,7 +38,7 @@ PLAN = {
             "projectId": 11,
             "sourceBranch": TOPIC,
             "targetBranch": "main",
-            "title": "Draft: Add the enum",
+            "title": "Draft: khrbot: Add the enum",
         }
     ],
     "note": {"projectId": 7, "kind": "issue", "iid": 5, "body": "x"},
@@ -46,7 +46,7 @@ PLAN = {
 MR_BODY = {
     "source_branch": TOPIC,
     "target_branch": "main",
-    "title": "Draft: Add the enum",
+    "title": "Draft: khrbot: Add the enum",
     "remove_source_branch": False,
     "squash": False,
 }
@@ -130,6 +130,9 @@ class StaticPolicyTest(unittest.TestCase):
             {**MR_BODY, "remove_source_branch": True},
             {**MR_BODY, "squash": True},
             {**MR_BODY, "title": "Add the enum"},
+            {**MR_BODY, "title": "Draft: Add the enum"},
+            {**MR_BODY, "source_branch": "khr/job-1/docs"},
+            {**MR_BODY, "source_branch": "codex/khrbot-x-p7-i5-note-40-c0ffee"},
             {k: v for k, v in MR_BODY.items() if k != "squash"},
         ]
         for body in bad:
@@ -152,6 +155,26 @@ class StaticPolicyTest(unittest.TestCase):
         for refspec, lease in bad:
             with self.subTest(refspec=refspec), self.assertRaises(WriteRefused):
                 check_push(refspec, lease)
+
+    def test_continued_push_updates_an_existing_branch_only(self) -> None:
+        # The source branch of an owned MR: any plain name, leased on its tip.
+        for branch in ("feature/x", "codex/khrbot-old-name", TOPIC):
+            check_push(f"{HEAD}:refs/heads/{branch}", f"refs/heads/{branch}:{TIP}")
+        bad = [
+            ("feature/x", ""),  # no lease: it could create the branch
+            ("main", TIP),
+            ("master", TIP),
+            ("HEAD", TIP),
+            ("a/../main", TIP),
+            ("x.lock", TIP),
+            ("x//y", TIP),
+            ("-x", TIP),
+        ]
+        for branch, tip in bad:
+            with self.subTest(branch=branch), self.assertRaises(WriteRefused):
+                check_push(f"{HEAD}:refs/heads/{branch}", f"refs/heads/{branch}:{tip}")
+        with self.assertRaises(WriteRefused):
+            check_push(f"{HEAD}:refs/tags/v1", f"refs/tags/v1:{TIP}")
 
 
 class GuardTest(unittest.TestCase):
@@ -179,8 +202,8 @@ class GuardTest(unittest.TestCase):
             ("POST", "/projects/11/merge_requests/3/notes", {"body": "x"}),
             ("POST", "/projects/12/merge_requests", MR_BODY),
             ("POST", MRS, {**MR_BODY, "target_branch": "master"}),
-            ("POST", MRS, {**MR_BODY, "title": "Draft: Other"}),
-            ("POST", MRS, {**MR_BODY, "source_branch": "khr/job-2/docs"}),
+            ("POST", MRS, {**MR_BODY, "title": "Draft: khrbot: Other"}),
+            ("POST", MRS, {**MR_BODY, "source_branch": TOPIC.replace("note-40", "note-41")}),
         ]
         for method, path, body in cases:
             with self.subTest(path=path, body=body), self.assertRaises(PublishError):
