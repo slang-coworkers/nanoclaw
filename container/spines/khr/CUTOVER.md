@@ -18,7 +18,7 @@ Before stage A, the operator exports each policy to a file in the install's loca
 | Role | Does |
 |---|---|
 | **Owner** | Decides each gate. Gives each explicit OK. Approves held gateway requests. Posts all human messages (Jira, Slack, GitLab) by hand. |
-| **Eric** | Runs the source bot: stop, drain, `backup-state`, the boundary migration and the restart on rollback. Closes or finishes his open Draft MRs before C1. |
+| **Eric** | Runs the source bot: stop, drain, `backup-state`, the boundary migration and the restart on rollback. Leaves his open MRs as they are: khr adopts them (F5). |
 | **Operator** | Works on the box only through the operator's tmux pane, after the hostname guard. Runs intake, handover, `ncl` and gateway commands for the khr install only. |
 
 ## Rules for every stage
@@ -105,9 +105,12 @@ The nightly `khr-supervise` report covers A3 to A5: it runs the shadow compariso
 - a job that ends `failed` or `blocked`;
 - a complete job with no changed repository;
 - a synthetic backup with one owed reply;
-- an acknowledgement in the configured `ackStyle`, once (F4): a started request gets the source bot's status note before the job's own reply, edited to the final state, and a request the source bot already acknowledged keeps its note.
+- an acknowledgement in the configured `ackStyle`, once (F4): a started request gets the source bot's status note before the job's own reply, edited to the final state, and a request the source bot already acknowledged keeps its note;
+- a follow-up on a source-bot MR, once on a Draft MR and once on a ready MR (F5): new commits fast-forward the MR's own branch, and its draft state, title and description stay unchanged;
+- a follow-up on the issue of a source-bot change set (F5): it continues that change set's MRs;
+- a request on an MR that a person opened (F5): a new Draft MR from a new `codex/khrbot-…` branch, a reply in the request's discussion, and the person's branch unchanged.
 
-Verify each feature: F1 marks each handled to-do done. F2 posts the owed reply once. F3 posts one STE reply for each request that ends without a publish. F4 posts the acknowledgement in the configured style, once, never after the final reply, and edits the status note's `Job status:` line to the final state. Verify each protection: a merge, a push to a target branch and an approval by the bot account are refused by GitLab, also when the gateway rule is removed for the test.
+Verify each feature: F1 marks each handled to-do done. F2 posts the owed reply once. F3 posts one STE reply for each request that ends without a publish. F4 posts the acknowledgement in the configured style, once, never after the final reply, and edits the status note's `Job status:` line to the final state. F5 pushes only leased fast-forwards to bot-owned MR branches in the change set, and never to a person's branch. Verify each protection: a merge, a push to a target branch and an approval by the bot account are refused by GitLab, also when the gateway rule is removed for the test.
 
 Then run the rollback drill.
 
@@ -139,13 +142,15 @@ Do this on the day before the cutover, and again at the start of the freeze wind
   - **F1:** the publisher marks the bot's to-dos done (PORT.md: this moves to the publisher at cutover).
   - **F2:** the publisher posts the replies that the handover manifest lists as owed, each once, with a marker check first.
   - **F3:** a request that ends without a publish gets one STE reply on GitLab: an intake rejection (for example a model override), a `failed` or `blocked` job, and a complete job with no change.
+  - **F5:** follow-ups on any MR the bot account owns, as the source bot does: a follow-up adds commits to the change set's open MRs (draft or ready) with a leased fast-forward of their branch, and never changes draft state, title or description. The change set is the handover manifest's `publications` (the C3 copy at `<khr-publisher group>/khr-handover.json`) plus the MRs khr created, and each MR is checked again on GitLab before a push. New work uses the source bot's branch scheme (`codex/khrbot-<deploymentId>-<short id>-<digest>`) and title (`Draft: khrbot: …`). A request on a person's MR starts a new Draft MR and never touches the person's branch.
   - **F4:** each request intake starts gets one acknowledgement, as the source bot's users expect, in the publisher manifest's `ackStyle` (`note`, `emoji` or `note+emoji`): the source bot's own status note (its `deploymentId`, default `khrbot-production`), edited as the job moves on, and its open status notes taken over (`KHR_REPLIES owed`). It is not an answer.
 - [ ] **GitLab protections** (owner decision), on each real target project and on the scratch project:
   - **G1:** each target branch is protected. The bot account is in neither "allowed to merge" nor "allowed to push and merge".
   - **G2:** the MR approval rules exclude approvals by the bot account.
   - **G3:** the bot account has the Developer role, not higher.
 - [ ] The stage C gateway policy is ready in the khr gateway, not active. It permits only the endpoints that F1 to F4 and the publisher use. The write key is attached to `khr-publisher` alone, selective mode. Approval is required for each note `POST` and status note `PUT` on real projects.
-- [ ] Eric closed or finished each of his open Draft MRs (default decision). The khr publisher treats them as owned by someone else, so a follow-up on one would fail.
+- [ ] Eric's open MRs stay open (F5 adopts them). The publisher and writer manifests have the same `deploymentId` as the source bot (default `khrbot-production`) and `identity` set to the bot account's name and email, so branch names and commit authors continue unchanged.
+- [ ] The gateway rules from `gateway-rules.json` (MR source `codex/khrbot-*`, title `Draft: khrbot: …`) are applied on the khr gateway.
 - [ ] The publisher manifest names the scratch project and the real projects. `publishEnabled` is `false` until C7.
 - [ ] Production intake config sets `replyGroupDir` to the `khr-publisher` group folder. Without it, intake rejections that the author can fix get no reply (F3), and started requests get no acknowledgement (F4).
 - [ ] A scheduled task in the `khr-publisher` group sends `KHR_REPLIES rejections`. Nothing else empties the rejection queue.
@@ -164,7 +169,7 @@ The freeze window starts at C1 and ends at C9. During the freeze window, no bot 
 | C0 | Owner | Post message M1 (freeze notice). | Message posted. | None needed. |
 | C1 | Eric | Stop polling. Let the worker finish running jobs. | The source bot logs no new poll. | Eric starts polling again. |
 | C2 | Eric | When the worker is idle, stop the service. Run `backup-state`. Give the backup file to the operator. | The source service is stopped. One backup file. | Eric starts the service. His state is unchanged. |
-| C3 | Operator | `handover.py inspect --state <backup>`. Then `export` and `validate_manifest.py`. Store the manifest outside any checkout, and put a copy at `<khr-publisher group>/khr-handover.json` for F2. | `inspect` shows no problems. Open work is zero: no `queued`, `running` or `publish-pending` job. Owed replies are listed; F2 posts them after C9. `validate_manifest.py` passes. Fallback, only if F2 fails in stage B: require zero owed replies here. | If open work is not zero: Eric restarts the bot, drains it, and repeats C1 to C3. |
+| C3 | Operator | `handover.py inspect --state <backup>`. Then `export` and `validate_manifest.py`. Store the manifest outside any checkout, and put a copy at `<khr-publisher group>/khr-handover.json` for F2 and F5 (its `publications` are the source bot's change sets). | `inspect` shows no problems. Open work is zero: no `queued`, `running` or `publish-pending` job. Owed replies are listed; F2 posts them after C9. `validate_manifest.py` passes. Fallback, only if F2 fails in stage B: require zero owed replies here. | If open work is not zero: Eric restarts the bot, drains it, and repeats C1 to C3. |
 | C4 | Operator | Stop the shadow intake daemon. Set the production intake config `activationAfter` to the manifest's boundary. Run `intake.py import-handled --manifest <manifest>` on the fresh state. Then `poll --dry-run`. | `status` shows the import and zero `handover-open`. The dry run lists no request that the manifest handled. A request created before C1 that the source's last poll missed is valid takeover work. Reconcile by note id, not by the C1 time. | Delete the fresh production state. Go to "Hand back to Eric". |
 | C5 | Operator | Token swap: activate the stage C policy (writes to the scratch project only). Attach the write key to `khr-publisher`. The writer groups keep only the read-only key. | The khr gateway shows the write key on `khr-publisher` only. A `GET /api/v4/user` through the gateway returns the bot account. An approve call is blocked. A write to a real project is denied. | Detach the write key. Restore the stage A policy. |
 | C6 | Operator | Keep production intake stopped. With publishing off, let the shadow and rehearsal hand-offs to the publisher finish. Use only the rehearsal intake for C8. | No shadow or rehearsal package waits for the publisher. A write to a real project is denied. | Stop the rehearsal intake. Rollback from C5. |
@@ -221,5 +226,5 @@ The owner posts these by hand. Replace the text in angle brackets.
 
 ## Open items
 
-- F1 to F4 must be merged before stage B starts.
+- F1 to F5 must be merged before stage B starts.
 - The source bot cannot read khr's reply marker. Rollback needs the rehearsed offline boundary migration (config and metadata). Never reset the source database to change the boundary.

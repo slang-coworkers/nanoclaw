@@ -305,8 +305,13 @@ def render_reply(
     if changed:
         lines.append("**Changes:**" if publish_form else "**Would publish:**")
         for r in changed:
+            # A continued MR keeps its own branch and its draft or ready state.
+            cont = r.get("continues")
+            what, branch = (
+                ("MR", cont["sourceBranch"]) if cont else ("Draft MR", r["topicBranch"])
+            )
             lines.append(
-                f"- {_code(r['projectPath'])}: Draft MR from {_code(r['topicBranch'])}, "
+                f"- {_code(r['projectPath'])}: {what} from {_code(branch)}, "
                 f"{len(r['commits'])} commit(s)."
             )
             if r.get("reportSummary", "").strip():
@@ -420,12 +425,16 @@ def finish(job_root: Path) -> dict[str, Any]:
     result_dir.mkdir(exist_ok=True)
     if not problems:
         for r in changed:
+            # The worktree is on a job-local branch; the bundle names the job's
+            # public branch (the cache's ref for it is only ever set here).
+            topic_ref = f"refs/heads/{r['topicBranch']}"
+            git(r["path"], "update-ref", topic_ref, r["head"])
             git(
                 r["path"],
                 "bundle",
                 "create",
                 str(result_dir / f"{r['name']}.bundle"),
-                r["topicBranch"],
+                topic_ref,
                 f"^{r['base']}",
             )
             (result_dir / f"{r['name']}.patch").write_text(
@@ -443,19 +452,23 @@ def finish(job_root: Path) -> dict[str, Any]:
         "draftTitle": title,
         "repositories": [
             {
-                k: r[k]
-                for k in (
-                    "name",
-                    "projectPath",
-                    "path",
-                    "targetBranch",
-                    "base",
-                    "head",
-                    "topicBranch",
-                    "changed",
-                    "commits",
-                    "problems",
-                )
+                **{
+                    k: r[k]
+                    for k in (
+                        "name",
+                        "projectPath",
+                        "path",
+                        "targetBranch",
+                        "base",
+                        "head",
+                        "topicBranch",
+                        "changed",
+                        "commits",
+                        "problems",
+                    )
+                },
+                # The existing MR this repository's commits go to (an MR follow-up).
+                **({"continues": r["continues"]} if r.get("continues") else {}),
             }
             for r in repos
         ],

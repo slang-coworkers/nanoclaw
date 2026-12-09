@@ -55,6 +55,7 @@ class FakeGitLab:
         self.calls: list[tuple[str, str, dict | None]] = []
         self.mrs: list[dict] = []
         self.notes: list[dict] = []
+        self.missing_notes: set[int] = set()
 
     def __call__(self, method: str, path: str, body: dict | None) -> object:
         self.calls.append((method, path, body))
@@ -62,7 +63,7 @@ class FakeGitLab:
         if method == "GET" and bare == "/projects/7":
             return {"id": 7, "visibility": self.visibility}
         if method == "GET" and bare == "/projects/7/issues/5":
-            return {"iid": 5}
+            return {"iid": 5, "title": "Add the enum"}
         if method == "GET" and bare == "/projects/grp%2Fdocs":
             return {
                 "id": 11,
@@ -75,6 +76,10 @@ class FakeGitLab:
             return list(self.mrs) if "page=1" in path else []
         if method == "GET" and bare.endswith("/notes"):
             return list(self.notes) if "page=1" in path else []
+        if method == "GET" and bare.rsplit("/", 2)[-2:-1] == ["notes"]:
+            nid = int(bare.rsplit("/", 1)[1])  # the request's trigger note
+            if nid not in self.missing_notes:
+                return {"id": nid}
         if method == "POST" and bare == "/projects/11/merge_requests":
             mr = {
                 "iid": 3 + len(self.mrs),
@@ -110,7 +115,8 @@ class Fixture:
         sh(root, "git", "clone", "-q", "--bare", str(src), str(self.remote))
         self.wt = root / "wt"
         sh(root, "git", "clone", "-q", str(self.remote), str(self.wt))
-        self.topic = "khr/job-1/docs"
+        self.request = {"project_id": 7, "kind": "issue", "iid": 5, "note_id": 40}
+        self.topic = khrjob.topic_branch(self.request, khrjob.DEFAULT_DEPLOYMENT)
         sh(self.wt, "git", "checkout", "-q", "-b", self.topic)
         self.c1 = commit(self.wt, "spec.adoc", "v2\n")
         self.c2 = commit(self.wt, "spec.adoc", "v3\n")
@@ -135,6 +141,13 @@ class Fixture:
 
     def write_manifest(self) -> None:
         (self.root / "manifest.json").write_text(json.dumps(self.manifest))
+
+    def use_request(self, request: dict) -> None:
+        """Package for ``request`` from now on: it has its own job branch name."""
+        old = self.topic
+        self.request = request
+        self.topic = khrjob.topic_branch(request, khrjob.DEFAULT_DEPLOYMENT)
+        sh(self.wt, "git", "branch", "-m", old, self.topic)
 
     def package(self, head: str | None = None, **over) -> tuple[Path, str]:
         head = head or sh(self.wt, "git", "rev-parse", "HEAD")
@@ -166,7 +179,7 @@ class Fixture:
         }
         (job / "outcome.json").write_text(json.dumps(outcome))
         (job / "request.json").write_text(
-            json.dumps({"project_id": 7, "kind": "issue", "iid": 5, "command": "x"})
+            json.dumps({**self.request, "command": "x"})
         )
         (result / "note.md").write_text(self.note)
         (result / "docs.bundle").unlink(missing_ok=True)
@@ -238,7 +251,7 @@ class PackageTest(unittest.TestCase):
                 ["docs.bundle", "note.md", "outcome.json", "request.json"],
             )
             req = json.loads(tar.extractfile("request.json").read())
-        self.assertEqual(req, {"iid": 5, "kind": "issue", "project_id": 7})
+        self.assertEqual(req, {"iid": 5, "kind": "issue", "note_id": 40, "project_id": 7})
 
     def test_only_complete_outcomes_are_packaged(self) -> None:
         self.f.package()
@@ -283,7 +296,7 @@ class PublishTest(unittest.TestCase):
         p = self.plan_of(sha)
         self.assertEqual(p["pushes"][0]["head"], self.f.c2)
         self.assertIsNone(p["pushes"][0]["remoteTopic"])
-        self.assertEqual(p["mergeRequests"][0]["title"], "Draft: Add the enum")
+        self.assertEqual(p["mergeRequests"][0]["title"], "Draft: khrbot: Add the enum")
         self.assertEqual(p["note"]["kind"], "issue")
 
     def test_execute_needs_the_manifest_switch(self) -> None:
@@ -524,7 +537,7 @@ class PublishTest(unittest.TestCase):
             {
                 "outcome.json": json.dumps(outcome).encode(),
                 "request.json": json.dumps(
-                    {"project_id": 7, "kind": "issue", "iid": 6}
+                    {"project_id": 7, "kind": "issue", "iid": 6, "note_id": 40}
                 ).encode(),
             },
         )
@@ -608,11 +621,17 @@ class PublishTest(unittest.TestCase):
         pkg, sha = self.f.package()
         self.refused(pkg, sha, "was not pushed by this publisher")
 
-    def test_mr_note_needs_owned_mr(self) -> None:
+    def test_missing_mr_note_target_refused(self) -> None:
         pkg, _ = self.f.package()
-        req = {"project_id": 7, "kind": "mr", "iid": 42}
+        req = {"project_id": 7, "kind": "mr", "iid": 42, "note_id": 40}
+        req["discussion_id"] = "d1"
         sha = retar(pkg, {"request.json": json.dumps(req).encode()})
         self.refused(pkg, sha, "404")
+
+    def test_note_target_without_the_trigger_note_refused(self) -> None:
+        self.api.missing_notes.add(40)
+        pkg, sha = self.f.package()
+        self.refused(pkg, sha, "notes/40 -> 404")
 
     # --- writing (ASD-STE100) ---------------------------------------------------------
 
@@ -806,7 +825,9 @@ class PublishTest(unittest.TestCase):
         )
         pkg, sha = self.f.package(draftTitle=title)
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
-        self.assertEqual(self.plan_of(sha)["mergeRequests"][0]["title"], title)
+        # The MR title is the issue title; the summary line is only checked.
+        mr = self.plan_of(sha)["mergeRequests"][0]
+        self.assertEqual(mr["title"], "Draft: khrbot: Add the enum")
 
     # Codex round-3 examples, in the packaged note.
     ROUND3 = (
@@ -1054,5 +1075,334 @@ class PublishTest(unittest.TestCase):
         self.assertIn('"status": "refused"', out.getvalue())
 
 
-if __name__ == "__main__":
-    unittest.main()
+# --- follow-ups that continue an existing MR of the change set ----------------------
+
+EARLIER = {"project_id": 7, "kind": "issue", "iid": 5, "note_id": 30}
+MR_URL = "https://gl.invalid/grp/docs/-/merge_requests/8"
+
+
+class OwnedLab(FakeGitLab):
+    """FakeGitLab plus the repository project by id, its MRs, protections and discussions."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.project = {
+            "id": 11,
+            "visibility": "private",
+            "path_with_namespace": "grp/docs",
+            "default_branch": "main",
+        }
+        self.owned: dict[int, dict] = {}
+        self.protected: list[dict] = []
+
+    def __call__(self, method: str, path: str, body: dict | None) -> object:
+        bare = path.split("?")[0]
+        if method == "GET" and bare == "/projects/11":
+            return dict(self.project)
+        if method == "GET" and bare == "/projects/11/protected_branches":
+            return list(self.protected) if "page=1" in path else []
+        if method == "GET" and bare.startswith("/projects/11/merge_requests/"):
+            rest = bare.removeprefix("/projects/11/merge_requests/").split("/")
+            mr = self.owned.get(int(rest[0]))
+            if mr is not None and len(rest) == 1:
+                return {**mr, "title": "Fix the enum"}
+            if mr is not None and rest[1:] == ["discussions"]:
+                return [{"id": "d1", "notes": [{"id": 40}]}] if "page=1" in path else []
+            if mr is not None and rest[1:] == ["discussions", "d1"]:
+                return {"id": "d1", "notes": list(self.notes)}
+        return super().__call__(method, path, body)
+
+
+class ContinueTest(unittest.TestCase):
+    """A follow-up adds commits to the branch of an MR of its change set."""
+
+    def setUp(self) -> None:
+        self.f = Fixture()
+        self.api = OwnedLab()
+        self.root = Path(self.f.manifest["publishRoot"])
+        self.root.mkdir(parents=True)
+        # An earlier job of the same issue left MR !8 on its branch, at c1.
+        self.branch = khrjob.topic_branch(EARLIER, khrjob.DEFAULT_DEPLOYMENT)
+        sh(self.f.wt, "git", "push", "-q", "origin", f"{self.f.c1}:refs/heads/{self.branch}")
+        self.api.owned[8] = {
+            "iid": 8,
+            "state": "opened",
+            "draft": False,
+            "author": {"id": ME},
+            "source_project_id": 11,
+            "target_project_id": 11,
+            "source_branch": self.branch,
+            "target_branch": "main",
+            "sha": self.f.c1,
+            "merge_when_pipeline_succeeds": False,
+            "web_url": MR_URL,
+        }
+
+    def tearDown(self) -> None:
+        self.f.tmp.cleanup()
+
+    def record(self, thread: str = "p7:issue:5", iid: int = 8) -> None:
+        publish.append_log(
+            self.root,
+            {
+                "kind": "mr",
+                "projectId": 11,
+                "iid": iid,
+                "sourceBranch": self.branch,
+                "thread": thread,
+            },
+        )
+
+    def handover(self, deployment: str = "khrbot-production") -> None:
+        job = f"{deployment}:p7:issue-note:30"
+        doc = {
+            "schema": "khr-handover/1",
+            "source": {
+                "deploymentId": deployment,
+                "stateSha256": "0" * 64,
+                "exportedAt": "2030-01-01T00:00:00Z",
+                "sourceSchema": "1",
+            },
+            "activationAfter": "2030-01-01T00:00:00+00:00",
+            "account": {"username": "bot", "userId": ME},
+            "requests": [
+                {
+                    "projectId": 7,
+                    "noteableType": "Issue",
+                    "noteableIid": 5,
+                    "noteId": 30,
+                    "jobId": job,
+                    "state": "done",
+                    "replyNoteId": None,
+                    "topicBranch": None,
+                    "mergeRequestIid": None,
+                }
+            ],
+            "pendingReplies": [],
+            "publications": [
+                {
+                    "jobId": job,
+                    "projectId": 11,
+                    "repository": "docs",
+                    "topicBranch": self.branch,
+                    "targetBranch": "main",
+                    "committedSha": self.f.c1,
+                    "pushed": True,
+                    "mergeRequestIid": 8,
+                    "status": "mr-open",
+                }
+            ],
+            "replyMarkerPattern": publish.validate_manifest.REPLY_MARKER_PATTERN,
+        }
+        self.assertEqual(publish.validate_manifest.validate(doc), [])
+        (self.root / publish.HANDOVER_NAME).write_text(json.dumps(doc))
+
+    def package(self, **cont) -> tuple[Path, str]:
+        pkg, _ = self.f.package()
+        outcome = self.f.outcome()
+        repo = outcome["repositories"][0]
+        repo.update(base=self.f.c1, commits=[{"sha": self.f.c2, "subject": "x"}])
+        repo["continues"] = {
+            "mergeRequestIid": 8,
+            "sourceBranch": self.branch,
+            "head": self.f.c1,
+            **cont,
+        }
+        sha = retar(pkg, {"outcome.json": json.dumps(outcome).encode()})
+        return pkg, sha
+
+    def run_(self, pkg: Path, sha: str, execute: bool = True) -> dict:
+        args = argparse.Namespace(package=str(pkg), sha256=sha, execute=execute)
+        return publish.run(args, self.api, str(self.f.root / "manifest.json"))
+
+    def refused(self, needle: str, pkg_sha=None) -> None:
+        pkg, sha = pkg_sha or self.package()
+        with self.assertRaises(PublishError) as ctx:
+            self.run_(pkg, sha)
+        self.assertIn(needle, str(ctx.exception))
+        self.assertEqual(self.api.writes(), [])
+        self.assertEqual(self.remote(self.branch), self.f.c1)
+
+    def remote(self, branch: str) -> str:
+        return subprocess.run(
+            ["git", "-C", str(self.f.remote), "rev-parse", "-q", "--verify", branch],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout.strip()
+
+    def test_recorded_mr_of_the_issue_is_continued(self) -> None:
+        self.record()
+        pkg, sha = self.package()
+        result = self.run_(pkg, sha)
+        self.assertEqual(result["status"], "published")
+        self.assertEqual(result["mergeRequests"], [{"repository": "docs", "iid": 8, "webUrl": MR_URL}])
+        # A fast-forward of the MR's own branch; no new branch, no MR created.
+        self.assertEqual(self.remote(self.branch), self.f.c2)
+        self.assertEqual(self.remote(self.f.topic), "")
+        self.assertEqual(self.api.writes(), [("POST", "/projects/7/issues/5/notes")])
+        self.assertIn(MR_URL, self.api.notes[0]["body"])
+
+    def test_handover_publication_is_continued(self) -> None:
+        self.handover()
+        pkg, sha = self.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "published")
+        self.assertEqual(self.remote(self.branch), self.f.c2)
+
+    def test_retry_after_the_mr_merged_returns_the_recorded_result(self) -> None:
+        self.record()
+        pkg, sha = self.package()
+        self.run_(pkg, sha)
+        self.api.owned[8]["state"] = "merged"
+        again = self.run_(pkg, sha)
+        self.assertTrue(again["repeat"])
+        self.assertEqual(again["status"], "published")
+
+    def test_mr_request_continues_its_own_mr_without_a_record(self) -> None:
+        req = {"project_id": 11, "kind": "mr", "iid": 8, "note_id": 40}
+        self.f.manifest["jobRepositories"] = {"11": ["docs"]}
+        self.f.write_manifest()
+        self.f.use_request({**req, "discussion_id": "d1"})
+        pkg, sha = self.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "published")
+        self.assertEqual(self.remote(self.branch), self.f.c2)
+        self.assertEqual(
+            self.api.writes(),
+            [("POST", "/projects/11/merge_requests/8/discussions/d1/notes")],
+        )
+
+    def mr_request_on_a_persons_mr(self) -> None:
+        self.api.owned[8]["author"] = {"id": ME + 1}
+        self.f.manifest["jobRepositories"] = {"11": ["docs"]}
+        self.f.write_manifest()
+        req = {"project_id": 11, "kind": "mr", "iid": 8, "note_id": 40}
+        self.f.use_request({**req, "discussion_id": "d1"})
+
+    def test_request_on_a_persons_mr_opens_a_new_draft_mr(self) -> None:
+        self.mr_request_on_a_persons_mr()
+        pkg, sha = self.f.package()
+        result = self.run_(pkg, sha)
+        self.assertEqual(result["status"], "published")
+        # A new branch and Draft MR; the person's branch is untouched.
+        self.assertEqual(self.remote(self.f.topic), self.f.c2)
+        self.assertEqual(self.remote(self.branch), self.f.c1)
+        self.assertEqual(
+            self.api.writes(),
+            [
+                ("POST", "/projects/11/merge_requests"),
+                ("POST", "/projects/11/merge_requests/8/discussions/d1/notes"),
+            ],
+        )
+        created = [b for m, p, b in self.api.calls if m == "POST" and p.endswith("requests")]
+        self.assertEqual(created[0]["title"], "Draft: khrbot: Fix the enum")
+        self.assertRegex(self.f.topic, r"^codex/khrbot-khrbot-production-p11-i8-mr-note-40-")
+
+    def sibling_of_the_tagged_mr(self, branch: str) -> tuple[Path, str]:
+        """An MR request on owned !9; !8 shares its branch but is recorded for another thread."""
+        if branch != self.branch:
+            sh(self.f.wt, "git", "push", "-q", "origin", f"{self.f.c1}:refs/heads/{branch}")
+            self.api.owned[8]["source_branch"] = branch
+            self.branch = branch
+        self.api.owned[9] = {**self.api.owned[8], "iid": 9, "target_branch": "dev"}
+        self.record(thread="p7:issue:6")
+        self.f.manifest["jobRepositories"] = {"11": ["docs"]}
+        self.f.write_manifest()
+        req = {"project_id": 11, "kind": "mr", "iid": 9, "note_id": 40}
+        self.f.use_request({**req, "discussion_id": "d1"})
+        return self.package()
+
+    def test_sibling_on_the_tagged_mrs_source_bot_branch_is_continued(self) -> None:
+        pkg, sha = self.sibling_of_the_tagged_mr(self.branch)
+        self.assertEqual(self.run_(pkg, sha)["status"], "published")
+        self.assertEqual(self.remote(self.branch), self.f.c2)
+
+    def test_sibling_on_another_shared_branch_name_is_refused(self) -> None:
+        # Only a source-bot branch names its request; any other shared name is not a link.
+        pkg, sha = self.sibling_of_the_tagged_mr("feature/enum")
+        self.refused("is not in the change set of this request", (pkg, sha))
+
+    def test_new_mrs_of_two_projects_on_one_branch_are_kept_apart(self) -> None:
+        mrs = [
+            {"projectId": 11, "sourceBranch": self.branch},
+            {"projectId": 12, "sourceBranch": self.branch},
+        ]
+        with mock.patch.object(
+            publish, "_preflight_mr", side_effect=lambda api, mr, me, log: {"p": mr["projectId"]}
+        ):
+            reuse = publish.preflight_new_mrs(self.api, mrs, ME, [])
+        self.assertEqual(
+            reuse, {(11, self.branch): {"p": 11}, (12, self.branch): {"p": 12}}
+        )
+
+    def test_persons_mr_is_never_continued(self) -> None:
+        self.mr_request_on_a_persons_mr()
+        self.record(thread="p11:mr:8")  # even a forged record of it does not help
+        self.refused("is not owned by the bot account")
+
+    def test_unrecorded_mr_is_refused(self) -> None:
+        self.refused("is not in the change set of this request")
+
+    def test_mr_of_another_thread_is_refused(self) -> None:
+        self.record(thread="p7:issue:6")
+        self.refused("is not in the change set of this request")
+
+    def test_closed_mr_is_refused(self) -> None:
+        self.record()
+        self.api.owned[8]["state"] = "closed"
+        self.refused("only an open MR is continued")
+
+    def test_mr_of_another_author_is_refused(self) -> None:
+        self.record()
+        self.api.owned[8]["author"] = {"id": ME + 1}
+        self.refused("is not owned by the bot account")
+
+    def test_mr_from_a_fork_is_refused(self) -> None:
+        self.record()
+        self.api.owned[8]["source_project_id"] = 12
+        self.refused("comes from another project")
+
+    def test_auto_merge_is_refused(self) -> None:
+        self.record()
+        self.api.owned[8]["merge_when_pipeline_succeeds"] = True
+        self.refused("merge when its pipeline succeeds")
+
+    def test_protected_branch_is_refused_by_wildcard(self) -> None:
+        self.record()
+        self.api.protected = [{"name": "release"}, {"name": "codex/*"}]
+        self.refused("is a protected branch")
+
+    def test_default_branch_is_refused(self) -> None:
+        self.record()
+        self.api.project["default_branch"] = self.branch
+        self.refused("its source branch is never continued")
+
+    def test_moved_branch_is_refused(self) -> None:
+        self.record()
+        other = self.f.root / "other"
+        sh(self.f.root, "git", "clone", "-q", "-b", self.branch, str(self.f.remote), str(other))
+        moved = commit(other, "spec.adoc", "a person's change\n", HUMAN)
+        sh(other, "git", "push", "-q", "origin", self.branch)
+        self.api.owned[8]["sha"] = moved
+        pkg, sha = self.package()
+        with self.assertRaisesRegex(PublishError, "moved since the job started"):
+            self.run_(pkg, sha)
+        self.assertEqual(self.api.writes(), [])
+
+    def test_mr_head_behind_its_branch_is_refused(self) -> None:
+        self.record()
+        self.api.owned[8]["sha"] = self.f.base
+        self.refused("is not at the MR head")
+
+    def test_mr_that_moves_after_verification_is_refused(self) -> None:
+        self.record()
+        pkg, sha = self.package()
+        self.assertEqual(self.run_(pkg, sha, execute=False)["status"], "verified")
+        plan = json.loads((self.root / "jobs" / sha[:16] / "plan.json").read_text())
+        self.api.owned[8]["sha"] = self.f.base  # the MR moved after the plan
+        with self.assertRaisesRegex(PublishError, "moved since verification"):
+            publish.execute(plan, self.root, self.api)
+        self.assertEqual(self.api.writes(), [])
+
+    def test_handover_for_another_deployment_is_refused(self) -> None:
+        self.handover(deployment="other-dep")
+        self.refused("is for another deployment")

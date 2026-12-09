@@ -39,12 +39,17 @@ Verification trusts nothing in the package:
   change set and repositories (no duplicates);
 - the note as posted (``safe_note(note.md)``) matches the exact grammar that
   ``finish_job.render_reply`` emits, its prose passes the khr STE allowlist and
-  the ASD-STE100 checker of the ``khr-ste-writing`` skill, and so does the Draft
-  MR title (the khrjob adapter, as in ``finish_job.py``; a local check, before
-  any GitLab call; a missing checker refuses the package);
-- every changed repository is in the manifest and the job's project scope, with the
-  derived ``khr/<job>/<repo>`` topic and the manifest's target-branch policy; both
-  projects are private on GitLab and the note's issue or MR exists;
+  the ASD-STE100 checker of the ``khr-ste-writing`` skill, and so does the
+  outcome's summary line (``draftTitle``; the khrjob adapter, as in
+  ``finish_job.py``; a local check, before any GitLab call; a missing checker
+  refuses the package);
+- the job branch is the source bot's name for the request,
+  ``codex/khrbot-<deployment>-<short id>-<digest>`` (``khrjob.topic_branch``),
+  the same in every repository; a new MR is titled ``Draft: khrbot: <title>``
+  with the request's issue or MR title, read from GitLab (``mr_title``);
+- every changed repository is in the manifest and the job's project scope, with
+  that branch and the manifest's target-branch policy; both projects are
+  private on GitLab, and the request's trigger note is on its issue or MR;
 - the project is fetched read-only. The bundle names exactly the topic at the
   outcome head. The base is on the remote target, or is a head this publisher
   pushed for that topic. A remote topic must be one this publisher pushed, and the
@@ -52,7 +57,19 @@ Verification trusts nothing in the package:
 - the commits between base and head are exactly the outcome's, none is a merge,
   every author and committer is the manifest identity, and every full commit
   message, read from the quarantined objects, passes the same STE check;
-- a note on an MR is allowed only on an MR this publisher created.
+- the note goes where the request was made, a person's MR too (the source bot
+  replied there); a person's MR is never continued and its branch never pushed;
+- a repository marked ``continues`` adds commits to the existing source branch
+  of an MR of the request's change set, as the source bot did ("it will only
+  add commits to an MR that it owns"): the MR the request was made on when the
+  bot account owns it, or an MR that the change-set record
+  (``change_set_records``: the source bot's handover publications and this
+  publisher's MRs) puts in the request's thread or, for an MR request, on that
+  MR's branch. Each is read again on GitLab (``check_owned_mr``). The bundle
+  names the job's branch; the push goes to the MR's branch, leased on its
+  verified tip, and is a fast-forward of commits by the manifest identity only.
+  A continued MR is never created, retitled, marked ready or draft, merged or
+  approved.
 
 Execution, in order, each step journaled (intent first, fsynced) in
 ``publish-log.jsonl``:
@@ -61,11 +78,12 @@ Execution, in order, each step journaled (intent first, fsynced) in
    recorded result and writes nothing;
 2. MR preflight before any write: every MR from the topic branch must be this
    publisher's own open Draft MR for the same target, created (or attempted) by
-   this publisher; a closed or merged one is never replaced;
+   this publisher; a closed or merged one is never replaced. Each continued MR
+   is read again and must still pass ``check_owned_mr`` at the verified head;
 3. ``git push --force-with-lease=<topic>:<verified tip or absent>`` of the head,
    so the server rejects the update if the topic moved since verification; the
    head was already proven to fast-forward that tip;
-4. reuse the Draft MR or create it;
+4. reuse the Draft MR or create it (a continued MR is only linked);
 5. post ``note.md`` (GitLab quick-action lines escaped) plus the MR links, with a
    marker; an existing note with the marker is never posted again.
 """
@@ -92,23 +110,33 @@ from typing import Any, Callable
 sys.path.insert(
     0, str(Path(__file__).resolve().parents[2] / "khr-job-prep" / "scripts")
 )
+sys.path.insert(
+    0, str(Path(__file__).resolve().parents[2] / "khr-handover" / "scripts")
+)
 
+import validate_manifest
 from khrjob import (
+    BRANCH,
     STE_SHOWN,
     JobError,
     SteCheck,
     commit_message_findings,
+    deployment_id,
     git_env,
     load_ste_checker,
     note_findings,
     now_iso,
     read_json,
     ste_title_findings,
+    topic_branch,
     write_json,
 )
 from write_policy import (
     ACK_EMOJI,
+    CONTINUED_REF,
     MAX_WRITES_PER_RUN,
+    MR_TITLE_PREFIX,
+    NEVER_CONTINUED,
     WriteRefused,
     check_api,
     check_push,
@@ -124,7 +152,6 @@ READ_TIMEOUT = 60
 # A write may be held at the gateway for a human approval (gateway-rules.md, stages C1 and C2).
 WRITE_TIMEOUT = 900
 _BUNDLE = re.compile(r"^[A-Za-z0-9._-]{1,128}\.bundle$")
-_SAFE = re.compile(r"[^A-Za-z0-9._-]+")
 _JOB = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _SHA = re.compile(r"^[0-9a-f]{40}$")
 _BRANCH = re.compile(r"^(?!-)(?!.*\.\.)(?!.*//)[A-Za-z0-9._/-]{1,200}(?<![/.])$")
@@ -703,12 +730,15 @@ def check_note_target(
     iid: int,
     own_mr: bool,
     note_id: int | None = None,
-) -> None:
-    """The note target is in the job scope, private, and exists.
+    me: int | None = None,
+) -> dict[str, Any]:
+    """The note target is in the job scope, private, and exists; it is returned.
 
-    With ``own_mr``, an MR target must be one this publisher created (the target
-    comes from a package, which khrbotnv chose). With ``note_id``, that note must
-    exist on the target (a template reply goes only where a request was made).
+    With ``own_mr``, an MR target must be one this publisher created, or, given
+    the bot account's id ``me``, one that account authored (the source bot's MRs
+    belong to the same account). The target comes from a package, which
+    khrbotnv chose. With ``note_id``, that note must exist on the target (a
+    template reply goes only where a request was made).
     """
     if manifest.get("jobRepositories", {}).get(str(pid)) is None:
         raise PublishError(f"project {pid} is not in the manifest's job scope")
@@ -719,21 +749,162 @@ def check_note_target(
     target_obj = api("GET", f"{_project(pid)}/{coll}/{iid}", None)
     if not isinstance(target_obj, dict) or target_obj.get("iid") != iid:
         raise PublishError(f"{kind} {iid} does not exist in project {pid}")
-    if (
-        own_mr
-        and kind == "mr"
-        and not any(
-            e.get("kind") == "mr" and e.get("projectId") == pid and e.get("iid") == iid
-            for e in log
-        )
-    ):
+    if own_mr and kind == "mr" and not mr_owned(log, pid, target_obj, me):
         raise PublishError(
-            f"MR !{iid} in project {pid} was not created by this publisher"
+            f"MR !{iid} in project {pid} is not owned by the bot account"
         )
     if note_id is not None:
         found = api("GET", f"{_project(pid)}/{coll}/{iid}/notes/{note_id}", None)
         if not isinstance(found, dict) or found.get("id") != note_id:
             raise PublishError(f"note {note_id} is not on {kind} {iid}")
+    return target_obj
+
+
+def mr_title(source: dict[str, Any]) -> str:
+    """``Draft: khrbot: <the issue or MR title>``, as the source bot titled its MRs.
+
+    The title is the request's own issue or MR title, read from GitLab, on one
+    line and cut to GitLab's 255 characters.
+    """
+    text = " ".join(str(source.get("title") or "").split())
+    if not text:
+        raise PublishError("the request's issue or MR has no title")
+    return (MR_TITLE_PREFIX + text)[:255]
+
+
+def mr_owned(
+    log: list[dict[str, Any]], pid: int, mr: dict[str, Any], me: int | None
+) -> bool:
+    """Whether the MR is this publisher's (journal) or authored by the bot account ``me``."""
+    if any(
+        e.get("kind") == "mr" and e.get("projectId") == pid and e.get("iid") == mr["iid"]
+        for e in log
+    ):
+        return True
+    return me is not None and (mr.get("author") or {}).get("id") == me
+
+
+# --- owned MRs: what a follow-up may continue -------------------------------------
+
+#: The source bot's handover manifest, copied here at cutover (CUTOVER.md C3).
+HANDOVER_NAME = "khr-handover.json"
+
+
+def change_set_records(
+    root: Path, log: list[dict[str, Any]], manifest: dict[str, Any], me: int
+) -> list[dict[str, Any]]:
+    """The record of which MR belongs to which thread's change set.
+
+    Two sources, both written by the bot account's own publishers: the source
+    bot's publications in the handover manifest (``<root>/khr-handover.json``,
+    validated; it must be for this account and this deployment), and the MRs
+    this publisher created. Each record is ``{projectId, iid, sourceBranch,
+    thread}``, ``thread`` being ``p<P>:<issue|mr>:<iid>`` of the request that
+    created the MR. A record says nothing about the MR now: every use reads the
+    MR on GitLab again (``check_owned_mr``).
+    """
+    records = [
+        {k: e[k] for k in ("projectId", "iid", "sourceBranch", "thread")}
+        for e in log
+        if e.get("kind") == "mr"
+        and isinstance(e.get("thread"), str)
+        and _positive(e.get("projectId"))
+        and _positive(e.get("iid"))
+    ]
+    path = root / HANDOVER_NAME
+    if not path.exists():
+        return records
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise PublishError(f"{HANDOVER_NAME} cannot be read: {exc}") from None
+    problems = validate_manifest.validate(doc)
+    if problems:
+        raise PublishError(f"{HANDOVER_NAME} is not valid: {problems[:3]}")
+    if doc["account"]["userId"] != me:
+        raise PublishError(f"{HANDOVER_NAME} is for another account")
+    try:
+        dep = deployment_id(manifest)
+    except JobError as exc:
+        raise PublishError(str(exc)) from None
+    if doc["source"]["deploymentId"] != dep:
+        raise PublishError(f"{HANDOVER_NAME} is for another deployment than {dep}")
+    requests = {r["jobId"]: r for r in doc["requests"] if r.get("jobId")}
+    for pub in doc["publications"]:
+        req = requests.get(pub["jobId"])
+        if pub["mergeRequestIid"] is None or req is None:
+            continue
+        kind = "issue" if req["noteableType"] == "Issue" else "mr"
+        records.append(
+            {
+                "projectId": pub["projectId"],
+                "iid": pub["mergeRequestIid"],
+                "sourceBranch": pub["topicBranch"],
+                "thread": f"p{req['projectId']}:{kind}:{req['noteableIid']}",
+            }
+        )
+    return records
+
+
+def _protected(api: Api, project_id: int, branch: str) -> bool:
+    """Whether any protected-branch rule of the project (``*`` wildcards included) names ``branch``."""
+    for rule in _list(api, f"{_project(project_id)}/protected_branches"):
+        parts = str(rule.get("name", "")).split("*")
+        if re.fullmatch(".*".join(re.escape(p) for p in parts), branch, re.DOTALL):
+            return True
+    return False
+
+
+def check_owned_mr(
+    api: Api,
+    project: dict[str, Any],
+    iid: int,
+    me: int,
+    branch: str | None = None,
+    target: str | None = None,
+) -> dict[str, Any]:
+    """The open MR ``!iid`` of ``project`` that the bot account owns, read from GitLab.
+
+    The source bot's contract: it adds commits only to an MR that it owns. So an
+    MR is continued only when it is open, its author is this account, it comes
+    from the same project (no fork), no merge is set to run when its pipeline
+    succeeds, and its source branch is a plain branch name that is not the
+    target, not the project's default branch, not ``main``/``master`` and not
+    protected by any rule. Draft or ready does not matter. ``branch`` and
+    ``target`` pin the branches the plan named. Raises ``PublishError``.
+    """
+    pid = project["id"]
+    mr = api("GET", f"{_project(pid)}/merge_requests/{iid}", None)
+    if not isinstance(mr, dict) or mr.get("iid") != iid:
+        raise PublishError(f"MR !{iid} does not exist in project {pid}")
+    source = mr.get("source_branch")
+    if mr.get("state") != "opened":
+        raise PublishError(
+            f"MR !{iid} is {mr.get('state')}; only an open MR is continued"
+        )
+    if (mr.get("author") or {}).get("id") != me:
+        raise PublishError(f"MR !{iid} is not owned by the bot account")
+    if mr.get("source_project_id") != pid or mr.get("target_project_id") != pid:
+        raise PublishError(f"MR !{iid} comes from another project")
+    if mr.get("merge_when_pipeline_succeeds"):
+        raise PublishError(f"MR !{iid} is set to merge when its pipeline succeeds")
+    if (
+        not isinstance(source, str)
+        or not CONTINUED_REF.match(f"refs/heads/{source}")
+        or source in NEVER_CONTINUED
+        or source == mr.get("target_branch")
+        or source == project.get("default_branch")
+    ):
+        raise PublishError(f"MR !{iid}: its source branch is never continued")
+    if branch is not None and source != branch:
+        raise PublishError(f"MR !{iid} no longer comes from {branch}")
+    if target is not None and mr.get("target_branch") != target:
+        raise PublishError(f"MR !{iid} no longer targets {target}")
+    if not _SHA.match(str(mr.get("sha", ""))):
+        raise PublishError(f"MR !{iid} has no head commit")
+    if _protected(api, pid, source):
+        raise PublishError(f"MR !{iid}: {source} is a protected branch")
+    return mr
 
 
 def notes_path(note: dict[str, Any]) -> str:
@@ -845,18 +1016,24 @@ def award_eyes(root: Path, api: Api, key: str, note: dict[str, Any]) -> dict[str
     return result
 
 
+def _private_project(api: Api, conf: dict[str, Any]) -> dict[str, Any]:
+    """The manifest repository's GitLab project; it must be private and at that path."""
+    project = api("GET", _project(conf["projectPath"]), None)
+    if (
+        not isinstance(project, dict)
+        or project.get("visibility") != "private"
+        or project.get("path_with_namespace") != conf["projectPath"]
+    ):
+        raise PublishError(f"{conf['projectPath']} is not a private project")
+    return project
+
+
 def _verify_repository(
     r: dict[str, Any],
     ctx: dict[str, Any],
 ) -> dict[str, Any]:
-    manifest, root, api, log, work = (
-        ctx["manifest"],
-        ctx["root"],
-        ctx["api"],
-        ctx["log"],
-        ctx["work"],
-    )
-    name, job, pid = r["name"], ctx["job"], ctx["pid"]
+    manifest, root, api, log = ctx["manifest"], ctx["root"], ctx["api"], ctx["log"]
+    name, pid = r["name"], ctx["pid"]
     conf = ctx["by_name"].get(name)
     if (
         conf is None
@@ -871,7 +1048,9 @@ def _verify_repository(
     base, head = r.get("base", ""), r.get("head", "")
     if not (_SHA.match(base) and _SHA.match(head)) or base == head:
         raise PublishError(f"{name} base/head are malformed")
-    topic = f"khr/{_SAFE.sub('-', job)}/{_SAFE.sub('-', name)}"
+    if r.get("continues") is not None:
+        return _verify_continued(r, ctx, conf, _private_project(api, conf))
+    topic = ctx["topic"]
     target = r.get("targetBranch", "")
     if (
         r.get("topicBranch") != topic
@@ -880,12 +1059,7 @@ def _verify_repository(
         or not _target_allowed(conf.get("targetBranch", "newer-of-main-master"), target)
     ):
         raise PublishError(f"{name} topic or target branch is not allowed")
-    project = api("GET", _project(conf["projectPath"]), None)
-    if (
-        project.get("visibility") != "private"
-        or project.get("path_with_namespace") != conf["projectPath"]
-    ):
-        raise PublishError(f"{conf['projectPath']} is not a private project")
+    project = _private_project(api, conf)
     url = clone_url(manifest, conf)
     cache = _cache(root, name)
     if conf.get(
@@ -912,9 +1086,43 @@ def _verify_repository(
         *specs,
     )
     target_sha = _git(cache, "rev-parse", "refs/khr/remote/target").stdout.strip()
-    # Untrusted bundle objects go into a per-run quarantine that borrows the
-    # cache's objects (alternates) and is discarded on every exit: a rejected
-    # bundle never leaves anything in the persistent cache.
+    quarantine = _import_bundle(ctx, name, cache, topic, head)
+    if not (_is_ancestor(quarantine, base, target_sha) or base in pushed):
+        raise PublishError(
+            f"{name}: base {base[:12]} is neither on {target} nor a head this publisher pushed"
+        )
+    if not _is_ancestor(quarantine, base, head):
+        raise PublishError(f"{name}: head does not descend from the base")
+    if topic in remote and not _is_ancestor(quarantine, remote[topic], head):
+        raise PublishError(
+            f"{name}: remote {topic} has commits the package lacks (not a fast-forward)"
+        )
+    shas = _check_commits(ctx, name, quarantine, base, head, r)
+    return {
+        "repository": name,
+        "projectId": project["id"],
+        "projectPath": conf["projectPath"],
+        "url": url,
+        "base": base,
+        "head": head,
+        "topicBranch": topic,
+        "targetBranch": target,
+        "remoteTopic": remote.get(topic),
+        "quarantine": str(quarantine),
+        "commits": len(shas),
+    }
+
+
+def _import_bundle(
+    ctx: dict[str, Any], name: str, cache: Path, topic: str, head: str
+) -> Path:
+    """Import the bundle into a per-run quarantine; it must name exactly ``topic`` at ``head``.
+
+    Untrusted bundle objects go into a quarantine that borrows the cache's
+    objects (alternates) and is discarded on every exit: a rejected bundle never
+    leaves anything in the persistent cache.
+    """
+    work = ctx["work"]
     quarantine = work / f"{name}.git"
     quarantine.mkdir()
     _git(quarantine, "init", "--quiet", "--bare")
@@ -940,16 +1148,18 @@ def _verify_repository(
     )
     if _git(quarantine, "rev-parse", "refs/khr/bundle/head").stdout.strip() != head:
         raise PublishError(f"{name}: bundle head differs from the outcome")
-    if not (_is_ancestor(quarantine, base, target_sha) or base in pushed):
-        raise PublishError(
-            f"{name}: base {base[:12]} is neither on {target} nor a head this publisher pushed"
-        )
-    if not _is_ancestor(quarantine, base, head):
-        raise PublishError(f"{name}: head does not descend from the base")
-    if topic in remote and not _is_ancestor(quarantine, remote[topic], head):
-        raise PublishError(
-            f"{name}: remote {topic} has commits the package lacks (not a fast-forward)"
-        )
+    return quarantine
+
+
+def _check_commits(
+    ctx: dict[str, Any],
+    name: str,
+    quarantine: Path,
+    base: str,
+    head: str,
+    r: dict[str, Any],
+) -> list[str]:
+    """The commits ``base..head``: no merge, all by the manifest identity, the outcome's, STE."""
     records = _git(
         quarantine,
         "log",
@@ -975,6 +1185,98 @@ def _verify_repository(
     if shas != [c.get("sha") for c in r.get("commits", [])]:
         raise PublishError(f"{name}: commits differ from the outcome")
     _refuse_writing([f"{name}: {f}" for f in writing])
+    return shas
+
+
+def _verify_continued(
+    r: dict[str, Any], ctx: dict[str, Any], conf: dict[str, Any], project: dict
+) -> dict[str, Any]:
+    """A repository that adds commits to the existing branch of an MR of the change set.
+
+    The MR is the one the request was made on, or one the change-set record
+    (``change_set_records``) puts in the request's thread, or, for an MR
+    request, a record from the same source branch as that MR (made by the same
+    job). It is re-read here (``check_owned_mr``). The bundle names the job's
+    own branch; the push goes to the MR's source branch. That branch must exist
+    at the MR's head, and its tip must be the job's base, or a head this
+    publisher pushed there that descends from the base. The head must
+    fast-forward the tip. The new commits are checked like any other.
+    """
+    manifest, root, log = ctx["manifest"], ctx["root"], ctx["log"]
+    name, base, head = r["name"], r["base"], r["head"]
+    cont = r["continues"]
+    tagged = ctx.get("tagged")
+    keys = {"mergeRequestIid", "sourceBranch"}
+    if (
+        not isinstance(cont, dict)
+        or not keys <= set(cont) <= keys | {"head"}
+        or not _positive(cont["mergeRequestIid"])
+        or not isinstance(cont["sourceBranch"], str)
+    ):
+        raise PublishError(f"{name}: continues is malformed")
+    iid, branch = cont["mergeRequestIid"], cont["sourceBranch"]
+    if tagged is None or (project["id"], iid) != (tagged["projectId"], tagged["iid"]):
+        recorded = [
+            e
+            for e in ctx["records"]
+            if (e["projectId"], e["iid"], e["sourceBranch"])
+            == (project["id"], iid, branch)
+            and (
+                e["thread"] == ctx["thread"]
+                # A source-bot branch names its request (the digest of the source
+                # key), so the same branch in another project is the same change set.
+                or (
+                    tagged is not None
+                    and e["sourceBranch"] == tagged["sourceBranch"]
+                    and BRANCH.fullmatch(branch) is not None
+                )
+            )
+        ]
+        if not recorded:
+            raise PublishError(
+                f"{name}: MR !{iid} from {branch} is not in the change set of this "
+                "request (the handover publications and this publisher's MRs)"
+            )
+    topic = ctx["topic"]
+    target = r.get("targetBranch", "")
+    if (
+        r.get("topicBranch") != topic
+        or not isinstance(target, str)
+        or not _BRANCH.match(target)
+        or not _target_allowed(conf.get("targetBranch", "newer-of-main-master"), target)
+    ):
+        raise PublishError(f"{name} topic or target branch is not allowed")
+    mr = check_owned_mr(ctx["api"], project, iid, ctx["me"], branch, target)
+    url = clone_url(manifest, conf)
+    cache = _cache(root, name)
+    remote = _remote_heads(cache, url, target, branch)
+    if target not in remote:
+        raise PublishError(f"{name}: target branch {target} is not on the remote")
+    tip = remote.get(branch)
+    if tip is None or tip != mr["sha"]:
+        raise PublishError(f"{name}: MR !{iid} branch {branch} is not at the MR head")
+    if tip != base and tip not in _pushed(log, project["id"], branch):
+        raise PublishError(
+            f"{name}: MR !{iid} branch moved since the job started (not a fast-forward)"
+        )
+    _git(
+        cache,
+        "fetch",
+        "--quiet",
+        "--no-tags",
+        "--upload-pack=git-upload-pack",
+        "--",
+        url,
+        f"+refs/heads/{branch}:refs/khr/remote/topic",
+    )
+    quarantine = _import_bundle(ctx, name, cache, topic, head)
+    if not _is_ancestor(quarantine, base, head):
+        raise PublishError(f"{name}: head does not descend from the base")
+    if not (_is_ancestor(quarantine, base, tip) and _is_ancestor(quarantine, tip, head)):
+        raise PublishError(
+            f"{name}: MR !{iid} branch has commits the package lacks (not a fast-forward)"
+        )
+    shas = _check_commits(ctx, name, quarantine, base, head, r)
     return {
         "repository": name,
         "projectId": project["id"],
@@ -982,11 +1284,12 @@ def _verify_repository(
         "url": url,
         "base": base,
         "head": head,
-        "topicBranch": topic,
+        "topicBranch": branch,
         "targetBranch": target,
-        "remoteTopic": remote.get(topic),
+        "remoteTopic": tip,
         "quarantine": str(quarantine),
         "commits": len(shas),
+        "continues": {"iid": iid, "webUrl": mr["web_url"]},
     }
 
 
@@ -1015,8 +1318,21 @@ def verify(
     names = [r["name"] for r in manifest["repositories"]]
     if len(names) != len(set(names)):
         raise PublishError("manifest has duplicate repository names")
+    try:
+        # The source bot's branch for this request: the same in every repository.
+        topic = topic_branch(request, deployment_id(manifest))
+    except JobError as exc:
+        raise PublishError(f"no job branch for the request: {exc}") from None
     log = read_log(root)
-    check_note_target(api, manifest, log, kind, pid, iid, own_mr=True)
+    me = api("GET", "/user", None)["id"]
+    # The note goes where the request was made, a person's MR too (the source
+    # bot replied there): the request's trigger note must be on it.
+    source = check_note_target(
+        api, manifest, log, kind, pid, iid, own_mr=False, note_id=nid, me=me
+    )
+    # Only an MR the bot account owns is continued; a person's MR never is.
+    owned = kind == "mr" and mr_owned(log, pid, source, me)
+    title = mr_title(source)
     all_repos = outcome.get("repositories", [])
     if not isinstance(all_repos, list) or len(
         {r.get("name") for r in all_repos}
@@ -1040,8 +1356,24 @@ def verify(
         "by_name": {r["name"]: r for r in manifest["repositories"]},
         "identity": (manifest["identity"]["name"], manifest["identity"]["email"]),
         "ste": check,
+        "me": me,
+        "topic": topic,
+        "thread": f"p{pid}:{kind}:{iid}",
+        "records": (
+            change_set_records(root, log, manifest, me)
+            if any(r.get("continues") is not None for r in changed)
+            else []
+        ),
+        "tagged": (
+            {"projectId": pid, "iid": iid, "sourceBranch": source.get("source_branch")}
+            if owned
+            else None
+        ),
     }
     repos = [_verify_repository(r, ctx) for r in changed]
+    continued = [(r["projectId"], r["continues"]["iid"]) for r in repos if "continues" in r]
+    if len(continued) != len(set(continued)):
+        raise PublishError("two repositories continue the same MR")
     key = hashlib.sha256(
         json.dumps(
             {
@@ -1062,6 +1394,8 @@ def verify(
         "job": outcome["job"],
         "changeSet": outcome["changeSet"],
         "draftTitle": outcome["draftTitle"],
+        "mrTitle": title,
+        "thread": ctx["thread"],
         "note": resolve_discussion(
             api,
             {
@@ -1104,9 +1438,25 @@ def plan(verified: dict[str, Any], note_text: str, work: Path) -> dict[str, Any]
                 "projectId": r["projectId"],
                 "sourceBranch": r["topicBranch"],
                 "targetBranch": r["targetBranch"],
-                "title": verified["draftTitle"],
+                "title": verified["mrTitle"],
+                "thread": verified["thread"],
             }
             for r in verified["repositories"]
+            if r.get("continues") is None
+        ],
+        # Existing MRs a follow-up adds commits to: never created, only re-checked and linked.
+        "continuedMergeRequests": [
+            {
+                "repository": r["repository"],
+                "projectId": r["projectId"],
+                "iid": r["continues"]["iid"],
+                "webUrl": r["continues"]["webUrl"],
+                "sourceBranch": r["topicBranch"],
+                "targetBranch": r["targetBranch"],
+                "tip": r["remoteTopic"],
+            }
+            for r in verified["repositories"]
+            if r.get("continues") is not None
         ],
         "note": {**verified["note"], "body": safe_note(note_text)},
     }
@@ -1157,6 +1507,19 @@ def _preflight_mr(
             raise PublishError(f"several open MRs from {mr['sourceBranch']}")
         reuse = m
     return reuse
+
+
+def _preflight_continued(api: Api, c: dict[str, Any], me: int) -> dict[str, Any]:
+    """Read a continued MR again before any write: still owned, open, at the verified tip."""
+    project = api("GET", _project(c["projectId"]), None)
+    if not isinstance(project, dict) or project.get("id") != c["projectId"]:
+        raise PublishError(f"project {c['projectId']} does not exist")
+    mr = check_owned_mr(
+        api, project, c["iid"], me, c["sourceBranch"], c["targetBranch"]
+    )
+    if mr["sha"] != c["tip"]:
+        raise PublishError(f"MR !{c['iid']} moved since verification")
+    return {"repository": c["repository"], "iid": c["iid"], "webUrl": c["webUrl"]}
 
 
 def _push(root: Path, key: str, push: dict[str, Any], guard: WriteGuard) -> None:
@@ -1215,9 +1578,23 @@ def _ensure_mr(
                 "iid": m["iid"],
                 "sourceBranch": mr["sourceBranch"],
                 "webUrl": m["web_url"],
+                # The thread whose change set the MR belongs to (change_set_records).
+                "thread": mr["thread"],
             },
         )
     return {"repository": mr["repository"], "iid": m["iid"], "webUrl": m["web_url"]}
+
+
+def preflight_new_mrs(
+    api: Api, mrs: list[dict[str, Any]], me: int, log: list[dict[str, Any]]
+) -> dict[tuple[int, str], dict[str, Any] | None]:
+    """Each new MR's reusable Draft MR, if any, by (project, source branch).
+
+    Keyed by project too: every repository of a change set uses the same branch name.
+    """
+    return {
+        (mr["projectId"], mr["sourceBranch"]): _preflight_mr(api, mr, me, log) for mr in mrs
+    }
 
 
 def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
@@ -1228,9 +1605,10 @@ def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
         return {**done[-1]["result"], "repeat": True}
     api = WriteGuard(api, p)
     me = api("GET", "/user", None)["id"]
-    reuse = {
-        mr["sourceBranch"]: _preflight_mr(api, mr, me, log) for mr in p["mergeRequests"]
-    }
+    reuse = preflight_new_mrs(api, p["mergeRequests"], me, log)
+    continued = [
+        _preflight_continued(api, c, me) for c in p.get("continuedMergeRequests", [])
+    ]
     note = p["note"]
     marker = f"<!-- khr-publish:{key} -->"
     path = notes_path(note)
@@ -1238,8 +1616,8 @@ def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
     already = noted(api, path, marker, me)
     for push in p["pushes"]:
         _push(root, key, push, api)
-    links = [
-        _ensure_mr(root, key, api, mr, reuse[mr["sourceBranch"]])
+    links = continued + [
+        _ensure_mr(root, key, api, mr, reuse[(mr["projectId"], mr["sourceBranch"])])
         for mr in p["mergeRequests"]
     ]
     if not already:
@@ -1255,7 +1633,15 @@ def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
         api("POST", path, {"body": body})
     log_final(root, note, "complete")
     result = {"mergeRequests": links, "noted": True, **mark_todo(api, root, key, note)}
-    append_log(root, {"kind": "done", "key": key, "result": result})
+    append_log(
+        root,
+        {
+            "kind": "done",
+            "key": key,
+            "packageSha256": p["packageSha256"],
+            "result": result,
+        },
+    )
     return result
 
 
@@ -1298,6 +1684,21 @@ def final_posted(log: list[dict[str, Any]], project_id: int, note_id: int) -> bo
     )
 
 
+def completed(root: Path, package_sha: str) -> dict[str, Any] | None:
+    """The recorded result of this exact package's completed publication, if any.
+
+    Checked before verification: a continued MR may be merged or its branch
+    deleted after a publication, and the same package must then report its
+    recorded result, not a refusal.
+    """
+    done = [
+        e
+        for e in read_log(root)
+        if e.get("kind") == "done" and e.get("packageSha256") == package_sha.lower()
+    ]
+    return {**done[-1]["result"], "repeat": True} if done else None
+
+
 # --- reply: a job that ended without a publish ----------------------------------
 
 REPLY_STATUSES = ("rejected", "blocked", "no-change", "complete-with-incidents")
@@ -1331,7 +1732,20 @@ def verify_reply(
     if body.split("\n", 1)[0] != f"**Job status:** {status}":
         raise PublishError("note.md does not state the outcome status")
     _refuse_writing(note_findings(load_ste_checker(), "note.md", body))
-    check_note_target(api, manifest, read_log(root), kind, pid, iid, own_mr=True)
+    me = api("GET", "/user", None)["id"]
+    # A reply goes where the request was made, a person's MR too: its trigger
+    # note must be there. Without a note id, only an MR the bot account owns.
+    check_note_target(
+        api,
+        manifest,
+        read_log(root),
+        kind,
+        pid,
+        iid,
+        own_mr=nid is None,
+        note_id=nid,
+        me=me,
+    )
     note = resolve_discussion(
         api,
         {
@@ -1395,6 +1809,15 @@ def run(
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
         (root / "tmp").mkdir(exist_ok=True, mode=0o700)
+        if args.execute and manifest.get("publishEnabled") is True:
+            done = completed(root, args.sha256)
+            if done is not None:
+                return {
+                    "packageSha256": args.sha256.lower(),
+                    "status": "published",
+                    "published": True,
+                    **done,
+                }
         meta = root / "jobs" / args.sha256.lower()[:16]
         meta.mkdir(parents=True, exist_ok=True, mode=0o700)
         # Extracted bundles and the quarantine repositories live only for this

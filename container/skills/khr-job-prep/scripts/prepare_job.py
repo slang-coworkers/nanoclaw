@@ -8,10 +8,15 @@ host), and the install's repository manifest (default
 
     {"schema": 1, "gitlabUrl": "https://<host>",
      "identity": {"name": "<commit name>", "email": "<commit email>"},
+     "deploymentId": "khrbot-production",
      "cacheRoot": "/workspace/agent/khr-cache",
      "repositories": [{"name": "vulkan-docs", "projectPath": "<group>/<project>",
                        "targetBranch": "newer-of-main-master"}],
      "jobRepositories": {"<project id>": ["vulkan-docs", "..."]}}
+
+``identity`` is the bot account's commit identity, the one the source bot used
+(its account name and email). ``deploymentId`` (default ``khrbot-production``)
+is the source deployment's id: it is part of every branch name.
 
 Rules (parity with the source harness):
 
@@ -20,14 +25,35 @@ Rules (parity with the source harness):
   date, ties go to ``main``.
 - Base: replay jobs pin the target as it was when the request was posted (the
   last first-parent commit before the note's timestamp); live jobs pin its tip.
-- Issue follow-ups continue the issue's change set: each repository already in
-  it starts from the head the previous job left.
-- An MR request continues only an MR this install would have created (recorded
-  in the local journal). Any other MR fails explicitly rather than silently
-  falling back to the target branch.
+- Branch: new work goes to ``codex/khrbot-<deployment>-<short id>-<digest>``
+  (``khrjob.topic_branch``), the source bot's name for the request, the same in
+  every repository. The worktree itself is on a job-local branch; the finish
+  step names the bundle's branch.
+- A follow-up continues its thread's change set, as the source bot did ("it
+  will only add commits to an MR that it owns"). GitLab is only read (GET),
+  through the gateway, as the bot account (``GET /user``):
+
+  - an MR request on an MR the bot account owns (its author): that MR, which
+    must then be continuable (same project, open, no auto-merge; draft or ready
+    does not matter, and neither does which bot opened it), and the open MRs
+    from the same branch in the other job repositories;
+  - an MR request on a person's MR: never that MR or its branch. The request
+    starts a new change set from the target, as an issue request does;
+  - the open MRs the bot account opened from a branch of a job made on this
+    thread (``khrjob.thread_branch``).
+
+  Per repository the MR the request was made on wins, then the newest. Such a
+  repository starts from the MR's source branch as it is now (people push to
+  it too), which must be the MR head, and ``targets.json`` records
+  ``continues``; the publisher fast-forwards that branch after its own checks.
+  Every other repository starts from its target, as for a new request.
+- A replay continues only what it can see as it was: an MR request the MR, at
+  the newest MR version at or before the note; an issue follow-up the heads that
+  earlier replayed jobs of the issue left (the local journal).
 - Pushing is disabled in every cache repository. Worktrees share the commit identity
   from the manifest.
-- Trusted instructions are read from the pinned base objects, never the work tree.
+- Trusted instructions are read from the pinned target revision's objects, never
+  from a job or MR branch and never from the work tree.
 """
 
 from __future__ import annotations
@@ -36,15 +62,19 @@ import argparse
 import re
 import subprocess
 import sys
+import urllib.parse
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from khrjob import (
+    BRANCH,
     MAX_INSTRUCTIONS_BYTES,
     JobError,
     change_set_key,
+    deployment_id,
     git,
     git_bytes,
     now_iso,
@@ -52,12 +82,22 @@ from khrjob import (
     read_json,
     reject_filters,
     sha256,
+    thread_branch,
+    topic_branch,
     write_json,
 )
 from khrjob import git_env as khrjob_git_env
 
+# The read-only GitLab client of the intake skill (GET only, no credentials).
+sys.path.insert(1, str(Path(__file__).resolve().parents[2] / "khr-intake" / "scripts"))
+from gitlab_read import GitLabError, ReadOnlyError, ReadOnlyGitLab, Transport
+
 DEFAULT_MANIFEST = "/workspace/agent/khr-manifest.json"
 _SAFE = re.compile(r"[^A-Za-z0-9._-]+")
+_SHA = re.compile(r"^[0-9a-f]{40}$")
+#: GitLab reads one job may make to find its change set (user, projects, the
+#: MR, its versions, the bot account's open MRs per job repository).
+MR_READ_BUDGET = 64
 
 
 def _clone_url(manifest: dict[str, Any], repo: dict[str, Any]) -> str:
@@ -211,20 +251,15 @@ def trusted_instructions(
 
 
 def prior_heads(job_root: Path, request: dict[str, Any]) -> dict[str, str]:
-    """Heads left by earlier jobs of the same change set, per repository name."""
+    """A replayed issue follow-up: the heads earlier replayed jobs of the issue left.
+
+    A replay publishes nothing, so its change set is the local journal. A live
+    job continues what is on GitLab instead, and an MR request the MR itself
+    (``change_set_mrs``).
+    """
+    if request["kind"] == "mr" or request.get("mode") != "replay-dry-run":
+        return {}
     key = change_set_key(request)
-    if request["kind"] == "mr":
-        owned = [
-            e
-            for e in read_journal(job_root)
-            if e.get("wouldBeMr")
-            == {"projectId": request["project_id"], "iid": request["iid"]}
-        ]
-        if not owned:
-            raise JobError(
-                f"MR !{request['iid']} is not a Draft MR this install owns; MR follow-ups continue only owned MRs"
-            )
-        key = owned[-1]["changeSet"]
     heads: dict[str, str] = {}
     for entry in read_journal(job_root):
         if entry.get("changeSet") == key:
@@ -234,7 +269,201 @@ def prior_heads(job_root: Path, request: dict[str, Any]) -> dict[str, str]:
     return heads
 
 
-def prepare(job_root: Path, manifest_path: Path) -> dict[str, Any]:
+def _when(value: Any) -> datetime:
+    when = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+    if when.tzinfo is None:
+        raise ValueError("timestamp without a time zone")
+    return when
+
+
+def _version_head(
+    gl: ReadOnlyGitLab, base: str, iid: int, note_created_at: Any
+) -> str:
+    """The head of the newest MR version created at or before the note (a replay)."""
+    try:
+        cutoff = _when(note_created_at)
+        best: tuple[datetime, str] | None = None
+        for v in gl.paged(f"{base}/versions"):
+            when, sha = _when(v.get("created_at")), str(v.get("head_commit_sha", ""))
+            if when <= cutoff and _SHA.match(sha) and (best is None or when > best[0]):
+                best = (when, sha)
+    except (TypeError, ValueError) as exc:
+        raise JobError(f"MR !{iid} versions are malformed") from exc
+    if best is None:
+        raise JobError(f"MR !{iid} had no version before the request")
+    return best[1]
+
+
+def _positive(v: Any) -> bool:
+    return isinstance(v, int) and not isinstance(v, bool) and v > 0
+
+
+def _target_allowed(policy: str, target: str) -> bool:
+    """The publisher's target rule: ``newer-of-main-master`` allows main or master."""
+    if policy == "newer-of-main-master":
+        return target in ("main", "master")
+    return target == policy
+
+
+def _continues(
+    mr: dict[str, Any], project_id: int, repo: dict[str, Any], replay: bool
+) -> dict[str, Any]:
+    """Check an MR of the change set the way the publisher will, and describe it."""
+    iid = mr.get("iid")
+    source, target = mr.get("source_branch"), mr.get("target_branch")
+    if mr.get("source_project_id") != project_id or mr.get(
+        "target_project_id"
+    ) != project_id:
+        raise JobError(f"MR !{iid} comes from another project")
+    if not replay and mr.get("state") != "opened":
+        raise JobError(f"MR !{iid} is {mr.get('state')}; only an open MR is continued")
+    if not replay and mr.get("merge_when_pipeline_succeeds"):
+        raise JobError(f"MR !{iid} is set to merge when its pipeline succeeds")
+    if (
+        not isinstance(source, str)
+        or not isinstance(target, str)
+        or source == target
+        or source in ("main", "master", "HEAD")
+    ):
+        raise JobError(f"MR !{iid}: its source branch is never continued")
+    if not _target_allowed(repo.get("targetBranch", "newer-of-main-master"), target):
+        raise JobError(
+            f"MR !{iid} targets {target}, which the manifest does not allow for "
+            f"{repo['name']}"
+        )
+    return {"mergeRequestIid": iid, "sourceBranch": source, "targetBranch": target}
+
+
+def change_set_mrs(
+    request: dict[str, Any],
+    manifest: dict[str, Any],
+    repos: list[dict[str, Any]],
+    transport: Transport | None = None,
+) -> dict[str, dict[str, Any]]:
+    """The existing MRs the job continues, by repository name (module docstring).
+
+    GitLab is read through the gateway (GET only). The publisher checks each MR
+    again against its own record of the change set, with more rules (protected
+    branches, the MR head at push time), before any write; this only pins the
+    bases and refuses early.
+    """
+    kind, pid, iid = request["kind"], request["project_id"], request["iid"]
+    replay = request.get("mode") == "replay-dry-run"
+    if replay and kind == "issue":
+        return {}
+    dep = deployment_id(manifest)
+    found: dict[str, dict[str, Any]] = {}
+    try:
+        gl = ReadOnlyGitLab(str(manifest["gitlabUrl"]), transport=transport)
+        gl.set_budget(MR_READ_BUDGET)
+        me = gl.get("/api/v4/user")
+        if not isinstance(me, dict) or not _positive(me.get("id")):
+            raise JobError("the bot account cannot be read")
+        ids: dict[str, int] = {}
+        for r in repos:
+            project = gl.get(
+                "/api/v4/projects/" + urllib.parse.quote(r["projectPath"], safe="")
+            )
+            if (
+                not isinstance(project, dict)
+                or project.get("path_with_namespace") != r["projectPath"]
+                or not _positive(project.get("id"))
+            ):
+                raise JobError(f"project {r['projectPath']} cannot be read")
+            ids[r["name"]] = project["id"]
+        by_name = {r["name"]: r for r in repos}
+        same_branch = None
+        mr: Any = None
+        if kind == "mr":
+            base = f"/api/v4/projects/{int(pid)}/merge_requests/{int(iid)}"
+            mr = gl.get(base)
+            if not isinstance(mr, dict) or mr.get("iid") != iid:
+                raise JobError(f"MR !{iid} cannot be read")
+        # A person's MR is never continued: the request starts a new change set,
+        # as an issue request does, and its branch is never touched.
+        if mr is not None and (mr.get("author") or {}).get("id") == me["id"]:
+            names = [n for n, q in ids.items() if q == pid]
+            if len(names) != 1:
+                raise JobError(f"MR !{iid} is not in a repository of this job")
+            found[names[0]] = {
+                **_continues(mr, pid, by_name[names[0]], replay),
+                "head": (
+                    _version_head(gl, base, iid, request.get("note_created_at"))
+                    if replay
+                    else str(mr.get("sha", ""))
+                ),
+            }
+            # Siblings in other repositories share a source-bot branch name only.
+            if BRANCH.fullmatch(str(mr.get("source_branch", ""))):
+                same_branch = mr["source_branch"]
+        if not replay:
+            for name, q in ids.items():
+                if name in found:
+                    continue
+                mine = [
+                    m
+                    for m in gl.paged(
+                        f"/api/v4/projects/{q}/merge_requests",
+                        {"state": "opened", "author_id": me["id"]},
+                    )
+                    if isinstance(m, dict)
+                    and (m.get("author") or {}).get("id") == me["id"]
+                    and m.get("state") == "opened"
+                    and _positive(m.get("iid"))
+                    and (
+                        (same_branch is not None and m.get("source_branch") == same_branch)
+                        or thread_branch(m.get("source_branch"), dep, pid, kind, iid)
+                    )
+                ]
+                if mine:
+                    m = max(mine, key=lambda m: m["iid"])
+                    found[name] = {
+                        **_continues(m, q, by_name[name], False),
+                        "head": str(m.get("sha", "")),
+                    }
+    except (GitLabError, ReadOnlyError) as exc:
+        raise JobError(f"the change set cannot be read from GitLab: {exc}") from None
+    for c in found.values():
+        if not _SHA.match(c["head"]):
+            raise JobError(f"MR !{c['mergeRequestIid']} has no head commit")
+    return found
+
+
+def _mr_head_commit(cache: Path, cont: dict[str, Any], replay: bool) -> str:
+    """The continued MR's head commit, present in the cache; live: still the branch tip."""
+    head, iid = cont["head"], cont["mergeRequestIid"]
+    present = git(cache, "cat-file", "-t", head, check=False) == "commit"
+    if not present:
+        # A replayed version can be older than every branch; GitLab keeps the MR's own ref.
+        git(
+            cache,
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--upload-pack=git-upload-pack",
+            "origin",
+            f"+refs/merge-requests/{iid}/head:refs/khr/mr/{iid}",
+            check=False,
+        )
+        if git(cache, "cat-file", "-t", head, check=False) != "commit":
+            raise JobError(f"MR !{iid} head {head[:12]} is not in the repository")
+    if not replay:
+        tip = git(
+            cache,
+            "rev-parse",
+            "--verify",
+            "--quiet",
+            f"refs/remotes/origin/{cont['sourceBranch']}",
+            check=False,
+        )
+        if tip != head:
+            raise JobError(f"MR !{iid} moved while the job was prepared; ask again")
+    return head
+
+
+def prepare(
+    job_root: Path, manifest_path: Path, transport: Transport | None = None
+) -> dict[str, Any]:
     request = read_json(job_root / "request.json")
     manifest = read_json(manifest_path)
     if manifest.get("schema") != 1:
@@ -250,18 +479,43 @@ def prepare(job_root: Path, manifest_path: Path) -> dict[str, Any]:
             f"no repositories configured for project {request['project_id']}"
         )
     previous = prior_heads(job_root, request)
+    found = change_set_mrs(request, manifest, repos, transport)
+    replay = request.get("mode") == "replay-dry-run"
     job = job_root.name
+    # The public branch name: the same in every repository the job changes.
+    topic = topic_branch(request, deployment_id(manifest))
     targets, instructions = [], []
     (job_root / "repos").mkdir(exist_ok=True)
     for repo in repos:
         cache = ensure_cache(manifest, repo)
-        branch = select_target_branch(
-            cache, repo.get("targetBranch", "newer-of-main-master")
-        )
-        continued = repo["name"] in previous
-        base = previous[repo["name"]] if continued else pin_base(cache, branch, request)
+        continues = found.get(repo["name"])
+        if continues is not None:
+            branch = continues["targetBranch"]
+            if not git(
+                cache,
+                "rev-parse",
+                "--verify",
+                "--quiet",
+                f"refs/remotes/origin/{branch}",
+                check=False,
+            ):
+                raise JobError(f"target branch {branch} does not exist")
+        else:
+            branch = select_target_branch(
+                cache, repo.get("targetBranch", "newer-of-main-master")
+            )
+        # Trusted instructions always come from the target, never a topic or MR branch.
+        pinned = pin_base(cache, branch, request)
+        continued = repo["name"] in previous or continues is not None
+        if continues is not None:
+            base = _mr_head_commit(cache, continues, replay)
+        else:
+            base = previous.get(repo["name"], pinned)
         worktree = job_root / "repos" / repo["name"]
-        topic = f"khr/{_SAFE.sub('-', job)}/{_SAFE.sub('-', repo['name'])}"
+        # The worktree's own branch is job-local, so a second job of the same
+        # request never meets a branch another worktree holds. finish_job.py
+        # names the bundle's branch ``topic``.
+        local = f"khr/{_SAFE.sub('-', job)}/{_SAFE.sub('-', repo['name'])}"
         # Filters run on checkout. Check the cache, then the new worktree itself
         # before any file is written: a conditional include (includeIf gitdir)
         # can switch on a filter only inside the worktree's own git dir.
@@ -273,24 +527,31 @@ def prepare(job_root: Path, manifest_path: Path) -> dict[str, Any]:
             "--quiet",
             "--no-checkout",
             "-b",
-            topic,
+            local,
             str(worktree),
             base,
         )
         reject_filters(worktree)
         git(worktree, "reset", "--hard", "--quiet", "--no-recurse-submodules", base)
-        targets.append(
-            {
-                "name": repo["name"],
-                "projectPath": repo["projectPath"],
-                "path": str(worktree),
-                "targetBranch": branch,
-                "base": base,
-                "topicBranch": topic,
-                "continuesChangeSet": continued,
+        entry = {
+            "name": repo["name"],
+            "projectPath": repo["projectPath"],
+            "path": str(worktree),
+            "targetBranch": branch,
+            "base": base,
+            "topicBranch": topic,
+            "workBranch": local,
+            "continuesChangeSet": continued,
+        }
+        if continues is not None:
+            # The publisher adds this job's commits to the MR's own branch.
+            entry["continues"] = {
+                k: continues[k] for k in ("mergeRequestIid", "sourceBranch", "head")
             }
+        targets.append(entry)
+        instructions.extend(
+            trusted_instructions(cache, pinned, repo["name"], worktree)
         )
-        instructions.extend(trusted_instructions(cache, base, repo["name"], worktree))
     write_json(
         job_root / "targets.json",
         {

@@ -16,8 +16,9 @@ python3 /app/skills/khr-job-prep/scripts/prepare_job.py --job /workspace/agent/j
 ```
 
 It reads `request.json` and the install's repository manifest (`/workspace/agent/khr-manifest.json`), then:
-- pins each target branch's base commit;
-- creates the worktrees, the topic branches and the commit identity, with pushing disabled;
+- finds the change set the request continues: open MRs the bot account owns on the request's thread (the MR the request was made on, when the bot owns it, and the MRs from the source bot's branches for this request thread). A person's MR is never continued: a request on it starts a new change set;
+- pins each base commit: a continued MR's current head, or the target branch's tip;
+- creates the worktrees on a job-local work branch, with the commit identity and pushing disabled. The finish names the result with the request's branch (`codex/khrbot-<deployment>-<short id>-<digest>`) or the continued MR's source branch;
 - writes `targets.json` and `trusted-instructions.json`.
 
 If it fails, report `blocked` with its error.

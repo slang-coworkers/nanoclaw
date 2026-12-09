@@ -91,7 +91,7 @@ class GapLab(FakeGitLab):
             return {"id": int(parts[1]), "visibility": self.visibility}
         if method == "GET" and len(parts) == 4 and parts[0] == "projects":
             self.calls.append((method, path, body))
-            return {"iid": int(parts[3])}
+            return {"iid": int(parts[3]), "title": "Add the enum"}
         if method == "GET" and len(parts) == 5 and parts[4] == "discussions":
             self.calls.append((method, path, body))
             if "page=1" not in path:
@@ -1127,9 +1127,9 @@ class DiscussionReplyTest(unittest.TestCase):
         self.assertFalse(any(p.endswith("/award_emoji") for _, p in self.api.writes()))
 
     def test_publish_note_on_an_mr_goes_into_the_discussion(self) -> None:
-        pkg, _ = self.f.package()
         req = {"project_id": 7, "kind": "mr", "iid": 3, "note_id": NOTE_ID}
-        sha = retar(pkg, {"request.json": json.dumps(req).encode()})
+        self.f.use_request({**req, "discussion_id": "d1"})
+        pkg, sha = self.f.package()
         args = argparse.Namespace(package=str(pkg), sha256=sha, execute=True)
         publish.run(args, self.api, str(self.f.root / "manifest.json"))
         self.assertEqual(
