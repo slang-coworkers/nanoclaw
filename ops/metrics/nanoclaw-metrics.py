@@ -1008,7 +1008,10 @@ def collect_supervisor(now_s=None):
 
 # ---------- reply latency ----------
 
-BOT_LOGINS = frozenset(x.strip() for x in os.environ.get("NANOCLAW_BOT_LOGINS", "nv-slang-bot[bot]").split(",")
+# The bot acts through two GitHub identities: the App (nv-slang-bot[bot]) comments, reviews and opens PRs,
+# and the nv-slang-bot user account pushes to some PR branches with its own token. Both are the bot.
+BOT_LOGINS = frozenset(x.strip() for x in os.environ.get("NANOCLAW_BOT_LOGINS",
+                                                         "nv-slang-bot[bot],nv-slang-bot").split(",")
                        if x.strip())
 # An issue opened with one of these labels is not for the bot, so its first-reply clock never starts.
 REPLY_SKIP_LABELS = frozenset(x.strip().lower() for x in
