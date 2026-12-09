@@ -76,6 +76,8 @@ Stage A ends when N1 and N2 are both met, and N3 to N7 hold at that time.
 | A3 | Operator | Each day: run the shadow comparison report (match / mismatch / undecided per request). | Each source-bot request in the period has a row. |
 | A4 | Operator | Each day: read `status` for `needs-operator` items. Check the thread, then `dismiss` or inject by hand. | `needs-operator` is 0 at the end of the day. |
 | A5 | Operator | Each day: read the khr gateway audit. | Zero non-GET requests to GitLab (N7). |
+
+The nightly `khr-supervise` report covers A3 to A5: it runs the shadow comparison, lists `needs-operator` items and stuck or blocked jobs, and computes N1 to N7 (N7 only with a gateway log source). The orchestrator posts its summary each night. The operator still acts on each item and gives the A6 rulings.
 | A6 | Owner | Each week: rule on each mismatch: accepted difference or defect. | Each mismatch has a ruling. |
 
 **Exit criteria.** N1 to N7 hold. The parity checklist in PORT.md has no open item that the owner marks as blocking. Owner OK to start stage B.

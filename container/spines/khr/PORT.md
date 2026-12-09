@@ -242,6 +242,8 @@ In the shadow stage the source bot and our watch-only bot handle the same reques
 
 Details, thresholds and the config are in `khr-shadow/SKILL.md`.
 
+A nightly host timer runs `khr-supervise/scripts/nightly.py`: intake status, the shadow run, job outcomes and the stage A bars, as ids, counts and fixed reason codes only. The `orchestrator` (`khr-fetcher` type, skill `khr-supervise`) posts a summary of it. See `khr-supervise/SKILL.md`.
+
 ## Writing (ASD-STE100)
 
 This is a deliberate change from the source bot's reply style. Every text that khr posts to GitLab follows ASD-STE100, through the `khr-ste-writing` skill. Its checker is vendored verbatim from `shader-slang/slang-skills` (Apache-2.0), the same checker that the Slang coworkers use.

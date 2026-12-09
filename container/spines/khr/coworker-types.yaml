@@ -67,6 +67,7 @@ khr-fetcher:
     - container/spines/khr/context/install-scope.md
   skills:
     - khr-deps
+    - khr-supervise   # reads the nightly stage A report; no GitLab, no Khronos text
   workflows:
     - khr-fetch
 
