@@ -562,6 +562,18 @@ class ComplianceCheckTest(unittest.TestCase):
         self.assertIn("prefers-color-scheme", page)
         self.assertNotIn("<sub>", page)  # bodies are not rendered raw
 
+    def test_reports_are_readable_by_the_metrics_collector(self):
+        # The collector runs as another user, so the reports must not keep mkstemp's 0600.
+        _, doc, _ = self.run_all()
+        out = os.path.join(self.root, "out-mode")
+        old = os.umask(0o077)
+        try:
+            self.mod.write_report(doc, out)
+        finally:
+            os.umask(old)
+        for name in ("latest.json", "latest.html", os.path.join("runs", doc["generatedAt"][:10] + ".json")):
+            self.assertEqual(os.stat(os.path.join(out, name)).st_mode & 0o777, 0o644, name)
+
     def test_html_escapes_data(self):
         doc = {
             "status": "clean", "generatedAt": "2026-10-15T00:00:00+00:00", "since": "2026-10-08T00:00:00+00:00", "repos": ["o/<r>"], "bot": "b",
