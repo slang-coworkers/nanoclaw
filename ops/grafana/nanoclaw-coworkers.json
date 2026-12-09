@@ -6660,6 +6660,139 @@
         },
         "overrides": []
       }
+    },
+    {
+      "id": 103,
+      "type": "row",
+      "title": "Maintainer asks: PR volume and size",
+      "gridPos": {
+        "x": 0,
+        "y": 200,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 104,
+      "type": "stat",
+      "title": "Non-test lines per bot PR (30d)",
+      "description": "Median and p90 of additions plus deletions outside test files per bot PR (test files are the ones the PR size-warning hook skips). Red from 100 lines, the size maintainers asked for. Values come from the last weekly compliance run (compliance-check latest.json, volume part) over the bot PRs opened in its 30-day window, all repos.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 201,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "SELECT last(\"size_median_non_test\") AS \"median\", last(\"size_p90_non_test\") AS \"p90\" FROM \"nanoclaw_compliance_volume\" WHERE \"repo\" = 'all' AND $timeFilter",
+          "rawQuery": true,
+          "alias": "$col"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 100
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 105,
+      "type": "stat",
+      "title": "Bot PRs over 100 non-test lines (30d)",
+      "description": "Share of bot PRs with more than 100 non-test lines. Red from 50%. Values come from the last weekly compliance run (compliance-check latest.json, volume part) over the bot PRs opened in its 30-day window, all repos.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 201,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "SELECT last(\"size_share_over_100\") FROM \"nanoclaw_compliance_volume\" WHERE \"repo\" = 'all' AND $timeFilter",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 0.5
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 106,
+      "type": "stat",
+      "title": "Bot PRs with no fix request (30d)",
+      "description": "Bot PRs opened after the fix-request gate went live (2026-12-08) that close an issue no maintainer asked the bot to fix (no bot-fix label from a person, no '@bot fix' comment from a member). Target 0: red from 1. A PR that closes no issue is not gated and not counted; the compliance report lists the PRs. Values come from the last weekly compliance run (compliance-check latest.json, volume part) over the bot PRs opened in its 30-day window, all repos.",
+      "datasource": {
+        "type": "influxdb",
+        "uid": "PF3A0F3054C0DA367"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 201,
+        "w": 8,
+        "h": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "query": "SELECT last(\"req_unrequested\") FROM \"nanoclaw_compliance_volume\" WHERE \"repo\" = 'all' AND $timeFilter",
+          "rawQuery": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        }
+      }
     }
   ],
   "templating": {
