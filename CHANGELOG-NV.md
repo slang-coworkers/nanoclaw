@@ -6,15 +6,43 @@ For architectural context — spines, workflows, overlays, traits, bindings (the
 
 | Branch | Scope | Total merged |
 |---|---|---:|
-| `nv-main` | Host process, composer, base spines/workflows, CI | 914 |
-| `nv-dashboard` | Pixel Office dashboard (standalone) | 335 |
-| `nv-slang` | slang project spine, skills, workflows | 239 |
-| `nv-slangpy` | slangpy project spine, skills, workflows | 147 |
-| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 124 |
+| `nv-main` | Host process, composer, base spines/workflows, CI | 928 |
+| `nv-dashboard` | Pixel Office dashboard (standalone) | 336 |
+| `nv-slang` | slang project spine, skills, workflows | 241 |
+| `nv-slangpy` | slangpy project spine, skills, workflows | 149 |
+| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 125 |
 
 Cap: ≤10 bullets per branch per day; on busy days, related PRs are grouped or remaining ones are summarized as a tail line. Entry shape: `**#NNN** title`. Today's section uses richer bullets with one-line context per PR. Dates in Asia/Kolkata (IST), newest first.
 
 <!-- BEGIN AUTO -->
+
+## 📅 2026-12-09
+
+### nv-main (14 PRs)
+- **#2667** `Count the nv-slang-bot user account as the bot in reply metrics`
+- **#2671** `Add a "Are we green?" row and hover text to the Grafana dashboard`
+- **#2673** `Send Grafana alerts to the Orchestrator main session`
+- **#2675** `supervise-issues: report a fleet-wide model failure as one board line`
+- **#2676** `compliance-check: report bot PR volume against maintainers' asks`
+- **#2677** `Warn the agent after it creates a PR over the size limit`
+- **#2684** `Request one CodeRabbit review on each PR the bot creates`
+- **#2686** `Show bot PR size and unrequested PRs on the Grafana dashboard`
+- **#2687** `Show bot PR volume and merge panels on the Grafana dashboard`
+_+5 more: #2666, #2665, #2657, #2654, #2652_
+
+### nv-dashboard (1 PRs)
+- **#2659** `Sync nv-dashboard with upstream/main`
+
+### nv-slang (2 PRs)
+- **#2655** `Hand Slang issues to the fixer only on a maintainer's fix request`
+- **#2660** `Sync nv-slang with upstream/main`
+
+### nv-slangpy (2 PRs)
+- **#2656** `Hand SlangPy issues to the fixer only on a maintainer's fix request`
+- **#2661** `Sync nv-slangpy with upstream/main`
+
+### nv-nanoclaw (1 PRs)
+- **#2662** `Sync nv-nanoclaw with upstream/main`
 
 ## 📅 2026-12-08
 
