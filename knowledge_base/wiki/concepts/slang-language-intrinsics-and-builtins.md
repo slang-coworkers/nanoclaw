@@ -3,7 +3,7 @@ title: "Slang Intrinsics & Builtins"
 type: concept
 group: slang-language-core
 tags: [intrinsics, builtins, spirv, groupshared, texture, gather, variable-pointers, flag-enum, coopvec, vector, capability-atoms, texture-shadow, prefix-expander, min-max, storage-buffer, GLSLShaderStorageBuffer, typealias]
-source_count: 42
+source_count: 43
 ---
 
 # Slang Intrinsics & Builtins
@@ -37,6 +37,7 @@ GPU intrinsics and builtin types are core-module declarations (`core.meta.slang`
 - **Single-struct SSBO today: `typealias RWStorageBuffer<T> = GLSLShaderStorageBuffer<T>;`**
 - **CPU/LLVM `half` has only `explicit operator float()`**; add explicit conversions, not `_Float16`.
 - **A new texture access kind needs a case in EVERY emitter**; `image2D` IS `RWTexture2D<float>`.
+- **`CoopMat.GetLength()` on SM 6.10 HLSL emits `Length()` on an undef `dx::linalg::Matrix`** (the meta source declares `This tmp;` uninitialized) and DXC's validator rejects it; fix producer-side by initializing the temporary, never by substituting `M*N` — per-thread length is implementation-defined.
 
 ## `__intrinsic_asm` markers and dot-form methods
 
@@ -122,11 +123,15 @@ Capability RFC #9210 facts (@33f9ed0ce): `__requireCapability(...)` → `Require
 
 **CPU/LLVM `half` (#11996).** `SLANG_LLVM` gates out the `_Float16` block in `prelude/slang-cpp-scalar-intrinsics.h`. `(int8_t)half` emits `int8_t(halfValue)`, which fails because explicit operators don't chain (`(int8_t)(float)h` compiles). Approach A adds `explicit` int8-64/double/bool operators via `load()`; native `_Float16` on LLVM is rejected (unsupported on some host triples) [CPU half](../learnings/1783511746989-slang-cpu-half-struct-has-only-operator-float-half.md).
 
+## CoopMat `GetLength()` reads an undef temporary on SM 6.10 HLSL (#14912)
+
+For SM 6.10 HLSL/DXIL, `CoopMat.GetLength()` in `source/slang/hlsl.meta.slang` is written `This tmp; return tmp.getCount();`, so Slang emits `Length()` on an undef `dx::linalg::Matrix` and DXC's validator rejects the matrix operand ([HLSL CoopMat GetLength undef](../learnings/1796699251355-slang-14912-hlsl-coopmat-getlength-undef-and-exist.md)). The minimal producer-side direction initializes/fills that HLSL temporary (the existing scalar constructor reaches `Splat`, cf. the #12059 dot-form trap above) and re-enables comparison/length/mod/mod1; do not substitute `M*N`, because per-thread length is implementation-defined. Coordination note from the same triage: #14912's Vulkan half duplicates #14684, and open draft #14685 already implements `-require-coopmat-shape` — reuse that PR or the issue-endorsed 32x32→16x16 test reshape (1024-half input, load stride 32, output stride 16) rather than adding a second shape gate; a layers-off reduce pass is not a VVL reproduction ([same](../learnings/1796699251355-slang-14912-hlsl-coopmat-getlength-undef-and-exist.md)).
+
 ## Supersessions
 
 Falsified: vectors take the abstract-type ctor path (#11730); a negated constant gather offset stays runtime `OpSNegate` (#9382); `specializeAddressSpace` on DXIL fixes groupshared params (#10641).
 
-**Source learnings (42):**
+**Source learnings (43):**
 - [GL_ARB_sparse_texture_clamp HAS bias variants; verify spec claims against the registry text before adjudicating](../learnings/1795234935028-gl-arb-sparse-texture-clamp-has-bias-variants-veri.md) — operand-order swap mis-samples; "no Metal compiler" is an overstated test excuse
 - [m * v on matrices: E39999 with no mul hint; import glsl flips order](../learnings/1794385834955-slang-m-v-on-matrices-e39999-with-no-mul-hint-impo.md) — matrix `*` is element-wise; `mul()` is the product
 - [`__intrinsic_type`/`__intrinsic_op` legal in user code](../learnings/1792065241922-intrinsic-type-intrinsic-op-are-accepted-in-user-c.md) — E31229 covers three others; bogus opcode ICEs
@@ -169,5 +174,6 @@ Falsified: vectors take the abstract-type ctor path (#11730); a negated constant
 - [`enum : bool` shifts ICE in `lowerEnumType`; `@ConstExpr` rate wrapper and post-specialization witness shapes](../learnings/1794107028636-slang-shifts-on-bool-tagged-enums-ice-ir-rewrites-.md)
 - [generic ILogical ops capture `bool` operands; promote in `convertToBuiltinArithmeticOp` (#14402)](../learnings/1794103502564-slang-base-clone-build-release-can-be-months-stale.md)
 - [per-target double-intrinsic capability differs even between GLSL source and SPIR-V arms](../learnings/1796574019008-per-target-double-intrinsic-capability-differs-eve.md) — #14887: GLSL `determinant(dmat)` is double-capable, GLSL.std.450 `Determinant` and DXC are float-only; audit each `__target_switch` arm independently
+- [Slang #14912: HLSL CoopMat GetLength undef + existing Reduce2x2 shape-gate PR](../learnings/1796699251355-slang-14912-hlsl-coopmat-getlength-undef-and-exist.md) — `This tmp;` uninitialized → DXC validator rejects; initialize the temporary, never substitute M*N; Reduce2x2 Vulkan half duplicates #14684 / draft #14685
 
 _Catalog: [[wiki/index.md]]_

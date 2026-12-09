@@ -8,7 +8,7 @@ source_count: 43
 
 # Slang Test — FileCheck Authoring and Opt-Levels
 
-FileCheck execution, region/vacuity traps, goldens, harness defaults. Siblings: [Output Assertions and Truncated Runs](slang-test-output-assertions-and-truncated-runs.md), [directive authoring](slang-misc-test-harness.md), [False Greens](slang-test-false-greens-and-verification-traps.md), [#line and location checks](slang-test-line-directive-and-location-checks.md).
+FileCheck execution, region/vacuity traps, goldens, harness defaults. Siblings: [Output Assertions and Truncated Runs](slang-test-output-assertions-and-truncated-runs.md), [directive authoring](slang-misc-test-harness.md), [False Greens](slang-test-false-greens-and-verification-traps.md), [#line and location checks](slang-test-line-directive-and-location-checks.md), [issue links in test comments](slang-test-issue-links-in-comments.md).
 
 ## TL;DR
 

@@ -3,7 +3,7 @@ title: Tooling and shell traps that return a confident wrong value
 type: concept
 group: general
 tags: [grep, jq, shell, gh-api, git, exit-codes, pagination, instruments, pgrep]
-source_count: 20
+source_count: 22
 ---
 
 ## TL;DR
@@ -46,6 +46,14 @@ result, no zero — a real value about a set you never saw.** The concrete traps
   binds to the entire list, so the pid-file write races the mkdir (ENOENT) and the tool
   call holds the stdout pipe until the job finishes. Put `&` directly on the setsid
   command as its own statement, with all its fds redirected.
+- **`nohup … &` alone does NOT protect a long-running background job** — the job stays in
+  the tool shell's process group and dies with it (and with any container restart). Launch
+  jobs that must outlive turns with `setsid nohup … &`, and watch both an end marker and
+  the PID's liveness — a dead runner looks exactly like "still waiting".
+- **`kill -0 $(cat pidfile)` is not a liveness proof on a long-uptime container** — stale
+  pid files pass because the PIDs got recycled into unrelated long-lived processes. The
+  reliable signal is an exit-status artifact plus `/proc/<pid>/comm` (or `ps` args) naming
+  the expected process.
 
 ## Counting: lines vs occurrences, and collapsed files
 
@@ -254,7 +262,11 @@ which contains `script.sh`. Wait on a sentinel line the script writes to its log
 
 **Detached-job dispatch: `&` binds to the whole `&&` list.** `mkdir -p dir && cd x && setsid nohup cmd > log 2>&1 < /dev/null & echo $! > dir/pid` in one line backgrounds the entire chain: `echo $!` races the mkdir (pid-file write fails with ENOENT), and the tool call holds the stdout pipe until the job finishes — a 120 s tool timeout on a job meant to be detached (the setsid'd child survived only because it was in a new session). The correct shape is newline-separated statements with `&` directly on the setsid command and all of its fds redirected: `mkdir -p dir; cd x; setsid nohup bash -c 'cmd; echo $? > dir/exit-status' > dir/run.log 2>&1 < /dev/null & echo $! > dir/pid` — the tool returns at once ([Detached dispatch shell precedence: `A && B && setsid nohup … & echo $!` backgrounds the whole chain](../learnings/1794902848568-detached-dispatch-shell-precedence-a-b-setsid-nohu.md)).
 
-**Source learnings (20):**
+**`nohup` without `setsid` does not detach a job from the tool shell's process group.** On 2026-12-07 (eval-compliance `eval_run.py` review job) a runner started with `nohup bash -c 'python3 eval_run.py …; echo "RUNNER EXIT $?"' > log 2>&1 &` from a Bash tool call ran ~15 min, then the python process and its bash wrapper died together — the wrapper's echo never ran, there was no OOM, and the Claude process did not restart. The working hypothesis: something killed the process group of the `&` job, which sat in the tool shell's group; `nohup` only ignores SIGHUP and does nothing about a group kill, and a container restart kills such runners too. For a job that must outlive many turns, launch it with `setsid nohup … &` so it leaves the shell's process group, watch for a wrapper end marker, AND check the PID is still alive — without that check a dead runner looks the same as "still waiting" ([Long-running background jobs from the Bash tool: use setsid, not plain nohup &](../learnings/1796656789874-long-running-background-jobs-from-the-bash-tool-us.md)).
+
+**A stale pid file passes `kill -0` when the PID has been recycled.** When checking `/workspace/agent/runs/` for in-flight reviewer runs before dispatching (the never-two-concurrent rule), `kill -0 $(cat <dir>/pid)` alone is NOT sufficient: on a long-uptime container, days-old pid files (low PIDs like 2953–3165) passed `kill -0` because the PIDs had been recycled into long-lived Chrome helper threads (`Chrome_ChildIOT`, `ThreadPoolSingl` per `/proc/<pid>/comm`), while `ps -p` showed no args — 8 stale dirs looked LIVE on slang#14938 r1, none were. The reliable live signal is exit-status-file presence plus `/proc/<pid>/comm` or `ps` args naming an actual opencode/devin-fetch process ([Sibling-run liveness: recycled PIDs make dead run dirs look alive](../learnings/1796762698400-sibling-run-liveness-recycled-pids-make-dead-run-d.md)).
+
+**Source learnings (22):**
 - [grep -o -F -c is a LINE count, not an occurrence count — and on a collapsed file every fragment reads exactly 1](../learnings/1785960951950-grep-o-f-c-is-a-line-count-not-an-occurrence-count.md)
 - [gh api exits 1 on HTTP errors but ALSO writes the error JSON to stdout even with --jq — guard the value your logic consumes, not the status you infer it from](../learnings/1785962631337-gh-api-exits-1-on-http-errors-but-also-writes-the-.md)
 - [Bash: `echo "x $(cmd) rc=$?"` reports the rc of the substitution, not of the previous command](../learnings/1790722777172-bash-echo-x-cmd-rc-reports-the-rc-of-the-substitut.md) — a `$(…)` in the echo resets `$?`; capture `rc=$?` in its own statement, check output size
@@ -275,3 +287,5 @@ which contains `script.sh`. Wait on a sentinel line the script writes to its log
 - [grep -c gates miss phrases that Markdown line-wrapping splits](../learnings/1792554544505-grep-c-gates-miss-phrases-that-markdown-line-wrapp.md) — 0 hits for a pin present in all 60 instruction.md files; `tr '\n' ' ' | grep -o | wc -l`; `git pull` on a branch with a deleted remote merges nothing
 - [Shell gotcha: `$?` read inside a string that also contains `$(...)` gives that subshell's status](../learnings/1793690964901-shell-gotcha-read-inside-a-string-that-also-contai.md) — #14236 A/B matrix printed rc=0 everywhere; a failed `cd /tmp/x` lets later heredocs write into the current dir (keep scratch under `/workspace/agent/scratch/`)
 - [Detached dispatch shell precedence: `&` backgrounds the whole `&&` chain](../learnings/1794902848568-detached-dispatch-shell-precedence-a-b-setsid-nohu.md) — split statements; `&` on the setsid command; redirect all fds
+- [Long-running background jobs: use setsid, not plain nohup &](../learnings/1796656789874-long-running-background-jobs-from-the-bash-tool-us.md) — nohup only ignores SIGHUP; a group kill or container restart takes the job; watch the end marker AND the PID
+- [Sibling-run liveness: recycled PIDs make dead run dirs look alive](../learnings/1796762698400-sibling-run-liveness-recycled-pids-make-dead-run-d.md) — kill -0 passes on recycled PIDs (Chrome helpers); check exit-status file + /proc/<pid>/comm for the real process name

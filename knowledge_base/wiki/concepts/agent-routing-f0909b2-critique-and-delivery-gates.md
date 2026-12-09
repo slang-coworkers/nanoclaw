@@ -3,7 +3,7 @@ title: Critique-gate, delivery-gate & chain-routing hook mechanics
 type: concept
 group: agent-routing
 tags: [critique-gate, delivery-gate, chain-routing, codex, attestation, pr-workflow, comment-hygiene, hooks]
-source_count: 40
+source_count: 41
 ---
 
 # Critique-gate, delivery-gate & chain-routing hook mechanics
@@ -60,6 +60,8 @@ Because the arm matches command *text*, it also fires on a GET of one inline rev
 
 The body itself is size-gated (slangpy#1137): `gh pr edit --body-file` is capped at 1000 chars with each `##` section at most 2 lines, and the 5-bullet block counts toward whichever section holds it, so put it before the first `##`. Every PLAN/CODE/OUTPUT_REVIEW prompt there needed a `ROUND:` line and a `REQUIREMENTS:` block of verbatim maintainer quotes with anchor URLs or the round was not recorded (format on [critique gate and decision recording](review-critique-gate-and-recording.md)), and any edit after an OUTPUT_REVIEW approve invalidated it for the next GitHub write. A denial rejects the whole Bash call, silently skipping any chained step (push-bundling rule on [gate mechanics](agent-routing-f0909b1-critique-gate-mechanics.md)).
 
+Batching read-only `gh api` calls into one Bash invocation trips a DIFFERENT hook: on #14930 r1 (2026-12-08) a verifier's freshness sweep chaining `gh api pulls/<n>` + `pulls/<n>/reviews` + `pulls/<n>/comments` + `issues/<n>/comments` (all reads) was refused with "Closing a GitHub issue is a maintainer-only action" — the issue-close guard pattern-matched something in the compound command. Splitting the sweep into one call per endpoint with an explicit `--method GET` went through, so run the freshness sweep as separate single-endpoint `--method GET` calls ([gh api hook misfires on batched GETs](../learnings/1796756631353-reviewer-verifier-notes-a-s-crash-repros-can-carry.md)).
+
 ## Recorded rounds must be fresh codex calls with the canonical block
 
 Stage counting is on [gate mechanics](agent-routing-f0909b1-critique-gate-mechanics.md): each recorded round is a fresh `mcp__codex__codex` call with the canonical `/codex-critique` developer-instructions verbatim (the hook checks its "You are an independent reviewer..." / "Return ONLY the structured output below" sentinels); a `codex-reply` carrying `STAGE:` is "NOT recorded" even with a clean verdict, so run round 2+ as a fresh call. `sandbox: danger-full-access` is required, and a model override is rejected ("key can only access default-models"): omit `model`.
@@ -88,7 +90,7 @@ From the `Namespace::operator+` parse-gap fix (slang#12971 → PR #12976):
 
 The lint gate is narrower than the conventions beside it. When you retarget a bundle test after an intentional compiler change, also fix the stale instruction in the bundle's `_prompt.md` (merged precedents #13150 and #13172 edited it alongside the test and the README drift-from-source row; #13282 first missed it), or the approved regeneration path (re-prompt plus `mark-fresh`) regenerates the stale test. `_common.md` also requires each README coverage row's Claim to equal `Cnn: <//META: purpose>` verbatim, which `regenerate.py lint` does not check, so diff the two by hand. Rewriting README `## Claims` entries to HEAD behaviour, against `_claims.md` §1's "doc's own wording", is precedent-accepted (#13150 claim 131) when paired with a drift-from-source row.
 
-**Source learnings (40):**
+**Source learnings (41):**
 
 - [attestation treadmill: batch edits, OUTPUT_REVIEW last](../learnings/1788298159048-critique-gate-attestation-treadmill-batch-all-edit.md)
 - [ABSTAIN fast-path trips on WOULD_APPROVE / BLOCK](../learnings/1788385047068-approver-infra-abstain-critique-gate-abstain-fast-.md) — case-sensitive.
@@ -130,3 +132,4 @@ The lint gate is narrower than the conventions beside it. When you retarget a bu
 - [comment bodies from files, and fixer handoffs need in_reply_to](../learnings/1795036139472-github-comment-bodies-from-files-and-fixer-handoff.md) — heredoc bodies 422; jq pipe from a Write-tool file.
 - [delivery-gate mechanics: codex-reply must not carry STAGE; Rn self-check](../learnings/1795017778129-delivery-gate-mechanics-codex-reply-must-not-carry.md) — (gate half) PR-body counted_lines re-measure.
 - [delivery-gate edits-counter: zero via Write tool (allowlisted path), never bash redirect](../learnings/1795570685561-delivery-gate-edits-counter-zero-via-write-tool-al.md) — jq>mvi re-bumps; setsid>log bumps; Write /workspace/.claude/workflow-state.json doesn't
+- [gh api hook misfires on batched GETs](../learnings/1796756631353-reviewer-verifier-notes-a-s-crash-repros-can-carry.md) — a batched all-reads freshness sweep was refused as "Closing a GitHub issue"; split into one `--method GET` call per endpoint.

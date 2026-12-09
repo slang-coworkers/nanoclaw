@@ -3,7 +3,7 @@ type: concept
 title: "Slang preprocessor and lexer: #if integer evaluation, division traps, and unterminated token content"
 group: slang-language-core
 tags: [slang, preprocessor, lexer, if-directive, integer-literal, strtoll, stringToInt, digit-separator, SIGFPE, ScrubbingNeeded, line-continuation, valgrind, asan]
-source_count: 8
+source_count: 9
 ---
 
 # Slang preprocessor and lexer: #if integer evaluation, division traps, and unterminated token content
@@ -38,6 +38,10 @@ validation in the lexer is a separate topic, on
 - A token that contains or follows a `\`-newline gets `TokenFlag::ScrubbingNeeded` (the flag
   carries across whitespace tokens). The lexer copies its text, minus the continuation, into an
   arena buffer of exactly `textEnd - textBegin` bytes with no terminating zero.
+- A lexer diagnostic gated on the effective language version must be DEFERRED, not emitted
+  during lexing: every primary file is preprocessed before any is parsed, so a `#language`
+  directive in a later primary file selects the version for the whole module, including files
+  lexed earlier. Record candidates and emit after effective-version resolution.
 - `_readOptionalBase` / `_maybeReadDigit` dereference `*cursor` without checking `end`, so
   `getIntegerLiteralValue` on a scrubbed token reads uninitialised arena bytes. Results look
   correct only because the stray bytes are rarely digits, `_`, `x` or `b`. The fix passes
@@ -130,6 +134,29 @@ instrumentation
 [scrubbed tokens have no NUL terminator; getIntegerLiteralValue reads past end](../learnings/1791591002823-slang-lexer-scrubbed-newline-tokens-have-no-nul-te.md)
 [decoders must bound by end; valgrind 12 vs 0](../learnings/1791597474632-slang-token-content-is-not-nul-terminated-after-an.md).
 
+## Lexer diagnostics gated by `#language` need module-wide deferral (#14902)
+
+A lexer diagnostic that fires only under a particular language version cannot be emitted at lex
+time. `slang-compile-request.cpp:503-552` preprocesses every primary file before parsing any of
+them, and a `#language` directive in ANY later primary file selects the version for the whole
+module — including files already lexed — so immediate gating on the file's current version
+mis-rejects or mis-accepts. The working pattern is to record lexer candidates and emit them only
+after effective language/version resolution, preserving `kLexerFlag_SuppressDiagnostics` for
+disabled preprocessor branches
+([lexer diagnostics gated by #language need module-wide deferral](../learnings/1796685793819-lexer-diagnostics-gated-by-language-need-module-wi.md)).
+This refines the per-file precedence picture on
+[[wiki/concepts/slang-misc-compiler-internals.md]]: the version *value* is still tracked per
+file, but because preprocessing of all primary files completes first, the *effective* version a
+lexer gate must consult is the module-wide resolved one.
+
+For classifying whether an escaped newline lands at a token's middle or boundary (the #14902
+classification problem), `TokenFlag::ScrubbingNeeded` alone is insufficient — it says a
+continuation is involved, not where. The approach that worked tracks whether `_advance` has
+returned a logical code point for the current token, then filters by the final token type in
+`lexToken`, so horizontal whitespace and block comments stay allowed while continued `//`
+comments are retained
+([same](../learnings/1796685793819-lexer-diagnostics-gated-by-language-need-module-wi.md)).
+
 ## `#include ".."` through a directory symlink: textual load, physical identity (#14371)
 
 Consider a layout where `link -> real/shaders`, and `link/pkg/f.slang` says `#include "../../build/x"`. On POSIX the preprocessor calls `includeSystem->simplifyPath(foundPath)` (`slang-preprocessor.cpp:3686`), a textual `Path::simplify`, before `readFile` (:3698), while the existence check (`slang-include-system.cpp:55`) and the unique identity (:63, a `realpath`) both use the unsimplified path. So the include loads the bytes of `./build/x` (or fails with E15300 when that file does not exist), while `-depfile` and the module dependency lists name `real/build/x`; a `.slang-module` records the textual file, because `encodeModuleDependencyPaths` canonicalizes the simplified path. The simplification came from 9b80537bc (#824, 2019) for readable diagnostics, and it breaks the `slang.h` `PathKind::Simplified` contract that "a simplified path must point to the same object", so it is filed as a bug. A quick check is `slangc link/pkg/base.slang -depfile d` with different copies at `build/` and `real/build/`, then a grep of the emitted constant. `import` and `Linkage::loadSourceFile` do not simplify, so only `#include` is affected. The separate #14370 symlink bug, where a source recompile reuses the binary-module reader's `SourceFile`, is on [[wiki/concepts/slang-tooling-serialized-module-obfuscation.md]] ([`#include ..` through a dir symlink: textual load, physical identity](../learnings/1793922342713-slang-include-through-a-dir-symlink-textual-load-p.md)).
@@ -138,7 +165,7 @@ Consider a layout where `link -> real/shaders`, and `link/pkg/f.slang` says `#in
 
 The preprocessor's `Environment` struct already has a `parent` chain and `LookupMacro` walks it (slang-preprocessor.cpp ~121, ~1450), but `parent` is never set — `globalEnv` is the only instance — so the in-code TODO `superGlobalEnv` fix slots into existing machinery: any predefine/builtin-macro work should use the parent chain rather than special-casing `#undef`. Second write path needing the same do-not-delete-parent rule as the `#undef` fix: the `-D` command-line `DefineMacro` path (~4941, delete at ~4976-4982) silently deletes builtins WITHOUT the E15404 warning ([macro env parent chain exists unused; -D deletes builtins silently](../learnings/1794888756279-slang-preprocessor-macro-env-parent-chain-exists-u.md)).
 
-**Source learnings (8):**
+**Source learnings (9):**
 - [Slang preprocessor #if decodes integer literals with strtoll, not the lexer decoder](../learnings/1791562033643-slang-preprocessor-if-decodes-integer-literals-wit.md) — `_`, `0b`, `0X`, octal and >32-bit values disagree with code; `#line`/`#version`/`#pragma warning` share it; separators fail for floats.
 - [Slang `#if` `INT_MIN / -1` crashed slangc (SIGFPE), and prebuilt base-clone binaries are not valid unfixed controls](../learnings/1791572299591-slang-if-int-min-1-crashed-slangc-sigfpe-and-prebu.md) — `EvaluateInfixOp` guarded only zero; wrapping negation via uint64; build the control from the base SHA.
 - [Slang lexer: scrubbed (\-newline) tokens have no NUL terminator; getIntegerLiteralValue reads past end](../learnings/1791591002823-slang-lexer-scrubbed-newline-tokens-have-no-nul-te.md) — `ScrubbingNeeded` arena copy; four over-reading shapes; pass `end`; parser affected too.
@@ -147,5 +174,6 @@ The preprocessor's `Environment` struct already has a `parent` chain and `Lookup
 - [A non-normative spec page is not grounds for 'already allowed' in a triage](../learnings/1791798120399-a-non-normative-spec-page-is-not-grounds-for-alrea.md) — check the WIP banner and source TODO; #13547 held as premature; GO only design-independent fixes
 - [slang #include '..' through a dir symlink: textual load, physical identity (#14371)](../learnings/1793922342713-slang-include-through-a-dir-symlink-textual-load-p.md) — `simplifyPath` before `readFile` vs realpath identity; depfile names the other file; also #14370 reader SourceFile reuse
 - [Macro Environment parent chain exists unused; -D deletes builtins silently (#14354)](../learnings/1794888756279-slang-preprocessor-macro-env-parent-chain-exists-u.md) — slot superGlobalEnv into existing machinery; -D path skips the E15404 warning
+- [Lexer diagnostics gated by #language need module-wide deferral](../learnings/1796685793819-lexer-diagnostics-gated-by-language-need-module-wi.md) — #14902: all primary files preprocess before parsing, so a later file's `#language` versions the whole module; record candidates, emit after version resolution; `ScrubbingNeeded` alone cannot classify escaped-newline boundaries
 
 _Catalog: [[wiki/index.md]]_

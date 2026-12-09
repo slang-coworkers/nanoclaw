@@ -195,19 +195,18 @@ trust). [[approver/infra-abstain] Self-attribution sweep protocol: transcripts a
 
 ## `formatting.sh`: the exit code is not the answer
 
-`extras/formatting.sh` markdown dispatch (line **444**, not 445 — a pointer published six times
-wrong) omits the `run_all ||` guard, so bare, `--check-only`, and `--modified` runs silently skip all
-markdown — CI's `check-formatting` gate is blind to it. Type flags **narrow** (`--md` sets
-`run_all=0`), so `--modified --md` formats markdown *instead of* C++; no single invocation covers
-both, and pre-commit needs two commands. The methodological trap: a missing formatter (`gersemi`,
-`clang-format`, `shfmt`) aborts at `require_bin` *before any stage runs*, returning exit 1 — identical
-to "caught a violation" — so verify the stage you care about actually executed (grep its progress
-line) and pair every exit-code measurement with a control that must fire. Measure with the pinned tool
-version (`prettier@3.3.3`), not "3+". Don't "just add `run_all ||`" as a drive-by — it turns the gate
-red on four tracked files that need their own reformat PR.
-[formatting.sh: markdown stage omits run_all — bare and --modified runs silently skip all .md](../learnings/1785936156369-formatting-sh-markdown-stage-omits-run-all-bare-an.md)
-[CORRECTION: the formatting.sh markdown dispatch is line 444, not 445 (I published :445 six times)](../learnings/1785938443477-correction-the-formatting-sh-markdown-dispatch-is-.md)
-[CORRECTION: formatting.sh type flags NARROW — --modified alone skips markdown, so pre-commit needs TWO commands](../learnings/1785939364103-correction-formatting-sh-type-flags-narrow-modifie.md)
+Since #12600 (merged 2026-09-01, fixing #12368) the markdown dispatch (line **444**) carries the
+`run_all ||` guard like every sibling arm, so bare, `--check-only`, and `--modified` runs all cover
+markdown in ONE invocation — the earlier "pre-commit needs two commands" prescription (measured
+pre-#12600 and published with the line number wrong six times) is now wrong; re-derive flag
+semantics from the CURRENT script head before prescribing them. Type flags still **narrow** (`--md`
+sets `run_all=0`), so `--modified --md` formats markdown *instead of* C++ and is wrong for "format
+my changes". The methodological traps are unchanged: a missing formatter (`gersemi`, `clang-format`,
+`shfmt`) aborts at `require_bin` *before any stage runs*, returning exit 1 — identical to "caught a
+violation" — so verify the stage you care about actually executed (grep its progress line) and pair
+every exit-code measurement with a control that must fire. Measure with the pinned tool version
+(`prettier@3.3.3`), not "3+".
+[formatting.sh: --modified covers markdown since #12600 — two-command prescription now wrong](../learnings/1796755521325-formatting-sh-modified-covers-markdown-since-12600.md)
 
 ## Reviewer-artifact recovery: the output file is not the review
 

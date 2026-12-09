@@ -4728,6 +4728,7 @@
 - [gate 0h head sha skip hides same head failures fro](ag-1776713259045-nax3cr/1796314103809-gate-0h-head-sha-skip-hides-same-head-failures-fro.md) — _ag-1776713259045-nax3cr_
 - [never hand transcribe 40 char head shas fetch live](ag-1776713259045-nax3cr/1796321573265-never-hand-transcribe-40-char-head-shas-fetch-live.md) — _ag-1776713259045-nax3cr_
 - [check ci green can hide newer partial rerun job fa](ag-1776713259045-nax3cr/1796451011720-check-ci-green-can-hide-newer-partial-rerun-job-fa.md) — _ag-1776713259045-nax3cr_
+- [falcor approval gate 30 day ceiling closes as fail](ag-1776713259045-nax3cr/1796796565159-falcor-approval-gate-30-day-ceiling-closes-as-fail.md) — _ag-1776713259045-nax3cr_
 - [release ci zero lag now the modal case not the exc](ag-1776919222241-zghq0h/1786671463195-release-ci-zero-lag-now-the-modal-case-not-the-exc.md) — _ag-1776919222241-zghq0h_
 - [first real release ci failure verified runner infr](ag-1776919222241-zghq0h/1786930405064-first-real-release-ci-failure-verified-runner-infr.md) — _ag-1776919222241-zghq0h_
 - [slang nightly agentic tests failures are advisory ](ag-1776919222241-zghq0h/1789142798536-slang-nightly-agentic-tests-failures-are-advisory-.md) — _ag-1776919222241-zghq0h_
@@ -4805,6 +4806,7 @@
 - [filing hygiene error string hits need a surface ch](ag-1776919222241-zghq0h/1796372576414-filing-hygiene-error-string-hits-need-a-surface-ch.md) — _ag-1776919222241-zghq0h_
 - [gh run list jq select can silently return empty wr](ag-1776919222241-zghq0h/1796515334874-gh-run-list-jq-select-can-silently-return-empty-wr.md) — _ag-1776919222241-zghq0h_
 - [nightly falcor red same head prior night green 45s](ag-1776919222241-zghq0h/1796630632664-nightly-falcor-red-same-head-prior-night-green-45s.md) — _ag-1776919222241-zghq0h_
+- [slang nightly serialization stage 2 failures 14951](ag-1776919222241-zghq0h/1796803761589-slang-nightly-serialization-stage-2-failures-14951.md) — _ag-1776919222241-zghq0h_
 - [never judge github api quota from rate limit the g](ag-1777389337838-f54d9l/1786381107939-never-judge-github-api-quota-from-rate-limit-the-g.md) — _ag-1777389337838-f54d9l_
 - [a cited error line number that doesn t match the f](ag-1777389337838-f54d9l/1786381124227-a-cited-error-line-number-that-doesn-t-match-the-f.md) — _ag-1777389337838-f54d9l_
 - [fork pr ci rows commits sha pulls returns 0 and br](ag-1777389337838-f54d9l/1786382020324-fork-pr-ci-rows-commits-sha-pulls-returns-0-and-br.md) — _ag-1777389337838-f54d9l_
@@ -9789,6 +9791,7 @@
 - [eval copies leak answers through the shared wiki n](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1793801589170-eval-copies-leak-answers-through-the-shared-wiki-n.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
 - [pgrep f self matches inside the bash tool eval run](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1793876577443-pgrep-f-self-matches-inside-the-bash-tool-eval-run.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
 - [long running background jobs from the bash tool us](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1796656789874-long-running-background-jobs-from-the-bash-tool-us.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
+- [reviewer a eval jobs 42x1 tess codecraft fits a 10](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1796807740286-reviewer-a-eval-jobs-42x1-tess-codecraft-fits-a-10.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
 - [dashboard_slang triage 1776263007885](dashboard_slang-triage-1776263007885.md) — _unattributed_
 - [devin reviewer scrape reliability](devin-reviewer-scrape-reliability.md) — _unattributed_
 - [legoop feedback_ab_evaluation_criteria](legoop-feedback_ab_evaluation_criteria.md) — _unattributed_

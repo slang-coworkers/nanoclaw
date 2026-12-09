@@ -3,7 +3,7 @@ title: "slang-test False Greens and Verification Discipline"
 type: concept
 group: slang-grab-bag
 tags: [slang-test, test-harness, test-server, false-green, verification, positive-control, negative-control, stale-binary, unit-test, verbosity, replay-collision, CI]
-source_count: 37
+source_count: 38
 ---
 
 # slang-test False Greens and Verification Discipline
@@ -26,6 +26,7 @@ How a green slang-test run can carry zero information (test-server false greens,
 - **`diag=CHECK` is not FileCheck**: only `//CHECK:` is parsed (`CHECK-NOT`/`CHECK-DAG` silently dropped); matching is exhaustive by default and by substring; one diagnostic is often two rows. Single-line carets start at column 9; a separate `// ^^^` line checks nothing; use `/*CHECK: … */`. Drill each row on master; it catches crash→diagnostic only if crash and diagnostic are mutually exclusive.
 - **SIMPLE lanes never run spirv-val, and failed modules still disassemble with `internal error 99999:`**, so `CHECK-NOT: error:` is vacuous; assert the buggy artifact absent. slang-test injects `-O0` (pass `-O1`) and reports compile-only SPIR-V tests IGNORED without Vulkan; verify with `slangc` + `SLANG_RUN_SPIRV_VALIDATION=1`.
 - **Backend-codegen time is measurable** (`-report-perf-benchmark` + `tools/compile-perf`).
+- **Prove a non-dependency with a poison header:** an NVRTC test claiming `optix.h` is not required cannot run in-repo (NVRTC auto-discovers `external/optix-dev/include`); pass `-Xnvrtc -I<dir>` where `<dir>/optix.h` is `#error`, and pair it with a real positive test.
 
 ## Harness False Greens: Test-Server Crashes and Retries
 
@@ -44,6 +45,10 @@ Before PR #11753 a unit test that crashed the test server was reported **PASSED*
 **A stale test binary can pass the very test you are validating.** Capture a timestamp before the build and require `test_binary_mtime > build_start`; a build can exit 0 having rebuilt nothing. On slangpy#1073 a 10-day-old `sgl_tests` binary passed the cross-thread profiler test meant to validate a concurrency fix; the mtime check caught it. *Would this be green if my change had not been compiled in?* applies to every derived artifact: binaries, generated docs, emitted assembly, lockfiles ([stale binary passes](../learnings/1785772374507-a-stale-test-binary-can-pass-the-very-test-you-re-.md)).
 
 **One positive control per HAZARD, not per fix.** The slangpy#1073 fix for a reference leak in `Profiler::end_zone` released on every zone-stack mismatch, so one reference could be released twice, underflowing a packed counter in release builds (`release_zone_from_global_frame` asserts `count > 0`). Two controls: remove the release stanza (catches the leak) and weaken the ownership guard to `true` (catches the double-release; the test re-presents the rejected token so it can trip). Enumerate hazards (leak, double-release, underflow, deadlock, stall), sabotage each specific guard, and watch for a fix turning failure A into B (common in refcounting, ring buffers, completion gates) ([one control per hazard](../learnings/1785773520364-one-positive-control-per-hazard-when-a-fix-introdu.md)).
+
+## Proving a Non-Dependency: the Poison-Header Control (OptiX/NVRTC)
+
+A test that must prove a dependency is NOT needed cannot run in the repo: NVRTC auto-discovers `external/optix-dev/include`, so a compile that silently picks up the vendored `optix.h` is green whether the code needs it or not. The hermetic form (validated on #14896) passes a test-local include directory with `-Xnvrtc -I<dir>`, where `<dir>/optix.h` contains only `#error`: broken code that sets `SLANG_CUDA_ENABLE_OPTIX` hits the poison header even when the vendored SDK exists, while correct unused-OptiX code never includes it and compiles. Validate with a no-capability passing control, and pair the poison test with the existing real-coopvec PTX positive test so the lane proves both directions ([hermetic OptiX poison-header test](../learnings/1796660396215-hermetic-optix-dependency-test-with-poison-header.md)).
 
 ## Reproducer, Coverage and Count Discipline
 
@@ -110,7 +115,7 @@ Every new diagnostic test must FAIL on master or without the cause ([separate ca
 
 Skipped test, stale binary, vacuous assertion, inert `CHECK-NOT`, a row master already rejects: one bug, **present but not exercising**. Name the assertion that fails when only the defect is reintroduced, and control both directions (break each positive, expect RED; restore, confirm green).
 
-**Source learnings (37):**
+**Source learnings (38):**
 - [SPIR-V tests IGNORED without Vulkan](../learnings/1790009629117-spir-v-compile-only-tests-are-render-api-tagged-ve.md)
 - [spirv-val v2026.4.rc2](../learnings/1790785645539-slang-in-tree-spirv-val-v2026-4-rc2-does-catch-log.md)
 - [slang-test injects `-O0`](../learnings/1790037466327-slang-test-injects-o0-verifying-spir-v-logical-poi.md)
@@ -148,5 +153,6 @@ Skipped test, stale binary, vacuous assertion, inert `CHECK-NOT`, a row master a
 - [new master commits: diff the harness (#14060)](../learnings/1793317790858-new-master-commits-don-t-affect-test-x-diff-the-te.md)
 - [entry-point-less precompile path: verify -incomplete-library SPIR-V blobs](../learnings/1795794536779-entry-point-less-precompile-path-verify-incomplete.md) — extract magic 0x07230203 from the .slang-module; linked output can repair the shape (#14741).
 - [slang-test has two silent-skip paths; -exclude is not -exclude-prefix](../learnings/1796414437236-slang-test-has-two-silent-skip-paths-exclude-is-no.md) — unregistered category and failed render-API probe both drop lanes silently (#14864); `-exclude` ≠ `-exclude-prefix` (coverage scripts)
+- [Hermetic OptiX dependency test with poison header](../learnings/1796660396215-hermetic-optix-dependency-test-with-poison-header.md) — `-Xnvrtc -I<dir>` with a `#error` optix.h proves the header is not required; in-repo NVRTC auto-discovers the vendored SDK (#14896)
 
 _Catalog: [[wiki/index.md]]_

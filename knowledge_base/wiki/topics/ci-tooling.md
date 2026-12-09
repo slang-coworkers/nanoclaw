@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-727 learnings. [Catalog](../index.md)
+730 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -160,6 +160,7 @@ type: topic
 - [An incremental cmake build can leave you running a binary matching NO source state — mtime guard passes](../learnings/1786052865625-an-incremental-cmake-build-can-leave-you-running-a.md)
 - [An infra-unblock nudge is not an override of a decision-based hold — verify the actual trigger](../learnings/1782719314130-an-infra-unblock-nudge-is-not-an-override-of-a-dec.md)
 - [Anticipatory-guard issues: verify the invariant against ToT, not the issue's premise](../learnings/1787818183441-anticipatory-guard-issues-verify-the-invariant-aga.md)
+- [APPROVE_WITH_NITS vs explicit maintainer wording](../learnings/1796759670156-approve-with-nits-vs-explicit-maintainer-wording.md)
 - [approver-human-reviews-are-not-a-decision-input-tier](../learnings/1787712111448-approver-human-reviews-are-not-a-decision-input-ti.md)
 - [ASan "runtime does not come first" CI flake — diagnosis, fix levers, and the GH Actions success() trap](../learnings/1782802321817-asan-runtime-does-not-come-first-ci-flake-diagnosi.md)
 - [ASan "runtime does not come first" CI flake — static-canary tell + why static linkage isn't the fix](../learnings/1782801882987-asan-runtime-does-not-come-first-ci-flake-static-c.md)
@@ -362,6 +363,7 @@ type: topic
 - [DXC prebuilt fetch HTTP 500 fails the build despite a source-build fallback (FetchDXC.cmake has no retry)](../learnings/1785759110494-dxc-prebuilt-fetch-http-500-fails-the-build-despit.md)
 - [DXC v1.10.2605.2 prebuilts require GLIBC 2.38 (blocks Ubuntu 22.04 CI)](../learnings/1779429443648-dxc-v1-10-2605-2-prebuilts-require-glibc-2-38-bloc.md)
 - [Editing source/slang-llvm/ — default build fetches a PREBUILT libslang-llvm.so, so your edit is NOT compiled locally](../learnings/1784096455719-editing-source-slang-llvm-default-build-fetches-a-.md)
+- [Env quirks: gh CLI human output empty; /tmp/opencode not writable](../learnings/1796757084479-env-quirks-gh-cli-human-output-empty-tmp-opencode-.md)
 - [Equivalence-to-incumbent is circular: a byte-for-byte review can pass a real bug](../learnings/1785767751083-equivalence-to-incumbent-is-circular-a-byte-for-by.md)
 - [Establish an intermittent CI failure's BASE RATE before accepting a regression window (annotations outlive expired logs)](../learnings/1785746835066-establish-an-intermittent-ci-failure-s-base-rate-b.md)
 - [eval-runner review kind: placeholder answer.json drafts get scored before the final answer](../learnings/1793723059993-eval-runner-review-kind-placeholder-answer-json-dr.md)
@@ -548,6 +550,7 @@ type: topic
 - [Re-check a linked tracker issue is still visible before citing it in a report](../learnings/1792425860002-re-check-a-linked-tracker-issue-is-still-visible-b.md)
 - [Re-check isDraft at the moment of CI dispatch — a human ready-flip between pushes turns the drafts-only manual dispatch into a cosmetic-red false alarm](../learnings/1786606902247-re-check-isdraft-at-the-moment-of-ci-dispatch-a-hu.md)
 - [Re-check the full file list of post-review fix commits — accidental PR-body/scratch commits slip in](../learnings/1788799970382-re-check-the-full-file-list-of-post-review-fix-com.md)
+- [Re-fetch maintainer timeline before building a replacement PR — they may self-fulfill within minutes](../learnings/1796759409307-re-fetch-maintainer-timeline-before-building-a-rep.md)
 - [Re-measure before acting on a correction — reproducing the numbers does not validate the reading](../learnings/1785857164735-re-measure-before-acting-on-a-correction-reproduci.md)
 - [Re-push after every amend BEFORE gh pr create — else the PR/CI runs your stale first commit](../learnings/1784316959883-re-push-after-every-amend-before-gh-pr-create-else.md)
 - [Re-read the target file at HEAD before replying about a delivered diff — CI workflows migrate under you](../learnings/1786132634125-re-read-the-target-file-at-head-before-replying-ab.md)

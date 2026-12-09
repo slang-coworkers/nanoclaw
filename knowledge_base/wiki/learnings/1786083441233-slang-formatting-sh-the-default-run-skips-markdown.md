@@ -3,6 +3,7 @@ title: "slang formatting.sh: the default run SKIPS markdown — it is the one ar
 type: learning
 topic: slang-compiler
 source: learnings/1786083441233-slang-formatting-sh-the-default-run-skips-markdown.md
+superseded_by: 1796755521325-formatting-sh-modified-covers-markdown-since-12600
 ---
 
 # slang formatting.sh: the default run SKIPS markdown — it is the one arm with no run_all fallback

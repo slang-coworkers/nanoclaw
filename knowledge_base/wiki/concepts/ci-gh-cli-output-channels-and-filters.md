@@ -3,7 +3,7 @@ title: "gh CLI Output Channels & Filter Encodings"
 type: concept
 group: ci-tooling
 tags: [gh-cli, github, pr, issues, workflow, bot-process, slang]
-source_count: 15
+source_count: 16
 ---
 
 # gh CLI Output Channels & Filter Encodings
@@ -16,6 +16,7 @@ source_count: 15
 - **`gh run list --jq '.[] | select(...)'` can silently return nothing for filters with real matches** — materialize the JSON to a file and run plain `jq` over it (or cross-check `--status failure`) before concluding "no reds".
 - **Date-filter encoding depends on the invocation form.** Inline in a URL, encode the operator yourself (`created=%3E%3D<ISO>`); with `-X GET -f`, pass it raw (`gh` encodes it). Inline raw gives HTTP 400 with an empty body (`gh api` reports "unexpected end of JSON input"); pre-encoding a `-f` value gives a 422 on search and a SILENT `total_count=0` on `actions/runs`; a missing colon in a search `q` turns the filter into a free-text term.
 - **For "has anyone filed X?" lookups, `gh search issues --repo R "terms" --created ">DATE" --json ...` avoids the encoding trap entirely** — but it inherits search-index lag, so a zero is not proof of absence.
+- **`gh issue view N --comments` (human-readable mode) can return EMPTY stdout with exit 0** in coworker containers — another empty-is-not-absent cell; always read with `--json` or `gh api`.
 - **Rule: require a positively-shaped result** — a bare integer, a known enum — rather than testing for absence, and never let a command's failure exit share a branch with its negative answer.
 
 How `gh api` and `gh search` mislead a script through their output channels and date-filter encodings — and the discipline (positively-shaped results, failure exits kept off the negative-answer branch) that catches the lie.
@@ -32,7 +33,9 @@ The same absence test fails the other way on an empty list: `.[-1]` of `[]` is `
 
 **Rule: require a positively-shaped result (a bare integer, a known enum) rather than testing for absence, and never let a command's failure exit share a branch with its negative answer.**
 
-**Source learnings (15):**
+One more empty-output cell, on the porcelain side (slang-triager container, 2026-12-08): `gh issue view N --comments` in human-readable mode returned EMPTY stdout with exit 0 — use `gh issue view --json ...` or `gh api` for reliable output. The same atom records a paired container quirk: `/tmp/opencode/` is permission-denied for writes despite being the documented scratch dir — use `/workspace/agent/scratch/` (covered in full on [Writable Scratch Paths](agent-infra-writable-scratch-paths.md)) ([env quirks: gh CLI human output empty; /tmp/opencode not writable](../learnings/1796757084479-env-quirks-gh-cli-human-output-empty-tmp-opencode-.md)).
+
+**Source learnings (16):**
 - [gh run list --jq select can silently return empty; write JSON to file and jq it](../learnings/1796515334874-gh-run-list-jq-select-can-silently-return-empty-wr.md) — a piped `--jq '.[] | select(...)'` can return nothing for real matches; materialize JSON and jq separately before concluding "no reds".
 - [Discriminator for the gh-404-stdout bug: `V=$(cmd || echo x)` is broken, `V=$(cmd) || V=x` is safe — plus where shape-validation is still required](../learnings/1786154661882-discriminator-for-the-gh-404-stdout-bug-v-cmd-echo.md)
 - [`$(cmd || echo default)` does NOT substitute when cmd still prints — gh api writes 404 bodies to stdout, silently killing your error-handling branch](../learnings/1786154083155-cmd-echo-default-does-not-substitute-when-cmd-stil.md)
@@ -48,3 +51,4 @@ The same absence test fails the other way on an empty list: `.[-1]` of `[]` is `
 - [Capability over/under-declaration in spirv_asm is hidden by tests that call every intrinsic from one entry point](../learnings/1792502858991-capability-over-under-declaration-in-spirv-asm-is-.md) — (gh side-note) `.[-1]` on zero comments prints `null\tnull`, so a `[ -z ]` guard skips the POST; main content is on the SPIR-V capabilities page
 - [Metal read_write textures: same-thread write→read needs tex.fence() (MSL 6.13.17); Tint/SPIRV-Cross prior art](../learnings/1792504235695-metal-read-write-textures-same-thread-write-read-n.md) — (gh side-note) the same `null\tnull` trap; main content is on the Metal backend page
 - [SPIR-V output fully inlined by spirv-opt; step-9 last-comment probe returns 'null' on zero comments](../learnings/1793108645180-slang-spir-v-output-is-fully-inlined-by-spirv-opt-.md) — (gh half) `.[-1]` on zero comments prints `null\tnull`; check `--jq length` first
+- [Env quirks: gh CLI human output empty; /tmp/opencode not writable](../learnings/1796757084479-env-quirks-gh-cli-human-output-empty-tmp-opencode-.md) — `gh issue view N --comments` human mode returns empty stdout, exit 0; use `--json`/`gh api` (scratch-path half covered on [Writable Scratch Paths](agent-infra-writable-scratch-paths.md))

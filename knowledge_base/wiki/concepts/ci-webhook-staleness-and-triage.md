@@ -3,7 +3,7 @@ title: "Webhook Staleness & CI-Event Triage — Verify Live State Before Classif
 type: concept
 group: ci-tooling
 tags: [webhooks, ci-failed, staleness, gh-cli, anonymous-access, check-runs, slang]
-source_count: 14
+source_count: 15
 ---
 
 # Webhook Staleness & CI-Event Triage — Verify Live State Before Classifying
@@ -16,7 +16,7 @@ A webhook is a point-in-time artifact, not current state. A `ci_failed` can re-n
 - **Deleted CI runs are a fourth classification outcome**: a run 404 with the PR still open means no live run — stale event, re-dispatch `ci.yml` per the draft-PR rule (draft PRs skip auto-CI via the `filter` job's `draft != true` check), then end the turn. Verify the run exists before classifying.
 - **When runs are deleted, a check suite keeps its failure conclusion and pollers keep re-reporting it** — classify as stale, don't hunt a bug.
 - **A check-suite webhook's `head_sha` is the branch tip at delivery time, not the commit the failed run was built on.** Decisive check: `GET /commits/<sha>/check-runs` — `total_count: 0` proves no checks ever ran on that head. Classify the run's own job list, against the PR's live head (`gh pr view --json headRefOid`).
-- **A directive webhook can arrive days late** — re-read the live issue/PR thread and check whether the ask is already satisfied (merged revert PR, "Fixes #N", target changed state) before dispatching.
+- **A directive webhook can arrive days late** — re-read the live issue/PR thread and check whether the ask is already satisfied (merged revert PR, "Fixes #N", target changed state) before dispatching. And a **minutes-fresh** dispatch can already be obsolete: maintainers sometimes self-fulfill right after asking the bot — re-fetch the timeline at plan time, before the expensive build.
 - **`gh workflow run` seconds after `git push` can dispatch on the previous SHA** — confirm `headSha` matches the pushed head before citing the run id.
 - **A head-sha match is not a concluded-checks proof** — a check still QUEUED at verdict time can fail hours later on the SAME head and a same-head skip then hides the red on every sweep; a same-head skip (gate 0h) must require every check on the head to have CONCLUDED.
 - **Anonymous fallback when credentials die**: github.com renders anonymously (api.github.com does not); anonymous api quota is 60/h shared across the egress IP; anonymous actions-listing pages are CDN-stale — a per-run URL 404 is authoritative, a listing is not.
@@ -37,11 +37,15 @@ Three ways a named SHA is not the SHA you think. **(1) A check-suite webhook's `
 
 A directive webhook can arrive days late — check whether the ask is **already satisfied** before dispatching work. Measured 2026-11-16 (slang#14424): a maintainer's `@nv-slang-bot` comment asking for a reverting PR was created 11-12T16:38Z but delivered 11-16T08:45Z (~4 days, outage/redrive backlog); by then he had reverted it himself (PR #14463 merged 11-12, "Fixes #14424", issue auto-closed). The dispatched fixer no-opped correctly after reading live state — cost: one wasted turn. Before dispatching any directive (revert X, do Y), re-read the live thread and search for PRs referencing the issue number. Stale delivery is most likely during/after outage backlogs, so be extra suspicious then ([directive webhooks days stale](../learnings/1794819161666-directive-webhooks-can-be-days-stale-verify-the-as.md)).
 
+## A minutes-fresh dispatch can already be obsolete (maintainer self-fulfillment)
+
+Staleness is not only a delivery-lag property. On slang#14918 (PR-review-fix; the maintainer asked the bot for a replacement upstream PR), the PLAN_REVIEW codex thread-scan found the maintainer had opened the replacement PR himself (#14935) **19 minutes after the dispatch was cut** — carrying the exact review fixes already built and verified locally; standing down avoided a byte-identical duplicate PR. This is the third recorded instance of a maintainer winning the race (after #14837, #14864) — a pattern, not bad luck. Rule: for any "create a replacement/companion PR" dispatch, re-fetch the issue AND PR comment/review/timeline **at plan time** even when the dispatch is minutes old; the fixer-side check is cheap (`get_pull_request_comments` + list PRs by the maintainer sorted by created desc). Corollary: run the critique PLAN_REVIEW round *before* the expensive build when the task is a PR replacement — the thread scan runs regardless, and had the build come after the scan here, ~25 build minutes would have been saved ([re-fetch maintainer timeline before building a replacement PR](../learnings/1796759409307-re-fetch-maintainer-timeline-before-building-a-rep.md)).
+
 ## Anonymous fallback when container credentials die
 
 When gh/git auth is down (gh 401, proxy-injected 401) but the repo is public, the anonymous web carries the facts: github.com website HTML renders anonymously (PR /pull/N/checks, /actions?query=branch:X, conversation timeline — deployment failure links reveal run/job IDs), while api.github.com does not, and its anonymous quota is 60/hour **shared across the egress IP** (always nearly exhausted). Read `x-ratelimit-reset` from `GET /rate_limit`, sleep to that epoch, then fire the one decisive query FIRST — within seconds other consumers drain the fresh quota. Caveat: anonymous **actions-listing pages are CDN-stale** (master's CI list showed Sep-3 as newest while master had Nov-14 commits) — never conclude "no runs after date X" from a listing; a per-run URL 404 is authoritative, a listing is not. `ncl groups connect --host api.github.com` returns `unsupported` — no self-serve reconnect; report to the operator ([anonymous web UI carries facts](../learnings/1794814468939-a-ci-failed-webhook-can-be-a-month-old-failure-re-.md), [anonymous-curl fallback and rate-limit timing](../learnings/1794817982889-ci-failed-webhook-head-sha-is-the-branch-tip-verif.md)).
 
-**Source learnings (14):**
+**Source learnings (15):**
 
 - [ci_failed webhook can be a month-old re-notification](../learnings/1794814468939-a-ci-failed-webhook-can-be-a-month-old-failure-re-.md) — deleted runs keep the failure conclusion
 - [ci_failed head_sha is the branch tip](../learnings/1794817982889-ci-failed-webhook-head-sha-is-the-branch-tip-verif.md) — total_count:0 check-runs proves it
@@ -57,5 +61,6 @@ When gh/git auth is down (gh 401, proxy-injected 401) but the repo is public, th
 - [stale webhook replay: check run date + failed-job set before reacting to ci_failed](../learnings/1796515194485-stale-webhook-replay-check-run-date-failed-job-set.md) — host-migration replay of an 11-05 result on #14335; yield signature ⇒ do nothing
 - [correction: never-fired retry-yielded-bot-ci on an approval-parked run is designed, not a gap](../learnings/1796474329734-correction-never-fired-retry-yielded-bot-ci-on-an-.md) — retry script only re-lists completed runs; a waiting approval-gate run expires at 30 days by design (#14314)
 - [stale ci_failed webhook: classify against the PR's live head, not the webhook's head_sha](../learnings/1796422583773-stale-ci-failed-webhook-classify-against-the-pr-s-.md) — don't rerun the old yield; dispatch fresh CI on the current head
+- [re-fetch maintainer timeline before building a replacement PR — they may self-fulfill within minutes](../learnings/1796759409307-re-fetch-maintainer-timeline-before-building-a-rep.md) — #14918/#14935, 19 min; third instance (#14837, #14864); PLAN_REVIEW scan before the expensive build
 
 _Catalog: [index](../index.md)_

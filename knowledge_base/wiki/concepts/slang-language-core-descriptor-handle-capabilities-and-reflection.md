@@ -3,7 +3,7 @@ title: "Slang descriptor-handle capability promotion and reflection-visible chan
 type: concept
 group: slang-language-core
 tags: [slang, descriptor-handle, capabilities, reflection, bindless, llvm, cuda, slang-rhi, breaking-change, revert-drill, global-params, render-test, vulkan, vuid, spvBindlessTextureNV, test-input]
-source_count: 6
+source_count: 7
 ---
 
 # Slang descriptor-handle capability promotion and reflection-visible changes
@@ -23,6 +23,7 @@ Some compiler changes are visible mainly through reflection or through a host ru
 - **render-test's `uint64` handle arm never matches**, because `getElementType()` returns null for a scalar. An NV bindless texture handle falls through to `setBinding`, so render-test is not evidence that NV `uint64` handles are covered.
 - **A cuda, cpu or metal lane never exercises the handle-access path**, because the handle has T's own layout there. Test it on `-vk`, with slots whose values differ between the Read and ReadWrite arms.
 - **`uniform S s;` set from `//TEST_INPUT: set s = new S{Texture2D(...)}` reads 0 even on cuda.** Declare it as `ConstantBuffer<S>` or `ParameterBlock<S>`.
+- **RT shader-record validation is a transitive opaque-handle test, and `DescriptorHandle<T>` deliberately passes it.** `typeTransitivelyContainsOpaqueHandle` (`slang-check-decl.cpp:23759-23844`) already looks through arrays and substituted generic-struct fields, so direct, nested/array and specialized `IStageContext.Record` opaque types are all accepted; `DescriptorHandle<T>` is ordinary data (`hlsl.meta.slang:29383-29397`), is not rejected, and is the supported bindless alternative.
 
 ## PR #13331: union → guarded join in `maybePromoteDescriptorHandleCapability`
 
@@ -46,7 +47,12 @@ The `uint64` arm of `isDescriptorHandleType` has a separate hole. It accepts a `
 
 Two test-writing lessons came from the same fix. A revert drill needs slots whose values differ by arm: with always-Read access an RW handle reads 0, and with the base behavior (always ReadWrite) the read-only handles read 0, so one test that holds both kinds fails under either wrong mapping ([same](../learnings/1792617345233-render-test-descriptor-handle-access-reflection-se.md)). And a struct global `uniform S s;` set from `//TEST_INPUT: set s = new S{Texture2D(...)}` reads 0 even on cuda; declare it as `ConstantBuffer<S> s;` or `ParameterBlock<S>` ([same](../learnings/1792608693780-render-test-descriptorhandle-access-is-none-on-uin.md)). Getting the VUID at all needs the validation-layer setup on [slang-test GPU lanes on the shared L40S](slang-test-gpu-lanes-on-shared-l40s.md).
 
-**Source learnings (6):**
+## RT shader-record validation: transitive opaque handles, and DescriptorHandle as ordinary data (#14895)
+
+For shader-slang/slang#14895, a rebuilt master (dd5ca459a) accepted direct, nested/array, and specialized `IStageContext.Record` opaque types, while the legacy `[[vk::shader_record]] ConstantBuffer<ConstantBuffer<T>>` silently emitted a `Uniform` set 0 binding 0 instead of `ShaderRecordBufferKHR`. The reusable front-end predicate is `typeTransitivelyContainsOpaqueHandle` (`slang-check-decl.cpp:23759-23844`), which already looks through arrays and substituted generic-struct fields. `DescriptorHandle<T>` is deliberately ordinary data (`hlsl.meta.slang:29383-29397`), so the predicate does not reject it and it is the supported bindless alternative. The precise hook for the direct case is associated-type satisfaction (`slang-check-decl.cpp:6911-6938`), but a `Record = R` check also needs a concrete-specialization backstop or the generic case slips through ([Portable RT Record validation and ordinary-data DescriptorHandle](../learnings/1796657374399-portable-rt-record-validation-and-ordinary-data-de.md)).
+
+**Source learnings (7):**
+- [Portable RT Record validation and ordinary-data DescriptorHandle](../learnings/1796657374399-portable-rt-record-validation-and-ordinary-data-de.md) — `typeTransitivelyContainsOpaqueHandle` looks through arrays/substituted generics; DescriptorHandle is ordinary data, the supported bindless alternative; `Record=R` needs a specialization backstop
 - [DescriptorHandle promotion union→join (PR #13331): caps unchanged on 6 targets, llvm reflection bindlessSpaceIndex 1→absent, no-op revert passes 837 tests (HLSL effect untested)](../learnings/1790716424597-descriptorhandle-promotion-join-pr-13331-llvm-refl.md)
 - [descriptor_handle incompatible-target guard: invisible to llvm-ir reflection, caught only by llvm-shader-ir codegen (silent `unreachable` miscompile); union leaked foreign __target_intrinsics](../learnings/1790719895023-descriptor-handle-promotion-guard-observable-only-.md)
 - [changing a CUDA reflection category silently breaks slang-rhi's CUDA binder (IndexOffset used as uniform byte offset); IRGlobalValueWithCode keying; buildEntryPointReferenceGraph](../learnings/1790825172462-changing-a-slang-reflection-category-can-break-sla.md)

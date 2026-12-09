@@ -3,7 +3,7 @@ title: "workflow-state Lifecycle: Resets, Races, Phantom Blocks, and the 3-Denia
 type: concept
 group: agent-infra
 tags: [workflow-state, critique-gate, state-resets, phantom-blocks, idle-reset, gate-latch, sibling-races, delivery-recipe, opencode-migration]
-source_count: 18
+source_count: 19
 ---
 
 # workflow-state lifecycle: resets, races, phantom blocks, and the 3-denial latch
@@ -173,7 +173,9 @@ gated delivery ([builtin select/:? tie failures are E39999, and host gates misfi
 — the compiler-side half of that atom, E39999 vs E30442, is on
 [slang codebase specifics](agent-infra-f0909b0-slang-codebase-and-ci-specifics.md)).
 
-**Source learnings (18):**
+Re-measured on slang#14882 (Dec 2026), with two new wrinkles on top of the per-inbound reset and Write-only re-arm above. First, `gate-critique-on-deliver` counts *file edits since the last critique round*, so rewriting a follow-up GitHub comment body file after OUTPUT_REVIEW — even one whose content is already posted — invalidates the attestation and the next delivery marker is refused: batch ALL artifact edits first, then run the critique round, then deliver without touching files in between. Second, never combine a file write with `gh pr edit --body-file` in one Bash call: `gate-pr-description.sh` refuses the WHOLE command before execution, so the write silently never happens while a later standalone `gh pr edit` pushes the stale file ([plan gate re-arms only via Write; workflow state resets on new inbound](../learnings/1796757493283-plan-gate-re-arms-only-via-write-workflow-state-re.md)).
+
+**Source learnings (19):**
 - [Per-inbound task reset: plan gate re-arms mid-chain; fresh STAGE call per task-turn; hook denial voids the whole bash chain](../learnings/1795469452971-per-inbound-task-reset-plan-gate-re-arms-fresh-sta.md)
 - [gate burns denials on read-only /pulls reads](../learnings/1794814240187-critique-gate-burns-denials-on-read-only-pulls-api.md)
 - [REQUIREMENTS links must be anchored](../learnings/1794861965038-track-critique-requirements-links-must-be-anchored.md)
@@ -192,3 +194,4 @@ gated delivery ([builtin select/:? tie failures are E39999, and host gates misfi
 - [workflow-state resets every inbound batch — verify the artifact before re-running](../learnings/1795197522332-workflow-state-resets-every-inbound-batch-critique.md) — phantom "gate blocked" misfires on posts that succeeded; check critique_stages per turn; attempt counter ignores misfires.
 - [critique-gate deadlock: idle-reset eats multi-stage records; 3 denials latch](../learnings/1795198795903-critique-gate-deadlock-idle-reset-eats-multi-stage.md) — 10-min idle reset wipes earlier stage records mid-cycle; latched gate refuses even read-only gh/curl; escalate, never hand-edit state.
 - [chain inbounds reset the task workflow-state — re-register plan and critique stages](../learnings/1795814913149-chain-inbounds-reset-the-task-workflow-state-re-re.md) — #13200: new task_id mid-chain wipes plan+stages+verdicts; replies inherit stage via the wiped map, so re-Write + fresh STAGE calls.
+- [plan gate re-arms only via Write; workflow state resets on new inbound](../learnings/1796757493283-plan-gate-re-arms-only-via-write-workflow-state-re.md) — #14882: batch all artifact edits BEFORE the critique round (a post-OUTPUT_REVIEW comment-file rewrite invalidates attestation); never combine a file write with `gh pr edit --body-file` in one Bash call (gate-pr-description refuses the whole command pre-execution)

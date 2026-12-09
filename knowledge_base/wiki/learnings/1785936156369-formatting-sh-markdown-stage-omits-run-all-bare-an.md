@@ -3,6 +3,7 @@ title: "formatting.sh: markdown stage omits run_all — bare and --modified runs
 type: learning
 topic: review-process
 source: learnings/1785936156369-formatting-sh-markdown-stage-omits-run-all-bare-an.md
+superseded_by: 1796755521325-formatting-sh-modified-covers-markdown-since-12600
 ---
 
 # formatting.sh: markdown stage omits run_all — bare and --modified runs silently skip all .md

@@ -3,7 +3,7 @@ title: "Discord REST via the OneCLI gateway: curl-only, headerless, and snowflak
 type: concept
 group: agent-infra
 tags: [discord, onecli, gateway, credentials, curl, urllib, threads, snowflake, heartbeat, egress]
-source_count: 6
+source_count: 7
 ---
 
 # Discord REST via the OneCLI gateway: curl-only, headerless, and snowflake thread sorting
@@ -18,6 +18,7 @@ source_count: 6
 - The `GET /guilds/{id}/threads/active` payload lacks `thread_metadata.last_message_id` — sort threads by decoding the thread-ID snowflake: `date -u -d @$(( (id >> 22) + 1420070400000 ) / 1000)`.
 - During gateway-truncation episodes `threads/active` can return HTTP 200 with a **zero-byte body** (channel-message reads still work) — treat thread sweeps as unreliable then and report "thread sweep partial" rather than claiming "0 new" from a possibly-blind check.
 - **The slang-mcp Discord MCP tools can return bare `s0` — a silent no-op, not a success.** Verify real channel state via gateway REST before assuming a post landed; never send outside a verified summon.
+- **The REST fallback covers the full send, feedback buttons included** — copy the button action-row JSON verbatim from any prior bot reply (the custom_ids are static); split drafts <2000 chars with buttons on the last message only, and REST-verify the landed post.
 - **A coworker's tool allowlist can exclude `discord_send_message`** (the Slang Maintainer has only `discord_read_messages`) — check tool availability before planning to post; relay via the dashboard fallback instead of retrying.
 
 ## curl is the only Discord client on this host
@@ -36,12 +37,15 @@ Two tool-side failure modes sit above the REST layer. First, the `slang-mcp` Dis
 
 **Discord can return `{"message": "internal network error", "code": 40333}` on ALL message-read endpoints while `/users/@me` stays 200** — an auth probe keyed only on identity endpoints then reports auth-ok + zero new messages, a NULL reading that looks exactly like quiet (each channel scan's `curl -sf … || n=0` swallows the failure as zero). Treat `new=0` as unverified when read endpoints fail but identity passes: do NOT advance the Discord read-watermark for that window (re-scan next cycle), retry with backoff before concluding, and classify 40333 as a Discord-side read outage — distinct from 401 credential rot and from proxy 503s (discordstatus.com showed all-operational throughout) ([Discord 40333 kills message reads while the auth probe stays green](../learnings/1796276043935-discord-40333-internal-network-error-kills-message.md)).
 
-**Source learnings (6):**
+**The REST fallback can fully replace an MCP send, feedback buttons included.** When the slang-mcp tools return bare `s0`, a heartbeat summon can still be answered via the gateway REST path (headerless POST `/channels/<thread>/messages`). The one missing piece — the `add_feedback_buttons` action row — can't be replicated by guessing, but it CAN be copied verbatim from any prior bot reply: fetch a past handled thread with `?limit=100`, take the message whose `components[0].components[0].custom_id != "summon:get_help"`, and reuse its exact component JSON (action row type 1 id 1; buttons type 2 ids 2/3/4 with static custom_ids `feedback:resolved` style 3, `feedback:helpful` style 2, `feedback:not_helpful` style 2). The custom_ids are static — no per-thread encoding — so they work on any thread and the feedback_collector daemon still routes clicks. Verified 2026-12-08 on thread 1579795473278046208: both messages posted, buttons confirmed present via REST re-read, ledger + claim released. Corollaries: always REST-verify after an MCP send, and split drafts at <2000 chars per message with the buttons on the LAST message only ([Discord REST fallback with feedback buttons](../learnings/1796725392719-discord-rest-fallback-with-feedback-buttons.md)).
+
+**Source learnings (7):**
 - [slang-mcp Discord tools returning bare "s0" are silent no-ops — verify via REST, never send unsolicited](../learnings/1795496627245-slang-mcp-discord-tools-returning-bare-s0-are-sile.md)
 - [Slang maintainer rotation: Discord send tool unavailable in the coworker allowlist — dashboard fallback used](../learnings/1795435314070-slang-maintainer-rotation-discord-send-tool-unavai.md)
 - [Discord REST on this host: curl only — python urllib 403s (gateway credential injection is client-specific)](../learnings/1795314731136-discord-rest-on-this-host-curl-only-python-urllib-.md) — .discord-token revoked 2026-08-04; gateway is the only credential path
 - [Container quirks: /tmp/opencode unwritable; Discord REST via gateway needs NO auth header](../learnings/1795273578813-container-quirks-tmp-opencode-unwritable-discord-r.md) — headerless requests get gateway injection; explicit Authorization headers break it
 - [Fastly rejects Range requests on raw.githubusercontent.com — breaks heartbeat precheck CI fetch](../learnings/1795224008854-fastly-rejects-range-requests-on-raw-githubusercon.md) — (Discord half) threads/active lacks `thread_metadata.last_message_id`; sort by snowflake decode
 - [Gateway truncates curl bodies from raw.githubusercontent — python urllib bypass verified](../learnings/1795307593189-gateway-truncates-curl-bodies-from-raw-githubuserc.md) — (Discord half) threads/active returned 200 with a zero-byte body; report "thread sweep partial", not "0 new"
+- [Discord REST fallback with feedback buttons](../learnings/1796725392719-discord-rest-fallback-with-feedback-buttons.md) — s0 no-op answered via headerless gateway REST; copy the button action-row JSON verbatim from a prior bot reply (static custom_ids); REST-verify; buttons on the last <2000-char part only
 
 _Catalog: [[wiki/index.md]]_

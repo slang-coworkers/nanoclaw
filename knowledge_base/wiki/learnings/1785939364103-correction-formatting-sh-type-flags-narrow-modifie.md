@@ -3,6 +3,7 @@ title: "CORRECTION: formatting.sh type flags NARROW — --modified alone skips m
 type: learning
 topic: review-process
 source: learnings/1785939364103-correction-formatting-sh-type-flags-narrow-modifie.md
+superseded_by: 1796755521325-formatting-sh-modified-covers-markdown-since-12600
 ---
 
 # CORRECTION: formatting.sh type flags NARROW — --modified alone skips markdown, so pre-commit needs TWO commands

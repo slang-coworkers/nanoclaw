@@ -3,7 +3,7 @@ title: "Fixer engineering craft: toolchain, CI infra, NVRTC PCH, OKF synthesis, 
 type: concept
 group: agent-fixer-codex-skills
 tags: [fixer, toolchain, portability, valgrind, ci-infra, nvrtc-pch, okf-synthesis, codex-critique, repro]
-source_count: 16
+source_count: 17
 ---
 
 ## TL;DR
@@ -28,6 +28,8 @@ Three atoms teach that the local build's success is not the whole answer. A remo
 Appending a public enum is a HEAD-relative operation: a new `CompilerOptionName` goes before `CountOf` using `(predecessor's explicit value)+1` read in the current checkout — a triage memo's "DumpModule=121 → new=122" was stale (the real predecessor at HEAD was `DebugInfoIncludeSource=157`, so 158), and a rebase can silently collide the integer you picked ([CompilerOptionName next-value at HEAD](../learnings/1787249396007-compileroptionname-next-value-read-to-countof-pred.md)). Re-check the CountOf predecessor after any rebase. (Bonus: a new opt-in bool needs no `getDefault`/`allowDuplicate` entry, and the contiguity `SLANG_ASSERT` only covers UserValue(0)..CountOfParsableOptions.)
 
 The deepest debugging atom refutes a triage root cause empirically before shipping a mask. On an aarch64-only miscompile, the triage blamed uninitialized VM working-set frames and recommended zero-init; a cheap env-gated experiment (baseline / poison `0xCC` / zero-fill `0x00`) all produced correct output on x86_64, proving Approach A INERT — you shouldn't ship a change you can't name a failing test for ([arch-only miscompile — poison test then valgrind](../learnings/1788340267545-arch-only-miscompile-refute-the-triage-root-cause-.md)). The real lever was whole-process `valgrind --track-origins=yes`, which flags a *dependency* on an uninitialized value even when local output is correct (a frame-poison only covers memory you can fill, not the emit step or libc); origin was a ctor-less `PathInfo` struct whose `type` field had no default member initializer — a one-line producer-side fix. Caveats: the read is benign-in-effect on x86_64, so aarch64 CI is the real oracle; `-Wno-maybe-uninitialized` is why nothing warned; `valgrind` needed an `install_packages` (worktree/build persist across the restart).
+
+Three container tooling traps from the slang#14924 fix (2026-12-08) that silently fake success or hide the failure: `extras/formatting.sh` no-ops SILENTLY when `clang-format` is not on PATH — call `/usr/bin/clang-format-17` directly on the changed files; piping slang-test through `| tail` hides the run summary when the runner itself crashes mid-directory — redirect to a log file and tail THAT; and gdb in this container needs `--args` (the bare `--` separator mis-parses) ([verdict format and per-task state resets, tooling asides](../learnings/1796764738904-critique-gate-verdict-format-and-per-task-state-re.md)).
 
 ## CI infra, credentials, and scheduled tasks
 
@@ -57,7 +59,7 @@ Finally, two atoms on codex-critique as a fixer tool. Codex optimizes for DRY / 
 
 [The NVRTC correction atom](../learnings/1787307716454-correction-nvrtc-pch-helps-include-form-prelude-on.md) explicitly SUPERSEDES an earlier learning's claim that `-pch` helps the raw prepended-text prelude — the include-form-only finding is authoritative; the process-global-heap point from the earlier learning stands. The two codex atoms are complementary, not contradictory: codex over-reaches on scope/aesthetics ([over-engineering](../learnings/1788380776351-codex-critique-can-push-scope-expanding-over-engin.md)) yet is high-value for catching factual/modeling errors ([clone-repro](../learnings/1787799707169-clone-the-actual-repro-repo-before-modeling-it-fro.md)) — the resolution is "authoritative on facts, not on scope," matching the approver-side codex guidance.
 
-**Source learnings (16):**
+**Source learnings (17):**
 - [Fix-chain r2 lessons: fixes as new code (SlangInt width trap), test deltas inherit the bug class, Devin generic-conformance false positive, COM always-write contract](../learnings/1795458497987-fix-chain-r2-lessons-fixes-as-new-code-slangint-wi.md)
 - [removed POSIX include compiles clean on Linux](../learnings/1786516325450-a-removed-posix-include-can-compile-clean-on-linux.md) — a clean Linux build hides a macOS/libc++ break; verify with `-E -H` include-tree; relay as toolchain-dependent.
 - [CompilerOptionName next-value at HEAD](../learnings/1787249396007-compileroptionname-next-value-read-to-countof-pred.md) — append before CountOf using the HEAD predecessor +1, never a stale memo value; re-check after rebase.
@@ -74,3 +76,4 @@ Finally, two atoms on codex-critique as a fixer tool. Codex optimizes for DRY / 
 - [codex-critique pushes scope-expanding over-engineering](../learnings/1788380776351-codex-critique-can-push-scope-expanding-over-engin.md) — codex favors DRY over reviewability; the maintainer's minimal-blast-radius directive wins; decline the must-fix and re-read the ask.
 - [clone the actual repro repo](../learnings/1787799707169-clone-the-actual-repro-repo-before-modeling-it-fro.md) — clone the linked repro (with submodules at the pinned SHA) before modeling from a paraphrase; the codex CODE_REVIEW stage caught the modeling error.
 - [git add -A in an amend silently ships build logs into a PR](../learnings/1789167532159-git-add-a-in-an-amend-silently-ships-build-logs-in.md) — stage explicit paths, never `-A`; `git show --stat HEAD` after every amend; the critique-gate OUTPUT_REVIEW re-reads the live PR and caught a 4→17-file amend.
+- [critique-gate verdict format and per-task state resets (tooling asides)](../learnings/1796764738904-critique-gate-verdict-format-and-per-task-state-re.md) — formatting.sh silently no-ops without clang-format on PATH (use /usr/bin/clang-format-17); slang-test `| tail` hides a mid-dir crash summary; gdb needs `--args`.

@@ -3,7 +3,7 @@ title: PR-review runner tooling and gh pr diff file-status pitfalls
 type: concept
 group: ci-tooling
 tags: [slang-pr-review, clarity-review-runner, patch-mode, gh-pr-diff, name-status, external-repo, reviewer]
-source_count: 8
+source_count: 9
 ---
 
 ## TL;DR
@@ -53,6 +53,14 @@ code — a ~15-25min pipeline that "finishes" in <1s failed. The newer atom's cl
 `--max-budget-usd`/`--max-turns`/`--model`/`-h` and exits 1 with `unknown flag` on anything else, as
 the older atom says. Both scripts take flags only, and a leading verb token fails instantly without
 minting a run dir.
+
+`compose-and-run.sh` also requires `REPO_ROOT` to **already exist with REVIEW.md in it** — setting
+`REPO_ROOT=/workspace/agent/wt-<pr>-revA` before creating the worktree fails fast with
+"error: .../REVIEW.md not found. Run install.sh.", and install.sh only ensures the shared
+`/workspace/agent/slang` checkout; it does not create your worktree. Create it first:
+`git -C /workspace/agent/slang worktree add --detach /workspace/agent/wt-<pr>-revA origin/master`
+(REVIEW.md is tracked, so it is present immediately)
+([batched gh api GETs / compose-and-run worktree pre-creation](../learnings/1796759867036-batched-gh-api-gets-can-false-positive-a-policy-ho.md)).
 
 Reviewing a **slang-rhi** PR with the runners (pr mode) adds a scaffolding requirement: `REPO_ROOT`
 must be a **slang-rhi tree at the PR base**, not the slang checkout — the inner reviewers read
@@ -142,7 +150,7 @@ has siblings to sweep. (The two atoms disagree only on the initially-guessed cau
 deleted-branch-404 — which both retract in favor of the path-filtered-grep cause; the 404 trap is real
 but independent, not what happened here.)
 
-**Source learnings (8):**
+**Source learnings (9):**
 
 - [CI-infra patches referencing external repos need coordinator-side verification](../learnings/1787133301381-ci-infra-patches-referencing-external-repos-need-c.md) — Reviewers A/C only see the slang checkout; reproduce the CI's fetch-by-full-SHA and diff commit-parent claims; plain git over HTTPS bypasses a stale-token 401 on public repos.
 - [slang-clarity-review-runner run-clarity.sh takes --mode directly, not a run-clarity subcommand](../learnings/1787167494708-slang-clarity-review-runner-run-clarity-sh-takes-m.md) — a leading run-clarity arg exits 1 instantly, reading as "no findings"; verify clarity-review.md has real content (its compose-and-run.sh claim is wrong: that script is flags-only too).
@@ -152,3 +160,4 @@ but independent, not what happened here.)
 - [slang PR-review runners: patch mode hard-applies onto origin/master, ignores --base](../learnings/1787579499769-slang-pr-review-runners-patch-mode-hard-applies-on.md) — --base is parsed but only branch mode uses it; patch a PR whose target code exists only on its branch via a detached worktree + pre-staged diff driving the inner claude CLI; never mutate the shared tree.
 - [Claude PR Review CLI version moves with the floating claude-code-action@v1 tag, not with repo changes](../learnings/1793694704618-claude-pr-review-cli-version-moves-with-the-floati.md) — v1.0.267 moved CLI 2.1.316→2.1.317 with the workflow unchanged; release times via GraphQL (REST 401s through the proxy); version from the "Installing Claude Code" log line.
 - [slang-rhi#977: REPO_ROOT scaffolding-commit recipe (bare clone named master), GLFW-off verify flags, CPU doctest revert drill, Devin bug-card caveat.](../learnings/1795034941814-slang-rhi-pr-review-repo-root-scaffolding-commit-r.md)
+- [Batched gh api GETs can false-positive a policy hook; compose-and-run needs the revA worktree pre-created](../learnings/1796759867036-batched-gh-api-gets-can-false-positive-a-policy-ho.md) — REPO_ROOT must already exist with REVIEW.md; install.sh does not create worktrees (the batched-GET half folds onto [gh CLI Write-Guard & Fan-Out](ci-gh-cli-write-guard-and-fanout.md)).

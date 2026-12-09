@@ -3,7 +3,7 @@ title: "Slang Declaration-Order Scoping: hiddenFromLookup, Shapes That Escape It
 type: concept
 group: slang-language-core
 tags: [slang, scoping, lookup, hiddenFromLookup, declaration-order, forward-reference, _isUncheckedLocalVar, visitBlockStmt, checkDeclAtDeclarationPoint, ReadyForParserLookup, UnscopedForStmt, hlsl, fxc, dxc, for-loop, unbraced-body, target-switch, if-let, silent-wrong-binding, e30200, e39999]
-source_count: 8
+source_count: 9
 ---
 
 # Slang Declaration-Order Scoping: hiddenFromLookup, Shapes That Escape It, and HLSL for-Init Scoping
@@ -19,7 +19,7 @@ How the Slang checker stops a function-body local from being read before its dec
 - The symptom is a SILENT wrong binding, not an error: the read binds a later inner local, which lowers to an unwritten module-scope global (`int32_t z_0;`) in HLSL/C++, reads 0 on CPU/CUDA, and becomes a module-scope Function-storage `OpVariable` in SPIR-V (spirv-val rejects it; without validation slangc exits 0). DXC handles all of these shapes correctly.
 - PR #14119's fix hides every `VarDecl` that the block's `ScopeDecl` owns. That needs every such local to have a `DeclStmt`; `$for` and GPU-foreach loop variables have none, so a blanket "hide every ScopeStmt's scope" would hide them forever.
 - Hide/reveal assumes the checker visits declarations in source order. `visitDoWhileStmt` checked the predicate before the body and had to be swapped.
-- Leaking a local declared as an unbraced body to the statements AFTER it is documented as intended and pinned by generated tests. A parser implicit-scope fix is therefore a language change; hiding is the non-breaking fix.
+- Leaking a local declared as an unbraced body to the statements AFTER it was documented as intended and pinned by generated tests — and the maintainer still chose the parser-side representation fix: PR #14119 (checker-side hiding) was closed unmerged 2026-12-08 in favor of skiminki-nv's #14923, which wraps EVERY unbraced control-flow body in a scoped `BlockStmt` (all source languages). Price the producer-side representation fix before settling for a checker-side special case; maintainers pick the representation fix.
 - Still open after PR #14119 (#14120): a `__target_switch` case's `ScopeDecl` is not stored on `TargetCaseStmt`, `CatchStmt` is not a `ScopeStmt`, and the `$for`/GPU-foreach scope holds a loop var without a `DeclStmt`.
 - HLSL mode's `UnscopedForStmt` (FXC leak, deliberate since 2017) puts `for (int i…)` in the enclosing block: sibling loops give E39999 + E30200, and `{ value = i; for (int i…){} }` silently binds the inner `i`. DXC has no such leak at `-HV` 2016, 2018 or 2021.
 - Maintainer direction on #14099: drop the FXC quirk and implement DXC/C++ scoping (`pr: breaking change`). When an HLSL-mode bug comes from FXC-compat legacy behavior, present the DXC-semantics fix as a first-class option instead of defaulting to a non-breaking workaround.
@@ -66,7 +66,7 @@ On master, `visitBlockStmt` (`slang-check-stmt.cpp` ~128-145) sets the flag only
 
 The failure is silent. The early read binds the inner, not-yet-declared local, which has no definition in that position, so lowering emits an unwritten module-scope global (`int32_t z_0;`) in HLSL and C++ and the value reads as 0 on `-cpu` and CUDA. SPIR-V gets a Function-storage `OpVariable` at module scope (an `OpLoad` of a variable that was never stored); spirv-val rejects it, slangc without validation exits 0, and a Vulkan run segfaulted on the L40S. DXC accepts every shape above and binds the outer name [#14118](../learnings/1793407983707-slang-local-declared-as-unbraced-if-else-while-do-.md), [#14120](../learnings/1793415366185-slang-checker-forward-reference-hiding-misses-sing.md).
 
-## The fix shape: hide every local the scope owns (PR #14119, open as of 2026-10-31)
+## The fix shape: hide every local the scope owns (PR #14119, closed unmerged 2026-12-08)
 
 PR #14119 hides every `VarDecl` owned by the block's `ScopeDecl` instead of only direct `DeclStmt` children. Two constraints shape it [hiddenFromLookup is the only guard](../learnings/1793413823898-slang-checker-hiddenfromlookup-is-the-only-declara.md):
 
@@ -74,6 +74,8 @@ PR #14119 hides every `VarDecl` owned by the block's `ScopeDecl` instead of only
 - Hide/reveal assumes the checker visits declarations in source order. `visitDoWhileStmt` checked the predicate before the body, so the order was swapped.
 
 The fix hides, rather than adding an implicit scope in the parser, because the opposite leak is intended. `if (c) int x = 7; use(x);` (the local is visible AFTER the unbraced body) is documented in `docs/generated/design/name-resolution/scopes.md` and pinned by the generated tests `{if,while,do}-body-decl-without-block-leaks.slang`. A parser implicit-scope fix would break those and is a language change; hiding every local the block's `ScopeDecl` owns is the non-breaking fix [#14118](../learnings/1793407983707-slang-local-declared-as-unbraced-if-else-while-do-.md). Wrapping the `if let` `SeqStmt` in a `BlockStmt` adds a `DebugLexicalBlock`, so `tests/spirv/debug-lexical-scope-if-let.slang` needs a CHECK update [#14119 drill facts](../learnings/1793416991584-slang-scoping-change-review-instrument-the-lookup-.md).
+
+**Update (2026-12-08): the maintainer took the parser-side representation fix anyway.** skiminki-nv closed our #14119 unmerged in favor of his own PR #14923, which fixes the whole class at the producer: `Parser::parseControlFlowBody` now wraps EVERY unbraced control-flow body in a scoped `BlockStmt` (all source languages, not HLSL-only), so an unbraced body behaves as if braced. #14923 also wraps the hlsl.meta.slang `VECTOR_MAP_*`/`MATRIX_MAP_*` macro bodies in `do { ... } while (false)` so a macro-internal `return` cannot break if/else pairing, and closes the related #12266. Our draft special-cased one diagnostic visible in the issue; the maintainer changed the representation so the accidental shape (a bare decl as a statement body leaking into the enclosing scope) can no longer occur — the repo's own stated methodology ("fix the producer so consumers stay simple") applied to us. When a Slang scoping/lookup bug involves an accidental AST shape, price the parser-side representation fix before settling for a checker-side special case; maintainers will pick the representation fix ([#14118 superseded-PR postmortem](../learnings/1796748607361-superseded-pr-postmortem-slang-14118-unbraced-body.md)).
 
 ## HLSL for-init scoping: DXC semantics over the FXC quirk (#14099, PR #14115)
 
@@ -97,7 +99,8 @@ A "cpu/vk/cuda" claim for a scoping test can be true without a `-cuda` directive
 - In a fresh worktree off the shared checkout, `git -c protocol.file.allow=always submodule update --init --recursive`; a plain update fails with "transport 'file' not allowed". The render-test target is `render-test`, not `render-test-tool` [#14120](../learnings/1793415366185-slang-checker-forward-reference-hiding-misses-sing.md).
 - The `/codex-critique` delivery gate (`/app/hooks/track-critique.sh`) records an OUTPUT_REVIEW verdict only when the first codex call carries `STAGE: OUTPUT_REVIEW` and the skill's verbatim developer-instructions; an ad-hoc codex review counts as zero [#14099](../learnings/1793391200596-slang-hlsl-unscopedforstmt-for-init-decls-escape-v.md).
 
-**Source learnings (8):**
+**Source learnings (9):**
+- [Superseded PR postmortem: slang#14118 unbraced-body scoping](../learnings/1796748607361-superseded-pr-postmortem-slang-14118-unbraced-body.md) — #14119 closed unmerged for maintainer's #14923 (parser wraps every unbraced body in a BlockStmt); price the producer-side representation fix first
 - [Slang HLSL UnscopedForStmt: for-init decls escape visitBlockStmt's hide-until-declared → silent wrong binding](../learnings/1793391200596-slang-hlsl-unscopedforstmt-for-init-decls-escape-v.md) — #14099; sibling loops E39999+E30200; inner `i` bound early; `-pass-through dxc` oracle; critique-gate recording rule
 - [Slang: local declared as unbraced if/else/while/do body is visible before its declaration (#14118)](../learnings/1793407983707-slang-local-declared-as-unbraced-if-else-while-do-.md) — direct-child-only hiding; after-statement leak is intended and test-pinned; hiding is the non-breaking fix; slang-test temp root
 - [Slang checker: hiddenFromLookup is the ONLY declaration-order guard for function-body locals](../learnings/1793413823898-slang-checker-hiddenfromlookup-is-the-only-declara.md) — `ReadyForParserLookup` never unchecked; PR #14119 hides every owned VarDecl; do-while order swap; `$for`/foreach lack DeclStmt
