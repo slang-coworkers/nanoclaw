@@ -88,7 +88,8 @@ OUTPUT (stdout), a JSON object:
   #   the board's 🆕/🔼/• tags, so it re-arms correctly across a
   #   resume-then-re-stop cycle with no extra bookkeeping.
   "summary": {"in_flight","new","updated","same","awaiting_us","silent",
-              "needs_nudge","must_nudge","escalate","closed","cost_stopped"},
+              "needs_nudge","must_nudge","escalate","closed","cost_stopped",
+              "recent_failed_turns","first_recent_failure_at"},
   "state": { ...next supervisor-state.json (merged, snapshots refreshed)... }
 }
 
@@ -340,6 +341,10 @@ SELF_STOP_DISPOSITION = ("stood-down", "closed-by-us", "awaiting-pickup")
 # The notice the agent runner sends in place of an answer when a turn fails
 # (container/agent-runner/src/formatter.ts), matched in lower case.
 FAILED_TURN_NOTICE = "something went wrong and i couldn't answer"
+
+# A failed turn this recent counts toward summary.recent_failed_turns, the
+# fleet-outage signal the tick reports as one board line (SKILL.md).
+RECENT_FAILURE_S = 3600
 
 # The one disposition that ends a chain (reference.md: terminal -> _archived); a
 # failed turn from before we closed it does not reopen it.
@@ -726,6 +731,12 @@ def run(payload):
         # (see the action-cooldown block below). Surfaced so the board can show
         # "already-nudged, unchanged" chains distinctly from never-actionable ones.
         "nudge_cooldown": 0,
+        # recent_failed_turns = chains whose newest outbound is the failed-turn
+        # notice and is under RECENT_FAILURE_S old; first_recent_failure_at is
+        # the oldest of those. Many at once means one cause (a model or
+        # provider outage), not many stuck chains.
+        "recent_failed_turns": 0,
+        "first_recent_failure_at": None,
     }
 
     for thread in sorted(live_keys):
@@ -980,6 +991,12 @@ def run(payload):
             counts["nudge_cooldown"] += 1
         if escalate:
             counts["escalate"] += 1
+        failed_at = parse_ts(chain.get("our_last_outbound")) if last_turn_failed(chain) else None
+        if failed_at is not None and (now - failed_at).total_seconds() < RECENT_FAILURE_S:
+            counts["recent_failed_turns"] += 1
+            first = parse_ts(counts["first_recent_failure_at"])
+            if first is None or failed_at < first:
+                counts["first_recent_failure_at"] = chain.get("our_last_outbound")
 
     # Sort: 🆕 new + 🔼 updated first, then awaiting_us / silent, then same.
     order = {"new": 0, "updated": 1, "same": 2}

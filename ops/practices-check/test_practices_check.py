@@ -509,6 +509,18 @@ class PracticesCheckTest(unittest.TestCase):
         with open(os.path.join(out, "history.log")) as fh:
             self.assertEqual(len(fh.read().splitlines()), 2)
 
+    def test_reports_are_readable_by_the_metrics_collector(self):
+        # The collector runs as another user, so the reports must not keep mkstemp's 0600.
+        out = os.path.join(self.fx.root, "out-mode")
+        old = os.umask(0o077)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.pc.main(["--quiet", "--out", out])
+        finally:
+            os.umask(old)
+        for name in ("latest.json", "latest.md"):
+            self.assertEqual(os.stat(os.path.join(out, name)).st_mode & 0o777, 0o644, name)
+
     def test_missing_db_makes_group_checks_unknown_not_clean(self):
         os.rename(self.fx.db, self.fx.db + ".away")
         try:

@@ -242,5 +242,62 @@ class DispositionRehydration(unittest.TestCase):
                         "state.json must be written before Step 4b for rehydration")
 
 
+
+def load_chain_bot_pr():
+    """Extract FIXES_REF, pr_closes_issue() and chain_bot_pr() from the Step-4
+    heredoc, with the script's bot_logins."""
+    src = SCRIPT.read_text()
+    start = src.index("FIXES_REF = re.compile")
+    end = src.index("# --- Step 4a")
+    mod = types.ModuleType("pu_bot_pr")
+    mod.re = re
+    mod.bot_logins = {"nv-slang-bot[bot]", "nv-slang-bot"}
+    exec(compile(src[start:end], "chain_bot_pr", "exec"), mod.__dict__)  # noqa: S102
+    return mod.chain_bot_pr
+
+
+class BotPrBinding(unittest.TestCase):
+    """A chain binds the live bot PR that closes it even when the PR's branch
+    names another issue, so the gate's cached pull agrees with the tick's."""
+
+    chain_bot_pr = staticmethod(load_chain_bot_pr())
+
+    @staticmethod
+    def _pr(n, head="", body="", closes=(), state="OPEN", author="nv-slang-bot"):
+        return {"number": n, "state": state, "isDraft": False, "body": body,
+                "headRefName": head, "author": author, "closes": list(closes)}
+
+    def test_fix_issue_branch_still_wins(self):
+        a = self._pr(20, head="fix/issue-13061")
+        b = self._pr(30, head="fix/issue-13011", body="Fixes #13061")
+        self.assertIs(self.chain_bot_pr({"prs": [b, a]}, 13061), a)
+
+    def test_body_fixes_on_another_issues_branch_binds(self):
+        pr = self._pr(14096, head="fix/issue-13011", body="Fixes #13061")
+        self.assertIs(self.chain_bot_pr({"prs": [pr]}, 13061), pr)
+
+    def test_closing_reference_without_body_binds(self):
+        pr = self._pr(1080, head="dev/slangpy-fixer/1079", closes=[1079])
+        self.assertIs(self.chain_bot_pr({"prs": [pr]}, 1079), pr)
+
+    def test_open_preferred_over_merged_then_newest(self):
+        merged = self._pr(50, body="Fixes #7", state="MERGED")
+        old = self._pr(60, body="Fixes #7")
+        new = self._pr(70, body="Fixes #7")
+        self.assertIs(self.chain_bot_pr({"prs": [merged, old, new]}, 7), new)
+
+    def test_closed_human_or_unrelated_pr_does_not_bind(self):
+        prs = [self._pr(1, body="Fixes #7", state="CLOSED"),
+               self._pr(2, body="Fixes #7", author="someone"),
+               self._pr(3, body="Fixes #77"),
+               self._pr(4, body="see #7")]
+        self.assertIsNone(self.chain_bot_pr({"prs": prs}, 7))
+
+    def test_self_pr_wins(self):
+        own = {"number": 9, "state": "OPEN", "body": "", "headRefName": "x"}
+        other = self._pr(10, body="Fixes #9")
+        self.assertIs(self.chain_bot_pr({"self_pr": own, "prs": [other]}, 9), own)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
