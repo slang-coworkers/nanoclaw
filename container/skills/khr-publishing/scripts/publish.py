@@ -38,7 +38,8 @@ Verification trusts nothing in the package:
 - the outcome is ``complete`` with no incidents or problems, for well-formed job,
   change set and repositories (no duplicates);
 - the note as posted (``safe_note(note.md)``) matches the exact grammar that
-  ``finish_job.render_reply`` emits, its prose passes the khr STE allowlist and
+  ``finish_job.render_reply`` emits, with the source bot's first line for this
+  request and status (``khrjob.reply_header``), its prose passes the khr STE allowlist and
   the ASD-STE100 checker of the ``khr-ste-writing`` skill, and so does the
   outcome's summary line (``draftTitle``; the khrjob adapter, as in
   ``finish_job.py``; a local check, before any GitLab call; a missing checker
@@ -84,8 +85,17 @@ Execution, in order, each step journaled (intent first, fsynced) in
    so the server rejects the update if the topic moved since verification; the
    head was already proven to fast-forward that tip;
 4. reuse the Draft MR or create it (a continued MR is only linked);
-5. post ``note.md`` (GitLab quick-action lines escaped) plus the MR links, with a
-   marker; an existing note with the marker is never posted again.
+5. post ``note.md`` (GitLab quick-action lines escaped) plus the MR links, the
+   publication's own key (``<!-- khr-publish:<key> -->``) and the source bot's
+   trailing marker ``<!-- khrbot:<kind>:<source key> -->``.
+
+One terminal reply per request, from either bot: before any write, the thread
+is read for a note by this account that ends with a ``complete``, ``failed`` or
+``rejected`` marker for the request's source key. The source bot posted as the
+same account with the same marker, so its reply counts as the answer. A
+publication then writes nothing (refused), and a reply is not posted again.
+Only a note this publication journaled the intent for, or that carries its own
+key just before the marker, is its own retry.
 """
 
 from __future__ import annotations
@@ -117,7 +127,9 @@ sys.path.insert(
 import validate_manifest
 from khrjob import (
     BRANCH,
+    REPLY_KIND,
     STE_SHOWN,
+    TERMINAL_KINDS,
     JobError,
     SteCheck,
     commit_message_findings,
@@ -127,6 +139,9 @@ from khrjob import (
     note_findings,
     now_iso,
     read_json,
+    reply_header,
+    reply_marker,
+    source_key,
     ste_title_findings,
     topic_branch,
     write_json,
@@ -471,13 +486,16 @@ def _refuse_writing(findings: list[str]) -> None:
         )
 
 
-def check_writing(check: SteCheck, note_body: str, draft_title: str) -> None:
+def check_writing(
+    check: SteCheck, note_body: str, draft_title: str, header: str | None = None
+) -> None:
     """Refuse a note or Draft MR title with ASD-STE100 findings: nothing non-STE is posted.
 
-    ``note_body`` is the text that is posted: ``safe_note(note.md)``.
+    ``note_body`` is the text that is posted: ``safe_note(note.md)``. With
+    ``header``, its first line must be exactly that (``khrjob.reply_header``).
     """
     _refuse_writing(
-        note_findings(check, "note.md", note_body)
+        note_findings(check, "note.md", note_body, header=header)
         + ste_title_findings(check, "draftTitle", draft_title.removeprefix("Draft: "))
     )
 
@@ -925,8 +943,8 @@ def award_path(note: dict[str, Any]) -> str:
     )
 
 
-def noted(api: Api, path: str, marker: str, me: int) -> bool:
-    """Whether this account already posted a note ending with ``marker`` there.
+def _thread_notes(api: Api, path: str, me: int) -> list[str]:
+    """The bodies of this account's notes where a reply goes, trailing space removed.
 
     For a discussion, only that discussion's notes are read: the source bot
     looks for its markers there too.
@@ -938,11 +956,49 @@ def noted(api: Api, path: str, marker: str, me: int) -> bool:
         existing = found["notes"]
     else:
         existing = _list(api, f"{path}?sort=desc&order_by=created_at")
-    return any(
-        str(n.get("body", "")).rstrip().endswith(marker)
-        and n.get("author", {}).get("id") == me
+    return [
+        str(n.get("body", "")).rstrip()
         for n in existing
-    )
+        if isinstance(n, dict) and (n.get("author") or {}).get("id") == me
+    ]
+
+
+def noted(api: Api, path: str, marker: str, me: int) -> bool:
+    """Whether this account already posted a note ending with ``marker`` there."""
+    return any(body.endswith(marker) for body in _thread_notes(api, path, me))
+
+
+def note_request(note: dict[str, Any]) -> dict[str, Any]:
+    """A note target as the request fields that khrjob's id formulas read."""
+    return {
+        "kind": note["kind"],
+        "project_id": note["projectId"],
+        "iid": note["iid"],
+        "note_id": note.get("noteId"),
+        "discussion_id": note.get("discussionId"),
+    }
+
+
+def note_source_key(manifest: dict[str, Any], note: dict[str, Any]) -> str:
+    """The source bot's job id for the request ``note`` answers (``khrjob.source_key``)."""
+    try:
+        return source_key(note_request(note), deployment_id(manifest))
+    except JobError as exc:
+        raise PublishError(f"no source key for the request: {exc}") from None
+
+
+def answered(api: Api, path: str, key: str, me: int) -> tuple[str, str] | None:
+    """A terminal reply this account already posted for ``key`` there: (kind, body).
+
+    Only a note's trailing marker counts, as for the source bot. Either bot's
+    reply counts: the source bot posted as the same account, with the same marker.
+    """
+    ends = {reply_marker(kind, key): kind for kind in TERMINAL_KINDS}
+    for body in _thread_notes(api, path, me):
+        for end, kind in ends.items():
+            if body.endswith(end):
+                return kind, body
+    return None
 
 
 def mark_todo(
@@ -1312,8 +1368,12 @@ def verify(
         note_text = members["note.md"].decode("utf-8")
     except UnicodeDecodeError as exc:
         raise PublishError("note.md is not UTF-8") from exc
+    try:
+        header = reply_header(request, "complete")  # the source bot's first line
+    except JobError as exc:
+        raise PublishError(f"no job line for the request: {exc}") from None
     check = load_ste_checker()  # a missing checker refuses the package
-    check_writing(check, safe_note(note_text), outcome["draftTitle"])
+    check_writing(check, safe_note(note_text), outcome["draftTitle"], header)
     scope = manifest.get("jobRepositories", {}).get(str(pid))
     names = [r["name"] for r in manifest["repositories"]]
     if len(names) != len(set(names)):
@@ -1409,6 +1469,8 @@ def verify(
         "repositories": repos,
         "verifiedAt": now_iso(),
     }
+    # The reply's marker key: the trigger note, in its resolved discussion.
+    verified["sourceKey"] = note_source_key(manifest, verified["note"])
     return verified, note_text
 
 
@@ -1459,6 +1521,7 @@ def plan(verified: dict[str, Any], note_text: str, work: Path) -> dict[str, Any]
             if r.get("continues") is not None
         ],
         "note": {**verified["note"], "body": safe_note(note_text)},
+        "sourceKey": verified["sourceKey"],
     }
     write_json(work / "plan.json", p)
     return p
@@ -1610,10 +1673,25 @@ def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
         _preflight_continued(api, c, me) for c in p.get("continuedMergeRequests", [])
     ]
     note = p["note"]
-    marker = f"<!-- khr-publish:{key} -->"
+    marker = reply_marker("complete", p["sourceKey"])
     path = notes_path(note)
     # Looked up before any write, so a too-long thread refuses with nothing written.
-    already = noted(api, path, marker, me)
+    found = answered(api, path, p["sourceKey"], me)
+    # The publication's own key, before the source bot's marker (which must stay
+    # last): a retry finds its own note, also when the journal tail was lost.
+    own = f"<!-- khr-publish:{key} -->"
+    ours = found is not None and (
+        any(e.get("kind") == "note-intent" and e.get("key") == key for e in log)
+        or (found[0] == "complete" and found[1].endswith(f"{own}\n{marker}"))
+    )
+    if found is not None and not ours:
+        # The request already has its terminal reply (the source bot's, or another
+        # package's): it is answered, so nothing is written for it.
+        log_final(root, note, found[0])
+        raise PublishError(
+            f"the request already has a {found[0]} reply on GitLab; nothing is written"
+        )
+    already = found is not None
     for push in p["pushes"]:
         _push(root, key, push, api)
     links = continued + [
@@ -1625,6 +1703,8 @@ def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
             note["body"].rstrip()
             + "\n\n**Draft merge requests:**\n"
             + "".join(f"- {link['webUrl']}\n" for link in links)
+            + "\n"
+            + own
             + "\n"
             + marker
             + "\n"
@@ -1645,15 +1725,10 @@ def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
     return result
 
 
-#: The source bot's word for a job's final state, by outcome status. The status
-#: note (``status_note.py``) shows it once the final reply is on GitLab.
-FINAL_STATE = {
-    "complete": "complete",
-    "complete-with-incidents": "complete",
-    "no-change": "complete",
-    "blocked": "failed",
-    "rejected": "rejected",
-}
+#: The source bot's word for a job's final state, by outcome status: its reply
+#: kind (``khrjob.REPLY_KIND``). The status note (``status_note.py``) shows it
+#: once the final reply is on GitLab.
+FINAL_STATE = REPLY_KIND
 
 
 def log_final(root: Path, note: dict[str, Any], state: str) -> None:
@@ -1701,6 +1776,10 @@ def completed(root: Path, package_sha: str) -> dict[str, Any] | None:
 
 # --- reply: a job that ended without a publish ----------------------------------
 
+_TERMINAL_MARKER = re.compile(
+    rf"<!-- khrbot:({'|'.join(TERMINAL_KINDS)}):([A-Za-z0-9._:-]+) -->"
+)
+
 REPLY_STATUSES = ("rejected", "blocked", "no-change", "complete-with-incidents")
 
 
@@ -1723,15 +1802,20 @@ def verify_reply(
     status = outcome.get("status")
     if status not in REPLY_STATUSES:
         raise PublishError(f"outcome status {status!r} is not a reply status")
-    kind, pid, iid, nid = note_target(_json(members, "request.json"))
+    request = _json(members, "request.json")
+    kind, pid, iid, nid = note_target(request)
     try:
         note_text = members["note.md"].decode("utf-8")
     except UnicodeDecodeError as exc:
         raise PublishError("note.md is not UTF-8") from exc
+    try:
+        header = reply_header(request, status)  # the source bot's first line
+    except JobError as exc:
+        raise PublishError(f"no job line for the request: {exc}") from None
     body = safe_note(note_text)
-    if body.split("\n", 1)[0] != f"**Job status:** {status}":
+    if body.split("\n", 1)[0] != header:
         raise PublishError("note.md does not state the outcome status")
-    _refuse_writing(note_findings(load_ste_checker(), "note.md", body))
+    _refuse_writing(note_findings(load_ste_checker(), "note.md", body, header=header))
     me = api("GET", "/user", None)["id"]
     # A reply goes where the request was made, a person's MR too: its trigger
     # note must be there. Without a note id, only an MR the bot account owns.
@@ -1765,6 +1849,8 @@ def verify_reply(
         "replyKey": key,
         "job": outcome["job"],
         "outcomeStatus": status,
+        "replyKind": REPLY_KIND[status],
+        "sourceKey": note_source_key(manifest, note),
         "note": {**note, "body": body},
     }
 
@@ -1772,7 +1858,13 @@ def verify_reply(
 def post_reply(
     root: Path, api: Api, key: str, note: dict[str, Any], marker: str
 ) -> dict[str, Any]:
-    """Post ``note["body"]`` plus ``marker`` once, then mark the request's to-do done."""
+    """Post ``note["body"]`` plus ``marker`` once, then mark the request's to-do done.
+
+    A terminal source-bot marker (``<!-- khrbot:complete|failed|rejected:<key>
+    -->``) is posted only when the thread has no terminal reply for that key yet,
+    of any kind and from either bot (``answered``); one that is there is the
+    request's answer (``answeredAs``), and nothing is posted.
+    """
     log = read_log(root)
     done = [e for e in log if e.get("kind") == "reply-done" and e.get("key") == key]
     if done:
@@ -1782,11 +1874,19 @@ def post_reply(
     guard = WriteGuard(api, {"mergeRequests": [], "pushes": [], "note": note})
     me = guard("GET", "/user", None)["id"]
     path = notes_path(note)
-    already = noted(guard, path, marker, me)
+    m = _TERMINAL_MARKER.fullmatch(marker)
+    hit = answered(guard, path, m.group(2), me) if m else None
+    found = hit[0] if hit is not None else None
+    already = found is not None or noted(guard, path, marker, me)
     if not already:
         append_log(root, {"kind": "reply-intent", "key": key})
         guard("POST", path, {"body": note["body"].rstrip() + "\n\n" + marker + "\n"})
-    result = {"noted": True, "repeatNote": already, **mark_todo(guard, root, key, note)}
+    result = {
+        "noted": True,
+        "repeatNote": already,
+        **({"answeredAs": found} if found is not None else {}),
+        **mark_todo(guard, root, key, note),
+    }
     append_log(root, {"kind": "reply-done", "key": key, "result": result})
     return result
 
@@ -1903,9 +2003,10 @@ def run_reply(
                 "replied": False,
                 "reason": "publishing is not enabled on this install",
             }
-        marker = f"<!-- khr-reply:{v['replyKey']} -->"
+        marker = reply_marker(v["replyKind"], v["sourceKey"])
         result = post_reply(root, api, v["replyKey"], v["note"], marker)
-        log_final(root, v["note"], FINAL_STATE[v["outcomeStatus"]])
+        # The status note shows the answer on GitLab: an earlier one's, if any.
+        log_final(root, v["note"], result.get("answeredAs") or v["replyKind"])
         return {**summary, "status": "replied", "replied": True, **result}
     finally:
         os.close(lock)

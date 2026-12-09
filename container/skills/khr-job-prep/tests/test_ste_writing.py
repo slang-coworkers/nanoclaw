@@ -416,6 +416,13 @@ class FinishWritingTests(unittest.TestCase):
             assumptions=["The extension number is reserved.\nIt is in the registry."],
             blockedReason=GOOD_REPO_SUMMARY,
         )
+        request = {
+            "project_id": 123456,
+            "kind": "mr",
+            "iid": 98765,
+            "note_id": 123456789,
+            "discussion_id": "a" * 40,
+        }
         for status in (
             "complete",
             "complete-with-incidents",
@@ -425,10 +432,67 @@ class FinishWritingTests(unittest.TestCase):
         ):
             for publish_form in (False, True):
                 text = finish_job.render_reply(
-                    {}, rep, repos, tests, status, incidents, publish_form
+                    request, rep, repos, tests, status, incidents, publish_form
                 )
                 with self.subTest(status=status, publish_form=publish_form):
                     self.assert_clean(text, publish_form)
+                    header = khrjob.reply_header(request, status)
+                    self.assertEqual(
+                        khrjob.note_findings(
+                            self.check, "t", text, publish_form, header=header
+                        ),
+                        [],
+                    )
+
+    def test_reply_header_is_the_source_bots_first_line(self) -> None:
+        issue = {"project_id": 7, "kind": "issue", "iid": 5, "note_id": 40}
+        mr = {"project_id": 7, "kind": "mr", "iid": 5, "note_id": 41}
+        done = "khrbot job `p7-i5-note-40` completed."
+        failed = "khrbot job `p7-i5-note-40` failed before completion:"
+        for status, line in (
+            ("complete", done),
+            ("no-change", done),
+            ("complete-with-incidents", failed),
+            ("blocked", failed),
+            ("rejected", failed),
+        ):
+            with self.subTest(status=status):
+                self.assertEqual(khrjob.reply_header(issue, status), line)
+        self.assertEqual(
+            khrjob.reply_header(mr, "complete"),
+            "khrbot job `p7-i5-mr-note-41` completed.",
+        )
+        self.assertEqual(
+            [khrjob.REPLY_KIND[s] for s in ("complete", "no-change", "blocked", "rejected")],
+            ["complete", "complete", "failed", "rejected"],
+        )
+        with self.assertRaises(JobError):
+            khrjob.reply_header({"project_id": 7, "kind": "issue", "iid": 5}, "complete")
+
+    def test_first_line_must_be_this_requests_job_line(self) -> None:
+        issue = {"project_id": 7, "kind": "issue", "iid": 5, "note_id": 40}
+        own = khrjob.reply_header(issue, "complete")
+        body = own + "\n\nAdd the enum.\n"
+        self.assertEqual(khrjob.note_findings(self.check, "t", body, header=own), [])
+        for other in (
+            khrjob.reply_header({**issue, "note_id": 41}, "complete"),
+            khrjob.reply_header(issue, "blocked"),
+        ):
+            with self.subTest(other=other):
+                self.assertIn(
+                    "the first line is not the job line for this request",
+                    khrjob.note_findings(self.check, "t", body, header=other)[0],
+                )
+        for first in ("**Job status:** complete", "khrbot job `x` completed.", ""):
+            with self.subTest(first=first):
+                self.assertTrue(
+                    khrjob.note_findings(self.check, "t", first + "\n\nAdd it.\n")
+                )
+        dry = own + khrjob.DRY_RUN_TAIL + "\n\nAdd the enum.\n"
+        self.assertEqual(
+            khrjob.note_findings(self.check, "t", dry, False, header=own), []
+        )
+        self.assertTrue(khrjob.note_findings(self.check, "t", dry, True, header=own))
 
     def test_rendered_findings_refuse_before_any_write(self) -> None:
         jr, _ = self.job()

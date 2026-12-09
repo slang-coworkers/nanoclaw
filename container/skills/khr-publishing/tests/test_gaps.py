@@ -21,7 +21,7 @@ import publish
 import reply
 import status_note
 import write_policy
-from khrjob import load_ste_checker, ste_findings
+from khrjob import load_ste_checker, reply_header, ste_findings
 from publish import PublishError, WriteGuard
 from test_publish import ME, FakeGitLab, Fixture, retar
 
@@ -29,6 +29,13 @@ HANDOVER = (
     HERE.parents[1] / "khr-intake" / "tests" / "fixtures" / "producer-manifest.json"
 )
 NOTE_ID = 40
+#: The body of a no-change finish note, after its first line.
+NO_CHANGE = "\n\nThe job made no change. The file is correct.\n"
+
+
+def reply_note(request: dict, status: str = "no-change") -> str:
+    """A reply package's note.md: the source bot's first line for the request."""
+    return reply_header(request, status) + NO_CHANGE
 REFUSED = (PublishError, write_policy.WriteRefused)
 
 
@@ -232,8 +239,10 @@ class MarkTodoTest(unittest.TestCase):
         )
 
 
+REPLY_REQUEST = {"project_id": 7, "kind": "issue", "iid": 5, "note_id": NOTE_ID}
+
+
 class ReplyPackageTest(unittest.TestCase):
-    NOTE = "**Job status:** no-change\n\nThe job made no change. The file is correct.\n"
 
     def setUp(self) -> None:
         self.f = Fixture()
@@ -249,13 +258,9 @@ class ReplyPackageTest(unittest.TestCase):
         (self.job / "outcome.json").write_text(
             json.dumps({"job": "job-1", "status": status, "repositories": []})
         )
-        (self.job / "request.json").write_text(
-            json.dumps(
-                {"project_id": 7, "kind": "issue", "iid": 5, "note_id": NOTE_ID, **req}
-            )
-        )
+        (self.job / "request.json").write_text(json.dumps({**REPLY_REQUEST, **req}))
         (result / "note.md").write_text(
-            note if note is not None else self.NOTE.replace("no-change", status)
+            note if note is not None else reply_note({**REPLY_REQUEST, **req}, status)
         )
         return package_job.package(self.job, reply=True)
 
@@ -286,8 +291,12 @@ class ReplyPackageTest(unittest.TestCase):
             [("POST", "/projects/7/issues/5/notes"), ("POST", "/todos/1/mark_as_done")],
         )
         body = self.api.notes[0]["body"]
-        self.assertTrue(body.startswith("**Job status:** no-change"))
-        self.assertRegex(body.rstrip(), r"<!-- khr-reply:[0-9a-f]{32} -->$")
+        self.assertTrue(body.startswith("khrbot job `p7-i5-note-40` completed.\n"))
+        self.assertTrue(
+            body.rstrip().endswith(
+                "<!-- khrbot:complete:khrbot-production:p7:issue-note:40 -->"
+            )
+        )
         self.assertTrue(self.run_(pkg, sha)["repeat"])
         self.assertEqual(len(self.api.writes()), 2)
 
@@ -297,6 +306,51 @@ class ReplyPackageTest(unittest.TestCase):
         (Path(self.f.manifest["publishRoot"]) / "publish-log.jsonl").unlink()
         self.assertTrue(self.run_(pkg, sha)["repeatNote"])
         self.assertEqual(len(self.api.note_posts()), 1)
+
+    def test_reply_kind_follows_the_outcome(self) -> None:
+        for status, first, kind in (
+            ("blocked", "failed before completion:", "failed"),
+            ("complete-with-incidents", "failed before completion:", "failed"),
+            ("rejected", "failed before completion:", "rejected"),
+        ):
+            with self.subTest(status=status):
+                self.api.notes.clear()
+                (Path(self.f.manifest["publishRoot"]) / "publish-log.jsonl").unlink(
+                    missing_ok=True
+                )
+                pkg, sha = self.package(status=status)
+                self.assertEqual(self.run_(pkg, sha)["status"], "replied")
+                body = self.api.notes[-1]["body"].rstrip()
+                self.assertTrue(body.startswith(f"khrbot job `p7-i5-note-40` {first}\n"))
+                self.assertTrue(
+                    body.endswith(
+                        f"<!-- khrbot:{kind}:khrbot-production:p7:issue-note:40 -->"
+                    )
+                )
+
+    def test_source_bots_reply_counts_as_the_answer(self) -> None:
+        # The source bot already answered (same account, same key, another kind):
+        # no second terminal reply; the to-do is still done, and the status note
+        # shows the answer on the thread.
+        self.api.notes.append(
+            {
+                "body": "khrbot job `p7-i5-note-40` failed before completion:\n\nx\n\n"
+                "<!-- khrbot:failed:khrbot-production:p7:issue-note:40 -->",
+                "author": {"id": ME},
+            }
+        )
+        pkg, sha = self.package()
+        got = self.run_(pkg, sha)
+        self.assertEqual(
+            (got["status"], got["repeatNote"], got["answeredAs"]),
+            ("replied", True, "failed"),
+        )
+        self.assertEqual(self.api.note_posts(), [])
+        self.assertEqual(self.api.writes(), [("POST", "/todos/1/mark_as_done")])
+        log = publish.read_log(Path(self.f.manifest["publishRoot"]))
+        self.assertEqual(
+            [e["state"] for e in log if e.get("kind") == "final"], ["failed"]
+        )
 
     def test_switch_off_writes_nothing(self) -> None:
         self.f.manifest["publishEnabled"] = False
@@ -308,11 +362,19 @@ class ReplyPackageTest(unittest.TestCase):
     def test_refusals(self) -> None:
         cases = [
             (
-                {"note": "**Job status:** complete\n\nThe job made no change.\n"},
+                {"note": reply_note(REPLY_REQUEST, "blocked")},
                 "does not state",
             ),
             (
-                {"note": self.NOTE + "\nIt utilizes a very nice approach.\n"},
+                {"note": "**Job status:** no-change" + NO_CHANGE},
+                "does not state",
+            ),
+            (
+                {"note": reply_note({**REPLY_REQUEST, "note_id": 41})},
+                "does not state",
+            ),
+            (
+                {"note": reply_note(REPLY_REQUEST) + "\nIt utilizes a very nice approach.\n"},
                 "ASD-STE100",
             ),
         ]
@@ -1009,7 +1071,8 @@ class DiscussionReplyTest(unittest.TestCase):
                 {"project_id": 7, "kind": "mr", "iid": 3, "note_id": NOTE_ID, **req}
             )
         )
-        (self.job / "result" / "note.md").write_text(ReplyPackageTest.NOTE)
+        request = {"project_id": 7, "kind": "mr", "iid": 3, "note_id": NOTE_ID, **req}
+        (self.job / "result" / "note.md").write_text(reply_note(request))
         return package_job.package(self.job, reply=True)
 
     def reply(self, pkg: Path, sha: str) -> dict:
@@ -1135,7 +1198,12 @@ class DiscussionReplyTest(unittest.TestCase):
         self.assertEqual(
             self.api.note_posts(), ["/projects/7/merge_requests/3/discussions/d1/notes"]
         )
-        self.assertIn("<!-- khr-publish:", self.api.discussion["d1"][0]["body"])
+        self.assertTrue(
+            self.api.discussion["d1"][0]["body"].rstrip().endswith(
+                "<!-- khrbot:complete:khrbot-production:"
+                "p7:merge-request-discussion-note:3:d1:40 -->"
+            )
+        )
 
 
 class RetryableErrorTest(unittest.TestCase):

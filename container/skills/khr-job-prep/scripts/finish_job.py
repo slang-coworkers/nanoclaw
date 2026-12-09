@@ -39,6 +39,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from khrjob import (
     CHECK_RESULT_TEXT,
+    DRY_RUN_TAIL,
     STE_SHOWN,
     JobError,
     SteCheck,
@@ -51,6 +52,7 @@ from khrjob import (
     now_iso,
     read_json,
     reject_filters,
+    reply_header,
     ste_findings,
     ste_title_findings,
     truncate_title,
@@ -290,13 +292,17 @@ def render_reply(
 ) -> str:
     """The thread reply. ``publish_form`` is the note khr-publisher posts with the MR links.
 
-    The fixed text is ASD-STE100. Generated values are code spans, and agent
-    prose keeps its own lines and paragraphs, so the rendered text has the same
-    STE findings as the report fields (none, after ``check_report_prose``).
+    The first line is the source bot's (``reply_header``): "khrbot job `<short
+    id>` completed." or "... failed before completion:". The publisher appends
+    the MR links and the source bot's marker, ``<!-- khrbot:<kind>:<source
+    key> -->``. The fixed text is ASD-STE100. Generated values are code spans,
+    and agent prose keeps its own lines and paragraphs, so the rendered text has
+    the same STE findings as the report fields (none, after
+    ``check_report_prose``).
     """
-    header = f"**Job status:** {status}"
+    header = reply_header(request, status)
     lines = [
-        header if publish_form else f"{header} (dry run: nothing was published)",
+        header if publish_form else header + DRY_RUN_TAIL,
         "",
         report.get("summary", "").strip(),
         "",
@@ -410,9 +416,10 @@ def finish(job_root: Path) -> dict[str, Any]:
         status = "no-change"
     reply = render_reply(request, report, repos, tests, status, incidents)
     note = render_reply(request, report, repos, tests, status, incidents, True)
-    rendered = note_findings(check, "reply.md", reply, False) + note_findings(
-        check, "note.md", note, True
-    )
+    header = reply_header(request, status)
+    rendered = note_findings(
+        check, "reply.md", reply, False, header=header
+    ) + note_findings(check, "note.md", note, True, header=header)
     if rendered:
         raise _ste_refusal(
             "the rendered reply",

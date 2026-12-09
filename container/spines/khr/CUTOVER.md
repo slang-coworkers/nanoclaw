@@ -110,7 +110,7 @@ The nightly `khr-supervise` report covers A3 to A5: it runs the shadow compariso
 - a follow-up on the issue of a source-bot change set (F5): it continues that change set's MRs;
 - a request on an MR that a person opened (F5): a new Draft MR from a new `codex/khrbot-…` branch, a reply in the request's discussion, and the person's branch unchanged.
 
-Verify each feature: F1 marks each handled to-do done. F2 posts the owed reply once. F3 posts one STE reply for each request that ends without a publish. F4 posts the acknowledgement in the configured style, once, never after the final reply, and edits the status note's `Job status:` line to the final state. F5 pushes only leased fast-forwards to bot-owned MR branches in the change set, and never to a person's branch. Verify each protection: a merge, a push to a target branch and an approval by the bot account are refused by GitLab, also when the gateway rule is removed for the test.
+Verify each feature: F1 marks each handled to-do done. F2 posts the owed reply once. F3 posts one STE reply for each request that ends without a publish. F4 posts the acknowledgement in the configured style, once, never after the final reply, and edits the status note's `Job status:` line to the final state. F5 pushes only leased fast-forwards to bot-owned MR branches in the change set, and never to a person's branch. F6 replies with the source bot's first line and marker, once per request. Verify each protection: a merge, a push to a target branch and an approval by the bot account are refused by GitLab, also when the gateway rule is removed for the test.
 
 Then run the rollback drill.
 
@@ -119,8 +119,11 @@ Rollback drill, each rehearsal:
 1. After C7, post a test request on the scratch project.
 2. Do the full rollback from C5 (see "Rollback by step"), including the source-bot boundary migration on the rehearsal copy.
 3. Verify: the khr publisher cannot write (a publish returns `verified` or `refused`, never `published`). The gateway audit shows no write after T.
-4. Verify for each original request, keyed by project and trigger note id: count the terminal answers of both bots together. The total must be at most one. A source terminal marker and a khr marker on the same request fail the drill, even when each marker appears only once. A status note (`khrbot:ack:`, posted by either bot) or an "eyes" award is not a terminal answer. Also verify that each marker appears at most once.
-5. Restore the stage B state and repeat C5 to C8.
+4. Verify for each original request, keyed by project and trigger note id: count the terminal answers of both bots together. The total must be at most one. Both bots write the same terminal marker (`<!-- khrbot:complete|failed|rejected:<source key> -->`) from the same account, so count terminal markers per source key, whichever bot posted them: two on one request fail the drill, even with different kinds. A status note (`khrbot:ack:`, posted by either bot) or an "eyes" award is not a terminal answer. Also verify that each marker appears at most once.
+5. **Shared markers after the hand-back.** The source bot reads khr's terminal markers as its own. Show both directions on the rehearsal copy:
+   - a request that khr answered (a terminal marker on GitLab) is not answered again by the source bot after it restarts;
+   - a request that khr only acknowledged (a `khrbot:ack:` status note, no terminal marker) is finished by the source bot: one terminal reply, and its status note moves to the final state.
+6. Restore the stage B state and repeat C5 to C8.
 
 **Exit criteria.** N8 clean rehearsals. The freeze window stayed within N9. Each rehearsal has a log with the start and end time of each step. Owner OK to schedule stage C.
 
@@ -142,6 +145,7 @@ Do this on the day before the cutover, and again at the start of the freeze wind
   - **F1:** the publisher marks the bot's to-dos done (PORT.md: this moves to the publisher at cutover).
   - **F2:** the publisher posts the replies that the handover manifest lists as owed, each once, with a marker check first.
   - **F3:** a request that ends without a publish gets one STE reply on GitLab: an intake rejection (for example a model override), a `failed` or `blocked` job, and a complete job with no change.
+  - **F6:** the final reply is the source bot's: first line ``khrbot job `<short id>` completed.`` or ``… failed before completion:``, and the trailing marker `<!-- khrbot:<kind>:<source key> -->`. A request that already has a terminal reply with that marker, from either bot, gets no second one.
   - **F5:** follow-ups on any MR the bot account owns, as the source bot does: a follow-up adds commits to the change set's open MRs (draft or ready) with a leased fast-forward of their branch, and never changes draft state, title or description. The change set is the handover manifest's `publications` (the C3 copy at `<khr-publisher group>/khr-handover.json`) plus the MRs khr created, and each MR is checked again on GitLab before a push. New work uses the source bot's branch scheme (`codex/khrbot-<deploymentId>-<short id>-<digest>`) and title (`Draft: khrbot: …`). A request on a person's MR starts a new Draft MR and never touches the person's branch.
   - **F4:** each request intake starts gets one acknowledgement, as the source bot's users expect, in the publisher manifest's `ackStyle` (`note`, `emoji` or `note+emoji`): the source bot's own status note (its `deploymentId`, default `khrbot-production`), edited as the job moves on, and its open status notes taken over (`KHR_REPLIES owed`). It is not an answer.
 - [ ] **GitLab protections** (owner decision), on each real target project and on the scratch project:
@@ -226,5 +230,5 @@ The owner posts these by hand. Replace the text in angle brackets.
 
 ## Open items
 
-- F1 to F5 must be merged before stage B starts.
+- F1 to F6 must be merged before stage B starts.
 - The source bot cannot read khr's reply marker. Rollback needs the rehearsed offline boundary migration (config and metadata). Never reset the source database to change the boundary.
