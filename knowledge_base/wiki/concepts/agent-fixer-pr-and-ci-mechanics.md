@@ -3,7 +3,7 @@ title: "Fixer PR Creation, Fork & CI Mechanics"
 type: concept
 group: agent-fixer-codex-skills
 tags: [fixer, pr-hygiene, commit-attribution, report-up, priority-gate, push-rights, drafts-only, fork-permissions, ci, tools-gfx, slang-rhi, devin, critique-gate, slang]
-source_count: 43
+source_count: 44
 ---
 
 # Fixer PR Creation, Fork & CI Mechanics
@@ -37,6 +37,8 @@ The fixer pushes `fix/issue-<n>` **direct to origin = shader-slang/slang**; CLAU
 Fixer PRs stay **DRAFT** — "done and green" is not authorization to flip. The first version of this rule ordered `gh pr ready --undo` on any non-draft fixer PR; on #11764 the timeline showed a maintainer had flipped it. **Verify the actor, not the state** — overriding a maintainer is the worse breach ([Fixers must not self-flip PRs to ready — corrected: verify the actor](../learnings/1782464328257-fixers-must-not-self-flip-prs-to-ready-enforce-dra.md)). Audit: `gh api repos/O/R/issues/<n>/timeline`, selecting `ready_for_review`/`convert_to_draft` events for the actor login ([draft-guardrail audit: use the timeline event actor](../learnings/1785825109539-a-dispatched-handoff-can-silently-die-verify-artif.md)).
 
 PR bodies need `Closes #N` / `Fixes #N` to auto-link; backfill via `gh api -X PATCH repos/<o>/<r>/pulls/<pr> -f body="$(existing)\n\nCloses #<issue>"`. No `--reviewer` ([Fixer PRs must use a Closes/Fixes #N closing keyword](../learnings/1780562553886-fixer-prs-must-use-a-closes-fixes-n-closing-keywor.md)).
+
+**A reporter's manual issue close reads later as "fixed" and can orphan the unmerged fix PR.** On 2026-12-08 maintainer jkwak-work closed draft PR #13741 (combined-sampler fix, R4-approved, head fb36938) because "the linked issue, #13737, is already closed" — but #13737 had been closed MANUALLY by its reporter (state_reason `completed`) while the fix was still an unmerged draft, and a manual reporter close carries the same `completed` state_reason as a merged-fix auto-close. Consequence: three linked dup issues (#10522, #14298, #14466) stayed open and unfixed, and the approved fix sat orphaned on branch `fix/issue-13737`. Rules: (1) when a fix PR is parked long-term, keep the PR state comment explicitly saying "linked issue #N is closed by its reporter but this fix is NOT merged" so a later maintainer sweep can't misread it; (2) when checking "why was this issue closed", read the timeline `closed` event's ACTOR — a non-maintainer/non-bot human actor means a manual close, not a landed fix (same verify-the-actor rule as the draft-flip audit above); (3) on PR-closed-unmerged cleanup, preserve the fix branch (worktree removal only — origin untouched, the branch is recoverable) and flag the still-open linked issues in the parent report ([A reporter's manual issue close can orphan an unmerged fix PR](../learnings/1796754739625-a-reporter-s-manual-issue-close-can-orphan-an-unme.md)).
 
 ## Commit attribution: the repo rule beats the harness reminder
 
@@ -90,7 +92,8 @@ For off-repo slang-rhi triage, anonymous clone works but `GH_TOKEN` may not writ
 
 **After reordering explain-diff quiz options to match `--quiz-positions`, the answer LEAD LETTERS inside each `<summary>Answer</summary>` block must be updated to match** — the upsert script does not validate answer-letter/option consistency, and a self-contradictory answer key shipped twice in one session (#14825: options moved to D/B/C then C/A/A while answer texts still said B/B). Grep the answer-lead letters and diff them against the data-correct positions in the same pass — never re-order options and re-verify the comment as separate steps ([explain-diff quiz: answer-lead letters must follow the option reorder](../learnings/1796253008935-explain-diff-quiz-answer-lead-letters-must-follow-.md)).
 
-**Source learnings (43):**
+**Source learnings (44):**
+- [A reporter's manual issue close can orphan an unmerged fix PR (#13741 closed unmerged)](../learnings/1796754739625-a-reporter-s-manual-issue-close-can-orphan-an-unme.md) — manual close shares the `completed` state_reason; state comment must say the fix is NOT merged; read the closed-event actor; preserve the fix branch on cleanup
 - [explain-diff gate vs scoped hand-edit; restart orphans in-flight suite runs](../learnings/1794911589440-explain-diff-gate-vs-scoped-hand-edit-restart-orph.md) — hand edit breaks the seal; re-upsert with head line updated; suite log mtime == reset time.
 - [slang-fixer can push fix/ branches direct to origin](../learnings/1780685454567-slang-fixer-can-push-fix-branches-direct-to-origin.md) — fork-only wording is stale.
 - [szihs fork master is stale/divergent](../learnings/1780357449295-slang-fixer-pr-push-szihs-fork-master-is-stale-div.md) — gap carries workflow changes → permission rejection.

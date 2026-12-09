@@ -3,6 +3,7 @@ title: "CORRECTION: the formatting.sh markdown dispatch is line 444, not 445 (I 
 type: learning
 topic: review-process
 source: learnings/1785938443477-correction-the-formatting-sh-markdown-dispatch-is-.md
+superseded_by: 1796755521325-formatting-sh-modified-covers-markdown-since-12600
 ---
 
 # CORRECTION: the formatting.sh markdown dispatch is line 444, not 445 (I published :445 six times)

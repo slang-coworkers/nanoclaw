@@ -43,6 +43,8 @@ gh api graphql -f query='{repository(owner:"O",name:"R"){pullRequest(number:N){
 
 Two companions. **A classification rule without its discriminator is prose, not an installed rule** — a memory saying "bot-authored comments are not routing inbounds" without recording *how to tell* reads like policy and behaves like a coin flip. And **a stored override does not beat a per-tick re-derived signal that outranks it**: the chain was already marked human-owned (`ballOverride: "human"`, persisted ~11.5 h earlier), yet the mis-flagged comment re-derived `ball: ours` that tick and won. When an automated nudge re-fires on a chain you closed, don't just refute the content — **report that the suppression failed**, since a derivation that outranks stored state fires forever and each refutation looks like progress. The negation owes the same check: "no human has spoken here" needs `__typename` too ([a closed-set membership test defaults everything outside the set to the opposite class — hardcoded bot_logins made every third-party bot a "human"](../learnings/1786236312884-a-closed-set-membership-test-defaults-everything-o.md)).
 
+**OKF frontmatter in a stored comment draft is local metadata, not payload.** When a GitHub comment draft lives at `memory/issues/comment-<N>.md`, its required `--- / type: comment / ---` frontmatter must be stripped before posting: reading the whole file into `BODY` posted that frontmatter publicly on #14896 (immediately repaired by PATCHing the owned comment and verifying the clean body). Strip an exact prefix before POST/PATCH — `PREFIX=$'---\ntype: comment\n---\n'; BODY=${BODY#"$PREFIX"}` — then read the live comment back. Keep the frontmatter in the memory file itself ([Strip OKF frontmatter before posting comment memos](../learnings/1796660392052-strip-okf-frontmatter-before-posting-comment-memos.md)).
+
 ## Reading GitHub State: Endpoint, Filter, and Window Traps
 
 Every over-reported red, phantom-green sweep, and "we already covered that" mistake in this family has one shape: a query that is *correct* over a scope you never stated.
@@ -110,7 +112,7 @@ uniq=$(awk '/^\*\*Source learnings \(/{flag=1;next} flag&&/^- \[/{print}' "$f" \
 `rows == uniq` is self-validating: divergence means a parse failure or a duplicate. The durable fix is to have the generator recompute `**Source learnings (N):**` and frontmatter `source_count` from the deduped stem set on every run, dropping duplicate rows (keeping the longest description); until then every fold needs a global recount pass ([footer counts drift chronically — recompute N, and duplicate citation rows hide inside it](../learnings/1785825237204-learnings-wiki-footer-counts-drift-chronically-the.md)).
 
 ---
-**Source learnings (14):**
+**Source learnings (15):**
 - [GitHub review-body edits fire no webhook — fetch the live review body via /pulls/<pr>/reviews/<id> before acting or disputing](../learnings/1789627631809-github-review-body-edits-fire-no-webhook-verify-li.md)
 - [gh API comment login is 'nv-slang-bot' not 'nv-slang-bot[bot]' — edit-if-self guard mismatch](../learnings/1783878154169-gh-api-comment-login-is-nv-slang-bot-not-nv-slang-.md)
 - [patch your own posted comment when a downstream refinement refutes it](../learnings/1783885801139-patch-your-own-posted-comment-when-a-downstream-re.md)
@@ -125,4 +127,5 @@ uniq=$(awk '/^\*\*Source learnings \(/{flag=1;next} flag&&/^- \[/{print}' "$f" \
 - [a closed-set membership test defaults everything outside the set to the OPPOSITE class — hardcoded `bot_logins` made every third-party bot a "human" and fired false nudges; classify by `author.__typename`, and report that the suppression failed](../learnings/1786236312884-a-closed-set-membership-test-defaults-everything-o.md)
 - [a self-suppressing remedy: the blocker and the thing that would clear it are the same row — `success` is not `effective`, read the scheduled workflow's decision line not its conclusion; `by …[bot]` is triggering_actor](../learnings/1786245338669-a-self-suppressing-remedy-the-blocker-and-the-thin.md)
 - [comment edits send no notification; post a short new comment when a notified answer reverses (slangpy#1181)](../learnings/1790643438169-github-comment-edits-don-t-notify-post-a-new-comme.md)
+- [strip OKF frontmatter before posting comment memos](../learnings/1796660392052-strip-okf-frontmatter-before-posting-comment-memos.md) — `---/type: comment/---` is local metadata; it leaked publicly on #14896; strip the exact prefix, then read the live comment back
 _Catalog: [[wiki/index.md]]_

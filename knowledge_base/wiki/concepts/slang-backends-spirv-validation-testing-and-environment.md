@@ -3,7 +3,7 @@ title: "Slang SPIR-V validation, testing, and local environment"
 type: concept
 group: slang-backends
 tags: [spirv, spirv-val, validation, testing, vulkan, slang-rhi, environment, gpu, ci, flakes, stale-binary]
-source_count: 35
+source_count: 36
 ---
 
 # Slang SPIR-V validation, testing, and local environment
@@ -24,6 +24,7 @@ How to prove a SPIR-V module is valid, how to write tests that actually validate
 - A VUID that fires only in a system Vulkan validation layer newer than the embedded spirv-tools is version skew, not a regression.
 - `-emit-spirv-via-glsl` is the A/B reference; the direct and GLSL paths diverge, so check both.
 - You are probably testing a stale compiler: put `build/Debug/lib` FIRST in `LD_LIBRARY_PATH`, check `slangc -v`'s sha against `git rev-parse HEAD`, and write binary SPIR-V to a real temp path (not `/dev/null`).
+- A `slangc`-only build cannot validate: missing `spirv-opt`/`slang-glslang` downstream libraries turn validation runs into E00100/E99996 despite a clean compile — build the full preset (or at least the downstream compiler targets) before trusting validation results.
 - A runtime test for a new Vulkan extension needs a slang-rhi `SLANG_RHI_FEATURES` entry first: slang-rhi PR → pin bump → slang test PR.
 - Agent containers have an NVIDIA L40S with CUDA and NVIDIA Vulkan, so Vulkan execution can run locally; probe `nvidia-smi -L` each session (the 2026-09-28→10-16 no-GPU window was a host passthrough outage). RHI builds need `libx11-dev`.
 - wgpu-variant VUID errors come from Dawn's internal tint, not from Slang's emitter.
@@ -58,6 +59,8 @@ How to prove a SPIR-V module is valid, how to write tests that actually validate
 
 **Stale prebuilt slangc:** Check `slangc -v`'s `<sha>` against `git rev-parse HEAD` before trusting compiled output. Function-static SPIR-V storage bugs are masked by inlining and NOT reproducible via `slangc -target spirv-asm` at default opt ([Stale prebuilt slangc + inlining mask SPIR-V static-local bugs (verify-at-HEAD pitfalls)](../learnings/1781708255374-stale-prebuilt-slangc-inlining-mask-spir-v-static-.md)).
 
+**A `slangc`-only build cannot validate.** When verifying SPIR-V output with `SLANG_RUN_SPIRV_VALIDATION=1`, building only the `slangc` target leaves the binary unable to load the downstream validation/compiler libraries (`spirv-opt`, `slang-glslang-<version>`), producing E00100/E99996 despite a successful compile. Build the full Release preset (or at least the downstream compiler targets) before treating validation results as authoritative ([Slang SPIR-V validation needs downstream libs built](../learnings/1796750689582-slang-spir-v-validation-needs-downstream-libs-buil.md)).
+
 ## Runtime tests and the container environment
 
 **Runtime tests for a new Vulkan extension:** slang-rhi's `SLANG_RHI_FEATURES` X-macro (`include/slang-rhi.h`) must have the feature: it generates the `rhi::Feature` entry and makes `-render-feature <name>` valid (render-test skips with `SLANG_E_NOT_AVAILABLE` if absent). The feature must also fit dispatch→readback→compare; `abort` (#11790) causes device loss and can't ([X-macro bridge](../learnings/1780969782467-slang-rhi-feature-gate-disabled-vulkan-runtime-tes.md), [fp16-vector atomics gate + Vulkan-Headers v1.4.318 caveat](../learnings/1780970406624-slang-rhi-nv-extension-feature-gate-fp16-vector-at.md), [gated on slang-rhi harness](../learnings/1782515089370-runtime-slang-test-for-a-new-vulkan-extension-is-g.md)).
@@ -86,7 +89,8 @@ How to prove a SPIR-V module is valid, how to write tests that actually validate
 
 **After a linked compile, createArtifactFromIR validates the stale PRE-LINK SPIR-V buffer instead of the linked artifact** — any compile that links precompiled SPIR-V modules AND runs validation fails on the module's legal-for-a-library but not-Vulkan `OpCapability Linkage`. Latent on master; reachable only when a test links precompiled modules with SLANG_RUN_SPIRV_VALIDATION=1 — this repo's CI sets it while local runs usually don't, so such a test can pass locally and fail on CI ([formatting.sh inert + validate-linked-SPIR-V trap](../learnings/1796268287676-formatting-sh-is-inert-in-this-container-resumed-s.md)).
 
-**Source learnings (35):**
+**Source learnings (36):**
+- [Slang SPIR-V validation needs downstream libs built — slangc-only builds give E00100/E99996](../learnings/1796750689582-slang-spir-v-validation-needs-downstream-libs-buil.md) — build the full preset or the downstream compiler targets first
 - [fresh-worktree recipe: build spirv-val/spirv-dis, glslang is the -validate-with-downstream-compiler pass-through, symlink libslang-llvm.so for FileCheck](../learnings/1795159529486-running-spirv-val-filecheck-slang-tests-in-a-fresh.md) — "0/0, N ignored" means missing FileCheck lib
 - [NVIDIA driver runs invalid integer Fma; slang-test -vk passes without validation (#14451)](../learnings/1794380540355-nvidia-vulkan-driver-silently-runs-invalid-integer.md) — `CHECK-NOT: OpExtInst %int ... Fma` + positive `OpIMul`/`OpIAdd`; worktree needs submodule init
 - [SPIR-V issues require spirv-val, not just slangc exit code](../learnings/dashboard_slang-triage-1776263007885.md)

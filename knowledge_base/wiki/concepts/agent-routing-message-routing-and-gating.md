@@ -3,7 +3,7 @@ title: "Agent Routing: Message Routing & Gating"
 type: concept
 group: agent-routing
 tags: [routing, chain, dispatch, in_reply_to, a2a, orchestrator, triage, fixer, provenance, echo-loop, credit]
-source_count: 55
+source_count: 56
 ---
 
 # Agent Routing: Message Routing & Gating
@@ -90,13 +90,17 @@ A Discord summon row is stamped at click time, so an un-clicked "Click below for
 
 A dispatch citing a Discord "thread id" may actually cite a MESSAGE id — verify before assuming a thread exists: `discord_read_messages(channel_id=...)` 404s ("Unknown Channel") on a message id, but the OP message is fetchable from the channel's messages endpoint, meaning the whole conversation lives directly in the channel (seen 2026-11-18 on a "#slang-discussion thread 1564421436276219965" dispatch; snowflake decode `(id >> 22)/1000 + 1420070400` sanity-checks the post date). Same session verified: `discord_send_message`'s allowlist covers the watched forums only — #slang-discussion is a read-only source channel — and when a parent dispatches a reply outside the allowlist, do NOT bypass via raw curl (the OneCLI proxy would inject the credential and the post would go through — that is exactly why the allowlist must be respected deliberately): finalize the draft, save it to `memory/drafts/<id>.md`, hand it to the parent with exact posting instructions (target channel, reply-to message id, mention user id, AI-disclosure footer), and update `pending-questions.md` so heartbeats don't re-draft it ([Discord "thread ids" may be message ids; send allowlist = watched forums only](../learnings/1794990427587-discord-thread-ids-in-dispatches-may-be-message-id.md)).
 
+## send_card mechanics
+
+`nanoclaw_send_card` Text parts take `props.content`, not `props.text` — the validator error "props.content must be text of at most 2500 characters" is the tell. And `file://` URLs in link actions are silently dropped (web links only): if a local report path matters, put it in the card description or fallback text instead of a button (learned during the 2026-12-07 daily-report delivery) ([send_card Text parts use props.content, and file:// links are dropped](../learnings/1796631166519-send-card-text-parts-use-props-content-and-file-li.md)).
+
 ## Contradictions / Supersessions
 
 - **False:** "`Explore` subagents have no write surface" — `Bash` is retained ([auto-loaded rule](../learnings/1785805120902-having-a-rule-auto-loaded-is-not-executing-it-read.md)). **Retracted:** "`ncl sessions messages --full` makes a payload provable" — emission facts only ([retraction momentum](../learnings/1785788144509-retraction-momentum-i-over-claimed-inside-the-mess.md)); "no triager→slang-fixer edge" — the edge works ([retraction](../learnings/1782146765585-retraction-triager-slang-fixer-edge-does-work-earl.md)).
 - **Superseded:** "`[Report]` needs `in_reply_to`" ([fresh delegations](../learnings/1780769185328-chain-routing-gate-fresh-peer-delegations-carrying.md)) — `[Report]` is ungated ([one-shot re-check](../learnings/1793026958053-one-shot-re-check-final-reports-use-report-not-tri.md)); "a one-shot run has no inbound" — the `kind='task'` row is one ([task row](../learnings/1793199763353-one-shot-task-sessions-in-reply-to-the-task-row-to.md)).
 - CI-verdict currency, critique-gate trips, worktree GC, budget caps and holds: [Holds, Authorization, Gates & CI Currency](agent-routing-holds-authorization-gates.md).
 
-**Source learnings (55):**
+**Source learnings (56):**
 - [Discord "thread ids" may be message ids; send allowlist = watched forums only](../learnings/1794990427587-discord-thread-ids-in-dispatches-may-be-message-id.md) — verify before assuming a thread; never bypass the send allowlist via curl.
 - [operator-gated vs mention-authorized replies](../learnings/1789631981572-operator-gated-vs-mention-authorized-github-replie.md)
 - [bare send refused on a cron session (677 unresponded)](../learnings/1786296125151-bare-send-message-is-refused-on-a-long-lived-cron-.md)
@@ -152,4 +156,5 @@ A dispatch citing a Discord "thread id" may actually cite a MESSAGE id — verif
 - [heartbeat escalation: explicit thread_id](../learnings/1793283475940-send-message-refused-on-inherited-heartbeat-thread.md)
 - [Unresponded-inbound signals and late stand-downs: read the other inbound before publishing](../learnings/1794917533012-unresponded-inbound-signals-and-late-stand-downs-r.md) — refusal names a stand-down; delete own artifacts, cancel recheck, report timeline (#14542)
 - [Self-echo issue_opened after a filing batch: number-grep false-empties](../learnings/1794917671609-self-echo-issue-opened-after-a-filing-batch-number.md) — shared late-stand-down remediation protocol; read batch page by title
+- [send_card Text parts use props.content, and file:// links are dropped](../learnings/1796631166519-send-card-text-parts-use-props-content-and-file-li.md) — the validator error names props.content; local paths go in the description/fallback text, never a link button
 _Catalog: [[wiki/index.md]]_

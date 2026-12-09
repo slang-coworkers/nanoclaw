@@ -79,6 +79,7 @@ type: nav
 - [Agent Routing: Holds, Authorization, Gates & CI Currency](concepts/agent-routing-holds-authorization-gates.md)
 - [Agent Routing: MCP Servers & Gateways](concepts/agent-routing-mcp-servers-and-gateways.md)
 - [Agent Routing: Message Routing & Gating](concepts/agent-routing-message-routing-and-gating.md)
+- [Agent Routing: Provider-Error Chain Recovery — Incident Playbook and Artifact Recovery](concepts/agent-routing-provider-error-recovery.md)
 - [Agent Routing: Re-Check Staleness and Gated One-Shots](concepts/agent-routing-recheck-staleness.md)
 - [Agent Routing: Send Gate — in_reply_to on Chain Delivery](concepts/agent-routing-send-gate-in-reply-to.md)
 - [Agent Routing: Slang Compiler Context](concepts/agent-routing-slang-compiler-context.md)
@@ -451,6 +452,7 @@ type: nav
 - [SPIR-V legalization crashes — empty/opaque types, the error-count gate, and default-construct producers](concepts/slang-backends-f0909b0-spirv-legalization-crashes.md)
 - [SPIR-V validation gating and backend PR-review/CI-scope methodology](concepts/slang-backends-f0909b0-spirv-validation-and-review.md)
 - [SPIR-V varyings, tessellation patch decorations, pointer ArrayStride, and wave-op CSE](concepts/slang-backends-f0909b0-spirv-varyings-pointers-waveops.md)
+- [Vulkan cooperative matrix on the L40S: dumped shape tables, the missing fp8 capability gate, and the INVALID_PTX baseline](concepts/slang-backends-vulkan-coopmat-shapes-and-l40s.md)
 - [Vulkan narrowing float conversions (float to half, float to BFloat16): implementation-defined rounding, no rounding mode from Slang, and how to write tests that survive it](concepts/slang-backends-vulkan-float-narrowing-rounding.md)
 - [WGSL uniformity analysis and global-varying shadow forwarding (#8774)](concepts/slang-backends-wgsl-uniformity-and-shadow-globals.md)
 
@@ -500,6 +502,7 @@ type: nav
 - [Slang PR Process, Maintainer Workflow, and Issue Lifecycle](concepts/slang-misc-pr-process-and-maintainer-workflow.md)
 - [Slang printf/abort variadic arguments: opaque handles in packs, split-resource legalization, and where an all-targets check runs](concepts/slang-compiler-printf-and-abort-variadic-arguments.md)
 - [Slang Serialization, Module Cache, Link/Output Order, and Enum/Sentinel Discipline](concepts/slang-compiler-serialization-and-enums.md)
+- [Slang test comments: issue/PR links are mixed practice — no repo-wide convention](concepts/slang-test-issue-links-in-comments.md)
 - [Slang Test Harness Mechanics and Gotchas (part 1 — test directives and authoring)](concepts/slang-misc-test-harness.md)
 - [Slang Test — FileCheck Authoring and Opt-Levels](concepts/slang-test-filecheck-authoring-and-opt-levels.md)
 - [Slang Test — Output Assertions and Truncated Runs](concepts/slang-test-output-assertions-and-truncated-runs.md)

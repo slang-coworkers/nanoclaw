@@ -3,7 +3,7 @@ title: "Slang WGSL emit: matrix-operator validity and storage orientation, templ
 type: concept
 group: slang-backends
 tags: [wgsl, naga, naga-wasm, tint, dawn, webgpu-node, validation, var-immediate, push-constant, matrix-layout, subgroups, matrix, negation, int64, legalizeMatrixTypes, template-list, emit, bool, host-shareable, lower-buffer-element-type, std140, VectorReshape, peephole, enable, primitive_index, subgroups, capability-atoms, compat-mode, static-samplers, interpolate, slang]
-source_count: 32
+source_count: 33
 ---
 
 # Slang WGSL emit: matrix-operator validity and storage orientation, template-list ambiguity, buffer-element gaps, enable/requires directives, push constants, and GPU-free naga/Tint validation
@@ -17,7 +17,7 @@ Slang's WGSL emitter (`slang-emit-wgsl.cpp`) can produce rc-0 text that naga or 
 - **Tint's `lower.cc` defines a WGSL built-in's cross-target meaning**: `workgroupUniformLoad(p)` is barrier; load; barrier, and Slang's other arms drop the barriers (#13631).
 - **Template-list ambiguity (§3.9):** in `f(a < b, a > b)` the `a <` opens a template list a later `>` closes; Slang leaves relational args bare (#13566).
 - **No unary `-` on WGSL matrices and no scalar matrix constructor**: emit `T(-1) * m` (keeps -0) or `matCxR<T>() - m`; scalar `uint` `- x` is rejected too (#13571), and vector `vecN<T>(0) - x` drops -0 (#14179).
-- **Non-float matrices are lowered on WGPU since #13572**; E38203 fires only where `validateVectorsAndMatrices` sees the vector (#14188), and a test built from int64 scalars is vacuous.
+- **Non-float matrices are lowered on WGPU since #13572**; E38203 was the `validateVectorsAndMatrices` vector-width diagnostic (#14188), but at master 4ea55a9fe (2026-12-08) the diagnostic has no C++ referent — re-verify what actually raises it before trusting the #14188 premise. A test built from int64 scalars is vacuous.
 - **`bool` in `var<uniform>`/`var<storage>` is not host-shareable (#13590)**: three coupled buffer-element-lowering gaps, fixed together.
 - **A bare WGSL expression statement usually means a null-typed IR inst** (#13607). **rc 0 is not validity**: when a PR turns an ICE into rc 0, validate other shapes too; undefined resources give invalid GLSL/WGSL, and `-fvk-use-c-layout` and kin split WGSL entry-point uniforms from reflection (#13704).
 - **The WGSL varying legalizer cannot request enables** (`primitive_index`; `subgroups` for a raw `SV_WaveLaneIndex`); draft #13619's `SystemValueInfo.requiredWGSLExtension` is the hook to stack them on.
@@ -68,6 +68,8 @@ Tint facts measured this way: a function `@diagnostic` does not cover callees; c
 
 The fix lowers every non-float matrix on WGPU (`return !isFloatingType(elementType)`), so the 32-bit vector-width check in `slang-ir-validate.cpp` reports E38203. A test matrix built from int64 scalars is vacuous (AST lowering already makes an int64 vector, so E38203 fires unfixed too); `matrix<int64_t,2,2>(floatMat)` is not, but its diagnostic has no location, so annotations are caret-less. Run every new negative row against the unfixed build ([a matrix-lowering diagnostic test can be vacuous](../learnings/1791809366702-slang-wgsl-a-diagnostic-test-for-matrix-lowering-c.md)). The check stays shape-dependent on master 6815ed82d: `validateVectorsAndMatrices` runs before `legalizeMatrixTypes` (which since #14022 lowers integer matrices to vectors), so int64 `m + m` stored to a buffer emits `vec2<i64>` silently while `m[0][0]` gets E38203 (#14188) ([naga accepts i64/u64](../learnings/1793627059479-wgsl-validity-checks-naga-accepts-i64-u64-use-tint.md)).
 
+**Those E38203 claims are dated — the diagnostic has no C++ referent on current master.** Triaging #13914 on 2026-12-08 (master 4ea55a9fe) found E38203 "vector-with-disallowed-element-type-encountered" still defined in `source/slang/slang-diagnostics.lua:5155` but `vectorWithDisallowedElementTypeEncountered` grep-matches zero C++ files under `source/`, so #14188's premise ("64-bit integer vectors get E38203") may be stale; a `vector<uint64_t,2>` smoke test on master compiled to WGSL with exit 0 (it constant-folded, so not conclusive). Anyone triaging the #14188 family should re-verify what actually raises E38203 today rather than trusting the issue text. Tooling note: the npm `webgpu` Tint-oracle package failed to install in a 90 s timebox (heavy Dawn build) — budget more time or preinstall it when a Tint validation is needed for a repro ([E38203 has no C++ referent on master](../learnings/1796756843123-e38203-wgsl-disallowed-vector-element-type-has-no-.md)).
+
 ## Buffer-element lowering: `bool` is not host-shareable (#13590)
 
 `struct P { bool b; bool a[2]; }; ConstantBuffer<P> gC;` or `StructuredBuffer<bool2>` on `-target wgsl` emits `bool` in `var<uniform>`/`var<storage>` with rc 0; naga and Tint report "not host-shareable". Three coupled gaps in `slang-ir-lower-buffer-element-type.cpp` cause it, none sufficient alone:
@@ -116,7 +118,8 @@ When a Slang intrinsic mirrors a WGSL built-in, Tint's `src/tint/lang/wgsl/reade
 
 Slang emits an HLSL-semantics `floatRxC` as WGSL `matRxC` (the "terminology reversal" in slang-emit-wgsl.cpp), so each WGSL column holds one Slang row and a native matrix in a std430/storage/immediate buffer matches Slang `row_major` byte for byte; `column_major` is the transpose, needing `matCxR` plus `transpose()` and a different size (`float3x4`: 64 vs 48 bytes). Column-major is the slangc CLI default and row-major the API default, so a keep-matrices-native fix must handle both ([matrix storage orientation](../learnings/1792086860208-wgsl-matrix-storage-native-matrxc-slang-row-major-.md)). GLSL input follows the same default: a std430 SSBO `mat4` is read row-major on SPIR-V and WGSL, the GLSL target emits `layout(row_major) buffer;`, and `-matrix-layout-row-major` gives GLSL column-major semantics ([same wgpu-py run](../learnings/1793222265902-validate-emitted-wgsl-on-the-gpu-with-wgpu-py-naga.md)).
 
-**Source learnings (32):**
+**Source learnings (33):**
+- [E38203 has no C++ referent on master (2026-12-08, 4ea55a9fe) — #14188's premise may be stale; npm webgpu Tint install needs >90 s](../learnings/1796756843123-e38203-wgsl-disallowed-vector-element-type-has-no-.md)
 - [naga-wasm via npm](../learnings/1791663423398-gpu-free-wgsl-parse-validate-check-naga-wasm-via-n.md)
 - [`{a, b}` on WGSL lowers to a synthesized ctor call](../learnings/1791675327416-slang-a-b-initializer-list-on-wgsl-lowers-to-a-syn.md)
 - [Matrix negation: use `T(-1) * m`](../learnings/1791749878369-wgsl-emitter-matrix-negation-t-0-m-is-invalid-use-.md)

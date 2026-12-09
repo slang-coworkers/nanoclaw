@@ -57,9 +57,13 @@ invokes bare `clang-format`, which is absent on the fleet; only `clang-format-17
 "17-18" upper bound in copilot-instructions is misleading). Fix per-session by symlink or
 `pip install clang-format==17.0.6 --break-system-packages`. Independently, the bare
 `./extras/formatting.sh` with no type flag prints usage and does nothing — a silent
-false-green; always pass a type flag, and markdown needs its own run
+false-green; always pass an explicit action flag. Since #12600 (2026-09-01) one
+`--modified` run covers C/C++, markdown, YAML, sh and CMake together; type flags narrow
+(`--modified --md` formats markdown ONLY), so "format my changes" is exactly
+`--modified` with no type flag
 ([clang-format not on PATH](../learnings/1786489601678-clang-format-not-on-path-in-slang-fixer-container-.md),
-[fresh slang worktree FileCheck unavailable](../learnings/1787247745831-fresh-slang-worktree-filecheck-unavailable-llvm-of.md)).
+[fresh slang worktree FileCheck unavailable](../learnings/1787247745831-fresh-slang-worktree-filecheck-unavailable-llvm-of.md),
+[--modified covers markdown since #12600](../learnings/1796755521325-formatting-sh-modified-covers-markdown-since-12600.md)).
 The same clang-format note (`/usr/bin/clang-format-17`) recurs across build learnings
 ([record-replay createSession leak](../learnings/1788252612832-record-replay-createsession-leaked-a-ref-on-regist.md)).
 

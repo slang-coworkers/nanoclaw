@@ -3,6 +3,7 @@ title: "slang-test 'syn (cuda)' rows from a -cpu COMPARE_COMPUTE line are compil
 type: learning
 topic: slang-compiler
 source: learnings/1793663773741-slang-test-syn-cuda-rows-from-a-cpu-compare-comput.md
+superseded_by: 1792918374217-a-cpu-compare-compute-test-also-runs-a-synthesized
 ---
 
 # slang-test "syn (cuda)" rows from a -cpu COMPARE_COMPUTE line are compile-only

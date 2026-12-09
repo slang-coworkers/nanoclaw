@@ -3,7 +3,7 @@ title: GitHub CLI/API access under the OneCLI proxy — auth false alarms and wo
 type: concept
 group: ci-tooling
 tags: [gh-cli, github-api, onecli-proxy, gh-token, pr-review, auth, curl, graphql]
-source_count: 26
+source_count: 27
 ---
 
 ## TL;DR
@@ -116,6 +116,8 @@ supersedes the earlier "a bad `GH_TOKEN` blocks all comment posting — delegate
 [CORRECTION: PR comments DO post via the proxy when gh/GH_TOKEN is broken](../learnings/1789225153684-correction-pr-comments-do-post-via-onecli-gateway-.md);
 superseding the earlier [blocks-all-posting belief](../learnings/1789224850935-invalid-gh-token-blocks-all-pr-issue-comment-posti.md)).
 
+The same partial-outage pattern applies to porcelain *writes*: on shader-slang/slang#14938 (2026-12-08) `gh pr edit --add-label` hit a partial OneCLI GitHub 401, but the REST endpoint `POST repos/<owner>/<repo>/issues/<pr>/labels` succeeded. Try the REST write before showing any connect URL when repository reads and PR creation otherwise work — a 401 on one path is a per-path gap, not an outage ([REST label fallback and fresh suite evidence](../learnings/1796765857616-slang-pr-delivery-rest-label-fallback-and-fresh-su.md); its fresh-suite-evidence half folds onto [CI Flake — Evidence Dedup, Reporting & Health-Claim Integrity](ci-flake-evidence-dedup-and-reporting.md)).
+
 **`git push` authorization is per repo, and REST can stand in for it.** On `shader-slang/shader-slang.github.io`, `git push` over smart-HTTP fails with `Authentication failed` (the gateway doesn't accept the credential for `git-receive-pack` there); pushes to `shader-slang/slang` and REST writes to github.io work. To update a bot PR branch from `main` without pushing, merge server-side:
 `gh api -X POST repos/shader-slang/shader-slang.github.io/merges -f base=<pr-branch> -f head=main -f commit_message="Merge branch 'main' into <pr-branch>"`.
 That advances the ref and triggers `pull_request` CI (App token, not `GITHUB_TOKEN`, so workflows fire). The repo's `permissions` field reports all-false even though REST writes succeed. The site's Sphinx linkcheck runs on `pull_request` only, so `main` has no runs; for a green control use other PRs' recent runs ([github.io git push 401s; REST /merges updates the branch](../learnings/1790698605213-shader-slang-github-io-git-push-401s-rest-merges-u.md)).
@@ -177,7 +179,7 @@ Track `X-RateLimit-Remaining` on every response and sleep to the reset below ~25
 
 Read-only source checks need no API call: `raw.githubusercontent.com/shader-slang/slang/<sha>/<path>` doesn't count against the quota. It is also the fallback for the slang-writer clone at `/workspace/agent/slang`, which cannot `git fetch` ("bad object refs/remotes/origin/Sirox0/master", failed repack) ([batch GitHub issue searches into one GraphQL call](../learnings/1792743590595-batch-github-issue-searches-into-one-graphql-call-.md)).
 
-**Source learnings (26):**
+**Source learnings (27):**
 
 - [gh CLI auth broken — GH_TOKEN is a literal sentinel](../learnings/1788204882348-gh-cli-auth-broken-even-when-onecli-proxy-curl-wor.md) — over-generalized; corrected next.
 - [Correction: App-installation token is fine for actions/PR endpoints](../learnings/1788205146208-correction-gh-cli-app-installation-token-is-fine-f.md) — only auth-status/user/rate_limit fail.
@@ -205,3 +207,4 @@ Read-only source checks need no API call: `raw.githubusercontent.com/shader-slan
 - [Batch GitHub issue searches into one GraphQL call](../learnings/1792743590595-batch-github-issue-searches-into-one-graphql-call-.md) — ~40 aliases = 1 point; `mergedAt`.
 - [GraphQL aliased PR batches 502 when too heavy — chunk to ~15](../learnings/1792743971886-github-graphql-aliased-pr-batches-502-when-too-hea.md) — 502 = cost.
 - [CI sweep under shared REST quota: sample, don't scan](../learnings/1792744188827-ci-sweep-under-shared-rest-quota-sample-instead-of.md) — ~670 calls instead of ~4,850.
+- [Slang PR delivery: REST label fallback and fresh suite evidence](../learnings/1796765857616-slang-pr-delivery-rest-label-fallback-and-fresh-su.md) — `gh pr edit --add-label` 401'd but REST `POST .../issues/<pr>/labels` worked; try REST before showing a connect URL.

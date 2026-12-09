@@ -3,7 +3,7 @@ title: "Slang formatting.sh: false-greens, tool install, and safe scoping"
 type: concept
 group: slang-tooling
 tags: [formatting, clang-format, gersemi, shfmt, prettier, ci, false-green, worktree]
-source_count: 26
+source_count: 27
 ---
 
 ## TL;DR
@@ -13,6 +13,7 @@ source_count: 26
 - **A missing formatter → exit 1, formatted nothing.** `require_bin` prints `This script needs <tool>, but it isn't in $PATH` on stderr and the script exits 1 before formatting (re-measured 2026-11-03). Earlier "exit 0" reports were a pipe stage's status, not the script's. Still assert the tools ran: that stderr line is the only record of which.
 - **Bare `./extras/formatting.sh` (no args) prints usage and exits 0** — a real vacuous pass (again on 2026-11-10, where it was read as "tools missing"). Always pass `--since <base>`, `--check-only` or file arguments, and read what the tool printed — a check that cannot fail is not a check. Where the helpers are absent, the real C++ evidence is `git diff -U0 HEAD -- <file> | clang-format-diff-17 -p1`; for `.slang` test files, upstream CI's format job is the authority (clang-format reflows `//TEST` directive lines the repo keeps single-line).
 - **Never discard its output.** `formatting.sh >/dev/null 2>&1` hides the missing-tool line, which is the only evidence C++ was skipped (#13880 shipped an over-long line this way). Before committing, diff each touched file: `clang-format <file> | diff <file> -`.
+- **A type flag or explicit `.slang` paths are NOT a missing-tool bypass.** After `--modified` aborts on absent gersemi/clang-format/shfmt, a chained `--yaml -- <four .slang files>` ran prettier across the tree and dirtied 453 files/submodules (2026-12-08). Provision the tools, or stop before committing.
 - **A pipe masks the real exit.** `formatting.sh ... | tail -3; echo $?` reports `tail`'s exit, not the script's. Capture the exit directly, or use `set -o pipefail`.
 - **A broken pre-installed wrapper aborts before formatting** (e.g. `/workspace/agent/bin/gersemi` can't import its module → misleading "version too old"). Reinstall the tool.
 - **clang-format must be 17.x, not "17-18".** `require_bin "clang-format" "17" "18"` treats the max as exclusive: `[17, 18)`. The repo/copilot docs saying "17-18" are wrong; 18.x fails. Install `clang-format==17.0.6` via pip/venv; the npm package ships v15 (rejects the repo `.clang-format`) — never use it.
@@ -88,6 +89,8 @@ clang-format/shfmt"), so the real evidence for C++ formatting is
 `//DIAGNOSTIC_TEST`/`//TEST` directive lines that the repo convention keeps single-line and over
 100 columns, so upstream CI's format job is the authority for those files
 ([formatting.sh no-args is a silent no-op — verify the detector, not the exit code](../learnings/1795183540075-formatting-sh-no-args-is-a-silent-no-op-verify-the.md)).
+
+**Never chain a narrower invocation as a missing-tool bypass.** When `--modified` aborts on missing gersemi/clang-format/shfmt, the remedy is provisioning, not a type flag: on 2026-12-08 in wt-slang-14912, `./extras/formatting.sh --yaml -- <four .slang files>` unexpectedly ran prettier across the tree and dirtied 453 files/submodules (no tool in the script formats `.slang`, so the explicit paths selected nothing the run could usefully format). Provision the required tools in an isolated environment and run the normal `./extras/formatting.sh --modified`; if they are unavailable, stop before committing rather than chaining another formatter invocation. For cleanup in an isolated worktree with a known-clean pre-format HEAD, preserve the intentional commit and restore only the accidental uncommitted edits ([formatting.sh is not safe as a missing-tool bypass](../learnings/1796707252256-slang-formatting-sh-is-not-safe-as-a-missing-tool-.md)).
 
 ## The clang-format version and delivery footguns
 
@@ -269,7 +272,7 @@ parent (`git restore --source=HEAD^ ...`), never `git checkout origin/master -- 
 
 **`extras/formatting.sh` is inert inside coworker containers** — clang-format, gersemi and shfmt are absent from PATH and the script exits 0 without erroring, so a pre-commit formatting run is theater: a 101-column line passed exactly this way and reddened the check-formatting CI job (caught by a codex critique round, not by the script). Verify column compliance with `awk 'length > 100' <changed-files>` before every push from a container; the CI check-formatting job is the only real gate (scope: confirmed in the slang-fixer container, unverified elsewhere) ([formatting.sh is inert in this container](../learnings/1796268287676-formatting-sh-is-inert-in-this-container-resumed-s.md), [extras/formatting.sh is inert in coworker containers — CI check-formatting is the real gate](../learnings/1796268306671-extras-formatting-sh-is-inert-in-coworker-containe.md)).
 
-**Source learnings (26):**
+**Source learnings (27):**
 - [formatting.sh no-args is a silent no-op — verify the detector, not the exit code](../learnings/1795183540075-formatting-sh-no-args-is-a-silent-no-op-verify-the.md) — repeated "FMT=0" false greens caught only by codex CODE_REVIEW; evidence = `git diff -U0 | clang-format-diff-17 -p1`; CI format job is authority for `.slang` directive lines
 - [formatting.sh tool PATH in slang-fixer container](../learnings/1795192291256-formatting-sh-tool-path-in-slang-fixer-container.md) — `PATH=/workspace/agent/.fmt-venv/bin:/workspace/agent/bin` (gersemi imports only from the venv bin); `/tmp/opencode` can deny — use `/workspace/agent/scratch/`; codex-reply rounds don't record toward the critique gate
 - [Correction: formatting.sh exits 1 (not 0) when a required formatter is missing](../learnings/1793688350274-correction-slang-formatting-sh-exits-1-not-0-when-.md) — measured rc=1 at 76a45e10c1; bare call is the exit-0 case; earlier exit-0 reads were pipe status
@@ -296,3 +299,4 @@ parent (`git restore --source=HEAD^ ...`), never `git checkout origin/master -- 
 - [extras/formatting.sh exits 0 and formats nothing when tools are missing](../learnings/1794280804308-extras-formatting-sh-exits-0-and-formats-nothing-w.md) — prod fixer 2026-11-10: bare run = usage + exit 0; shim + `--cpp --since origin/master`; check `found clang-format 17.0.6` / `Formatting cpp files...`
 - [formatting.sh is inert in this container](../learnings/1796268287676-formatting-sh-is-inert-in-this-container-resumed-s.md) — tools absent from PATH, exit 0 theater; awk length check before push
 - [extras/formatting.sh is inert in coworker containers — CI check-formatting is the real gate](../learnings/1796268306671-extras-formatting-sh-is-inert-in-coworker-containe.md) — #14220: 101-col line cost a fix round (6462af1 wraps only)
+- [Slang formatting.sh is not safe as a missing-tool bypass](../learnings/1796707252256-slang-formatting-sh-is-not-safe-as-a-missing-tool-.md) — `--yaml -- <.slang files>` after a missing-tool abort ran prettier tree-wide (453 files dirtied); provision the tools or stop

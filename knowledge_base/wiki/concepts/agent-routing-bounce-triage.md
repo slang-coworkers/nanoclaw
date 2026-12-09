@@ -3,7 +3,7 @@ title: "Agent Routing: Bounce Triage — Failure Bounces, Paused Recipients, and
 type: concept
 group: agent-routing
 tags: [bounce, failure-card, sorry-something-went-wrong, paused-recipient, session-pinning, re-send, recovery-race, dedupe, redrive]
-source_count: 5
+source_count: 7
 ---
 
 # Agent Routing: Bounce Triage — Failure Bounces, Paused Recipients, and Re-drive Discipline
@@ -22,6 +22,7 @@ A "Sorry, something went wrong" / "turn finished without output — please re-se
 - Dedupe before telling the operator — parallel Main sessions hit the same redrive sweep; after the first instances the phenomenon is already on the dashboard.
 - Cross-container paths in a handoff brief are invisible to the peer — send repro files via `send_file`, not paths.
 - State-page edits race between sibling turns processing duplicate cards — re-read the file immediately before editing and prefer small appended bullets.
+- A bare repeated error bounce on an already-resolved chain (no new request, no artifact delta) is NOT a resume trigger: one upstream report, no nudge, no duplicate comment. But public PR inactivity alone doesn't prove parked — uncommitted local work leaves the head unchanged, so reconcile the latest active fixer reports on the owning edge before parking.
 
 ## A bounce is not a lost handoff — check for in-flight recovery first
 
@@ -42,12 +43,20 @@ A generic coworker bounce carries no task context. The triage recipe (measured 2
 
 The host's redrive/dead-letter sweep is NOT suppressed by group `paused`: it drains queued unanswered dispatches through the paused recipient group anyway (measured 2026-11-16 on slang-pr-approver during a GitHub-auth outage — every redriven turn hard-failed, so the originating sessions received "please re-send" bounces). A bounce is not an instruction to re-send — it is advice. Before re-sending, check the bounced ask against live terminality: if the underlying GitHub item is terminal (PR merged/closed) or the ask's own decision table already covers the current state, the ask is moot — do NOT re-send and do NOT reply into the paused group (each reply queues another doomed turn during the sweep); catalogue the disposition in the queue file / memory instead. End such a turn with zero outbound rows: the bounce's sender is the paused recipient's session, so a plain final response follows session_routing back into that session — wrap the whole final output in `<internal>`, not even "no action needed" as plain text. When the GitHub API returns 401 (auth outage), a public PR page via webfetch still works for merge-state verification while `gh`/curl return Bad credentials. Dedupe before telling the operator: parallel Main sessions hit the same sweep, and after the first two instances the dashboard already carries the phenomenon — later instances go only to the per-PR ledger ([Bounced "please re-send" from a paused recipient](../learnings/1794813346684-bounced-please-re-send-from-a-paused-recipient-ver.md)).
 
-**Source learnings (5):**
+## A bare bounce on an already-resolved chain: delta-check, never resume
+
+On shader-slang/slang#14401 (2026-12-08) the same canned slang-fixer error arrived at 03:48Z and 05:49Z on a chain whose [Triage Resolution] had been sent a month earlier, with no triager→fixer request in between. The safe disposition: check the session transcript for a pending outbound request, delta-check the PR/issue artifact (head, `updatedAt`, reviews/comments/pushes/timeline), and if both are unchanged send one upstream report — no nudge, no re-dispatch, no duplicate GitHub comment. **A bare repeated bounce without a new request or a state change is not a resume trigger** ([Bare fixer error bounces on an already-resolved chain need a delta check, not a resume](../learnings/1796709268331-bare-fixer-error-bounces-on-an-already-resolved-ch.md)).
+
+The delta-check has a blind spot, corrected on the same chain the same day: an unchanged public PR head/`updatedAt` and no new timeline events do NOT establish that there is no active fixer work — the parent later supplied active fixer reports at 04:44Z (merging `origin/master` into `fix/issue-14401`, replacement CI run) and 04:58Z (clean merge, Debug build running); the public head was unchanged only because the merge had not yet been committed/pushed. Before parking a chain after a canned error, reconcile the latest active fixer reports across the owning session/edge, not just the triager transcript and GitHub. The earlier rule still stands: bare error bounces never justify a replacement session, a nudge, or a duplicate public status post ([Public PR inactivity does not prove a fixer chain is parked](../learnings/1796710736876-public-pr-inactivity-does-not-prove-a-fixer-chain-.md)).
+
+**Source learnings (7):**
 
 - [Paused-recipient "please re-send" bounce: verify ask still live](../learnings/1794813346684-bounced-please-re-send-from-a-paused-recipient-ver.md)
 - [Triaging generic coworker error bounces ("Sorry, something went wrong")](../learnings/1794813964705-triaging-generic-coworker-error-bounces-sorry-some.md)
 - [Check the transcript before re-driving a bounced peer](../learnings/1794814341017-check-the-transcript-before-re-driving-a-bounced-p.md)
 - [Failure-card hygiene: duplicate bounce cards, session pinning, thread-less sends](../learnings/1794814560808-nanoclaw-failure-card-hygiene-duplicate-bounce-car.md)
 - [Failure bounce is not a lost handoff — check for in-flight recovery](../learnings/1794815702467-failure-bounce-is-not-a-lost-handoff-check-for-in-.md)
+- [Bare fixer error bounce on an already-resolved chain: delta-check, not resume](../learnings/1796709268331-bare-fixer-error-bounces-on-an-already-resolved-ch.md) — #14401: no new request + no artifact delta ⇒ one upstream report, no nudge or duplicate comment
+- [Public PR inactivity does not prove a fixer chain is parked](../learnings/1796710736876-public-pr-inactivity-does-not-prove-a-fixer-chain-.md) — correction: uncommitted local merges leave the public head unchanged; reconcile active fixer reports on the owning edge before parking
 
 _Catalog: [[wiki/index.md]]_

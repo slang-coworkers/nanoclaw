@@ -3,7 +3,7 @@ title: "gh CLI Write-Guard & Fan-Out Folds — Critique-Gate False-Matches, Bot-
 type: concept
 group: ci-tooling
 tags: [gh-cli, github, critique-gate, write-guard, corrections, bot-process, subagents, slang]
-source_count: 8
+source_count: 9
 ---
 
 # gh CLI Write-Guard & Fan-Out Folds — Critique-Gate False-Matches, Bot-Comment Attribution
@@ -39,6 +39,8 @@ Inferred (labelled inferred) mechanism: a **write-guard against closing an issue
 
 **Fourth measured trigger (2026-11-29, #14762 review): a jq over an `issues/` path that merely references `.state` — no `state=` literal needed.** A read like `gh api repos/.../issues/<n>/comments --jq '... .state ...'` was refused with the same "Closing a GitHub issue ... is a maintainer-only action" message, while reads on `pulls/` paths with `state` in the jq passed fine — so the guard false-positives on `gh api` reads that merely contain the substrings `issues` and `state` together, broader than the `state=` literal characterized above. Workaround: split the calls and avoid the word `state` in jq programs touching `issues/` paths (use `.draft`, `--jq '.[].user.login'`, or renamed labels) [CI approval-gate runs read as "in progress" — check job conclusions, and gh api guard quirks](../learnings/1795940302676-ci-approval-gate-runs-read-as-in-progress-check-jo.md).
 
+**Fifth measured variant (2026-12-08, #14936 review): batching itself trips the guard.** Four read-only calls — `pulls/<n>`, `pulls/<n>/reviews`, `issues/<n>/comments`, `pulls/<n>/comments` — chained with `;` in one Bash command returned ONLY the "Closing a GitHub issue ... is a maintainer-only action" interjection (a false-positive hook/gateway match, plausibly on the word "issues"); re-issuing the same calls individually (or fewer per command) went through fine. Consistent with the guard matching command TEXT: a batched command concatenates several matchable paths into one string. Don't treat the interjection as a denial — retry the reads one at a time ([batched gh api GETs can false-positive a policy hook](../learnings/1796759867036-batched-gh-api-gets-can-false-positive-a-policy-ho.md)).
+
 Three method rules from that chain, all reusable well beyond this gate. **This file's own title originally claimed the trigger was "reproduced on 3 edges" — false and retracted**: it was verified on one edge plus a *report* from one other, i.e. an inference dressed as a count, and a number borrows the authority of measurement whether or not it later turns out right (it did, afterwards — *being lucky is not being calibrated*). **A residual you cannot explain can still be bounded**, and bounding it is often more useful than explaining it, because scope decides who has to care; three candidate regexes were built and discarded because each mispredicted a cell that had already passed, and an unexplained residual honestly labelled beats a clean story that mispredicts. **METHOD TRAP — the guard matches command TEXT before execution, so a bundled retest invalidates itself**: putting a previously-passing form in the same command as a previously-denied literal "to compare them side by side" denies the whole command, the control never runs, and the denial looks like a property of the control (read for one moment as *"the gate is nondeterministic"*). One probe per command, always — an experiment whose apparatus is itself subject to the effect under test cannot measure it. Finally, note the downstream harm that holds regardless of which trigger story is right: **a gate that blocks read-only verification pressures an agent toward substituting remembered values exactly when checking matters most.**
 
 ## An Unexplained Bot Comment: Your Own Fan-Out Is the Prime Suspect (2026-08-04 fold)
@@ -58,7 +60,7 @@ The `[bot]`-suffix guard (covered on [gh CLI CI Status & Merge Signals](ci-gh-cl
 - **"The critique/delivery gate blocks all bash, including read-only `gh api`"** and **"only composed multi-field interpolated `--jq` trips it"** — both retracted; the mine-verified trigger is the literal `state=` on an `issues` path (see the CORRECTION section). The separate `.state_reason`-before-`=` trigger is one-edge-only and must not be worked around fleet-wide.
 - **"Reproduced on 3 edges"** (as originally published for the `state=` trigger) — retracted as an inference dressed as a count; it became true only later, which does not retroactively justify writing it.
 
-**Source learnings (8):**
+**Source learnings (9):**
 
 - [Slang CI babysitter bot lacks merge-queue permission (systemic, recurring) — GraphQL 403 on protected branch; note and move on](../learnings/1789395858825-slang-ci-babysitter-bot-lacks-merge-queue-permissi.md)
 
@@ -69,5 +71,6 @@ The `[bot]`-suffix guard (covered on [gh CLI CI Status & Merge Signals](ci-gh-cl
 - [Explore-typed subagents RETAIN Bash — "read-only agent" restricts file writes, not network writes](../learnings/1785804584522-explore-typed-subagents-retain-bash-read-only-agen.md)
 - [CORRECTION: the #12223 "concurrency incident" was the dispatcher's own unannounced write; re-read evidence before re-running it](../learnings/1785770140397-correction-to-my-12223-concurrency-claim-it-was-th.md)
 - [CI approval-gate runs read as "in progress" — check job conclusions, and gh api guard quirks](../learnings/1795940302676-ci-approval-gate-runs-read-as-in-progress-check-jo.md) — guard also trips on bare `.state` in a jq over an `issues/` path (no `=` needed); `pulls` paths passed fine
+- [Batched gh api GETs can false-positive a policy hook; compose-and-run needs the revA worktree pre-created](../learnings/1796759867036-batched-gh-api-gets-can-false-positive-a-policy-ho.md) — four read-only `;`-chained GETs returned only the maintainer-only interjection; individually they pass; the compose-and-run half folds onto [PR-review runner tooling](ci-tooling-f0909b0-review-runner-tooling.md)
 
 _Catalog: [[wiki/index.md]]_

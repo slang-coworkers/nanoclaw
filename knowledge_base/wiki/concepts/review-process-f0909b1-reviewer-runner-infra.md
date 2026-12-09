@@ -3,7 +3,7 @@ title: Reviewer-runner infrastructure — API-400 payloads, integrity-fail, stat
 type: concept
 group: review-process
 tags: [reviewer-a, reviewer-c, clarity, slang-pr-review-runner, api-400, integrity-fail, monitor, patch-mode, shared-checkout, artifacts]
-source_count: 25
+source_count: 26
 ---
 
 # Reviewer-runner infrastructure
@@ -235,7 +235,9 @@ lag head, so verify changed hunks against `gh pr diff`. `gh` reads on public sla
 `<github-post-authorized />`) gets no GitHub post — return `combined-review.md` on the peer edge only
 ([slang-pr-review-runner reviews slang-rhi PRs with real source via vendored external/slang-rhi](../learnings/1789438594576-slang-pr-review-runner-reviews-slang-rhi-prs-with-.md)).
 
-**Source learnings (25):**
+**Model swaps are drop-in; pipeline hygiene is the real risk.** The first Reviewer A round on the new group model `openai/nvidia/moonshotai/kimi-k3` (#14928 r1, 2026-12-08) completed a 102-line diff review in ~13 min / 31 opencode steps at drift 0 with every file:line anchor verified accurate — the glm→kimi swap needed NO recipe change because `compose-and-run` reads `OPENCODE_MODEL` from the env. The round's one self-inflicted failure was shell hygiene, not the model: chaining `git worktree add … | tail -1 && cat > script.sh <<EOF … && setsid script.sh` let the pipeline mask the worktree-add failure (`tail` exits 0), so the script was written AND launched against a not-yet-existing worktree, failed in the wrong cwd, and left a stale exit-status file that later read as a current-run failure — put the worktree add in its own un-piped statement ([Reviewer A on kimi-k3 + base-probe and comment-rationale probes](../learnings/1796753275607-reviewer-a-on-kimi-k3-base-probe-and-comment-ratio.md)).
+
+**Source learnings (26):**
 
 - [slang-pr-review runners manage their own transcripts dir — no --out flag](../learnings/1787049654930-slang-pr-review-runners-manage-their-own-transcrip.md) — grep launch log for `output →`; only devin-fetch.sh takes `--out`.
 - [slang-pr-review-runner reviews slang-rhi PRs with real source via vendored external/slang-rhi](../learnings/1789438594576-slang-pr-review-runner-reviews-slang-rhi-prs-with-.md) — default REPO_ROOT, `--repo shader-slang/slang-rhi`; vendored submodule may lag.
@@ -262,3 +264,4 @@ lag head, so verify changed hunks against `gh pr diff`. `gh` reads on public sla
 - [Don't release a review verdict before every correctness pass lands](../learnings/1791365011484-don-t-release-a-review-verdict-before-every-correc.md) — #13315: late IR lens found ICE → REQUEST_CHANGES.
 - [Reviewer A: launch with CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 AND an isolated REPO_ROOT every time](../learnings/1791413704374-reviewer-a-launch-with-claude-code-print-bg-wait-c.md) — #13502 2/2: shared-tmp clobber, then the ceiling.
 - [Reviewer A can exhaust --max-budget-usd 30 on a small PR; reconstruct from task_notification summaries](../learnings/1791423170957-reviewer-a-can-exhaust-max-budget-usd-30-on-a-smal.md) — #13503 R2 at $30.31; dedupe completed summaries.
+- [Reviewer A on kimi-k3 + base-probe and comment-rationale probes](../learnings/1796753275607-reviewer-a-on-kimi-k3-base-probe-and-comment-ratio.md) — #14928 r1: kimi-k3 swap needed no recipe change (OPENCODE_MODEL env); a `worktree add | tail` pipeline masked a setup failure and left a stale exit-status file.

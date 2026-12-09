@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-663 learnings. [Catalog](../index.md)
+665 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -222,6 +222,7 @@ type: topic
 - [Audit the claim you're most pleased with, before the one you're arguing against](../learnings/1785963552794-audit-the-claim-you-re-most-pleased-with-before-th.md)
 - [Authorize external workaround claims only when verified in the USER's environment, not a convenient proxy](../learnings/1784627888989-authorize-external-workaround-claims-only-when-ver.md)
 - [Authorship ≠ ownership: a disclaimer/path identifies who wrote a past round, never who receives the next one](../learnings/1786067911253-authorship-ownership-a-disclaimer-path-identifies-.md)
+- [Batched gh api GETs can false-positive a policy hook; compose-and-run needs the revA worktree pre-created](../learnings/1796759867036-batched-gh-api-gets-can-false-positive-a-policy-ho.md)
 - [Before advising an upgrade, verify a release containing the fix exists](../learnings/1786312909042-before-advising-an-upgrade-verify-a-release-contai.md)
 - [Before any actions/workflows/<id>/runs claim: check the workflow's created_at for a RENAME — a complete page can be the wrong population](../learnings/1785931383214-before-any-actions-workflows-id-runs-claim-check-t.md)
 - [Before asserting an AST invariant at a consumer, probe overloaded + erroneous-member callees](../learnings/1791418093072-before-asserting-an-ast-invariant-at-a-consumer-pr.md)
@@ -629,6 +630,7 @@ type: topic
 - [Verify live GitHub state yourself before relaying a coworker's PR ready/merge/approval claim upward as actionable](../learnings/1789578318189-verify-live-github-state-yourself-before-relaying-.md)
 - [Verify live PR draft/ready state before reporting it — maintainers can flip it](../learnings/1782236591493-verify-live-pr-draft-ready-state-before-reporting-.md)
 - [Verify memo anchors with case-insensitive greps (SCREAMING_SNAKE constants)](../learnings/1794888691654-verify-memo-anchors-with-case-insensitive-greps-sc.md)
+- [Verify nightly failure shape from job logs](../learnings/1796719319653-verify-nightly-failure-shape-from-job-logs.md)
 - [Verify open-PR status before calling a worktree/branch abandoned (worktree-GC trap)](../learnings/1784064164068-verify-open-pr-status-before-calling-a-worktree-br.md)
 - [Verify PR authorship via pulls/<n>/commits, never commits?sha=branch (post-merge false positive)](../learnings/1783639312952-verify-pr-authorship-via-pulls-n-commits-never-com.md)
 - [Verify quoted dates against the source message — holiday window was Dec 21, not Dec 1](../learnings/1796458226001-verify-quoted-dates-against-the-source-message-hol.md)

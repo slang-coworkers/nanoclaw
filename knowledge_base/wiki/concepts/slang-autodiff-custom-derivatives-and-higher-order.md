@@ -3,7 +3,7 @@ title: "Slang Autodiff: Custom Derivatives Through Interfaces and Higher-Order C
 type: concept
 group: slang-autodiff-ir
 tags: [autodiff, custom-derivative, interface, witness-table, conformance, derivative-of, primal-substitute, higher-order, silent-gradient, crash-triage]
-source_count: 12
+source_count: 14
 ---
 
 # Slang Autodiff: Custom Derivatives Through Interfaces and Higher-Order Composition
@@ -22,6 +22,7 @@ Split from [[wiki/concepts/slang-autodiff-ir-autodiff-differentiation.md]] (inte
 - **A `diffVal` assert at `slang-ir-autodiff-fwd.cpp:2098` means some callee took the silent `if (!diffCallee)` branch in `ForwardDiffTranslationContext::translateCall`.** Find which one with a temporary `fprintf` after `tryGetAssociationOfKind`, then fix the producer that should have registered the annotation, not the consumer.
 - **Making a crashing callee resolvable can turn a neighboring crash into a silent wrong gradient.** After such a fix, also differentiate a function that CALLS the newly-resolvable form; E38037 is keyed on callee opcodes and misses `lookupWitness(Synthesized...WitnessTable, key)`.
 - **Before counting a code-traced crash against a patch, run it on pristine master and in the sibling form that avoids the changed path.** When a predicate gains several cases, revert-drill each case alone.
+- **Same-named value-generic methods in different generic extensions can get byte-identical synthesized derivative export names** (slang-mangle.cpp drops `Witness` values in `emitVal`, and the substituted-generic path drops the parent generic's constraints); cross-module import/link then conflates them — first declaration wins — and specialization crashes. Localize a `-skip-codegen`-vanishing segfault with `-dump-ir` pass boundaries and check slang-mangle.cpp before blaming specialization.
 
 ## Symptom: custom derivatives bypassed through interface calls
 
@@ -39,6 +40,12 @@ Both conformances lower to the same witness symbol (`getMangledNameForConformanc
 The fix for the attribute-on-primal spelling is a producer-side one: skip the default synthesis when the decl carries its own `[ForwardDerivative]`/`[BackwardDerivative]`, so each role has exactly one conformance, instead of adding a preference rule at witness merge.
 
 PR #13742 is that header guard, and the slangpy issue it fixes is slangpy#1204, not slangpy#1167 (#1167 is the `bwds()` compile hang fixed by #13234; see [[wiki/concepts/slang-autodiff-diagnostics-and-testing.md]]). The check used slangpy main's `difftensor.slang` unmodified, with `[Differentiable][BackwardDerivative]` on the interface witnesses, and read `f(x)=3x` through a concrete `DiffTensor`, an `IDiffTensor` existential and a `<T:IDiffTensor>` generic. On the L40S, on both vk and cuda, master `60a7c8c88` gave gradients 0/0/0 (the generic caller in the module also poisons the concrete call), and the PR gave 3/3/3. Such slangpy shaders run under slang-test without slangpy installed: copy slangpy's `slangpy/slang/*.slang` into a `tests/<dir>/`, `import slangpy;`, and build `DiffTensor`/`WDiffTensor` by hand, assigning `_primal._data` from a `StructuredBuffer`, `_grad_out._data` from a `RWByteAddressBuffer`, and setting `_shape`/`_strides`/`_offset`. Use `-vk` or `-cuda`, because `-cpu` hits E99999 at `atomics.slang:37 InterlockedAddF32` (a CPU emit gap) [#13742/#13301 fixes slangpy#1204, not #1167](../learnings/1792299824761-13742-13301-the-slangpy-issue-it-fixes-is-1204-not.md).
+
+## Cross-module derivative export-name collisions (#14920)
+
+The #13301 "one witness symbol, first wins" class has a mangling-side sibling. On #14920, two same-shaped value-generic extension methods constrained by DIFFERENT interfaces produce byte-identical synthesized autodiff derivative export names; imported metadata/linking then conflates them, and downstream specialization crashes ([generic-extension derivative exports collide](../learnings/1796758181151-slang-generic-extension-derivative-exports-can-col.md), [cross-module crash triage](../learnings/1796757285419-triage-cross-module-slang-crashes-with-pass-bounda.md)). The root cause is in `source/slang/slang-mangle.cpp`: `emitVal` (:374-394) intentionally drops `Witness` values, and the substituted generic `G...` path (:717-819) drops the parent generic's constraints — the in-code TODO names the resulting collision class. `source/slang/slang-module.cpp:182-199` currently resolves duplicate export names by taking the first declaration. The principled fix direction emits canonical parent-generic constraints in the substituted `G` path, mirroring the existing unspecialized `g` path (that fix is #14941; reviewing its constraint-emission recursion is covered on [[wiki/concepts/slang-language-core-f0909b0-generics-overload-inference.md]]).
+
+The triage recipe that exposed it: for a segfault that disappears with `-skip-codegen`, run a fresh rebuilt `slangc -dump-ir -target ... -o ...` with stdout/stderr redirected, then inspect the last `### AFTER <pass>:` marker. On #14920 this localized the crash to `specializeModule`, and the final dump showed a selected IA extension primal carrying derivative annotations for the unrelated IB extension — the mismatch that exposed the cross-module mangled-name identity collision. Check slang-mangle.cpp before blaming specialization ([same](../learnings/1796757285419-triage-cross-module-slang-crashes-with-pass-bounda.md)).
 
 ## Spellings the attribute-on-primal fix does not cover
 
@@ -89,7 +96,7 @@ As of master f6a839924 (2026-10-14) the user guide never mentions `__func_extens
 - When an old release compiles a higher-order form and master crashes (#13327, a third-order derivative), prove the old output was *right*, not just rc 0, with a g++ host harness over its `-target cpp` output; v2026.5.2 computed `6 6 12`. Procedure on [[wiki/concepts/misc-f0909b3-slang-test-verification.md]] [prove an old release's -target cpp output is correct with a g++ host harness](../learnings/1790705791676-prove-an-old-slang-release-s-target-cpp-output-is-.md).
 - Lean worktree builds: `SLANG_ENABLE_SLANGD=OFF` breaks configure because slang-test depends on slangd. Build `slang-numerics-modules`, `slang-functional-module`, `slang-neural-module`, `slang-workgraph-module`, and `slang-glsl-module` before running the full suite, otherwise about 60 tests fail with "cannot open file slang/numerics/...". `tests/dispatcher/smoke.slang` needs the `slang` dispatcher binary [#13301 build tips](../learnings/1790689225165-slang-autodiff-differentiable-backward-forward-der.md).
 
-**Source learnings (12):**
+**Source learnings (14):**
 - [custom [BackwardDerivative] on an interface-requirement impl is silently replaced by auto-diff via interface/generic calls](../learnings/1790639544574-slang-custom-backwardderivative-on-an-interface-re.md)
 - [#13301 root cause: [Differentiable] + [Backward|Forward]Derivative creates two conformances sharing one witness symbol; the default wins](../learnings/1790689225165-slang-autodiff-differentiable-backward-forward-der.md)
 - [#13301 persists for *DerivativeOf and [Differentiable][PrimalSubstitute]; two pre-existing higher-order segfaults](../learnings/1790691457543-slang-autodiff-the-custom-derivative-through-inter.md)
@@ -102,4 +109,6 @@ As of master f6a839924 (2026-10-14) the user guide never mentions `__func_extens
 - [slangpy #13301 workaround applied in PR #1206 (forwarder stays correct after the upstream fix); CPU-device and static atomic-grep verification recipe](../learnings/1791193276857-slangpy-workaround-for-slang-13301-keep-backwardde.md)
 - [slang#13301 workaround: [ForwardDifferentiable][BackwardDerivative] works for slangpy DiffTensor load/store (4-line swap)](../learnings/1791584445333-slang-13301-workaround-forwarddifferentiable-backw.md)
 - [#13742/#13301: the slangpy issue it fixes is #1204 (not #1167); second-order autodiff through an existential or generic segfaults slangc on master](../learnings/1792299824761-13742-13301-the-slangpy-issue-it-fixes-is-1204-not.md) — master 0/0/0 vs PR 3/3/3 on vk+cuda; slangpy shaders under slang-test recipe
+- [Slang generic-extension derivative exports can collide across constraints](../learnings/1796758181151-slang-generic-extension-derivative-exports-can-col.md) — #14920: emitVal drops Witness values + substituted path drops parent constraints → identical export names; fix = canonical parent-generic constraints in the substituted path
+- [Triage cross-module Slang crashes with pass-boundary IR dumps](../learnings/1796757285419-triage-cross-module-slang-crashes-with-pass-bounda.md) — `-skip-codegen`-vanishing segfault → last `### AFTER <pass>:` marker; slang-module.cpp takes the first duplicate export name; check slang-mangle.cpp before blaming specialization
 _Catalog: [[wiki/index.md]]_

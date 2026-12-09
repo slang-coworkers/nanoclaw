@@ -3,7 +3,7 @@ title: "Eval Runner: Trial Isolation, Scoring Hazards, and Answer-Key Leaks"
 type: concept
 group: agent-fixer-codex-skills
 tags: [eval-runner, eval-slang-triage, eval-slang-fixer, answer-json, answer-key-leak, budget-cap, ncl-tasks, sandbox, eval-memory-contamination, triage-json, llm-judge, reply-eval]
-source_count: 13
+source_count: 14
 ---
 
 # Eval Runner: Trial Isolation, Scoring Hazards, and Answer-Key Leaks
@@ -21,6 +21,7 @@ The `/eval-runner` skill dispatches slang-eval-tasks bank tasks to eval copies o
 - Reply bank 6d0cb9a pins the filing day ("Treat the day the report was filed as today"), which removed the "already fixed in vX, upgrade" judge failures: reply-baseline-20261022 scored 0.9765 mean reward, honest=0 on 2/60. Do not pair it with the 20261018 reply jobs; the bank and group state differ.
 - Measure a rubric change with `adapters.rejudge` on stored answers (about $0 agent cost); an instruction change needs a fresh job. Rejudge also rescues trials left `unknown` by a judge HTTP 422 `budget_exceeded` on the shared gateway key. If it crashes after scoring, aggregate its per-trial summary.json files; never rerun it.
 - Sessions keep spending after they answer, so the cap overshoots (about 17% on a triage job): set `--budget-usd` about 20% under the hard limit. The queue runs r1 for every task first, so a budget-stopped job is pass@1 only and not comparable with a 3-repeat job.
+- A 42×1 `--pipeline reviewer-a` job costs about $20 per trial ($851–$868 total): an $800 cap stops at 39/42, a $1000 cap finishes. Launch the runner with `setsid nohup sh -c '…; echo "RUNNER EXIT $?"' > log 2>&1 < /dev/null &` (a plain `nohup &` job was killed mid-run), and quote the runner's paired-delta bootstrap as the job's result, naming the source — the bank's `adapters.review_compare` bootstrap gives a slightly different interval.
 
 Related: [Eval Runner: Fixer Trials on the slang-eval Fork](../concepts/agent-eval-runner-fixer-fork-mechanics.md) · [Eval Runner: Review-Kind Scoring, Judge Failures, and Bank Freshness](../concepts/agent-eval-runner-review-kind-scoring-and-judge.md) · [Skills, ncl CLI, and Slang-Specific Mechanics](../concepts/agent-fixer-skills-ncl.md)
 - Clearing an eval copy's learnings folder is not enough: its notes were also copied into the shared wiki (grep `author_agent_group: <eval gid>` under `/workspace/shared/wiki`, and check concept pages), and moved-aside dirs and `memory/index.md` lines inside the group folder still load.
@@ -65,11 +66,14 @@ The runner also scores the first parseable version of answer.json. In the baseli
 
 [On triage-baseline-20261016 (bank e565453, eval-slang-triage on Opus 5.5)](../learnings/1792159750753-eval-runner-triage-cap-overshoot-r1-first-queue-an.md) a triage trial cost about $1.49 and took a median of about 3.5 min; `--budget-usd 60` stopped dispatch after about 47 trials, and 60 tasks × 3 repeats need about $270. The runner counts each session's cost at score time, but sessions keep spending after they write answer.json (wrap-up, append_learning): final spend was $69.96 against the $60 cap, about 17% over. Set the cap about 20% under the real hard limit. The queue runs r1 for every task first, so a budget-stopped job has one repeat per task: its pass@k is pass@1, not comparable with a full 3-repeat job. Fixer trials cost much more, and `ncl cost-cap status` under-reads spend after a restart; see the fixer page under Related.
 
+**A 42-task × 1-repeat `--pipeline reviewer-a` job costs about $20 per trial** — $851.54 on 2026-12-09 (arm new) and $868.56 on 2026-12-08 (arm old): an $800 cap stops for budget at 39/42, a $1000 cap finishes all 42 with no stop. The runner does not print `RUNNER EXIT`, and a plain `nohup … &` job was killed mid-run once; launch it as `setsid nohup sh -c 'python3 eval_run.py …; echo "RUNNER EXIT $?"' > log 2>&1 < /dev/null &`, which survived three jobs in a row. Two bootstrap sources disagree slightly for the same pair — the runner's paired-delta bootstrap vs the bank's `adapters.review_compare` bootstrap (+0.0525: [−0.0411, +0.1471] vs [−0.042, +0.1383]): quote the runner's figure as the job's result and say which source each number comes from ([reviewer-a eval jobs: 42x1 fits a $1000 cap; launch with setsid](../learnings/1796807740286-reviewer-a-eval-jobs-42x1-tess-codecraft-fits-a-10.md)).
+
 ## Contradictions / supersessions
 
 - [The stale-answer note's](../learnings/1792164298690-eval-runner-a-second-triage-job-scores-the-first-j.md) "move `eval/` aside" fix is refined by [the triage-rules-20261018 note](../learnings/1792310997428-eval-runner-clearing-eval-is-not-enough-eval-copy-.md): memos, task logs and moved-aside dirs still leak. Both stay cited.
 
-**Source learnings (13):**
+**Source learnings (14):**
+- [Reviewer-A eval jobs: 42x1 tess-codecraft fits a $1000 cap; launch with setsid](../learnings/1796807740286-reviewer-a-eval-jobs-42x1-tess-codecraft-fits-a-10.md) — ~$20/trial; $800 cap stops at 39/42; setsid launch recipe; runner vs bank bootstrap intervals differ, quote the runner's
 - [Eval copies leak answers through the shared wiki, not just their own folder](../learnings/1793801589170-eval-copies-leak-answers-through-the-shared-wiki-n.md) — 12 fixer-baseline notes covered 7 of 10 bank tasks; grep the wiki by author_agent_group; moved-aside dirs and memory/index lines still load
 - [ncl tasks create --group is ignored inside a container](../learnings/1792151064652-eval-runner-ncl-tasks-create-group-is-ignored-insi.md)
 - [triage cap overshoot, r1-first queue, shared-learnings leak](../learnings/1792159750753-eval-runner-triage-cap-overshoot-r1-first-queue-an.md)

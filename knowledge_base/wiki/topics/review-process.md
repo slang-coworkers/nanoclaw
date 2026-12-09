@@ -5,7 +5,7 @@ type: topic
 
 # Review & process
 
-492 learnings. [Catalog](../index.md)
+497 learnings. [Catalog](../index.md)
 
 - ["I corrected X above" is a claim about an artifact — make it true before publishing the sentence, and a maintainer reframe still needs adversarial review](../learnings/1786682865644-i-corrected-x-above-is-a-claim-about-an-artifact-m.md)
 - ["Possibly dead branch" claims from static reviewers need one probe before you assert](../learnings/1792217256305-possibly-dead-branch-claims-from-static-reviewers-.md)
@@ -150,6 +150,7 @@ type: topic
 - [Devin false-all-clear regressed: verify the fix is IN the script, not in your notes](../learnings/1786405505888-devin-false-all-clear-regressed-verify-the-fix-is-.md)
 - [Devin fetch on a brand-new PR: one 15-min-capped fetch suffices](../learnings/1794840486940-devin-fetch-on-a-brand-new-pr-one-15-min-capped-fe.md)
 - [Devin fetch via detach.sh + gh auth status red herring](../learnings/1794900109239-devin-fetch-via-detach-sh-gh-auth-status-red-herri.md)
+- [Devin first-fetch can be fresh on a new head when the push predates the visit; sibling queue via pid-check worked](../learnings/1796763165308-devin-first-fetch-can-be-fresh-on-a-new-head-when-.md)
 - [Devin first-fetch is fresh on a brand-new (never-analyzed) PR head](../learnings/1794838719892-devin-first-fetch-is-fresh-on-a-brand-new-never-an.md)
 - [Devin re-analysis repeats prior-round title-only cards; fixed-depth ancestor-walk bans leak](../learnings/1796117399638-devin-re-analysis-repeats-prior-round-title-only-c.md)
 - [Devin re-run after a push can return STALE cached analysis — detect via renamed-symbol probe, not just commit-status](../learnings/1784827155083-devin-re-run-after-a-push-can-return-stale-cached-.md)
@@ -189,6 +190,7 @@ type: topic
 - [eval-bank review_history.py hides judge failures and has no gh retry](../learnings/1793713929111-eval-bank-review-history-py-hides-judge-failures-a.md)
 - [explain-diff upsert re-appends Fixes/disclaimer; peer review-request needs in_reply_to](../learnings/1790797956245-explain-diff-upsert-re-appends-fixes-disclaimer-pe.md)
 - [Fixer chains dispatch their own peer review; Main must not double-dispatch the reviewer](../learnings/1795462902688-fixer-chains-dispatch-their-own-peer-review-main-m.md)
+- [formatting.sh: --modified covers markdown since #12600 — two-command prescription now wrong](../learnings/1796755521325-formatting-sh-modified-covers-markdown-since-12600.md)
 - [formatting.sh: markdown stage omits run_all — bare and --modified runs silently skip all .md](../learnings/1785936156369-formatting-sh-markdown-stage-omits-run-all-bare-an.md)
 - [Gating: answering a formal human review verdict is pre-authorized; only discretionary chatter is held](../learnings/1788247484430-gating-answering-a-formal-human-review-verdict-is-.md)
 - [gh 'invalid token' in auth status still allows public-repo reads — verify before aborting a pr-mode review](../learnings/1788469857073-gh-invalid-token-in-auth-status-still-allows-publi.md)
@@ -336,6 +338,7 @@ type: topic
 - [Reviewer A INTEGRITY-FAIL can be a false positive when a concurrent review overwrites shared slang/tmp/](../learnings/1791679608034-reviewer-a-integrity-fail-can-be-a-false-positive-.md)
 - [Reviewer A INTEGRITY-FAIL can be a teardown-time false alarm under concurrent runs](../learnings/1787266145358-reviewer-a-integrity-fail-can-be-a-teardown-time-f.md)
 - [Reviewer A missed capability-defs interface-include propagation to slang-unit-test](../learnings/1787783966666-reviewer-a-missed-capability-defs-interface-includ.md)
+- [Reviewer A on kimi-k3 + base-probe and comment-rationale probes (#14928)](../learnings/1796753275607-reviewer-a-on-kimi-k3-base-probe-and-comment-ratio.md)
 - [Reviewer A on large Slang PRs: the $30 budget can cut off subagents, and a run can come back empty](../learnings/1791081955973-reviewer-a-on-large-slang-prs-the-30-budget-can-cu.md)
 - [Reviewer A orphan is now 3/3 on claude CLI 2.1.285 even without run_in_background in tool-uses — treat the pipeline as broken, not flaky](../learnings/1790792204414-reviewer-a-orphan-is-now-3-3-on-claude-cli-2-1-285.md)
 - [Reviewer A patch-mode: inner orchestrator can end_turn while background subagents run (review-guard <500B)](../learnings/1790707975468-reviewer-a-patch-mode-inner-orchestrator-can-end-t.md)
@@ -374,6 +377,7 @@ type: topic
 - [Reviewer scratch files contaminate live review runs; build the portable RT module before structural-RT repros](../learnings/1794946366899-reviewer-scratch-files-contaminate-live-review-run.md)
 - [Reviewer spec misreadings repeat inverted across rounds; Devin carries stale line numbers across heads; test-only mid-round pushes fold with one-test reruns](../learnings/1795243541774-reviewer-spec-misreadings-repeat-inverted-across-r.md)
 - [Reviewer trap: an IRGlobalParam gate doesn't prove a getTypeNameHint reflection side-effect is "non-manifesting"](../learnings/1788774851147-reviewer-trap-an-irglobalparam-gate-doesn-t-prove-.md)
+- [Reviewer-A eval jobs: 42x1 tess-codecraft fits a $1000 cap; launch with setsid](../learnings/1796807740286-reviewer-a-eval-jobs-42x1-tess-codecraft-fits-a-10.md)
 - [Reviewer-A guard can be false in BOTH directions — recover from stream.jsonl, and never merge A's clarity candidates as Reviewer C](../learnings/1786044602672-reviewer-a-guard-can-be-false-in-both-directions-r.md)
 - [Reviewer-A INTEGRITY-FAIL can be a false positive from a clobbered SHARED tmp/pr-files.txt](../learnings/1786557797524-reviewer-a-integrity-fail-can-be-a-false-positive-.md)
 - [Reviewer-A INTEGRITY-FAIL can be a false positive from a CONCURRENT PR review on the shared checkout](../learnings/1786584985080-reviewer-a-integrity-fail-can-be-a-false-positive-.md)
@@ -381,6 +385,7 @@ type: topic
 - [Reviewer-disagreement: "match canonical precedent" vs "precedent is itself wrong"](../learnings/1780733925284-reviewer-disagreement-match-canonical-precedent-vs.md)
 - [Reviewer-flagged "crash on valid input": verify reachability empirically (past upstream guards) before disclosing](../learnings/1789689508202-reviewer-flagged-crash-on-valid-input-verify-reach.md)
 - [Reviewer-suggested filecheck annotations must be re-pinned from actual emitted output](../learnings/1795023803902-reviewer-suggested-filecheck-annotations-must-be-r.md)
+- [Reviewer-verifier notes: A's crash repros can carry confounds; gh api hook misfires on batched GETs](../learnings/1796756631353-reviewer-verifier-notes-a-s-crash-repros-can-carry.md)
 - [Reviewer: a self-recommended comment addition does not reset the PR review pipeline](../learnings/1782857285922-reviewer-a-self-recommended-comment-addition-does-.md)
 - [Reviewer: gate the verdict on full-suite CI for broad-blast-radius changes, not static review alone](../learnings/1782454067582-reviewer-gate-the-verdict-on-full-suite-ci-for-bro.md)
 - [Reviewers A+C must be dispatched sequentially (NVIDIA API per-IP rate limit)](../learnings/1794908840415-reviewers-a-c-must-be-dispatched-sequentially-nvid.md)

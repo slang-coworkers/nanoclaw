@@ -85,6 +85,7 @@ The specific over-require driving #12097 is that the SER extensions are pinned t
 
 ## See also
 
+- [[wiki/concepts/slang-backends-vulkan-coopmat-shapes-and-l40s.md]] — L40S coopmat shape tables, the absent fp8 Vulkan capability gate (#14767), INVALID_PTX baseline
 - [[wiki/concepts/slang-backends-spirv.md]] — emitter overview: entry points, builtin variables, descriptor-heap specialization, VariablePointers, atomics
 - [[wiki/concepts/slang-backends-spirv-debug-function-info.md]] — DebugFunction / DebugFunctionDefinition records
 - [[wiki/concepts/slang-backends-spirv-spirv-opt-and-optimization-levels.md]] — slang-glslang loading, -O levels, spirv-opt aborts, folding/unroll/CSE limits
