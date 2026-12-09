@@ -94,12 +94,12 @@ class FakeGitHub:
         ]
         self.files = {
             10: [
-                {"filename": "source/slang/slang-emit-wgsl.cpp", "patch": "@@ -1,3 +1,6 @@\n int a;\n+#include <x.h>\n+// Dawn removed subgroups_f16 in 2025, so emitting it breaks current Tint.\n+int b;\n context\n"},
-                {"filename": "tests/wgsl/x.slang", "patch": "@@ -0,0 +1,2 @@\n+//TEST:SIMPLE\n+// CHECK: enable f16;\n"},
+                {"filename": "source/slang/slang-emit-wgsl.cpp", "additions": 150, "deletions": 20, "patch": "@@ -1,3 +1,6 @@\n int a;\n+#include <x.h>\n+// Dawn removed subgroups_f16 in 2025, so emitting it breaks current Tint.\n+int b;\n context\n"},
+                {"filename": "tests/wgsl/x.slang", "additions": 2, "deletions": 0, "patch": "@@ -0,0 +1,2 @@\n+//TEST:SIMPLE\n+// CHECK: enable f16;\n"},
             ],
             11: [
-                {"filename": "source/slang/slang-lexer.cpp", "patch": "@@ -1,2 +1,3 @@\n int a;\n+int b; // no comment added here really\n x\n"},
-                {"filename": "docs/user-guide/lexing.md", "patch": "@@ -1 +1,2 @@\n a\n+b\n"},
+                {"filename": "source/slang/slang-lexer.cpp", "additions": 30, "deletions": 10, "patch": "@@ -1,2 +1,3 @@\n int a;\n+int b; // no comment added here really\n x\n"},
+                {"filename": "docs/user-guide/lexing.md", "additions": 1, "deletions": 0, "patch": "@@ -1 +1,2 @@\n a\n+b\n"},
             ],
         }
         self.issues = {
@@ -123,18 +123,36 @@ class FakeGitHub:
             {"html_url": f"https://github.com/{r}/pull/10#issuecomment-7", "issue_url": f"https://api.github.com/repos/{r}/issues/10", "user": user(BOT), "body": "CI dispatched.", "created_at": ts(20)},
             {"html_url": f"https://github.com/{r}/pull/40#issuecomment-8", "issue_url": f"https://api.github.com/repos/{r}/issues/40", "user": user("coderabbitai[bot]"), "body": "not the bot", "created_at": ts(20)},
             {"html_url": f"https://github.com/{r}/pull/40#issuecomment-9", "issue_url": f"https://api.github.com/repos/{r}/issues/40", "user": user(BOT), "body": VERBOSE + DISCLAIMER, "created_at": ts(19)},
+            # People on the bot's PRs, read by the volume section: a quoted keyword is not prose.
+            {"html_url": f"https://github.com/{r}/pull/11#issuecomment-10", "issue_url": f"https://api.github.com/repos/{r}/issues/11", "user": user("erin"), "body": "> this looks unrelated\nNo, it is needed. Thanks.", "created_at": ts(18)},
         ]
         self.review_comments = [
             {"html_url": f"https://github.com/{r}/pull/40#discussion_r1", "pull_request_url": f"https://api.github.com/repos/{r}/pulls/40", "user": user(BOT), "body": "Use `as<>` here.", "created_at": ts(10), "in_reply_to_id": None},
             {"html_url": f"https://github.com/{r}/pull/10#discussion_r2", "pull_request_url": f"https://api.github.com/repos/{r}/pulls/10", "user": user(BOT), "body": "Fixed in abc123.", "created_at": ts(9), "in_reply_to_id": 77},
+            {"html_url": f"https://github.com/{r}/pull/10#discussion_r3", "pull_request_url": f"https://api.github.com/repos/{r}/pulls/10", "user": user("coderabbitai[bot]"), "body": "This hunk is unrelated.", "created_at": ts(9), "in_reply_to_id": None},
+            {"html_url": f"https://github.com/{r}/pull/11#discussion_r4", "pull_request_url": f"https://api.github.com/repos/{r}/pulls/11", "user": user("erin"), "body": "Rename `unrelated` to `extra`.", "created_at": ts(8), "in_reply_to_id": None},
         ]
         self.reviews = {
             40: [
                 {"html_url": f"https://github.com/{r}/pull/40#pullrequestreview-1", "user": user(BOT), "body": "", "state": "COMMENTED", "submitted_at": ts(10)},
                 {"html_url": f"https://github.com/{r}/pull/40#pullrequestreview-2", "user": user(BOT), "body": "Two findings, see inline.", "state": "COMMENTED", "submitted_at": ts(8)},
                 {"html_url": f"https://github.com/{r}/pull/40#pullrequestreview-3", "user": user("dave"), "body": "LGTM", "state": "APPROVED", "submitted_at": ts(7)},
-            ]
+            ],
+            10: [
+                {"html_url": f"https://github.com/{r}/pull/10#pullrequestreview-4", "user": user("dave"), "body": "The CMake change is out of scope for this fix.", "state": "CHANGES_REQUESTED", "submitted_at": ts(12)},
+                {"html_url": f"https://github.com/{r}/pull/10#pullrequestreview-5", "user": user(BOT), "body": "Out of scope, see above.", "state": "COMMENTED", "submitted_at": ts(11)},
+            ],
+            11: [],
         }
+        # Volume reads: the open count, the PRs closed in the window, and issue timelines.
+        self.open_count = 7
+        self.closed = [
+            {"html_url": f"https://github.com/{r}/pull/5", "created_at": ts(100), "closed_at": ts(90), "pull_request": {"merged_at": ts(90)}},
+            {"html_url": f"https://github.com/{r}/pull/6", "created_at": ts(190), "closed_at": ts(160), "pull_request": {"merged_at": ts(160)}},
+            {"html_url": f"https://github.com/{r}/pull/7", "created_at": ts(80), "closed_at": ts(60), "pull_request": {"merged_at": None}},
+            {"html_url": f"https://github.com/{r}/pull/8", "created_at": ts(400), "closed_at": ts(8 * 24), "pull_request": {"merged_at": ts(8 * 24)}},
+        ]
+        self.timelines = {1: []}
         self.calls = []
 
     def __call__(self, path, params=None):
@@ -144,6 +162,10 @@ class FakeGitHub:
         r = self.REPO
         q = (params or {}).get("q", "")
         if path == "search/issues":
+            if "is:open" in q:
+                return {"total_count": self.open_count, "incomplete_results": False, "items": []}
+            if "closed:>=" in q:
+                return {"items": self.closed}
             if "is:pr author:" in q:
                 return {"items": self.prs}
             if "is:issue author:" in q:
@@ -159,6 +181,8 @@ class FakeGitHub:
             return self.files[int(path.split("/")[-2])]
         if path.startswith(f"repos/{r}/pulls/") and path.endswith("/reviews"):
             return self.reviews[int(path.split("/")[-2])]
+        if path.startswith(f"repos/{r}/issues/") and path.endswith("/timeline"):
+            return self.timelines[int(path.split("/")[-2])]
         if path.startswith(f"repos/{r}/issues/"):
             return self.issues[int(path.rsplit("/", 1)[-1])]
         raise RuntimeError("unexpected path " + path)
@@ -500,6 +524,144 @@ class ComplianceCheckTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("discord-thread", buf.getvalue())
         self.assertIn("1 of 1 item(s) fail", buf.getvalue())
+        self.assertIn("volume: 2 bot PRs opened (2/week), 7 open now", buf.getvalue())
+
+    # ---- PR volume ----
+
+    def run_volume(self, gate=None):
+        """run_all with the clock at NOW and, when given, the fix gate moved into the
+        fixture's window (the real gate is later than the fixture). Returns the
+        document's volume part."""
+        m = self.mod
+        saved = (m.utcnow, m.FIX_REQUEST_GATE)
+        m.utcnow = lambda: NOW
+        if gate is not None:
+            m.FIX_REQUEST_GATE = gate
+        try:
+            _, doc, _ = self.run_all()
+        finally:
+            m.utcnow, m.FIX_REQUEST_GATE = saved
+        return doc["volume"]
+
+    def test_test_file_rule(self):
+        is_test = self.mod.is_test_path
+        for path in ("tests/wgsl/x.slang", "slangpy/tests/conftest.py", "src/test/foo.cpp", "tools/test_runner.py", "src/foo_test.go", "src/foo.test.ts", "web/foo.spec.js"):
+            self.assertTrue(is_test(path), path)
+        for path in ("source/slang/slang-emit.cpp", "docs/testing.md", "src/contest/x.cpp", "src/latest.cpp", "src/attest.py", "src/foo_test", "src/testing/x.cpp"):
+            self.assertFalse(is_test(path), path)
+
+    def test_m1_size_counts_non_test_lines(self):
+        # #10 changes 170 source lines and 2 test lines; #11 changes 40 source lines and 1 docs line.
+        self.assertEqual(self.mod.pr_size(self.fake.files[10]), (170, 172))
+        vol = self.run_volume()
+        size = vol["all"]["size"]
+        self.assertEqual((size["prs"], size["measured"], size["medianNonTest"], size["p90NonTest"]), (2, 2, 105.5, 170))
+        self.assertEqual((size["over100"], size["shareOver100"], size["medianWithTests"]), (1, 0.5, 106.5))
+        self.assertEqual(vol["repos"][FakeGitHub.REPO]["size"], size)
+
+    def test_m1_unreadable_files_are_not_measured(self):
+        self.fake.fail_paths.add(f"repos/{FakeGitHub.REPO}/pulls/10/files")
+        vol = self.run_volume()
+        self.assertEqual((vol["all"]["size"]["prs"], vol["all"]["size"]["measured"]), (2, 1))
+        self.assertFalse(vol["complete"])
+
+    def test_m2_what_counts_as_a_fix_request(self):
+        first = self.mod.first_fix_request
+
+        def label(login, hours, name="bot-fix"):
+            return {"event": "labeled", "label": {"name": name}, "actor": user(login), "created_at": ts(hours)}
+
+        def comment(body, association, hours):
+            return {"event": "commented", "body": body, "author_association": association, "user": user("mia"), "created_at": ts(hours)}
+
+        at5 = self.mod.parse_ts(ts(5))
+        self.assertEqual(first([label("alice", 5)]), at5)
+        self.assertEqual(first([label("alice", 5, "Bot-Fix")]), at5)
+        self.assertIsNone(first([label(BOT, 5), label("nv-slang-bot", 5), label("github-actions[bot]", 5), label("alice", 5, "bot-ok")]))
+        self.assertEqual(first([comment("@nv-slang-bot fix", "MEMBER", 5)]), at5)
+        self.assertEqual(first([comment("The repro is above.\n  @nv-slang-bot fix it, please", "COLLABORATOR", 5)]), at5)
+        for body, association in (
+            ("@nv-slang-bot fix", "NONE"),
+            ("@nv-slang-bot fix", "CONTRIBUTOR"),
+            ("please @nv-slang-bot fix", "OWNER"),
+            ("@nv-slang-bot fixed?", "OWNER"),
+            ("> @nv-slang-bot fix", "OWNER"),
+            ("`@nv-slang-bot fix`", "OWNER"),
+            ("```\n@nv-slang-bot fix\n```", "OWNER"),
+        ):
+            self.assertIsNone(first([comment(body, association, 5)]), (body, association))
+        self.assertEqual(first([label("alice", 5), comment("@nv-slang-bot fix", "OWNER", 9)]), self.mod.parse_ts(ts(9)))
+
+    def test_m2_request_after_the_pr_does_not_count(self):
+        m = self.mod
+        pr = {"repo": FakeGitHub.REPO, "created_at": ts(10), "body": "Fixes #1"}
+        self.fake.timelines[1] = [{"event": "labeled", "label": {"name": "bot-fix"}, "actor": user("alice"), "created_at": ts(9)}]
+        problems = []
+        self.assertEqual(m.fix_request_state(self.gh, pr, {}, problems, gate=SINCE), ("unrequested", [f"{FakeGitHub.REPO}#1"]))
+        self.fake.timelines[1][0]["created_at"] = ts(11)
+        self.assertEqual(m.fix_request_state(self.gh, pr, {}, problems, gate=SINCE)[0], "requested")
+        self.assertEqual(m.fix_request_state(self.gh, dict(pr, body="Refactor only."), {}, problems, gate=SINCE), ("no-issue", []))
+        self.assertEqual(m.fix_request_state(self.gh, pr, {}, problems, gate=NOW)[0], "before-gate")
+        self.fake.fail_paths.add(f"repos/{FakeGitHub.REPO}/issues/1/timeline")
+        self.assertEqual(m.fix_request_state(self.gh, pr, {}, problems, gate=SINCE)[0], "unreadable")
+        self.assertEqual(len(problems), 1)
+
+    def test_m2_buckets_in_a_run(self):
+        # #11 says "Fixes #1"; #10 closes no issue.
+        self.fake.timelines[1] = [{"event": "labeled", "label": {"name": "bot-fix"}, "actor": user("alice"), "created_at": ts(60)}]
+        r = self.run_volume(gate=SINCE)["all"]["requests"]
+        self.assertEqual((r["afterGate"], r["requested"], r["unrequested"], r["noLinkedIssue"], r["beforeGate"]), (2, 1, 0, 1, 0))
+        self.fake.timelines[1][0]["actor"] = user(BOT)
+        r = self.run_volume(gate=SINCE)["all"]["requests"]
+        self.assertEqual((r["requested"], r["unrequested"], r["noLinkedIssue"]), (0, 1, 1))
+        self.assertEqual(r["unrequestedPrs"], [f"https://github.com/{FakeGitHub.REPO}/pull/11"])
+        # With the real gate after the fixture's window, no PR is counted and no timeline is read.
+        self.fake.calls.clear()
+        vol = self.run_volume()
+        self.assertEqual((vol["all"]["requests"]["afterGate"], vol["all"]["requests"]["beforeGate"]), (0, 2))
+        self.assertTrue(vol["definitions"]["windowStartsBeforeGate"])
+        self.assertFalse(any(p.endswith("/timeline") for p, _ in self.fake.calls))
+
+    def test_closing_refs(self):
+        body = "Fixes #12 and closes shader-slang/slangpy#3.\nResolves: https://github.com/o/r/issues/9\nfixes #12\nSee #44. Prefix#5"
+        self.assertEqual(self.mod.closing_refs(body, "shader-slang/slang"), [("shader-slang/slang", 12), ("shader-slang/slangpy", 3), ("o/r", 9)])
+
+    def test_m3_weeks_and_open_now(self):
+        backlog = self.run_volume()["all"]["backlog"]
+        self.assertEqual(backlog, {"opened": 2, "perWeek": {"2026-10-05": 0, "2026-10-12": 2}, "perWeekAverage": 2.0, "openNow": 7})
+
+    def test_m4_scope_keywords_from_people_only(self):
+        # dave's review on #10 matches; the bot's review, coderabbit's comment, erin's
+        # quoted line and erin's code span do not.
+        scope = self.run_volume()["all"]["scope"]
+        self.assertEqual((scope["prs"], scope["withScopeComment"]), (2, 1))
+        self.assertEqual([(c["by"], c["kind"], c["keyword"]) for c in scope["comments"]], [("dave", "review", "out of scope")])
+
+    def test_m5_merge_rate_and_time_to_merge(self):
+        # #5 merged after 10 h, #6 (opened before the window) after 30 h, #7 closed unmerged; #8 closed before the window.
+        self.assertEqual(self.run_volume()["all"]["merges"], {"closed": 3, "merged": 2, "mergeRate": 0.6667, "medianHoursToMerge": 20.0})
+
+    def test_volume_reads_page_and_failure(self):
+        m = self.mod
+        vol = self.run_volume()
+        # One open-count search, one closed-PR search and one review read per bot PR.
+        self.assertEqual(vol["calls"], 4)
+        self.assertEqual((vol["problems"], vol["complete"]), ([], True))
+        doc = {"status": "findings", "generatedAt": "2026-10-15T00:00:00+00:00", "since": "2026-10-08T00:00:00+00:00", "repos": [], "bot": BOT,
+               "counts": {"items": 0, "findings": 0, "ok": 0, "drift": 0, "unknown": 0, "itemsByKind": {}, "itemsByCoworker": {}, "perRule": {}},
+               "coworkers": {}, "judge": {"impl": "null"}, "github": {"calls": 0, "problems": []}, "rules": [], "volume": vol}
+        page = m.render_html(doc)
+        for text in ("PR volume", "keyword count", "pull/10#pullrequestreview-4", "2026-12-08T19:37:14+00:00", "170 lines (172 with tests)"):
+            self.assertIn(text, page)
+        saved = m.collect_volume
+        m.collect_volume = lambda *a, **k: 1 / 0
+        try:
+            rep, doc, _ = self.run_all()
+        finally:
+            m.collect_volume = saved
+        self.assertEqual(doc["volume"]["error"], "ZeroDivisionError: division by zero")
+        self.assertEqual(len(rep.rules), len(m.RULES))  # a volume failure costs no rule
+        self.assertIn("could not be computed", m.render_html(doc))
 
     # ---- states, document, exit code ----
 
@@ -722,6 +884,27 @@ class MetricsTest(unittest.TestCase):
                      "r_issue_newcomer_pass=4i", "r_issue_newcomer_rate=0.1053", "r_discord_thread_total=0i"):
             self.assertIn(frag, line)
         self.assertNotIn("r_discord_thread_rate", line)  # no items: no rate, rather than a fake zero
+
+    def test_emits_volume_per_repo_and_for_all(self):
+        out_dir = os.path.join(self.root, "groups", "eval-compliance", "reports", "compliance")
+        os.makedirs(out_dir)
+        scope = {
+            "size": {"medianNonTest": 105, "p90NonTest": 170, "shareOver100": 0.5, "medianWithTests": 106.5},
+            "requests": {"requested": 1, "unrequested": 2, "noLinkedIssue": 3},
+            "backlog": {"opened": 2, "perWeekAverage": 2.0, "openNow": 7},
+            "merges": {"mergeRate": None, "medianHoursToMerge": None},
+            "scope": {"withScopeComment": 1},
+        }
+        doc = {"status": "findings", "counts": {}, "judge": {"impl": "null"}, "volume": {"repos": {"shader-slang/slang": scope}, "all": scope}}
+        with open(os.path.join(out_dir, "latest.json"), "w") as fh:
+            json.dump(doc, fh)
+        self.metrics.collect_compliance()
+        lines = [ln for ln in self.metrics._out if ln.startswith("nanoclaw_compliance_volume")]
+        self.assertEqual([ln.split(" ")[0] for ln in lines], ["nanoclaw_compliance_volume,repo=shader-slang/slang", "nanoclaw_compliance_volume,repo=all"])
+        for frag in ("prs_opened=2i", "open_now=7i", "prs_per_week=2,", "size_median_non_test=105,", "size_median_with_tests=106.5",
+                     "size_share_over_100=0.5", "req_unrequested=2i", "req_no_issue=3i", "scope_prs=1i"):
+            self.assertIn(frag, lines[0])
+        self.assertNotIn("merge_rate", lines[0])  # no closed PRs: no rate, rather than a fake zero
 
     def test_missing_report_is_an_error_not_zero(self):
         with self.assertRaises(OSError):

@@ -816,6 +816,25 @@ COMPLIANCE = os.path.join(
     "latest.json",
 )
 
+# The PR volume section of the compliance report as nanoclaw_compliance_volume fields:
+# (field, section, key, type). Counts are ints and medians and rates floats, so each
+# field keeps one InfluxDB type from run to run.
+COMPLIANCE_VOLUME_FIELDS = (
+    ("prs_opened", "backlog", "opened", int),
+    ("prs_per_week", "backlog", "perWeekAverage", float),
+    ("open_now", "backlog", "openNow", int),
+    ("size_median_non_test", "size", "medianNonTest", float),
+    ("size_p90_non_test", "size", "p90NonTest", float),
+    ("size_share_over_100", "size", "shareOver100", float),
+    ("size_median_with_tests", "size", "medianWithTests", float),
+    ("req_requested", "requests", "requested", int),
+    ("req_unrequested", "requests", "unrequested", int),
+    ("req_no_issue", "requests", "noLinkedIssue", int),
+    ("merge_rate", "merges", "mergeRate", float),
+    ("median_hours_to_merge", "merges", "medianHoursToMerge", float),
+    ("scope_prs", "scope", "withScopeComment", int),
+)
+
 
 def collect_compliance():
     """Per-rule pass rates from the compliance check's last run
@@ -829,7 +848,9 @@ def collect_compliance():
     when the rule had no items, so an empty week never reads as 0%). `age_sec` is the
     watchdog for the weekly task. A missing file is reported through
     nanoclaw_collector.errors rather than as zero findings, because "the check never
-    ran" must not read as "compliant".
+    ran" must not read as "compliant". The report's PR volume section becomes
+    nanoclaw_compliance_volume, one point per repo and one tagged `repo=all`, with the
+    COMPLIANCE_VOLUME_FIELDS; a metric with no value (a median over no PRs) is left out.
     """
     st = os.stat(COMPLIANCE)
     with open(COMPLIANCE) as fh:
@@ -856,6 +877,14 @@ def collect_compliance():
         "status": d.get("status") or "unknown",
         "judge": (d.get("judge") or {}).get("impl") or "unknown",
     })
+    volume = d.get("volume") or {}
+    scopes = dict(volume.get("repos") or {}, all=volume["all"]) if volume.get("all") else {}
+    for repo, m in scopes.items():
+        emit("nanoclaw_compliance_volume", {
+            name: cast(m[section][key])
+            for name, section, key, cast in COMPLIANCE_VOLUME_FIELDS
+            if (m.get(section) or {}).get(key) is not None
+        }, {"repo": repo})
 
 
 # The eval runner (container/skills/eval-runner/) runs inside the eval-compliance

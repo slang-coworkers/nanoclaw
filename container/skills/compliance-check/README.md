@@ -91,6 +91,27 @@ tracking issue are not rules of the standard and are not scored.
 `COMPLIANCE_MAX_PAGES` (default 100) caps each paged read at 100 × N items; a read that
 hits the cap is a source problem and turns OK rules UNKNOWN.
 
+## PR volume
+
+Maintainers asked the bot for small PRs, for PRs only when someone asked, for a backlog
+people can review, and for changes that stay in scope. The report's `volume` part
+measures that per repo and for all repos. It holds numbers, not rule states, so it never
+changes the status or the exit code; it is `complete: false` when any GitHub read failed.
+
+| Metric | Over | Definition |
+|---|---|---|
+| M1 size | bot PRs opened in the window | additions + deletions from `pulls/N/files`, without test files: median, p90 (nearest rank), and the share above 100 lines; also the median with tests (the old baseline was 254). A test file has a `test` or `tests` directory segment, or a basename matching `test_*`, `*_test.*`, `*.test.*` or `*.spec.*` (the PR size-warning hook's rule) |
+| M2 PRs nobody asked for | bot PRs opened after the fix gate (2026-12-08T19:37:14Z) | an issue the PR description closes (`Fixes #N`, `owner/repo#N` or an issue URL) had no fix request before the PR was opened. A request is the `bot-fix` label added by a person, or a comment by an `OWNER`, `MEMBER` or `COLLABORATOR` with a prose line (not quoted, not code) that starts with `@nv-slang-bot fix`, read from the issue's timeline. A PR that closes no issue is not gated and is counted under "no linked issue"; PRs opened before the gate are counted only as `beforeGate` |
+| M3 volume and backlog | bot PRs opened in the window; open bot PRs | PRs opened per week (week starting Monday) and on average; open bot PRs at run time, of any age |
+| M4 scope comments | bot PRs opened in the window | PRs with a review, review comment or PR comment by a person whose prose contains `out of scope`, `outside the scope`, `beyond the scope`, `scope creep`, `unrelated`, `not related to this` or `separate pr`. This is a keyword count: approximate both ways |
+| M5 merges | bot PRs closed in the window | the share merged and the median hours from open to merge |
+
+The part reuses what the rules already read (each PR's files; people's comments from the
+issue-comment and review-comment feeds) and adds, per repo, one search for the open
+count, one paged search for PRs closed in the window, one paged review read per bot PR,
+and one paged timeline read per issue closed by a PR opened after the gate. The report
+records the count as `volume.calls`.
+
 ## Vendored checkers
 
 `scripts/vendor/pr_text_lint.py` and `scripts/vendor/ste_check.py` are copied verbatim
@@ -157,11 +178,12 @@ The report directory holds:
 - `latest.json` — the full report: per-rule state and every scored item (link, kind,
   coworker, verdict, reason), `counts.perRule` with pass/fail/unknown/total/rate,
   `coworkers` (the rule × coworker matrix), the judge description, GitHub call count and
-  source problems, and the thresholds in force.
+  source problems, the thresholds in force, and `volume` (see PR volume).
 - `latest.html` — a self-contained page (no scripts, no external resources, light and
   dark): the rule × coworker pass-rate table with counts, a previous → current column
   computed from the prior run under `runs/`, the worst items per rule with GitHub links,
-  and the UNKNOWN reasons.
+  the UNKNOWN reasons, and the PR volume table with the largest PRs, the PRs nobody asked
+  for and the scope comments.
 - `runs/<date>.json` — one copy per run day; a rerun on the same day replaces it, and the
   trend always compares against the last earlier day.
 - `history.log` — one line per run: timestamp, status, failing-item and unknown counts,
@@ -173,8 +195,12 @@ The report directory holds:
 (default `<NANOCLAW_DIR>/groups/eval-compliance/reports/compliance`) and emits
 `nanoclaw_compliance`: `findings`, `unknown`, `ok`, `drift`, `items`, `exit_code`,
 `complete`, `age_sec`, and per rule `r_<check>_pass`, `r_<check>_fail`, `r_<check>_total`
-and `r_<check>_rate` (omitted when the rule had no items). A missing report is a
-collector error, never zero findings. Alert on `findings > 0`, `unknown > 0`, and
+and `r_<check>_rate` (omitted when the rule had no items). The volume part becomes
+`nanoclaw_compliance_volume`, tagged `repo` (each repo and `all`), with `prs_opened`,
+`prs_per_week`, `open_now`, `size_median_non_test`, `size_p90_non_test`,
+`size_share_over_100`, `size_median_with_tests`, `req_requested`, `req_unrequested`,
+`req_no_issue`, `merge_rate`, `median_hours_to_merge` and `scope_prs`; a metric with no
+value is omitted. A missing report is a collector error, never zero findings. Alert on `findings > 0`, `unknown > 0`, and
 `age_sec > 8 days` (the weekly task stopped producing reports).
 
 ## Run it by hand
