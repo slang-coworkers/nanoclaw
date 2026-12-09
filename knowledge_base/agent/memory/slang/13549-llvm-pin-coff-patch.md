@@ -1,7 +1,7 @@
 ---
 type: chain
 title: slang#13549 — bump pinned LLVM to drop the ARM COFF patch
-description: OPEN, blocked upstream; PARKED 12-04 — re-chase series EXHAUSTED (task-hygiene cap 3/3). llvm/llvm-project#229712 MERGED to main 10-26 (811ba37d61f4), but no LLVM release tag has it (re-verified 12-04: not 23.1.7, release/23.x head 07d1eed7, no 24.x line) and no 23.x backport has been requested. Maintainer jkwak-work owns it (Q4 2026). No more scheduled re-chases; a maintainer comment or a new LLVM release tag reopens it via a normal webhook/triage path.
+description: OPEN, blocked upstream. llvm/llvm-project#229712 MERGED to main 10-26 (811ba37d61f4), but no LLVM release tag has it (re-verified 12-08: not 23.1.7, release/23.x head 07d1eed7, no 24.x line, no backport PR) and no 23.x backport has been requested. Maintainer jkwak-work owns it (Q4 2026). Re-chase series EXHAUSTED 12-04 (cap 3/3); no scheduled re-chases. 12-08: jkwak-work re-asked (cmt 7532058240) → triager re-verified live and answered cmt 7532138242 (still no) → chain re-parked.
 tags: [slang, dependencies, llvm, parked-upstream]
 ---
 
@@ -62,3 +62,10 @@ backport of llvm/llvm-project#229712, and the issue asks us to bump the pin and 
   Chain is parked; the re-chase series is done. Reopen paths: a new maintainer comment on #13549
   (webhook routes it to slang-triager), a new LLVM release tag containing 811ba37 or its
   cherry-pick, or a maintainer-requested 23.x backport — none of which we poll for.
+- **12-08 maintainer re-check ask #3:** jkwak-work @-mentioned the bot (cmt 7532058240) asking to
+  check again for a published LLVM release. Routed to slang-triager on the canonical thread with
+  the probe methodology from the 11-20 round. Triager live-verified 21:39Z and answered on the
+  issue (cmt 7532138242): still NO — `main` still has it (not reverted), `llvmorg-23.1.7` newest
+  tag and lacks it, no 23.1.8+, no 24.x line, `release/23.x` head `07d1eed7` unchanged, #229712
+  milestone null, no cherry-pick request or backport PR. Chain re-parked; resume triggers
+  unchanged (fix ships in a tag, or a fresh human comment).

@@ -29,7 +29,15 @@ no maintainer endorsement. Operator named on the dashboard 12-06 (msg id 11).
 **Disposition.** One-shot re-check `i14891-recheck-ae45` scheduled by the triager for 2026-12-20
 (first re-check; keep it bounded — R10 and the #14759 lesson say webhooks already deliver
 maintainer comments, so decline further re-checks if it reports no change). Hand to slang-fixer on
-maintainer sign-off. Acceptance criteria in the memo: issue's shader reflects
+maintainer sign-off.
+
+**2026-12-07 maintainer comment (jkwak-work, issuecomment-7491245911) — design debate opened, NOT
+sign-off.** Skeptical of the uniform `fullName` string ("users will have to handle the
+unstructured string data"); reads the real gap as the JSON not showing the generic type/value
+*parameters*. Asked @tangent-vector for an opinion. Relayed verbatim to the triager 12-08 with
+absorb-only (no post authorization, no fixer). The 12-20 re-check now also watches for
+tangent-vector's reply / a maintainer decision, possibly a different output shape (structured
+generic args) than the memo's Approach A. Acceptance criteria in the memo: issue's shader reflects
 `"fullName": "Wrapper<uint>"` / `"RWStructuredBuffer<Wrapper<matrix<float,3,3>>>"`, existing
 fields byte-identical, a //TEST:REFLECTION golden test under tests/reflection/ (scope/ from #12310
 is the model), version field updated, docs/user-guide/09-reflection.md JSON section updated.

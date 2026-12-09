@@ -35,10 +35,21 @@ baseline → zero after, post-migration failures a strict subset of baseline (st
 consumption 62→67, matching across two reviewer Release builds.
 
 **Park (12-04):** draft PR #14853, `pr: non-breaking`, jkwak-work auto-assigned shepherd (board-sync) +
-review-requested. Ready-flip → 12-07 weekly undraft list (plain ready row; confirm CI run 47311394732
-green at head before listing). Watchers CI-side post-authorization: dx12 wave-broadcast leg (first
-Windows execution) + the real nightly. No timer — maintainer-owned park, webhooks deliver; resume on
-human comment only.
+review-requested. ~~Ready-flip → 12-07 weekly undraft list~~ **superseded 12-08 by maintainer hold.**
+
+**Maintainer hold (12-08 21:46Z, issue cmt 7532265664):** jkwak-work cannot merge the error flip yet —
+many pre-change PRs still use the old format; he will wait a few more weeks until they drain. PR #14853
+stays DRAFT; **NO ready-flip** (row marked maintainer-deferred in the undraft ledger). One-shot drain
+re-check task `i14653-drain-recheck` ~2026-12-30; webhooks deliver any earlier engagement. Watchers CI-side post-merge: dx12 wave-broadcast leg (first
+Windows execution) + the real nightly. No other timer — maintainer-owned park.
+
+**12-08 21:47Z — conflict resolution on maintainer ask:** jkwak-work also commented on the PR
+("@nv-slang-bot resolve the merge conflict to the master branch"); fixer pushed merge commit
+`4ddefba73b` (plain merge, no rebase), taking master's category-free shape (#14867) with the branch's
+targets= content, fixing #14913's two-arg `reportError` vs the narrowed lambda, and converting 4 NEW
+old-format lines that landed on master since the base (the drain problem in action). Verified at the
+merge head: build green, unit 734/734, probes fire the new error; CI run 48173604461; ack reply
+issuecomment-7533048183; parked 5-bullet cmt 7029228482 reads maintainer-hold. Head is now 4ddefba73b.
 
 **Side-find:** `regenerate.py lint` fails with 2 findings-YAML parse errors on master (breaks the
 check-doc-gaps lint gate) — routed to slang-triager 09:46Z; pre-existing, out of PR scope.

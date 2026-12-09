@@ -15,8 +15,8 @@ rules) live in the runbook. **New entries append a `## tick NNN` section at the 
 pipeline gotcha goes to the matching [[orchestrator/tick-pitfalls/index.md]] stage file, a
 new false-positive shape to [[orchestrator/supervise-tick-false-positives.md]], a new
 blind spot to [[orchestrator/supervise-tick-blind-spots.md]] — not here.
-Compressed 12-02 / 12-03 / **12-06** (ticks 405–444 one line each; only the newest tick
-stays full). The move-verbatim-to-archive convention is **retired** (the ~8 KB
+Compressed 12-02 / 12-03 / 12-06 / **12-08** (ticks 405–450 to a few lines each; only the
+newest tick stays full). The move-verbatim-to-archive convention is **retired** (the ~8 KB
 [[orchestrator/supervise-tick-history-archive.md]] cannot absorb a block without crossing
 the same cap). When this file regrows, compress the oldest full sections the same way; a
 detail survives compression only if it is in no runbook / false-positives / pitfalls /
@@ -173,103 +173,128 @@ runbook pointer advanced 441 → 444 (siblings ran 442/443 without advancing it)
 
 ## tick 445 (12-05 23:00 gate escalate tick)
 
-tick445 = tick444 helpers unchanged, paths repointed, since= reset to
-2026-12-05T18:00, disp-overrides reset {}, nudged/real-updates reset [],
-notes carried + demoted (2 stale 🆕/🔼), prev-la from tick444/sessions2.json
-(11,178), lo-cache from tick444/payload3.json (all 2,646 chains). Warm pull
-~4 min; refetch 0; 11,179 sessions.
-Gate escalate slangpy-1260: TRUE positive, verified live — PR #1261 APPROVED
-(ccummingsNV) + CI 14/14 green + head 6/0 vs main; merge BLOCKED solely on
-requested reviews from jhelferty-nv (board-sync shepherd) + dshreiner-nv;
-reviewDecision=APPROVED stands, so tick-441's "push dismissed the approval"
-guess was WRONG (block = pending requested reviewers, not a dismissal) —
-note corrected, escalated to operator, added as the 23rd escalate-list key.
-0 nudges (must_nudge 0, cooldown 51) — clean reconciliation. 3 🔼 real
-(12136/12446/slangpy-1223), all traced to sibling-Main pause-queue intake
-dispositions of pr_ready_for_review webhooks on HUMAN PRs (jvepsalainen ×2,
-CI-babysitter sweep for 1223); #14883's gh-pr- session = the dispatching
-Main's own intake bubble (queued for paused approver) — NOT a new chain.
-CI: #12446 ✅→✅⤵️ BEHIND, #12136 fresh green run — no bot lanes moved, no
-CI nudge. AM sweep: 6 armed, all human-owned, unchanged. GC 958 GB (38.6%),
-REAP 14 / KEEP 82. **split.py m3 bug fixed this tick: `m3=''` meant b-overflow
-rows were never written to msg3.md — b=1 row (slangpy#1232) was silently
-dropped from chat; recovered from inline_rows.md and sent as part 3/3. m3 now
-composed from b when non-empty (tick-444 and earlier only escaped it because
-b=0).** Board 3 parts (92189/92191/92193); state _meta.tick=445; tracker
-appended (both guards OK). Runbook pointer advanced tick444 → tick445.
+slangpy-1260 escalate TRUE: PR #1261 APPROVED + CI 14/14 green, merge BLOCKED solely on
+pending requested reviewers (jhelferty-nv/dshreiner-nv) — tick-441's "push dismissed the
+approval" guess corrected; escalated to operator, added as the 23rd escalate-list key.
+0 nudges; 3 🔼 real (all sibling-Main pause-queue intake dispositions on human PRs).
+split.py m3 bug fixed (b-overflow rows silently dropped) →
+[[orchestrator/tick-pitfalls/state-merge.md]]. Board 3 parts; _meta.tick=445; pointer 444→445.
 
 ## tick 446 (12-06 10:00 gate nudge tick)
 
-tick446 = tick445 helpers unchanged, paths repointed, since= reset to
-2026-12-05T23:45, disp-overrides reset {}, nudged/real-updates reset [],
-notes carried + demoted (4 stale 🆕/🔼), prev-la from tick445/sessions2.json
-(11,179), lo-cache from tick445/payload3.json (all 2,646 chains). Warm pull
-~4 min; refetch_lo 0, refetch_none 0 (one "deeper" sess-1792038484337-jmv3wy,
-benign); 11,188 sessions both fetches (first fetch at --limit 10000 TRUNCATED
-at exactly 10,000 rows — the runbook's 20000 limit held).
-Gate nudge slang#14885: FALSE — our own nv-slang-bot[bot] Terminal docs filing
-by slang-discord-support (08:18Z filed-only intake disposition already in the
-session transcript; never journaled to state by the sibling) → disp-overrides
-`advisory:filed-only`, re-scan must_nudge 0. 3 🔼 real (14016 CI-yield webhook
-on follow-up #14050 re-dispatch 47612443420; 14334 ⏳→⏸️ priority yield;
-14752 new community compile-cost data comment 08:16Z). CI label churn:
-4 advisory chains dropped `(recheck)` ❌→❌ same run id; #14872/#14875 new
-draft-PR lanes ⏳ running; slangpy-1260 ✅⤵️→✅ (head current again; escalated
-item unchanged — still blocked on requested reviews). AM sweep down to 1 armed
-(slangpy#934, human). GC 1,019 GB (41.1%). Board 3 parts (92589/92591/92593),
-all verified byte-for-byte vs msg files; state _meta.tick=446; tracker
-appended (both guards OK). NEW plumbing pitfall recorded: `python3 botprs.py
-> botprs.json` clobbers the output — the script writes botprs.json itself and
-its stdout print lines flush at exit over the JSON head (botbind then fails
-"Expecting value: char 0"); redirect stdout to a log file, never to the
-script's own output file ([[orchestrator/tick-pitfalls/plumbing.md]]).
+Gate nudge #14885 FALSE (own bot Terminal docs filing, never journaled by the sibling →
+advisory:filed-only). 3 🔼 real. botprs.py self-clobber recurrence recorded in
+[[orchestrator/tick-pitfalls/plumbing.md]]. First sessions fetch TRUNCATED at exactly
+10,000 rows (runbook's 20000 limit held). Board 3 parts; _meta.tick=446.
 
 ## tick 447 (12-06 22:00 gate nudge tick)
 
-tick447 = tick446 helpers unchanged, paths repointed, since= reset to
-2026-12-06T10:00, disp-overrides reset {}, nudged/real-updates reset [],
-notes carried + demoted (4 stale 🆕/🔼), prev-la from tick446/sessions2.json
-(11,188), lo-cache from tick446/payload3.json (all 2,646 chains). Warm pull
-~5 min (2,652 chains); refetch 0/0 (same benign "deeper" sess-…-jmv3wy);
-sessions 11,206 both fetches.
-Gate nudge slangpy-1313: FALSE — "human spoke last" is the automated
-pr-board-sync-assignment notice (github-actions) + coderabbit summary, both
-non-nv-slang-bot so is_bot=false (tick-414/#14745 shape); disp-overrides
-`advisory:awaiting-maintainer-review`, re-scan must_nudge 0. Draft PR #1314
-healthy (nits applied, CI ✅, parked on maintainer + external aarch64
-nightly, recheck 12-08). 4 🔼 real (12392 community re-engage answered
-in-chain; 12446 human head push → CI ❌(recheck) BLOCKED, read-only surfaced
-only; 14408 fresh community repro after terminal advisory — maintainer owns;
-9643 bot community answer). 🆕 5: 14887/14890/14891 human issues (triagers
-live, recheck tasks on 14890/14891), 14889 our own bot verified filing from
-the #14887 analysis (filed-only), slangpy-1313. CI: #14053/#14334 ⏸️→⏳ window
-churn; #14887 new lane ⏳; slangpy-1260 ✅ standing escalation unchanged. AM
-sweep 0 armed (slangpy#934 dropped off). GC 1,002 GB (40.4%), REAP 8 / KEEP
-77. Note-writing pitfall hit once (self-caught before delivery): the 🆕/🔼
-marker must lead the NEXT cell (notes v[1]) for split.py's last-cell detection
-and board274 priority — putting it in v[0] rendered 0 new/upd in split.
-Board 3 parts (93159/93161/93163), verified byte-for-byte vs msg files;
-state _meta.tick=447; tracker appended (both guards OK); runbook pointer
-advanced tick446 → tick447.
+Gate nudge slangpy-1313 FALSE ("human spoke last" = automated pr-board-sync notice +
+coderabbit summary; tick-414/#14745 shape) → advisory:awaiting-maintainer-review. 4 🔼
+real; 🆕 5 (14889 = own bot verified filing from the #14887 analysis → filed-only).
+Note-marker pitfall (🆕/🔼 leads v[1], not v[0]) →
+[[orchestrator/tick-pitfalls/state-merge.md]]. Board 3 parts; _meta.tick=447; pointer 446→447.
 
 ## tick 449 (12-08 01:00 gate nudge tick)
 
-tick449 = tick448 helpers (sibling-run tick), paths repointed, since= reset to
-2026-12-07T10:00, disp-overrides reset {}, nudged/real-updates reset [],
-notes carried + demoted (2 stale 🆕/🔼), prev-la from tick448/sessions2.json
-(11,210), lo-cache from tick448/payload3.json (all 2,652 chains). Warm pull
-2,658 chains + mid-tick #14912 = 2,659; 11,265 sessions / 6,184 gh-issue at
-pull; refetch_lo 2 (incl. gate chain #14902), refetch_none 0. 🆕 7,
-🔼 13 real. Raw 10 nudge rows → 8 verified false positives + 2 real recovery
-(#14889/#14890); 4 further blind-spot/bookkeeping wakes (#14771/#14902/
-#14908/#14817). Six total messages, all landed + nudgedAt stamped; final
-must_nudge 0. #14890 posted its maintainer reply + cancelled stale recheck;
-#14771 proved DISTINCT, posted both artifacts + re-scoped Fixes→Relates;
-#14902/#14908 second provider failures → operator recovery, no more retries.
-CI 4 changes, zero CI nudges; AM sweep 3 human-owned; newly archived 5;
-#14840's existing postmortem learning recorded without duplication. GC 915 GB,
-coverage 16 ok / 2 paused. **split.py header bug fixed: m2 said 2/2 even when
-m3 non-empty; now rewrites to 2/3 when b is non-empty, verified idempotent
-byte-for-byte against the delivered files.** Board 3 parts (94995/94997/94999),
-state _meta.tick=449 + tracker appended (both guards OK); runbook pointer
-advanced tick447 → tick449 (tick448 was a sibling run).
+🆕 7, 🔼 13 real; 10 raw nudge rows → 8 verified false + 2 real recovery (#14889/#14890)
++ 4 blind-spot/bookkeeping wakes; 6 msgs landed + nudgedAt stamped. #14771 proved DISTINCT
+(artifacts posted, Fixes→Relates); #14902/#14908 second provider failures → operator
+recovery, no more retries. split.py header bug fixed (m2 2/2→2/3 when m3 non-empty) →
+[[orchestrator/tick-pitfalls/state-merge.md]]. Board 3 parts; _meta.tick=449; pointer
+447→449 (448 sibling-run).
+
+## tick 450 (12-08 16:31 gate nudge+escalate tick — recovered three died attempts)
+
+03:33/10:15/16:25 sessions all died mid-pipeline (state never saved, board never
+delivered); the run reused the pre-staged dir and refetched (11,358 sessions, --limit
+20000). disp-overrides: kept the curated 8 + added 10097/14889/14920 as
+advisory:operator-decision. Pitfall: a terminal:superseded override re-flagged 14118 as
+action=nudge → overlay the live state entry instead
+([[orchestrator/tick-pitfalls/state-merge.md]]). Two Main-group dispatch sessions
+provider-failed BEFORE routing (14917/14924); a supervisor nudge cannot reach a
+main-group session, so the tick completed the dispatches itself — the dispatch IS the
+nudge for that shape. 3 archived; CI 12 changes, 0 CI nudges. Board 3 parts;
+_meta.tick=450.
+
+## tick 451 (12-08 17:00 gate nudge tick — #14359 wake verification)
+
+tick451 = tick450 helpers, paths repointed, `since=` reset to 2026-12-08T16:31,
+disp-overrides reset, notes carried + demoted, prev-la from tick450/sessions4,
+lo-cache from tick450/payload3. Warm pull 2,666 chains / 6,206 sessions in
+~1.5 min; no new chains (tick450 already journaled the day's filings). Raw 3
+nudge rows → verified before sending: #14118 and #14359 had been woken during
+the post-450 recovery pass and already responded (14118 status comment PATCHed
+17:08Z; 14359 fixer resumed and is verifying kaizhangNV's pushed narrowing);
+slang-rhi#1010 was a `parked:` token false positive and was re-tokenized to
+`active:human-debate`. Final must_nudge 0; #14882's merged-PR validation wake
+(97393) is carried as the tick's in-flight recovery. Blind sweeps: moved 3,
+blind/runstop/killed/rl429/budget all clear; rl5xx shows recovered eval 429s
+only. AM sweep: `gh pr list` GraphQL 502'd 5× on slang; REST fallback found 4
+armed slang PRs, all human-owned (slangpy/rhi armed rows also human-owned) — no
+bot auto-merge repair. GC 883 GB free (35.6%), coverage fresh 16 ok / 2 paused,
+no gaps. Board 3 parts (97649/97651/97653); state _meta.tick=451 + tracker
+appended (both guards OK). Runbook pointer advanced tick450 → tick451.
+
+## tick 452 (12-08 18:00 gate nudge tick)
+
+Gate nudge list of 20 = the 11-16 redrive-wave "Sorry" rows resurfacing: scan.py's
+failed-turn limb (trumps every park except closed-by-us) re-armed on the stale
+lo-cache `last_outbound_text`. Pull: foreground run (nohup died with the 120 s
+shell again — foreground-with-long-timeout is the only working pattern).
+33 must_nudge, all provider-failure probes; verified each row's REAL newest
+outbound with `ncl sessions messages --reverse --limit 3` before sending (beware:
+`--reverse` lists newest first — m[-1] on the regex grabs the OLDEST of the
+window; take the FIRST match). 2 false positives from stale cache text corrected
+in payload5.json (14118: fixer Terminal bookkeeping landed 17:08Z; 14758: the
+"Sorry" was an INBOUND failureNotice, not our outbound) → re-scan 35 → 33.
+33 nudges sent = must_nudge ✓ (12 live groups incl. 3 to own main-group threads
+via to="orchestrator"; 21 queued into paused approver groups — queue file is the
+real re-dispatch mechanism; added the 2 missing entries slang#13032/#13050).
+#10097's fixer resumed 58 s after its probe. 2 🆕 own-bot Terminal filings
+(14929, 14932) → filed-only, no dispatch. AM sweep: GraphQL 502'd again → REST
+fallback (list pages filter draft=false, per-PR GET auto_merge) — 5 armed slang
+PRs all human/unapproved; nothing actionable. GC 871 GB free, clean. Board 3
+parts (98133/98135/98137); _meta.tick=452 + tracker appended (both guards OK).
+Runbook pointer advanced tick451 → tick452.
+
+## tick 456 (12-09 01:00 gate nudge+escalate tick)
+
+tick455 helpers, paths repointed, `since=` → 2026-12-08T22:15, disp-overrides reset,
+notes carried + demoted (6), lo-cache from tick455/payload3 (2,669 chains, ts:null
+included), prev-la from tick455/sessions2. botprs.py self-clobber RECURRED (stdout
+redirect again — 3rd time; consider deleting the `> botprs.json` from the runbook
+step): re-ran without redirect. Gate's 9 nudge flags ALL false the same way: the
+gate's incremental scan runs pre-botbind; full-pull botbind bound each to a live
+OPEN closer PR (verified all 9 with `gh pr view … closingIssuesReferences`) →
+awaiting_human/pr-open, must_nudge 0, sent 0 ✓. 23 escalate rows = standing
+escalate-list unchanged since tick 445, no re-presentation. Archived 2: #10097
+(our #14938 merged — no postmortem), #14896 (human #14935 same-day; postmortem
+learning: root cause was already in our triage brief — a never-expiring
+`advisory:` provider-recovery hold parked a same-day-fixable regression; holds on
+those should carry an R11 re-check). CI: 25 ❌-stale all awaiting_human → 0 CI
+nudges. AM sweep: 2 armed, both human DIRTY. Sweeps blind/killed/budget/rl429
+clean; moved.py 4 rows = 2 real 🔼 (#13330 R3 verdict, #14653 conflict resolved)
++ #14589 delivery artifact + slangpy#1223 babysitter. GC 844 GB free (34%),
+coverage fresh, 16 ok / 2 paused. Board 3 parts (100105/100107/100109);
+_meta.tick=456 + tracker appended (both guards OK).
+
+## tick 453 (12-08 20:00 gate nudge tick)
+
+Gate's 2 nudge rows both FALSE, verified against GitHub before any send:
+slang#14932 = own-bot Terminal docs filing → advisory:filed-only; slangpy#1313 =
+bot answered the filer's Jetson-Orin repro 18:55Z with an explicit handoff →
+active:human-debate (both via disp-overrides + re-scan; must_nudge 2 → 0,
+sent 0 = 0 ✓). 23 escalate rows = the standing escalate-list unchanged since
+tick 445, no re-presentation. Pull warm ~5 min (2,668 chains; 11,386 sessions,
+--limit 20000 headroom OK). botprs.py self-clobber recurrence: ran with
+`> botprs.json` redirect again — the script writes the file itself; stdout
+redirect truncates-then-overwrites the JSON head (fixed by re-running without
+redirect). #12339 PR-discovery artifact: pull returned pr:None while #12340 is
+still OPEN → art-override added, no state trust. Archived 2 (14359 our #14362
+merged; 14916 closed by human #14925 after our covered-by-#12218 disposition).
+CI: 25 ❌-stale all awaiting_human (parked on review) → 0 CI nudges. AM sweep:
+GraphQL worked this tick; 2 armed PRs both human-owned DIRTY. GC 843 GB free
+(34%), 16 ok / 2 paused, clean. Board 3 parts (98799/98801/98803);
+_meta.tick=453 + tracker appended (both guards OK). Runbook pointer advanced
+tick452 → tick453.

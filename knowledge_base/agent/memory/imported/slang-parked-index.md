@@ -34,13 +34,13 @@ See [[project_bot_workflows_permission]] for the permission gap itself.
 
 ## WOULD_APPROVE, awaiting merge
 
-[#12080 __grid_const__](project_12080_grid_constant_pivot_false_safe.md) · [#12109 SpecWorkList](project_12109_specialization_work_list_scratchdata.md) · [#11545 ByteBuf chunker](project_11545_bytebuffer_alignment_chunker_stack.md) · [#9580 assoc-type-export](project_9580_glsl_legalize_layout_mismatch.md) — #12131 waits; jkwak DEFERRED ~2 sprints
+[#12080 __grid_const__](project_12080_grid_constant_pivot_false_safe.md) · [#12109 SpecWorkList](project_12109_specialization_work_list_scratchdata.md) · [#9580 assoc-type-export](project_9580_glsl_legalize_layout_mismatch.md) — #12131 waits; jkwak DEFERRED ~2 sprints
 
 ## ✅ MERGED / CLOSED-TERMINAL
 
 Topic files on disk, greppable by number. **Re-engage only on a fresh human (non-bot) comment.**
 
-#12273 · #12265 · spy#1081 · #12244 · #12260 · #12285 · #12286 · #12268 · #12069 · spy#782 · spy#1072 · #12095 · #12219→#12263 · #12279→#12290 · #12270 · #12278→#12300 · #12276→#12288 · spy#1082 · spy#1075 · ⚠️#12226 CB-bindless→StorageBuf **RE-OPEN if unresolved** · [#12223→#12324](project_12223_debug_build_og_debuggability.md) our #12234 closed unmerged, skiminki's #12324 MERGED ⇒ #12223 auto-closed; NOTHING RESUMES (lessons in child: squash ⇒ never `--is-ancestor`; approval state is never read from a comments endpoint)
+#12273 · #12265 · spy#1081 · #12244 · #12260 · #12285 · #12286 · #12268 · #12069 · spy#782 · spy#1072 · #12095 · #12219→#12263 · #12279→#12290 · #12270 · #12278→#12300 · #12276→#12288 · spy#1082 · spy#1075 · [#11545 ByteBuf chunker](project_11545_bytebuffer_alignment_chunker_stack.md) all 3 PRs MERGED, issue closed by jkwak 2026-12-08 · ⚠️#12226 CB-bindless→StorageBuf **RE-OPEN if unresolved** · [#12223→#12324](project_12223_debug_build_og_debuggability.md) our #12234 closed unmerged, skiminki's #12324 MERGED ⇒ #12223 auto-closed; NOTHING RESUMES (lessons in child: squash ⇒ never `--is-ancestor`; approval state is never read from a comments endpoint)
 
 ## Misc long-tail pointers
 

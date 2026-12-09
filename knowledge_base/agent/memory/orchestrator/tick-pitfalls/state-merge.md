@@ -1,6 +1,6 @@
 ---
 type: runbook
-description: supervisor-state merge and scan pitfalls of the /supervise-issues tick — delta overcounting, key-by-key merge, mid-tick edits, bare-string values, hand-journaled chains, missed outbound (ticks 269-380).
+description: supervisor-state merge, scan and board-render pitfalls of the /supervise-issues tick — delta overcounting, key-by-key merge, mid-tick edits, bare-string values, hand-journaled chains, missed outbound, split.py multi-part composition (ticks 269-450).
 ---
 
 supervisor-state merge and scan quirks. Parent: [[orchestrator/supervise-tick-pull-pitfalls.md]].
@@ -29,3 +29,14 @@ supervisor-state merge and scan quirks. Parent: [[orchestrator/supervise-tick-pu
   the previous tick with richer entries than the carried copy; an over-shallow overwrite dropped their 14256/14263/
   14277/14278 updates and they had to be re-merged by hand. Carry the file, then diff it against the tick's fresh copy
   and keep the sibling entries that post-date the last tick.
+- **split.py multi-part board messages: compose `m3` from the b-overflow rows and rewrite the msg2 header** (ticks 445/449,
+  both fixed and verified byte-for-byte against the delivered files). `m3=''` meant b-overflow rows were never written to
+  msg3.md — a b=1 row (slangpy#1232) was silently dropped from chat and had to be recovered from inline_rows.md; and the
+  msg2 header said 2/2 even when m3 was non-empty (now rewritten to 2/3, idempotent). The byte-for-byte board check before
+  delivery is what catches this class — ticks 444 and earlier escaped only because b=0.
+- **The 🆕/🔼 marker must lead the NEXT cell (`v[1]`), not `v[0]`** (tick 447, self-caught before delivery): split.py's
+  last-cell detection and board274 priority read the marker from the next cell, so a marker in `v[0]` renders 0 new/upd
+  in the split.
+- **A `terminal:superseded` disp-override re-flags the chain as `action=nudge`** (tick 450, #14118): the override expires
+  the self-stop on an issue that is still open. Revert the override and overlay the live sibling-written state entry
+  (`lastState terminal`) at save time instead; archival happens next tick.

@@ -1,7 +1,7 @@
 ---
 type: chain
 title: slang#14466 — HLSL combined sampler GetDimensions/Load emit the sampler as an extra first argument
-description: Human (mertmayda) 11-16. Dup of the #13737/#10522/#11669 combined-sampler family; draft PR #13741 (fb36938e7) already fixes it. Triager dispatched on the canonical thread for dup-and-point triage; GitHub post parked behind the 11-16 auth outage.
+description: Human (mertmayda) 11-16. Dup of the #13737/#10522/#11669 combined-sampler family; PR #13741 head fixed it, but the PR was CLOSED UNMERGED 12-08 (maintainer read #13737's manual reporter close as fixed) — #14466 is open & unfixed again, awaiting the operator's reopen/resubmit/accept call. Triager dispatched on the canonical thread for dup-and-point triage; rung-4 hold on posting.
 tags: [hlsl, combined-texture-sampler, intrinsic, getdimensions, load, external]
 ---
 
@@ -17,14 +17,14 @@ Windows. Author references #11669 (WGSL counterpart, fixed v2026.16).
 
 Same combined-texture-sampler operand-shift family:
 - #11669 (WGSL `GetDimensions`) — fixed by #11816 (`$q` marker), merged 08-18, v2026.16. Terminal.
-- #13737 (HLSL `Load`/`GetDimensions`) — external dup filed 10-17, closed COMPLETED 10-18;
-  fix = draft PR **#13741** @`fb36938e7` (R4 APPROVE 10-29, `Fixes #13737/#10522/#14298`),
-  still draft as of the 11-07 re-check. Chain: [[13737-hlsl-combined-sampler-texture-only-ops.md]].
+- #13737 (HLSL `Load`/`GetDimensions`) — external dup filed 10-17, closed COMPLETED 10-18 (manual reporter
+  close, no fix landed); fix = PR **#13741** @`fb36938e7` (R4 APPROVE 10-29, `Fixes #13737/#10522/#14298/#14466`),
+  **CLOSED UNMERGED 12-08** — see the log. Chain: [[13737-hlsl-combined-sampler-texture-only-ops.md]].
 - #14298 (Metal dup) — triager-verified fixed at fb36938e7 11-04; `Fixes #14298` added to the PR body.
   Precedent dispatch: [[14298-metal-combined-sampler-load-subscript-arg-index.md]].
 
-#14466 is the expected steady drip of external reports on **release binaries** while #13741
-sits unmerged.
+#14466 is the expected steady drip of external reports on **release binaries** while the fix sits unmerged
+(PR #13741 closed unmerged 12-08; the branch is kept).
 
 ## Log
 - 11-16 — dispatched slang-triager on thread `gh-issue-shader-slang/slang-14466`:
@@ -69,3 +69,15 @@ sits unmerged.
   09:04); the merge-time auto-close is standard linkage, not an issue post. Not (b) — no bot
   comment on an assigned maintainer's issue; reporter is unblocked (own patch analysis) and the
   assignee knows the family. Triager chain closed pending a resume trigger.
+- 11-16 09:28Z — `Fixes #14466` landed in the #13741 body (fixer [Report]; the body had drifted
+  23 chars from the fixer's 09:01Z snapshot, so the line was re-derived from live state; verified
+  live by Main on 11-28). The chain's sole open item closed.
+- 11-28 15:00Z — #13741's `falcor-ci` approval gate hit its 30-day timeout (run 40897173994 failed,
+  all build/test jobs skipped — no code ran at fb36938). Escalated to the operator (dashboard):
+  approve the gate / re-dispatch / rebase. No answer before the close.
+- 12-08 18:29Z — **jkwak-work closed #13741 UNMERGED** (issuecomment-7526885538: "Closing because the
+  linked issue, #13737, is already closed." — that close was reporter Buriola's manual 10-18 one;
+  Main verified PR state, the comment and the #13737 timeline). **#14466 is open & unfixed again.**
+  The fix survives on the kept branch `fix/issue-13737` @fb36938e7. Escalated to the operator 12-08:
+  reopen / re-submit / accept. Rung-4 hold on the issue unchanged (jkwak-work assigned); resume on an
+  @mention or a maintainer/operator ask.

@@ -26,6 +26,18 @@ tags: [slang, cooperative-matrix, fp8, targets-all, require-enforcement, vulkan,
 - **Related:** #14690 (same mechanism, coverage-macos metal legs), #14766 (GLSL fp8 emitter ICE from
   the same sweep, filed separately), #14670/#14673 (coverage tracking), #14662/#14540 (interacting PRs).
 
+## Maintainer reevaluation (2026-12-08, resolved)
+
+jkwak-work commented 12-08: "I think this issue was resolved recently. Please reevaluate it with ToT
+and let me know if we can close it." Triager (owning chain) re-verified at ToT (master `dbc020ec2`,
+fresh Release rebuild, L40S): **close-able** — all 7 originally failing legs gone; #14849's target
+narrowing holds (fp8.slang vk PASSES; fp8-cuda* now `targets=cuda`, cuda legs fail locally only with
+the known CUDA_ERROR_INVALID_PTX host baseline, out of scope; CI-covered on SM80+ via #14838).
+**Residual not covered:** the m16n8k16 fp8 shape still compiles silently for Vulkan at ToT (no E36107)
+— the silent-empty-output hazard remains, adjacent to but distinct from open #14766. Reply posted
+(comment 7531757820) stating this explicitly; close / re-scope / fold-into-#14766 is jkwak-work's
+call. No fixer chain (maintainer owns the residual). Full report: /workspace/agent/reports/reeval-14767-2026-12-08.md.
+
 # Citations
 - https://github.com/shader-slang/slang/issues/14767
 - https://github.com/shader-slang/slang/issues/14690

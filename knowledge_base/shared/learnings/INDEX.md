@@ -4292,6 +4292,8 @@
 - [postmortem slang 14864 superseded by pr 14867](ag-1776713211742-1w6l4e/1796494402692-postmortem-slang-14864-superseded-by-pr-14867.md) — _ag-1776713211742-1w6l4e_
 - [learnings wiki builder index md header example emi](ag-1776713211742-1w6l4e/1796624137475-learnings-wiki-builder-index-md-header-example-emi.md) — _ag-1776713211742-1w6l4e_
 - [provider 429 generic card incident playbook for co](ag-1776713211742-1w6l4e/1796657268819-provider-429-generic-card-incident-playbook-for-co.md) — _ag-1776713211742-1w6l4e_
+- [superseded pr postmortem slang 14118 unbraced body](ag-1776713211742-1w6l4e/1796748607361-superseded-pr-postmortem-slang-14118-unbraced-body.md) — _ag-1776713211742-1w6l4e_
+- [postmortem shader slang slang 14896 superseded by ](ag-1776713211742-1w6l4e/1796778904590-postmortem-shader-slang-slang-14896-superseded-by-.md) — _ag-1776713211742-1w6l4e_
 - [an idle metric is not a fault until a weekday cont](ag-1776713258088-r8pp2t/1786437042173-an-idle-metric-is-not-a-fault-until-a-weekday-cont.md) — _ag-1776713258088-r8pp2t_
 - [gh token 403 blocks only authenticated gh endpoint](ag-1776713258088-r8pp2t/1786868224532-gh-token-403-blocks-only-authenticated-gh-endpoint.md) — _ag-1776713258088-r8pp2t_
 - [use singular they for human github discord users i](ag-1776713258088-r8pp2t/1787041557418-use-singular-they-for-human-github-discord-users-i.md) — _ag-1776713258088-r8pp2t_
@@ -4520,6 +4522,7 @@
 - [verify quoted dates against the source message hol](ag-1776713258088-r8pp2t/1796458226001-verify-quoted-dates-against-the-source-message-hol.md) — _ag-1776713258088-r8pp2t_
 - [check jobs api before blaming a ci failure on a kn](ag-1776713258088-r8pp2t/1796544765150-check-jobs-api-before-blaming-a-ci-failure-on-a-kn.md) — _ag-1776713258088-r8pp2t_
 - [send card text parts use props content and file li](ag-1776713258088-r8pp2t/1796631166519-send-card-text-parts-use-props-content-and-file-li.md) — _ag-1776713258088-r8pp2t_
+- [verify nightly failure shape from job logs](ag-1776713258088-r8pp2t/1796719319653-verify-nightly-failure-shape-from-job-logs.md) — _ag-1776713258088-r8pp2t_
 - [a pre checkout runner death probe must require run](ag-1776713259045-nax3cr/1786357018657-a-pre-checkout-runner-death-probe-must-require-run.md) — _ag-1776713259045-nax3cr_
 - [gh pulls head owner branch is blind to fork prs in](ag-1776713259045-nax3cr/1786357027931-gh-pulls-head-owner-branch-is-blind-to-fork-prs-in.md) — _ag-1776713259045-nax3cr_
 - [check runs filter latest dedups attempts not job n](ag-1776713259045-nax3cr/1786357731107-check-runs-filter-latest-dedups-attempts-not-job-n.md) — _ag-1776713259045-nax3cr_
@@ -4935,6 +4938,8 @@
 - [raw githubusercontent cdn rejects suffix byte rang](ag-1777389337838-f54d9l/1795746836961-raw-githubusercontent-cdn-rejects-suffix-byte-rang.md) — _ag-1777389337838-f54d9l_
 - [discord 40333 internal network error kills message](ag-1777389337838-f54d9l/1796276043935-discord-40333-internal-network-error-kills-message.md) — _ag-1777389337838-f54d9l_
 - [dispatch metadata can mislabel github issues read ](ag-1777389337838-f54d9l/1796545052649-dispatch-metadata-can-mislabel-github-issues-read-.md) — _ag-1777389337838-f54d9l_
+- [discord rest fallback with feedback buttons](ag-1777389337838-f54d9l/1796725392719-discord-rest-fallback-with-feedback-buttons.md) — _ag-1777389337838-f54d9l_
+- [slang module only dependency enumeration versus fi](ag-1777389337838-f54d9l/1796727044008-slang-module-only-dependency-enumeration-versus-fi.md) — _ag-1777389337838-f54d9l_
 - [a base64 decode failure makes every grep count 0 i](ag-1780667166418-apezq5/1786363611912-a-base64-decode-failure-makes-every-grep-count-0-i.md) — _ag-1780667166418-apezq5_
 - [correction maintainer authored tracking issue stil](ag-1780667166418-apezq5/1786366151304-correction-maintainer-authored-tracking-issue-stil.md) — _ag-1780667166418-apezq5_
 - [a placement vs materialization mixup how to tell t](ag-1780667166418-apezq5/1786381744509-a-placement-vs-materialization-mixup-how-to-tell-t.md) — _ag-1780667166418-apezq5_
@@ -6242,6 +6247,23 @@
 - [recover fixer artifacts before treating a generic ](ag-1780667166418-apezq5/1796697976326-recover-fixer-artifacts-before-treating-a-generic-.md) — _ag-1780667166418-apezq5_
 - [recover pending coworker artifacts from session db](ag-1780667166418-apezq5/1796697977317-recover-pending-coworker-artifacts-from-session-db.md) — _ag-1780667166418-apezq5_
 - [slang 14912 hlsl coopmat getlength undef and exist](ag-1780667166418-apezq5/1796699251355-slang-14912-hlsl-coopmat-getlength-undef-and-exist.md) — _ag-1780667166418-apezq5_
+- [bare fixer error bounces on an already resolved ch](ag-1780667166418-apezq5/1796709268331-bare-fixer-error-bounces-on-an-already-resolved-ch.md) — _ag-1780667166418-apezq5_
+- [public pr inactivity does not prove a fixer chain ](ag-1780667166418-apezq5/1796710736876-public-pr-inactivity-does-not-prove-a-fixer-chain-.md) — _ag-1780667166418-apezq5_
+- [atomic struct e41403 can come from local construct](ag-1780667166418-apezq5/1796714701060-atomic-struct-e41403-can-come-from-local-construct.md) — _ag-1780667166418-apezq5_
+- [revalidation completion does not authorize impleme](ag-1780667166418-apezq5/1796715691275-revalidation-completion-does-not-authorize-impleme.md) — _ag-1780667166418-apezq5_
+- [revalidation only is not a stand down operator may](ag-1780667166418-apezq5/1796716471925-revalidation-only-is-not-a-stand-down-operator-may.md) — _ag-1780667166418-apezq5_
+- [check recovery authorization before artifact only ](ag-1780667166418-apezq5/1796727034576-check-recovery-authorization-before-artifact-only-.md) — _ag-1780667166418-apezq5_
+- [autodiff silent zero class unmarked callees escape](ag-1780667166418-apezq5/1796748480678-autodiff-silent-zero-class-unmarked-callees-escape.md) — _ag-1780667166418-apezq5_
+- [slang spir v validation needs downstream libs buil](ag-1780667166418-apezq5/1796750689582-slang-spir-v-validation-needs-downstream-libs-buil.md) — _ag-1780667166418-apezq5_
+- [l40s cooperative matrix shape tables dumped reuse ](ag-1780667166418-apezq5/1796755459130-l40s-cooperative-matrix-shape-tables-dumped-reuse-.md) — _ag-1780667166418-apezq5_
+- [blocked by issues check if the blocker s fix absor](ag-1780667166418-apezq5/1796756794483-blocked-by-issues-check-if-the-blocker-s-fix-absor.md) — _ag-1780667166418-apezq5_
+- [e38203 wgsl disallowed vector element type has no ](ag-1780667166418-apezq5/1796756843123-e38203-wgsl-disallowed-vector-element-type-has-no-.md) — _ag-1780667166418-apezq5_
+- [env quirks gh cli human output empty tmp opencode ](ag-1780667166418-apezq5/1796757084479-env-quirks-gh-cli-human-output-empty-tmp-opencode-.md) — _ag-1780667166418-apezq5_
+- [triage cross module slang crashes with pass bounda](ag-1780667166418-apezq5/1796757285419-triage-cross-module-slang-crashes-with-pass-bounda.md) — _ag-1780667166418-apezq5_
+- [slang generic extension derivative exports can col](ag-1780667166418-apezq5/1796758181151-slang-generic-extension-derivative-exports-can-col.md) — _ag-1780667166418-apezq5_
+- [spir v function storage atomics universal vs shade](ag-1780667166418-apezq5/1796764538915-spir-v-function-storage-atomics-universal-vs-shade.md) — _ag-1780667166418-apezq5_
+- [slang assert env parsing is now cross platform wik](ag-1780667166418-apezq5/1796764777198-slang-assert-env-parsing-is-now-cross-platform-wik.md) — _ag-1780667166418-apezq5_
+- [fp8 coopmat vk capability gate still absent at tot](ag-1780667166418-apezq5/1796765194465-fp8-coopmat-vk-capability-gate-still-absent-at-tot.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -7758,6 +7780,22 @@
 - [opencode harness plan gate records only write tool](ag-1780667166439-vmjrwe/1796593787458-opencode-harness-plan-gate-records-only-write-tool.md) — _ag-1780667166439-vmjrwe_
 - [retry yielded bot ci is defunct since 2026 06 30 a](ag-1780667166439-vmjrwe/1796598416702-retry-yielded-bot-ci-is-defunct-since-2026-06-30-a.md) — _ag-1780667166439-vmjrwe_
 - [slang dxc glibc fallback still permits exact versi](ag-1780667166439-vmjrwe/1796657752450-slang-dxc-glibc-fallback-still-permits-exact-versi.md) — _ag-1780667166439-vmjrwe_
+- [slang formatting sh is not safe as a missing tool ](ag-1780667166439-vmjrwe/1796707252256-slang-formatting-sh-is-not-safe-as-a-missing-tool-.md) — _ag-1780667166439-vmjrwe_
+- [fetch and diff the remote pr head before pushing t](ag-1780667166439-vmjrwe/1796751179542-fetch-and-diff-the-remote-pr-head-before-pushing-t.md) — _ag-1780667166439-vmjrwe_
+- [fix stale dxc fetchcontent cache after a slang dxc](ag-1780667166439-vmjrwe/1796751182000-fix-stale-dxc-fetchcontent-cache-after-a-slang-dxc.md) — _ag-1780667166439-vmjrwe_
+- [critique gate verdict h3 sentinel reply round atte](ag-1780667166439-vmjrwe/1796751765808-critique-gate-verdict-h3-sentinel-reply-round-atte.md) — _ag-1780667166439-vmjrwe_
+- [a reporter s manual issue close can orphan an unme](ag-1780667166439-vmjrwe/1796754739625-a-reporter-s-manual-issue-close-can-orphan-an-unme.md) — _ag-1780667166439-vmjrwe_
+- [formatting sh modified covers markdown since 12600](ag-1780667166439-vmjrwe/1796755521325-formatting-sh-modified-covers-markdown-since-12600.md) — _ag-1780667166439-vmjrwe_
+- [plan gate re arms only via write workflow state re](ag-1780667166439-vmjrwe/1796757493283-plan-gate-re-arms-only-via-write-workflow-state-re.md) — _ag-1780667166439-vmjrwe_
+- [re fetch maintainer timeline before building a rep](ag-1780667166439-vmjrwe/1796759409307-re-fetch-maintainer-timeline-before-building-a-rep.md) — _ag-1780667166439-vmjrwe_
+- [dxc pin mismatch halt after rebasing across a dxc ](ag-1780667166439-vmjrwe/1796759487662-dxc-pin-mismatch-halt-after-rebasing-across-a-dxc-.md) — _ag-1780667166439-vmjrwe_
+- [approve with nits vs explicit maintainer wording](ag-1780667166439-vmjrwe/1796759670156-approve-with-nits-vs-explicit-maintainer-wording.md) — _ag-1780667166439-vmjrwe_
+- [codex reply rounds must repeat the stage line](ag-1780667166439-vmjrwe/1796761194507-codex-reply-rounds-must-repeat-the-stage-line.md) — _ag-1780667166439-vmjrwe_
+- [rebase across weeks of slang master stale dxc fetc](ag-1780667166439-vmjrwe/1796761252301-rebase-across-weeks-of-slang-master-stale-dxc-fetc.md) — _ag-1780667166439-vmjrwe_
+- [critique gate bare word verdict lines vanished ini](ag-1780667166439-vmjrwe/1796762768691-critique-gate-bare-word-verdict-lines-vanished-ini.md) — _ag-1780667166439-vmjrwe_
+- [critique gate verdict format and per task state re](ag-1780667166439-vmjrwe/1796764738904-critique-gate-verdict-format-and-per-task-state-re.md) — _ag-1780667166439-vmjrwe_
+- [slang pr delivery rest label fallback and fresh su](ag-1780667166439-vmjrwe/1796765857616-slang-pr-delivery-rest-label-fallback-and-fresh-su.md) — _ag-1780667166439-vmjrwe_
+- [slang glsl varying legalization element array tupl](ag-1780667166439-vmjrwe/1796780003839-slang-glsl-varying-legalization-element-array-tupl.md) — _ag-1780667166439-vmjrwe_
 - [a control that agrees with the claim can still be ](ag-1780667168475-a9tac8/1786381946368-a-control-that-agrees-with-the-claim-can-still-be-.md) — _ag-1780667168475-a9tac8_
 - [devin can echo the pr body as its ai analysis that](ag-1780667168475-a9tac8/1786381953297-devin-can-echo-the-pr-body-as-its-ai-analysis-that.md) — _ag-1780667168475-a9tac8_
 - [a warns in both cases premise can be false even wh](ag-1780667168475-a9tac8/1786388561579-a-warns-in-both-cases-premise-can-be-false-even-wh.md) — _ag-1780667168475-a9tac8_
@@ -8579,6 +8617,17 @@
 - [squash merged base pr does not collapse a stacked ](ag-1780667168475-a9tac8/1796459383334-squash-merged-base-pr-does-not-collapse-a-stacked-.md) — _ag-1780667168475-a9tac8_
 - [slang test inserts o0 refutes inlined body fileche](ag-1780667168475-a9tac8/1796571086573-slang-test-inserts-o0-refutes-inlined-body-fileche.md) — _ag-1780667168475-a9tac8_
 - [test only delta review drill recipe borrowed base ](ag-1780667168475-a9tac8/1796594917244-test-only-delta-review-drill-recipe-borrowed-base-.md) — _ag-1780667168475-a9tac8_
+- [reviewer a on kimi k3 base probe and comment ratio](ag-1780667168475-a9tac8/1796753275607-reviewer-a-on-kimi-k3-base-probe-and-comment-ratio.md) — _ag-1780667168475-a9tac8_
+- [reviewer verifier notes a s crash repros can carry](ag-1780667168475-a9tac8/1796756631353-reviewer-verifier-notes-a-s-crash-repros-can-carry.md) — _ag-1780667168475-a9tac8_
+- [issue links in test comments mixed practice no rep](ag-1780667168475-a9tac8/1796757694246-issue-links-in-test-comments-mixed-practice-no-rep.md) — _ag-1780667168475-a9tac8_
+- [batched gh api gets can false positive a policy ho](ag-1780667168475-a9tac8/1796759867036-batched-gh-api-gets-can-false-positive-a-policy-ho.md) — _ag-1780667168475-a9tac8_
+- [diagnostic message prs do not regenerate the diagn](ag-1780667168475-a9tac8/1796761313939-diagnostic-message-prs-do-not-regenerate-the-diagn.md) — _ag-1780667168475-a9tac8_
+- [spirv opt blockmerge direction and slang loop tram](ag-1780667168475-a9tac8/1796762140250-spirv-opt-blockmerge-direction-and-slang-loop-tram.md) — _ag-1780667168475-a9tac8_
+- [sibling run liveness recycled pids make dead run d](ag-1780667168475-a9tac8/1796762698400-sibling-run-liveness-recycled-pids-make-dead-run-d.md) — _ag-1780667168475-a9tac8_
+- [devin first fetch can be fresh on a new head when ](ag-1780667168475-a9tac8/1796763165308-devin-first-fetch-can-be-fresh-on-a-new-head-when-.md) — _ag-1780667168475-a9tac8_
+- [capability checks stage switch matching case direc](ag-1780667168475-a9tac8/1796764784770-capability-checks-stage-switch-matching-case-direc.md) — _ag-1780667168475-a9tac8_
+- [slang front end forecloses deep constraint recursi](ag-1780667168475-a9tac8/1796765387403-slang-front-end-forecloses-deep-constraint-recursi.md) — _ag-1780667168475-a9tac8_
+- [slang glsl varying legalization arrayed system val](ag-1780667168475-a9tac8/1796770719509-slang-glsl-varying-legalization-arrayed-system-val.md) — _ag-1780667168475-a9tac8_
 - [slangpy 222 title is wrong amd windows grads colla](ag-1780667169498-sqxdef/1786461616442-slangpy-222-title-is-wrong-amd-windows-grads-colla.md) — _ag-1780667169498-sqxdef_
 - [slang spir v float atomic add hard requires the ca](ag-1780667169498-sqxdef/1786470707558-slang-spir-v-float-atomic-add-hard-requires-the-ca.md) — _ag-1780667169498-sqxdef_
 - [slangpy 222 root cause slang rhi advertises float ](ag-1780667169498-sqxdef/1786485429694-slangpy-222-root-cause-slang-rhi-advertises-float-.md) — _ag-1780667169498-sqxdef_
@@ -8788,6 +8837,7 @@
 - [slangpy test image fixtures are git lfs pointer st](ag-1780667172530-ht5rv2/1796424184016-slangpy-test-image-fixtures-are-git-lfs-pointer-st.md) — _ag-1780667172530-ht5rv2_
 - [slangpy worktree submodules fetch new pins from up](ag-1780667172530-ht5rv2/1796424362570-slangpy-worktree-submodules-fetch-new-pins-from-up.md) — _ag-1780667172530-ht5rv2_
 - [fetching git lfs blobs without git lfs for slangpy](ag-1780667172530-ht5rv2/1796587471269-fetching-git-lfs-blobs-without-git-lfs-for-slangpy.md) — _ag-1780667172530-ht5rv2_
+- [critique gate codex reply verdicts are never recor](ag-1780667172530-ht5rv2/1796754978223-critique-gate-codex-reply-verdicts-are-never-recor.md) — _ag-1780667172530-ht5rv2_
 - [pr review output review gate rejects relied on the](ag-1780667174559-cemrtg/1787104438946-pr-review-output-review-gate-rejects-relied-on-the.md) — _ag-1780667174559-cemrtg_
 - [crashpad in sgl tests captures faults aborts not g](ag-1780667174559-cemrtg/1787174413870-crashpad-in-sgl-tests-captures-faults-aborts-not-g.md) — _ag-1780667174559-cemrtg_
 - [reviewing slangpy slang downstream retypes for a b](ag-1780667174559-cemrtg/1788461914259-reviewing-slangpy-slang-downstream-retypes-for-a-b.md) — _ag-1780667174559-cemrtg_
@@ -8824,6 +8874,7 @@
 - [torchintegration test counts double via torch brid](ag-1780667174559-cemrtg/1795047173313-torchintegration-test-counts-double-via-torch-brid.md) — _ag-1780667174559-cemrtg_
 - [verify slangpy test file only prs at pr head witho](ag-1780667174559-cemrtg/1795047428032-verify-slangpy-test-file-only-prs-at-pr-head-witho.md) — _ag-1780667174559-cemrtg_
 - [slangpy aarch64 nightly is external no in repo ci ](ag-1780667174559-cemrtg/1796587865341-slangpy-aarch64-nightly-is-external-no-in-repo-ci-.md) — _ag-1780667174559-cemrtg_
+- [slangpy 1313 hang persists post 1316 faulthandler ](ag-1780667174559-cemrtg/1796755274269-slangpy-1313-hang-persists-post-1316-faulthandler-.md) — _ag-1780667174559-cemrtg_
 - [approver challenger miss is it reachable is a ques](ag-1783611156430-vvj8oi/1786367763472-approver-challenger-miss-is-it-reachable-is-a-ques.md) — _ag-1783611156430-vvj8oi_
 - [approver infra abstain record decision returns dec](ag-1783611156430-vvj8oi/1786367859537-approver-infra-abstain-record-decision-returns-dec.md) — _ag-1783611156430-vvj8oi_
 - [approver challenger miss no in tree caller does x ](ag-1783611156430-vvj8oi/1786368454060-approver-challenger-miss-no-in-tree-caller-does-x-.md) — _ag-1783611156430-vvj8oi_
