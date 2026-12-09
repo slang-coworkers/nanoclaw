@@ -192,7 +192,12 @@ capacity is back: the nudge is the probe. If the model still fails, the session 
 next flag nudges it again; once it answers, the chain resumes with no human step. scan.py flags such
 a chain whatever disposition a prior tick recorded (only `closed-by-us` holds it), and flags it again
 only when the nudged turn fails too. A memory note or learning that says to hold a chain "until
-provider capacity is restored" does not apply.
+provider capacity is restored" does not apply. The gate reads such a row from the session's outbound
+table, so an outbound cache carried from an earlier tick cannot clear it: check it with
+`ncl sessions messages <session> --reverse --limit 1` (the first row is the newest) and nudge when that
+row is the notice. When `summary.recent_failed_turns` is 5 or more, open the board with one line,
+"Model failing fleet-wide: N chains failed in the last hour, first at HH:MM UTC" (from
+`first_recent_failure_at`), so the operator sees one cause; the nudges still go out.
 
 **[MUST] Fails-loudly reconciliation.** After the nudge pass, count the nudges you actually sent this
 tick and compare to `summary.must_nudge` from `scan.py`. If `sent_nudges != must_nudge`, the tick is

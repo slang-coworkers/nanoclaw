@@ -824,9 +824,13 @@ describe('fix report / review request waits for the explanation comment refresh'
 
   /** Drive the real receipt writer, as the PostToolUse hook would. */
   function postToolUse(command: string, stdout: string, stderr = ''): void {
+    // The hook's background CodeRabbit review request finds a `gh` that fails, so it stays offline.
+    const bin = path.join(tmpRoot, 'bin');
+    fs.mkdirSync(bin, { recursive: true });
+    fs.writeFileSync(path.join(bin, 'gh'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
     const proc = spawnSync('bash', [AUTO_MAP], {
       input: JSON.stringify({ tool_name: 'Bash', tool_input: { command }, tool_response: { stdout, stderr } }),
-      env: { PATH: process.env.PATH || '', EXPLAIN_DIFF_STATE_FILE: explainStateFile },
+      env: { PATH: `${bin}${path.delimiter}${process.env.PATH || ''}`, EXPLAIN_DIFF_STATE_FILE: explainStateFile },
       encoding: 'utf-8',
     });
     expect(proc.status).toBe(0);
