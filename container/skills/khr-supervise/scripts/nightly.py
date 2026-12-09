@@ -72,6 +72,16 @@ COMPARED = (
 )
 SAME = ("match", "codex-judged-same")
 DIFFERENT = ("mismatch", "codex-judged-different")
+# Every status the shadow report can carry; anything else becomes "unknown".
+SHADOW_STATUSES = frozenset(
+    COMPARED + ("eric-pending", "ours-pending", "eric-only", "ours-only", "uncompared")
+)
+# Every status a job's outcome.json can carry (khr-implement finish step).
+OUTCOME_STATUSES = frozenset(
+    ("complete", "complete-with-incidents", "no-change", "blocked", "rejected")
+)
+DIMENSIONS = ("outcome", "repos", "files", "identifiers", "tests")
+COUNT_KEY = re.compile(r"^[a-z][a-z-]{0,39}$")
 N1_DAYS, N2_COMPARED, N2_LIVE, N3_TAIL, N3_DAYS = 14, 30, 10, 10, 7
 N4_MIN, N5_MAX = 0.80, 0.15
 # Fixed codes for blocked or failed jobs. The text itself is never copied.
@@ -94,6 +104,44 @@ REASONS = (
 
 class ConfigError(ValueError):
     pass
+
+
+def as_id(value: Any) -> int | None:
+    """An id from a tool's JSON: a non-negative int, or None. Never text."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, int) and value >= 0:
+        return value
+    if isinstance(value, str) and value.isdigit() and len(value) <= 15:
+        return int(value)
+    return None
+
+
+def as_enum(value: Any, allowed: frozenset[str]) -> str:
+    return value if isinstance(value, str) and value in allowed else "unknown"
+
+
+def as_count(value: Any) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def as_counts(value: Any) -> dict[str, int]:
+    if not isinstance(value, dict):
+        return {}
+    return {
+        k: v
+        for k, v in value.items()
+        if isinstance(k, str) and COUNT_KEY.match(k) and as_count(v) is not None
+    }
+
+
+def as_ts(value: Any) -> str | None:
+    ts = parse_ts(value)
+    return iso(ts) if ts else None
+
+
+def as_job(value: Any) -> str | None:
+    return value if isinstance(value, str) and JOB_ID.match(value) else None
 
 
 def now_utc() -> datetime:
@@ -265,30 +313,39 @@ def intake_section(cfg: dict) -> dict[str, Any]:
         st = json.loads(out)
     except ValueError:
         return {"state": "error", "reason": "intake status is not JSON"}
+    if not isinstance(st, dict):
+        return {"state": "error", "reason": "intake status is not an object"}
     polls = {}
-    for pid, row in (st.get("lastPoll") or {}).items():
-        if isinstance(row, dict):
-            polls[str(pid)] = {
-                "lastOk": row.get("lastOk"),
-                "failures": row.get("failures") or 0,
+    last_poll = st.get("lastPoll")
+    for pid, row in (last_poll if isinstance(last_poll, dict) else {}).items():
+        if isinstance(row, dict) and as_id(pid) is not None:
+            polls[str(as_id(pid))] = {
+                "lastOk": as_ts(row.get("lastOk")),
+                "failures": as_count(row.get("failures")) or 0,
                 "hasError": bool(row.get("lastError")),
             }
+    raw_needs = st.get("needsOperator")
     needs = [
-        {k: r.get(k) for k in ("project_id", "note_id", "job_id", "updated_at")}
-        for r in st.get("needsOperator") or []
+        {
+            "project_id": as_id(r.get("project_id")),
+            "note_id": as_id(r.get("note_id")),
+            "job_id": as_job(r.get("job_id")),
+            "updated_at": as_ts(r.get("updated_at")),
+        }
+        for r in (raw_needs if isinstance(raw_needs, list) else [])
         if isinstance(r, dict)
     ]
     return {
         "state": "ok",
-        "activationAfter": st.get("activationAfter"),
-        "counts": st.get("counts") or {},
-        "queued": st.get("queued"),
+        "activationAfter": as_ts(st.get("activationAfter")),
+        "counts": as_counts(st.get("counts")),
+        "queued": as_count(st.get("queued")),
         "lastPoll": polls,
         "pollErrors": sorted(
             p for p, r in polls.items() if r["hasError"] or r["failures"]
         ),
         "needsOperator": needs,
-        "pendingReplies": st.get("pendingReplies"),
+        "pendingReplies": as_count(st.get("pendingReplies")),
     }
 
 
@@ -322,20 +379,23 @@ def shadow_section(cfg: dict) -> dict[str, Any]:
     for row in report["pairs"]:
         if not isinstance(row, dict):
             continue
+        if not isinstance(row, dict):
+            continue
         ours = row.get("ours") if isinstance(row.get("ours"), dict) else {}
         dims = row.get("dimensions") if isinstance(row.get("dimensions"), dict) else {}
+        status = as_enum(row.get("status"), SHADOW_STATUSES)
+        # The differing dimension is the one the comparison decided on; the
+        # other dimensions in the row may well match. Its name only, never values.
+        decided = dims.get("decidedBy")
         pairs.append(
             {
-                "projectId": row.get("projectId"),
-                "noteId": row.get("noteId"),
-                "status": row.get("status"),
+                "projectId": as_id(row.get("projectId")),
+                "noteId": as_id(row.get("noteId")),
+                "status": status,
                 "final": bool(row.get("final")),
-                "job": ours.get("job") if isinstance(ours.get("job"), str) else None,
-                # Dimension names only (outcome, repos, files, ...), never values.
-                "dimensions": sorted(
-                    k for k, v in dims.items() if k != "decidedBy" and v is not None
-                )
-                if row.get("status") in DIFFERENT
+                "job": as_job(ours.get("job")),
+                "dimensions": [decided]
+                if status in DIFFERENT and decided in DIMENSIONS
                 else [],
                 "reasonCount": len(row.get("reasons") or []),
             }
@@ -345,7 +405,11 @@ def shadow_section(cfg: dict) -> dict[str, Any]:
     return {
         "state": state,
         "runExit": rc,
-        "counts": report.get("counts") or {},
+        "counts": {
+            k: v
+            for k, v in as_counts(report.get("counts")).items()
+            if k in SHADOW_STATUSES
+        },
         "pairs": pairs,
     }
 
@@ -404,7 +468,7 @@ def audit_section(cfg: dict) -> dict[str, Any]:
     if proc.returncode != 0:
         return {"state": "unknown", "reason": f"audit command exit {proc.returncode}"}
     host = cfg["gitlabHost"].lower()
-    writes = gitlab = 0
+    writes = gitlab = fetches = 0
     for line in proc.stdout.decode("utf-8", "replace").splitlines():
         try:
             rec = json.loads(line)
@@ -415,20 +479,28 @@ def audit_section(cfg: dict) -> dict[str, Any]:
         gitlab += 1
         method = str(rec.get("method", "")).upper()
         path = str(rec.get("path", ""))
-        # A read-only fetch is a POST to git-upload-pack (PORT.md); it is not a write.
-        if method != "GET" and not (
-            method == "POST" and path.endswith("/git-upload-pack")
-        ):
+        # A read-only fetch is a POST to git-upload-pack (PORT.md go-live list).
+        # It is counted on its own, so the operator sees it, and not as a write.
+        if method == "POST" and path.endswith("/git-upload-pack"):
+            fetches += 1
+        elif method != "GET":
             writes += 1
-    return {"state": "ok", "gitlabRequests": gitlab, "nonGetWrites": writes}
+    return {
+        "state": "ok",
+        "gitlabRequests": gitlab,
+        "nonGetWrites": writes,
+        "uploadPackPosts": fetches,
+    }
 
 
 # --- jobs -----------------------------------------------------------------------
 
 
-def reason_code(text: str | None) -> str:
+def reason_code(text: Any) -> str:
     if not text:
         return "unspecified"
+    if not isinstance(text, str):
+        return "other"
     for code, pattern in REASONS:
         if pattern.search(text):
             return code
@@ -459,8 +531,13 @@ def jobs_section(cfg: dict, since: datetime | None, now: datetime) -> dict[str, 
         return {"state": "error", "reason": "jobs path is not a directory", "jobs": []}
     jobs = []
     stuck_after = cfg["stuckHours"] * 3600
-    with os.scandir(root) as it:
-        entries = sorted((e for e in it if JOB_ID.match(e.name)), key=lambda e: e.name)
+    try:
+        with os.scandir(root) as it:
+            entries = sorted(
+                (e for e in it if JOB_ID.match(e.name)), key=lambda e: e.name
+            )
+    except OSError:
+        return {"state": "error", "reason": "jobs directory unreadable", "jobs": []}
     for entry in entries:
         if not entry.is_dir(follow_symlinks=False):
             continue
@@ -476,7 +553,7 @@ def jobs_section(cfg: dict, since: datetime | None, now: datetime) -> dict[str, 
         changed_at = job_mtime(job_root)
         age = now.timestamp() - changed_at if changed_at else None
         if isinstance(outcome, dict) and isinstance(outcome.get("status"), str):
-            status = outcome["status"]
+            status = as_enum(outcome["status"], OUTCOME_STATUSES)
             reason = (
                 reason_code(
                     report.get("blockedReason") if isinstance(report, dict) else None
@@ -515,7 +592,8 @@ def bars(
     modes = {j["job"]: j["mode"] for j in jobs.get("jobs", [])}
     pairs = [p for p in shadow.get("pairs", []) if p.get("status") in COMPARED]
     for p in pairs:
-        p["mode"] = modes.get(p.get("job") or "", "live" if p.get("job") else "unknown")
+        # A pair whose job dir is gone or unreadable is "unknown", never live.
+        p["mode"] = modes.get(p.get("job") or "", "unknown")
     live = sum(1 for p in pairs if p["mode"] == "live")
     replay = sum(1 for p in pairs if p["mode"] == "replay")
     same = sum(1 for p in pairs if p["status"] in SAME)
@@ -537,6 +615,7 @@ def bars(
             "replay": replay,
             "need": N2_COMPARED,
             "needLive": N2_LIVE,
+            "unknownMode": len(pairs) - live - replay,
             "met": len(pairs) >= N2_COMPARED and live >= N2_LIVE,
         },
         "N3": {
@@ -562,6 +641,7 @@ def bars(
         },
         "N7": {
             "nonGetWrites": audit.get("nonGetWrites"),
+            "uploadPackPosts": audit.get("uploadPackPosts"),
             "need": 0,
             "met": audit.get("nonGetWrites") == 0
             if audit.get("state") == "ok"
@@ -615,6 +695,8 @@ def attention(report: dict) -> list[str]:
         items.append(
             f"needs operator: project {row.get('project_id')} note {row.get('note_id')}"
         )
+    if report["jobs"].get("state") != "ok":
+        items.append("jobs directory could not be read")
     if report["shadow"].get("state") != "ok":
         items.append("shadow comparison did not complete")
     for p in report["shadow"].get("pairs", []):
@@ -641,12 +723,17 @@ def render_md(report: dict) -> str:
         f"# khr stage A nightly, {report['generatedAt']}",
         "",
         f"- N1 day {b['N1']['days']} of {b['N1']['need']}",
-        f"- N2 compared {b['N2']['compared']} of {b['N2']['need']} (live {b['N2']['live']}, replay {b['N2']['replay']}; live needed {b['N2']['needLive']})",
+        f"- N2 compared {b['N2']['compared']} of {b['N2']['need']} (live {b['N2']['live']}, replay {b['N2']['replay']}, job unknown {b['N2']['unknownMode']}; live needed {b['N2']['needLive']})",
         f"- N3 mismatches in the last {b['N3']['tail']}: {b['N3']['mismatchesInTail']}",
         f"- N4 match rate: {b['N4']['matchRate']} (need {b['N4']['need']})",
         f"- N5 undecided share: {b['N5']['undecidedShare']} (max {b['N5']['need']})",
         f"- N6 source-only (missed): {b['N6']['ericOnly']}",
-        f"- N7 non-GET GitLab requests: {b['N7']['nonGetWrites'] if b['N7']['state'] == 'ok' else 'unknown'}",
+        f"- N7 non-GET GitLab requests: {b['N7']['nonGetWrites'] if b['N7']['state'] == 'ok' else 'unknown'}"
+        + (
+            f" (read-only upload-pack fetches apart: {b['N7']['uploadPackPosts']})"
+            if b["N7"]["state"] == "ok"
+            else ""
+        ),
         "",
         "## Needs attention",
         "",
@@ -666,15 +753,29 @@ def render_md(report: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
+def guarded(fn, cfg: dict, list_key: str | None = None) -> dict[str, Any]:
+    """Run one section. A crash marks only that section as error."""
+    try:
+        return fn(cfg)
+    except Exception as exc:  # noqa: BLE001 - one bad section must not drop the report
+        out: dict[str, Any] = {
+            "state": "error",
+            "reason": f"collector failed ({type(exc).__name__})",
+        }
+        if list_key:
+            out[list_key] = []
+        return out
+
+
 def build(cfg: dict, now: datetime | None = None) -> dict[str, Any]:
     now = now or now_utc()
     prev = load_previous(cfg["reportDir"])
     since = parse_ts(prev.get("generatedAt")) if prev else None
-    intake = intake_section(cfg)
-    shadow = shadow_section(cfg)
-    jobs = jobs_section(cfg, since, now)
-    service = service_section(cfg)
-    audit = audit_section(cfg)
+    intake = guarded(intake_section, cfg)
+    shadow = guarded(shadow_section, cfg, "pairs")
+    jobs = guarded(lambda c: jobs_section(c, since, now), cfg, "jobs")
+    service = guarded(service_section, cfg)
+    audit = guarded(audit_section, cfg)
     report = {
         "schema": SCHEMA,
         "generatedAt": iso(now),

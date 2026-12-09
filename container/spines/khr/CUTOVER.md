@@ -39,12 +39,12 @@ N1 to N5 are owner decisions. N6 to N11 are defaults. They apply unless the owne
 | Id | Criterion | Value | Status |
 |---|---|---|---|
 | N1 | Stage A minimum duration | 14 consecutive calendar days | decided |
-| N2 | Stage A minimum real requests compared | 30 | decided |
+| N2 | Stage A minimum real requests compared | 30; replayed requests count, at least 10 of them live | decided |
 | N3 | Stage A clean tail: no unexplained mismatch in the last | 10 consecutive compared requests **and** 7 days | decided |
 | N4 | Stage A match rate (match / (match + mismatch)) over the whole stage | at least 80 % | decided |
 | N5 | Stage A undecided share | at most 15 % of compared requests | decided |
 | N6 | Requests missed by intake (handled by the source bot, never injected) | 0 unexplained; the known to-do deletion gap counts as explained only with evidence | default |
-| N7 | Non-GET GitLab requests in the khr gateway audit in stage A | 0 | default |
+| N7 | Non-GET GitLab requests in the khr gateway audit in stage A, apart from read-only `POST …/git-upload-pack` fetches (PORT.md) | 0 | default |
 | N8 | Stage B clean rehearsals, end to end, each with a rollback drill | 2 | default |
 | N9 | Freeze window target / hard limit (C1 to C9) | 60 min / 120 min | default |
 | N10 | Watch period after cutover | 7 days **and** 20 real publishes | default |

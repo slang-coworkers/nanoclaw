@@ -154,7 +154,7 @@ class NightlyTest(unittest.TestCase):
                     11,
                     "mismatch",
                     "p1-i2-n11",
-                    {"files": {"x": 1}, "decidedBy": "rules"},
+                    {"outcome": "same", "files": {"x": 1}, "decidedBy": "files"},
                 ),
                 pair(1, 12, "undecided", "p1-i3-n12"),
                 pair(1, 13, "eric-only"),
@@ -291,9 +291,78 @@ class NightlyTest(unittest.TestCase):
             gitlabHost="forge.invalid",
         )
         self.assertEqual(
-            r["audit"], {"state": "ok", "gitlabRequests": 3, "nonGetWrites": 1}
+            r["audit"],
+            {
+                "state": "ok",
+                "gitlabRequests": 3,
+                "nonGetWrites": 1,
+                "uploadPackPosts": 1,
+            },
         )
         self.assertFalse(r["bars"]["N7"]["met"])
+
+    def test_agent_written_values_are_reduced_to_codes(self):
+        # outcome.json and report.json are written inside the agent container.
+        self.f.job("p1-i1-n10", "live", "see https://forge.invalid/leak")
+        self.f.job(
+            "p1-i2-n11", "live", report={"blockedReason": {"text": "nested leak"}}
+        )
+        self.f.shadow(
+            [
+                pair("https://forge.invalid/p", 10, "match", "p1-i1-n10"),
+                pair(1, 11, "free text status", "../../etc"),
+                pair(1, 12, "mismatch", "p1-i9-n12", {"decidedBy": "a.adoc"}),
+            ]
+        )
+        r = self.run_once()
+        jobs = {j["job"]: j for j in r["jobs"]["jobs"]}
+        self.assertEqual(jobs["p1-i1-n10"]["status"], "unknown")
+        self.assertEqual(
+            (jobs["p1-i2-n11"]["status"], jobs["p1-i2-n11"]["reason"]),
+            ("blocked-no-outcome", "other"),
+        )
+        pairs = r["shadow"]["pairs"]
+        self.assertIsNone(pairs[0]["projectId"])
+        self.assertEqual((pairs[1]["status"], pairs[1]["job"]), ("unknown", None))
+        self.assertEqual(pairs[2]["dimensions"], [])
+        # A compared pair whose job dir is absent is never counted as live.
+        self.assertEqual(
+            (r["bars"]["N2"]["live"], r["bars"]["N2"]["unknownMode"]), (1, 1)
+        )
+        text = (self.f.reports / "latest.json").read_text() + (
+            self.f.reports / "latest.md"
+        ).read_text()
+        for leaked in ("forge.invalid", "nested leak", "free text", "etc", "a.adoc"):
+            self.assertNotIn(leaked, text)
+
+    @unittest.skipIf(os.geteuid() == 0, "root reads a mode 000 directory")
+    def test_unreadable_jobs_dir_still_reports(self):
+        self.f.shadow([pair(1, 10, "match", "p1-i1-n10")])
+        self.f.jobs.chmod(0)
+        try:
+            self.f.config()
+            rc = nightly.main(["--config", str(self.f.cfg_path)])
+        finally:
+            self.f.jobs.chmod(0o700)
+        self.assertEqual(rc, 0)
+        r = json.loads((self.f.reports / "latest.json").read_text())
+        self.assertEqual(r["jobs"]["state"], "error")
+        self.assertEqual(r["shadow"]["state"], "ok")
+        self.assertIn("jobs directory could not be read", r["attention"])
+        self.assertFalse(r["allGreen"])
+
+    def test_a_crashing_section_does_not_drop_the_report(self):
+        def boom(cfg):
+            raise RuntimeError("detail that must not be copied")
+
+        original = nightly.service_section
+        nightly.service_section = boom
+        try:
+            r = self.run_once()
+        finally:
+            nightly.service_section = original
+        self.assertEqual(r["service"]["state"], "error")
+        self.assertNotIn("must not be copied", json.dumps(r))
 
     def test_config_refusals(self):
         with self.assertRaises(nightly.ConfigError):
