@@ -97,6 +97,14 @@ class OpsConfigError(ValueError):
     pass
 
 
+class GatewayRefusal(OpsConfigError):
+    """The path to the khr gateway is wrong (proxy, CA, network): exit 3.
+
+    Not transient, so the unit does not restart on it
+    (``RestartPreventExitStatus=3``); an operator must fix it.
+    """
+
+
 def _abs(value: Any, key: str) -> Path:
     if (
         not isinstance(value, str)

@@ -207,6 +207,11 @@ def preflight(
 # --- leftovers of a report run ----------------------------------------------------
 
 
+def in_container() -> bool:
+    """Inside the khr-ops container: docker's marker, under docker's --init."""
+    return Path("/.dockerenv").is_file() and os.getppid() == 1
+
+
 def container_procs() -> list[tuple[int, int]]:
     """(pid, process group) of each live process in this PID namespace."""
     found = []
@@ -576,7 +581,10 @@ def main(argv: list[str] | None = None) -> int:
             cwd=opsconfig.CONTAINER_TMP,
             check=False,
         ).returncode
-    return Supervisor(cfg, environ, procs=container_procs).run()
+    # The sweep kills every process but intake and us: never outside the
+    # container's own PID namespace.
+    procs = container_procs if in_container() else None
+    return Supervisor(cfg, environ, procs=procs).run()
 
 
 if __name__ == "__main__":

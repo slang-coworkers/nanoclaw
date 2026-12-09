@@ -388,9 +388,17 @@ class LauncherTest(unittest.TestCase):
         self.assertIn("khr-gateway-net", out)
         self.assertNotIn("token", out)
         code, out, err = self.check_command(self.fake_docker(internal="false")[0])
-        self.assertEqual(code, 2)
+        self.assertEqual(code, 3)  # a gateway refusal: the unit does not restart
         self.assertIn("is not internal", err)
         self.assertEqual(out, "")
+        code, out, err = self.check_command(self.fake_docker(rc=1)[0])
+        self.assertEqual(code, 2)  # docker may not be up yet: the unit retries
+        self.assertIn("cannot be inspected", err)
+        self.i.write_env("KHR_INTAKE_PROXY=http://intake-token@gateway:1\n")
+        code, out, err = self.check_command(self.fake_docker()[0])
+        self.assertEqual(code, 3)
+        self.assertIn("not the khr gateway", err)
+        self.assertNotIn("token", err)
 
     def test_ops_config_rules(self):
         self.i.ops["mode"] = "staging"

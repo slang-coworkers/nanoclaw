@@ -134,13 +134,15 @@ def gateway_problems(
     problems = []
     upper = environ.get("HTTPS_PROXY", "")
     lower = environ.get("https_proxy", "")
-    if upper and lower and upper != lower:
+    if "HTTPS_PROXY" in environ and "https_proxy" in environ and upper != lower:
         problems.append("HTTPS_PROXY and https_proxy differ")
-    # urllib prefers the lower-case name.
-    problem = proxy_problem(lower or upper, "HTTPS_PROXY", expect)
+    # urllib prefers the lower-case name, and an empty one turns the proxy off.
+    effective = lower if "https_proxy" in environ else upper
+    problem = proxy_problem(effective, "HTTPS_PROXY", expect)
     if problem:
         problems.append(problem)
-    host = urllib.parse.urlsplit(gitlab_url).hostname or ""
+    # The authority urllib matches NO_PROXY against: the host and any port.
+    host = urllib.parse.urlsplit(gitlab_url).netloc.lower()
     for name in ("no_proxy", "NO_PROXY"):
         value = environ.get(name, "")
         if (

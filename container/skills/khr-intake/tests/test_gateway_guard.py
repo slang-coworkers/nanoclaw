@@ -70,6 +70,17 @@ class GuardTests(unittest.TestCase):
         for want, environ in cases.items():
             with self.subTest(want):
                 self.assertIn(want, gateway_problems(environ, GITLAB))
+        # An empty lower-case https_proxy turns urllib's proxy off.
+        self.assertIn(
+            "HTTPS_PROXY is not set", gateway_problems(self.env(https_proxy=""), GITLAB)
+        )
+        # A NO_PROXY entry with the port, as urllib matches it.
+        self.assertIn(
+            "NO_PROXY sends gitlab.example.test:8443 around the proxy",
+            gateway_problems(
+                self.env(NO_PROXY="gitlab.example.test:8443"), GITLAB + ":8443"
+            ),
+        )
         self.ca.write_text("")
         self.assertIn(
             "SSL_CERT_FILE is not a non-empty file",

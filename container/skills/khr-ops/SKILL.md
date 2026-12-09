@@ -41,7 +41,7 @@ khr-ops starts nothing (no intake, no khr-shadow, no judge) unless every GitLab 
 - `SSL_CERT_FILE`, the gateway CA (`caFile`), is a non-empty file;
 - no config of the mode sets `directGitLab` (tests only).
 
-If a check fails it logs `preflight-refused` with the reasons (never a proxy URL) and exits **3**. The unit does not restart on 3 (`RestartPreventExitStatus=3`): fix the env file or the config, then start it again. The launcher runs the same checks on the host before `docker run` (`check` shows the reasons). It also checks the network: it must be **internal**, and `gateway.host` must be the gateway container's name, one of its aliases or its address on it. So even a child that ignored its proxy could not reach GitLab.
+If a check fails it logs `preflight-refused` with the reasons (never a proxy URL) and exits **3**. The unit does not restart on 3 (`RestartPreventExitStatus=3`): fix the env file or the config, then start it again. The launcher runs the same checks on the host before `docker run` (`check` shows the reasons). It also checks the network: it must be **internal**, and `gateway.host` must be the gateway container's name, one of its aliases or its address on it. So even a child that ignored its proxy could not reach GitLab. These refusals exit 3 too. A docker query that fails (the daemon or the gateway container not up yet) exits 2, and the unit retries.
 
 khr-intake's `poll` and khr-shadow's `collect` and `run` have the same guard of their own, for runs by hand ("The gateway guard" in khr-intake's SKILL.md).
 

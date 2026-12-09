@@ -411,7 +411,7 @@ def read_env_file(cfg: dict, uid: int) -> dict[str, str]:
             raise OpsConfigError(f"envFile line {n}: carriage return in the value")
         values[key] = value
     if not values.get(opsconfig.INTAKE_PROXY):
-        raise OpsConfigError(f"envFile must set {opsconfig.INTAKE_PROXY}")
+        raise opsconfig.GatewayRefusal(f"envFile must set {opsconfig.INTAKE_PROXY}")
     return values
 
 
@@ -452,7 +452,7 @@ def check_all(
     values = read_env_file(cfg, uid)
     problems = supervisor.preflight(cfg, values, intake_only=intake_only)
     if problems:
-        raise OpsConfigError("; ".join(problems))
+        raise opsconfig.GatewayRefusal("; ".join(problems))
     prepare(cfg, mounts, uid)
     for m in mounts:
         check_source(m, uid, home)
@@ -590,7 +590,7 @@ def check_network(cfg: dict, query: Query) -> None:
         # A normal bridge routes out: a child without the proxy would reach
         # GitLab directly. Only an internal network makes the gateway the
         # one way out.
-        raise OpsConfigError(
+        raise opsconfig.GatewayRefusal(
             f"network {net} is not internal (docker network create --internal)"
         )
     rc, out = query(
@@ -610,12 +610,14 @@ def check_network(cfg: dict, query: Query) -> None:
         raise OpsConfigError(f"gateway container {gw['container']} cannot be inspected")
     entry = networks.get(net)
     if not isinstance(entry, dict):
-        raise OpsConfigError(f"the khr gateway {gw['container']} is not on {net}")
+        raise opsconfig.GatewayRefusal(
+            f"the khr gateway {gw['container']} is not on {net}"
+        )
     names = {gw["container"], entry.get("IPAddress")}
     for key in ("Aliases", "DNSNames"):
         names.update(entry.get(key) or [])
     if gw["host"] not in {str(n).lower() for n in names if n}:
-        raise OpsConfigError(
+        raise opsconfig.GatewayRefusal(
             f"gateway.host {gw['host']} is not the name, an alias or the address "
             f"of {gw['container']} on {net}"
         )
@@ -692,6 +694,13 @@ def main(argv: list[str] | None = None, query: Query | None = None) -> int:
         if args.cmd == "run":
             cleanup(cfg, env)
         os.execvpe("docker", argv_out, env)
+    except opsconfig.GatewayRefusal as exc:
+        # Exit 3, as the supervisor's own preflight: the unit stays stopped.
+        print(
+            json.dumps({"event": "preflight-refused", "reason": str(exc)[:600]}),
+            file=sys.stderr,
+        )
+        return supervisor.PREFLIGHT_EXIT
     except (OpsConfigError, OSError) as exc:
         print(
             json.dumps({"event": "refused", "reason": str(exc)[:300]}), file=sys.stderr

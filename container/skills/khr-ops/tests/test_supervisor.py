@@ -342,6 +342,19 @@ class SupervisorTest(unittest.TestCase):
         self.assertEqual(h.sup.report["timeouts"], 1)
         self.assertIn(900, killed)
 
+    def test_the_sweep_is_wired_only_inside_the_container(self):
+        self.cfg()
+        for inside, want in ((False, None), (True, supervisor.container_procs)):
+            with (
+                self.subTest(inside=inside),
+                mock.patch.dict(os.environ, ENVIRON, clear=True),
+                mock.patch.object(supervisor, "in_container", return_value=inside),
+                mock.patch.object(supervisor, "prepare_home"),
+                mock.patch.object(supervisor, "Supervisor") as sup,
+            ):
+                supervisor.main(["--config", str(self.i.ops_path), "run"])
+                self.assertIs(sup.call_args.kwargs["procs"], want)
+
     def test_without_procs_nothing_is_swept(self):
         h = Harness(self.cfg(reportFirstDelaySeconds=0))
         self.assertIsNone(h.sup.procs)
