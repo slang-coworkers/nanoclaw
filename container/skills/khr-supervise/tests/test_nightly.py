@@ -109,8 +109,9 @@ class Fixture:
     def job(self, name, mode="live", outcome=None, report=None, age_hours=0):
         root = self.jobs / name
         root.mkdir()
-        req = {"mode": "replay-dry-run"} if mode == "replay" else {"source": "intake"}
-        (root / "request.json").write_text(json.dumps(req))
+        if mode is not None:
+            req = {"mode": "replay-dry-run" if mode == "replay" else "live-watch-only"}
+            (root / "request.json").write_text(json.dumps(req))
         if outcome:
             (root / "outcome.json").write_text(json.dumps({"status": outcome}))
         if report:
@@ -173,6 +174,17 @@ class NightlyTest(unittest.TestCase):
         self.assertEqual(b["N7"]["state"], "unknown")
         self.assertTrue(
             any("mismatch: project 1 note 11 (files)" in a for a in r["attention"])
+        )
+        self.assertIn("missed by intake: project 1 note 13", r["attention"])
+        self.assertFalse(r["allGreen"])
+
+    def test_job_without_request_is_not_live(self):
+        self.f.job("p1-i1-n10", None, "complete")
+        self.f.shadow([pair(1, 10, "match", "p1-i1-n10")])
+        r = self.run_once()
+        self.assertEqual(r["jobs"]["jobs"][0]["mode"], "unknown")
+        self.assertEqual(
+            (r["bars"]["N2"]["live"], r["bars"]["N2"]["unknownMode"]), (0, 1)
         )
 
     def test_no_free_text_or_urls_in_report(self):

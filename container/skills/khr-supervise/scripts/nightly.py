@@ -80,6 +80,9 @@ SHADOW_STATUSES = frozenset(
 OUTCOME_STATUSES = frozenset(
     ("complete", "complete-with-incidents", "no-change", "blocked", "rejected")
 )
+# request.json "mode": khr-intake writes live-watch-only, the replay injector
+# replay-dry-run.
+JOB_MODES = {"live-watch-only": "live", "replay-dry-run": "replay"}
 DIMENSIONS = ("outcome", "repos", "files", "identifiers", "tests")
 COUNT_KEY = re.compile(r"^[a-z][a-z-]{0,39}$")
 N1_DAYS, N2_COMPARED, N2_LIVE, N3_TAIL, N3_DAYS = 14, 30, 10, 10, 7
@@ -543,10 +546,10 @@ def jobs_section(cfg: dict, since: datetime | None, now: datetime) -> dict[str, 
             continue
         job_root = Path(entry.path)
         request = read_json(job_root / "request.json")
-        mode = (
-            "replay"
-            if isinstance(request, dict) and request.get("mode") == "replay-dry-run"
-            else "live"
+        # Only the two modes the injectors write; a missing or refused
+        # request.json is "unknown" and never counts toward the live minimum.
+        mode = JOB_MODES.get(
+            request.get("mode") if isinstance(request, dict) else None, "unknown"
         )
         outcome = read_json(job_root / "outcome.json")
         report = read_json(job_root / "report.json")
@@ -700,6 +703,11 @@ def attention(report: dict) -> list[str]:
     if report["shadow"].get("state") != "ok":
         items.append("shadow comparison did not complete")
     for p in report["shadow"].get("pairs", []):
+        if p.get("status") == "eric-only":
+            # N6: the source bot handled it and intake never injected it.
+            items.append(
+                f"missed by intake: project {p['projectId']} note {p['noteId']}"
+            )
         if p.get("status") in DIFFERENT:
             items.append(
                 f"mismatch: project {p['projectId']} note {p['noteId']} ({', '.join(p['dimensions']) or 'see report'})"
