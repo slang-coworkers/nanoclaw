@@ -1006,6 +1006,205 @@ def collect_supervisor(now_s=None):
     emit("nanoclaw_supervisor", fields)
 
 
+# ---------- reply latency ----------
+
+BOT_LOGINS = frozenset(x.strip() for x in os.environ.get("NANOCLAW_BOT_LOGINS", "nv-slang-bot[bot]").split(",")
+                       if x.strip())
+# An issue opened with one of these labels is not for the bot, so its first-reply clock never starts.
+REPLY_SKIP_LABELS = frozenset(x.strip().lower() for x in
+                              os.environ.get("NANOCLAW_REPLY_SKIP_LABELS", "no-bot,GoodFirstBug,HelpWanted").split(",")
+                              if x.strip())
+REPLY_KEEP_S = 8 * 86400
+REPLY_WINDOWS = (("1d", 86400), ("7d", 7 * 86400))
+REPLY_LATE_S = 86400
+REPLY_PARTICIPATION_KEEP_S = 90 * 86400
+REPLY_REREAD_S = 300
+REPLY_EVENT_TYPES = ("issues", "issue_comment", "pull_request", "pull_request_review", "pull_request_review_comment")
+# The metric a person's event starts, and the bot events that stop its clock.
+REPLY_METRIC = {"issue_open": "L1", "issue_comment": "L2", "review": "L3", "pr_comment": "L4"}
+REPLY_ANSWERS = {"L1": ("bot_comment",),
+                 "L2": ("bot_comment",),
+                 "L3": ("bot_comment", "bot_review", "bot_review_comment", "bot_push"),
+                 "L4": ("bot_comment", "bot_review_comment")}
+
+
+def _login(user):
+    return (user or {}).get("login") or ""
+
+
+def _is_ours(user):
+    return _login(user) in BOT_LOGINS
+
+
+def _is_other_bot(user):
+    return not _is_ours(user) and ((user or {}).get("type") == "Bot" or _login(user).endswith("[bot]"))
+
+
+def reply_event(event_type, body):
+    """Return (time, repo, number, kind, key) for a delivery that starts or stops a reply clock, else None.
+
+    The time is GitHub's own (created_at, submitted_at, updated_at), not the receive time. A person's
+    kinds are issue_open, issue_comment, review and pr_comment (the last two only on a PR the bot opened);
+    the bot's kinds are bot_open, bot_comment, bot_review, bot_review_comment and bot_push. `key` is set
+    for a person's review and its inline comments, so that one review counts once: consider a reviewer who
+    drafts three inline comments in the morning and submits the review at noon. GitHub sends one
+    pull_request_review (submitted_at noon) and three pull_request_review_comment deliveries (created_at in
+    the morning); all four share the review id, and the clock starts at noon.
+
+    Edits never count: the bot rewrites its status comments in place, and an edit would read as an instant
+    reply. Other bots (CodeRabbit, Copilot, Actions) are ignored on both sides.
+    """
+    repo = (body.get("repository") or {}).get("full_name")
+    action = body.get("action")
+    if not repo:
+        return None
+    if event_type == "issues" and action == "opened":
+        issue = body.get("issue") or {}
+        t, num, user = parse_iso(issue.get("created_at")), issue.get("number"), issue.get("user")
+        if _is_ours(user):
+            return (t, repo, num, "bot_open", None)
+        labels = {(lb.get("name") or "").lower() for lb in issue.get("labels") or []}
+        if _is_other_bot(user) or labels & REPLY_SKIP_LABELS:
+            return None
+        return (t, repo, num, "issue_open", None)
+    if event_type == "issue_comment" and action == "created":
+        issue, comment = body.get("issue") or {}, body.get("comment") or {}
+        t, num, user = parse_iso(comment.get("created_at")), issue.get("number"), comment.get("user")
+        if _is_ours(user):
+            return (t, repo, num, "bot_comment", None)
+        if _is_other_bot(user):
+            return None
+        if issue.get("pull_request") is not None:
+            return (t, repo, num, "pr_comment", None) if _is_ours(issue.get("user")) else None
+        return (t, repo, num, "issue_comment", None)
+    if event_type == "pull_request_review" and action == "submitted":
+        pr, review = body.get("pull_request") or {}, body.get("review") or {}
+        t, num, user = parse_iso(review.get("submitted_at")), pr.get("number"), review.get("user")
+        if _is_ours(user):
+            return (t, repo, num, "bot_review", None)
+        if _is_other_bot(user) or not _is_ours(pr.get("user")):
+            return None
+        # A bare approval asks nothing; an approval with inline comments still arrives as their deliveries.
+        if (review.get("state") or "").lower() == "approved" and not (review.get("body") or "").strip():
+            return None
+        return (t, repo, num, "review", f"review:{repo}:{review.get('id')}")
+    if event_type == "pull_request_review_comment" and action == "created":
+        pr, comment = body.get("pull_request") or {}, body.get("comment") or {}
+        t, num, user = parse_iso(comment.get("created_at")), pr.get("number"), comment.get("user")
+        if _is_ours(user):
+            return (t, repo, num, "bot_review_comment", None)
+        if _is_other_bot(user) or not _is_ours(pr.get("user")):
+            return None
+        rid = comment.get("pull_request_review_id")
+        return (t, repo, num, "review", f"review:{repo}:{rid}" if rid else None)
+    if event_type == "pull_request" and action == "synchronize" and _is_ours(body.get("sender")):
+        pr = body.get("pull_request") or {}
+        return (parse_iso(pr.get("updated_at")), repo, pr.get("number"), "bot_push", None)
+    return None
+
+
+def _nearest_rank(sorted_vals, q):
+    """Return the q-th percentile (nearest rank) of an ascending, non-empty list."""
+    return sorted_vals[max(0, -(-len(sorted_vals) * q // 100) - 1)]
+
+
+def _ingest_reply_events(state, now):
+    """Read the webhook deliveries processed since the last run into state['reply_latency'].
+
+    The state holds the parsed events of the last 8 days keyed by delivery id (or review key), a
+    processed_at cursor, and the first time the bot spoke on each issue or PR (kept 90 days, for L2).
+    The query uses idx_webhook_inbox_processed, so a normal run reads only the last minute of deliveries;
+    the first run reads 8 days (about 5,000 rows, 155 MB of JSON on prod).
+    """
+    st = state.setdefault("reply_latency", {})
+    ev = st.setdefault("events", {})
+    bot_in = st.setdefault("bot_in", {})
+    cursor = st.get("cursor") or _iso_utc(now - REPLY_KEEP_S)
+    # Deliveries are processed concurrently, so one can commit with a processed_at a moment older than the
+    # cursor; re-reading the last few minutes catches it, and the event keys make the re-read a no-op.
+    since = _iso_utc(parse_iso(cursor) - REPLY_REREAD_S)
+    con = connect_ro()
+    try:
+        rows = con.execute(
+            "SELECT delivery_id, event_type, raw_body, processed_at FROM webhook_inbox WHERE processed_at >= ? "
+            f"AND event_type IN ({','.join('?' * len(REPLY_EVENT_TYPES))})",
+            (since, *REPLY_EVENT_TYPES)).fetchall()
+    finally:
+        con.close()
+    for did, event_type, raw, processed_at in rows:
+        cursor = max(cursor, processed_at)
+        try:
+            e = reply_event(event_type, json.loads(raw))
+        except (ValueError, TypeError, AttributeError):
+            continue
+        if not e or e[0] is None or e[2] is None:
+            continue
+        t, repo, num, kind, key = e
+        key = key or did
+        # A review's own delivery carries the submit time, so it replaces an inline comment's draft time.
+        if key not in ev or event_type == "pull_request_review":
+            ev[key] = [t, repo, num, kind]
+        if kind in ("bot_comment", "bot_open"):
+            where = f"{repo}#{num}"
+            bot_in[where] = min(t, bot_in.get(where, t))
+    st["cursor"] = cursor
+    for key in [k for k, e in ev.items() if e[0] < now - REPLY_KEEP_S]:
+        del ev[key]
+    for where in [w for w, t in bot_in.items() if t < now - REPLY_PARTICIPATION_KEEP_S]:
+        del bot_in[where]
+    return list(ev.values()), bot_in
+
+
+def collect_reply_latency(state, now_s=None):
+    """Emit nanoclaw_reply_latency: how long a person waits for the bot, per metric, window and repo.
+
+    L1: a person opens an issue -> the bot's first comment.
+    L2: a person comments on an issue the bot already spoke on -> the bot's next comment.
+    L3: a person reviews a bot PR -> the bot's next comment, review, review reply or push.
+    L4: a person comments in a bot PR's conversation -> the bot's next comment or review reply.
+
+    Over the person's events of the last 1d and 7d (by event time) the point carries p50_s, p90_s and
+    p99_s of the answered waits, answered, late_24h (no reply within 24 h) and waiting (younger than 24 h,
+    no reply yet). The percentiles leave out unanswered events, so late_24h and waiting go with them.
+    """
+    now = now_s if now_s is not None else time.time()
+    events, bot_in = _ingest_reply_events(state, now)
+    answers = {}
+    asks = []
+    for t, repo, num, kind in events:
+        if kind.startswith("bot_"):
+            answers.setdefault((repo, num, kind), []).append(t)
+        elif kind == "issue_comment" and bot_in.get(f"{repo}#{num}", now + 1) > t:
+            continue  # the bot is not in this issue (yet), so nobody waits for it
+        else:
+            asks.append((t, repo, num, REPLY_METRIC[kind]))
+    # Every repo of the last 8 days gets a point, so a quiet repo reads 0 answered instead of its last value.
+    repos = {"all"} | {e[1] for e in events}
+    stats = {(m, w, r): {"lat": [], "late_24h": 0, "waiting": 0}
+             for m in REPLY_ANSWERS for w, _ in REPLY_WINDOWS for r in repos}
+    for t, repo, num, metric in asks:
+        replies = [x for kind in REPLY_ANSWERS[metric] for x in answers.get((repo, num, kind), ()) if x >= t]
+        wait = min(replies) - t if replies else None
+        for wname, wsec in REPLY_WINDOWS:
+            if now - t > wsec:
+                continue
+            for r in (repo, "all"):
+                s = stats[(metric, wname, r)]
+                if wait is not None:
+                    s["lat"].append(wait)
+                if (wait if wait is not None else now - t) > REPLY_LATE_S:
+                    s["late_24h"] += 1
+                elif wait is None:
+                    s["waiting"] += 1
+    for (metric, wname, repo), s in sorted(stats.items()):
+        lat = sorted(s["lat"])
+        fields = {"answered": len(lat), "late_24h": s["late_24h"], "waiting": s["waiting"]}
+        if lat:
+            fields.update(p50_s=int(_nearest_rank(lat, 50)), p90_s=int(_nearest_rank(lat, 90)),
+                          p99_s=int(_nearest_rank(lat, 99)))
+        emit("nanoclaw_reply_latency", fields, {"metric": metric, "window": wname, "repo": repo})
+
+
 def main():
     t0 = time.time()
     now_ms = int(t0 * 1000)
@@ -1022,7 +1221,8 @@ def main():
                      ("compliance", collect_compliance),
                      ("evals", collect_evals),
                      ("turn_failures", collect_turn_failures),
-                     ("supervisor", collect_supervisor)):
+                     ("supervisor", collect_supervisor),
+                     ("reply_latency", lambda: collect_reply_latency(state))):
         try:
             fn()
         except Exception as exc:  # noqa: BLE001 - a collector must never crash the metrics pipeline
