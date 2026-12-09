@@ -1,21 +1,29 @@
-"""Nightly stage A report for the khr install: read only, ids and counts only.
+"""The khr report: read only, ids and counts only.
 
-    python3 -I nightly.py --config <nightly.json>
+    python3 -I nightly.py --config <report.json>
 
-Runs on the install host from a systemd user timer, next to khr-intake and
-khr-shadow. It:
+Run by the khr-ops supervisor every hour, inside the khr-ops container, next
+to khr-intake (``container/skills/khr-ops``). It can also be run by hand on the
+host. With ``mode`` ``shadow`` (the default) it is the stage A report:
 
 1. reads intake's ``status`` (counts, last poll per project, needs-operator);
 2. runs ``khr-shadow run`` (the judge only when ``shadowJudge`` is true), then
    reads the shadow report;
 3. scans the khrbotnv jobs directory: the outcome of each job, blocked reasons
    as fixed codes, and running jobs that look stuck;
-4. reads the intake unit's state and restart count;
+4. reads the intake service's state: the khr-ops supervisor's status file
+   (``serviceStatusFile``), else the systemd unit ``intakeUnit``;
 5. computes the stage A bars N1 to N7 of CUTOVER.md;
-6. writes ``latest.json``, ``latest.md`` and dated copies into ``reportDir``
-   (mode 0700, files 0600, atomic), keeps ``retainDays`` of dated copies, and
+6. writes ``latest.json``, ``latest.md`` and a copy per run into ``reportDir``
+   (mode 0700, files 0600, atomic), keeps ``retainDays`` of copies, and
    optionally copies the latest pair into ``publishDir`` for the supervising
    agent.
+
+With ``mode`` ``production`` it is a health report: steps 1, 3 and 4 and the
+gateway audit, never khr-shadow and no bars.
+
+"Changes" and "new" jobs are counted against the copy from about
+``changesWindowHours`` (24) ago, so a report read once a day shows the day.
 
 The report holds project ids, note ids, job ids, counts, statuses and fixed
 reason codes. It never holds note text, diffs, file names, URLs, proxy URLs or
@@ -57,8 +65,19 @@ CONFIG_KEYS = {
     "timeoutSeconds",
     "gatewayAuditCommand",
     "gitlabHost",
+    "mode",
+    "serviceStatusFile",
+    "changesWindowHours",
 }
-REQUIRED = {"installRoot", "intakeConfig", "shadowConfig", "jobsDir", "reportDir"}
+REQUIRED = {"installRoot", "intakeConfig", "jobsDir", "reportDir"}
+MODES = ("shadow", "production")
+OPS_STATUS = "khr-ops-status/1"
+OPS_INTAKE_STATES = frozenset(
+    ("starting", "running", "restarting", "refused", "stopped")
+)
+OPS_STATUS_MAX_AGE = timedelta(minutes=15)
+RUN_COPY = re.compile(r"report-(\d{8}T\d{6}Z)\.json")
+DAY_COPY = re.compile(r"report-(\d{4}-\d{2}-\d{2})\.(json|md)")
 INTAKE = "container/skills/khr-intake/scripts/intake.py"
 SHADOW = "container/skills/khr-shadow/scripts/shadow.py"
 MAX_READ = 1 << 20
@@ -182,6 +201,14 @@ def load_config(path: Path) -> dict[str, Any]:
     if missing:
         raise ConfigError(f"missing config keys: {sorted(missing)}")
     cfg = dict(raw)
+    cfg.setdefault("mode", "shadow")
+    if cfg["mode"] not in MODES:
+        raise ConfigError("mode must be shadow or production")
+    if cfg["mode"] == "shadow" and "shadowConfig" not in cfg:
+        raise ConfigError("missing config keys: ['shadowConfig']")
+    if cfg["mode"] == "production" and ({"shadowConfig", "shadowJudge"} & set(cfg)):
+        # Production never starts khr-shadow: the comparison ends at cutover.
+        raise ConfigError("a production report never names khr-shadow")
     for key in (
         "installRoot",
         "intakeConfig",
@@ -189,11 +216,18 @@ def load_config(path: Path) -> dict[str, Any]:
         "jobsDir",
         "reportDir",
         "publishDir",
+        "serviceStatusFile",
     ):
         if key in cfg:
             if not isinstance(cfg[key], str) or not os.path.isabs(cfg[key]):
                 raise ConfigError(f"{key} must be an absolute path")
-            cfg[key] = Path(os.path.realpath(cfg[key]))
+            # publishDir is in an agent's folder: it is opened without
+            # following a symlink when written, so it is not resolved here.
+            cfg[key] = Path(
+                os.path.normpath(cfg[key])
+                if key == "publishDir"
+                else os.path.realpath(cfg[key])
+            )
     root = cfg["installRoot"]
     report = cfg["reportDir"]
     if report == root or root in report.parents:
@@ -204,9 +238,10 @@ def load_config(path: Path) -> dict[str, Any]:
     cfg.setdefault("retainDays", 30)
     cfg.setdefault("timeoutSeconds", 1800)
     cfg.setdefault("gitlabHost", None)
+    cfg.setdefault("changesWindowHours", 24)
     if not isinstance(cfg["shadowJudge"], bool):
         raise ConfigError("shadowJudge must be true or false")
-    for key in ("stuckHours", "retainDays", "timeoutSeconds"):
+    for key in ("stuckHours", "retainDays", "timeoutSeconds", "changesWindowHours"):
         if not isinstance(cfg[key], int) or isinstance(cfg[key], bool) or cfg[key] < 1:
             raise ConfigError(f"{key} must be a positive integer")
     audit = cfg.get("gatewayAuditCommand")
@@ -349,6 +384,9 @@ def intake_section(cfg: dict) -> dict[str, Any]:
         ),
         "needsOperator": needs,
         "pendingReplies": as_count(st.get("pendingReplies")),
+        "handoverOpen": len(st["handoverOpen"])
+        if isinstance(st.get("handoverOpen"), list)
+        else None,
     }
 
 
@@ -417,7 +455,28 @@ def shadow_section(cfg: dict) -> dict[str, Any]:
     }
 
 
-def service_section(cfg: dict) -> dict[str, Any]:
+def ops_service_section(cfg: dict, now: datetime) -> dict[str, Any]:
+    """The intake child's state, from the khr-ops supervisor's status file."""
+    doc = read_json(cfg["serviceStatusFile"])
+    unit = "khr-ops intake"
+    if not isinstance(doc, dict) or doc.get("schema") != OPS_STATUS:
+        return {"state": "unknown", "unit": unit}
+    updated = parse_ts(doc.get("updatedAt"))
+    if updated is None or now - updated > OPS_STATUS_MAX_AGE:
+        return {"state": "unknown", "unit": unit, "reason": "status file is stale"}
+    intake = doc.get("intake") if isinstance(doc.get("intake"), dict) else {}
+    state = as_enum(intake.get("state"), OPS_INTAKE_STATES)
+    return {
+        "state": "ok",
+        "unit": unit,
+        "active": "active" if state == "running" else state,
+        "restarts": as_count(intake.get("restarts24h")),
+    }
+
+
+def service_section(cfg: dict, now: datetime | None = None) -> dict[str, Any]:
+    if cfg.get("serviceStatusFile"):
+        return ops_service_section(cfg, now or now_utc())
     try:
         proc = subprocess.run(
             [
@@ -663,6 +722,39 @@ def load_previous(report_dir: Path) -> dict[str, Any] | None:
     return prev if isinstance(prev, dict) and prev.get("schema") == SCHEMA else None
 
 
+def run_copies(report_dir: Path) -> list[tuple[datetime, Path]]:
+    out = []
+    try:
+        entries = list(os.scandir(report_dir))
+    except OSError:
+        return []
+    for entry in entries:
+        m = RUN_COPY.fullmatch(entry.name)
+        if m and entry.is_file(follow_symlinks=False):
+            ts = datetime.strptime(m.group(1), "%Y%m%dT%H%M%SZ").replace(
+                tzinfo=timezone.utc
+            )
+            out.append((ts, Path(entry.path)))
+    return sorted(out)
+
+
+def load_baseline(cfg: dict, now: datetime) -> dict[str, Any] | None:
+    """The report to count changes against: the newest copy at least
+    ``changesWindowHours`` old, else the oldest one there is."""
+    copies = run_copies(cfg["reportDir"])
+    target = now - timedelta(hours=cfg["changesWindowHours"])
+    older = [c for c in copies if c[0] <= target]
+    pick = older[-1] if older else (copies[0] if copies else None)
+    doc = read_json(pick[1]) if pick else load_previous(cfg["reportDir"])
+    if (
+        not isinstance(doc, dict)
+        or doc.get("schema") != SCHEMA
+        or doc.get("mode", "shadow") != cfg["mode"]
+    ):
+        return None
+    return doc
+
+
 def changes_since(prev: dict | None, shadow: dict) -> list[dict[str, Any]]:
     before = {}
     for p in (prev or {}).get("shadow", {}).get("pairs", []):
@@ -688,7 +780,7 @@ def attention(report: dict) -> list[str]:
     if svc.get("state") == "ok" and svc.get("active") != "active":
         items.append(f"intake unit is {svc.get('active')}")
     if svc.get("restarts"):
-        items.append(f"intake unit restarted {svc['restarts']} times")
+        items.append(f"intake restarted {svc['restarts']} times")
     intake = report["intake"]
     if intake.get("state") != "ok":
         items.append("intake status could not be read")
@@ -698,11 +790,14 @@ def attention(report: dict) -> list[str]:
         items.append(
             f"needs operator: project {row.get('project_id')} note {row.get('note_id')}"
         )
+    if intake.get("handoverOpen"):
+        items.append(f"handover-open requests: {intake['handoverOpen']}")
     if report["jobs"].get("state") != "ok":
         items.append("jobs directory could not be read")
-    if report["shadow"].get("state") != "ok":
+    production = report.get("mode") == "production"
+    if not production and report["shadow"].get("state") != "ok":
         items.append("shadow comparison did not complete")
-    for p in report["shadow"].get("pairs", []):
+    for p in [] if production else report["shadow"].get("pairs", []):
         if p.get("status") == "eric-only":
             # N6: the source bot handled it and intake never injected it.
             items.append(
@@ -717,15 +812,40 @@ def attention(report: dict) -> list[str]:
             items.append(f"stuck job {j['job']} (no change since {j['changedAt']})")
         elif j["new"] and j["status"] in ("blocked", "blocked-no-outcome", "rejected"):
             items.append(f"{j['status']} job {j['job']}: {j['reason']}")
-    n7 = report["bars"]["N7"]
-    if n7.get("nonGetWrites"):
-        items.append(
-            f"N7: {n7['nonGetWrites']} non-GET GitLab requests in the gateway audit"
-        )
+    writes = report["audit"].get("nonGetWrites")
+    if writes and not production:
+        items.append(f"N7: {writes} non-GET GitLab requests in the gateway audit")
     return items
 
 
+def render_health_md(report: dict) -> str:
+    audit = report["audit"]
+    svc = report["service"]
+    lines = [
+        f"# khr production health, {report['generatedAt']}",
+        "",
+        f"- intake: {svc.get('active', 'unknown')}, restarts {svc.get('restarts')}",
+        f"- needs operator: {len(report['intake'].get('needsOperator', []))}",
+        f"- handover-open: {report['intake'].get('handoverOpen')}",
+        "- GitLab non-GET requests in the gateway audit: "
+        + str(audit.get("nonGetWrites") if audit.get("state") == "ok" else "unknown"),
+        "",
+        "## Needs attention",
+        "",
+    ]
+    lines += [f"- {a}" for a in report["attention"]] or ["- none"]
+    lines += ["", "## Jobs", ""]
+    lines += [
+        f"- {j['job']} ({j['mode']}): {j['status']}"
+        + (f", {j['reason']}" if j["reason"] else "")
+        for j in report["jobs"].get("jobs", [])
+    ] or ["- none"]
+    return "\n".join(lines) + "\n"
+
+
 def render_md(report: dict) -> str:
+    if report.get("mode") == "production":
+        return render_health_md(report)
     b = report["bars"]
     lines = [
         f"# khr stage A nightly, {report['generatedAt']}",
@@ -747,7 +867,7 @@ def render_md(report: dict) -> str:
         "",
     ]
     lines += [f"- {a}" for a in report["attention"]] or ["- none"]
-    lines += ["", "## Changed since the last run", ""]
+    lines += ["", f"## Changed since {report.get('previousAt') or 'the start'}", ""]
     lines += [
         f"- project {c['projectId']} note {c['noteId']}: {c['was']} -> {c['now']}"
         for c in report["changes"]
@@ -777,28 +897,33 @@ def guarded(fn, cfg: dict, list_key: str | None = None) -> dict[str, Any]:
 
 def build(cfg: dict, now: datetime | None = None) -> dict[str, Any]:
     now = now or now_utc()
-    prev = load_previous(cfg["reportDir"])
+    prev = load_baseline(cfg, now)
     since = parse_ts(prev.get("generatedAt")) if prev else None
+    production = cfg["mode"] == "production"
     intake = guarded(intake_section, cfg)
-    shadow = guarded(shadow_section, cfg, "pairs")
     jobs = guarded(lambda c: jobs_section(c, since, now), cfg, "jobs")
-    service = guarded(service_section, cfg)
+    service = guarded(lambda c: service_section(c, now), cfg)
     audit = guarded(audit_section, cfg)
     report = {
         "schema": SCHEMA,
+        "mode": cfg["mode"],
         "generatedAt": iso(now),
         "previousAt": iso(since) if since else None,
         "intake": intake,
-        "shadow": shadow,
         "jobs": jobs,
         "service": service,
         "audit": audit,
-        "bars": bars(intake, shadow, jobs, audit, now),
-        "changes": changes_since(prev, shadow),
     }
+    if not production:
+        # Stage A only. Production never runs khr-shadow and has no bars.
+        shadow = guarded(shadow_section, cfg, "pairs")
+        report["shadow"] = shadow
+        report["bars"] = bars(intake, shadow, jobs, audit, now)
+        report["changes"] = changes_since(prev, shadow)
     report["attention"] = attention(report)
+    sections = ("intake", "jobs", "service") + (() if production else ("shadow",))
     report["allGreen"] = not report["attention"] and all(
-        report[s].get("state") == "ok" for s in ("intake", "shadow", "jobs", "service")
+        report[s].get("state") == "ok" for s in sections
     )
     return report
 
@@ -808,23 +933,79 @@ def save(cfg: dict, report: dict, now: datetime) -> None:
     private_dir(out)
     text = json.dumps(report, indent=1, sort_keys=True) + "\n"
     md = render_md(report)
-    day = now.strftime("%Y-%m-%d")
-    write_private(out, f"report-{day}.json", text)
-    write_private(out, f"report-{day}.md", md)
+    write_private(out, f"report-{now.strftime('%Y%m%dT%H%M%SZ')}.json", text)
     write_private(out, "latest.json", text)
     write_private(out, "latest.md", md)
-    cutoff = (now - timedelta(days=cfg["retainDays"])).strftime("%Y-%m-%d")
+    cutoff = now - timedelta(days=cfg["retainDays"])
+    for ts, path in run_copies(out):
+        if ts < cutoff:
+            os.unlink(path)
+    day_cutoff = cutoff.strftime("%Y-%m-%d")
     for entry in os.scandir(out):
-        m = re.fullmatch(r"report-(\d{4}-\d{2}-\d{2})\.(json|md)", entry.name)
-        if m and m.group(1) < cutoff and entry.is_file(follow_symlinks=False):
+        # Daily copies from before the per-run copies.
+        m = DAY_COPY.fullmatch(entry.name)
+        if m and m.group(1) < day_cutoff and entry.is_file(follow_symlinks=False):
             os.unlink(entry.path)
     pub = cfg.get("publishDir")
     if pub:
         # The agent container may run as another uid. The copy holds ids and
         # counts only, inside the agent's own group folder.
-        private_dir(pub, 0o755)
-        write_private(pub, "latest.json", text, 0o644)
-        write_private(pub, "latest.md", md, 0o644)
+        publish(pub, {"latest.json": text, "latest.md": md})
+
+
+def publish(pub: Path, files: dict[str, str]) -> None:
+    """Write into ``publishDir`` without following a symlink.
+
+    The directory is in an agent's group folder, which that agent can write:
+    ``publishDir`` itself is opened with O_NOFOLLOW under its parent, and each
+    file is written and renamed relative to that descriptor.
+    """
+    uid = os.getuid()
+    parent = os.open(pub.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        if os.fstat(parent).st_uid != uid:
+            raise ConfigError("publishDir's parent must be owned by this user")
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        try:
+            fd = os.open(pub.name, flags, dir_fd=parent)
+        except FileNotFoundError:
+            os.mkdir(pub.name, 0o755, dir_fd=parent)
+            fd = os.open(pub.name, flags, dir_fd=parent)
+        except OSError:
+            raise ConfigError("publishDir is a symlink or not a directory") from None
+    finally:
+        os.close(parent)
+    try:
+        if os.fstat(fd).st_uid != uid:
+            raise ConfigError("publishDir must be owned by this user")
+        os.fchmod(fd, 0o755)
+        for name, text in files.items():
+            tmp = f".{name}.{os.getpid()}.tmp"
+            try:
+                os.unlink(tmp, dir_fd=fd)  # a leftover, or something planted
+            except FileNotFoundError:
+                pass
+            out = os.open(
+                tmp,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                0o644,
+                dir_fd=fd,
+            )
+            try:
+                with os.fdopen(out, "w", encoding="utf-8") as fh:
+                    fh.write(text)
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                    os.fchmod(fh.fileno(), 0o644)
+                os.replace(tmp, name, src_dir_fd=fd, dst_dir_fd=fd)
+            except BaseException:
+                try:
+                    os.unlink(tmp, dir_fd=fd)
+                except OSError:
+                    pass
+                raise
+    finally:
+        os.close(fd)
 
 
 def main(argv: list[str] | None = None) -> int:

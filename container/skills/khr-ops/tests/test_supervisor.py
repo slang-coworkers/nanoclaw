@@ -1,0 +1,258 @@
+"""The supervisor loop with fake processes and a fake clock: no docker, no network."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent / "scripts"))
+
+import opsconfig
+import supervisor
+from helpers import Install
+
+ENVIRON = {
+    "PATH": "/usr/bin:/bin",
+    "KHR_INTAKE_PROXY": "http://intake-secret@gateway:10255",
+    "KHR_SHADOW_JUDGE_PROXY": "http://judge-secret@gateway:10255",
+    "OPENAI_API_KEY": "placeholder",
+    # What docker could put into the container env from the client's proxies.
+    "HTTP_PROXY": "http://leak:1",
+    "HTTPS_PROXY": "http://leak:2",
+    "ALL_PROXY": "http://leak:3",
+    "NO_PROXY": "*",
+    "UNRELATED": "x",
+}
+
+
+class FakeProc:
+    def __init__(self, pid: int, argv: list[str], env: dict, finish_at: float | None):
+        self.pid, self.argv, self.env = pid, argv, env
+        self.finish_at, self.rc, self.killed = finish_at, 0, []
+        self.done = False
+
+    def poll(self):
+        return self.rc if self.done else None
+
+    def wait(self, timeout=None):
+        if self.done:
+            return self.rc
+        raise subprocess.TimeoutExpired(self.argv, timeout)
+
+
+class Harness:
+    """A Supervisor with a fake clock, fake spawn and fake killpg."""
+
+    def __init__(self, cfg: dict, environ=ENVIRON):
+        self.now = 1000.0
+        self.wall0 = datetime(2026, 1, 20, 1, 0, tzinfo=timezone.utc)
+        self.procs: list[FakeProc] = []
+        self.kills: list[tuple[int, int]] = []
+        self.fail_spawn: set[str] = set()
+        self.sup = supervisor.Supervisor(
+            cfg,
+            dict(environ),
+            spawn=self.spawn,
+            clock=lambda: self.now,
+            wall=lambda: self.wall0 + timedelta(seconds=self.now - 1000.0),
+            killpg=self.killpg,
+        )
+
+    def kind(self, argv: list[str]) -> str:
+        return "intake" if argv[2].endswith("intake.py") else "report"
+
+    def spawn(self, argv, **kw):
+        if self.kind(argv) in self.fail_spawn:
+            raise OSError("cannot start")
+        proc = FakeProc(100 + len(self.procs), argv, kw["env"], None)
+        self.procs.append(proc)
+        return proc
+
+    def killpg(self, pid, sig):
+        self.kills.append((pid, sig))
+        for p in self.procs:
+            if p.pid == pid:
+                p.done, p.rc = True, -sig
+
+    def run_for(self, seconds: float, step: float = 1.0) -> None:
+        end = self.now + seconds
+        while self.now < end:
+            self.sup.tick()
+            self.now += step
+
+    def of(self, kind: str) -> list[FakeProc]:
+        return [p for p in self.procs if self.kind(p.argv) == kind]
+
+
+class SupervisorTest(unittest.TestCase):
+    def setUp(self):
+        self.i = Install()
+        (self.i.root / "ops/run").mkdir()
+        self._tmp = opsconfig.CONTAINER_TMP
+        opsconfig.CONTAINER_TMP = str(self.i.root / "ops")
+
+    def tearDown(self):
+        opsconfig.CONTAINER_TMP = self._tmp
+        self.i.close()
+
+    def cfg(self, mode="shadow", **extra):
+        self.i.ops["mode"] = mode
+        self.i.ops.update(extra)
+        return self.i.load()
+
+    def test_production_mode_never_schedules_khr_shadow(self):
+        cfg = self.cfg("production", reportFirstDelaySeconds=0, reportEverySeconds=600)
+        plan = supervisor.plan(cfg)
+        self.assertEqual(
+            plan["intake"][-3:], ["--config", self.i.p("conf/prod-intake.json"), "poll"]
+        )
+        self.assertEqual(
+            plan["report"][-2:], ["--config", self.i.p("conf/prod-report.json")]
+        )
+        h = Harness(cfg)
+        for _ in range(3):
+            h.run_for(600)
+            for p in h.of("report"):
+                p.done = True
+        commands = [" ".join(p.argv) for p in h.procs]
+        self.assertGreaterEqual(len(h.of("report")), 3)
+        for c in commands:
+            self.assertNotIn("khr-shadow", c)
+            self.assertNotIn("shadow.py", c)
+            self.assertNotIn("conf/intake.json", c)  # the shadow intake config
+            self.assertNotIn("conf/report.json", c)
+        report_env = h.of("report")[0].env
+        self.assertFalse([k for k in report_env if "PROXY" in k.upper()])
+        self.assertNotIn("CODEX_HOME", report_env)
+
+    def test_shadow_mode_runs_intake_and_the_hourly_report(self):
+        cfg = self.cfg(reportFirstDelaySeconds=300)
+        h = Harness(cfg)
+        h.run_for(299)
+        self.assertEqual(len(h.of("intake")), 1)
+        self.assertEqual(h.of("report"), [])
+        h.run_for(2)
+        self.assertEqual(len(h.of("report")), 1)
+        self.assertIn(self.i.p("conf/report.json"), h.of("report")[0].argv)
+        h.of("report")[0].done = True
+        h.run_for(3600)
+        self.assertEqual(len(h.of("report")), 2)
+
+    def test_environments_are_built_from_allowlists(self):
+        cfg = self.cfg(reportFirstDelaySeconds=0)
+        h = Harness(cfg)
+        h.run_for(1)
+        intake = h.of("intake")[0].env
+        self.assertEqual(intake["HTTPS_PROXY"], ENVIRON["KHR_INTAKE_PROXY"])
+        self.assertEqual(intake["https_proxy"], ENVIRON["KHR_INTAKE_PROXY"])
+        for leaked in (
+            "HTTP_PROXY",
+            "ALL_PROXY",
+            "NO_PROXY",
+            "UNRELATED",
+            "OPENAI_API_KEY",
+        ):
+            self.assertNotIn(leaked, intake)
+        self.assertNotIn("KHR_SHADOW_JUDGE_PROXY", intake)
+        self.assertNotIn("KHR_INTAKE_PROXY", intake)
+        self.assertEqual(intake["SSL_CERT_FILE"], str(self.i.data / "ca.pem"))
+        report = h.of("report")[0].env
+        self.assertEqual(
+            report["KHR_SHADOW_JUDGE_PROXY"], ENVIRON["KHR_SHADOW_JUDGE_PROXY"]
+        )
+        self.assertEqual(report["HTTPS_PROXY"], ENVIRON["KHR_INTAKE_PROXY"])
+        self.assertEqual(report["CODEX_CA_CERTIFICATE"], str(self.i.data / "ca.pem"))
+        self.assertEqual(report["OPENAI_API_KEY"], "placeholder")
+        for leaked in ("HTTP_PROXY", "ALL_PROXY", "NO_PROXY", "UNRELATED"):
+            self.assertNotIn(leaked, report)
+        home = report["CODEX_HOME"]
+        self.assertTrue(Path(home).is_dir())
+        self.assertEqual(list(Path(home).iterdir()), [])
+        h.of("report")[0].done = True
+        h.run_for(1)
+        self.assertFalse(Path(home).exists())  # removed after the run
+
+    def test_report_failures_never_touch_intake(self):
+        cfg = self.cfg(
+            reportFirstDelaySeconds=0, reportEverySeconds=600, reportTimeoutSeconds=300
+        )
+        h = Harness(cfg)
+        h.fail_spawn.add("report")
+        h.run_for(5)
+        intake = h.of("intake")[0]
+        self.assertEqual(h.sup.report["failures"], 1)
+        h.fail_spawn.clear()
+        h.run_for(600)  # the next run starts and hangs
+        self.assertEqual(len(h.of("report")), 1)
+        h.run_for(310)  # killed at the timeout
+        report = h.of("report")[0]
+        self.assertEqual({pid for pid, _ in h.kills}, {report.pid})
+        self.assertEqual(h.sup.report["timeouts"], 1)
+        h.run_for(400)
+        h.of("report")[1].done, h.of("report")[1].rc = True, 1
+        h.run_for(2)
+        self.assertEqual(h.sup.report["lastExit"], 1)
+        # An exception inside the report part does not stop intake either.
+        h.sup._report_tick = lambda now: (_ for _ in ()).throw(RuntimeError("bug"))
+        h.run_for(5)
+        self.assertEqual(h.of("intake"), [intake])
+        self.assertFalse(intake.done)
+        self.assertEqual(h.sup.intake["state"], "running")
+
+    def test_intake_restarts_with_backoff_and_waits_after_a_refusal(self):
+        cfg = self.cfg(reportFirstDelaySeconds=86400)
+        h = Harness(cfg)
+        h.run_for(1)
+        h.of("intake")[0].done, h.of("intake")[0].rc = True, 1
+        h.run_for(5)
+        self.assertEqual(h.sup.intake["state"], "restarting")
+        self.assertEqual(len(h.of("intake")), 1)
+        h.run_for(10)
+        self.assertEqual(len(h.of("intake")), 2)
+        h.of("intake")[1].done, h.of("intake")[1].rc = True, 2
+        h.run_for(300)
+        self.assertEqual(h.sup.intake["state"], "refused")
+        self.assertEqual(len(h.of("intake")), 2)
+        h.run_for(320)
+        self.assertEqual(len(h.of("intake")), 3)
+        self.assertEqual(h.sup.status()["intake"]["restarts24h"], 2)
+
+    def test_no_intake_proxy_means_no_intake(self):
+        cfg = self.cfg(reportFirstDelaySeconds=86400)
+        env = {k: v for k, v in ENVIRON.items() if k != "KHR_INTAKE_PROXY"}
+        h = Harness(cfg, env)
+        h.run_for(5)
+        self.assertEqual(h.of("intake"), [])
+        self.assertEqual(h.sup.intake["state"], "refused")
+
+    def test_status_file_holds_no_secret(self):
+        cfg = self.cfg(reportFirstDelaySeconds=0)
+        h = Harness(cfg)
+        h.run_for(31)
+        path = opsconfig.status_file(cfg)
+        text = path.read_text()
+        self.assertNotIn("secret", text)
+        doc = json.loads(text)
+        self.assertEqual(doc["schema"], "khr-ops-status/1")
+        self.assertEqual(doc["intake"]["state"], "running")
+        self.assertTrue(doc["report"]["running"])
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+
+    def test_stop_ends_both_children(self):
+        cfg = self.cfg(reportFirstDelaySeconds=0)
+        h = Harness(cfg)
+        h.run_for(2)
+        intake, report = h.of("intake")[0], h.of("report")[0]
+        h.sup.stop()
+        self.assertEqual({pid for pid, _ in h.kills}, {intake.pid, report.pid})
+        self.assertEqual(h.sup.status()["intake"]["state"], "stopped")
+
+
+if __name__ == "__main__":
+    unittest.main()

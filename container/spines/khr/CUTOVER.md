@@ -63,7 +63,8 @@ Stage A ends when N1 and N2 are both met, and N3 to N7 hold at that time.
 - [ ] khr install is up: host service, khr OneCLI, the shadow writer group and `orchestrator`. `khr-publisher` is **not** created.
 - [ ] The khr gateway holds only the read-only GitLab token (`read_api`, `read_repository`) for the bot account, with the stage A policy.
 - [ ] Intake config: `activationAfter` is the stage A start time, not the source bot's boundary. So intake never replays old history.
-- [ ] The intake service's proxy URL (and khr-shadow's two) use the khr gateway's host port (`docker port <khr gateway container> <proxy port>/tcp`), not the in-container proxy port. Checked before the env files are written.
+- [ ] Intake and the hourly report run in the `khr-ops` container, `mode` `shadow` (`container/skills/khr-ops`). The host intake unit is stopped and disabled. The khr-ops env file's proxy URLs use the khr gateway's in-network address and container proxy port (`docker inspect <khr gateway container>`), not the host port. Checked before the env file is written.
+- [ ] Intake `intervalSeconds` is 60 for stage A (owner decision).
 - [ ] `cli:local` is a member of the shadow writer group.
 - [ ] Owner OK to start stage A.
 
@@ -72,17 +73,17 @@ Stage A ends when N1 and N2 are both met, and N3 to N7 hold at that time.
 | # | Who | Step | Verification |
 |---|---|---|---|
 | A1 | Operator | `intake.py poll --dry-run` | It lists only requests at or after the boundary. It sends nothing. |
-| A2 | Operator | Start intake as a daemon (`poll`). | `intake.py status` shows a recent poll per project, and no errors. |
+| A2 | Operator | Start `khr-ops` (intake `poll` and the hourly report). | `intake.py status` shows a recent poll per project, and no errors. |
 | A3 | Operator | Each day: run the shadow comparison report (match / mismatch / undecided per request). | Each source-bot request in the period has a row. |
 | A4 | Operator | Each day: read `status` for `needs-operator` items. Check the thread, then `dismiss` or inject by hand. | `needs-operator` is 0 at the end of the day. |
 | A5 | Operator | Each day: read the khr gateway audit. | Zero non-GET requests to GitLab (N7). |
 
-The nightly `khr-supervise` report covers A3 to A5: it runs the shadow comparison, lists `needs-operator` items and stuck or blocked jobs, and computes N1 to N7 (N7 only with a gateway log source). The orchestrator posts its summary each night. The operator still acts on each item and gives the A6 rulings.
+The `khr-supervise` report, which khr-ops writes every hour, covers A3 to A5: it runs the shadow comparison, lists `needs-operator` items and stuck or blocked jobs, and computes N1 to N7 (N7 only with a gateway log source, which khr-ops does not have). The orchestrator posts its summary each night. The operator still acts on each item and gives the A6 rulings.
 | A6 | Owner | Each week: rule on each mismatch: accepted difference or defect. | Each mismatch has a ruling. |
 
 **Exit criteria.** N1 to N7 hold. The parity checklist in PORT.md has no open item that the owner marks as blocking. Owner OK to start stage B.
 
-**Rollback.** Stage A writes nothing to GitLab. To stop: stop the intake daemon. The source bot is not affected.
+**Rollback.** Stage A writes nothing to GitLab. To stop: stop `khr-ops`. The source bot is not affected.
 
 ## Stage B: Rehearse
 
@@ -174,13 +175,15 @@ The freeze window starts at C1 and ends at C9. During the freeze window, no bot 
 | C1 | Eric | Stop polling. Let the worker finish running jobs. | The source bot logs no new poll. | Eric starts polling again. |
 | C2 | Eric | When the worker is idle, stop the service. Run `backup-state`. Give the backup file to the operator. | The source service is stopped. One backup file. | Eric starts the service. His state is unchanged. |
 | C3 | Operator | `handover.py inspect --state <backup>`. Then `export` and `validate_manifest.py`. Store the manifest outside any checkout, and put a copy at `<khr-publisher group>/khr-handover.json` for F2 and F5 (its `publications` are the source bot's change sets). | `inspect` shows no problems. Open work is zero: no `queued`, `running` or `publish-pending` job. Owed replies are listed; F2 posts them after C9. `validate_manifest.py` passes. Fallback, only if F2 fails in stage B: require zero owed replies here. | If open work is not zero: Eric restarts the bot, drains it, and repeats C1 to C3. |
-| C4 | Operator | Stop the shadow intake daemon. Set the production intake config `activationAfter` to the manifest's boundary. Run `intake.py import-handled --manifest <manifest>` on the fresh state. Then `poll --dry-run`. | `status` shows the import and zero `handover-open`. The dry run lists no request that the manifest handled. A request created before C1 that the source's last poll missed is valid takeover work. Reconcile by note id, not by the C1 time. | Delete the fresh production state. Go to "Hand back to Eric". |
+| C4 | Operator | Stop the shadow intake (`khr-ops`, see below). Set the production intake config `activationAfter` to the manifest's boundary. Run `intake.py import-handled --manifest <manifest>` on the fresh state. Then `poll --dry-run`. | `status` shows the import and zero `handover-open`. The dry run lists no request that the manifest handled. A request created before C1 that the source's last poll missed is valid takeover work. Reconcile by note id, not by the C1 time. | Delete the fresh production state. Go to "Hand back to Eric". |
 | C5 | Operator | Token swap: activate the stage C policy (writes to the scratch project only). Attach the write key to `khr-publisher`. The writer groups keep only the read-only key. | The khr gateway shows the write key on `khr-publisher` only. A `GET /api/v4/user` through the gateway returns the bot account. An approve call is blocked. A write to a real project is denied. | Detach the write key. Restore the stage A policy. |
 | C6 | Operator | Keep production intake stopped. With publishing off, let the shadow and rehearsal hand-offs to the publisher finish. Use only the rehearsal intake for C8. | No shadow or rehearsal package waits for the publisher. A write to a real project is denied. | Stop the rehearsal intake. Rollback from C5. |
 | C7 | Operator | Set `publishEnabled: true` in the publisher manifest. Restart the `khr-publisher` group. The write key from C5 is the on switch, for the scratch project only. | A new publisher process reads the manifest. Gateway writes are still scratch-only. | Rule 4. |
 | C8 | Operator, Owner | First supervised publish on the scratch private project: a test request through the full path. Owner reads the result. | Result `published`. The Draft MR, the topic branch and one note are on the scratch project. The note passes STE. The marker is present once. The to-do is done. No approve call in the gateway audit. | Rollback from C5. |
-| C9 | Operator, Owner | Permit gateway writes to real projects, with approval required for each note `POST` until N11 publishes are released. Start production intake. Confirm a poll per project. Send `KHR_REPLIES owed` to the `khr-publisher` group. Then the owner posts M2. End of the freeze window. | Freeze-window requests become `injected`. F2 posts each owed reply once. A real note `POST` waits until the owner reads and approves its exact body. | See "Rollback by step". |
+| C9 | Operator, Owner | Permit gateway writes to real projects, with approval required for each note `POST` until N11 publishes are released. Start production intake (`khr-ops` in `production` mode, intake `intervalSeconds` 15). Confirm a poll per project. Send `KHR_REPLIES owed` to the `khr-publisher` group. Then the owner posts M2. End of the freeze window. | Freeze-window requests become `injected`. F2 posts each owed reply once. A real note `POST` waits until the owner reads and approves its exact body. | See "Rollback by step". |
 | C10 | Operator, Owner | Watch for N10. Keep note `POST`s on real projects approval-gated until the owner releases the first N11 real publishes. | Each day: no request with more than one terminal answer, no `needs-operator` left at the end of the day, each request has a GitLab reply (F3 covers the ones without a publish), each handled to-do is done (F1), the gateway audit has only the expected writes, no STE refusal on a real job that was not handled. | See "Rollback by step". |
+
+**khr-ops at C4.** The shadow comparison stops at cutover. The switch is one change in the khr-ops config, `"mode": "shadow"` to `"production"`, and a container restart: `systemctl --user stop khr-ops` at C4, then `systemctl --user start khr-ops` at C9. Production mode runs only the production intake (its own fresh state and config, `intervalSeconds` 15) and an hourly health report for C10; it never starts the shadow intake or khr-shadow, and it refuses to start if its mounts would include the shadow state, which stays untouched for rollback. Rollback: `"mode": "shadow"` and restart.
 
 ### Rollback by step
 

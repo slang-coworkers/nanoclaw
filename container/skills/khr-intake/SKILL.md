@@ -7,7 +7,7 @@ provides: []
 
 # khr intake (live, watch-only)
 
-**This is a host-side operator component.** It runs as a long-lived process on the install host, next to the nanoclaw host process. It does not run inside an agent container, and no coworker type lists it.
+**This is a host-side operator component.** It runs as a long-lived process for the install, next to the nanoclaw host process: in the `khr-ops` container (`container/skills/khr-ops`), whose only way out is the khr gateway, or, for a rollback, as a host unit (below). It does not run inside an agent container, and no coworker type lists it.
 
 It never writes to GitLab. It does not mark to-dos done and posts nothing. Marking to-dos done belongs to the publisher, behind the go-live gate (`container/spines/khr/PORT.md`).
 
@@ -74,7 +74,7 @@ One JSON file, install-local, **outside the repository checkout**. Intake refuse
 | `sessionPrivilege` | `open` (default) or `closed`: the session privilege the host gives the CLI sender (`privilegeForSender("cli:local")`, src/modules/session-privilege). It is `open` unless the install sets `NANOCLAW_SESSION_PRIVILEGE=enforce` and `cli:local` qualifies for closed. Intake cannot evaluate that itself (it reads the host's env and evidence files). A wrong value fails closed: the line is not confirmed and the request becomes `needs-operator` |
 | `channelThreads` | the target channel's thread facts, which live in the adapter's code, not in the DB: `{"supportsThreads", "dm", "group"}` (booleans: the adapter's capability and its declared `threads` defaults). Optional for `dashboard`, whose adapter declares `supportsThreads: true` and no defaults, so all three are true. Required for any other `channelType` |
 | `agentGroupId` | the id of the agent group the lines go to. Confirmation looks only at its sessions |
-| `intervalSeconds` | poll interval, default 15 (minimum 5), with ±20 % jitter |
+| `intervalSeconds` | poll interval, default 15 (minimum 5), with ±20 % jitter. Stage A uses 60 (owner decision); production goes back to 15 (CUTOVER.md) |
 | `maxRequestsPerProject` | GitLab request budget per project per poll, default 200 |
 | `maxPagesPerScan` | to-do pages read per poll, across the sweep, default 20 (100 per page) |
 | `doneIntervalSeconds` | the shortest time between the starts of two sweeps, default 10 (0 allowed) |
@@ -87,7 +87,7 @@ One JSON file, install-local, **outside the repository checkout**. Intake refuse
 
 GitLab is reached only through the install's credential gateway. Set `HTTPS_PROXY` to the gateway proxy URL and `SSL_CERT_FILE` to its CA. The gateway requires an agent identity on every request (a request without one is refused with `407`). So the proxy URL must carry the gateway identity of the `khr-intake` gateway agent, which gets the read-only GitLab key and GitLab API reads only (rule `khr-intake-allow` in `container/spines/khr/gateway-rules.md`). That URL is a credential: the operator puts it in a mode 0600 `EnvironmentFile` for the service. It is never committed, never written into the config file, and never logged.
 
-**Use the khr gateway's host port.** The gateway's container config (the OneCLI SDK's `getContainerConfig`) gives the proxy port **inside** the gateway container. Intake runs on the host, so its proxy URL must use the port that the khr gateway container publishes on the host: `docker port <khr gateway container> <proxy port>/tcp`. Never use the in-container port as-is. Another OneCLI gateway on the same host (another install's) can own that port on the host. A URL with it reaches the wrong gateway, which refuses the request (an invalid agent token): no data is at risk, but intake cannot read GitLab. Check the mapping before you write the env file.
+**Use the port for where intake runs.** The gateway's container config (the OneCLI SDK's `getContainerConfig`) gives the proxy port **inside** the gateway container. In `khr-ops`, intake's proxy URL (`KHR_INTAKE_PROXY` in the khr-ops env file) uses the gateway's in-network address and that container port; see "Two contexts, two ports" in khr-ops' SKILL.md. On the host (the rollback unit), its proxy URL must use the port that the khr gateway container publishes on the host: `docker port <khr gateway container> <proxy port>/tcp`. Never use the in-container port on the host. Another OneCLI gateway on the same host (another install's) can own that port on the host. A URL with it reaches the wrong gateway, which refuses the request (an invalid agent token): no data is at risk, but intake cannot read GitLab. Check the mapping before you write the env file.
 
 The gateway's GitLab token must be read-only (`read_api`), and the gateway also blocks write methods. Intake holds no GitLab token.
 
@@ -252,14 +252,14 @@ The exporter branch also ships `khr-handover/scripts/validate_manifest.py`. The 
 
 Known limits:
 
-- In shadow mode the source bot can also **delete** a to-do after it marks it done. A to-do deleted between two polls (15 s) is not seen. A webhook source would close this gap.
+- In shadow mode the source bot can also **delete** a to-do after it marks it done. A to-do deleted between two polls (15 s; 60 s in stage A) is not seen. A webhook source would close this gap.
 - Order is kept within one poll. A note found in a later poll than a newer note on the same thread is injected after it.
 - Staged job files are mode 0640, so the agent container can read them.
 - The diff for an inline MR hunk is read up to `snapshotPagesPerPoll` pages. A longer diff skips the hunk; the position is still given.
 
-## Example systemd `--user` unit
+## Example systemd `--user` unit (host, for rollback)
 
-This is documentation only. Nothing installs it.
+Intake normally runs in `khr-ops` (`container/skills/khr-ops/SKILL.md`, which also has the move from this unit and back). This host unit is the rollback. This is documentation only. Nothing installs it.
 
 ```ini
 # ~/.config/systemd/user/khr-intake.service
