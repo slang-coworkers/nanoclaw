@@ -92,7 +92,7 @@ Stage A ends when N1 and N2 are both met, and N3 to N7 hold at that time.
 - [ ] A scratch **private** GitLab project exists. It has no real users and no real content.
 - [ ] A synthetic source-bot state backup exists (the `khr-handover` tests build one). It names the scratch project only.
 - [ ] A second intake config and state directory for the rehearsal. It uses the scratch project. It never shares the shadow state.
-- [ ] The three publisher features (F1 to F3 in "Pre-flight") are merged.
+- [ ] The four publisher features (F1 to F4 in "Pre-flight") are merged.
 - [ ] The GitLab protections (G1 to G3 in "Pre-flight") are set on the scratch project.
 - [ ] Owner OK to create `khr-publisher` with publishing off (go-live list items 1 and 2).
 
@@ -102,9 +102,10 @@ Stage A ends when N1 and N2 are both met, and N3 to N7 hold at that time.
 - an unsupported `{model=…}` override;
 - a job that ends `failed` or `blocked`;
 - a complete job with no changed repository;
-- a synthetic backup with one owed reply.
+- a synthetic backup with one owed reply;
+- an acknowledgement in the configured `ackStyle`, once (F4): a started request gets the source bot's status note before the job's own reply, edited to the final state, and a request the source bot already acknowledged keeps its note.
 
-Verify each feature: F1 marks each handled to-do done. F2 posts the owed reply once. F3 posts one STE reply for each request that ends without a publish. Verify each protection: a merge, a push to a target branch and an approval by the bot account are refused by GitLab, also when the gateway rule is removed for the test.
+Verify each feature: F1 marks each handled to-do done. F2 posts the owed reply once. F3 posts one STE reply for each request that ends without a publish. F4 posts the acknowledgement in the configured style, once, never after the final reply, and edits the status note's `Job status:` line to the final state. Verify each protection: a merge, a push to a target branch and an approval by the bot account are refused by GitLab, also when the gateway rule is removed for the test.
 
 Then run the rollback drill.
 
@@ -113,7 +114,7 @@ Rollback drill, each rehearsal:
 1. After C7, post a test request on the scratch project.
 2. Do the full rollback from C5 (see "Rollback by step"), including the source-bot boundary migration on the rehearsal copy.
 3. Verify: the khr publisher cannot write (a publish returns `verified` or `refused`, never `published`). The gateway audit shows no write after T.
-4. Verify for each original request, keyed by project and trigger note id: count the terminal answers of both bots together. The total must be at most one. A source terminal marker and a khr marker on the same request fail the drill, even when each marker appears only once. A source acknowledgement or status note is not a terminal answer. Also verify that each marker appears at most once.
+4. Verify for each original request, keyed by project and trigger note id: count the terminal answers of both bots together. The total must be at most one. A source terminal marker and a khr marker on the same request fail the drill, even when each marker appears only once. A status note (`khrbot:ack:`, posted by either bot) or an "eyes" award is not a terminal answer. Also verify that each marker appears at most once.
 5. Restore the stage B state and repeat C5 to C8.
 
 **Exit criteria.** N8 clean rehearsals. The freeze window stayed within N9. Each rehearsal has a log with the start and end time of each step. Owner OK to schedule stage C.
@@ -136,14 +137,15 @@ Do this on the day before the cutover, and again at the start of the freeze wind
   - **F1:** the publisher marks the bot's to-dos done (PORT.md: this moves to the publisher at cutover).
   - **F2:** the publisher posts the replies that the handover manifest lists as owed, each once, with a marker check first.
   - **F3:** a request that ends without a publish gets one STE reply on GitLab: an intake rejection (for example a model override), a `failed` or `blocked` job, and a complete job with no change.
+  - **F4:** each request intake starts gets one acknowledgement, as the source bot's users expect, in the publisher manifest's `ackStyle` (`note`, `emoji` or `note+emoji`): the source bot's own status note (its `deploymentId`, default `khrbot-production`), edited as the job moves on, and its open status notes taken over (`KHR_REPLIES owed`). It is not an answer.
 - [ ] **GitLab protections** (owner decision), on each real target project and on the scratch project:
   - **G1:** each target branch is protected. The bot account is in neither "allowed to merge" nor "allowed to push and merge".
   - **G2:** the MR approval rules exclude approvals by the bot account.
   - **G3:** the bot account has the Developer role, not higher.
-- [ ] The stage C gateway policy is ready in the khr gateway, not active. It permits only the endpoints that F1 to F3 and the publisher use. The write key is attached to `khr-publisher` alone, selective mode. Approval is required for each note `POST` on real projects.
+- [ ] The stage C gateway policy is ready in the khr gateway, not active. It permits only the endpoints that F1 to F4 and the publisher use. The write key is attached to `khr-publisher` alone, selective mode. Approval is required for each note `POST` and status note `PUT` on real projects.
 - [ ] Eric closed or finished each of his open Draft MRs (default decision). The khr publisher treats them as owned by someone else, so a follow-up on one would fail.
 - [ ] The publisher manifest names the scratch project and the real projects. `publishEnabled` is `false` until C7.
-- [ ] Production intake config sets `replyGroupDir` to the `khr-publisher` group folder. Without it, intake rejections that the author can fix get no reply (F3).
+- [ ] Production intake config sets `replyGroupDir` to the `khr-publisher` group folder. Without it, intake rejections that the author can fix get no reply (F3), and started requests get no acknowledgement (F4).
 - [ ] A scheduled task in the `khr-publisher` group sends `KHR_REPLIES rejections`. Nothing else empties the rejection queue.
 - [ ] **Production writer group.** Stage C has a separate production writer group with its own workspace, sessions and an empty jobs directory, and no shadow `khr-journal.jsonl`. The production writer keeps the `khrbotnv` name, because the workflows send to it by that name. Rename the shadow group before you create the production writer. Production intake and the publisher destinations point at the production writer. Keep the shadow group, its files and its intake state for rollback.
 - [ ] A fresh intake state directory for production intake. Do not start production intake until C3 gives `activationAfter`. Its first sweep reads the old to-dos back to the source boundary. The owner accepts this cost (default decision).
@@ -217,5 +219,5 @@ The owner posts these by hand. Replace the text in angle brackets.
 
 ## Open items
 
-- F1 to F3 must be merged before stage B starts.
+- F1 to F4 must be merged before stage B starts.
 - The source bot cannot read khr's reply marker. Rollback needs the rehearsed offline boundary migration (config and metadata). Never reset the source database to change the boundary.

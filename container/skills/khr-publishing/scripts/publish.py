@@ -24,9 +24,9 @@ against a misbehaving publisher agent: that is the gateway, which holds the only
 write key and allows only the endpoints in ``container/spines/khr/gateway-rules.md``.
 
 Every GitLab call and every push also goes through ``WriteGuard``: the static
-allowlist of ``write_policy.py`` (no PUT, PATCH or DELETE, never an approve or
-merge endpoint), bound to the verified plan (exact project, note target, URL,
-branch and head) with a per-run write budget. Verification gets a guard with no
+allowlist of ``write_policy.py`` (no PATCH or DELETE, a PUT only to edit a
+status note, never an approve or merge endpoint), bound to the verified plan
+(exact project, note target, URL, branch and head) with a per-run write budget. Verification gets a guard with no
 write allowance at all.
 
 Verification trusts nothing in the package:
@@ -106,7 +106,13 @@ from khrjob import (
     ste_title_findings,
     write_json,
 )
-from write_policy import MAX_WRITES_PER_RUN, WriteRefused, check_api, check_push
+from write_policy import (
+    ACK_EMOJI,
+    MAX_WRITES_PER_RUN,
+    WriteRefused,
+    check_api,
+    check_push,
+)
 
 DEFAULT_MANIFEST = "/workspace/agent/khr-manifest.json"
 DEFAULT_ROOT = "/workspace/agent/publish"
@@ -136,6 +142,10 @@ class RetryablePublishError(PublishError):
     """A GitLab call that may pass later: 429, a 5xx, or GitLab unreachable."""
 
 
+class ConflictPublishError(PublishError):
+    """A GitLab write answered 409, such as an award emoji that is already there."""
+
+
 # --- GitLab REST (credentials are injected by the gateway, never held here) ---
 
 Api = Callable[[str, str, dict[str, Any] | None], Any]
@@ -158,7 +168,13 @@ def gitlab_api(base_url: str) -> Api:
                 return json.loads(resp.read() or b"null")
         except urllib.error.HTTPError as exc:
             retry = exc.code == 429 or exc.code >= 500
-            error = RetryablePublishError if retry else PublishError
+            error = (
+                RetryablePublishError
+                if retry
+                else ConflictPublishError
+                if exc.code == 409
+                else PublishError
+            )
             raise error(f"GitLab {method} {path.split('?')[0]} -> {exc.code}") from exc
         except urllib.error.URLError as exc:
             raise RetryablePublishError(
@@ -184,9 +200,14 @@ class WriteGuard:
       with the plan's title, at most one per plan MR;
     - a push: only the plan's URL, topic and head, at most once each;
     - a to-do: only an id passed to ``allow_todo`` (the request's own to-do,
-      found by its note), once.
+      found by its note), once;
+    - an award emoji: only the note passed to ``allow_award`` (the request's own
+      note), once;
+    - a note edit: only the path passed to ``allow_edit`` (a status note that
+      ``status_note.py`` read back first), once.
 
-    ``WriteGuard(api)`` with no plan allows reads only.
+    Any other write kind is refused. ``WriteGuard(api)`` with no plan allows
+    reads only.
     """
 
     def __init__(self, api: Api, p: dict[str, Any] | None = None) -> None:
@@ -196,6 +217,8 @@ class WriteGuard:
         self._notes: list[str] = []
         self._pushes: list[tuple[str, str, str]] = []
         self._todos: list[str] = []
+        self._awards: list[str] = []
+        self._edits: list[str] = []
         if p is not None:
             self._mrs = [
                 {
@@ -217,6 +240,19 @@ class WriteGuard:
         if not isinstance(todo_id, int) or isinstance(todo_id, bool) or todo_id <= 0:
             raise PublishError("write guard: a to-do id must be a positive integer")
         self._todos.append(f"/todos/{todo_id}/mark_as_done")
+
+    def allow_award(self, note: dict[str, Any]) -> str:
+        """Allow one award emoji on the request's own note; returns its path."""
+        ids = (note.get("projectId"), note.get("iid"), note.get("noteId"))
+        if note.get("kind") not in ("issue", "mr") or not all(map(_positive, ids)):
+            raise PublishError("write guard: an award needs the request's own note")
+        path = award_path(note)
+        self._awards.append(path)
+        return path
+
+    def allow_edit(self, path: str) -> None:
+        """Allow one edit of this note (``PUT .../notes/<id>``, checked by write_policy)."""
+        self._edits.append(path)
 
     def _spend(self) -> None:
         self._writes += 1
@@ -244,6 +280,16 @@ class WriteGuard:
             if path not in self._todos:
                 raise PublishError(f"write guard: no allowed to-do for {path}")
             self._todos.remove(path)
+        elif kind == "award":
+            if path not in self._awards:
+                raise PublishError(f"write guard: no allowed award for {path}")
+            self._awards.remove(path)
+        elif kind == "edit":
+            if path not in self._edits:
+                raise PublishError(f"write guard: no allowed edit of {path}")
+            self._edits.remove(path)
+        elif kind is not None:
+            raise PublishError(f"write guard: unknown write kind {kind!r}")
         if kind is not None:
             self._spend()
         return self._api(method, path, body)
@@ -699,6 +745,15 @@ def notes_path(note: dict[str, Any]) -> str:
     return target + "/notes"
 
 
+def award_path(note: dict[str, Any]) -> str:
+    """The award emoji list of the request's own note (by numeric ids only)."""
+    coll = "issues" if note["kind"] == "issue" else "merge_requests"
+    return (
+        f"/projects/{int(note['projectId'])}/{coll}/{int(note['iid'])}"
+        f"/notes/{int(note['noteId'])}/award_emoji"
+    )
+
+
 def noted(api: Api, path: str, marker: str, me: int) -> bool:
     """Whether this account already posted a note ending with ``marker`` there.
 
@@ -755,6 +810,39 @@ def mark_todo(
         return {"todo": todo_id}
     except PublishError as exc:
         return {"todo": None, "todoError": str(exc)[:200]}
+
+
+def award_eyes(root: Path, api: Api, key: str, note: dict[str, Any]) -> dict[str, Any]:
+    """Give the request's own note the "eyes" award once, then mark its to-do done.
+
+    The award list is read first: an "eyes" this account already gave counts as
+    done, and so does a 409 (GitLab's answer to a repeated award). Journaled like
+    a reply, so a later run returns the recorded result and writes nothing.
+    """
+    log = read_log(root)
+    done = [e for e in log if e.get("kind") == "award-done" and e.get("key") == key]
+    if done:
+        return {**done[-1]["result"], "repeat": True}
+    guard = WriteGuard(api)  # no note, MR or push: the award and the to-do only
+    path = guard.allow_award(note)
+    me = guard("GET", "/user", None)["id"]
+    already = any(
+        a.get("name") == ACK_EMOJI and (a.get("user") or {}).get("id") == me
+        for a in _list(guard, path)
+    )
+    if not already:
+        append_log(root, {"kind": "award-intent", "key": key})
+        try:
+            guard("POST", path, {"name": ACK_EMOJI})
+        except ConflictPublishError:
+            already = True
+    result = {
+        "awarded": True,
+        "repeatAward": already,
+        **mark_todo(guard, root, key, note),
+    }
+    append_log(root, {"kind": "award-done", "key": key, "result": result})
+    return result
 
 
 def _verify_repository(
@@ -1165,9 +1253,49 @@ def execute(p: dict[str, Any], root: Path, api: Api) -> dict[str, Any]:
         )
         append_log(root, {"kind": "note-intent", "key": key})
         api("POST", path, {"body": body})
+    log_final(root, note, "complete")
     result = {"mergeRequests": links, "noted": True, **mark_todo(api, root, key, note)}
     append_log(root, {"kind": "done", "key": key, "result": result})
     return result
+
+
+#: The source bot's word for a job's final state, by outcome status. The status
+#: note (``status_note.py``) shows it once the final reply is on GitLab.
+FINAL_STATE = {
+    "complete": "complete",
+    "complete-with-incidents": "complete",
+    "no-change": "complete",
+    "blocked": "failed",
+    "rejected": "rejected",
+}
+
+
+def log_final(root: Path, note: dict[str, Any], state: str) -> None:
+    """Journal that a request's terminal reply is on GitLab, and its final state.
+
+    ``reply.py`` reads it: an acknowledgement queued for the same request is not
+    posted after the final reply ("final reply covers it"), and the request's
+    status note moves to ``state`` (one of the ``FINAL_STATE`` words).
+    """
+    if note.get("noteId") is not None:
+        append_log(
+            root,
+            {
+                "kind": "final",
+                "projectId": note["projectId"],
+                "noteId": note["noteId"],
+                "state": state,
+            },
+        )
+
+
+def final_posted(log: list[dict[str, Any]], project_id: int, note_id: int) -> bool:
+    return any(
+        e.get("kind") == "final"
+        and e.get("projectId") == project_id
+        and e.get("noteId") == note_id
+        for e in log
+    )
 
 
 # --- reply: a job that ended without a publish ----------------------------------
@@ -1354,6 +1482,7 @@ def run_reply(
             }
         marker = f"<!-- khr-reply:{v['replyKey']} -->"
         result = post_reply(root, api, v["replyKey"], v["note"], marker)
+        log_final(root, v["note"], FINAL_STATE[v["outcomeStatus"]])
         return {**summary, "status": "replied", "replied": True, **result}
     finally:
         os.close(lock)

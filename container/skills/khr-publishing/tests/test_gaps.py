@@ -1,4 +1,4 @@
-"""The publisher gaps: the request's to-do, reply packages, owed and rejection replies."""
+"""The publisher gaps: the request's to-do, reply packages, owed and rejection replies, status notes."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ sys.path.insert(0, str(HERE.parents[1] / "khr-job-prep" / "scripts"))
 import package_job
 import publish
 import reply
+import status_note
 import write_policy
 from khrjob import load_ste_checker, ste_findings
 from publish import PublishError, WriteGuard
@@ -45,6 +46,10 @@ class GapLab(FakeGitLab):
         self.discussion: dict[str, list[dict]] = {}  # discussion id -> notes
         self.trigger: dict[str, list[int]] = {}  # discussion id -> request note ids
         self.fail_posts: list[Exception] = []
+        self.awards: dict[str, list[dict]] = {}  # award_emoji path -> awards
+        self.fail_awards: list[Exception] = []
+        self.fail_edits: list[Exception] = []
+        self.next_id = 500
 
     @staticmethod
     def todo(tid: int, pid: int, ttype: str, iid: int, nid: int) -> dict:
@@ -63,6 +68,15 @@ class GapLab(FakeGitLab):
         if method == "GET" and bare == "/user":
             self.calls.append((method, path, body))
             return {"id": self.me}
+        if bare.endswith("/award_emoji"):
+            self.calls.append((method, path, body))
+            awards = self.awards.setdefault(bare, [])
+            if method == "GET":
+                return list(awards) if "page=1" in path else []
+            if self.fail_awards:
+                raise self.fail_awards.pop(0)
+            awards.append({"name": body["name"], "user": {"id": self.me}})
+            return awards[-1]
         if method == "GET" and bare == "/todos":
             self.calls.append((method, path, body))
             if "page=1" not in path:
@@ -90,15 +104,38 @@ class GapLab(FakeGitLab):
             if method == "GET" and len(parts) == 6:
                 return {"id": parts[5], "notes": self.thread(parts[5])}
             if method == "POST" and len(parts) == 7:
-                notes.append({"body": body["body"], "author": {"id": self.me}})
-                return {"id": 900 + len(notes)}
+                return self.add(notes, body["body"])
         if method == "POST" and bare.endswith("/notes") and self.fail_posts:
             self.calls.append((method, path, body))
             raise self.fail_posts.pop(0)
-        if method == "GET" and len(parts) == 6 and parts[4] == "notes":
+        if method == "POST" and bare.endswith("/notes"):
             self.calls.append((method, path, body))
-            return {"id": int(parts[5])}
+            return self.add(self.notes, body["body"])
+        if method in ("GET", "PUT") and len(parts) == 6 and parts[4] == "notes":
+            self.calls.append((method, path, body))
+            found = self.find_note(int(parts[5]))
+            if method == "GET":
+                # A note the fake does not hold is the request's own note.
+                return dict(found) if found else {"id": int(parts[5])}
+            if self.fail_edits:
+                raise self.fail_edits.pop(0)
+            if found is None:
+                raise PublishError(f"GitLab PUT {bare} -> 404")
+            found["body"] = body["body"]
+            return dict(found)
         return super().__call__(method, path, body)
+
+    def add(self, notes: list[dict], body: str) -> dict:
+        self.next_id += 1
+        notes.append({"id": self.next_id, "body": body, "author": {"id": self.me}})
+        return {"id": self.next_id}
+
+    def find_note(self, note_id: int) -> dict | None:
+        everything = self.notes + [n for d in self.discussion.values() for n in d]
+        return next((n for n in everything if n.get("id") == note_id), None)
+
+    def edits(self) -> list[str]:
+        return [p for m, p in self.writes() if m == "PUT"]
 
     def thread(self, d: str) -> list[dict]:
         triggers = [{"id": n, "body": "@bot x"} for n in self.trigger.get(d, [])]
@@ -404,6 +441,61 @@ class OwedAndRejectionTest(unittest.TestCase):
             with self.assertRaises(write_policy.WriteRefused, msg=bad):
                 write_policy.check_api("POST", bad, {"body": "x"})
 
+    def test_owed_takes_over_the_source_status_notes(self) -> None:
+        # A done request whose last status edit the source did not deliver.
+        done_job = "demo-dep:p101:issue-note:5001"
+        doc = json.loads(self.handover.read_text())
+        doc["pendingReplies"].insert(
+            0,
+            {
+                "jobId": done_job,
+                "marker": f"<!-- khrbot:ack:{done_job} -->",
+                "noteableIid": 7,
+                "noteableType": "Issue",
+                "projectId": 101,
+            },
+        )
+        self.handover.write_text(json.dumps(doc))
+        self.api.notes.append(
+            {
+                "id": 8001,
+                "body": status_body("p101-i7-note-5001", "running", done_job),
+                "author": {"id": 4242},
+            }
+        )
+        self.api.discussion[DISC] = [
+            {
+                "id": 8002,
+                "body": status_body("p101-i12-mr-note-5002", "running", MR_JOB),
+                "author": {"id": 4242},
+            }
+        ]
+        out = self.run_("owed")
+        got = {(r["jobId"], r["kind"]): r for r in out["replies"]}
+        self.assertEqual(got[(done_job, "ack")]["status"], "adopted")
+        self.assertEqual(got[(MR_JOB, "ack")]["status"], "replied")  # stopped
+        self.assertEqual(got[(MR_JOB, "ack")]["statusNote"]["status"], "adopted")
+        self.assertEqual(
+            sorted(self.api.edits()),
+            [
+                "/projects/101/issues/7/notes/8001",
+                "/projects/101/merge_requests/12/notes/8002",
+            ],
+        )
+        self.assertIn("Job status: complete\n", self.api.notes[0]["body"])
+        self.assertIn("Job status: failed\n", self.api.discussion[DISC][0]["body"])
+        self.assertTrue(
+            self.api.discussion[DISC][0]["body"].endswith(
+                f"<!-- khrbot:ack:{MR_JOB} -->"
+            )
+        )
+        # Never a second ack note for the same request, and no edit twice.
+        self.run_("owed")
+        self.assertEqual(len(self.api.edits()), 2)
+        self.assertFalse(
+            any("Job status:" in n["body"] for n in self.api.notes[1:]),
+        )
+
     def test_owed_refuses_another_account(self) -> None:
         self.api.me = 1
         with self.assertRaises(PublishError):
@@ -508,6 +600,388 @@ class OwedAndRejectionTest(unittest.TestCase):
         self.assertTrue((self.queue / "p7-n40.json").exists())
 
 
+ISSUE_AWARDS = f"/projects/7/issues/5/notes/{NOTE_ID}/award_emoji"
+ISSUE_KEY = f"khrbot-production:p7:issue-note:{NOTE_ID}"
+
+
+def status_body(short: str, state: str, key: str) -> str:
+    """The source bot's status note, byte for byte."""
+    return (
+        f"khrbot accepted this request as `{short}`.\n\n"
+        f"Job status: {state}\n\n<!-- khrbot:ack:{key} -->"
+    )
+
+
+def issue_status(state: str) -> str:
+    return status_body(f"p7-i5-note-{NOTE_ID}", state, ISSUE_KEY)
+
+
+class AckTest(unittest.TestCase):
+    """The acknowledgement of a started request, in the install's ackStyle, once.
+
+    The note form is the source bot's status note, edited as the job moves on.
+    """
+
+    def setUp(self) -> None:
+        self.f = Fixture()
+        self.api = GapLab()
+        self.queue = self.f.root / "replies"
+        self.queue.mkdir()
+        self.root = Path(self.f.manifest["publishRoot"])
+
+    def tearDown(self) -> None:
+        self.f.tmp.cleanup()
+
+    def style(self, style: str) -> None:
+        self.f.manifest["ackStyle"] = style
+        self.f.write_manifest()
+
+    def queue_ack(
+        self, note_id: int = NOTE_ID, reason: str = "accepted", **over
+    ) -> None:
+        doc = {
+            "schema": "khr-reply-request/1",
+            "projectId": 7,
+            "noteableType": "issue",
+            "noteableIid": 5,
+            "noteId": note_id,
+            "reason": reason,
+            **over,
+        }
+        name = "ack" if reason == "accepted" else reason
+        (self.queue / f"p7-n{note_id}-{name}.json").write_text(json.dumps(doc))
+
+    def run_all(self, execute: bool = True) -> dict:
+        args = argparse.Namespace(
+            cmd="rejections", queue=str(self.queue), execute=execute
+        )
+        return reply.run(args, self.api, str(self.f.root / "manifest.json"))
+
+    def run_(self, execute: bool = True) -> list[dict]:
+        return self.run_all(execute)["replies"]
+
+    def test_template_follows_ste_and_the_edit_shape(self) -> None:
+        check = load_ste_checker()
+        for kind, extra in (("issue", {}), ("mr", {"discussionId": "d1"})):
+            note = {"projectId": 7, "kind": kind, "iid": 5, "noteId": NOTE_ID, **extra}
+            key = status_note.source_key("khrbot-production", note)
+            for state in status_note.RANK:
+                text = status_note.text(note, state)
+                self.assertEqual(ste_findings(check, "ack", text), [], (kind, state))
+                body = status_note.render(note, key, state)
+                self.assertIsNotNone(write_policy.STATUS_NOTE.fullmatch(body))
+        self.assertEqual(
+            status_note.render(
+                {"projectId": 7, "kind": "issue", "iid": 5, "noteId": NOTE_ID},
+                ISSUE_KEY,
+                "queued",
+            ),
+            issue_status("queued"),
+        )
+
+    def test_note_is_the_default_and_posts_once(self) -> None:
+        self.queue_ack()
+        self.assertEqual(self.run_(execute=False)[0]["status"], "verified")
+        self.assertEqual(self.api.writes(), [])
+        out = self.run_()
+        self.assertEqual((out[0]["status"], out[0]["style"]), ("acknowledged", "note"))
+        self.assertEqual(
+            self.api.writes(),
+            [("POST", "/projects/7/issues/5/notes"), ("POST", "/todos/1/mark_as_done")],
+        )
+        self.assertEqual(self.api.notes[0]["body"], issue_status("queued"))
+        self.assertTrue((self.queue / "done" / "p7-n40-ack.json").exists())
+        # Queued again (an intake restart) or a new publisher journal: no repeat.
+        self.queue_ack()
+        self.run_()
+        shutil.rmtree(self.root)
+        self.queue_ack()
+        self.assertTrue(self.run_()[0]["note"]["adopted"])
+        self.assertEqual(len(self.api.note_posts()), 1)
+        self.assertEqual(self.api.edits(), [])
+
+    def test_status_moves_forward_by_editing_the_same_note(self) -> None:
+        self.queue_ack()
+        self.run_()
+        sid = self.api.notes[0]["id"]
+        path = f"/projects/7/issues/5/notes/{sid}"
+        self.queue_ack(reason="running")
+        out = self.run_all()
+        self.assertEqual(out["replies"][0]["status"], "recorded")
+        self.assertEqual(out["statusNotes"][0]["status"], "edited")
+        self.assertEqual(self.api.edits(), [path])
+        self.assertEqual(self.api.notes[0]["body"], issue_status("running"))
+        publish.log_final(self.root, {"projectId": 7, "noteId": NOTE_ID}, "complete")
+        self.run_()
+        self.assertEqual(self.api.edits(), [path, path])
+        self.assertEqual(self.api.notes[0]["body"], issue_status("complete"))
+        # Never back, never again.
+        self.queue_ack(reason="running")
+        self.queue_ack()
+        self.run_()
+        self.assertEqual(self.api.edits(), [path, path])
+        self.assertEqual(len(self.api.note_posts()), 1)
+
+    def test_running_before_the_ack_posts_at_running(self) -> None:
+        self.queue_ack(reason="running")
+        self.assertEqual(self.run_()[0]["status"], "recorded")
+        self.assertEqual(self.api.writes(), [])
+        self.queue_ack()
+        self.run_()
+        self.assertEqual(self.api.notes[0]["body"], issue_status("running"))
+        self.assertEqual(self.api.edits(), [])
+
+    def test_edits_only_its_own_marked_status_note(self) -> None:
+        for change in (
+            {"author": {"id": ME + 1}},
+            {"body": issue_status("queued").replace(ISSUE_KEY, ISSUE_KEY + "1")},
+            {"body": issue_status("queued").replace("khrbot accepted", "Accepted")},
+            {"body": issue_status("queued") + "\n\n/close"},
+        ):
+            self.api = GapLab()
+            shutil.rmtree(self.root, ignore_errors=True)
+            self.queue_ack()
+            self.run_()
+            self.api.notes[0].update(change)
+            self.queue_ack(reason="running")
+            out = self.run_all()["statusNotes"]
+            self.assertEqual(out[0]["status"], "refused", change)
+            self.assertEqual(self.api.edits(), [], change)
+            self.assertEqual(self.run_all()["statusNotes"], [], change)
+
+    def test_an_interrupted_adoption_never_moves_back(self) -> None:
+        # A note already at "running" is adopted, and the run stops before it
+        # journals what the note shows: the queued ack must not move it back.
+        self.api.notes.append(
+            {"id": 8001, "body": issue_status("running"), "author": {"id": ME}}
+        )
+        target = {"projectId": 7, "kind": "issue", "iid": 5, "noteId": NOTE_ID}
+        self.root.mkdir(parents=True)
+        status_note.adopt(self.root, target, ISSUE_KEY, 8001)
+        self.queue_ack()
+        self.run_()
+        self.assertEqual(self.api.edits(), [])
+        self.assertEqual(self.api.notes[0]["body"], issue_status("running"))
+
+    def test_a_note_posted_before_an_interruption_still_ends(self) -> None:
+        # The note is on GitLab but not journaled; then the final reply.
+        self.api.notes.append(
+            {"id": 8001, "body": issue_status("queued"), "author": {"id": ME}}
+        )
+        self.root.mkdir(parents=True)
+        publish.log_final(self.root, {"projectId": 7, "noteId": NOTE_ID}, "complete")
+        self.queue_ack()
+        out = self.run_()[0]
+        self.assertEqual(out["status"], "skipped")
+        self.assertEqual(out["note"]["statusNote"], 8001)
+        self.assertEqual(self.api.note_posts(), [])
+        self.assertEqual(self.api.notes[0]["body"], issue_status("complete"))
+
+    def test_a_temporary_edit_failure_is_tried_again(self) -> None:
+        self.queue_ack()
+        self.run_()
+        self.api.fail_edits = [publish.RetryablePublishError("GitLab PUT x -> 503")]
+        self.queue_ack(reason="running")
+        self.assertEqual(self.run_all()["statusNotes"][0]["status"], "pending")
+        self.assertEqual(self.run_all()["statusNotes"][0]["status"], "edited")
+        self.assertEqual(self.api.notes[0]["body"], issue_status("running"))
+
+    def test_deployment_id_is_install_config(self) -> None:
+        self.f.manifest["deploymentId"] = "other-dep"
+        self.f.write_manifest()
+        self.queue_ack()
+        self.run_()
+        self.assertTrue(
+            self.api.notes[0]["body"].endswith(
+                f"<!-- khrbot:ack:other-dep:p7:issue-note:{NOTE_ID} -->"
+            )
+        )
+        for bad in ("", "a b", "x" * 65, 3):
+            self.f.manifest["deploymentId"] = bad
+            self.f.write_manifest()
+            with self.assertRaises(PublishError, msg=repr(bad)):
+                self.run_()
+
+    def test_the_source_bots_status_note_is_adopted(self) -> None:
+        self.api.notes += [
+            {"id": 7001, "body": issue_status("queued"), "author": {"id": ME + 1}},
+            {"id": 8001, "body": issue_status("queued"), "author": {"id": ME}},
+        ]
+        self.queue_ack()
+        out = self.run_()[0]["note"]
+        self.assertEqual((out["statusNote"], out["adopted"]), (8001, True))
+        self.assertEqual(self.api.note_posts(), [])
+        publish.log_final(self.root, {"projectId": 7, "noteId": NOTE_ID}, "failed")
+        self.run_()
+        self.assertEqual(self.api.edits(), ["/projects/7/issues/5/notes/8001"])
+        self.assertEqual(self.api.notes[1]["body"], issue_status("failed"))
+        self.assertEqual(self.api.notes[0]["body"], issue_status("queued"))
+
+    def test_emoji_style_awards_eyes_once(self) -> None:
+        self.style("emoji")
+        self.queue_ack()
+        out = self.run_()
+        self.assertEqual(out[0]["status"], "acknowledged")
+        self.assertEqual(
+            self.api.writes(),
+            [("POST", ISSUE_AWARDS), ("POST", "/todos/1/mark_as_done")],
+        )
+        self.assertEqual(
+            self.api.awards[ISSUE_AWARDS], [{"name": "eyes", "user": {"id": ME}}]
+        )
+        self.assertEqual(self.api.note_posts(), [])
+        shutil.rmtree(self.root)  # a lost journal: the award list still stops a repeat
+        self.queue_ack()
+        self.assertTrue(self.run_()[0]["emoji"]["repeatAward"])
+        self.assertEqual(len(self.api.awards[ISSUE_AWARDS]), 1)
+
+    def test_eyes_from_someone_else_does_not_count(self) -> None:
+        self.style("emoji")
+        self.api.awards[ISSUE_AWARDS] = [{"name": "eyes", "user": {"id": ME + 1}}]
+        self.queue_ack()
+        self.run_()
+        self.assertIn(("POST", ISSUE_AWARDS), self.api.writes())
+
+    def test_a_409_counts_as_awarded(self) -> None:
+        self.style("emoji")
+        self.api.fail_awards = [publish.ConflictPublishError("GitLab POST x -> 409")]
+        self.queue_ack()
+        out = self.run_()
+        self.assertEqual(out[0]["status"], "acknowledged")
+        self.assertTrue(out[0]["emoji"]["repeatAward"])
+        self.assertTrue((self.queue / "done" / "p7-n40-ack.json").exists())
+
+    def test_a_temporary_award_failure_stays_queued(self) -> None:
+        self.style("emoji")
+        self.api.fail_awards = [publish.RetryablePublishError("GitLab POST x -> 503")]
+        self.queue_ack()
+        self.assertEqual(self.run_()[0]["status"], "pending")
+        self.assertTrue((self.queue / "p7-n40-ack.json").exists())
+        self.assertEqual(self.run_()[0]["status"], "acknowledged")
+
+    def test_note_and_emoji(self) -> None:
+        self.style("note+emoji")
+        self.queue_ack()
+        self.run_()
+        self.assertEqual(
+            self.api.writes(),
+            [
+                ("POST", "/projects/7/issues/5/notes"),
+                ("POST", "/todos/1/mark_as_done"),
+                ("POST", ISSUE_AWARDS),
+            ],
+        )
+
+    def test_skipped_when_the_final_reply_is_already_posted(self) -> None:
+        self.root.mkdir(parents=True)
+        publish.log_final(self.root, {"projectId": 7, "noteId": NOTE_ID}, "complete")
+        for style in reply.ACK_STYLES:
+            self.style(style)
+            self.queue_ack()
+            out = self.run_()
+            self.assertEqual(out[0]["status"], "skipped", style)
+        self.assertEqual(self.api.writes(), [])
+        self.assertTrue((self.queue / "done" / "p7-n40-ack.json").exists())
+
+    def test_unknown_style_refuses_the_run(self) -> None:
+        for bad in ("", "Note", "thumbsup", "emoji+note", 1):
+            self.style(bad)
+            self.queue_ack()
+            with self.assertRaises(PublishError, msg=repr(bad)):
+                self.run_()
+        self.assertEqual(self.api.writes(), [])
+
+    def test_outside_the_job_scope_is_refused(self) -> None:
+        self.style("emoji")
+        self.queue_ack(projectId=99)
+        self.assertEqual(self.run_()[0]["status"], "refused")
+        self.assertEqual(self.api.writes(), [])
+
+    def test_award_guard(self) -> None:
+        note = {"projectId": 7, "kind": "issue", "iid": 5, "noteId": NOTE_ID}
+        g = WriteGuard(self.api)
+        with self.assertRaises(REFUSED):
+            g("POST", ISSUE_AWARDS, {"name": "eyes"})  # not allowed yet
+        self.assertEqual(g.allow_award(note), ISSUE_AWARDS)
+        with self.assertRaises(REFUSED):
+            g("POST", ISSUE_AWARDS.replace("/40/", "/41/"), {"name": "eyes"})
+        with self.assertRaises(REFUSED):
+            g("POST", ISSUE_AWARDS, {"name": "thumbsup"})
+        with self.assertRaises(REFUSED):
+            g("POST", "/projects/7/issues/5/notes", {"body": "x"})  # no note
+        g("POST", ISSUE_AWARDS, {"name": "eyes"})
+        with self.assertRaises(REFUSED):
+            g("POST", ISSUE_AWARDS, {"name": "eyes"})  # once
+        with self.assertRaises(PublishError):
+            g.allow_award({**note, "noteId": None})
+
+    def test_award_write_shape(self) -> None:
+        ok = "/projects/7/merge_requests/3/notes/9/award_emoji"
+        self.assertEqual(write_policy.check_api("POST", ok, {"name": "eyes"}), "award")
+        for path, body in (
+            (ok, {"name": "thumbsup"}),
+            (ok, {"name": "eyes", "x": 1}),
+            (ok, {}),
+            (ok + "?x=1", {"name": "eyes"}),
+            ("/projects/7/issues/5/award_emoji", {"name": "eyes"}),
+            (
+                "/projects/7/merge_requests/3/discussions/ab/notes/9/award_emoji",
+                {"name": "eyes"},
+            ),
+            ("/projects/7/issues/5/notes/9/award_emoji/1", {"name": "eyes"}),
+            ("/projects/grp%2Fx/issues/5/notes/9/award_emoji", {"name": "eyes"}),
+        ):
+            with self.assertRaises(write_policy.WriteRefused, msg=path):
+                write_policy.check_api("POST", path, body)
+        for method in ("PUT", "PATCH", "DELETE"):
+            with self.assertRaises(write_policy.WriteRefused):
+                write_policy.check_api(method, ok + "/1", None)
+
+    def test_edit_guard_and_write_shape(self) -> None:
+        ok = "/projects/7/issues/5/notes/9"
+        body = {"body": issue_status("running")}
+        for path in (ok, "/projects/7/merge_requests/3/notes/9"):
+            self.assertEqual(write_policy.check_api("PUT", path, body), "edit")
+        for path, b in (
+            (ok, {"body": "Done."}),
+            (ok, {"body": issue_status("running") + "\n/close"}),
+            (ok, {"body": issue_status("Running")}),
+            (ok, {**body, "state_event": "close"}),
+            (ok, {}),
+            (ok + "?x=1", body),
+            ("/projects/7/merge_requests/3/discussions/ab/notes/9", body),
+            ("/projects/7/issues/5", body),
+            ("/projects/7/issues/5/notes", body),
+            ("/projects/7/issues/5/notes/9/award_emoji", body),
+            ("/projects/grp%2Fx/issues/5/notes/9", body),
+        ):
+            with self.assertRaises(write_policy.WriteRefused, msg=(path, b)):
+                write_policy.check_api("PUT", path, b)
+        for method in ("PATCH", "DELETE", "POST"):
+            with self.assertRaises(write_policy.WriteRefused, msg=method):
+                write_policy.check_api(method, ok, body)
+        self.api.notes.append({"id": 9, "body": "", "author": {"id": ME}})
+        g = WriteGuard(self.api)
+        with self.assertRaises(REFUSED):
+            g("PUT", ok, body)  # not allowed yet
+        g.allow_edit(ok)
+        with self.assertRaises(REFUSED):
+            g("PUT", ok.replace("/9", "/8"), body)
+        g("PUT", ok, body)
+        with self.assertRaises(REFUSED):
+            g("PUT", ok, body)  # once
+        plan = WriteGuard(
+            self.api,
+            {
+                "mergeRequests": [],
+                "pushes": [],
+                "note": {"projectId": 7, "kind": "issue", "iid": 5},
+            },
+        )
+        with self.assertRaises(REFUSED):
+            plan("PUT", ok, body)  # a plan's note is a post, never an edit
+
+
 class DiscussionReplyTest(unittest.TestCase):
     """Every reply to an MR request goes into the request's discussion, as khrbot's."""
 
@@ -599,6 +1073,58 @@ class DiscussionReplyTest(unittest.TestCase):
         self.assertEqual(
             self.api.note_posts(), ["/projects/7/merge_requests/3/discussions/d1/notes"]
         )
+
+    def mr_ack(self, style: str) -> dict:
+        self.f.manifest["ackStyle"] = style
+        self.f.write_manifest()
+        doc = {
+            "schema": "khr-reply-request/1",
+            "projectId": 7,
+            "noteableType": "mr",
+            "noteableIid": 3,
+            "noteId": NOTE_ID,
+            "reason": "accepted",
+        }
+        (self.queue / "p7-n40-ack.json").write_text(json.dumps(doc))
+        args = argparse.Namespace(cmd="rejections", queue=str(self.queue), execute=True)
+        return reply.run(args, self.api, str(self.f.root / "manifest.json"))["replies"][
+            0
+        ]
+
+    def test_mr_ack_goes_into_the_discussion(self) -> None:
+        self.assertEqual(self.mr_ack("note+emoji")["status"], "acknowledged")
+        self.assertEqual(
+            self.api.note_posts(), ["/projects/7/merge_requests/3/discussions/d1/notes"]
+        )
+        status = self.api.discussion["d1"][0]
+        key = f"khrbot-production:p7:merge-request-discussion-note:3:d1:{NOTE_ID}"
+        self.assertEqual(
+            status["body"], status_body(f"p7-i3-mr-note-{NOTE_ID}", "queued", key)
+        )
+        self.assertIn(
+            ("POST", f"/projects/7/merge_requests/3/notes/{NOTE_ID}/award_emoji"),
+            self.api.writes(),
+        )
+        # The final reply moves the same note to its state, by its plain note path.
+        pkg, sha = self.reply_package()
+        self.assertEqual(self.reply(pkg, sha)["status"], "replied")
+        self.mr_ack("note+emoji")
+        self.assertEqual(
+            self.api.edits(), [f"/projects/7/merge_requests/3/notes/{status['id']}"]
+        )
+        self.assertEqual(
+            status["body"], status_body(f"p7-i3-mr-note-{NOTE_ID}", "complete", key)
+        )
+        self.assertEqual(len(self.api.note_posts()), 2)  # the status note, the reply
+
+    def test_ack_after_the_final_reply_is_skipped(self) -> None:
+        pkg, sha = self.reply_package()
+        self.assertEqual(self.reply(pkg, sha)["status"], "replied")
+        posts = self.api.note_posts()
+        out = self.mr_ack("note+emoji")
+        self.assertEqual(out["status"], "skipped")
+        self.assertEqual(self.api.note_posts(), posts)
+        self.assertFalse(any(p.endswith("/award_emoji") for _, p in self.api.writes()))
 
     def test_publish_note_on_an_mr_goes_into_the_discussion(self) -> None:
         pkg, _ = self.f.package()

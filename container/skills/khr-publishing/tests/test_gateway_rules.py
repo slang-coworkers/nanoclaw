@@ -26,6 +26,10 @@ SPEC = json.loads(SPEC_PATH.read_text())
 STAGES = tuple(SPEC["stages"])
 WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
 GITLAB = "${GITLAB_HOST}"
+STATUS = (
+    "khrbot accepted this request as `p7-i5-note-9`.\n\nJob status: running\n\n"
+    "<!-- khrbot:ack:khrbot-production:p7:issue-note:9 -->"
+)
 
 
 def glob(pattern: str, text: str) -> bool:
@@ -151,8 +155,11 @@ class SpecShapeTest(unittest.TestCase):
                 if host != GITLAB:
                     continue
                 self.assertIsNotNone(method, r["name"])  # no method-less GitLab allow
-                self.assertIn(method, ("GET", "POST"), r["name"])
-                if method == "POST" and not path.endswith("/git-upload-pack"):
+                # PUT: only the status note edit.
+                self.assertIn(method, ("GET", "POST", "PUT"), r["name"])
+                if method == "PUT":
+                    self.assertTrue(path.endswith("/notes/*"), r["name"])
+                if method != "GET" and not path.endswith("/git-upload-pack"):
                     self.assertEqual(r["agents"], ["khr-publisher"], r["name"])
                     self.assertTrue(set(r["stages"]) <= {"C1", "C2"}, r["name"])
                     held = r.get("requireApproval") is True
@@ -163,7 +170,7 @@ class SpecShapeTest(unittest.TestCase):
             if r["action"] != "allow":
                 continue
             for host, method, path in expand(r):
-                if host != GITLAB or method != "POST" or "todos" in path:
+                if host != GITLAB or method not in ("POST", "PUT") or "todos" in path:
                     continue
                 if not path.endswith("/git-upload-pack"):
                     self.assertIn("${SCRATCH_PROJECT_", path, r["name"])
@@ -248,7 +255,56 @@ class PublishAgreementTest(unittest.TestCase):
         ),
         ("POST", "/projects/7/issues/5/notes", {"body": "x"}),
         ("POST", "/projects/11/merge_requests/3/notes", {"body": "x"}),
+        ("POST", "/projects/7/issues/5/notes/9/award_emoji", {"name": "eyes"}),
+        ("POST", "/projects/11/merge_requests/3/notes/9/award_emoji", {"name": "eyes"}),
+        ("PUT", "/projects/7/issues/5/notes/9", {"body": STATUS}),
+        ("PUT", "/projects/11/merge_requests/3/notes/9", {"body": STATUS}),
     )
+
+    def test_only_a_status_note_edit_passes_the_gateway(self) -> None:
+        path = "/api/v4/projects/7/issues/5/notes/9"
+        for body in (
+            {"body": "Done."},
+            {"body": STATUS + "\n/close"},
+            {"body": "x" + STATUS},
+            {"body": STATUS.replace("\n\nJob", "\n\n/close\nJob")},
+            {"body": [STATUS]},
+            {},
+            None,
+        ):
+            with self.assertRaises(write_policy.WriteRefused):
+                write_policy.check_api("PUT", path.removeprefix("/api/v4"), body)
+            for stage in STAGES:
+                got, rule = decide(stage, "khr-publisher", "PUT", GITLAB, path, body)
+                self.assertEqual(got, "block", (stage, body, rule))
+
+    def test_a_write_with_a_query_is_blocked(self) -> None:
+        for method, path in (
+            ("PUT", "/projects/7/issues/5?x=/notes/9"),
+            ("POST", "/projects/7/issues/5/move?x=/notes"),
+            ("POST", "/projects/7/issues/5/notes?x=1"),
+        ):
+            with self.assertRaises(write_policy.WriteRefused):
+                write_policy.check_api(method, path, {"body": STATUS})
+            for stage in STAGES:
+                got, rule = decide(
+                    stage,
+                    "khr-publisher",
+                    method,
+                    GITLAB,
+                    "/api/v4" + path,
+                    {"body": STATUS},
+                )
+                self.assertEqual(got, "block", (stage, path, rule))
+
+    def test_only_the_eyes_award_passes_the_gateway(self) -> None:
+        path = "/api/v4/projects/7/issues/5/notes/9/award_emoji"
+        for body in ({"name": "thumbsup"}, {"name": ["eyes"]}, {}, None):
+            with self.assertRaises(write_policy.WriteRefused):
+                write_policy.check_api("POST", path.removeprefix("/api/v4"), body)
+            for stage in STAGES:
+                got, rule = decide(stage, "khr-publisher", "POST", GITLAB, path, body)
+                self.assertEqual(got, "block", (stage, body, rule))
 
     def test_publish_writes_pass_only_in_c2_with_approval(self) -> None:
         for method, path, body in self.WRITES:

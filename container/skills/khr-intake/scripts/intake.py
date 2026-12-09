@@ -82,6 +82,13 @@ REPLY_REASONS = (
     "unknown-model",
     "model-override-unsupported",
 )
+# A request intake started: the same queue carries its acknowledgement, the
+# source bot's status note (reply.py posts it in the publisher manifest's
+# ``ackStyle``) at "queued". It is never an answer; the job's own reply follows.
+ACK_REASON = "accepted"
+# The worker started the job (``prepare_job.py`` wrote ``targets.json``): the
+# status note moves to "running".
+RUNNING_REASON = "running"
 
 MODEL_OVERRIDE_REPLY = (
     "model overrides are not supported yet; the job runs on the default model "
@@ -704,7 +711,8 @@ class Intake:
                     ),
                     parse_ts(row["first_seen"]),
                     0,
-                )
+                ),
+                ack=self.config.reply_group_dir is not None,
             )
             for row, status in settled:
                 self.log(
@@ -714,6 +722,16 @@ class Intake:
                     job=row["job_id"],
                     reason="settled an interrupted injection",
                 )
+            # Acknowledgements still owed (an interrupted run, a failed queue
+            # write), then the jobs the worker started.
+            for row in self.store.ack_rows("pending"):
+                self._queue_ack(
+                    row["project_id"],
+                    row["noteable_type"],
+                    row["noteable_iid"],
+                    row["note_id"],
+                )
+            self._report_started()
         self.verify_identity()
         for project_id in self.config.projects:
             if self.stop:
@@ -920,39 +938,101 @@ class Intake:
         followed, temp file plus rename). A failure is logged and never stops
         intake: the rejection itself is already recorded.
         """
-        anchor = self.config.reply_group_dir
-        if (
-            anchor is None
-            or rej.status != "rejected"
-            or rej.reason not in REPLY_REASONS
-        ):
+        if rej.status != "rejected" or rej.reason not in REPLY_REASONS:
             return
+        self._queue(
+            cand.project_id,
+            cand.noteable_type,
+            cand.noteable_iid,
+            cand.note_id,
+            rej.reason,
+            f"p{cand.project_id}-n{cand.note_id}.json",
+        )
+
+    def _queue_ack(
+        self, project_id: int, noteable_type: str, iid: int, note_id: int
+    ) -> None:
+        """Queue the acknowledgement of a request that was just injected.
+
+        khr-publisher posts it once, in the install's ``ackStyle`` (the source
+        bot's status note at "queued", an "eyes" award, or both), so the author
+        knows the bot saw the tag. It is not an answer: the job's own reply
+        follows. Only live injections get one; nothing is queued without
+        ``replyGroupDir``.
+        """
+        if self._queue(
+            project_id,
+            noteable_type,
+            iid,
+            note_id,
+            ACK_REASON,
+            f"p{project_id}-n{note_id}-ack.json",
+        ):
+            self.store.set_ack_state(project_id, note_id, "queued")
+
+    def _report_started(self) -> None:
+        """Queue "running" once for each acknowledged request the worker started.
+
+        The worker's ``prepare_job.py`` writes ``targets.json`` in the job
+        directory that intake staged. Only its presence is read (``lstat``, no
+        link followed); the file is never opened. A request whose job never
+        starts stays at "queued".
+        """
+        if self.config.reply_group_dir is None:
+            return
+        for row in self.store.ack_rows("queued"):
+            if self.stop:
+                return
+            try:
+                st = os.lstat(self.config.jobs_dir / row["job_id"] / "targets.json")
+            except (OSError, TypeError, ValueError):
+                continue
+            if not stat.S_ISREG(st.st_mode):
+                continue
+            if self._queue(
+                row["project_id"],
+                row["noteable_type"],
+                row["noteable_iid"],
+                row["note_id"],
+                RUNNING_REASON,
+                f"p{row['project_id']}-n{row['note_id']}-running.json",
+            ):
+                self.store.set_ack_state(row["project_id"], row["note_id"], "running")
+
+    def _queue(
+        self,
+        project_id: int,
+        noteable_type: str,
+        iid: int,
+        note_id: int,
+        reason: str,
+        name: str,
+    ) -> bool:
+        """Write one ``khr-reply-request/1`` file; False when nothing was queued."""
+        anchor = self.config.reply_group_dir
+        if anchor is None or self.dry_run:
+            return False
         doc = {
             "schema": "khr-reply-request/1",
-            "projectId": cand.project_id,
-            "noteableType": "issue" if cand.noteable_type == "Issue" else "mr",
-            "noteableIid": cand.noteable_iid,
-            "noteId": cand.note_id,
-            "reason": rej.reason,
+            "projectId": project_id,
+            "noteableType": "issue" if noteable_type == "Issue" else "mr",
+            "noteableIid": iid,
+            "noteId": note_id,
+            "reason": reason,
         }
-        name = f"p{cand.project_id}-n{cand.note_id}.json"
         try:
             with staging.job_dir(anchor, (), "replies", self.uid) as fd:
                 staging.write_at(fd, name, json.dumps(doc, sort_keys=True) + "\n")
         except (staging.UnsafePath, OSError) as exc:
             self.log(
                 "reply-queue-error",
-                project=cand.project_id,
-                note=cand.note_id,
+                project=project_id,
+                note=note_id,
                 error=str(exc)[:200],
             )
-            return
-        self.log(
-            "reply-queued",
-            project=cand.project_id,
-            note=cand.note_id,
-            reason=rej.reason,
-        )
+            return False
+        self.log("reply-queued", project=project_id, note=note_id, reason=reason)
+        return True
 
     def handle(self, cand: Candidate, origin: str = "test") -> str:
         """Resolve, gate, stage and inject one candidate. Returns a totals key."""
@@ -1347,7 +1427,14 @@ class Intake:
                 job=req.job,
                 error=type(exc).__name__,
             )
-        self.store.set_status(c.project_id, c.note_id, "injected")
+        # The acknowledgement is owed in the same transaction as "injected",
+        # so a crash or a failed queue write never loses it (drained each poll).
+        self.store.set_status(
+            c.project_id,
+            c.note_id,
+            "injected",
+            ack_state="pending" if cfg.reply_group_dir is not None else None,
+        )
         self.log(
             "injected",
             project=c.project_id,
@@ -1356,6 +1443,7 @@ class Intake:
             thread=req.thread,
             origin=origin,
         )
+        self._queue_ack(c.project_id, c.noteable_type, c.noteable_iid, c.note_id)
         return "injected"
 
 
