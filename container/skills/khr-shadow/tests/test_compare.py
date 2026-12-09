@@ -171,6 +171,25 @@ class Decide(unittest.TestCase):
             run(side(files=A, tests="pass"), side(files=A, tests="none"))[0], "match"
         )
 
+    def test_unverified_tests_against_fail_never_match(self):
+        # Identical edits, but our checks never covered what Eric's failed on.
+        status, dims, reasons = run(
+            side(files=A, tests="unverified"), side(files=A, tests="fail")
+        )
+        self.assertEqual(status, "undecided")
+        self.assertNotIn("decidedBy", dims)
+        self.assertIn("tests: ours unverified, eric fail", reasons)
+        status, _, _ = run(
+            side("no-change", tests="unverified"), side("no-change", tests="fail")
+        )
+        self.assertEqual(status, "undecided")
+        # Not a contradiction either: the other dimensions still decide.
+        eric = {("grp/other", "ch/a.adoc"): A[F]}
+        status, dims, _ = run(
+            side(files=A, tests="unverified"), side(files=eric, tests="fail")
+        )
+        self.assertEqual((status, dims["decidedBy"]), ("mismatch", "repos"))
+
     def test_incomplete_side_never_mismatches_on_files(self):
         ours = side(files={("grp/docs", "other.adoc"): ["+x"]}, complete=False)
         status, _, _reasons = run(ours, side(files=A))

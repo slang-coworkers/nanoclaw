@@ -354,11 +354,25 @@ def test_readings(line: str) -> list[str]:
     return out
 
 
+#: Results that leave a declared check without evidence: it never ran, or its
+#: infrastructure failed. ``skipped`` is a deliberate choice and is not one of them.
+UNVERIFIED_RESULTS = frozenset({"not_run", "infrastructure_error", "timeout"})
+
+
 def tests_category(results: list[str]) -> str:
-    """``fail`` if any failed, else ``pass`` if any passed, else ``infra``, else ``none``."""
+    """The tests evidence of one side, as one word.
+
+    ``fail`` if any check failed. ``pass`` only if some check passed and every
+    other one passed or was skipped. ``unverified`` if some passed but others
+    never ran or hit an infrastructure error, so the passes do not cover what
+    the job declared. ``infra`` if none passed and some hit infrastructure
+    errors, else ``none``. Only ``pass`` against ``fail`` is a contradiction.
+    """
     if "failed" in results:
         return "fail"
     if "passed" in results:
+        if any(r in UNVERIFIED_RESULTS for r in results):
+            return "unverified"
         return "pass"
     if any(r in ("infrastructure_error", "timeout") for r in results):
         return "infra"

@@ -129,7 +129,7 @@ A false match is the worst outcome, so the script matches only what it can prove
 
 Then, in order:
 
-1. **Outcome** (`changed`, `no-change`, `failed`, `rejected`, `superseded`). Different outcomes are a `mismatch`, except `no-change` against `failed`, which is undecided. Equal outcomes without a change are a `match` unless the tests contradict (`pass` against `fail`: `mismatch`).
+1. **Outcome** (`changed`, `no-change`, `failed`, `rejected`, `superseded`). Different outcomes are a `mismatch`, except `no-change` against `failed`, which is undecided. Equal outcomes without a change are a `match` unless the tests contradict (`pass` against `fail`: `mismatch`). A side's tests are `unverified` when some checks passed but others never ran or hit an infrastructure error; `unverified` against `fail` is never a match (undecided, for the judge).
 2. **Repos**: the changed projects must be equal, else `mismatch`.
 3. **Files**: Jaccard overlap below `fileJaccardMismatchBelow` (0.5) is a `mismatch`. **Identifiers**: overlap below `identifierJaccardMismatchBelow` (0.5) is a `mismatch`. These two run only when no repository is incomplete; identifiers also need no opaque file.
 4. **Tests**: `pass` against `fail` is a `mismatch`.
