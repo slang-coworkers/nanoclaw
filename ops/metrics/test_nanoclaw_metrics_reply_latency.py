@@ -18,6 +18,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NOW = 1_796_750_000.0  # 2026-12-08T17:13:20Z
 H = 3600
 BOT = {"login": "nv-slang-bot[bot]", "type": "Bot"}
+BOT_USER = {"login": "nv-slang-bot", "type": "User"}
 ALICE = {"login": "alice", "type": "User"}
 RABBIT = {"login": "coderabbitai[bot]", "type": "Bot"}
 SLANG = {"full_name": "shader-slang/slang"}
@@ -64,8 +65,8 @@ def review_comment(num, user, t, rid, pr_author=BOT):
                                                        "pull_request_review_id": rid}}
 
 
-def bot_push(num, t, repo=SLANG):
-    return "pull_request", {"action": "synchronize", "repository": repo, "sender": BOT,
+def bot_push(num, t, repo=SLANG, sender=BOT):
+    return "pull_request", {"action": "synchronize", "repository": repo, "sender": sender,
                             "pull_request": {"number": num, "user": BOT, "updated_at": iso(t)}}
 
 
@@ -158,6 +159,14 @@ class ReplyLatency(unittest.TestCase):
         p = self.run_collector()
         self.assertEqual(p[("L3", "1d", "all")], {"answered": 1, "late_24h": 0, "waiting": 0, "p50_s": 900,
                                                    "p90_s": 900, "p99_s": 900})
+
+    def test_push_by_the_bot_user_account_answers_a_review(self):
+        # Some PR branches get the bot's fix through the nv-slang-bot user account's token, not the App's.
+        self.add(review(7, ALICE, NOW - 5 * H, rid=70))
+        self.add(bot_push(7, NOW - 5 * H + 600, sender=BOT_USER))
+        p = self.run_collector()
+        self.assertEqual(p[("L3", "1d", "all")]["answered"], 1)
+        self.assertEqual(p[("L3", "1d", "all")]["p50_s"], 600)
 
     def test_pr_thread_comment_on_bot_pr_only(self):
         self.add(issue_comment(9, ALICE, NOW - 3 * H, pr_author=BOT))
