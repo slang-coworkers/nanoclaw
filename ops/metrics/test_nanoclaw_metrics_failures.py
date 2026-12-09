@@ -128,6 +128,37 @@ class Supervisor(Fixture):
         self.assertEqual((f["gate_wake"], f["gate_flags"], f["gate_new_flags"], f["gate_degraded"]),
                          ("1i", "2i", "1i", "0i"))
 
+    def test_the_newest_meta_stamp_is_the_completed_tick(self):
+        # Tick 452 on prod stamped only `at`; savedAt kept tick 451's time.
+        self.write("memory/supervisor-state.json", {"_meta": {"tick": 452, "at": "2026-12-08T17:03:20Z",
+                                                              "savedAt": "2026-12-08T15:26:01Z"}})
+        self.mod.collect_supervisor(NOW)
+        ((_, f),) = _points(self.mod, "nanoclaw_supervisor")
+        self.assertEqual(f["last_tick_age_s"], "600i")
+
+    def write_history(self, *lines):
+        path = os.path.join(self.nc, "groups", "main", ".supervise-gate", "history.log")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as fh:
+            fh.write("\n".join(lines) + "\n")
+
+    def test_a_wake_after_the_last_tick_is_unanswered_from_its_own_time(self):
+        self.write("memory/supervisor-state.json", {"_meta": {"tick": 451, "savedAt": "2026-12-08T15:26:00Z"}})
+        self.write_history("2026-12-08T15:00:00Z wake=true reasons=nudge new=3",
+                           "2026-12-08T16:00:00Z wake=true reasons=nudge new=45",
+                           "2026-12-08T17:00:00Z wake=false reasons=- new=0")
+        self.mod.collect_supervisor(NOW)
+        ((_, f),) = _points(self.mod, "nanoclaw_supervisor")
+        self.assertEqual(f["unanswered_wake_age_s"], "4400i")
+
+    def test_every_wake_answered_is_zero(self):
+        self.write("memory/supervisor-state.json", {"_meta": {"tick": 452, "at": "2026-12-08T16:40:00Z"}})
+        self.write_history("2026-12-08T16:00:00Z wake=true reasons=nudge new=45",
+                           "2026-12-08T17:00:00Z wake=false reasons=- new=0")
+        self.mod.collect_supervisor(NOW)
+        ((_, f),) = _points(self.mod, "nanoclaw_supervisor")
+        self.assertEqual(f["unanswered_wake_age_s"], "0i")
+
     def test_missing_files_emit_nothing(self):
         self.mod.collect_supervisor(NOW)
         self.assertEqual(_points(self.mod, "nanoclaw_supervisor"), [])

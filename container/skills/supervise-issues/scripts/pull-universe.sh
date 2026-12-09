@@ -383,6 +383,8 @@ for repo, repo_threads in fetch_plan.items():
               source {{
                 ... on PullRequest {{
                   number state isDraft body headRefName
+                  author {{ login }}
+                  closingIssuesReferences(first: 10) {{ nodes {{ number }} }}
                 }}
               }}
             }}
@@ -473,6 +475,10 @@ for repo, repo_threads in fetch_plan.items():
                     "isDraft": src.get("isDraft", False),
                     "body": src.get("body", ""),
                     "headRefName": src.get("headRefName", ""),
+                    "author": (src.get("author") or {}).get("login", ""),
+                    "closes": [n["number"] for n in
+                               ((src.get("closingIssuesReferences") or {}).get("nodes") or [])
+                               if n and n.get("number")],
                 })
 
             issue_data[f"{repo}:{t['issue']}"] = {
@@ -497,16 +503,40 @@ if cache is not None:
                 issue_data[key] = cached
 
 
+FIXES_REF = re.compile(r"(?:Fixes|Closes|Resolves)\s+#(\d+)", re.IGNORECASE)
+
+
+def pr_closes_issue(pr, issue):
+    """True iff a cross-referenced PR names `issue` as one it closes: GitHub's
+    closingIssuesReferences, or a Fixes/Closes/Resolves #N in its body."""
+    if issue in (pr.get("closes") or []):
+        return True
+    return any(int(n) == issue for n in FIXES_REF.findall(pr.get("body") or ""))
+
+
 def chain_bot_pr(idata, issue):
     """The chain's PR: the chain number itself when it is a PR (self_pr), else
-    the cross-referenced bot PR on a fix/issue-<num> branch, else None."""
+    the cross-referenced bot PR on a fix/issue-<num> branch, else the live
+    (OPEN, then MERGED; newest first) bot PR that closes the issue, else None.
+
+    Consider slang#13061, fixed by bot PR #14096 on branch fix/issue-13011 whose
+    body says "Fixes #13061". The branch names another issue, so without the
+    closing-reference pass the chain had no PR and scan.py's fixer carve-out
+    flagged it as "fixer owes a PR" every hour, while the tick's full pull
+    (which binds by closing reference) saw the open PR and skipped it."""
     bot_pr = idata.get("self_pr")
-    if not bot_pr:
-        for pr in idata.get("prs", []):
-            head = pr.get("headRefName", "")
-            if head == f"fix/issue-{issue}" or head.startswith(f"fix/issue-{issue}-"):
-                return pr
-    return bot_pr
+    if bot_pr:
+        return bot_pr
+    prs = idata.get("prs", [])
+    for pr in prs:
+        head = pr.get("headRefName", "")
+        if head == f"fix/issue-{issue}" or head.startswith(f"fix/issue-{issue}-"):
+            return pr
+    closing = [pr for pr in prs
+               if pr.get("author") in bot_logins and pr.get("state") in ("OPEN", "MERGED")
+               and pr_closes_issue(pr, issue)]
+    closing.sort(key=lambda pr: (pr.get("state") != "OPEN", -pr["number"]))
+    return closing[0] if closing else None
 
 
 # --- Step 4a: Batch PR details (comments, reviews, last commit) ---
@@ -727,10 +757,11 @@ for i, t in enumerate(threads):
 
     if bot_pr:
         body = bot_pr.get("body", "")
-        fixes_match = re.search(r"(?:Fixes|Closes|Resolves)\s+#(\d+)", body, re.IGNORECASE)
+        fixes_match = FIXES_REF.search(body)
         fixes_issue = int(fixes_match.group(1)) if fixes_match else None
-        # A self_pr's fixes-target is its own chain number when the body omits it.
-        if idata.get("self_pr") is bot_pr and fixes_issue is None:
+        # A self_pr's fixes-target is its own chain number when the body omits
+        # it, and so is a PR bound to this chain by its closing references.
+        if fixes_issue is None and (idata.get("self_pr") is bot_pr or pr_closes_issue(bot_pr, issue)):
             fixes_issue = issue
         pr_num = bot_pr["number"]
         chain["pr"] = {

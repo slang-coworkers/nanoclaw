@@ -2420,13 +2420,20 @@ type HookEntry = { matcher?: string; hooks?: Array<{ type?: string; command?: st
  * revision of it — an entry for the same matcher whose command carries `marker`
  * but differs. The settings.json dedup pass only collapses identical entries, so a
  * guard whose text changed never reached a group that already held the old text.
+ * `timeout` is in seconds.
  */
-export function upsertGuardHook(entries: HookEntry[], matcher: string, marker: string, command: string): HookEntry[] {
+export function upsertGuardHook(
+  entries: HookEntry[],
+  matcher: string,
+  marker: string,
+  command: string,
+  timeout = 5,
+): HookEntry[] {
   const kept = entries.filter(
     (h) => !(h.matcher === matcher && h.hooks?.some((i) => i.command?.includes(marker) && i.command !== command)),
   );
   if (!kept.some((h) => h.matcher === matcher && h.hooks?.some((i) => i.command === command))) {
-    kept.push({ matcher, hooks: [{ type: 'command', command, timeout: 5 }] });
+    kept.push({ matcher, hooks: [{ type: 'command', command, timeout }] });
   }
   return kept;
 }
@@ -2451,6 +2458,32 @@ export function ensurePrDescriptionGate(settingsFile: string): void {
     PR_DESCRIPTION_GATE_CMD,
   );
   if (JSON.stringify(settings.hooks.PreToolUse) !== before) {
+    fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + '\n');
+  }
+}
+
+export const PR_SIZE_GATE_CMD = 'bash /app/hooks/gate-pr-size.sh';
+
+/**
+ * Register gate-pr-size.sh as a PostToolUse Bash hook in a group's settings.json, once.
+ * It runs after the tool because its size warning must not block `gh pr create`, with a
+ * 10 s timeout because it reads the PR's files from GitHub (8 s at most). No-op when the
+ * script or the settings file is absent.
+ */
+export function ensurePrSizeGate(settingsFile: string): void {
+  if (!fs.existsSync(path.join(process.cwd(), 'container', 'hooks', 'gate-pr-size.sh'))) return;
+  if (!fs.existsSync(settingsFile)) return;
+  const settings = JSON.parse(fs.readFileSync(settingsFile, 'utf-8'));
+  if (!settings.hooks) settings.hooks = {};
+  const before = JSON.stringify(settings.hooks.PostToolUse ?? []);
+  settings.hooks.PostToolUse = upsertGuardHook(
+    settings.hooks.PostToolUse ?? [],
+    'Bash',
+    'gate-pr-size.sh',
+    PR_SIZE_GATE_CMD,
+    10,
+  );
+  if (JSON.stringify(settings.hooks.PostToolUse) !== before) {
     fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + '\n');
   }
 }
@@ -3072,6 +3105,9 @@ export async function buildMounts(
   // dashboard block above so DASHBOARD_PORT=0 cannot switch it off. Codex groups
   // run it from their managed hook file (container/codex-hooks.toml).
   if (defaultSurfaces) ensurePrDescriptionGate(settingsFile);
+  // gate-pr-size.sh: after a command creates a PR, the agent is warned when the PR's
+  // non-test changed lines exceed PR_SIZE_WARN_LINES, so it can split the work into a stack.
+  if (defaultSurfaces) ensurePrSizeGate(settingsFile);
   // gate-eval-sandbox.sh: an evaluation copy of a coworker (overlay `eval-sandbox`)
   // may write only to the evaluation fork. Self-scoped by the overlay marker, so
   // every Claude-surface group carries the registration and only eval groups feel it.
@@ -3825,6 +3861,8 @@ async function forkContainerEnv(input: ComposeSessionSpecInput): Promise<Record<
     'PR_DESCRIPTION_GATE',
     'PR_DESCRIPTION_MAX_CHARS',
     'PR_DESCRIPTION_MAX_SECTION_LINES',
+    // gate-pr-size.sh warning limit (0 = off), read inside the container.
+    'PR_SIZE_WARN_LINES',
     // gate-github-comment-body.sh off switch, read inside the container.
     'GITHUB_COMMENT_BODY_GATE',
     // Mailbox history GC + outbound.db free-page reclaim, run by the runner on

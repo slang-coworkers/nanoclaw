@@ -1451,6 +1451,25 @@ class FailedTurnRetry(unittest.TestCase):
         self.assertEqual(r["state"], "awaiting_human")
         self.assertFalse(r["needs_nudge"])
 
+    def test_recent_failed_turns_count_the_last_hour_only(self):
+        payload = {"state": {}, "sessions": [], "chains": {}}
+        for issue, at in ((611, "2026-06-26T11:40:00Z"), (612, "2026-06-26T11:10:00Z"),
+                          (613, "2026-06-26T09:00:00Z")):
+            thread, one = _fixer_bot_last(issue, None, our_out=at)
+            one["chains"][thread]["last_outbound_text"] = FAILED_NOTICE
+            one["sessions"][0]["id"] = f"s{issue}"
+            one["chains"][thread]["sessions"] = [f"s{issue}"]
+            payload["sessions"] += one["sessions"]
+            payload["chains"].update(one["chains"])
+        summary = run_scan(payload)["summary"]
+        self.assertEqual(summary["recent_failed_turns"], 2)
+        self.assertEqual(summary["first_recent_failure_at"], "2026-06-26T11:10:00Z")
+
+    def test_no_failures_count_zero(self):
+        _thread, payload = _fixer_bot_last(614, None)
+        summary = run_scan(payload)["summary"]
+        self.assertEqual((summary["recent_failed_turns"], summary["first_recent_failure_at"]), (0, None))
+
     def _nudged(self, issue, nudged_at, failed_at):
         thread = f"gh-issue-o/r-{issue}"
         payload = NudgeCooldown()._awaiting_us(
