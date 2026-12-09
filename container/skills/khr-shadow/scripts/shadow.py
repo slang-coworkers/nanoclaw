@@ -49,7 +49,14 @@ from khrread import (
     ReadOnlyGitLab,
     require_gateway,
 )
-from ourside import Limits, empty_side, scan_intake, scan_jobs, thread_of
+from ourside import (
+    Limits,
+    empty_side,
+    scan_intake,
+    scan_jobs,
+    stalled_over,
+    thread_of,
+)
 from shadow_state import StateError, Store, verdict_fingerprint
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -424,8 +431,10 @@ class Collector:
     def load_ours(self) -> None:
         cfg = self.cfg
         ours: dict[tuple[int, int], dict] = {}
+        intake: dict[tuple[int, int], dict] = {}
         if cfg["intakeStateDir"]:
-            ours.update(scan_intake(cfg["intakeStateDir"]))
+            intake = scan_intake(cfg["intakeStateDir"])
+            ours.update(intake)
         lim = Limits(
             cfg["maxDiffBytes"],
             cfg["maxBundleBytes"],
@@ -439,6 +448,7 @@ class Collector:
                 cfg["jobsDir"], cfg["repoCacheDir"], lim, tmp, self.log
             )
             ours.update(jobs)
+            ours.update(stalled_over(intake, jobs))
         except OSError as exc:  # jobsDir is not a plain directory (a symlink, a file)
             self.errors += 1
             unavailable = True

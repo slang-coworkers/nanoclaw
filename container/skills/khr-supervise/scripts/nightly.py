@@ -373,9 +373,27 @@ def intake_section(cfg: dict) -> dict[str, Any]:
         for r in (raw_needs if isinstance(raw_needs, list) else [])
         if isinstance(r, dict)
     ]
+    raw_wd = st.get("watchdog") if isinstance(st.get("watchdog"), dict) else {}
+    raw_stalled = raw_wd.get("stalled")
+    watch = {
+        "resumedJobs": as_count(raw_wd.get("resumedJobs")) or 0,
+        "resumes": as_count(raw_wd.get("resumes")) or 0,
+        "resumesUncertain": as_count(raw_wd.get("resumesUncertain")) or 0,
+        "stalled": [
+            {
+                "project_id": as_id(r.get("project_id")),
+                "note_id": as_id(r.get("note_id")),
+                "job_id": as_job(r.get("job_id")),
+                "stalled_at": as_ts(r.get("stalled_at")),
+            }
+            for r in (raw_stalled if isinstance(raw_stalled, list) else [])
+            if isinstance(r, dict)
+        ],
+    }
     return {
         "state": "ok",
         "activationAfter": as_ts(st.get("activationAfter")),
+        "watchdog": watch,
         "counts": as_counts(st.get("counts")),
         "queued": as_count(st.get("queued")),
         "lastPoll": polls,
@@ -792,6 +810,14 @@ def attention(report: dict) -> list[str]:
         )
     if intake.get("handoverOpen"):
         items.append(f"handover-open requests: {intake['handoverOpen']}")
+    watch = intake.get("watchdog") or {}
+    for row in watch.get("stalled", []):
+        items.append(
+            f"stalled job {row.get('job_id')}: project {row.get('project_id')} "
+            f"note {row.get('note_id')} (resumes did not help)"
+        )
+    if watch.get("resumesUncertain"):
+        items.append(f"unconfirmed resume lines: {watch['resumesUncertain']}")
     if report["jobs"].get("state") != "ok":
         items.append("jobs directory could not be read")
     production = report.get("mode") == "production"
@@ -818,6 +844,17 @@ def attention(report: dict) -> list[str]:
     return items
 
 
+def _watch_line(intake: dict) -> str:
+    """The stalled-job watchdog's counts: resumed jobs, resume lines, stalled jobs."""
+    watch = intake.get("watchdog")
+    if not isinstance(watch, dict):
+        return "unknown"
+    return (
+        f"{watch.get('resumedJobs', 0)} jobs resumed ({watch.get('resumes', 0)} lines), "
+        f"{len(watch.get('stalled', []))} stalled"
+    )
+
+
 def render_health_md(report: dict) -> str:
     audit = report["audit"]
     svc = report["service"]
@@ -827,6 +864,7 @@ def render_health_md(report: dict) -> str:
         f"- intake: {svc.get('active', 'unknown')}, restarts {svc.get('restarts')}",
         f"- needs operator: {len(report['intake'].get('needsOperator', []))}",
         f"- handover-open: {report['intake'].get('handoverOpen')}",
+        "- watchdog: " + _watch_line(report["intake"]),
         "- GitLab non-GET requests in the gateway audit: "
         + str(audit.get("nonGetWrites") if audit.get("state") == "ok" else "unknown"),
         "",
@@ -862,6 +900,7 @@ def render_md(report: dict) -> str:
             if b["N7"]["state"] == "ok"
             else ""
         ),
+        f"- watchdog: {_watch_line(report['intake'])}",
         "",
         "## Needs attention",
         "",

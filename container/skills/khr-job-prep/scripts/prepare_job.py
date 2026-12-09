@@ -49,7 +49,17 @@ Rules (parity with the source harness):
   Every other repository starts from its target, as for a new request.
 - A replay continues only what it can see as it was: an MR request the MR, at
   the newest MR version at or before the note; an issue follow-up the heads that
-  earlier replayed jobs of the issue left (the local journal).
+  earlier replayed jobs of the issue left (the local journal). Only jobs of
+  earlier requests count (by note id, from the job id for an older entry, else
+  note time; an entry of unknown order never counts), never the job itself: a
+  job sent again starts from its request's base, not from its own earlier run.
+- A job id that runs again (its old directory moved away) gets fresh
+  worktrees: the earlier run's job-local branch is archived under
+  ``refs/khr-archive/<job>-<time>/<repo>``, and its missing worktree
+  registration for the same path is replaced (``clear_earlier_run``). The
+  shared cache is never pruned as a whole. A prepare that stopped part way (no
+  ``targets.json`` yet) runs again the same way: the worktrees it made in this
+  job directory are removed and made again.
 - Pushing is disabled in every cache repository. Worktrees share the commit identity
   from the manifest.
 - Trusted instructions are read from the pinned target revision's objects, never
@@ -59,11 +69,12 @@ Rules (parity with the source harness):
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
 import urllib.parse
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -250,22 +261,61 @@ def trusted_instructions(
     return entries
 
 
+#: A job id as intake and the replay tool name it: ``p<project>-<i|m><iid>-n<note>``.
+_JOB_NOTE = re.compile(r"p[0-9]+-[im][0-9]+-n([0-9]+)")
+
+
+def _entry_note(entry: dict[str, Any]) -> int | None:
+    """The note id of a journal entry's request: recorded, else from its job id."""
+    if _positive(entry.get("noteId")):
+        return entry["noteId"]
+    m = _JOB_NOTE.fullmatch(str(entry.get("job", "")))
+    return int(m.group(1)) if m else None
+
+
+def _earlier(entry: dict[str, Any], request: dict[str, Any]) -> bool:
+    """Whether a journal entry comes from a request made before ``request``.
+
+    Note ids grow with time on GitLab, so they order requests exactly. An entry
+    written before note ids were recorded gets its note id from its job id. The
+    note time is used when there is no note id. An entry whose order is still
+    unknown never feeds a base: the follow-up starts from its target instead.
+    """
+    mine, theirs = request.get("note_id"), _entry_note(entry)
+    if _positive(mine) and theirs is not None:
+        return theirs < mine
+    try:
+        if request.get("note_created_at") and entry.get("noteCreatedAt"):
+            return _when(entry["noteCreatedAt"]) < _when(request["note_created_at"])
+    except (TypeError, ValueError):
+        return False  # a malformed time never feeds a base
+    return False
+
+
 def prior_heads(job_root: Path, request: dict[str, Any]) -> dict[str, str]:
     """A replayed issue follow-up: the heads earlier replayed jobs of the issue left.
 
     A replay publishes nothing, so its change set is the local journal. A live
     job continues what is on GitLab instead, and an MR request the MR itself
     (``change_set_mrs``).
+
+    Only earlier requests count. A job never continues itself: a run of the same
+    job again (its directory archived and the request sent once more) starts from
+    the base its request had, not from the commits of its own earlier run. An
+    entry from the same request or a later one is skipped too.
     """
     if request["kind"] == "mr" or request.get("mode") != "replay-dry-run":
         return {}
     key = change_set_key(request)
     heads: dict[str, str] = {}
     for entry in read_journal(job_root):
-        if entry.get("changeSet") == key:
-            heads.update(
-                {name: r["head"] for name, r in entry.get("repositories", {}).items()}
-            )
+        if entry.get("changeSet") != key or entry.get("job") == job_root.name:
+            continue
+        if not _earlier(entry, request):
+            continue
+        heads.update(
+            {name: r["head"] for name, r in entry.get("repositories", {}).items()}
+        )
     return heads
 
 
@@ -461,6 +511,73 @@ def _mr_head_commit(cache: Path, cont: dict[str, Any], replay: bool) -> str:
     return head
 
 
+def _registrations(cache: Path) -> list[dict[str, str]]:
+    """The cache's worktree registrations, from ``git worktree list --porcelain``."""
+    out: list[dict[str, str]] = []
+    cur: dict[str, str] = {}
+    for line in git(cache, "worktree", "list", "--porcelain").splitlines() + [""]:
+        if not line:
+            if cur:
+                out.append(cur)
+            cur = {}
+            continue
+        key, _, value = line.partition(" ")
+        cur[key] = value
+    return out
+
+
+def clear_earlier_run(
+    cache: Path, worktree: Path, local: str, job: str, repo: str
+) -> bool:
+    """Clear what an earlier run of this job id left in the shared cache.
+
+    A job id runs again after its old directory was moved away. Its worktree
+    registration and its job-local branch are still in the cache. A prepare that
+    stopped part way (a turn that ended during it) is run again in the same
+    directory: its worktrees are there, but ``targets.json`` is not.
+
+    - The branch holds the earlier run's commits. It is never reused or deleted:
+      it is kept as ``refs/khr-archive/<job>-<UTC time>/<repo>``, then removed
+      from ``refs/heads``. A branch that a worktree at another existing path
+      holds is refused (another run of this job id is still there).
+    - This job's own worktree path that still exists comes from a prepare that
+      stopped part way. ``prepare`` refuses once ``targets.json`` exists, so no
+      job work is in it yet: that one worktree is removed and made again.
+    - This job's own worktree path, registered but missing, is replaced: the
+      return value True asks for ``worktree add -f``, which drops that one
+      registration and no other. Never a cache-wide ``worktree prune``: other
+      jobs add worktrees to the same cache at the same time.
+    """
+    regs = _registrations(cache)
+    # git records the real path; the job path may run through a symlink.
+    paths = {str(worktree), os.path.realpath(worktree)}
+    ref = f"refs/heads/{local}"
+    sha = git(
+        cache, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}", check=False
+    )
+    if sha:
+        for r in regs:
+            path = r.get("worktree", "")
+            if r.get("branch") != ref or not path or not os.path.lexists(path):
+                continue
+            if path not in paths:
+                raise JobError(
+                    f"the work branch {local} is checked out at {path}: an earlier "
+                    "run of this job is still there; move its job directory away first"
+                )
+            git(cache, "worktree", "remove", "--force", path)  # this path only
+            regs = _registrations(cache)
+            break
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        archive = (
+            f"refs/khr-archive/{_SAFE.sub('-', job)}-{stamp}/{_SAFE.sub('-', repo)}"
+        )
+        git(cache, "update-ref", archive, sha, "")  # create only
+        git(cache, "update-ref", "-d", ref, sha)  # only if it still points there
+    mine = [r for r in regs if r.get("worktree") in paths]
+    return bool(mine) and not os.path.lexists(worktree)
+
+
 def prepare(
     job_root: Path, manifest_path: Path, transport: Transport | None = None
 ) -> dict[str, Any]:
@@ -520,12 +637,14 @@ def prepare(
         # before any file is written: a conditional include (includeIf gitdir)
         # can switch on a filter only inside the worktree's own git dir.
         reject_filters(cache)
+        force = clear_earlier_run(cache, worktree, local, job, repo["name"])
         git(
             cache,
             "worktree",
             "add",
             "--quiet",
             "--no-checkout",
+            *(["-f"] if force else []),
             "-b",
             local,
             str(worktree),

@@ -76,7 +76,7 @@ Production mode: `"mode": "production"`, the production intake config and its ow
 
 What the report holds:
 
-- **intake:** request counts, the last poll per project (time, failures, error yes or no), needs-operator items (ids only), pending replies, the number of handover-open requests;
+- **intake:** request counts, the last poll per project (time, failures, error yes or no), needs-operator items (ids only), pending replies, the number of handover-open requests; the stalled-job watchdog (khr-intake "Stalled jobs"): jobs resumed, resume lines sent, resume lines not confirmed, and the stalled jobs (ids only). Each stalled job and any unconfirmed resume line is an attention item;
 - **jobs:** per job id: live or replay (`request.json` mode `replay-dry-run`), status (`complete`, `complete-with-incidents`, `no-change`, `blocked`, `rejected`, `blocked-no-outcome`, `running`, `stuck`), and a fixed reason code for a blocked job (`prepare-no-base-commit`, `prepare-mr-not-owned`, `prepare-failed`, `finish-failed`, `source-superseded`, `source-unverified`, `model-override-unsupported`, `other`);
 - **service:** the intake service's state and restarts;
 - **audit:** the gateway audit's non-GET GitLab requests, or `unknown`;

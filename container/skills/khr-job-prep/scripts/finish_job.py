@@ -501,6 +501,10 @@ def finish(job_root: Path) -> dict[str, Any]:
                 "changeSet": key,
                 "job": job_root.name,
                 "at": now_iso(),
+                # The request's place in time: prepare_job.prior_heads uses only
+                # entries of earlier requests.
+                "noteId": request.get("note_id"),
+                "noteCreatedAt": request.get("note_created_at"),
                 "repositories": {
                     r["name"]: {"head": r["head"], "topicBranch": r["topicBranch"]}
                     for r in changed

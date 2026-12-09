@@ -421,7 +421,11 @@ class OwedAndRejectionTest(unittest.TestCase):
 
     def test_templates_follow_ste(self) -> None:
         check = load_ste_checker()
-        for label, text in {**reply.REJECTED, **reply.OWED}.items():
+        for label, text in {
+            **reply.REJECTED,
+            **reply.OWED,
+            reply.STALLED_REASON: reply.STALLED,
+        }.items():
             self.assertEqual(ste_findings(check, label, text), [], label)
 
     def test_owed_replies_post_once_with_the_source_marker(self) -> None:
@@ -1188,6 +1192,51 @@ class DiscussionReplyTest(unittest.TestCase):
         self.assertEqual(out["status"], "skipped")
         self.assertEqual(self.api.note_posts(), posts)
         self.assertFalse(any(p.endswith("/award_emoji") for _, p in self.api.writes()))
+
+    def stalled(self) -> dict:
+        doc = {
+            "schema": "khr-reply-request/1",
+            "projectId": 7,
+            "noteableType": "mr",
+            "noteableIid": 3,
+            "noteId": NOTE_ID,
+            "reason": "stalled",
+        }
+        (self.queue / "p7-n40-stalled.json").write_text(json.dumps(doc))
+        args = argparse.Namespace(cmd="rejections", queue=str(self.queue), execute=True)
+        return reply.run(args, self.api, str(self.f.root / "manifest.json"))["replies"][
+            0
+        ]
+
+    def test_stalled_job_gets_the_one_failure_reply(self) -> None:
+        self.assertEqual(self.stalled()["status"], "replied")
+        self.assertEqual(
+            self.api.note_posts(), ["/projects/7/merge_requests/3/discussions/d1/notes"]
+        )
+        body = self.api.discussion["d1"][0]["body"]
+        key = f"khrbot-production:p7:merge-request-discussion-note:3:d1:{NOTE_ID}"
+        self.assertTrue(
+            body.startswith(
+                f"khrbot job `p7-i3-mr-note-{NOTE_ID}` failed before completion:\n\n"
+            )
+        )
+        self.assertIn(reply.STALLED, body)
+        self.assertTrue(body.rstrip().endswith(f"<!-- khrbot:failed:{key} -->"))
+        # Queued again: never a second post.
+        self.assertTrue(self.stalled()["repeat"])
+        self.assertEqual(len(self.api.note_posts()), 1)
+        # The job's own late reply finds the failure reply: nothing is posted.
+        pkg, sha = self.reply_package()
+        out = self.reply(pkg, sha)
+        self.assertEqual(out["answeredAs"], "failed")
+        self.assertEqual(len(self.api.note_posts()), 1)
+
+    def test_stalled_after_the_final_reply_posts_nothing(self) -> None:
+        pkg, sha = self.reply_package()
+        self.assertEqual(self.reply(pkg, sha)["status"], "replied")
+        out = self.stalled()
+        self.assertEqual(out["answeredAs"], "complete")
+        self.assertEqual(len(self.api.note_posts()), 1)
 
     def test_publish_note_on_an_mr_goes_into_the_discussion(self) -> None:
         req = {"project_id": 7, "kind": "mr", "iid": 3, "note_id": NOTE_ID}

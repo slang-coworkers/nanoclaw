@@ -1051,6 +1051,32 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(self.pair(8201)["status"], "match")
         self.assertNotIn(8202, {p["noteId"] for p in self.w.report()["pairs"]})
 
+    def test_stalled_job_is_failed_and_wins_over_a_late_finish(self):
+        intake = self.w.root / "intake"
+        intake.mkdir()
+        con = sqlite3.connect(intake / "intake.sqlite3")
+        con.execute(
+            "CREATE TABLE requests (project_id INTEGER, note_id INTEGER, noteable_type TEXT, "
+            "noteable_iid INTEGER, status TEXT, reason TEXT, stalled_at TEXT)"
+        )
+        for note in (8301, 8302, 8303):
+            stalled = None if note == 8303 else "2026-12-09T09:00:00Z"
+            con.execute(
+                "INSERT INTO requests VALUES (?, ?, 'Issue', 5, 'injected', NULL, ?)",
+                (PID, note, stalled),
+            )
+        con.commit()
+        con.close()
+        self.w.our_job(8301, status=None)  # no outcome: stalled
+        self.w.our_job(8302, status="no-change")  # finished after the stall
+        self.w.our_job(8303, status=None)  # still running, not stalled
+        for note in (8301, 8302, 8303):
+            self.w.eric_reply(note, "failed")
+        self.assertEqual(self.w.run("run", intakeStateDir=str(intake))[0], 0)
+        self.assertEqual(self.pair(8301)["status"], "match")
+        self.assertEqual(self.pair(8302)["status"], "match")
+        self.assertEqual(self.pair(8303)["status"], "ours-pending")
+
     # --- safety ----------------------------------------------------------------
 
     def test_only_get_requests_reach_the_network_layer(self):
