@@ -41,14 +41,15 @@ Do not comment on, label, edit or react to any GitHub item or Discord post you l
 
    Exit 0 means every rule scored clean, 1 means findings, 2 means at least one rule could
    not be scored. All three are normal outcomes; report the one you got. The run makes a
-   few hundred `gh api` GET calls and, when the gateway is configured, one model call per
-   judged PR (capped by `COMPLIANCE_JUDGE_MAX_ITEMS`, default 40).
+   few hundred `gh api` GET calls (the PR volume part adds about one per bot PR) and,
+   when the gateway is configured, one model call per judged PR (capped by
+   `COMPLIANCE_JUDGE_MAX_ITEMS`, default 40).
 
 3. **Deliver.** Send `/workspace/agent/reports/compliance/latest.html` with
    `mcp__nanoclaw__send_file` to the task's destination, with a one-paragraph message: the
-   status line the script printed, the pass/total per rule, and each UNKNOWN rule with its
-   reason. If `latest.json` has `"complete": false`, say which rules could not be scored and
-   why; that is not a pass.
+   status line the script printed, the pass/total per rule, each UNKNOWN rule with its
+   reason, and the `volume:` line the script printed. If `latest.json` has
+   `"complete": false`, say which rules could not be scored and why; that is not a pass.
 
 ## Where things are
 

@@ -575,6 +575,15 @@ describe('composeSessionSpec', () => {
     }
   });
 
+  it('forwards the PR size warning limit into the container', async () => {
+    vi.stubEnv('PR_SIZE_WARN_LINES', '0');
+    try {
+      expect((await compose()).containers[0].env.PR_SIZE_WARN_LINES).toBe('0');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it('forwards the GitHub comment-body gate off switch into the container', async () => {
     vi.stubEnv('GITHUB_COMMENT_BODY_GATE', '0');
     try {
