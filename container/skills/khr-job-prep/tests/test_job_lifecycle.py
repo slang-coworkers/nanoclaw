@@ -431,6 +431,12 @@ class LifecycleTests(unittest.TestCase):
         note = (jr / "result/note.md").read_text()
         self.assertIn("dry run: nothing was published", reply)
         self.assertNotIn("dry run", note)
+        # The source bot's first line, rendered for this request (the publisher
+        # appends its marker).
+        header = khrjob.reply_header(json.loads((jr / "request.json").read_text()), "complete")
+        self.assertEqual(note.split("\n", 1)[0], header)
+        self.assertEqual(reply.split("\n", 1)[0], header + khrjob.DRY_RUN_TAIL)
+        self.assertRegex(header, r"^khrbot job `p7-i5-note-[0-9]+` completed\.$")
         self.assertNotIn("Would publish", note)
         self.assertIn("**Changes:**", note)
         import package_job

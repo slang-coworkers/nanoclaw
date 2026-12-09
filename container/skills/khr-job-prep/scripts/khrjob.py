@@ -538,7 +538,23 @@ def _commit_reference_errors(label: str, lines: list[str]) -> list[str]:
     return errs
 
 
-_STATUSES = "complete|complete-with-incidents|rejected|blocked|no-change"
+#: The source bot's reply kind (its marker's kind) for each job outcome status.
+#: Nothing is published for a status other than ``complete``, so every other
+#: status that is not ``no-change`` is a failure before completion.
+REPLY_KIND = {
+    "complete": "complete",
+    "no-change": "complete",
+    "complete-with-incidents": "failed",
+    "blocked": "failed",
+    "rejected": "rejected",
+}
+#: The kinds of a terminal reply: one per request, from either bot.
+TERMINAL_KINDS = ("complete", "failed", "rejected")
+DRY_RUN_TAIL = " (dry run: nothing was published)"
+_SHORT_ID = r"p[0-9]+-i[0-9]+-(?:mr-)?note-[0-9]+"
+_HEADER = re.compile(
+    rf"khrbot job `{_SHORT_ID}` (?:completed\.|failed before completion:)"
+)
 # How render_reply shows each check result: no underscores in displayed text.
 CHECK_RESULT_TEXT = {
     "passed": "passed",
@@ -566,16 +582,22 @@ _CHECK_ITEM = re.compile(rf"^- {_CODE}: ({_CHECK_RESULTS})( \(unverified\))?$")
 
 
 def note_findings(
-    check: SteCheck, label: str, text: str, publish_form: bool = True
+    check: SteCheck,
+    label: str,
+    text: str,
+    publish_form: bool = True,
+    header: str | None = None,
 ) -> list[str]:
     """Check a rendered reply or note against the exact grammar render_reply emits.
 
-    The fixed labels, list items and code spans must be the template's own; the
-    embedded prose must pass the allowlist. Anything else is refused. The note
-    is then checked line for line, with the labels' bold markers removed.
+    The first line is the source bot's job line (``reply_header``); with
+    ``header``, exactly that line. The fixed labels, list items and code spans
+    must be the template's own; the embedded prose must pass the allowlist.
+    Anything else is refused. The note is then checked line for line, with the
+    labels' bold markers removed.
     """
     lines = _split_lines(text.rstrip("\n"))
-    tail = "" if publish_form else r" \(dry run: nothing was published\)"
+    tail = "" if publish_form else DRY_RUN_TAIL
     errs: list[str] = []
 
     def bad(n: int, why: str) -> None:
@@ -584,9 +606,14 @@ def note_findings(
         )
 
     plain = list(lines)
-    if not re.fullmatch(rf"\*\*Job status:\*\* ({_STATUSES}){tail}", lines[0]):
-        bad(1, "the first line is not the job status")
-    plain[0] = lines[0].replace("**", "")
+    if publish_form:
+        first: str | None = lines[0]
+    else:
+        first = lines[0].removesuffix(tail) if lines[0].endswith(tail) else None
+    if first is None or not (
+        first == header if header is not None else _HEADER.fullmatch(first)
+    ):
+        bad(1, "the first line is not the job line for this request")
     allowed = [
         s
         for s in _SECTION_ORDER
@@ -837,6 +864,19 @@ def short_id(request: dict[str, Any]) -> str:
     """The id users see: ``p<P>-i<IID>-note-<N>``, or ``p<P>-i<IID>-mr-note-<N>``."""
     kind, pid, iid, note = _note_fields(request)
     return f"p{pid}-i{iid}-{'mr-' if kind == 'mr' else ''}note-{note}"
+
+
+def reply_header(request: dict[str, Any], status: str) -> str:
+    """The first line of a job's final reply, as the source bot writes it."""
+    if status not in REPLY_KIND:
+        raise JobError(f"unknown job status {status!r}")
+    end = "completed." if REPLY_KIND[status] == "complete" else "failed before completion:"
+    return f"khrbot job `{short_id(request)}` {end}"
+
+
+def reply_marker(kind: str, key: str) -> str:
+    """The source bot's trailing reply marker: one per reply kind and source key."""
+    return f"<!-- khrbot:{kind}:{key} -->"
 
 
 def topic_branch(request: dict[str, Any], deployment: str) -> str:

@@ -17,6 +17,8 @@ note at each milestone. This publisher keeps that note exactly. Its body:
   either bot.
 - The short id is ``p<project>-i<iid>-note-<note>`` (issue) or
   ``p<project>-i<iid>-mr-note-<note>`` (MR).
+- Both come from ``khrjob`` (``source_key``, ``short_id``, ``deployment_id``):
+  the same formulas as the job's branch name and its final reply.
 - The state is one of the source's words: ``queued`` (intake started the
   request), ``running`` (the worker prepared the job), then ``complete``,
   ``failed`` or ``rejected`` (the job's final reply is on GitLab). The state
@@ -38,9 +40,15 @@ and ``status-sent`` (the state the note shows, or an edit that was refused).
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 from typing import Any
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "khr-job-prep" / "scripts"))
+
+from khrjob import JobError, deployment_id
+from khrjob import short_id as _job_short_id
+from khrjob import source_key as _job_source_key
 from publish import (
     Api,
     PublishError,
@@ -50,41 +58,38 @@ from publish import (
     _positive,
     append_log,
     mark_todo,
+    note_request,
     notes_path,
     read_log,
 )
 from write_policy import MAX_WRITES_PER_RUN, STATUS_NOTE
 
-DEFAULT_DEPLOYMENT = "khrbot-production"
 #: The source bot's state words, by rank: the note never moves to a lower rank.
 RANK = {"queued": 0, "running": 1, "complete": 2, "failed": 2, "rejected": 2}
-_DEPLOYMENT = re.compile(r"[A-Za-z0-9._-]{1,64}")
-_DISCUSSION = re.compile(r"[0-9a-f]{1,64}")
 _STATUS_LINE = re.compile(r"^Job status: ([a-z]+)$", re.MULTILINE)
 _WANTS = ("status-want", "final")
 
 
 def deployment(manifest: dict[str, Any]) -> str:
-    dep = manifest.get("deploymentId", DEFAULT_DEPLOYMENT)
-    if not isinstance(dep, str) or not _DEPLOYMENT.fullmatch(dep):
-        raise PublishError("manifest deploymentId must be 1 to 64 of [A-Za-z0-9._-]")
-    return dep
+    try:
+        return deployment_id(manifest)
+    except JobError as exc:
+        raise PublishError(str(exc)) from None
 
 
 def source_key(dep: str, note: dict[str, Any]) -> str:
     """The source bot's job id for the request that ``note`` answers."""
-    pid, iid, nid = int(note["projectId"]), int(note["iid"]), int(note["noteId"])
-    if note["kind"] == "issue":
-        return f"{dep}:p{pid}:issue-note:{nid}"
-    disc = note.get("discussionId")
-    if not isinstance(disc, str) or not _DISCUSSION.fullmatch(disc):
-        raise PublishError("an MR status note needs the request's discussion")
-    return f"{dep}:p{pid}:merge-request-discussion-note:{iid}:{disc}:{nid}"
+    try:
+        return _job_source_key(note_request(note), dep)
+    except JobError as exc:
+        raise PublishError(f"no source key for the status note: {exc}") from None
 
 
 def short_id(note: dict[str, Any]) -> str:
-    kind = "note" if note["kind"] == "issue" else "mr-note"
-    return f"p{int(note['projectId'])}-i{int(note['iid'])}-{kind}-{int(note['noteId'])}"
+    try:
+        return _job_short_id(note_request(note))
+    except JobError as exc:
+        raise PublishError(f"no short id for the status note: {exc}") from None
 
 
 def marker(key: str) -> str:

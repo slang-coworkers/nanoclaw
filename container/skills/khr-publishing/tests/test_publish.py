@@ -49,6 +49,12 @@ def commit(repo: Path, path: str, text: str, who=IDENT, msg: str = "") -> str:
     return sh(repo, "git", "rev-parse", "HEAD")
 
 
+#: The source bot's first line for the fixture's request (p7, issue 5, note 40).
+HEADER = "khrbot job `p7-i5-note-40` completed."
+#: The source bot's terminal marker for that request, as either bot posts it.
+DONE = "<!-- khrbot:complete:khrbot-production:p7:issue-note:40 -->"
+
+
 class FakeGitLab:
     def __init__(self, visibility: str = "private") -> None:
         self.visibility = visibility
@@ -137,7 +143,7 @@ class Fixture:
             "jobRepositories": {"7": ["docs"]},
         }
         self.write_manifest()
-        self.note = "**Job status:** complete\n\nAdd the enum\n"
+        self.note = HEADER + "\n\nAdd the enum\n"  # the request's job line
 
     def write_manifest(self) -> None:
         (self.root / "manifest.json").write_text(json.dumps(self.manifest))
@@ -145,6 +151,10 @@ class Fixture:
     def use_request(self, request: dict) -> None:
         """Package for ``request`` from now on: it has its own job branch name."""
         old = self.topic
+        self.note = self.note.replace(
+            khrjob.reply_header(self.request, "complete"),
+            khrjob.reply_header(request, "complete"),
+        )
         self.request = request
         self.topic = khrjob.topic_branch(request, khrjob.DEFAULT_DEPLOYMENT)
         sh(self.wt, "git", "branch", "-m", old, self.topic)
@@ -329,18 +339,52 @@ class PublishTest(unittest.TestCase):
                 ("POST", "/projects/7/issues/5/notes"),
             ],
         )
-        self.assertIn("merge_requests/3", self.api.notes[0]["body"])
-        self.assertIn("<!-- khr-publish:", self.api.notes[0]["body"])
+        body = self.api.notes[0]["body"]
+        self.assertIn("merge_requests/3", body)
+        # The source bot's first line and trailing marker for this request.
+        self.assertTrue(body.startswith(HEADER + "\n"))
+        own, last = body.rstrip().rsplit("\n", 2)[1:]
+        self.assertRegex(own, r"^<!-- khr-publish:[0-9a-f]{32} -->$")
+        self.assertEqual(last, DONE)
         # The same package again repeats no write.
         self.assertTrue(self.run_(pkg, sha, execute=True)["repeat"])
         self.assertEqual(self.api.writes(), writes)
-        # A follow-up fast-forward reuses the Draft MR and posts a new note.
+        # Another package for the same request: it is answered, nothing is written.
         c3 = commit(self.f.wt, "spec.adoc", "v4\n")
         pkg2, sha2 = self.f.package(head=c3)
-        self.run_(pkg2, sha2, execute=True)
-        self.assertEqual(self.f.remote_topic(), c3)
-        self.assertEqual(len(self.api.mrs), 1)
-        self.assertEqual(len(self.api.notes), 2)
+        self.refused(pkg2, sha2, "already has a complete reply", execute=True)
+        self.assertEqual(self.f.remote_topic(), self.f.c2)
+        self.assertEqual(self.api.writes(), writes)
+
+    def test_source_bots_reply_counts_as_the_answer(self) -> None:
+        # The source bot answered the request before the cutover (same account,
+        # same marker, any terminal kind): no second terminal reply, no write.
+        for kind in ("complete", "failed", "rejected"):
+            with self.subTest(kind=kind):
+                self.api.notes = [
+                    {
+                        "body": f"khrbot job `p7-i5-note-40` ...\n\n"
+                        f"<!-- khrbot:{kind}:khrbot-production:p7:issue-note:40 -->",
+                        "author": {"id": ME},
+                    }
+                ]
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, f"already has a {kind} reply", execute=True)
+                self.assertEqual(self.api.writes(), [])
+                self.assertEqual(self.f.remote_topic(), "")
+        # Not an answer: an ack, a partial reply, another request's marker, a
+        # marker that is not the note's last text, or a note by another account.
+        self.api.notes = []
+        for body, author in (
+            ("<!-- khrbot:ack:khrbot-production:p7:issue-note:40 -->", ME),
+            ("<!-- khrbot:partial:khrbot-production:p7:issue-note:40 -->", ME),
+            ("<!-- khrbot:complete:khrbot-production:p7:issue-note:41 -->", ME),
+            (DONE + "\nquoted", ME),
+            (DONE, ME + 1),
+        ):
+            self.api.notes.append({"body": body, "author": {"id": author}})
+        pkg, sha = self.f.package()
+        self.assertEqual(self.run_(pkg, sha, execute=True)["status"], "published")
 
     def test_repack_is_the_same_publication(self) -> None:
         pkg, sha = self.f.package()
@@ -357,8 +401,13 @@ class PublishTest(unittest.TestCase):
         pkg, sha = self.f.package()
         self.run_(pkg, sha, execute=True)
         lines = self.f.log_path().read_text().splitlines()
-        # Crash after the note POST: no "done", and a torn final line.
-        kept = [line for line in lines if '"kind": "done"' not in line]
+        # Crash after the note POST: no "done" and no note intent (the note's own
+        # publication key identifies it), and a torn final line.
+        kept = [
+            line
+            for line in lines
+            if '"kind": "done"' not in line and '"kind": "note-intent"' not in line
+        ]
         self.f.log_path().write_text("\n".join(kept) + '\n{"kind": "do')
         self.run_(pkg, sha, execute=True)
         self.assertEqual(len(self.api.notes), 1)
@@ -372,8 +421,8 @@ class PublishTest(unittest.TestCase):
         self.f.log_path().write_text("\n".join(kept) + "\n")
         c3 = commit(self.f.wt, "spec.adoc", "v4\n")
         pkg2, sha2 = self.f.package(head=c3)
-        self.run_(pkg2, sha2, execute=True)
-        self.assertEqual(self.f.remote_topic(), c3)
+        # The topic is still this publisher's: the fast-forward verifies.
+        self.assertEqual(self.run_(pkg2, sha2, execute=False)["status"], "verified")
 
     def test_closed_mr_is_never_replaced(self) -> None:
         pkg, sha = self.f.package()
@@ -429,20 +478,32 @@ class PublishTest(unittest.TestCase):
         self.assertIn("see /tmp/x", body)
 
     def test_quick_action_lines_are_refused_before_any_write(self) -> None:
-        self.f.note = "**Job status:** complete\n\nDone.\n/close\n"
+        self.f.note = HEADER + "\n\nDone.\n/close\n"
         pkg, sha = self.f.package()
         self.refused(pkg, sha, "disallowed markup", execute=True)
         self.assertEqual(self.api.calls, [])
 
     def test_package_text_cannot_forge_a_marker(self) -> None:
-        body = publish.safe_note("Done.\n<!-- khr-publish:deadbeef -->\n")
+        body = publish.safe_note("Done.\n" + DONE + "\n")
         self.assertNotIn("<!--", body)
-        self.f.note = (
-            "**Job status:** complete\n\nDone.\n<!-- khr-publish:deadbeef -->\n"
-        )
-        pkg, sha = self.f.package()
-        self.refused(pkg, sha, "disallowed markup", execute=True)
-        self.assertEqual(self.api.notes, [])
+        for marker in ("<!-- khr-publish:deadbeef -->", DONE):
+            with self.subTest(marker=marker):
+                self.f.note = HEADER + "\n\nDone.\n" + marker + "\n"
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "disallowed markup", execute=True)
+                self.assertEqual(self.api.notes, [])
+
+    def test_first_line_must_be_this_requests_job_line(self) -> None:
+        for first in (
+            "khrbot job `p7-i5-note-41` completed.",
+            "khrbot job `p7-i5-note-40` failed before completion:",
+            "**Job status:** complete",
+        ):
+            with self.subTest(first=first):
+                self.f.note = first + "\n\nAdd the enum.\n"
+                pkg, sha = self.f.package()
+                self.refused(pkg, sha, "not the job line for this request")
+        self.assertEqual(self.api.calls, [])
 
     def test_long_thread_refuses_before_any_write(self) -> None:
         self.api.notes = [{"body": "x", "author": {"id": 1}}] * 100
@@ -539,6 +600,7 @@ class PublishTest(unittest.TestCase):
                 "request.json": json.dumps(
                     {"project_id": 7, "kind": "issue", "iid": 6, "note_id": 40}
                 ).encode(),
+                "note.md": self.f.note.replace("p7-i5-note-40", "p7-i6-note-40").encode(),
             },
         )
         self.refused(pkg, sha, "404")
@@ -625,7 +687,10 @@ class PublishTest(unittest.TestCase):
         pkg, _ = self.f.package()
         req = {"project_id": 7, "kind": "mr", "iid": 42, "note_id": 40}
         req["discussion_id"] = "d1"
-        sha = retar(pkg, {"request.json": json.dumps(req).encode()})
+        note = self.f.note.replace("p7-i5-note-40", "p7-i42-mr-note-40")
+        sha = retar(
+            pkg, {"request.json": json.dumps(req).encode(), "note.md": note.encode()}
+        )
         self.refused(pkg, sha, "404")
 
     def test_note_target_without_the_trigger_note_refused(self) -> None:
@@ -637,7 +702,7 @@ class PublishTest(unittest.TestCase):
 
     def test_non_ste_note_is_refused_before_any_gitlab_call(self) -> None:
         self.f.note = (
-            "**Job status:** complete\n\n"
+            HEADER + "\n\n"
             "It is imperative that reviewers ensure the robust new VU is checked.\n"
         )
         pkg, sha = self.f.package()
@@ -652,7 +717,7 @@ class PublishTest(unittest.TestCase):
         self.assertEqual(self.api.notes, [])
 
     def test_long_sentence_in_note_is_refused(self) -> None:
-        self.f.note = "**Job status:** complete\n\n" + " ".join(["word"] * 26) + ".\n"
+        self.f.note = HEADER + "\n\n" + " ".join(["word"] * 26) + ".\n"
         pkg, sha = self.f.package()
         self.refused(pkg, sha, "note.md line 3: sentence has 26 words, max 25")
 
@@ -696,7 +761,7 @@ class PublishTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.api.calls.clear()
                 self.f.note = (
-                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                    HEADER + "\n\nAdd the enum.\n\n" + text + "\n"
                 )
                 pkg, sha = self.f.package()
                 self.refused(pkg, sha, "disallowed markup", execute=True)
@@ -706,12 +771,12 @@ class PublishTest(unittest.TestCase):
     def test_lines_outside_the_template_grammar_are_refused(self) -> None:
         bad = {
             "no status line": "Add the enum.\n",
-            "unknown label": "**Job status:** complete\n\nAdd it.\n\n**Notes:**\n- x\n",
-            "labels out of order": "**Job status:** complete\n\n**Checks:**\n"
+            "unknown label": HEADER + "\n\nAdd it.\n\n**Notes:**\n- x\n",
+            "labels out of order": HEADER + "\n\n**Checks:**\n"
             "- `lint`: passed\n\n**Changes:**\n",
-            "bad check item": "**Job status:** complete\n\n**Checks:**\n- `lint`: great\n",
-            "free text in a section": "**Job status:** complete\n\n**Checks:**\nAll fine.\n",
-            "dry-run header in a note": "**Job status:** complete (dry run: nothing was published)\n",
+            "bad check item": HEADER + "\n\n**Checks:**\n- `lint`: great\n",
+            "free text in a section": HEADER + "\n\n**Checks:**\nAll fine.\n",
+            "dry-run header in a note": HEADER + " (dry run: nothing was published)\n",
         }
         for case, note in bad.items():
             with self.subTest(case=case):
@@ -732,7 +797,7 @@ class PublishTest(unittest.TestCase):
     def test_wrapped_sentence_in_note_is_refused(self) -> None:
         words = ["word"] * 30
         self.f.note = (
-            "**Job status:** complete\n\n"
+            HEADER + "\n\n"
             + " ".join(words[:10])
             + "\n"
             + " ".join(words[10:20])
@@ -756,7 +821,7 @@ class PublishTest(unittest.TestCase):
 
     def test_double_backtick_code_is_exempt(self) -> None:
         self.f.note = (
-            "**Job status:** complete\n\nAdd the enum.\n\n"
+            HEADER + "\n\nAdd the enum.\n\n"
             "The ``ensure ` prior to`` macro is unchanged.\n"
         )
         pkg, sha = self.f.package()
@@ -821,7 +886,7 @@ class PublishTest(unittest.TestCase):
         ]
         report = {"summary": summary, "assumptions": [], "blockedReason": None}
         self.f.note = finish_job.render_reply(
-            {}, report, repos, [], "complete", [], True
+            self.f.request, report, repos, [], "complete", [], True
         )
         pkg, sha = self.f.package(draftTitle=title)
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
@@ -846,7 +911,7 @@ class PublishTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.api.calls.clear()
                 self.f.note = (
-                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                    HEADER + "\n\nAdd the enum.\n\n" + text + "\n"
                 )
                 pkg, sha = self.f.package()
                 self.refused(pkg, sha, "disallowed markup", execute=True)
@@ -869,14 +934,14 @@ class PublishTest(unittest.TestCase):
         ]
         report = {"summary": "Add the enum.", "assumptions": [], "blockedReason": None}
         self.f.note = finish_job.render_reply(
-            {}, report, repos, tests, "complete", [], True
+            self.f.request, report, repos, tests, "complete", [], True
         )
         self.assertIn("- `vvl`: infrastructure error (unverified)\n", self.f.note)
         self.assertIn("- `cts`: not run\n", self.f.note)
         pkg, sha = self.f.package()
         self.assertEqual(self.run_(pkg, sha)["status"], "verified")
         # The enum value itself is not part of the template.
-        self.f.note = "**Job status:** complete\n\n**Checks:**\n- `vvl`: not_run\n"
+        self.f.note = HEADER + "\n\n**Checks:**\n- `vvl`: not_run\n"
         pkg, sha = self.f.package()
         self.refused(pkg, sha, "does not match the finish template")
 
@@ -887,7 +952,7 @@ class PublishTest(unittest.TestCase):
 
     def test_versions_count_as_one_word(self) -> None:
         self.f.note = (
-            "**Job status:** complete\n\n"
+            HEADER + "\n\n"
             "Use Vulkan 1.3.280 to run the validation tests on the target device "
             "with the default configuration and validation flags.\n"
         )
@@ -909,7 +974,7 @@ class PublishTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.api.calls.clear()
                 self.f.note = (
-                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                    HEADER + "\n\nAdd the enum.\n\n" + text + "\n"
                 )
                 pkg, sha = self.f.package()
                 self.refused(pkg, sha, "disallowed markup", execute=True)
@@ -917,7 +982,7 @@ class PublishTest(unittest.TestCase):
 
     def test_normal_vulkan_note_is_verified(self) -> None:
         self.f.note = (
-            "**Job status:** complete\n\n"
+            HEADER + "\n\n"
             "Add `VUID-vkCmdDraw-None-02859` to `xml/vk.xml`. "
             "See group/project#123 and !45 for the review.\n\n"
             "The CTS runs on Vulkan 1.3.280 at 12.5% load. Ask @user for the log "
@@ -955,7 +1020,7 @@ class PublishTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.api.calls.clear()
                 self.f.note = (
-                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                    HEADER + "\n\nAdd the enum.\n\n" + text + "\n"
                 )
                 pkg, sha = self.f.package()
                 self.refused(pkg, sha, "disallowed markup", execute=True)
@@ -984,7 +1049,7 @@ class PublishTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.api.calls.clear()
                 self.f.note = (
-                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                    HEADER + "\n\nAdd the enum.\n\n" + text + "\n"
                 )
                 pkg, sha = self.f.package()
                 self.refused(pkg, sha, "disallowed markup", execute=True)
@@ -998,7 +1063,7 @@ class PublishTest(unittest.TestCase):
 
     def test_reference_at_line_start_is_verified(self) -> None:
         self.f.note = (
-            "**Job status:** complete\n\n#123 fixes the crash.\n\n"
+            HEADER + "\n\n#123 fixes the crash.\n\n"
             "Use the test log from KhronosGroup/Vulkan-Docs#123 to check the result "
             "on the target device with the default validation flags enabled.\n"
         )
@@ -1016,7 +1081,7 @@ class PublishTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.api.calls.clear()
                 self.f.note = (
-                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                    HEADER + "\n\nAdd the enum.\n\n" + text + "\n"
                 )
                 pkg, sha = self.f.package()
                 self.refused(pkg, sha, "disallowed markup", execute=True)
@@ -1024,7 +1089,7 @@ class PublishTest(unittest.TestCase):
 
     def test_root_url_and_subgroup_mention_are_verified(self) -> None:
         self.f.note = (
-            "**Job status:** complete\n\nSee https://registry.khronos.org. "
+            HEADER + "\n\nSee https://registry.khronos.org. "
             "Ask @khronos/vulkan_reviewers (https://registry.khronos.org) for review.\n"
         )
         pkg, sha = self.f.package()
@@ -1038,19 +1103,19 @@ class PublishTest(unittest.TestCase):
             with self.subTest(text=text):
                 self.api.calls.clear()
                 self.f.note = (
-                    "**Job status:** complete\n\nAdd the enum.\n\n" + text + "\n"
+                    HEADER + "\n\nAdd the enum.\n\n" + text + "\n"
                 )
                 pkg, sha = self.f.package()
                 self.refused(pkg, sha, "the character '_'", execute=True)
                 self.assertEqual(self.api.calls, [])
         self.f.note = (
-            "**Job status:** complete\n\nDone. G/P#1 is fixed. G/P#2 is fixed. "
+            HEADER + "\n\nDone. G/P#1 is fixed. G/P#2 is fixed. "
             "G/P#3 is fixed. G/P#4 is fixed. G/P#5 is fixed. G/P#6 is fixed.\n"
         )
         pkg, sha = self.f.package()
         self.refused(pkg, sha, "paragraph has 7 sentences")
         self.f.note = (
-            "**Job status:** complete\n\nRun the focused CTS cases for the new "
+            HEADER + "\n\nRun the focused CTS cases for the new "
             "extension on the CPU profile and then compare them. "
             "KhronosGroup/Vulkan-Docs#123 tracks the result.\n"
         )
