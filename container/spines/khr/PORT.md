@@ -245,7 +245,7 @@ In the shadow stage the source bot and our watch-only bot handle the same reques
 
 Details, thresholds and the config are in `khr-shadow/SKILL.md`.
 
-A nightly host timer runs `khr-supervise/scripts/nightly.py`: intake status, the shadow run, job outcomes and the stage A bars, as ids, counts and fixed reason codes only. The `orchestrator` (`khr-fetcher` type, skill `khr-supervise`) posts a summary of it. See `khr-supervise/SKILL.md`.
+Intake and these tools run in one container, `khr-ops` (`container/skills/khr-ops`), attached only to an internal network that the khr gateway is on, and it starts nothing unless every proxy points at that gateway. Every hour it runs `khr-supervise/scripts/nightly.py`: intake status, the shadow run, job outcomes and the stage A bars, as ids, counts and fixed reason codes only. After cutover its `production` mode runs only the production intake and a health report. The `orchestrator` (`khr-fetcher` type, skill `khr-supervise`) posts a summary each night from a scheduled task. See `khr-supervise/SKILL.md`.
 
 ## Writing (ASD-STE100)
 

@@ -1,0 +1,6 @@
+# khr-ops mounts this file, read only, over the agent image's
+# /etc/codex/requirements.toml (the codex managed layer) for the khr-shadow
+# judge. The image's file declares dashboard hooks that need /app/hooks, which
+# khr-ops does not mount, and `--ignore-user-config` does not skip the managed
+# layer. Empty on purpose: the judge runs with no managed layer, the condition
+# its capability gate was checked in (khr-shadow/SKILL.md, "The judge").

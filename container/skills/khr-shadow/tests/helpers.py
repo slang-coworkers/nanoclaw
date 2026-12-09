@@ -342,6 +342,8 @@ class World:
             "stateDir": str(self.state),
             "reportDir": str(self.reports),
             "judge": judge,
+            # The tests read through a fake transport, never the network.
+            "directGitLab": True,
             **extra,
         }
         path = self.root / "config.json"
