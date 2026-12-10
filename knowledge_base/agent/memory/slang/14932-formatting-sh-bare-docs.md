@@ -22,6 +22,25 @@ generated docs page all prescribe `./extras/formatting.sh` with no arguments; si
 **Related but distinct:** #14134 (unquoted `$@` in `list_files`), #8637 (untracked-files gap), draft PR #12358 closed
 unmerged 2026-12-08 in favor of #12601 which did not cover the bare-invocation prescriptions.
 
+**2026-12-08 maintainer engagement:** swoods-nv asked on the issue (cmt 7563255834): "Are the agents actually
+routinely running the command without arguments?" — routed to slang-triager on the canonical thread with
+`<github-post-authorized />` and fleet evidence (5 bare-form prescriptions in our slang skills; recorded
+2026-08-05 silent-no-op incident in shared learnings). Question only, NOT a fix request — no fixer.
+**Answered 12-09 19:34Z** (cmt 7563338454): yes, agents routinely run the bare form — in-repo docs, fleet skills
+(4+ bare vs 1 with `--check-only`), the 2026-08-05 incident, the measured `show_help; exit 0`, and the
+claude-ci-analysis.yml automated consumer. Chain re-parked; resume only on a fix ask (`bot-fix` /
+`@nv-slang-bot fix`) or further maintainer comments.
+
+**2026-12-09 20:01Z second mention:** swoods-nv → jkwak-work (cmt 7564049681): closed #12358 "in favor of a
+different PR which looks like it lacked this fix... Was it intentional not to fix this?" Maintainer-to-maintainer
+intent question, bot CC'd. Routed to triager with constraints: don't speak for jkwak-work; at most ONE short
+factual note confirming #12601 covered only version ranges (not the bare-invocation prescriptions), leaving intent
+to jkwak-work; silent hold acceptable. Still not a fix request.
+**Handled 20:03Z** (cmt 7564088459, verified on GitHub): triager posted the one factual note — #12601 touched only
+copilot-instructions.md version ranges/install text, none of the seven bare-invocation prescriptions; the gap stays
+open on master; intent explicitly deferred to jkwak-work. Chain parked; next resume = jkwak-work's reply (webhook)
+or a fix ask.
+
 **If a maintainer asks for the bot fix:** dispatch a fixer on canonical thread `gh-issue-shader-slang/slang-14932`;
 scope is docs/workflow-text edits only (the generator for docs/generated/design/pipeline/05-ir-passes.md), not changing
 the script's deliberate bare-prints-help behavior.

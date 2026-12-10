@@ -56,6 +56,18 @@ session sess-1795050878493-8b24ef).
   diagnose vs intCast/logical lowering — GLSL forbids these spellings on bvec, spec-faithful);
   fixer start gates on the operator/maintainer ask per filing policy.
   The "should bool ordering exist" design question stays with the issue author as a separate issue.
+  **12-09 18:42Z — the maintainer ask arrived**: tangent-vector commented on #14631 (cmt 7561947207,
+  MEMBER live-verified, unedited): "Create a PR to update these functions so that they properly
+  constrain the vector element type to be a builtin scalar numeric type" + a survey ask (all
+  unconstrained generic intrinsics in core+glsl). Host delivered it as a plain `github.pr_mention`
+  with NO `fix_requested` flag (trigger words are `bot-fix` label / "@nv-slang-bot fix") → routed to
+  slang-triager as an **ordinary comment** on canonical thread `gh-issue-shader-slang/slang-14631`;
+  triager answers how a maintainer formally starts the fix. Fixer chain still gated on the recorded
+  request; when it lands, the survey paragraph rides along as part of the ask. Triager posted the
+  acknowledgment 18:48Z (issue cmt 7562108826: already triaged/reproduced/deduped, fix can start
+  immediately, survey rides with the fix chain, `bot-fix` / `@nv-slang-bot fix` starts it) and parked.
+  **Chain state: awaiting recorded fix request** — handoff to slang-fixer fires on the next
+  `github.fix_requested` / flagged `pr_mention` event for #14631.
 - Reviewer sessions: slang-reviewer sess-1795056314007-nid798 (panel lead) — review leg complete.
 - **[Triage Resolution] delivered 05:35Z** — triager woke on Main's pinned relay (sibling-pin recipe,
   in_reply_to=12 webhook row, verified seq 6 inbound), patched triage cmt 6996912415 in place to the

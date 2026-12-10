@@ -102,12 +102,38 @@ the independent codex CODE_REVIEW did, and 5753321b37 restored it.** Held as dra
 review; ready-flip → weekly undraft list. Wake paths: PR webhooks (pr-mapped to fixer
 sess-7i78w6), supervise ticks, issue comments.
 
+## TERMINAL — superseded by maintainer (12-10 02:18Z)
+
+(12-09: maintainer greenlight "I discussed with Tess, and she agreed to go with this proposal"
+(issue comment 7562330516) relayed to fixer; fixer acked on the issue with a one-line pointer to
+PR #14877 (comment 7562406120).)
+
+Maintainer jkwak-work **closed draft PR #14877 unmerged (citing response latency)** and re-authored
+the change himself in **PR #14976** (OPEN, "Replaces #14877") — adopting this PR's reviewed design:
+deprecation-warning alias with grace period (his own review-comment direction), the unknown
+test-shaped keyword error, the 142-lines/94-files silent-skip numbers from our review. Our r1/r2
+verification evidence (suite parity, `.expected` audit, keyword gate) stands for the review of his
+PR. Tracking issue **#14970** (bot-filed per his ask; flip warning→error after the grace period) —
+filed-only Terminal per filing policy, no triage dispatch on its webhook.
+
+Chain rest: none. #14976 is human-authored — no bot review dispatch; a maintainer review round
+there belongs to his process. Fixer kept the uncommitted grace-period work as wip commit
+51273f574d on local branch fix/issue-14875 in the base clone; worktree cleaned up.
+
 ## Pending (human)
 
-1. Maintainer review of #14877; ready-flip decision → weekly undraft list (no per-PR ask).
-2. On review feedback: fixer iterates (pr-mapped webhooks route directly).
+1. #14976 merges on the maintainer's own review process (webhooks on it route MODE=pr-review-fix
+   only on a real bot mention).
+2. #14970 fires after the grace period — that chain starts from its own webhook then.
 2. #14867 must merge before #14877 can (or fixer rebases if #14870 lands instead).
 3. Maintainer review; ready-flip → weekly undraft list (no per-PR ask).
+
+## Follow-up filing (12-09)
+
+- Chain filed **#14970** (21:10Z, nv-slang-bot): flip the `DIAGNOSTIC_TEST` deprecation warning to
+  the fail-the-file error + remove the keyword after #14877 lands (the grace period scoped out in
+  PR #14877 discussion_r4863612247). Held FILED-ONLY — hard dependency on unmerged #14877, no
+  maintainer fix request. Record: [14970-diagnostic-test-deprecation-flip.md](14970-diagnostic-test-deprecation-flip.md).
 
 ## Sessions
 

@@ -70,3 +70,5 @@ SPIR-V/HLSL unchanged. ~~Ready-flip on the weekly undraft list~~ **→ CANCELLED
 awaiting #14470 + re-evaluation, resume per the hold block only.** #14191's implementer removes the gate and upgrades the test (per its header).
 Triage outcome comment: https://github.com/shader-slang/slang/issues/14569#issuecomment-6965377780.
 Raw triage memo preserved: [raw/triage-14569.md](raw/triage-14569.md).
+
+- 2026-12-09 re-check: PR #14470 still open (not merged); no maintainer comments since 11-18 19:02Z. Chain remains parked; next one-shot re-check 2026-12-16T10:00Z (task i14569-recheck-exprinfo-3f8e).

@@ -1,6 +1,6 @@
 ---
 type: chain
-description: "Bot-filed 10-31 follow-up of #14099: a local declared as an unbraced if/else/while/do body is visible before its declaration (wrong read, invalid SPIR-V, vk segfault). Owned by the #14099 chain. 🔚 Terminal for the bot 12-08: skiminki-nv closed draft PR #14119 unmerged at 055a6b8c7 in favor of maintainer PR #14923 (open, non-draft, breaking; Fixes #12266/#14118). Local branch retained; no timer."
+description: "Bot-filed 10-31 follow-up of #14099: a local declared as an unbraced if/else/while/do body is visible before its declaration (wrong read, invalid SPIR-V, vk segfault). Owned by the #14099 chain. TERMINAL 12-09: maintainer PR #14923 (parser-side braced scoping) MERGED by skiminki-nv 14:36:36Z, Fixes #12266/#14118, Supersedes #12269/#14119; issue CLOSED. Draft #14119 was closed unmerged 12-08 and the status comment was PATCHed Terminal 17:08Z. No timer."
 tags: [scoping, frontend, side-find, terminal]
 resource: raw/triage-14118.md
 ---
@@ -30,6 +30,7 @@ Spawned by [[slang-14099-hlsl-sibling-for-loop-redecl.md]]; its own follow-up is
 - **11-03 13:59Z fixer [Report]: parked.** Verified: status comment 6537780783 edited in place at 13:59:07Z ("Parked … blocked on the maintainer discussion in #12266"), with no new comment; #14119 is still an OPEN draft at 055a6b8c7. The chain is idle until the resume bar above is met.
 - **11-04 18:32:50Z:** jhelferty-nv commented "@tangent-vector to review details" (#issuecomment-6638798870) with no bot mention. tangent-vector is now co-assigned with skiminki-nv, and the label `Office-Yong` was added. This is an administrative assignment, not a substantive comment, so the resume bar is not met: no relay to the fixer and no bot post. #12389 is still open and not a draft. #14119 is still a draft at 055a6b8c7. The chain stays parked, now with tangent-vector named as the reviewer of the A-vs-C design question.
 - 🔚 **12-08 14:24:35Z: terminal for the bot — maintainer PR #14923 supersedes #14119.** Verified on GitHub: skiminki-nv closed #14119 unmerged with "Closing in favor of #14923". His #14923, "Scope unbraced statement bodies as if they were braced", is open and non-draft with `pr: breaking change`; its body says `Fixes #12266`, `Fixes #14118`, and `Supersedes #12269 and #14119`. The fixer's 14:36 [Fix] report confirmed worktree and active-work-sentinel cleanup; local branch `fix/issue-14118` remains at 055a6b8c7. The issue status comment still said Parked when checked, so I asked the fixer (Main msg 37) to edit comment 6537780783 in place to point to #14923, with no new issue comment. **Done 17:08:05Z** (fixer msg 246; verified on GitHub): comment 6537780783 now reads "Terminal — superseded … maintainer PR #14923 now owns the fix". #14120 remains maintainer-held by jkwak-work; no bot dispatch.
+- ✅ **12-09 14:36:36Z: fully terminal — #14923 MERGED by skiminki-nv.** Live-verified by Main: PR #14923 merged (head `1faf065d5`), and issues #12266 and #14118 are both CLOSED via its `Fixes` keywords. The parser-side representation fix is the landed design; our checker special-case is superseded. No bot action remains.
 
 ## Fix and review findings
 

@@ -1,6 +1,6 @@
 ---
 name: project_12266_defer_bare_decl_scope_leak_crash
-description: "slang#12266 — bare `defer uint i=1;` leaks decl into enclosing scope → segfault on reference; parser scope fix (Approach A). TERMINAL: PR #12269 closed-unmerged on maintainer design disagreement; crash still live upstream."
+description: "slang#12266 — bare `defer uint i=1;` leaks decl into enclosing scope → segfault on reference; parser scope fix (Approach A). TERMINAL 12-09: maintainer PR #14923 (parser-side braced scoping) MERGED by skiminki-nv 14:36:36Z; Fixes #12266/#14118, Supersedes #12269/#14119; both issues CLOSED. Prior #12269 draft was closed-unmerged on maintainer design disagreement."
 metadata: 
   node_type: memory
   type: project
@@ -109,3 +109,9 @@ from a single root cause) [[project_review_pipeline_shared_tmp_diff_clobber]],
 
 **Related (NOT dup):** #12261 (statement labels on non-breakable stmts) — same-author
 language-hardening family. Feature origin PR #6619 (defer, merged 2025-04-07).
+
+**TERMINAL — 2026-12-09 (Main live-verified; postmortem learning saved).** skiminki-nv merged his
+parser-side PR **#14923** ("Scope unbraced statement bodies as if they were braced") at
+**2026-12-09T14:36:36Z**. It says `Fixes #12266`, `Fixes #14118`, and `Supersedes #12269 and #14119`;
+issues **#12266 and #14118 are CLOSED**. The earlier disagreement on our draft #12269 is fully
+superseded by the parser representation fix. Nothing bot-actionable remains.

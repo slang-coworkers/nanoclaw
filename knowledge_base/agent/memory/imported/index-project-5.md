@@ -11,7 +11,7 @@ Alphabetical shard of the project family, packed by SIZE so every shard keeps he
 - [[project_12261_statement_labels_non_breakable]] — "slang#12261 — labels accepted on non-breakable stmts; missing-diag P3; PARKED awaiting maintainer error-vs-warning decision"
 - [[project_12264_missing_return_unconditional_error_202c]] — "#12264 make missing-return unconditional error in Slang 202c — PARKED, blocked on #12179 OPEN"
 - [[project_12265_byteaddressbuffer_atomic_shared_type_mutation]] — "slang#12265 — InterlockedAdd on RWByteAddressBuffer passed to helper fn flips whole module to RWStructuredBuffer<uint32_t>; C++/CPU Load/Store not rewritten → wrong index"
-- [[project_12266_defer_bare_decl_scope_leak_crash]] — "slang#12266 — bare `defer uint i=1;` leaks decl into enclosing scope → segfault on reference; parser scope fix (Approach A). TERMINAL: PR #12269 closed-unmerged on maintainer design disagreement; crash still live upstream."
+- [[project_12266_defer_bare_decl_scope_leak_crash]] — "slang#12266 — bare `defer uint i=1;` leaks decl into enclosing scope → segfault on reference; parser scope fix (Approach A). TERMINAL 12-09: maintainer PR #14923 (parser-side braced scoping) MERGED by skiminki-nv 14:36Z; Fixes #12266/#14118, Supersedes #12269/#14119; both issues CLOSED."
 - [[project_12268_triage_workflow_proposal]] — "slang#12268 jkwak triage-workflow proposal — CLOSED informational; fleet does NOT write board status field"
 - [[project_12270_buildhash_ignores_intvalue2]] — "slang#12270 — buildHash ignores intValue2 (shader-cache key collision); triaged P2, →fixer"
 - [[project_12273_cuda_callable_output_crash]] — "#12273 CUDA callable shader w/ output value crashes slangc (AV, no diag); triaged→fixer, draft-gated"

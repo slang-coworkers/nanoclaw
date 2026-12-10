@@ -1,7 +1,7 @@
 ---
 type: chain
-title: "#14698 conformance sequential-ID collision miscompile — triaged, fixer live (11-23)"
-description: Silent miscompile from explicit-vs-auto type-conformance sequential ID collision; triage chain complete, fixer porting PR #10797 approach as a fresh draft PR
+title: "#14698 conformance sequential-ID collision miscompile — TERMINAL: resolved by maintainer's merged PR #14721; query-API follow-up filed as #14965 (12-09)"
+description: Silent miscompile from explicit-vs-auto type-conformance sequential ID collision; triaged 11-23, draft PR #14699 superseded by saipraveenb25's merged #14721 (verified all codegen cases + #6924 TESTCASE 2) and closed; query-API gap (getTypeConformanceWitnessSequentialID) filed as #14965 at maintainer request; maintainer self-closes #14698; chain terminal
 ---
 
 # #14698 — conformance seq-ID collision (createDynamicObject wrong type)
@@ -9,6 +9,53 @@ description: Silent miscompile from explicit-vs-auto type-conformance sequential
 Filed 2026-11-23 by tdavidovicNV (external NVIDIA user; fresh carve-out of umbrella #6924
 because #6924 got no triage pickup). Chain: triager → fixer, canonical thread
 `gh-issue-shader-slang/slang-14698`.
+
+## 2026-12-09 — likely SUPERSEDED by maintainer's own PR #14721 (verification in flight)
+
+- Maintainer jkwak-work asked on the issue (comment 7558792075): "is this issue resolved by
+  PR #14721?" #14721 "Keep automatically assigned conformance IDs off explicit ones" by
+  saipraveenb25 (the #10797 author) is **MERGED**; its body describes the #14698 scenario
+  verbatim but carries no Fixes keyword — issue still OPEN. Our draft PR #14699 remains
+  open/draft (head 03c901283).
+- Dispatched to slang-triager on the canonical thread (Main msg 71, in_reply_to 54):
+  verify #14721 against the full case list (A/B1/B2, dup-explicit, query-API), answer the
+  maintainer with a FRESH comment, and if superseded hand off to slang-fixer to close
+  #14699 with a supersede pointer; assess #6924 (TESTCASE 2 never restated here).
+- If confirmed: the chain record below is the pre-supersede snapshot. The 11-30 re-chase
+  task `rechase-slang-14698-r1` already ran (closed).
+- **VERIFIED 12-09 (triager [Report], msg 72):** #14721 resolves the codegen cases on
+  master c99061e6d (rebuilt release slangc + host-callable driver): case A, B1/B2 →
+  100/200/-1; duplicate explicit IDs → loud E50105 (was silent miscompile); #6924
+  TESTCASE 2 → 100/200/-1; PR's 4 new tests 16/16 on cpu/vk/cuda/glsl. One scoped-out
+  gap: `getTypeConformanceWitnessSequentialID` query-API still ignores explicit IDs —
+  #14721's body assigns it to the query half of #6924. Maintainer answer posted (issue
+  comment 7559056135); #14698 close decision left to the maintainer. Fixer close of
+  #14699 (supersede pointer to #14721, branch kept) dispatched — close-confirmation
+  delta pending at last report.
+- **TERMINAL 12-09 17:04Z (triager [Triage Resolution], msg 74):** #14699 CLOSED as
+  superseded (close-comment 7559119817; branch retained @ 03c901283 — its only remaining
+  delta vs master is the query-API agreement, re-cuttable if a maintainer asks). No bot
+  code landed. Next human action: jkwak-work decides whether to close #14698 now or keep
+  the query-API piece tracked there vs #6924. No parked-chain timer — no pending bot
+  work; any maintainer reply/close arrives as a webhook and reopens the chain.
+- **REOPENED 12-09 ~17:1xZ (saipraveenb25, comment 7559713024):** confirms #14721 closes
+  the miscompile/crash (colliding IDs now a codegen error), scopes out
+  `getTypeConformanceWitnessSequentialID` (session query, not program-composite query;
+  needs slang-rhi + API design work) and asks the bot to close #14698 + file the
+  follow-up as a separate issue. Dispatched to triager (Main msg 77, in_reply_to 74):
+  file the follow-up (in-surface — verified on master c99061e6d, maintainer-requested
+  settles dedup vs #6924; no @-mentions, no Fixes keywords) and reply asking him to
+  self-close #14698 (fleet guardrail bars coworker issue-closes, measured 11-18; first
+  explicit maintainer close-request — FYI'd the operator, dashboard msg 79). Awaiting
+  new issue number + final resolution delta.
+- **TERMINAL 12-09 17:21Z (triager [Triage Resolution], msg 78):** follow-up filed as
+  **#14965** (Type Bug, `reproduced`; maintainer's problem statement + 12-09 master
+  verification evidence; plain refs #14698/#14721/#6924; no @-mentions, no Fixes/Closes).
+  Reply asking saipraveenb25 to self-close #14698 posted (comment 7559762420); close not
+  attempted. Chain re-opens only on human activity on #14698 / #14965.
+  ⛔ **#14965's `issue_opened` webhook = our own Terminal filing — do NOT dispatch triage
+  on it** (bot-authored, carries verification evidence; filed-only, parked for
+  maintainers — the fix needs slang-rhi + API design work, no fixer chain).
 
 ## Status (11-23, EVENING — triage side CLOSED, chain parked on maintainer review)
 

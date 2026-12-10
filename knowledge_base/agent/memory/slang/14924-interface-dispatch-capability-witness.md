@@ -1,7 +1,7 @@
 ---
 type: project
 title: "slang#14924 — interface-dispatch capability check misses witness-resolved impl requirements"
-description: "skallweitNV bug: HLSL/SM 6.10 coopVecMatMul with StructuredBuffer through interface dispatch compiles without E36107 and emits DXC-rejected HLSL. FIXED 12-08: draft PR #14930 @ 25a78c10d8 (SpecializedInterfaceDispatchScanner + claim/prepare gate; repro now errors E36107; 16433/16436 with only 3 pre-existing fp8-cuda env failures). Review APPROVE_WITH_NITS after two rounds; codex approve; CI waiting. Awaiting human review; accepted limitation: matching __target_switch case keeps pre-fix behavior (possible per-case follow-up)."
+description: "skallweitNV bug: HLSL/SM 6.10 coopVecMatMul with StructuredBuffer through interface dispatch compiles without E36107 and emits DXC-rejected HLSL. FIXED 12-08: draft PR #14930 @ 25a78c10d8 (SpecializedInterfaceDispatchScanner + claim/prepare gate; repro now errors E36107; 16433/16436 with only 3 pre-existing fp8-cuda env failures). Review APPROVE_WITH_NITS after two rounds; codex approve; CI waiting. 12-09: maintainer skiminki-nv unassigned the issue and asked to discuss it in the next triage meeting; triager posted verified delta comment 7556495736 and re-parked the chain awaiting that discussion (one-shot recheck claimed for 12-12 12:00Z). Accepted limitation: matching __target_switch case keeps pre-fix behavior (possible per-case follow-up)."
 ---
 
 **Issue #14924** (skallweitNV, open, labels `RTG` + `reproduced`): HLSL/SM 6.10
@@ -48,8 +48,19 @@ reviewer), round 2's 11 nits all applied; codex PLAN/CODE/OUTPUT all approve. Re
 the fix closes the #13995 test shape; per the triage memo it likely closes #14738-aspect-1 too.
 **Accepted limitation documented in the PR:** a dispatch under a *matching* `__target_switch` case
 keeps pre-fix behavior (direct spelling rejects there); a tracking issue for per-case folding is a
-possible maintainer follow-up. **State: resting on human review; no maintainer direction outstanding;
-webhook-driven, no timers.**
+possible maintainer follow-up. **State: resting on human review; webhook-driven.**
+
+**2026-12-09 15:35Z — maintainer direction:** skiminki-nv commented on the issue:
+"Unassigning. Let's have a discussion on this in the next triage meeting"
+(comment 7556395975). Routed to slang-triager session `sess-1796748377519-bewez0` on the
+canonical thread; no code action requested.
+
+**15:38Z — triager handled the direction (comment verified by Main).** slang-triager posted a
+fresh issue delta comment 7556495736 (Main-verified live) recording: outcome (A) is fixed in draft
+PR #14930 at head `25a78c10d8` and expected to close #13995; outcome (B), `StructuredBuffer<T>` on
+`dx::linalg`, is the open design question for the triage meeting. Chain re-parked as awaiting
+skiminki-nv / next triage meeting; triager reports a one-shot recheck `recheck-14924-triage-meeting`
+for 2026-12-12 12:00Z (Main could not independently see that peer task via `ncl tasks get`).
 
 **19:31Z — full-suite run #3 report (absorbed; no action):** at HEAD `6f3da482fc`,
 `slang-test -use-test-server -server-count 16` reports 99% pass — **16426/16429**, 867 ignored. The

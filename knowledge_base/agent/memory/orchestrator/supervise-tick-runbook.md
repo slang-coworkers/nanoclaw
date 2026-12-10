@@ -28,9 +28,9 @@ what regrew this page to 15 KB by tick 290 and 17 KB by tick 383.
 
 0. Probe GitHub and `ncl` health before pulling ([[orchestrator/supervise-tick-degraded.md]]).
 1. New `tickNNN/` dir. Fetch inputs once, **serially** (concurrent `ncl` → "database is locked"):
-   `ncl sessions list --limit 20000 --json > sessions.json` (tick 340: 9,968 rows, so `--limit 10000` is about to truncate — check the row count is below the limit), `ncl groups list --json > groups.json`,
+   `ncl sessions list --limit 20000 --json > sessions.json` (**`--limit 10000` truncation is LIVE since tick 461, 12-09**: the list returned exactly 10,000 rows against a real total of 11,465, silently dropping 1,465 sessions incl. gh-issue chains — assert the row count is below the limit), `ncl groups list --json > groups.json`,
    `ncl cost-cap stopped --json > stopped.json`.
-2. Copy helpers (`*.py *.sh`, plus `escalate-list.json`, `art-override.json` AND `disp-overrides.json` + `notes.json` + `nudged.json` (reset to `[]` after copying) + `real-updates.json` (recompute, see step 7) — apply_disp.py **crashes** without disp-overrides.json, tick 375)    from the latest tick dir (**latest: `/workspace/agent/tick456/`**; per-tick changes: [[orchestrator/supervise-tick-helper-history.md]]) and `sed` every `tickNNN` path. Also reset the hardcoded `since=` in `killed.py`/`budget.py`/`rl429.py` to the previous tick's start — it is a date, not a tick path, so the `sed` misses it. **Reset `disp-overrides.json` to `{}`** — the copy holds last tick's overrides, and `apply_disp.py` would silently re-apply them (tick 300).
+2. Copy helpers (`*.py *.sh`, plus `escalate-list.json`, `art-override.json` AND `disp-overrides.json` + `notes.json` + `nudged.json` (reset to `[]` after copying) + `real-updates.json` (recompute, see step 7) — apply_disp.py **crashes** without disp-overrides.json, tick 375) + **`prev-la-blind.json`** (blind.py/moved.py need it and the `*.py *.sh` glob does NOT match it, tick 461; if missing, rebuild `{id:last_active}` from the previous tick's `sessions2.json`)    from the latest tick dir (**latest: `/workspace/agent/tick470/`**; per-tick changes: [[orchestrator/supervise-tick-helper-history.md]]) and `sed` every `tickNNN` path. Also reset the hardcoded `since=` in `killed.py`/`budget.py`/`rl429.py` to the previous tick's start — it is a date, not a tick path, so the `sed` misses it. **Reset `disp-overrides.json` to `{}`** — the copy holds last tick's overrides, and `apply_disp.py` would silently re-apply them (tick 300).
    - **Before starting, check the real tick number** — `grep -n "^## Tick" reports/issue-chain-tracker.md | tail -1` — not the dir name: a pre-staged dir can turn out to BE the previous tick (tick 382 needed a mid-tick `mv tick381 tick382` + repoint of `supervisor-state.pre-tickNNN.json` and board274.py, which hardcodes the previous tick's pre-state path).
    - **Pre-tick state = the previous tick's FINAL saved state (since tick 341):** copy `memory/supervisor-state.json`, NOT the previous tick's `scan-out3.json` `state` key — sibling Main sessions edit it mid-hour — and diff value fields to confirm which is fresher (`state-final.json` is no longer written).
    `board274.py` hardcodes `supervisor-state.pre-tickNNN.json`; repoint `titles.py` to payload5.json.
@@ -71,7 +71,9 @@ what regrew this page to 15 KB by tick 290 and 17 KB by tick 383.
    verbatim rule. **The paste is the step (tick 362 recurrence): after `split.py`, read msg2.md/msg3.md and copy the
    file contents byte-for-byte into each `send_message` text — do not compose the message from memory of the rows or
    from notes.json; even "accurate" paraphrase drops rows (tick 362 msg 54063 lost 15 of 31 rows and was re-sent
-   verbatim as msg 54065).** **End-of-tick guard (tick 349, 2026-11-17): after saving
+   verbatim as msg 54065).** Paste **only from THIS tick's msgN.md, read immediately before the send** — tick 466's
+   first part-2 send appended 6 standing-escalation rows from the tick-465 TRACKER excerpt read earlier (re-sent
+   verbatim as msg 105815 + correction note 105817).** **End-of-tick guard (tick 349, 2026-11-17): after saving
    `memory/supervisor-state.json`, assert its `_meta.tick` equals the tick you just completed — tick 347 finished its
    board but never saved state (memory stayed at tick-346 keys until tick 349 caught the drift; a stale `_meta.tick`
    means the whole save step was skipped, not a partial write).** **`notes.json` carries forward, so first demote every
