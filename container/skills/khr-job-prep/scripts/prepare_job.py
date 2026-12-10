@@ -47,12 +47,14 @@ Rules (parity with the source harness):
   it too), which must be the MR head, and ``targets.json`` records
   ``continues``; the publisher fast-forwards that branch after its own checks.
   Every other repository starts from its target, as for a new request.
-- A replay continues only what it can see as it was: an MR request the MR, at
-  the newest MR version at or before the note; an issue follow-up the heads that
-  earlier replayed jobs of the issue left (the local journal). Only jobs of
-  earlier requests count (by note id, from the job id for an older entry, else
-  note time; an entry of unknown order never counts), never the job itself: a
-  job sent again starts from its request's base, not from its own earlier run.
+- A replay continues the change set as the source bot had it when the request
+  was posted, found by the same rules on GitLab (read only): only an MR that
+  was open at the note (created before it, not yet merged or closed) and made
+  for an earlier request counts, and each starts at the newest MR version at or
+  before the note. The source bot's MR for the request itself was opened after
+  the note, so it never counts, and a job sent again starts where its first run
+  did. The local journal is never a base: it holds our own earlier replies,
+  which can differ from the ones the person was answering.
 - A job id that runs again (its old directory moved away) gets fresh
   worktrees: the earlier run's job-local branch is archived under
   ``refs/khr-archive/<job>-<time>/<repo>``, and its missing worktree
@@ -84,12 +86,10 @@ from khrjob import (
     BRANCH,
     MAX_INSTRUCTIONS_BYTES,
     JobError,
-    change_set_key,
     deployment_id,
     git,
     git_bytes,
     now_iso,
-    read_journal,
     read_json,
     reject_filters,
     sha256,
@@ -261,64 +261,6 @@ def trusted_instructions(
     return entries
 
 
-#: A job id as intake and the replay tool name it: ``p<project>-<i|m><iid>-n<note>``.
-_JOB_NOTE = re.compile(r"p[0-9]+-[im][0-9]+-n([0-9]+)")
-
-
-def _entry_note(entry: dict[str, Any]) -> int | None:
-    """The note id of a journal entry's request: recorded, else from its job id."""
-    if _positive(entry.get("noteId")):
-        return entry["noteId"]
-    m = _JOB_NOTE.fullmatch(str(entry.get("job", "")))
-    return int(m.group(1)) if m else None
-
-
-def _earlier(entry: dict[str, Any], request: dict[str, Any]) -> bool:
-    """Whether a journal entry comes from a request made before ``request``.
-
-    Note ids grow with time on GitLab, so they order requests exactly. An entry
-    written before note ids were recorded gets its note id from its job id. The
-    note time is used when there is no note id. An entry whose order is still
-    unknown never feeds a base: the follow-up starts from its target instead.
-    """
-    mine, theirs = request.get("note_id"), _entry_note(entry)
-    if _positive(mine) and theirs is not None:
-        return theirs < mine
-    try:
-        if request.get("note_created_at") and entry.get("noteCreatedAt"):
-            return _when(entry["noteCreatedAt"]) < _when(request["note_created_at"])
-    except (TypeError, ValueError):
-        return False  # a malformed time never feeds a base
-    return False
-
-
-def prior_heads(job_root: Path, request: dict[str, Any]) -> dict[str, str]:
-    """A replayed issue follow-up: the heads earlier replayed jobs of the issue left.
-
-    A replay publishes nothing, so its change set is the local journal. A live
-    job continues what is on GitLab instead, and an MR request the MR itself
-    (``change_set_mrs``).
-
-    Only earlier requests count. A job never continues itself: a run of the same
-    job again (its directory archived and the request sent once more) starts from
-    the base its request had, not from the commits of its own earlier run. An
-    entry from the same request or a later one is skipped too.
-    """
-    if request["kind"] == "mr" or request.get("mode") != "replay-dry-run":
-        return {}
-    key = change_set_key(request)
-    heads: dict[str, str] = {}
-    for entry in read_journal(job_root):
-        if entry.get("changeSet") != key or entry.get("job") == job_root.name:
-            continue
-        if not _earlier(entry, request):
-            continue
-        heads.update(
-            {name: r["head"] for name, r in entry.get("repositories", {}).items()}
-        )
-    return heads
-
-
 def _when(value: Any) -> datetime:
     when = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     if when.tzinfo is None:
@@ -342,6 +284,28 @@ def _version_head(
     if best is None:
         raise JobError(f"MR !{iid} had no version before the request")
     return best[1]
+
+
+def _open_at(mr: dict[str, Any], cutoff: datetime) -> bool:
+    """Whether an MR was open at ``cutoff``: created by then, not yet merged or closed."""
+    try:
+        if _when(mr.get("created_at")) > cutoff:
+            return False
+        for key in ("merged_at", "closed_at"):
+            if mr.get(key) and _when(mr[key]) <= cutoff:
+                return False
+    except (TypeError, ValueError):
+        return False  # an MR of unknown age is never continued
+    return True
+
+
+_BRANCH_NOTE = re.compile(r"-note-([0-9]+)-[0-9a-f]{12}$")
+
+
+def _earlier_branch(branch: Any, note: Any) -> bool:
+    """Whether a source-bot branch was made for a request before trigger note ``note``."""
+    m = _BRANCH_NOTE.search(branch) if isinstance(branch, str) else None
+    return m is not None and _positive(note) and int(m.group(1)) < note
 
 
 def _positive(v: Any) -> bool:
@@ -399,8 +363,12 @@ def change_set_mrs(
     """
     kind, pid, iid = request["kind"], request["project_id"], request["iid"]
     replay = request.get("mode") == "replay-dry-run"
-    if replay and kind == "issue":
-        return {}
+    cutoff: datetime | None = None
+    if replay:
+        try:
+            cutoff = _when(request.get("note_created_at"))
+        except (TypeError, ValueError):
+            raise JobError("a replayed request has no valid note time") from None
     dep = deployment_id(manifest)
     found: dict[str, dict[str, Any]] = {}
     try:
@@ -432,6 +400,12 @@ def change_set_mrs(
         # A person's MR is never continued: the request starts a new change set,
         # as an issue request does, and its branch is never touched.
         if mr is not None and (mr.get("author") or {}).get("id") == me["id"]:
+            # A replay refuses what live refused then: an MR no longer open.
+            if cutoff is not None and not _open_at(mr, cutoff):
+                raise JobError(
+                    f"MR !{iid} was not open when the request was made; "
+                    "only an open MR is continued"
+                )
             names = [n for n, q in ids.items() if q == pid]
             if len(names) != 1:
                 raise JobError(f"MR !{iid} is not in a repository of this job")
@@ -446,31 +420,52 @@ def change_set_mrs(
             # Siblings in other repositories share a source-bot branch name only.
             if BRANCH.fullmatch(str(mr.get("source_branch", ""))):
                 same_branch = mr["source_branch"]
-        if not replay:
-            for name, q in ids.items():
-                if name in found:
-                    continue
-                mine = [
-                    m
-                    for m in gl.paged(
-                        f"/api/v4/projects/{q}/merge_requests",
-                        {"state": "opened", "author_id": me["id"]},
-                    )
-                    if isinstance(m, dict)
-                    and (m.get("author") or {}).get("id") == me["id"]
-                    and m.get("state") == "opened"
-                    and _positive(m.get("iid"))
-                    and (
-                        (same_branch is not None and m.get("source_branch") == same_branch)
-                        or thread_branch(m.get("source_branch"), dep, pid, kind, iid)
-                    )
-                ]
-                if mine:
-                    m = max(mine, key=lambda m: m["iid"])
-                    found[name] = {
-                        **_continues(m, q, by_name[name], False),
-                        "head": str(m.get("sha", "")),
-                    }
+        for name, q in ids.items():
+            if name in found:
+                continue
+            # Live: the MRs open now. Replay: every MR of the bot account made
+            # before the note, kept only if it was open then.
+            params = (
+                {
+                    "state": "all",
+                    "author_id": me["id"],
+                    "created_before": request["note_created_at"],
+                }
+                if replay
+                else {"state": "opened", "author_id": me["id"]}
+            )
+            mine = [
+                m
+                for m in gl.paged(f"/api/v4/projects/{q}/merge_requests", params)
+                if isinstance(m, dict)
+                and (m.get("author") or {}).get("id") == me["id"]
+                and _positive(m.get("iid"))
+                and (
+                    (same_branch is not None and m.get("source_branch") == same_branch)
+                    or thread_branch(m.get("source_branch"), dep, pid, kind, iid)
+                )
+                and (
+                    _open_at(m, cutoff)
+                    and _earlier_branch(m.get("source_branch"), request.get("note_id"))
+                    if cutoff is not None
+                    else m.get("state") == "opened"
+                )
+            ]
+            if mine:
+                m = max(mine, key=lambda m: m["iid"])
+                found[name] = {
+                    **_continues(m, q, by_name[name], replay),
+                    "head": (
+                        _version_head(
+                            gl,
+                            f"/api/v4/projects/{q}/merge_requests/{int(m['iid'])}",
+                            m["iid"],
+                            request.get("note_created_at"),
+                        )
+                        if replay
+                        else str(m.get("sha", ""))
+                    ),
+                }
     except (GitLabError, ReadOnlyError) as exc:
         raise JobError(f"the change set cannot be read from GitLab: {exc}") from None
     for c in found.values():
@@ -495,6 +490,19 @@ def _mr_head_commit(cache: Path, cont: dict[str, Any], replay: bool) -> str:
             f"+refs/merge-requests/{iid}/head:refs/khr/mr/{iid}",
             check=False,
         )
+        if replay and git(cache, "cat-file", "-t", head, check=False) != "commit":
+            # A version from before a rebase is not in the MR's current history;
+            # GitLab keeps it, so ask for the commit itself.
+            git(
+                cache,
+                "fetch",
+                "--quiet",
+                "--no-tags",
+                "--upload-pack=git-upload-pack",
+                "origin",
+                f"+{head}:refs/khr/mr/{iid}-{head[:12]}",
+                check=False,
+            )
         if git(cache, "cat-file", "-t", head, check=False) != "commit":
             raise JobError(f"MR !{iid} head {head[:12]} is not in the repository")
     if not replay:
@@ -595,7 +603,6 @@ def prepare(
         raise JobError(
             f"no repositories configured for project {request['project_id']}"
         )
-    previous = prior_heads(job_root, request)
     found = change_set_mrs(request, manifest, repos, transport)
     replay = request.get("mode") == "replay-dry-run"
     job = job_root.name
@@ -623,11 +630,11 @@ def prepare(
             )
         # Trusted instructions always come from the target, never a topic or MR branch.
         pinned = pin_base(cache, branch, request)
-        continued = repo["name"] in previous or continues is not None
+        continued = continues is not None
         if continues is not None:
             base = _mr_head_commit(cache, continues, replay)
         else:
-            base = previous.get(repo["name"], pinned)
+            base = pinned
         worktree = job_root / "repos" / repo["name"]
         # The worktree's own branch is job-local, so a second job of the same
         # request never meets a branch another worktree holds. finish_job.py

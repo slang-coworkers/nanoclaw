@@ -22,7 +22,7 @@ import prepare_job
 import report_status
 import run_check
 from khrjob import JobError
-from test_job_lifecycle import ENV, Fixture, report, sh
+from test_job_lifecycle import ENV, FakeLab, Fixture, report, sh
 
 CHECKER = HERE.parents[1] / "khr-ste-writing" / "scripts" / "ste_check.py"
 
@@ -244,7 +244,7 @@ class FinishWritingTests(unittest.TestCase):
 
     def job(self, name: str = "j1") -> tuple[Path, Path]:
         jr = self.f.job(name)
-        prepare_job.prepare(jr, self.f.manifest)
+        prepare_job.prepare(jr, self.f.manifest, FakeLab())  # no source-bot MRs
         t = json.loads((jr / "targets.json").read_text())["repositories"][0]
         return jr, Path(t["path"])
 
