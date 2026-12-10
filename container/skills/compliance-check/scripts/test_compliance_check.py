@@ -545,9 +545,12 @@ class ComplianceCheckTest(unittest.TestCase):
 
     def test_test_file_rule(self):
         is_test = self.mod.is_test_path
-        for path in ("tests/wgsl/x.slang", "slangpy/tests/conftest.py", "src/test/foo.cpp", "tools/test_runner.py", "src/foo_test.go", "src/foo.test.ts", "web/foo.spec.js"):
+        for path in ("tests/wgsl/x.slang", "slangpy/tests/conftest.py", "src/test/foo.cpp", "tools/test_runner.py", "src/foo_test.go", "src/foo.test.ts", "web/foo.spec.js",
+                     "tools/slang-unit-test/unit-test-path.cpp", "src/unit-tests/a.cpp"):
             self.assertTrue(is_test(path), path)
-        for path in ("source/slang/slang-emit.cpp", "docs/testing.md", "src/contest/x.cpp", "src/latest.cpp", "src/attest.py", "src/foo_test", "src/testing/x.cpp"):
+        # Slang's test harness sources are code, not tests: only a unit-test directory suffix counts.
+        for path in ("source/slang/slang-emit.cpp", "docs/testing.md", "src/contest/x.cpp", "src/latest.cpp", "src/attest.py", "src/foo_test", "src/testing/x.cpp",
+                     "tools/slang-test/slang-test-main.cpp", "tools/render-test/render-test-main.cpp", "tools/test-server/test-server-main.cpp", "src/unit-testing/x.cpp"):
             self.assertFalse(is_test(path), path)
 
     def test_m1_size_counts_non_test_lines(self):
