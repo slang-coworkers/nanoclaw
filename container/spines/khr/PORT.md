@@ -298,7 +298,7 @@ The pieces are in this branch. None of them can write until the operator complet
   - the bundle names exactly the topic at the outcome head;
   - the base is on the remote, the head descends from the base, and the push is a fast-forward;
   - the commit list is exact, has no merges, and every author and committer is the manifest identity;
-  - a continued MR is in the change set (the owned MR of the request, this publisher's records for the thread, or the handover `publications`) and is re-checked on GitLab: open, bot-authored, same project, no auto-merge, branch not protected and not the target or default branch;
+  - a continued MR is in the change set (the owned MR of the request, or this publisher's records or the handover `publications` for the change set: the issue and every MR of it) and is re-checked on GitLab: open, bot-authored, same project, no auto-merge, branch not protected and not the target or default branch;
   - a note on an MR goes into the request's discussion, also on a person's MR, whose branch is never pushed.
 - **Publish.** Runs only with `--execute` and `"publishEnabled": true` in the fixed manifest, and writes only where the gateway allows (the gateway write key and stage C rules are the publish switch). Otherwise the result is `verified`, and nothing is written. Everything runs under one lock, with each step journaled intent-first:
   - an MR preflight before any write;

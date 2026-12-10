@@ -1386,6 +1386,39 @@ class ContinueTest(unittest.TestCase):
         pkg, sha = self.sibling_of_the_tagged_mr("feature/enum")
         self.refused("is not in the change set of this request", (pkg, sha))
 
+    def record_mr9(self, thread: str) -> None:
+        """Owned MR !9 of project 11, on a branch of its own, recorded for ``thread``."""
+        other = khrjob.topic_branch({**EARLIER, "note_id": 31}, khrjob.DEFAULT_DEPLOYMENT)
+        self.api.owned[9] = {**self.api.owned[8], "iid": 9, "source_branch": other}
+        publish.append_log(
+            self.root,
+            {"kind": "mr", "projectId": 11, "iid": 9, "sourceBranch": other, "thread": thread},
+        )
+
+    def test_mr_request_continues_a_companion_of_the_issue_that_made_its_mr(self) -> None:
+        # Issue 5 made !9 and, on another branch, !8: a request on !9 continues !8.
+        self.record_mr9("p7:issue:5")
+        self.record()
+        self.f.manifest["jobRepositories"] = {"11": ["docs"]}
+        self.f.write_manifest()
+        self.f.use_request({"project_id": 11, "kind": "mr", "iid": 9, "note_id": 40, "discussion_id": "d1"})
+        pkg, sha = self.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "published")
+        self.assertEqual(self.remote(self.branch), self.f.c2)
+
+    def test_issue_follow_up_continues_an_mr_made_on_a_member_mr(self) -> None:
+        # Issue 5 made !9; a request on !9 made !8. Both are issue 5's change set.
+        self.record_mr9("p7:issue:5")
+        self.record(thread="p11:mr:9")
+        pkg, sha = self.package()
+        self.assertEqual(self.run_(pkg, sha)["status"], "published")
+        self.assertEqual(self.remote(self.branch), self.f.c2)
+
+    def test_mr_made_on_an_mr_of_another_change_set_is_refused(self) -> None:
+        self.record_mr9("p7:issue:6")
+        self.record(thread="p11:mr:9")
+        self.refused("is not in the change set of this request")
+
     def test_new_mrs_of_two_projects_on_one_branch_are_kept_apart(self) -> None:
         mrs = [
             {"projectId": 11, "sourceBranch": self.branch},
