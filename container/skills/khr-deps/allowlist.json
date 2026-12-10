@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "_comment": "Reviewed public dependency sources for khr jobs. Changing this list is a security review: each addition widens what the fetcher may download. Git refs must be exact 40/64-hex SHAs or vX.Y[.Z[.W]] tags; archives and files are pinned by sha256; npm tarballs must come from registry.npmjs.org with lockfile sha512 integrity.",
+  "_comment": "Reviewed public dependency sources for khr jobs. Changing this list is a security review: each addition widens what the fetcher may download. Git refs must be exact 40/64-hex SHAs or X.Y[.Z[.W]] version tags, with or without a leading v; archives and files are pinned by sha256; npm tarballs must come from registry.npmjs.org with lockfile sha512 integrity.",
   "github": [
     "KhronosGroup/Vulkan-Headers",
     "KhronosGroup/Vulkan-Utility-Libraries",
