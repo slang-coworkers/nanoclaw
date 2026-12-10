@@ -6,15 +6,40 @@ For architectural context — spines, workflows, overlays, traits, bindings (the
 
 | Branch | Scope | Total merged |
 |---|---|---:|
-| `nv-main` | Host process, composer, base spines/workflows, CI | 928 |
-| `nv-dashboard` | Pixel Office dashboard (standalone) | 336 |
-| `nv-slang` | slang project spine, skills, workflows | 241 |
-| `nv-slangpy` | slangpy project spine, skills, workflows | 149 |
-| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 125 |
+| `nv-main` | Host process, composer, base spines/workflows, CI | 937 |
+| `nv-dashboard` | Pixel Office dashboard (standalone) | 337 |
+| `nv-slang` | slang project spine, skills, workflows | 242 |
+| `nv-slangpy` | slangpy project spine, skills, workflows | 150 |
+| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 126 |
 
 Cap: ≤10 bullets per branch per day; on busy days, related PRs are grouped or remaining ones are summarized as a tail line. Entry shape: `**#NNN** title`. Today's section uses richer bullets with one-line context per PR. Dates in Asia/Kolkata (IST), newest first.
 
 <!-- BEGIN AUTO -->
+
+## 📅 2026-12-10
+
+### nv-main (9 PRs)
+- **#2688** `cross-session context: per-group thread scope`
+- **#2698** `codex: turn ceiling from CODEX_TURN_TIMEOUT_MS`
+- **#2704** `fix(append-learning): drop the "Learning saved" notice`
+- **#2703** `Plan large fixes as a stack of small PRs`
+- **#2705** `eval-runner: scope each fixer trial's fork branch to its job`
+- **#2706** `Count unit-test directories as tests in the PR size rule`
+- **#2710** `supervise-issues: record a declined nudge as a disposition`
+- **#2711** `fix(hooks): find a created PR whose URL was piped away`
+- **#2714** `fix(eval-runner): prune trial worktrees before the reset deletes branches`
+
+### nv-dashboard (1 PRs)
+- **#2691** `Sync nv-dashboard with upstream/main`
+
+### nv-slang (1 PRs)
+- **#2692** `Sync nv-slang with upstream/main`
+
+### nv-slangpy (1 PRs)
+- **#2693** `Sync nv-slangpy with upstream/main`
+
+### nv-nanoclaw (1 PRs)
+- **#2694** `Sync nv-nanoclaw with upstream/main`
 
 ## 📅 2026-12-09
 
