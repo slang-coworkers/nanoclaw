@@ -16,6 +16,7 @@ const SCALAR_COLUMNS = new Set([
   'router_model',
   'critic_model',
   'weights',
+  'cross_session_context',
 ]);
 const JSON_COLUMNS = new Set(['skills', 'mcp_servers', 'packages_apt', 'packages_npm', 'additional_mounts']);
 
@@ -103,6 +104,7 @@ export async function updateContainerConfigScalars(
       | 'router_model'
       | 'critic_model'
       | 'weights'
+      | 'cross_session_context'
     >
   >,
 ): Promise<void> {

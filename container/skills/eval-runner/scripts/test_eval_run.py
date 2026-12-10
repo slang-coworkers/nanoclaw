@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(HERE))))
@@ -145,9 +146,9 @@ class FakeGh:
         raise RuntimeError(f"unexpected path {path}")
 
 
-def pr(number, task_id, repeat, sha):
+def pr(number, task_id, repeat, sha, job_id="job-1"):
     return {"number": number, "html_url": f"u{number}", "draft": True, "title": f"[{task_id}#r{repeat}] fix",
-            "state": "open", "head": {"ref": f"eval/{task_id}-r{repeat}", "sha": sha}}
+            "state": "open", "head": {"ref": er.fixer_branch(job_id, task_id, repeat), "sha": sha}}
 
 
 class BankTest(unittest.TestCase):
@@ -191,7 +192,7 @@ class BankTest(unittest.TestCase):
     def test_prompt_carries_instruction_and_per_repeat_contract_but_not_metadata(self):
         write_task(self.bank, "slang-1", "triage")
         task = er.load_bank(self.bank, "triage")[0]
-        prompt = er.build_prompt(task, 2, "slang-coworkers/slang-eval")
+        prompt = er.build_prompt(task, 2, "slang-coworkers/slang-eval", "job-1")
         self.assertIn("Triage this issue", prompt)
         self.assertIn("trial id: slang-1#r2", prompt)
         self.assertIn("/workspace/agent/eval/slang-1/r2/answer.json", prompt)
@@ -200,9 +201,9 @@ class BankTest(unittest.TestCase):
         for hidden in ("expected_subsystem", "cuda", '"fix"'):
             self.assertNotIn(hidden, prompt)
         write_task(self.bank, "slang-5", "fixer")
-        fprompt = er.build_prompt(er.load_bank(self.bank, "fixer")[0], 1, "slang-coworkers/slang-eval")
+        fprompt = er.build_prompt(er.load_bank(self.bank, "fixer")[0], 1, "slang-coworkers/slang-eval", "job-1")
         self.assertIn("DRAFT pull request on slang-coworkers/slang-eval", fprompt)
-        self.assertIn('contains "slang-5-r1"', fprompt)
+        self.assertIn('branch named exactly "eval/job-1/slang-5-r1"', fprompt)
         self.assertIn('"[slang-5#r1]"', fprompt)
         self.assertIn("Never push to or open anything on shader-slang/*", fprompt)
 
@@ -459,12 +460,35 @@ class ScorerTest(unittest.TestCase):
                            {"number": 9, "html_url": "u9", "draft": False, "title": "[slang-2#r1] by title only",
                             "state": "open", "head": {"ref": "fix/other", "sha": "ccc"}}])
         task = er.Task("slang-1", "/b", "fixer", "x", {}, 100, 30)
-        self.assertEqual(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 2)["head_sha"], "bbb")
-        self.assertEqual(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 1)["number"], 7)
-        self.assertIsNone(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 3))
+        self.assertEqual(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 2, "job-1")["head_sha"], "bbb")
+        self.assertEqual(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 1, "job-1")["number"], 7)
+        self.assertIsNone(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 3, "job-1"))
         t2 = er.Task("slang-2", "/b", "fixer", "x", {}, 1, 1)
-        self.assertEqual(er.poll_fixer(gh, "slang-coworkers/slang-eval", t2, 1)["number"], 9)
+        self.assertIsNone(er.poll_fixer(gh, "slang-coworkers/slang-eval", t2, 1, "job-1"), "the title is not a key")
         self.assertTrue(gh.paths[0].startswith("repos/slang-coworkers/slang-eval/pulls?"))
+
+    def test_fixer_poll_keeps_two_jobs_on_one_fork_apart(self):
+        # Two jobs run the same task on the same fork at the same time: each trial takes
+        # only the PR on its own job's branch, though both PRs carry the title tag
+        # [slang-1#r1], and a job id that extends another's ("job-1" in "job-10") or a
+        # longer repeat number ("-r1" in "-r10") does not match either.
+        prs = [pr(21, "slang-1", 1, "b", job_id="job-k3"), pr(20, "slang-1", 1, "a", job_id="job-opus"),
+               pr(22, "slang-1", 1, "c", job_id="job-10"), pr(23, "slang-1", 10, "d", job_id="job-1")]
+        gh = FakeGh(pulls=prs)
+        task = er.Task("slang-1", "/b", "fixer", "x", {}, 100, 30)
+        self.assertEqual(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 1, "job-opus")["number"], 20)
+        self.assertEqual(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 1, "job-k3")["number"], 21)
+        self.assertIsNone(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 1, "job-1"))
+        self.assertEqual(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 10, "job-1")["head_ref"],
+                         "eval/job-1/slang-1-r10")
+
+    def test_fixer_job_id_must_fit_in_a_branch_name(self):
+        for bad in ("job one", "job/1", "-job", "job..1", "job.lock"):
+            self.assertIsNone(er.FIXER_JOB_ID_RE.fullmatch(bad), bad)
+        self.assertTrue(er.FIXER_JOB_ID_RE.fullmatch(er.make_job_id("fixer", "Kimi K3 arm", dt.datetime(2026, 12, 10, tzinfo=dt.timezone.utc))))
+        with mock.patch.object(er, "resolve_group", side_effect=AssertionError("refused before any lookup")):
+            self.assertEqual(er.main(["--bank", self.bank, "--kind", "fixer", "--group", "g", "--job-id", "k3/arm",
+                                      "--variant", "k3", "--quiet"]), 2)
 
     def test_fixer_poll_ignores_pull_requests_from_before_the_dispatch(self):
         # A closed PR of an earlier job carries the same tag. With the dispatch time it is
@@ -475,12 +499,12 @@ class ScorerTest(unittest.TestCase):
         gh = FakeGh(pulls=[new, old, undated])
         task = er.Task("slang-1", "/b", "fixer", "x", {}, 100, 30)
         dispatch = er.pr_created_at({"created_at": "2026-11-04T18:00:00Z"})
-        self.assertEqual(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 1, not_before=dispatch)["number"], 12)
-        self.assertEqual(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 1)["number"], 12)
-        self.assertEqual(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 2, not_before=dispatch)["number"], 13)
+        self.assertEqual(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 1, "job-1", not_before=dispatch)["number"], 12)
+        self.assertEqual(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 1, "job-1")["number"], 12)
+        self.assertEqual(er.poll_fixer(gh, "slang-coworkers/slang-eval", task, 2, "job-1", not_before=dispatch)["number"], 13)
         gh_old_only = FakeGh(pulls=[old])
-        self.assertIsNone(er.poll_fixer(gh_old_only, "slang-coworkers/slang-eval", task, 1, not_before=dispatch))
-        self.assertEqual(er.poll_fixer(gh_old_only, "slang-coworkers/slang-eval", task, 1)["number"], 3)
+        self.assertIsNone(er.poll_fixer(gh_old_only, "slang-coworkers/slang-eval", task, 1, "job-1", not_before=dispatch))
+        self.assertEqual(er.poll_fixer(gh_old_only, "slang-coworkers/slang-eval", task, 1, "job-1")["number"], 3)
         self.assertIsNone(er.pr_created_at({"created_at": "not a date"}))
 
 

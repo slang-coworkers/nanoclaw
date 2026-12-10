@@ -22,11 +22,13 @@ const CODERABBIT = path.resolve(process.cwd(), 'container', 'hooks', 'lib', 'cod
 // $FAKE_GH/log and serves one PR's comments from $FAKE_GH/comments.json: `--jq` filters them,
 // `-f body=…` appends one. `.coderabbit.yaml` exists when $FAKE_GH/coderabbit does; every call
 // fails when $FAKE_GH/fail exists, and each call first sleeps $FAKE_GH_DELAY seconds.
+// `gh pr list` prints $FAKE_GH/prs.json, or no PRs.
 const FAKE_GH = `#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$FAKE_GH/log"
 sleep "\${FAKE_GH_DELAY:-0}"
 [ -f "$FAKE_GH/fail" ] && { echo 'HTTP 502: Bad Gateway' >&2; exit 1; }
 case "$*" in *contents/.coderabbit.yaml*) [ -f "$FAKE_GH/coderabbit" ]; exit ;; esac
+[ "$1 $2" = "pr list" ] && { cat "$FAKE_GH/prs.json" 2>/dev/null || echo '[]'; exit; }
 comments="$FAKE_GH/comments.json" filter=. body=
 [ -f "$comments" ] || echo '[]' > "$comments"
 while [ $# -gt 0 ]; do
@@ -201,6 +203,20 @@ describe('pr-auto-map.sh — receipts for the explanation comment refresh gates'
     hook('gh pr create -H "$BR" --fill', 'https://github.com/o/r/pull/8\n', '');
     expect(receipts().prs?.['o/r#7'].branch).toBeNull();
     expect(receipts().prs?.['o/r#8'].branch).toBeNull();
+  });
+
+  it('PR create piped through tail, its URL lost: the PR on its --head branch is recorded', () => {
+    fs.writeFileSync(
+      path.join(fakeGh, 'prs.json'),
+      JSON.stringify([{ url: 'https://github.com/o/r/pull/12', headRepositoryOwner: { login: 'me' } }]),
+    );
+    const ctx = hook(
+      'gh pr create -R o/r --head me:fix/y --fill 2>&1 | tail -2',
+      '  - See `gh event listen --help` for other event types.\n  - Event subscriptions are in preview.\n',
+      '',
+    );
+    expect(ctx).toContain('report_pr_created(repo="o/r", pr_number=12)');
+    expect(receipts().prs?.['o/r#12']).toMatchObject({ repo: 'o/r', number: 12, branch: 'fix/y' });
   });
 
   it('push: records head and time for repo:branch', () => {

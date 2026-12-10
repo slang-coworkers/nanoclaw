@@ -1494,5 +1494,80 @@ class FailedTurnRetry(unittest.TestCase):
         self.assertEqual(r["non_nudge_reason"], "nudge-cooldown")
 
 
+class TickVerdictIsDisposition(unittest.TestCase):
+    """A tick's verdict on a flagged chain reaches scan.py only as a disposition.
+    lastState is scan.py's own snapshot, rewritten every run, so a tick that judged
+    a chain to be waiting on a human but saved only lastState='awaiting_human' left
+    it flagged, and the hourly gate woke a tick for it again and again. Replays the
+    two shapes seen on prod: a fixer chain whose last fix turn went quiet or failed,
+    and an issue bound to a stale bot draft PR that a maintainer is assigned to."""
+
+    NOW = "2026-12-10T10:00:00Z"
+    VERDICT = "advisory:maintainer-driving — draft assigned to a maintainer"
+
+    def _payload(self, issue, chain):
+        thread = f"gh-issue-shader-slang/slang-{issue}"
+        chain = {"repo": "shader-slang/slang", "issue": issue, "sessions": ["s1"], **chain}
+        return thread, {
+            "now": self.NOW,
+            # What the tick saved instead of a disposition.
+            "state": {thread: {"lastState": "awaiting_human"}},
+            "sessions": [{"id": "s1", "thread_id": thread, "container_status": "stopped",
+                          "group_folder": "slang-fixer"}],
+            "chains": {thread: chain},
+        }
+
+    def _draft_pr(self, issue, disp):
+        # Bot draft PR closing several issues; the assigned maintainer spoke last
+        # months ago, so scan reads the ball as ours.
+        return self._payload(issue, {
+            "our_last_outbound": "2026-08-17T00:00:00Z", "disposition": disp,
+            "pr": {"number": 12602, "state": "OPEN", "isDraft": True,
+                   "fixes_issue": 12587, "body_has_fixes": True},
+            "comments": [{"author": "maintainer", "at": "2026-08-18T00:00:00Z", "is_bot": False}],
+        })
+
+    def _fixer(self, issue, disp, text="Posted the analysis; the API choice is the maintainers' call."):
+        # No PR, the bot spoke last a day ago: the fixer carve-out reads a promise we owe.
+        return self._payload(issue, {
+            "our_last_outbound": "2026-12-09T08:05:00Z", "last_outbound_text": text,
+            "pr": None, "disposition": disp,
+            "comments": [{"author": "nv-slang-bot[bot]", "at": "2026-12-09T08:00:00Z", "is_bot": True}],
+        })
+
+    def test_last_state_alone_leaves_the_chain_flagged(self):
+        for thread, payload in (self._draft_pr(12588, None), self._fixer(13001, None)):
+            with self.subTest(thread):
+                self.assertEqual(row_for(run_scan(payload), thread)["action"], "nudge")
+
+    def test_disposition_parks_the_chain_on_this_and_the_next_run(self):
+        for thread, payload in (self._draft_pr(12589, self.VERDICT), self._fixer(13002, self.VERDICT)):
+            with self.subTest(thread):
+                out = run_scan(payload)
+                r = row_for(out, thread)
+                self.assertEqual((r["action"], r["non_nudge_reason"]),
+                                 ("none", "human-owned:maintainer-driving"))
+                saved = out["state"][thread]
+                self.assertEqual((saved["disposition"], saved["dispositionAt"]), (self.VERDICT, self.NOW))
+                # Next gate run: pull-universe.sh copies the saved disposition onto the chain.
+                payload["state"] = out["state"]
+                payload["chains"][thread]["disposition"] = saved["disposition"]
+                payload["now"] = "2026-12-10T11:00:00Z"
+                self.assertEqual(row_for(run_scan(payload), thread)["action"], "none")
+
+    def test_failed_turn_needs_the_nudge_then_the_disposition_holds(self):
+        thread, payload = self._fixer(13003, self.VERDICT, text=FAILED_NOTICE)
+        out = run_scan(payload)
+        self.assertEqual(row_for(out, thread)["action"], "nudge")
+        # The tick nudges and records it; the retried turn answers.
+        payload["state"] = out["state"]
+        payload["state"][thread]["nudgedAt"] = [self.NOW]
+        payload["chains"][thread].update(our_last_outbound="2026-12-10T10:05:00Z",
+                                         last_outbound_text="Still waiting on the maintainers' call.")
+        payload["now"] = "2026-12-10T12:00:00Z"
+        r = row_for(run_scan(payload), thread)
+        self.assertEqual((r["action"], r["non_nudge_reason"]), ("none", "human-owned:maintainer-driving"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
