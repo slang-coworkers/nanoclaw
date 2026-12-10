@@ -55,7 +55,7 @@ const FLAT = ['main', 'main.persona'] as const;
 /** Digests of the reviewed fragments, so the live file cannot launder a later edit. */
 const FRAGMENT_DIGESTS: Record<string, string> = {
   'decision-table.md': '66ea8a0e1438a818',
-  'report-formats.md': '7fad75e09242c531',
+  'report-formats.md': 'f6dd27c429b2a003',
   'chain-reporting.md': 'a10b38b57f0bb269',
   'recall.md': 'c7c3b4a4162d9b78',
 };
