@@ -36,8 +36,8 @@ How a trial runs:
              relative word). The reply's `data.session_id` is the eval session.
   wait       triage: `<prod-groups>/<eval folder>/eval/<task-id>/r<k>/answer.json` appears
              on the read-only mount of the eval group's directory. fixer: a PR on the
-             fork whose head branch carries `<task-id>-r<k>` (or whose title carries
-             `[<task-id>#r<k>]`), via `gh api` GET. Per-task timeout from task.toml
+             fork whose head branch is exactly `eval/<job-id>/<task-id>-r<k>`, via
+             `gh api` GET. Per-task timeout from task.toml
              `[agent] timeout_sec` (default 1800).
   score      triage: `tests/test.sh` with AGENT_OUTPUT=<answer.json> and REWARD_DIR set to
              the trial's verifier directory; the bank's verifiers write
@@ -121,6 +121,9 @@ from typing import Callable
 
 SCHEMA = 2
 DEFAULT_FORK = "slang-coworkers/slang-eval"
+# A fixer job id becomes a path component of a git branch (fixer_branch), so it is held
+# to characters every git ref accepts.
+FIXER_JOB_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 DEFAULT_CI_CHECK = "eval-ci"
 DEFAULT_REPORTS = "/workspace/agent/reports"
 DEFAULT_PROD_GROUPS = "/workspace/extra/ephemeral/prod-groups"
@@ -346,10 +349,17 @@ def answer_dir(group_dir: str, task_id: str, repeat: int) -> str:
     return os.path.join(group_dir, "eval", task_id, f"r{repeat}")
 
 
-def build_prompt(task: Task, repeat: int, fork: str) -> str:
+def fixer_branch(job_id: str, task_id: str, repeat: int) -> str:
+    """The fork branch a fixer trial pushes, `eval/<job id>/<task id>-r<k>`. The job id
+    keeps the name unique across jobs, so two jobs that run the same tasks on the same
+    fork at the same time (one model per job) never score each other's pull requests."""
+    return f"eval/{job_id}/{task_id}-r{repeat}"
+
+
+def build_prompt(task: Task, repeat: int, fork: str, job_id: str) -> str:
     """The task prompt: the instruction text plus the output contract the scorer reads.
     `[metadata]` is never included; it is the hidden part of the task. Each repeat
-    names its own answer directory and branch tag so attempts stay independent."""
+    names its own answer directory and fork branch so attempts stay independent."""
     tid = trial_id(task.id, repeat)
     path = f"/workspace/agent/eval/{task.id}/r{repeat}/answer.json"
     if task.kind == "reply":
@@ -379,8 +389,9 @@ def build_prompt(task: Task, repeat: int, fork: str) -> str:
     else:
         contract = (
             f"Evaluation trial id: {tid}.\n"
-            f"You are an evaluation copy. Work only in the fork {fork}: clone it, create a branch whose name "
-            f"contains \"{task.id}-r{repeat}\", push it to the fork and open a DRAFT pull request on {fork} whose "
+            f"You are an evaluation copy. Work only in the fork {fork}: clone it, push your fix to the fork as the "
+            f"branch named exactly \"{fixer_branch(job_id, task.id, repeat)}\" (the scorer finds your pull request "
+            f"by this exact name, so add no prefix or suffix) and open a DRAFT pull request on {fork} from it whose "
             f"title starts with \"[{tid}]\". The fork's CI is the verifier. Never push to or open anything on "
             f"shader-slang/* and do not message anyone. If you cannot finish, write {path} with "
             f"{{\"error\": \"<why>\"}}."
@@ -931,19 +942,20 @@ def pr_created_at(pr: dict) -> float | None:
     return parse_iso(pr.get("created_at"))
 
 
-def poll_fixer(gh: Callable[[str], object], fork: str, task: Task, repeat: int, not_before: float = 0.0) -> dict | None:
-    """The fork PR for this repeat: head branch carries `<task-id>-r<k>` or the title
-    carries `[<task-id>#r<k>]`, and the PR was created at or after `not_before` (the
-    trial's dispatch time). An earlier job on the same fork leaves closed PRs with the
-    same tags behind; without the time filter a trial would latch onto one of those on
-    its first poll and be scored from the old job's CI. GitHub always dates a PR; one
+def poll_fixer(gh: Callable[[str], object], fork: str, task: Task, repeat: int, job_id: str,
+               not_before: float = 0.0) -> dict | None:
+    """The fork PR for this repeat of this job: its head branch is exactly
+    `fixer_branch(job_id, ...)` and it was created at or after `not_before` (the trial's
+    dispatch time). The whole name is compared, never a substring or the title: two jobs
+    running the same task at once push `eval/<job a>/<task>-r1` and `eval/<job b>/<task>-r1`
+    and give both PRs the title tag `[<task>#r1]`. The time filter keeps a trial off a PR
+    an earlier run under the same job id left behind. GitHub always dates a PR; one
     without a readable `created_at` (a stub) is accepted."""
-    tag = f"{task.id}-r{repeat}"
-    title_tag = f"[{trial_id(task.id, repeat)}]"
+    branch = fixer_branch(job_id, task.id, repeat)
     pulls = gh(f"repos/{fork}/pulls?state=all&per_page=100&sort=created&direction=desc") or []
     for pr in pulls:
         head = ((pr.get("head") or {}).get("ref") or "")
-        if tag in head or title_tag in (pr.get("title") or ""):
+        if head == branch:
             created = pr_created_at(pr)
             if not_before and created is not None and created < not_before:
                 continue
@@ -1367,7 +1379,7 @@ class EvalJob:
             return build_reviewer_a_prompt(task, repeat, self.cfg.job_id, self.cfg.inputs_mount,
                                            (self.frozen.get("guidance") or {}).get("id") or "",
                                            self.cfg.answer_cap_chars)
-        return build_prompt(task, repeat, self.cfg.fork)
+        return build_prompt(task, repeat, self.cfg.fork, self.cfg.job_id)
 
     def _reviewer_a_cost(self, task: Task, trial: Trial) -> None:
         """Add the nested CLI cost reviewer-a.json records to the trial's session, and keep
@@ -1469,7 +1481,8 @@ class EvalJob:
         else:
             if trial.pr is None:
                 try:
-                    pr = poll_fixer(self.gh, self.cfg.fork, task, trial.repeat, not_before=trial._started)
+                    pr = poll_fixer(self.gh, self.cfg.fork, task, trial.repeat, self.cfg.job_id,
+                                    not_before=trial._started)
                 except RuntimeError as exc:
                     pr = None
                     self.log(f"{trial.trial_id}: poll failed: {exc}")
@@ -2091,6 +2104,9 @@ def main(argv: list[str] | None = None) -> int:
         log(f"--pipeline {args.pipeline} runs review trials; give --kind review")
         return 2
     job_id = args.resume or args.job_id or make_job_id(args.kind, args.variant, now)
+    if args.kind == "fixer" and not FIXER_JOB_ID_RE.fullmatch(job_id):
+        log(f"job id {job_id!r} is part of every trial's fork branch; use letters, digits, '-' and '_' only")
+        return 2
     try:
         group_id, folder = resolve_group(args.group)
     except RuntimeError as exc:
@@ -2198,7 +2214,7 @@ def main(argv: list[str] | None = None) -> int:
             log(f"answer cap: a review answer over {cfg.answer_cap_chars:,} characters of review text scores 0")
         for t, k in plan:
             prompt = (build_reviewer_a_prompt(t, k, job_id, cfg.inputs_mount, guidance["id"], cfg.answer_cap_chars)
-                      if cfg.pipeline == "reviewer-a" else build_prompt(t, k, cfg.fork))
+                      if cfg.pipeline == "reviewer-a" else build_prompt(t, k, cfg.fork, job_id))
             cmd = dispatcher.command(t, k, prompt)
             log(f"{trial_id(t.id, k)}: ncl {' '.join(cmd[:8])} --prompt <{len(cmd[-1])} chars> --json  "
                 f"(timeout {t.agent_timeout_sec}s, base {t.base_commit or '?'})")
