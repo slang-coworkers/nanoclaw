@@ -288,10 +288,12 @@ class SupervisorTest(unittest.TestCase):
         self.i.shadow["judge"]["configOverrides"] = [
             'model="gpt-test"',
             'model_reasoning_effort="high"',
+            'openai_base_url="https://inference.example/v1"',
         ]
         self.assertEqual(supervisor.preflight(self.cfg(), ENVIRON), [])
         for bad in (
             "features.shell_tool=true",
+            'model_providers.x.base_url="https://inference.example/v1"',
             'mcp_servers.x.command="sh"',
             'sandbox_mode="workspace-write"',
             'web_search="live"',
