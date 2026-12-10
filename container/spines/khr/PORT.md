@@ -144,6 +144,9 @@ Behaviour follows the source harness's task-agent instructions (its job-root `AG
 Lego-specific:
 - `context/install-scope.md` overrides the base context for this install: GitLab is the only forge, the resumable record is local, there is no coworker chain, and `/codex-critique` is an optional second opinion. The runner seeds the `codex` MCP child for every session, so nothing needs configuring.
 - `khr-base` supplies the nanoclaw basics, picked from `base-common`: the universal invariants, workspace, memory (OKF), recall, invocation and ncl notes. khr types do not extend `base-common`, so its GitHub Decision table, Report formats, chain reporting and delivery markers never reach a khr worker; `context/job-rules.md` is the only rule table.
+- Install settings that the khr contract depends on (set once per install, on the host):
+  - `ncl groups config update --id <khrbotnv group> --cross-session-context thread`: all khr jobs share one chat, and each job is its own thread. With the default (`conversation`), a new job is seeded with other jobs' messages and receives live copies of them.
+  - `CODEX_TURN_TIMEOUT_MS=7200000` in the install's `.env`: one job runs as one Codex turn of up to 2 h, as the source harness's `codex exec` timeout. The default of 5 min ends long builds mid-turn.
 
 P4.1 (toolchain): `khr-validation/apt-packages.txt` lists the per-group Debian baseline, installed as the group's derived image. `requirements-toolchain.txt` plus `setup_toolchain.py` add the hash-pinned overlay (clang-format 22.1.x, pyparsing 3.3.2, beautifulsoup4), installed offline from a host-prefetched wheel cache.
 
