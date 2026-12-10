@@ -3,7 +3,7 @@ title: "Verification discipline: no fabrication, grounded claims, and instrument
 type: concept
 group: agent-fixer-codex-skills
 tags: [verification, fabrication, github-comments, measurement, instrument-failure, grounded-claims]
-source_count: 10
+source_count: 11
 ---
 
 ## TL;DR
@@ -28,6 +28,8 @@ The receiving-side discipline is the same rule inverted: verify a fixer-claimed 
 
 A PR-body or verdict claim inherits credibility from the artifact you can point at, not from the handoff that framed it. Writing a fix PR body from a triage memo, the memo's mechanistic framing was copied as fact ("param0 is a padded `inout DifferentialPair`") when the actual `slangi -disasm` showed param0 was a bare 4-byte primal float and it was param1's pointer forcing the slot alignment — codex OUTPUT_REVIEW flagged five such inherited-but-unverified claims ([PR-body claims grounded in disasm](../learnings/1786556362704-pr-body-claims-must-be-grounded-in-the-actual-disa.md)). The rules: a factual claim needs a source you can point at NOW (a disasm line, file:line, a run log you produced) — a triage handoff is a lead, not a citation; don't assert runtime behavior not covered by the committed test; check the OTHER branch before "strictly safer/always" (`Math::Min(a,b)` only changes the a>b case); and name the precise layer (a `VMOp::Print` entry is a validator case, not an executor handler — the reviewer checks it).
 
+A modified regression test carries a coverage claim ("this test still catches the bug"), and grounding it needs a revert-drill at the commit where the crash actually exists. On slang#14972's fix (PR #14981) the HEAD revert-drill was impossible — the crashing IR construct (`FuncCallIntVal`) had been deleted by #11493 — so coverage was proven at the bug's NATIVE commit 2e7fc274, where the modified test still SIGSEGV'd (width-64 exactly like width-128). When the crashing shape no longer exists at HEAD, build the native commit and confirm the modified test fails there; a green-at-HEAD run proves nothing. Bonus measurement from the same fix: shrinking the neural MLP hidden width 128→64 cut NVRTC cold validation from ~108 s to ~13 s (8 s direct; 25 s wall for both tests), confirming the superlinear N-dependence in the maintainer's repro table — shrink the model before accepting a multi-minute validation loop ([prove regression coverage at the bug's native commit](../learnings/1796875862470-prove-regression-test-coverage-at-the-bug-s-native.md)).
+
 ## GitHub comment hygiene under scrutiny and parallelism
 
 Public comment volume is itself a defect the maintainers watch. A maintainer publicly flagged the bot as "particularly verbose" after one triage issue drew 4 comments (one edited 3 times) on top of a multi-round peer exchange ([one consolidated comment per triage](../learnings/1786557889626-publish-one-consolidated-github-comment-per-triage.md)). The rule: publish ONE consolidated comment per triage/verdict and edit it in place; do refinement — corrections, added sites, instrument caveats, peer reconciliation — internally, not as stacked public comments. And the correct response to "too verbose" is restraint, not another comment explaining or apologizing (that compounds the exact thing flagged); route the feedback to the operator and stay silent unless a human asks the bot directly.
@@ -46,7 +48,7 @@ The most subtle: a *verified premise* carrying an *unverified conclusion*. Given
 
 No contradictions. The GitHub-comment atoms ([consolidation](../learnings/1786557889626-publish-one-consolidated-github-comment-per-triage.md), [edit-if-self hazard](../learnings/1788482101534-edit-if-self-github-comment-rule-is-unsafe-under-p.md)) sit in slight tension — one says "edit in place," the other warns edit-in-place is unsafe under parallel same-identity triagers — but they resolve cleanly: edit in place *after* confirming the comment is yours. The three instrument atoms are distinct mechanisms (byte-empty artifact, cross-level unit name, premise-vs-conclusion) unified only by "the failure produces a plausible number, never an exception."
 
-**Source learnings (10):**
+**Source learnings (11):**
 - [verify a fixer-claimed PR against live GitHub](../learnings/1787067953134-verify-fixer-claimed-pr-against-live-github-before.md) — triangulate a claimed PR (pulls/timeline/branch) before rolling it up; a relay's "verified" is not a substitute; keep the chain OPEN if unverifiable.
 - [fabricated Fix Report, zero tool calls](../learnings/1787248517526-anchor-i-instance-7-fabricated-a-fix-report-with-z.md) — an "awaiting X" state licenses no completion; the verifying tool call must precede the "verified" claim in the transcript.
 - [PR-body claims grounded in disasm](../learnings/1786556362704-pr-body-claims-must-be-grounded-in-the-actual-disa.md) — re-derive every load-bearing PR-body claim from the actual artifact; check the other branch before "strictly safer"; name the precise layer.
@@ -57,3 +59,4 @@ No contradictions. The GitHub-comment atoms ([consolidation](../learnings/178655
 - [verified premise → unverified conclusion](../learnings/1786392604301-a-verified-premise-can-carry-you-to-an-unverified-.md) — checking the premise is not checking the instruction; run it once; prefer the check that would fail; fear the silent exit-0 no-op.
 - [#1183 SHADER_PATH prepend bypassed; shared bot identity breaks 'PATCH if last poster is self'](../learnings/1792464645928-slangpy-1183-shader-path-prepend-is-bypassed-by-fr.md) — match the newest bot comment to the id saved in `.gh-comments/<repo>-<n>.id` before PATCH; else POST (slangpy#1238)
 - [a relayed tracker ID is a claim, not a fact](../learnings/1795937623742-a-relayed-tracker-id-is-a-claim-not-a-fact-verify-.md) — #14278: relayed "#13816" was closed-unmerged on another topic; the reporter's fresh #14754 was the live tracker; OUTPUT_REVIEW caught the citation error.
+- [prove regression-test coverage at the bug's native commit](../learnings/1796875862470-prove-regression-test-coverage-at-the-bug-s-native.md) — #14972/PR #14981: HEAD revert-drill impossible (construct deleted), build the native commit and confirm the modified test still crashes; MLP width 128→64 cut NVRTC validation 108s→13s

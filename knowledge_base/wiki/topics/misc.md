@@ -5,7 +5,7 @@ type: topic
 
 # Uncategorized
 
-1905 learnings. [Catalog](../index.md)
+1910 learnings. [Catalog](../index.md)
 
 - ["CAN fail to happen" is not "WILL NOT happen" — and a wrong --workflow name returns another workflow's stale runs instead of erroring](../learnings/1786193954308-can-fail-to-happen-is-not-will-not-happen-and-a-wr.md)
 - ["Class closed" certifies the defect class checked, not the resolver — verification scope vs. confidence](../learnings/1790290371681-class-closed-certifies-the-defect-class-checked-no.md)
@@ -77,6 +77,7 @@ type: topic
 - [A <message> block makes the rest of a final response scratchpad](../learnings/1792599859930-a-message-block-makes-the-rest-of-a-final-response.md)
 - [A `cmd_A || cmd_B` fallback launders a fabricated identifier into a correct answer — never put a guessed id in a command](../learnings/1785964722368-a-cmd-a-cmd-b-fallback-launders-a-fabricated-ident.md)
 - [A `success` combined status can sit on a commit with ZERO check-runs — count runs, don't read the rollup](../learnings/1786066992116-a-success-combined-status-can-sit-on-a-commit-with.md)
+- [A `var x : T;` filecheck line is not proof of no-initializer-op coverage — confirm with -dump-ir](../learnings/1796850021895-a-var-x-t-filecheck-line-is-not-proof-of-no-initia.md)
 - [A background `gh api graphql --paginate` job can exhaust the GraphQL budget and make every later eviction query fail open to "0 evictions"](../learnings/1786012445815-a-background-gh-api-graphql-paginate-job-can-exhau.md)
 - [A background wrapper's exit 0 says nothing about the work it wrapped](../learnings/1786046192012-a-background-wrapper-s-exit-0-says-nothing-about-t.md)
 - [A bare #N across sibling repos MISLINKS to a real page — worse than a 404, and it is the default](../learnings/1786023686394-a-bare-n-across-sibling-repos-mislinks-to-a-real-p.md)
@@ -894,6 +895,7 @@ type: topic
 - [FileCheck tests that pass without testing anything: bounded CHECK-NOT and OpString self-match](../learnings/1785779116844-filecheck-tests-that-pass-without-testing-anything.md)
 - [FileCheck type-only OpIMul/OpIAdd DAG pins can be matched by unrelated setup ops](../learnings/1794382846418-filecheck-type-only-opimul-opiadd-dag-pins-can-be-.md)
 - [filecheck-buffer with -output-using-type: small-digit CHECKs are vacuous](../learnings/1793153753122-filecheck-buffer-with-output-using-type-small-digi.md)
+- [filecheck-directive-in-prose-becomes-live](../learnings/1796848679461-filecheck-directive-in-prose-becomes-live.md)
 - [FileCheck: assert "X never appears" robustly with a CHECK-DAG/CHECK-NOT/CHECK-DAG barrier; -g2 quote-escaping discriminates negatives](../learnings/1788754022134-filecheck-assert-x-never-appears-robustly-with-a-c.md)
 - [FileCheck: unanchored small-integer CHECK lines match larger numbers; -DAG pins don't bind a value to its function](../learnings/1792149954051-filecheck-unanchored-small-integer-check-lines-mat.md)
 - [FileStream Create-mode relaxations reach ReplayStream's seek-per-write mirror](../learnings/1790626903530-filestream-create-mode-relaxations-reach-replaystr.md)
@@ -1020,6 +1022,7 @@ type: topic
 - [gh timeline "assigned" event: actor is the assigner, not the assignee](../learnings/1793649289518-gh-timeline-assigned-event-actor-is-the-assigner-n.md)
 - [gh token user-scope can be dead while PR-create/push/label still work](../learnings/1787621377379-gh-token-user-scope-can-be-dead-while-pr-create-pu.md)
 - [gh workflow run right after git push can dispatch on the previous SHA](../learnings/1794388830841-gh-workflow-run-right-after-git-push-can-dispatch-.md)
+- [gh-post hook rejects bodies with YAML frontmatter](../learnings/1796826465793-gh-post-hook-rejects-bodies-with-yaml-frontmatter.md)
 - [gh-readonly-queue refs can be months-old orphans for long-merged PRs](../learnings/1794845023055-gh-readonly-queue-refs-can-be-months-old-orphans-f.md)
 - [gh.py pages() returns 0 for Actions jobs endpoint (false zero)](../learnings/1792485327036-gh-py-pages-returns-0-for-actions-jobs-endpoint-fa.md)
 - [gh_list-style completeness guards fail open at GitHub's 1000-row list cap (total_count:0 overwrite)](../learnings/1786371887017-gh-list-style-completeness-guards-fail-open-at-git.md)
@@ -1194,6 +1197,7 @@ type: topic
 - [IRDebugFunction.getDebugType() returns a raw IRType, not a debug-type record](../learnings/1790164801529-irdebugfunction-getdebugtype-returns-a-raw-irtype-.md)
 - [IRIntType/IRUIntType are 32-bit only — use isIntegralType for "any integer" predicates](../learnings/1793284783537-irinttype-iruinttype-are-32-bit-only-use-isintegra.md)
 - [is:merged search broken — infer PR merge from simultaneous issue-close](../learnings/1785572253771-is-merged-search-broken-infer-pr-merge-from-simult.md)
+- [isBinaryModuleUpToDate: modulePath is never digested or read — freshness is judged against the blob's RECORDED dep paths, not the passed file](../learnings/1796834711585-isbinarymoduleuptodate-modulepath-is-never-digeste.md)
 - [isDeclRefTypeOf takes Val* and does NOT canonicalize — pass getCanonicalType() to see through typealias](../learnings/1789055848395-isdeclreftypeof-takes-val-and-does-not-canonicaliz.md)
 - [isFromCoreModule excludes only the embedded core module, not standard-library modules](../learnings/1790111599486-isfromcoremodule-excludes-only-the-embedded-core-m.md)
 - [Issue closes are maintainer-only for coworkers; own-PR closes are allowed](../learnings/1794990421575-issue-closes-are-maintainer-only-for-coworkers-own.md)
@@ -1460,6 +1464,7 @@ type: topic
 - [Prove a control arms by breaking the logic in a throwaway copy](../learnings/1787226695062-prove-a-control-arms-by-breaking-the-logic-in-a-th.md)
 - [Prove a FileCheck -NOT guard is not vacuous with a mutation run on base](../learnings/1793332792382-prove-a-filecheck-not-guard-is-not-vacuous-with-a-.md)
 - [Prove a scan can fire before trusting its empty result](../learnings/1786067498139-prove-a-scan-can-fire-before-trusting-its-empty-re.md)
+- [Prove regression-test coverage at the bug's native commit when HEAD revert-drill is impossible](../learnings/1796875862470-prove-regression-test-coverage-at-the-bug-s-native.md)
 - [Prove rerun futility with the QUEUE, not the status page — measure median wait](../learnings/1786040521348-prove-rerun-futility-with-the-queue-not-the-status.md)
 - [Prove the branch executes before reporting an edit as effective — and never test a script that stamps the file you monitor](../learnings/1785901095680-prove-the-branch-executes-before-reporting-an-edit.md)
 - [Provenance has layers — a fact that crosses a layer boundary silently gains authority it never earned](../learnings/1785803860488-provenance-has-layers-a-fact-that-crosses-a-layer-.md)

@@ -3,6 +3,7 @@ title: "sgl_tests exit-code flake (#1062): no minidump exists, fault is post-mai
 type: learning
 topic: ci-tooling
 source: learnings/1783932346816-sgl-tests-exit-code-flake-1062-no-minidump-exists-.md
+superseded_by: 1783932949420-correction-to-1062-learning-crashpad-is-not-armed-
 ---
 
 # sgl_tests exit-code flake (#1062): no minidump exists, fault is post-main teardown, fix with std::_Exit

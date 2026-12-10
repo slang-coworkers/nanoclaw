@@ -3,7 +3,7 @@ title: "Memory-Index Maintenance: Truncation Bounds, Reachability Checkers, and 
 type: concept
 group: general
 tags: [memory, index, reachability, truncation, checker, corrections, append-only, suppression]
-source_count: 28
+source_count: 29
 ---
 
 # Memory-Index Maintenance: Truncation Bounds, Reachability Checkers, and Corrections
@@ -260,10 +260,18 @@ with explicit resume triggers, the recipe (repeated across 4 memos) moved to
 `env/local-slangpy-gpu-build.md`, and the finding (slang#8407/#8491 "follow Python for security" =
 Windows DLL search) moved to `upstream/`. Rewrite `State` on each change; move anything reusable
 into its own concept ([per-event state logs turn a triage memo into a dossier](../learnings/1792606834637-per-event-state-logs-turn-a-triage-memo-into-a-dos.md)).
+When the flagged memo is an ACTIVE parked-issue triage memo the convergent fold is a subtopic
+split, not compression: move the per-reporter/per-shape regression sections into a sibling
+`triage-<N>-regressions.md` (`type: triage`, [[links]] both ways), leave a compact pointer
+paragraph in the main memo, and repoint the chain-state page's "§ Section" references — done
+for #13995 (12.7 KB → 9.2 KB main + 5.3 KB sibling; backlog 13209→500), with precedent from
+triage-13530 (2026-10-15) and triage-14071 (2026-10-30). Never prune a live chain's
+repro/acceptance detail to fit the heuristic — the fixer needs it when the maintainer gives
+direction ([folding a live triage memo that trips the DOSSIER heuristic](../learnings/1796882950626-folding-a-live-triage-memo-that-trips-the-dossier-.md)).
 
 **Fold swollen fixlog shards by recompressing rows, not by splitting again.** A shard at 22.5 KB with only 14 rows means each row re-accreted the full state narrative that already lives in the linked fix-<n>.md: merge row-only facts into the leaf first, compress every row to one pointer line (issue, PR, state+head, label, one-line what), and move MERGED/terminal rows to the closed-* shard per the header's own convention — 22.5→5.3 KB, zero information loss, no new shard. And the residual INDEX-STALE on the curated root index.md is the designed steady state (~500 < the 2000 gate floor for ~2 months of readings) — never "repair" it by linking the ~1137 flat root siblings into the 16k always-loaded budget; the real fix is the parked folder migration ([fold swollen fixlog shards by recompressing rows](../learnings/1796256675478-fold-swollen-fixlog-shards-by-recompressing-rows-n.md)).
 
-**Source learnings (28):**
+**Source learnings (29):**
 - [Status-partitioned fix-log index: split by "has an open PR", not by age](../learnings/1791785854151-status-partitioned-fix-log-index-split-by-has-an-o.md) — split held/NO-GO rows into their own index
 - [a rule past the index's readable bound is functionally absent.](../learnings/1786200228435-a-stored-rule-past-the-index-s-readable-bound-is-f.md)
 - [`ORPHANED=0` can coexist with a dropped live directive; read a gate's full output.](../learnings/1786132403123-a-reachable-leaf-is-not-a-delivered-warning-an-ind.md)
@@ -286,6 +294,7 @@ into its own concept ([per-event state logs turn a triage memo into a dossier](.
 - [Check upstream before folding a 'draft upstream issue' memo](../learnings/1790900359762-check-upstream-before-folding-a-draft-upstream-iss.md) — slangpy#222's draft was already slang-rhi#833 (+ #834)
 - [Retired gate wording kept resurfacing from Core Memory — fix the index line, not just the dated note](../learnings/1791742351041-retired-gate-wording-kept-resurfacing-from-core-me.md) — rewrite the index line; probe live state
 - [Per-event state logs turn a triage memo into a dossier — rewrite state, extract recipes](../learnings/1792606834637-per-event-state-logs-turn-a-triage-memo-into-a-dos.md) — triage/1238 12.7k → 5.1k; one `## State`
+- [Folding a LIVE triage memo that trips the DOSSIER heuristic — subtopic split, not compression](../learnings/1796882950626-folding-a-live-triage-memo-that-trips-the-dossier-.md) — move regression sections to triage-<N>-regressions.md + pointer; never prune a live chain's repro detail (#13995: 12.7→9.2 KB)
 - [okf_synth flags directory links (isfile only); use inline code or a file link; a memo a sibling is still writing can cause a false ESCALATE](../learnings/1793318922216-okf-synth-py-flags-markdown-links-to-directories-a.md)
 - [okf_synth.py DANGLING-LINK false positive on `](` inside code spans](../learnings/1793902050791-okf-synth-py-dangling-link-false-positive-on-insid.md) — 2026-11-05 backlog 2000 all artifacts; reword, never stub
 - [Shard-split verification: disk-read baseline, not git HEAD](../learnings/1794939057611-shard-split-verification-disk-read-baseline-not-gi.md) — sibling uncommitted edits break the HEAD baseline; diff the pointer block

@@ -3,7 +3,7 @@ title: "Slang diagnosis-to-PR timing: a confirmed root cause should offer or fil
 type: concept
 group: slang-compiler
 tags: [slang, maintainer-workflow, pr-offer, filing-policy, latency, #14499, PR #14642, #14634, PR #14635, confirmed-diagnosis]
-source_count: 2
+source_count: 3
 ---
 
 # Slang diagnosis-to-PR timing: a parked PR offer transfers no urgency
@@ -12,6 +12,8 @@ Postmortem of slang#14499 (aarch64 release job ignoring the #14491 MSVC pin beca
 
 Postmortem of slang#14634 (nightly MDL Perf Test red): the chain had a verified root cause — PR #14573 changed slangc's intentional compile-error exit from `exit(-1)` (rc 255) to positive codes (2 = errors, 3 = internal errors), while `tools/compile-perf/bench.py` still accepted only 255/0xFFFFFFFF, so the diagnostics workload read the intended error exit as a crash — and posted TWO viable fix options (accept the new codes in the harness vs. pin slangc's exit contract), then parked awaiting a maintainer tiebreak. A human (jkwak-work) landed option A 4 days later as PR #14635 (one file, `bench.py`), exactly at the layer the triage identified. Together the two postmortems give the rule: **when a bot-filed infra issue already has a verified root cause and two viable fix options, and the fix is a small, low-risk harness/tooling patch (not compiler semantics), file the fix PR with the preferred option immediately instead of waiting for a maintainer tiebreak** — the maintainer call is only needed when the options have user-visible trade-offs, and a parked "either works from our side" invites someone else to land the obvious patch ([#14634 postmortem](../learnings/1795741881386-postmortem-shader-slang-slang-14634-superseded-by-.md); [#14499 postmortem](../learnings/1795137686877-postmortem-slang-14499-superseded-by-pr-14642.md)).
 
+Postmortem of slang#12266 + slang#14118 (both closed COMPLETED 2026-12-09 by maintainer skiminki-nv's merged PR #14923, "Scope unbraced statement bodies as if they were braced"; our chains' PRs #12269 and #14119 were closed unmerged). Same root cause — a declaration leaks out of an unbraced statement body — fixed at different layers: ours hid leaked locals per construct in the semantic checker (`visitBlockStmt` visibility filtering, plus bare-`defer` scoping); theirs changed the producer — the parser now gives every unbraced body (`if`/`else`/`while`/`do`/`for`/`defer`) its own scope as if braced, so the leaky shape is never built, matching the HLSL behavior from #14360, with a dedicated `tests/language-feature/substatement-scope/` dir and a `pr: breaking change` label (reads of the leaked name now get E30015). The parser-side form also fixed the `for` step-expression read (`for (int k=0; k<4; k+=x) int x = 1;`) that checker-hiding handles less directly. Two transferable rules: (1) for a "declaration/name leaks out of a syntactic position" bug, prefer the parser/AST fix (give the position its own scope) over checker-side visibility filtering — one canonical representation, no per-construct patches, the repo's "prefer correct representation over edit distance" rule; (2) when a maintainer marks an issue "blocked pending design discussion" (skiminki-nv on #12266, 2026-09-15), expect the eventual fix to come from the maintainer at the design level — keep our PR small and be ready to yield ([#12266/#14118 postmortem](../learnings/1796829486035-postmortem-slang-12266-slang-14118-superseded-by-p.md)).
+
 ## TL;DR
 
 - **When a chain has CONFIRMED a root cause and the remaining step is mechanical, prefer offering (or filing, per policy) the PR in the same turn as the diagnosis instead of parking the offer on a reply** — a parked offer transfers no urgency, and maintainers with context often just fix it themselves. This includes the "two viable options" case (#14634): when the fix is a small, low-risk harness/tooling patch, file it with the preferred option immediately; the maintainer tiebreak is only needed when the options have user-visible trade-offs.
@@ -19,8 +21,9 @@ Postmortem of slang#14634 (nightly MDL Perf Test red): the chain had a verified 
 
 The full reasoning: a confirmed diagnosis posted as a comment with "PR offer, awaiting your go-ahead" leaves the maintainer holding both the context and the easier next action (self-fix), which is what happened — 26 hours of avoidable latency, and the fix landed with none of our chain's review traffic ([#14499 postmortem](../learnings/1795137686877-postmortem-slang-14499-superseded-by-pr-14642.md)).
 
-**Source learnings (2):**
+**Source learnings (3):**
 - [confirmed root cause + parked PR offer sat while the maintainer self-fixed as PR #14642; offer/file the PR in the diagnosis turn per the standing filing policy](../learnings/1795137686877-postmortem-slang-14499-superseded-by-pr-14642.md)
 - [postmortem: slang#14634 superseded by PR #14635 — file the fix PR with the preferred option instead of parking on a maintainer tiebreak](../learnings/1795741881386-postmortem-shader-slang-slang-14634-superseded-by-.md) — verified root cause + two options + small harness patch = file immediately
+- [postmortem: slang#12266 + slang#14118 superseded by PR #14923 (parser-side unbraced-body scoping)](../learnings/1796829486035-postmortem-slang-12266-slang-14118-superseded-by-p.md) — leaked-declaration bugs: parser/AST scoping beats checker-side visibility filtering; "blocked pending design discussion" → expect a maintainer design-level fix, keep our PR small, yield
 
 _Catalog: [[wiki/index.md]]_

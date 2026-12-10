@@ -3,7 +3,7 @@ title: "Slang WGSL Backend + Cross-Target Emission (WGSL/Metal Shared)"
 type: concept
 group: slang-backends
 tags: [wgsl, metal, webgpu, static-const, buffer-layout, wave-intrinsics, deferBufferLoad, uniform, tint, PreventInfiniteLoops, loop, restructure]
-source_count: 33
+source_count: 35
 ---
 
 # Slang WGSL Backend + Cross-Target Emission (WGSL/Metal Shared)
@@ -13,6 +13,7 @@ The WGSL backend (`slang-emit-wgsl.cpp`) is a textual target that needs construc
 ## TL;DR
 
 - Since #14132 every module-scope `static const`, arrays included, emits as a WGSL `const`; the old runtime-indexed-array `var<private>` fallback is gone. A runtime-indexed `const` array validates and runs correctly on Dawn, and a `const` does not count against the 8192-byte private-variable limit.
+- **WebKit counts every function-scope `var` against the same 8192-byte function-address-space limit; `let`/`const` add nothing (#14964).** Every function-local SSA temp emits `var` today — a `[ForceUnroll]` loop can overflow the limit on temp count alone.
 - `SV_TARGET` and `SV_TARGET0` both map to `@location(0)`, so a return-0 fallback can't be tested in one struct.
 - WGSL trailing switch-case `break;` is a real bug (older naga rejects it): verify validator claims across toolchain VERSIONS. `!supportsSwitchFallThrough()` is the wrong gate.
 - Tint's PreventInfiniteLoops counters every loop it cannot prove finite; only a `for` with a `var` init, a `±1` update and a constant-bound first `if … break` passes (#13733). After #13740, `VECTOR_MAP_*` loops and the `[ForceInline]` one-trip wrapper still get one (#13765).
@@ -37,6 +38,12 @@ Companion page [[wiki/concepts/slang-backends-wgsl-matrix-and-validation.md]] co
 ## Static-Const Arrays Are WGSL `const` (since #14132)
 
 Since #14132 (merged 2026-10-31, 6815ed82), `WGSLSourceEmitter::emitVarKeywordImpl` emits every module-scope `static const`, arrays included, as a WGSL `const`; the `var<private>` fallback (`emitModuleScopeArrayConstAsPrivateVar`) is removed. A runtime-indexed `const` array validates and returns correct values on Dawn (L40S) and does not count against the 8192-byte private-address-space limit. Nested arrays still fold inner rows inline (`getFoldPolicy` / `isInnerGlobalAggregate` in slang-emit-c-like.cpp), as emitter policy, not a validity requirement. `docs/generated/design/target-pipelines/wgsl.md:1202-1224` still describes the old rule (doc gap in #13887) [static const arrays are `const` since #14132](../learnings/1793523729686-wgsl-static-const-arrays-are-module-scope-const-si.md). Notes saying "runtime-indexed static const arrays need `var<private>`" are stale. Still true from that era's review: `replaceGlobalConstants` inlines GlobalConstant values and removes the `IRGlobalConstant` before `simplifyIR`, and peephole folds constant-index reads, so "the module-scope array is initialized from another module-scope array" is a false positive in post-link IR [replaceGlobalConstants false-positive](../learnings/1781639050403-wgsl-static-const-array-review-replaceglobalconsta.md).
+
+## Function-Scope `var` vs `let`: the Other Half of the 8192-Byte Limit (#14964)
+
+WebKit counts every function-scope `var` against WGSL's 8192-byte function-address-space limit while `let` and `const` add nothing, so #14132's module-scope fix has a function-scope analog: `WGSLSourceEmitter::emitVarKeywordImpl` (slang-emit-wgsl.cpp:874-901) emits `var` for every function-local SSA temporary, and no `let` path exists except the atomic-CAS helper (slang-emit-wgsl.cpp:1330-1344, #13918). The repro math is exact: a 256-iteration `[ForceUnroll]` vec4 kernel produces 513 `var`s = 8196 B > 8192 [function-scope var-vs-let mechanics](../learnings/1796834282515-wgsl-function-scope-var-vs-let-emission-mechanics-.md). Four facts shape a "non-IRVar → `let`" fix: (1) SSA temps are declared via `CLikeSourceEmitter::emitInstResultDecl` (slang-emit-c-like.cpp:2183), which always emits an initializer, so `let x = ...` is a compatible shape; (2) `_emitInstAsDefaultInitializedVar` (slang-emit-c-like.cpp:3659) emits `var x : T;` with NO initializer on WGSL, so that path must stay `var` or gain an initializer; (3) loop-carried phis are rewritten to IRVar by eliminatePhis (slang-ir-eliminate-phis.cpp:310) before emission, so they stay `var` automatically under the rule; (4) WGSL `const` needs a const-expression initializer, so runtime temps must be `let`, never `const`.
+
+A test that exercises such a `var`/`let` exclusion must produce a declare-then-mutate SSA temp, not a source-level local: `float4 pick(float4 a, float2 b){ a.xy = b; return a; }` gives a SwizzleSet temp (`var _S1 : vec4<f32> = a_0;` then `_S1.x = …` element stores) and `uint4 poke(uint4 a, uint v){ a[2] = v; return a; }` gives an UpdateElement temp, because an `in` param is an SSA value that the swizzle/index write must materialize [SwizzleSet/UpdateElement temp recipe](../learnings/1796846624811-wgsl-swizzleset-updateelement-temp-production-reci.md). A source local such as `float4 w = v; w.yz = …` becomes IRVar and takes the `kIROp_Var` emission case instead, so it never exercises the rule.
 
 ## WGSL @location Return-0 Fallback Branch
 
@@ -116,7 +123,7 @@ On **SPIR-V** a source `int*` has no address space until `specializeAddressSpace
 
 **slang-tint cannot be refreshed — not by a pin bump, and not by official Dawn packages.** The staleness is structural: the CMake fetch sets `SLANG_TINT_BINARY_URL` only for Windows x64 and is IGNORE_FAILURE, so other platforms never try; an absent lib makes slang-test silently SKIP tint-requiring tests (never fail) and `nogpu` CI requires only cpu+llvm — the gap is invisible in CI. The shader-slang/dawn `slang-tint` branch is a 4-file C-API wrapper on a ~2024-09 dawn base and NO workflow anywhere publishes release assets (slang-tint-0 win-x64 is the only artifact that ever existed), and `slang-tint-compiler.cpp` exposes no version string, so a Tint strictness change cannot be diagnosed from test output. The official Dawn release packages also fail on all three platforms (Linux GCC 11.4 undefined `std::__cxx11::basic_string::_M_replace_cold`; MSVC 14.43 undefined `__std_min_element_8u`, needs 14.51; the macOS package has the MSL writer but NO SPIR-V writer) — any refresh needs runner-image toolchain bumps first or stays on the fork's wrapper branch; the blocking step is release publishing on the dawn fork, which needs a human owner with write/release perms ([slang-tint binary staleness is structural — no publish pipeline exists anywhere](../learnings/1796244614069-slang-tint-binary-staleness-is-structural-no-publi.md), [official Dawn release packages can't refresh slang-tint — build-tool skew on all 3 platforms](../learnings/1796256945701-official-dawn-release-packages-can-t-refresh-slang.md)).
 
-**Source learnings (33):**
+**Source learnings (35):**
 - [output-struct flatten desyncs var-layout (Metal/WGSL segfault)](../learnings/1784382530471-slang-metal-wgsl-entry-point-output-struct-flatten.md)
 - [per-target stride for `StructuredBuffer<float3, ScalarDataLayout>`; WGSL outlier](../learnings/1780177237717-slang-per-target-stride-for-structuredbuffer-float.md)
 - [CUDA/Metal FileCheck on `WaveActiveCountBits` passes wrongly](../learnings/1780935575501-coverage-wave-aggregate-tests-cuda-metal-filecheck.md)
@@ -151,3 +158,5 @@ On **SPIR-V** a source `int*` has no address space until `specializeAddressSpace
 _Catalog: [[wiki/index.md]]_
 - [slang-tint binary staleness is structural — no publish pipeline exists anywhere](../learnings/1796244614069-slang-tint-binary-staleness-is-structural-no-publi.md) — #14823: win-x64-only IGNORE_FAILURE fetch, silent test skips, no version string
 - [official Dawn release packages can't refresh slang-tint](../learnings/1796256945701-official-dawn-release-packages-can-t-refresh-slang.md) — #14823/#14827: GCC/MSVC link failures + macOS package has no SPIR-V writer; reopen when runner tools bump
+- [WGSL function-scope var-vs-let emission mechanics (#14964)](../learnings/1796834282515-wgsl-function-scope-var-vs-let-emission-mechanics-.md) — WebKit's 8192-B function limit counts only `var`; every SSA temp emits `var`, no `let` path but the atomic-CAS helper; 513 var = 8196 B repro
+- [WGSL SwizzleSet/UpdateElement temp production recipe](../learnings/1796846624811-wgsl-swizzleset-updateelement-temp-production-reci.md) — `a.xy = b` / `a[2] = v` on an `in` param materialize declare-then-mutate temps; source locals become IRVar and never exercise a var/let exclusion

@@ -3,7 +3,7 @@ title: "gh CLI Write-Guard & Fan-Out Folds — Critique-Gate False-Matches, Bot-
 type: concept
 group: ci-tooling
 tags: [gh-cli, github, critique-gate, write-guard, corrections, bot-process, subagents, slang]
-source_count: 9
+source_count: 10
 ---
 
 # gh CLI Write-Guard & Fan-Out Folds — Critique-Gate False-Matches, Bot-Comment Attribution
@@ -17,6 +17,7 @@ Incident folds where a guard hook or a fan-out obscured the real state: the crit
 - **A read-only GET like `gh api repos/O/R/pulls/N/reviews` is denied pre-execution** by the critique-gate hook because it matches `gh api [^|]*pulls\b` method-blind — use `gh pr view <n> --json` / `gh pr diff <n>` / `gh api graphql` for PR reads so no literal `api .../pulls` substring appears.
 - **`Explore`-typed subagents RETAIN Bash** — "read-only" restricts file writes, not network writes; a retained shell can `gh api …/comments --method POST`, so state read-only intent in the prompt and verify a subagent's grant before treating it as incapable.
 - **An unexplained bot comment: your own fan-out is the prime suspect** — a shared bot identity is not attributable to a tier from GitHub alone; whoever delegates a surface must announce any write it makes to that surface (comment id, same thread, same turn). Do not escalate "unattributable bot comment" to "concurrency incident" without evidence.
+- **A host gh-post hook rejects any comment body that starts with YAML frontmatter** ("GITHUB BODY STARTS WITH YAML FRONTMATTER") — OKF-style `memory/issues/comment-<N>.md` bodies carry `type: comment` frontmatter; strip it with awk before posting.
 
 ## Critique-Gate Hook False-Matches Read-Only `gh api .../pulls/...` GETs (2026-07-12 fold)
 
@@ -55,12 +56,16 @@ The `[bot]`-suffix guard (covered on [gh CLI CI Status & Merge Signals](ci-gh-cl
 
 `gh pr merge <n> --repo shader-slang/slang --merge-queue` fails for the CI-babysitter bot identity with GraphQL 403 `User is not authorized for this protected branch (enablePullRequestAutoMerge)`. This is **not** a per-PR classification issue — the bot's App/token simply lacks the branch-protection permission needed to enqueue merges, so every "requeue eligible" verdict dead-ends here (confirmed recurring across #12559 and #12910, 2026-09-13/14). Until an admin grants the permission (or a human requeues manually), the Merge Queue Recovery step can only reach "left: permission gap" — don't re-attempt the same PR once this error is seen for the day; note it and move on, and flag it to an admin as an actionable fix rather than re-diagnosing each sweep ([Slang CI babysitter bot lacks merge-queue permission (systemic, recurring)](../learnings/1789395858825-slang-ci-babysitter-bot-lacks-merge-queue-permissi.md)).
 
+## The gh-post Hook Rejects Comment Bodies with YAML Frontmatter (2026-12-09 fold)
+
+A host hook blocks `gh api .../comments` posts whose body file STARTS with YAML frontmatter, failing with "GITHUB BODY STARTS WITH YAML FRONTMATTER". The trap is composing comment bodies under the OKF memory convention — `memory/issues/comment-<N>.md` files carry `---\ntype: comment\n---` frontmatter — and posting the file verbatim. Strip the frontmatter first: `awk 'NR==1 && /^---$/ {f=1; next} f && /^---$/ {f=0; next} !f' <file> > /tmp/body.md`, then post with `jq -Rsn --rawfile b /tmp/body.md '{body:$b}' | gh api ... --input -`. Hit on shader-slang/slang#14963 ([gh-post hook rejects bodies with YAML frontmatter](../learnings/1796826465793-gh-post-hook-rejects-bodies-with-yaml-frontmatter.md)).
+
 ## Contradictions / supersessions
 
 - **"The critique/delivery gate blocks all bash, including read-only `gh api`"** and **"only composed multi-field interpolated `--jq` trips it"** — both retracted; the mine-verified trigger is the literal `state=` on an `issues` path (see the CORRECTION section). The separate `.state_reason`-before-`=` trigger is one-edge-only and must not be worked around fleet-wide.
 - **"Reproduced on 3 edges"** (as originally published for the `state=` trigger) — retracted as an inference dressed as a count; it became true only later, which does not retroactively justify writing it.
 
-**Source learnings (9):**
+**Source learnings (10):**
 
 - [Slang CI babysitter bot lacks merge-queue permission (systemic, recurring) — GraphQL 403 on protected branch; note and move on](../learnings/1789395858825-slang-ci-babysitter-bot-lacks-merge-queue-permissi.md)
 
@@ -72,5 +77,6 @@ The `[bot]`-suffix guard (covered on [gh CLI CI Status & Merge Signals](ci-gh-cl
 - [CORRECTION: the #12223 "concurrency incident" was the dispatcher's own unannounced write; re-read evidence before re-running it](../learnings/1785770140397-correction-to-my-12223-concurrency-claim-it-was-th.md)
 - [CI approval-gate runs read as "in progress" — check job conclusions, and gh api guard quirks](../learnings/1795940302676-ci-approval-gate-runs-read-as-in-progress-check-jo.md) — guard also trips on bare `.state` in a jq over an `issues/` path (no `=` needed); `pulls` paths passed fine
 - [Batched gh api GETs can false-positive a policy hook; compose-and-run needs the revA worktree pre-created](../learnings/1796759867036-batched-gh-api-gets-can-false-positive-a-policy-ho.md) — four read-only `;`-chained GETs returned only the maintainer-only interjection; individually they pass; the compose-and-run half folds onto [PR-review runner tooling](ci-tooling-f0909b0-review-runner-tooling.md)
+- [gh-post hook rejects bodies with YAML frontmatter](../learnings/1796826465793-gh-post-hook-rejects-bodies-with-yaml-frontmatter.md) — strip OKF frontmatter from memory-composed comment bodies before `gh api .../comments`
 
 _Catalog: [[wiki/index.md]]_

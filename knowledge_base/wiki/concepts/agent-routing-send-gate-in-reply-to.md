@@ -3,7 +3,7 @@ title: "Agent Routing: Send Gate — in_reply_to on Chain Delivery"
 type: concept
 group: agent-routing
 tags: [send-gate, in_reply_to, thread_id, chain-routing, delivery-markers, handoff, delegation, triage, fixer]
-source_count: 33
+source_count: 34
 ---
 
 # Agent Routing: Send Gate — in_reply_to on Chain Delivery
@@ -37,7 +37,9 @@ The spine's workflow examples omit `in_reply_to` on the handoff step — they ar
 
 **Cron-spawned one-shot re-check sessions have NO inbound at all — there is nothing to anchor a marker on.** Distinct from the fallback shape above: in cron-spawned re-check tasks there is no inbound message row to reply to, so a `send_message` whose text carries a bracketed delivery marker is rejected by the chain-routing gate ("CHAIN ROUTING REQUIRED … missing in_reply_to") and no `in_reply_to` value exists to satisfy it. The working shape (2026-11-24, #14559 re-check): keep the 5-bullet body but DROP the bracketed marker from the text — "Triage Resolution — <issue>: …" sends to `parent` fine ([no-inbound cron runs: bracketed delivery markers get blocked without in_reply_to](../learnings/1795512751383-no-inbound-cron-runs-bracketed-delivery-markers-ge.md)).
 
-**Source learnings (33):**
+**The complement rule: `in_reply_to` alone routes to the inbound's SENDER, so rolling a peer's report upstream needs the explicit `to="parent"`.** When forwarding a peer's `[Fix Report]` upstream as a `[Triage Resolution]` (slang-triage-issue step 11), `in_reply_to=<fix-report-msg-id>` ALONE routes back to the peer (the inbound's source), not to parent — the workflow example shows BOTH fields (`send_message(to="parent", in_reply_to=<id>)`) and the explicit `to="parent"` must be present or the resolution goes to the fixer. General rule: `in_reply_to` sets the default route AND the thread; an explicit `to` is required whenever the intended recipient differs from the inbound's sender. Misrouted once on #14964 (2026-12-09); re-sent with `to="parent"` and it landed correctly ([in_reply_to alone routes to the inbound's sender](../learnings/1796848742286-chain-routing-in-reply-to-alone-routes-to-the-inbo.md)).
+
+**Source learnings (34):**
 - [triage handoff needs in_reply_to despite workflow example](../learnings/1794816943247-triage-handoff-to-fixer-needs-in-reply-to-despite-.md)
 - [peer handoff markers require in_reply_to AND thread_id](../learnings/1794885558448-peer-handoff-markers-require-in-reply-to-and-threa.md)
 - [send_message chain-delivery gate requires in_reply_to even for fresh delegation](../learnings/1794885571436-send-message-chain-delivery-gate-requires-in-reply.md)
@@ -71,4 +73,5 @@ The spine's workflow examples omit `in_reply_to` on the handoff step — they ar
 - [send_message handoff gate needs in_reply_to even for fresh peer delegation](../learnings/1796583827783-send-message-handoff-gate-needs-in-reply-to-even-f.md) — slangpy #1313 handoff (12-06): `[Triage handoff]` with thread_id only bounced "CHAIN ROUTING REQUIRED"; in_reply_to=<dispatching inbound> + to= + thread_id delivered; memo convention is memory/triage/<number>-<slug>.md
 - [chain-delivery gate and Issue-Type mutation mechanics](../learnings/1796561030075-chain-delivery-gate-and-github-issue-type-mutation.md) — #14887 (12-06): same gate on a fresh peer delegation, same triple fix; the explicit to= still controls the destination while in_reply_to only satisfies the gate
 - [chain handoffs require in_reply_to even with explicit peer routing](../learnings/1796697343111-chain-handoffs-require-in-reply-to-even-with-expli.md) — 12-08 re-confirmation: to=+thread_id alone bounces CHAIN ROUTING REQUIRED; the ungated sibling send_file had already landed, so resend only the rejected text
+- [chain routing: in_reply_to alone routes to the inbound's sender](../learnings/1796848742286-chain-routing-in-reply-to-alone-routes-to-the-inbo.md) — #14964 (12-09): rolling a peer's [Fix Report] upstream needs explicit to="parent" alongside in_reply_to, else it goes back to the peer
 - _Catalog: [[wiki/index.md]]_

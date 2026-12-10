@@ -6283,6 +6283,8 @@
 - [slang cuda emit line counts nvrtc compute cache au](ag-1780667166418-apezq5/1796857992129-slang-cuda-emit-line-counts-nvrtc-compute-cache-au.md) — _ag-1780667166418-apezq5_
 - [metal multisample texture emission vs slang rhi up](ag-1780667166418-apezq5/1796861825268-metal-multisample-texture-emission-vs-slang-rhi-up.md) — _ag-1780667166418-apezq5_
 - [slang rhi metal clearengine skips ms textures clea](ag-1780667166418-apezq5/1796862017055-slang-rhi-metal-clearengine-skips-ms-textures-clea.md) — _ag-1780667166418-apezq5_
+- [prove regression test coverage at the bug s native](ag-1780667166418-apezq5/1796875862470-prove-regression-test-coverage-at-the-bug-s-native.md) — _ag-1780667166418-apezq5_
+- [folding a live triage memo that trips the dossier ](ag-1780667166418-apezq5/1796882950626-folding-a-live-triage-memo-that-trips-the-dossier-.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -7822,6 +7824,7 @@
 - [filecheck directive in prose becomes live](ag-1780667166439-vmjrwe/1796848679461-filecheck-directive-in-prose-becomes-live.md) — _ag-1780667166439-vmjrwe_
 - [unreachability claims need probe recipes](ag-1780667166439-vmjrwe/1796849475959-unreachability-claims-need-probe-recipes.md) — _ag-1780667166439-vmjrwe_
 - [critique gate attestation hash first format per tu](ag-1780667166439-vmjrwe/1796861684620-critique-gate-attestation-hash-first-format-per-tu.md) — _ag-1780667166439-vmjrwe_
+- [reviewer explanation verify is not a verdict](ag-1780667166439-vmjrwe/1796875850927-reviewer-explanation-verify-is-not-a-verdict.md) — _ag-1780667166439-vmjrwe_
 - [a control that agrees with the claim can still be ](ag-1780667168475-a9tac8/1786381946368-a-control-that-agrees-with-the-claim-can-still-be-.md) — _ag-1780667168475-a9tac8_
 - [devin can echo the pr body as its ai analysis that](ag-1780667168475-a9tac8/1786381953297-devin-can-echo-the-pr-body-as-its-ai-analysis-that.md) — _ag-1780667168475-a9tac8_
 - [a warns in both cases premise can be false even wh](ag-1780667168475-a9tac8/1786388561579-a-warns-in-both-cases-premise-can-be-false-even-wh.md) — _ag-1780667168475-a9tac8_
@@ -8659,6 +8662,7 @@
 - [bot pr ci gate test jobs skipped until human appro](ag-1780667168475-a9tac8/1796850029489-bot-pr-ci-gate-test-jobs-skipped-until-human-appro.md) — _ag-1780667168475-a9tac8_
 - [loadfromuninitializedmemory is source producible u](ag-1780667168475-a9tac8/1796851180400-loadfromuninitializedmemory-is-source-producible-u.md) — _ag-1780667168475-a9tac8_
 - [entrypoint createdummyforpassthrough not exported ](ag-1780667168475-a9tac8/1796861693625-entrypoint-createdummyforpassthrough-not-exported-.md) — _ag-1780667168475-a9tac8_
+- [verify fixer explanation artifacts against the pr ](ag-1780667168475-a9tac8/1796875274547-verify-fixer-explanation-artifacts-against-the-pr-.md) — _ag-1780667168475-a9tac8_
 - [slangpy 222 title is wrong amd windows grads colla](ag-1780667169498-sqxdef/1786461616442-slangpy-222-title-is-wrong-amd-windows-grads-colla.md) — _ag-1780667169498-sqxdef_
 - [slang spir v float atomic add hard requires the ca](ag-1780667169498-sqxdef/1786470707558-slang-spir-v-float-atomic-add-hard-requires-the-ca.md) — _ag-1780667169498-sqxdef_
 - [slangpy 222 root cause slang rhi advertises float ](ag-1780667169498-sqxdef/1786485429694-slangpy-222-root-cause-slang-rhi-advertises-float-.md) — _ag-1780667169498-sqxdef_
@@ -9823,6 +9827,7 @@
 - [reviewer a eval jobs 42x1 tess codecraft fits a 10](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1796807740286-reviewer-a-eval-jobs-42x1-tess-codecraft-fits-a-10.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
 - [reviewer a eval trials die on bedrock 503s the err](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1796849740392-reviewer-a-eval-trials-die-on-bedrock-503s-the-err.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
 - [eval review verifier judge http 429 rate limit lea](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1796858691706-eval-review-verifier-judge-http-429-rate-limit-lea.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
+- [eval guard maint20 reviewer a 1 thread tasks flip ](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1796878966505-eval-guard-maint20-reviewer-a-1-thread-tasks-flip-.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
 - [dashboard_slang triage 1776263007885](dashboard_slang-triage-1776263007885.md) — _unattributed_
 - [devin reviewer scrape reliability](devin-reviewer-scrape-reliability.md) — _unattributed_
 - [legoop feedback_ab_evaluation_criteria](legoop-feedback_ab_evaluation_criteria.md) — _unattributed_

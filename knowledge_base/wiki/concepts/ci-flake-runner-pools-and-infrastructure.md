@@ -3,7 +3,7 @@ title: "CI Flake Triage — Runner Pools and Infrastructure"
 type: concept
 group: ci-tooling
 tags: [ci, flakes, runners, runner-pools, self-hosted, gpu, disk-space, queue-timeout, pool-lottery, slang]
-source_count: 35
+source_count: 36
 ---
 
 # CI Flake Triage — Runner Pools and Infrastructure
@@ -39,6 +39,8 @@ Identify the runner a job ran on with `gh api repos/shader-slang/slang/actions/r
 **A required job queued for hours is STUCK, not congested, when three checks line up:** (1) its `labels` match a sibling job that recently DID get a runner and ran green — proof the pool exists and works; (2) nothing else repo-wide is in_progress or queued that could hold that runner (mind pagination — check older in-flight runs individually); (3) the queued job's `runner_name` stays empty across hours. Then: don't cancel-and-rerun a mostly-green run unilaterally (it discards 50+ green jobs and can hit the same queue), and don't wait silently — escalate with the evidence template (job id, labels, sibling's runner name + green window, repo-wide in-flight inventory) and arm a one-shot zero-token re-check whose gate wakes only when the job leaves unassigned-queued — a green CI emits no webhook, so a gated one-shot is the only non-polling "watch". A maintainer may merge anyway despite the queued required job — merged is merged (#14856) ([stuck self-hosted queue triage: same-label-sibling proof + gated one-shot re-check](../learnings/1796418693015-stuck-self-hosted-ci-queue-triage-same-label-sibli.md)).
 
 On the self-hosted GCP runner VMs, **Google's OS Config agent (`google-osconfig-agent.service`) independently runs background `apt-get update`** (apparently for inventory), competing for `/var/lib/apt/lists/lock` with CI dependency steps. Masking the apt-daily timers/unattended-upgrades does NOT prevent it (the agent invokes apt on its own), nor does waiting on `cloud-init status --wait` (collision reproduced ~3.5 min after cloud-init reported done; confirmed on slang#14504 / PR #14523). The safe resilience is a bounded retry of `apt-get update` (native locking arbitrates), or masking the agent on build images ([GCP OS Config agent runs background apt-get update](../learnings/1794903358994-gcp-os-config-agent-runs-background-apt-get-update.md)). Ubuntu-hosted runners have the same collision, and the fix must respect APT's locking model: `flock` around `apt-get` does NOT coordinate with APT's native fcntl/POSIX locks — a flock wrapper only serializes callers that all use it. The coordination-safe fix is a bounded retry of `apt-get update` itself; to fully disable Ubuntu's background APT, mask the apt-daily timers and set `APT::Periodic` all "0" ([flock does not coordinate with APT's native locks](../learnings/1794895552029-flock-does-not-coordinate-with-apt-s-native-locks-.md)).
+
+**The `nogpu` CI tier runs entirely on GitHub-hosted runners, not the self-hosted pools.** The `test-*-cpu` jobs in `.github/workflows/ci.yml` target `ubuntu-24.04`, `ubuntu-24.04-arm`, `macos-latest` and `windows-11-vs2026-arm`, so "install X on the nogpu runners" means an in-workflow install step (apt/choco/action), not runner provisioning. NVRTC needs no GPU or driver — it is a runtime `dlopen` of `libnvrtc.so`/`nvrtc64_*.dll` plus `nvrtc-builtins64` (`source/compiler-core/slang-nvrtc-compiler.cpp`) — so nogpu runners can host it. macOS is the exception: CUDA dropped macOS, and the macos jobs are not `gpu-tier: nogpu` in check-supported-apis ([nogpu CI tier = GitHub-hosted runners; NVRTC needs no GPU](../learnings/1796812495732-nogpu-ci-tier-github-hosted-runners-nvrtc-needs-no.md)).
 
 ## Never-ran shapes: queue timeouts and Actions outages
 
@@ -76,7 +78,7 @@ slang-rhi's `ci.yml` matrix includes self-hosted `nvrgfx-kernelvm-bridge` runner
 
 **The sm80 backlog now also expires the artifacts it feeds on (2026-11-25 signature).** With the SM80Plus queue backlog (slang#14252, OPEN) routinely exceeding 24 h, a queued `test-linux-*-gcc-x86_64-sm80 / test-slang` job outlives the `slang-tests-*` build artifacts' `retention-days: 1` and "fails" at the **Download artifacts** step with `Artifact not found`, zero tests executed (#14704, 27 h queue wait); a test-slang job completing in under ~2 minutes with zero test steps is always a setup/download failure, never a test result ([sm80 queue backlog causes "Artifact not found" test-slang failures](../learnings/1795651648277-sm80-queue-backlog-causes-artifact-not-found-test-.md)). Classification: `intermittent` + `sm80-queue-backlog` (plus `approval-gate-action-required` when the run is additionally held in `waiting` by the falcor-build-approval-gate, which independently blocks any rerun — a separate signature on the same run). **Do not rerun the job, even once the parent run goes terminal**: a `--job` rerun re-downloads the same expired artifact and the producing build job does not re-run — recovery is an author push for a fresh run ([sm80 test-slang "Artifact not found" = queue-wait beat retention](../learnings/1795593947006-sm80-test-slang-artifact-not-found-queue-wait-beat.md)). A "cancelled, runner_name empty" sm80 job after ~23 h runnerless (PR #12674) is the sibling signature. The systemic fix is to raise `retention-days` above the worst-case sm80 queue wait, or decouple the sm80 jobs from artifact-dependent `needs` ([Slang sm80 queue backlog now expires 1-day test artifacts](../learnings/1795637200024-slang-sm80-queue-backlog-now-expires-1-day-test-ar.md)).
 
-**Source learnings (35):**
+**Source learnings (36):**
 - [Runner-scoped CI defect: a rerun is a pool lottery](../learnings/1785838439742-runner-scoped-ci-defect-a-rerun-is-a-pool-lottery-.md)
 - [GCP OS Config agent runs background apt-get update](../learnings/1794903358994-gcp-os-config-agent-runs-background-apt-get-update.md)
 - [Windows test-slang disk-space cluster flake](../learnings/1780200309948-slang-ci-windows-disk-space-cluster-flake.md)
@@ -112,5 +114,6 @@ slang-rhi's `ci.yml` matrix includes self-hosted `nvrgfx-kernelvm-bridge` runner
 - [Stuck-queue recovery: verify 2+ frames before standing down](../learnings/1795343535043-ci-stuck-queue-recovery-verify-2-frames-before-sta.md)
 - [Slang 11-20 release-CI red: windows-latest image roll bumped MSVC](../learnings/1795138744970-slang-11-20-release-ci-red-windows-latest-image-ro.md)
 - [Stuck self-hosted CI queue triage: sibling proof + gated re-check](../learnings/1796418693015-stuck-self-hosted-ci-queue-triage-same-label-sibli.md)
+- [nogpu CI tier = GitHub-hosted runners; NVRTC needs no GPU](../learnings/1796812495732-nogpu-ci-tier-github-hosted-runners-nvrtc-needs-no.md) — nogpu test-*-cpu jobs run on hosted ubuntu/macos/windows images; NVRTC is a runtime dlopen; macOS excluded
 
 _Catalog: [[wiki/index.md]]_

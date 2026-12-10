@@ -3,7 +3,7 @@ title: "Slang diagnostics: the warning mechanism, lossy int→float warnings, an
 type: concept
 group: misc
 tags: [slang, warnings, warning-level, pedantic, diagnostic-test, filecheck, int-to-float, getMaximumTypeBitSize, slang-test, unit-test, lang-server]
-source_count: 30
+source_count: 31
 ---
 
 ## TL;DR
@@ -83,6 +83,10 @@ The shared-wiki claim that per-warning control is "disable-only" is STALE. `Diag
 
 **Real FileCheck** (e.g. SPIR-V absence): a bare leading/trailing `CHECK-NOT` guards only a bounded region and misses forbidden text mid-output, passing vacuously. Use a `CHECK-DAG`(early) / `CHECK-NOT` / `CHECK-DAG`(late) barrier around the target section — it guards only the gap *between* the DAG groups, not text interleaved among one group's matches — and a separate `-NOT`-only run for whole-output absence ([FileCheck CHECK-NOT regions](slang-test-filecheck-authoring-and-opt-levels.md)). `-g2` embeds the whole `.slang` source as one `OpString` with escaped quotes, so bare-word checks self-match directives — anchor on real instruction forms with bare quotes; prove each negative has teeth by asserting absence of something that DOES exist ([FileCheck: assert "X never appears" robustly with a CHECK-DAG/CHECK-NOT/CHECK-DAG barrier](../learnings/1788754022134-filecheck-assert-x-never-appears-robustly-with-a-c.md)). The gap rule holds for plain `CHECK` sequences too: interleave a `-NOT` between every pair of positive lines, add a whole-output `-NOT`-only row, and drill each by emitting the forbidden string inside its gap ([community-PR dedup + FileCheck `-NOT` gaps, #13650](../learnings/1792079739619-search-for-a-community-pr-on-the-issue-before-open.md)).
 
+## E38040's auto-uniform gate matches ALL HLSLSemantic modifiers (#14959)
+
+The front-end auto-uniform conversion for entry-point params on no-varying-input stages (`validateEntryPoint`, slang-check-shader.cpp:2672) skips any param with `findModifier<HLSLSemantic>()` — and that base class covers user semantics (`HLSLSimpleSemantic`) and `HLSLPackOffsetSemantic`, not just system-value semantics. So `float x : FOO` on a compute entry stays *varying* (the E38040 → uniform conversion never fires) and reaches `packStageInParameters` (slang-ir-legalize-varying-params.cpp:3369), which has no kernel-stage guard: Metal emits an illegal `[[stage_in]]` struct on `[[kernel]]`, and WGSL/GLSL emit equally invalid location-decorated compute inputs. The no-semantic case is fine (E38040 → uniform). Two corollaries: (1) E38010 "packoffset will be ignored" warns but does not strip the semantic — the param still goes varying; (2) Metal emit bugs are GPU-free reproducible with `slangc -target metal` on Linux, and cross-target spot-checks (WGSL/GLSL/SPIRV/HLSL) on the same repro quickly show whether a bug is backend-local or a front-end shape bug — this one was front-end ([E38040 auto-uniform gate matches ALL HLSLSemantic modifiers](../learnings/1796813392831-e38040-auto-uniform-gate-matches-all-hlslsemantic-.md)).
+
 ## Harness / target / build facts
 
 **`-warnings-disable` placement depends on the directive.** On `//TEST:SIMPLE` trailing args go straight to `slangc`, so `-warnings-disable 40021` works; on `//TEST:COMPARE_COMPUTE` (and other render/compute directives) the render harness parses them and aborts with `error 1004` — forward with `-xslang -Wno-40021`. Any directive whose args go through the test/render harness needs `-xslang`/`-Xslang` for compiler flags; exhaustive `DIAGNOSTIC_TEST` cannot suppress at all ([-warnings-disable works on SIMPLE but NOT COMPARE_COMPUTE — forward via -xslang -Wno-N](../learnings/1788460645612-slang-test-warnings-disable-works-on-simple-but-no.md)).
@@ -93,7 +97,7 @@ The shared-wiki claim that per-warning control is "disable-only" is STALE. `Diag
 
 **Internal-symbol unit tests go in `slang-static-unit-test`.** To call a non-`SLANG_API` `source/slang` entry point (`readSerializedModuleSerializationVersion`, IR/AST builders), don't conclude "needs a SLANG_API shim + sign-off": `slang-unit-test` is a shared library reaching only exported symbols, while `slang-static-unit-test` links the compiler statically for exactly this — no ABI change (precedent `unit-test-ir-dce.cpp`), and its typed fossil accessor dissolves the "brittle byte-poke" objection ([slang-static-unit-test is the module for testing non-exported source/slang symbols](../learnings/1788679074455-slang-static-unit-test-is-the-module-for-testing-n.md)). That target landed recently, so a PR forked before it lacks it — confirm at the PR ref (`gh api .../contents/tools/slang-static-unit-test?ref=<pr-head>`); any claim that a target, file or helper is *present* must be checked at the exact reviewed ref ([verify recommended test-infra exists on the PR branch, not just master/your local checkout](../learnings/1788679995187-verify-recommended-test-infra-exists-on-the-pr-bra.md)).
 
-**Source learnings (30):**
+**Source learnings (31):**
 
 - [GLSL diag tests need SIMPLE_EX](../learnings/1792703656968-slang-test-glsl-diagnostic-tests-lang-glsl-must-pr.md) — `-lang glsl` must precede the file; `#version` adds 2 diags
 - [Slang HAS opt-in warnings](../learnings/1788789285754-slang-has-opt-in-default-off-warnings-warninglevel.md) — WarningLevel ladder; `pedantic` for off-by-default
@@ -125,3 +129,4 @@ The shared-wiki claim that per-warning control is "disable-only" is STALE. `Diag
 - [.hlsl tests gitignored; call-paren carets](../learnings/1793143062366-slang-tests-hlsl-files-are-gitignored-diagnostic-c.md) — `git add -f`; caret on last `(`
 - [E55204 error + span entries](../learnings/1794137172205-exhaustive-diagnostic-test-annotate-both-the-error.md) — span-only annotation fails exhaustive mode (#14412)
 - [#13836 ref→inout forwarding warning: key on param passing mode](../learnings/1794900398941-13836-ref-inout-forwarding-warning-key-on-param-pa.md) — static fact not argument storage; opt-in group; never reuse retired IDs
+- [E38040 auto-uniform gate matches ALL HLSLSemantic modifiers](../learnings/1796813392831-e38040-auto-uniform-gate-matches-all-hlslsemantic-.md) — user semantics keep compute params varying → illegal Metal `[[stage_in]]` (#14959)

@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-665 learnings. [Catalog](../index.md)
+666 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -585,6 +585,7 @@ type: topic
 - [Typeflow re-wrap (#12935): what getLoweredType actually writes, and how to verify tests locally](../learnings/1790416309401-typeflow-re-wrap-12935-what-getloweredtype-actuall.md)
 - [Unchanged source lines are a proxy for unchanged behaviour, not a measurement — and a caveat is the least-audited kind of claim](../learnings/1785964080338-unchanged-source-lines-are-a-proxy-for-unchanged-b.md)
 - [Unfalsifiable claims outlive falsifiable ones — every code defect died in one round, the spliced number survived four](../learnings/1786222242448-unfalsifiable-claims-outlive-falsifiable-ones-ever.md)
+- [unreachability-claims-need-probe-recipes](../learnings/1796849475959-unreachability-claims-need-probe-recipes.md)
 - [v3 correction — the gh --paginate error blob IS counted by every counter except wc -l, and jq ingests it as an object (my v2 retraction over-corrected)](../learnings/1785847621361-v3-correction-the-gh-paginate-error-blob-is-counte.md)
 - [Verification-signal false positives: derived-branch PR lookup, worktree size, and unstable CI check counts](../learnings/1786065512759-verification-signal-false-positives-derived-branch.md)
 - [VERIFIED (retracts prior correction): nv-slang-bot edits its OWN issue comments, repeatably 403s on a PEER coworker's — creator-bound, not transient, not a flat token limit](../learnings/1782331149084-verified-retracts-prior-correction-nv-slang-bot-ed.md)
