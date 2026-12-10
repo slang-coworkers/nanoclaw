@@ -26,6 +26,7 @@ import {
 import { getSessionDriver } from '../../drivers/index.js';
 import { assertValidGroupFolder, groupFolderExistsOnDisk } from '../../group-folder.js';
 import { initGroupFilesystem } from '../../group-init.js';
+import { parseCrossSessionContextScope } from '../../modules/cross-session-context/index.js';
 import { reservedMountClass } from '../../modules/mount-security/index.js';
 import { getProviderHostContract } from '../../provider-contracts/registry.js';
 import {
@@ -121,6 +122,7 @@ function presentConfig(row: ContainerConfigRow): Record<string, unknown> {
     additional_mounts: JSON.parse(row.additional_mounts),
     cli_scope: row.cli_scope,
     timezone: row.timezone,
+    cross_session_context: row.cross_session_context ?? null,
     updated_at: row.updated_at,
   };
 }
@@ -866,7 +868,8 @@ registerResource({
         '--small-model, --router-model, --critic-model, --weights. ' +
         '--weights open makes the group use open-weights models only: unset roles take the open defaults (GLM for the doer, GLM flash for the small model and router, Kimi for the critic), and a role set to a closed model is refused; --weights any removes the rule, and "" follows the install default (NANOCLAW_DEFAULT_WEIGHTS: open unless set to any). The model flags take "" to clear back to the install default. ' +
         '--speed must be one of the speed tiers the group\'s provider declares (Claude: "standard", "fast"), or "" to follow the install default; a provider that declares none accepts only "". ' +
-        '--timezone (IANA id like "Europe/Lisbon"; "" clears back to the install default; scheduled-task times follow it immediately, message display after restart).',
+        '--timezone (IANA id like "Europe/Lisbon"; "" clears back to the install default; scheduled-task times follow it immediately, message display after restart). ' +
+        "--cross-session-context thread keeps each session's context inside its own thread: no echoes between the group's sibling sessions and no backfill, for groups whose threads are independent jobs; conversation (or \"\", the default) shares context across a conversation's threads. Applies from the next message, no restart needed.",
       handler: async (args) => {
         const id = args.id as string;
         if (!id) throw new Error('--id is required');
@@ -889,6 +892,7 @@ registerResource({
             | 'router_model'
             | 'critic_model'
             | 'weights'
+            | 'cross_session_context'
           >
         > = {};
         if (args.provider !== undefined) updates.provider = args.provider as string;
@@ -942,10 +946,14 @@ registerResource({
           }
           updates.cli_scope = scope;
         }
+        const crossSessionContext = args['cross-session-context'] ?? args.cross_session_context;
+        if (crossSessionContext !== undefined) {
+          updates.cross_session_context = parseCrossSessionContextScope(String(crossSessionContext));
+        }
 
         if (Object.keys(updates).length === 0) {
           throw new Error(
-            'Nothing to update — provide at least one of: --provider, --model, --effort, --speed, --image-tag, --assistant-name, --max-messages-per-prompt, --cli-scope, --timezone, --small-model, --router-model, --critic-model, --weights',
+            'Nothing to update — provide at least one of: --provider, --model, --effort, --speed, --image-tag, --assistant-name, --max-messages-per-prompt, --cli-scope, --timezone, --small-model, --router-model, --critic-model, --weights, --cross-session-context',
           );
         }
 

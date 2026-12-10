@@ -22,17 +22,20 @@ import sys
 DEFAULT_LIMIT = 100
 GH_TIMEOUT_SEC = 8
 PR_URL_RE = re.compile(r"https://github\.com/([^/]+/[^/]+)/pull/(\d+)")
-# A path is a test file when a directory segment is `test` or `tests`, or the basename matches
-# one of these globs: the rule of compliance-check's PR volume report (compliance_check.py),
-# so the warning and the report count the same lines. test_pr_size.py checks they match.
+# A path is a test file when a directory segment is `test` or `tests` or ends with `unit-test` or
+# `unit-tests`, or the basename matches one of these globs: the rule of compliance-check's PR
+# volume report (compliance_check.py), so the warning and the report count the same lines.
+# test_pr_size.py checks they match.
 TEST_DIR_SEGMENTS = ("test", "tests")
+TEST_DIR_SUFFIXES = ("unit-test", "unit-tests")
 TEST_BASENAME_GLOBS = ("test_*", "*_test.*", "*.test.*", "*.spec.*")
 
 
 def is_test_path(path: str) -> bool:
     """True when `path` is a test file under the rule above."""
     *dirs, base = path.split("/")
-    return any(d in TEST_DIR_SEGMENTS for d in dirs) or any(fnmatch.fnmatchcase(base, g) for g in TEST_BASENAME_GLOBS)
+    return (any(d in TEST_DIR_SEGMENTS or d.endswith(TEST_DIR_SUFFIXES) for d in dirs)
+            or any(fnmatch.fnmatchcase(base, g) for g in TEST_BASENAME_GLOBS))
 
 
 def non_test_lines(repo: str, number: str) -> int | None:

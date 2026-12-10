@@ -22,6 +22,7 @@ vi.mock('../../config.js', async () => {
 
 import { closeDb, createAgentGroup, createMessagingGroupAgent, initTestDb, runMigrations } from '../../db/index.js';
 import { getDb } from '../../db/connection.js';
+import { ensureContainerConfig, updateContainerConfigScalars } from '../../db/container-configs.js';
 import { createMessagingGroup } from '../../db/messaging-groups.js';
 import { createSession, getSession, updateSession } from '../../db/sessions.js';
 import { createDestination } from '../agent-to-agent/db/agent-destinations.js';
@@ -822,6 +823,69 @@ describe('fanOutboundMessage', () => {
     expect(fromSlack?.platformMessageId).toBe('1700000003.000300');
     expect(injected).toBeDefined();
     expect('platformMessageId' in injected!).toBe(false);
+  });
+});
+
+describe('cross-session context scope', () => {
+  const agentGroup: AgentGroup = {
+    id: AG,
+    name: 'Pixel',
+    folder: 'pixel',
+    is_admin: 0,
+    agent_provider: null,
+    container_config: null,
+    coworker_type: null,
+    allowed_mcp_tools: null,
+    overlays: null,
+    routing: 'direct',
+    disable_overlays: 0,
+    paused: 0,
+    created_at: NOW,
+  };
+  const inbound = () =>
+    fanInboundMessage({
+      session: SRC_DM,
+      mg: DM_MG,
+      messageId: 'msg-scope:ag-1',
+      kind: 'chat',
+      channelType: 'slack',
+      content: chatContent('job request'),
+      timestamp: NOW,
+    });
+  const outbound = () =>
+    fanOutboundMessage(
+      {
+        id: 'out-scope',
+        kind: 'chat',
+        platform_id: 'D456',
+        channel_type: 'slack',
+        content: JSON.stringify({ text: 'job reply' }),
+      },
+      SRC_DM,
+      agentGroup,
+    );
+
+  it("'thread' copies nothing: no inbound and no outbound echo reaches a sibling thread", async () => {
+    await ensureContainerConfig(AG);
+    await updateContainerConfigScalars(AG, { cross_session_context: 'thread' });
+    expect(await inbound()).toBe(0);
+    expect(await outbound()).toBe(0);
+    expect(readEchoRows('s-dm-t2')).toEqual([]);
+  });
+
+  it("'conversation' and NULL keep the default fan", async () => {
+    await ensureContainerConfig(AG);
+    await updateContainerConfigScalars(AG, { cross_session_context: 'conversation' });
+    expect(await inbound()).toBe(1);
+    await updateContainerConfigScalars(AG, { cross_session_context: null });
+    expect(await outbound()).toBe(1);
+    expect(readEchoRows('s-dm-t2')).toHaveLength(2);
+  });
+
+  it("another group's 'thread' setting does not change this group's fan", async () => {
+    await ensureContainerConfig('ag-2');
+    await updateContainerConfigScalars('ag-2', { cross_session_context: 'thread' });
+    expect(await inbound()).toBe(1);
   });
 });
 
