@@ -885,22 +885,58 @@ def topic_branch(request: dict[str, Any], deployment: str) -> str:
     return f"codex/khrbot-{deployment}-{short_id(request)}-{digest}"
 
 
-def thread_branch(branch: Any, deployment: str, pid: int, kind: str, iid: int) -> bool:
-    """Whether ``branch`` is the branch of a job made on the thread (pid, kind, iid).
+def branch_thread(branch: Any, deployment: str) -> str | None:
+    """The thread of the job that made ``branch``, as ``change_set_key`` names it.
 
-    An issue job's name is checked in full: its digest needs only the note id.
-    An MR job's digest also needs its discussion id, so only its prefix is.
+    None when ``branch`` is not a job branch of ``deployment``. An issue job's
+    name is checked in full: its digest needs only the note id. An MR job's
+    digest also needs its discussion id, so only its prefix is.
     """
     if not isinstance(branch, str) or not BRANCH.match(branch):
-        return False
+        return None
     m = re.fullmatch(
-        rf"codex/khrbot-{re.escape(deployment)}-p{pid}-i{iid}-"
-        rf"{'mr-' if kind == 'mr' else ''}note-([0-9]+)-([0-9a-f]{{12}})",
+        rf"codex/khrbot-{re.escape(deployment)}-p([1-9][0-9]*)-i([1-9][0-9]*)-"
+        r"(mr-)?note-([0-9]+)-([0-9a-f]{12})",
         branch,
     )
     if m is None:
-        return False
-    if kind == "mr":
-        return True
-    key = f"{deployment}:p{pid}:issue-note:{int(m.group(1))}"
-    return sha256(key.encode())[:12] == m.group(2)
+        return None
+    pid, iid = int(m.group(1)), int(m.group(2))
+    if m.group(3):
+        return f"p{pid}:mr:{iid}"
+    key = f"{deployment}:p{pid}:issue-note:{int(m.group(4))}"
+    if sha256(key.encode())[:12] != m.group(5):
+        return None
+    return f"p{pid}:issue:{iid}"
+
+
+def thread_branch(branch: Any, deployment: str, pid: int, kind: str, iid: int) -> bool:
+    """Whether ``branch`` is the branch of a job made on the thread (pid, kind, iid)."""
+    return branch_thread(branch, deployment) == f"p{pid}:{kind}:{iid}"
+
+
+def change_set_threads(
+    start: set[str], mrs: list[tuple[str | None, int, int]]
+) -> set[str]:
+    """The threads whose MRs make one change set with the threads in ``start``.
+
+    ``mrs`` are the bot account's MRs as ``(thread, project id, iid)``, the
+    thread being that of the request that made the MR (None when unknown). The
+    source bot keeps one change set for an issue and every MR of it: a follow-up
+    on the issue or on any of its MRs continues them all. So each bot MR joins
+    two threads into one set: the thread that made it, and its own MR thread
+    (``p<project>:mr:<iid>``), where requests on that MR are made.
+    """
+    threads = set(start)
+    while True:
+        more: set[str] = set()
+        for made, p, i in mrs:
+            own = f"p{p}:mr:{i}"
+            if made in threads:
+                more.add(own)
+            if own in threads and made is not None:
+                more.add(made)
+        more -= threads
+        if not more:
+            return threads
+        threads |= more

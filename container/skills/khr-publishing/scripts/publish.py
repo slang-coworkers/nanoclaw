@@ -132,6 +132,7 @@ from khrjob import (
     TERMINAL_KINDS,
     JobError,
     SteCheck,
+    change_set_threads,
     commit_message_findings,
     deployment_id,
     git_env,
@@ -1278,7 +1279,7 @@ def _verify_continued(
             if (e["projectId"], e["iid"], e["sourceBranch"])
             == (project["id"], iid, branch)
             and (
-                e["thread"] == ctx["thread"]
+                e["thread"] in ctx["threads"]
                 # A source-bot branch names its request (the digest of the source
                 # key), so the same branch in another project is the same change set.
                 or (
@@ -1404,6 +1405,11 @@ def verify(
     bundles = {n for n in members if n.endswith(".bundle")}
     if bundles != {f"{r['name']}.bundle" for r in changed}:
         raise PublishError("package bundles do not match the changed repositories")
+    records = (
+        change_set_records(root, log, manifest, me)
+        if any(r.get("continues") is not None for r in changed)
+        else []
+    )
     ctx = {
         "manifest": manifest,
         "root": root,
@@ -1419,10 +1425,12 @@ def verify(
         "me": me,
         "topic": topic,
         "thread": f"p{pid}:{kind}:{iid}",
-        "records": (
-            change_set_records(root, log, manifest, me)
-            if any(r.get("continues") is not None for r in changed)
-            else []
+        "records": records,
+        # The request's change set: its thread, and the issue and every MR of
+        # the change set that thread is in (khrjob.change_set_threads).
+        "threads": change_set_threads(
+            {f"p{pid}:{kind}:{iid}"},
+            [(e["thread"], e["projectId"], e["iid"]) for e in records],
         ),
         "tagged": (
             {"projectId": pid, "iid": iid, "sourceBranch": source.get("source_branch")}

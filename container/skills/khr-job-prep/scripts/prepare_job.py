@@ -35,12 +35,15 @@ Rules (parity with the source harness):
 
   - an MR request on an MR the bot account owns (its author): that MR, which
     must then be continuable (same project, open, no auto-merge; draft or ready
-    does not matter, and neither does which bot opened it), and the open MRs
-    from the same branch in the other job repositories;
+    does not matter, and neither does which bot opened it);
   - an MR request on a person's MR: never that MR or its branch. The request
     starts a new change set from the target, as an issue request does;
-  - the open MRs the bot account opened from a branch of a job made on this
-    thread (``khrjob.thread_branch``).
+  - the other open MRs of the change set, all opened by the bot account: those
+    from a branch of a job made on this thread (``khrjob.branch_thread``), and
+    for an owned MR on the thread that made it or from its own branch. As the
+    source bot keeps one change set for an issue and every MR of it, an MR
+    made for a request on any of those MRs belongs too
+    (``khrjob.change_set_threads``).
 
   Per repository the MR the request was made on wins, then the newest. Such a
   repository starts from the MR's source branch as it is now (people push to
@@ -86,6 +89,8 @@ from khrjob import (
     BRANCH,
     MAX_INSTRUCTIONS_BYTES,
     JobError,
+    branch_thread,
+    change_set_threads,
     deployment_id,
     git,
     git_bytes,
@@ -93,7 +98,6 @@ from khrjob import (
     read_json,
     reject_filters,
     sha256,
-    thread_branch,
     topic_branch,
     write_json,
 )
@@ -420,35 +424,49 @@ def change_set_mrs(
             # Siblings in other repositories share a source-bot branch name only.
             if BRANCH.fullmatch(str(mr.get("source_branch", ""))):
                 same_branch = mr["source_branch"]
+        # The request's thread, and for an owned MR the thread that made it.
+        start = {f"p{pid}:{kind}:{iid}"}
+        if found:
+            made = branch_thread(mr.get("source_branch"), dep)
+            if made is not None:
+                start.add(made)
+        # Live: the bot account's MRs open now. Replay: every MR of the bot
+        # account made before the note, kept only if it was open then and made
+        # for an earlier request.
+        params = (
+            {
+                "state": "all",
+                "author_id": me["id"],
+                "created_before": request["note_created_at"],
+            }
+            if replay
+            else {"state": "opened", "author_id": me["id"]}
+        )
+        pool = [
+            (name, q, m, branch_thread(m.get("source_branch"), dep))
+            for name, q in ids.items()
+            for m in gl.paged(f"/api/v4/projects/{q}/merge_requests", params)
+            if isinstance(m, dict)
+            and (m.get("author") or {}).get("id") == me["id"]
+            and _positive(m.get("iid"))
+            and (
+                _open_at(m, cutoff)
+                and _earlier_branch(m.get("source_branch"), request.get("note_id"))
+                if cutoff is not None
+                else m.get("state") == "opened"
+            )
+        ]
+        threads = change_set_threads(start, [(t, q, m["iid"]) for _, q, m, t in pool])
         for name, q in ids.items():
             if name in found:
                 continue
-            # Live: the MRs open now. Replay: every MR of the bot account made
-            # before the note, kept only if it was open then.
-            params = (
-                {
-                    "state": "all",
-                    "author_id": me["id"],
-                    "created_before": request["note_created_at"],
-                }
-                if replay
-                else {"state": "opened", "author_id": me["id"]}
-            )
             mine = [
                 m
-                for m in gl.paged(f"/api/v4/projects/{q}/merge_requests", params)
-                if isinstance(m, dict)
-                and (m.get("author") or {}).get("id") == me["id"]
-                and _positive(m.get("iid"))
+                for n, _, m, t in pool
+                if n == name
                 and (
-                    (same_branch is not None and m.get("source_branch") == same_branch)
-                    or thread_branch(m.get("source_branch"), dep, pid, kind, iid)
-                )
-                and (
-                    _open_at(m, cutoff)
-                    and _earlier_branch(m.get("source_branch"), request.get("note_id"))
-                    if cutoff is not None
-                    else m.get("state") == "opened"
+                    t in threads
+                    or (same_branch is not None and m.get("source_branch") == same_branch)
                 )
             ]
             if mine:

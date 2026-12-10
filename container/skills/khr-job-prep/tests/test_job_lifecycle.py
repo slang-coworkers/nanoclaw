@@ -420,6 +420,82 @@ class LifecycleTests(unittest.TestCase):
             {"mergeRequestIid": 4, "sourceBranch": branch, "targetBranch": "main", "head": "b" * 40},
         )
 
+    # --- the change set spans the issue and every MR of it ----------------------------
+
+    def change_set(self, **req) -> dict:
+        """change_set_mrs over docs (project 7) and code (project 8), for issue 5 by default."""
+        repos = [
+            {"name": "docs", "projectPath": "grp/docs", "targetBranch": "main"},
+            {"name": "code", "projectPath": "grp/code", "targetBranch": "main"},
+        ]
+        base = {"kind": "issue", "project_id": 7, "iid": 5, "note_id": 9, "mode": "live"}
+        manifest = json.loads(self.f.manifest.read_text())
+        return prepare_job.change_set_mrs({**base, **req}, manifest, repos, self.gl)
+
+    @staticmethod
+    def branch(kind: str = "issue", iid: int = 5, note: int = 1) -> str:
+        req = {"project_id": 7, "kind": kind, "iid": iid, "note_id": note, "discussion_id": "d"}
+        return khrjob.topic_branch(req, "khrbot-production")
+
+    def test_branch_thread_names_the_request_thread(self) -> None:
+        dep = "khrbot-production"
+        self.assertEqual(khrjob.branch_thread(self.branch(), dep), "p7:issue:5")
+        self.assertEqual(khrjob.branch_thread(self.branch("mr", 3, 4), dep), "p7:mr:3")
+        forged = "codex/khrbot-khrbot-production-p7-i5-note-1-000000000000"
+        for branch in (forged, self.branch().replace("-p7-", "-p07-"), "feature/x", None):
+            with self.subTest(branch=branch):
+                self.assertIsNone(khrjob.branch_thread(branch, dep))
+        self.assertIsNone(khrjob.branch_thread(self.branch(), "khrbot-beta"))
+
+    def test_mr_request_continues_every_mr_of_the_issue_that_made_its_mr(self) -> None:
+        # Two requests on issue 5 opened !3 (docs) and later !4 (code), on two
+        # branches. A request on !3 continues both, as the source bot does.
+        self.gl.mr(3, self.branch(note=1), "a" * 40)
+        self.gl.mr(4, self.branch(note=2), "b" * 40, project=8)
+        found = self.change_set(kind="mr", iid=3)
+        self.assertEqual(found["docs"]["mergeRequestIid"], 3)
+        self.assertEqual(
+            found["code"],
+            {
+                "mergeRequestIid": 4,
+                "sourceBranch": self.branch(note=2),
+                "targetBranch": "main",
+                "head": "b" * 40,
+            },
+        )
+
+    def test_replay_mr_request_continues_the_companions_its_issue_made(self) -> None:
+        self.gl.mr(3, self.branch(note=1), "a" * 40, created_at="2026-11-18T00:00:00Z")
+        self.gl.versions[3] = [{"created_at": "2026-11-18T00:00:00Z", "head_commit_sha": "a" * 40}]
+        self.gl.mr(4, self.branch(note=2), "c" * 40, project=8, created_at="2026-11-19T00:00:00Z")
+        self.gl.versions[4] = [
+            {"created_at": "2026-11-19T00:00:00Z", "head_commit_sha": "b" * 40},
+            {"created_at": "2026-11-22T00:00:00Z", "head_commit_sha": "c" * 40},
+        ]
+        found = self.change_set(
+            kind="mr", iid=3, mode="replay-dry-run", note_created_at="2026-11-20T00:00:00Z"
+        )
+        self.assertEqual(found["docs"]["head"], "a" * 40)
+        self.assertEqual((found["code"]["mergeRequestIid"], found["code"]["head"]), (4, "b" * 40))
+
+    def test_issue_follow_up_continues_an_mr_made_on_a_member_mr(self) -> None:
+        # !4 was made for a request on !3, which issue 5 made: one change set.
+        self.gl.mr(3, self.branch(note=1), "a" * 40)
+        self.gl.mr(4, self.branch("mr", 3, 4), "b" * 40, project=8)
+        found = self.change_set()
+        self.assertEqual(found["docs"]["mergeRequestIid"], 3)
+        self.assertEqual(found["code"]["mergeRequestIid"], 4)
+
+    def test_mrs_of_another_change_set_are_not_continued(self) -> None:
+        # Issue 6's MR !3 and the MR !4 made for a request on it.
+        self.gl.mr(3, self.branch(iid=6), "a" * 40)
+        self.gl.mr(4, self.branch("mr", 3, 4), "b" * 40, project=8)
+        self.assertEqual(self.change_set(), {})
+        # A request on !4 reaches back to issue 6's MR, never to issue 5's.
+        self.gl.mr(5, self.branch(note=1), "c" * 40)
+        found = self.change_set(kind="mr", iid=4, project_id=8)
+        self.assertEqual(found["docs"]["mergeRequestIid"], 3)
+
     def test_replay_pins_target_as_of_the_note_and_reads_trusted_instructions_from_base(
         self,
     ) -> None:

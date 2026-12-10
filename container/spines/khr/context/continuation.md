@@ -1,6 +1,6 @@
 ## Follow-ups and continuations
 
-- An issue's follow-up commands continue that issue's change set, including the companion Draft MRs it already produced. Inspect and preserve the drafts and commits already present in the supplied worktrees.
+- A follow-up on an issue, or on any MR of its change set, continues that change set, including the companion Draft MRs it already produced. Inspect and preserve the drafts and commits already present in the supplied worktrees.
 - If the discussion refers to earlier work that is missing from the supplied revisions, report the missing files or MR context as a blocker for the work that depends on it, and still complete the independent work. Never recreate earlier drafts in place of missing context unless the request explicitly asks for a reconstruction.
 - If `targets.json` marks a repository as continuing an existing MR (`continues`: the MR, its source branch and head), the worktree starts at that MR's current head. The MR can be a draft or ready, and can be one the source bot opened before the cutover. Inspect its change set, preserve every commit at the pinned base, and add new commits on top. Never create a replacement branch, reset or amend earlier commits, or edit from the configured target branch instead. Never ask to change the MR's draft state, title or description.
 - A request on an MR that the bot account does not own starts a new change set from the target branch. Read the person's MR as context only; never build on or change their branch.
