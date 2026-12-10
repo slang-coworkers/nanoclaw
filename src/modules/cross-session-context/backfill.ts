@@ -35,6 +35,7 @@ import {
 } from './config.js';
 import { loadHotCandidates, selectEchoTargets, selectHotSessions, truncateEchoText } from './fan.js';
 import { mapConcurrent } from './parallel.js';
+import { isThreadScoped } from './scope.js';
 
 export const BACKFILL_LIMIT = 12;
 
@@ -141,6 +142,8 @@ export async function backfillSession(
 ): Promise<void> {
   try {
     if (session.thread_id !== null && isTaskThread(session.thread_id)) return;
+    // A thread-scoped group keeps each session's context inside its own thread.
+    if (await isThreadScoped(agentGroup.id)) return;
     const now = options.now ?? Date.now();
 
     const candidates = await loadHotCandidates(agentGroup.id, mg.id, now);

@@ -1047,10 +1047,13 @@ def check_judge_rules(rep, items, judge):
 # merge. It reports numbers, not rule states, so it never changes the status or the
 # exit code.
 
-# A path is a test file when a directory segment is `test` or `tests`, or the basename
-# matches one of these globs. The PR size-warning hook uses the same rule, so its
-# warning and this report count the same lines.
+# A path is a test file when a directory segment is `test` or `tests` or ends with
+# `unit-test` or `unit-tests`, or the basename matches one of these globs. The suffixes
+# take in unit-test directories such as Slang's tools/slang-unit-test/ but not test
+# harness sources such as tools/slang-test/. The PR size-warning hook uses the same
+# rule, so its warning and this report count the same lines.
 TEST_DIR_SEGMENTS = ("test", "tests")
+TEST_DIR_SUFFIXES = ("unit-test", "unit-tests")
 TEST_BASENAME_GLOBS = ("test_*", "*_test.*", "*.test.*", "*.spec.*")
 SIZE_LIMIT_LINES = 100
 
@@ -1084,10 +1087,11 @@ CODE_SPAN_RE = re.compile(r"(?<!`)(`+)(?!`).+?(?<!`)\1(?!`)")
 
 
 def is_test_path(path):
-    """True when `path` is a test file: a directory segment is `test` or `tests`, or the
-    basename matches `test_*`, `*_test.*`, `*.test.*` or `*.spec.*` (case-sensitive)."""
+    """True when `path` is a test file: a directory segment is `test` or `tests` or ends with
+    `unit-test` or `unit-tests`, or the basename matches `test_*`, `*_test.*`, `*.test.*` or
+    `*.spec.*` (case-sensitive)."""
     parts = path.split("/")
-    if any(seg in TEST_DIR_SEGMENTS for seg in parts[:-1]):
+    if any(seg in TEST_DIR_SEGMENTS or seg.endswith(TEST_DIR_SUFFIXES) for seg in parts[:-1]):
         return True
     return any(fnmatch.fnmatchcase(parts[-1], g) for g in TEST_BASENAME_GLOBS)
 
@@ -1361,7 +1365,8 @@ def build_volume(per_repo, since, until, problems, gate=None):
         "all": summarize_volume(pooled, [c for v in per_repo for c in v["closed"]], None if None in open_counts else sum(open_counts), since, until),
         "prs": [{k: v for k, v in p.items() if k != "scope"} for p in pooled],
         "definitions": {
-            "testFile": "a directory segment is test or tests, or the basename matches " + ", ".join(TEST_BASENAME_GLOBS),
+            "testFile": "a directory segment is test or tests or ends with unit-test or unit-tests, or the basename matches "
+            + ", ".join(TEST_BASENAME_GLOBS),
             "sizeLimitLines": SIZE_LIMIT_LINES,
             "fixRequestGate": gate.isoformat(timespec="seconds"),
             "windowStartsBeforeGate": since < gate,
