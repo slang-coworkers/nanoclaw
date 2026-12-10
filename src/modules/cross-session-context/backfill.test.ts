@@ -67,6 +67,12 @@ vi.mock('../../db/sessions.js', () => ({
   isTaskThread: (t: string | null) => typeof t === 'string' && t.startsWith('system:tasks'),
 }));
 
+/** Agent groups whose cross-session context is thread-scoped (scope.ts reads the DB). */
+let threadScoped = new Set<string>();
+vi.mock('./scope.js', () => ({
+  isThreadScoped: async (agentGroupId: string) => threadScoped.has(agentGroupId),
+}));
+
 const { backfillSession, BACKFILL_LIMIT } = await import('./backfill.js');
 const { ECHO_MAX_AGE_MS, HOT_SESSION_LIMIT } = await import('./config.js');
 
@@ -116,6 +122,7 @@ beforeEach(() => {
   targetHistory = [];
   missingMailboxes = new Set();
   brokenMailboxes = new Set();
+  threadScoped = new Set();
   siblings = {
     'sess-old': {
       root: { timestamp: iso(NOW - 50 * 60_000), content: chat('hello there') },
@@ -124,6 +131,22 @@ beforeEach(() => {
   };
   recentSessions = [sess('sess-old', 'mg-dm', null)];
   topLevelSession = recentSessions[0];
+});
+
+describe('backfillSession — thread-scoped group', () => {
+  it('seeds nothing and opens no sibling mailbox when the group keeps context inside each thread', async () => {
+    threadScoped = new Set(['ag-1']);
+    await backfillSession(AG, NEW_SESSION, DM_MG, { created: true, now: NOW });
+    await backfillSession(AG, COLD_SESSION, DM_MG, { created: false, now: NOW });
+    expect(written).toEqual([]);
+    expect(opened).toEqual([]);
+  });
+
+  it("another group's thread scope does not stop this group's backfill", async () => {
+    threadScoped = new Set(['ag-2']);
+    await backfillSession(AG, NEW_SESSION, DM_MG, { created: true, now: NOW });
+    expect(texts()).toEqual(['hello there', 'Hey Alex! I am Pete… tour?']);
+  });
 });
 
 describe('backfillSession — new session', () => {

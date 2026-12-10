@@ -3,7 +3,8 @@
 Each test runs the hook the way the runtimes do, with the PostToolUse JSON on stdin of
 `bash gate-pr-size.sh`, and a fake `gh` first on PATH. The fake records its arguments and
 prints a fixture of PR file pages through the hook's own `--jq` filter, as `gh api --paginate
---jq` does for every page, so the count is computed from real GitHub-shaped JSON.
+--jq` does for every page, so the count is computed from real GitHub-shaped JSON. For `gh pr
+list` it records the directory it ran in and prints a fixture list of PRs.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ import pr_size
 FAKE_GH = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$FAKE_GH_LOG"
 [ -n "${FAKE_GH_FAIL:-}" ] && { echo "HTTP 502: Bad Gateway" >&2; exit 1; }
+[ "$1 $2" = "pr list" ] && { printf 'in %s\\n' "$PWD" >> "$FAKE_GH_LOG"; cat "$FAKE_GH_PRS"; exit; }
 while [ $# -gt 0 ]; do [ "$1" = "--jq" ] && filter="$2"; shift; done
 jq -r "$filter" "$FAKE_GH_PAGES"
 """
@@ -33,6 +35,9 @@ CREATE = "cd /work/r && gh pr create --base main --title t --body-file /tmp/b.md
 # The tool_response shapes: Claude Code's Bash object, and a plain string.
 CLAUDE_RESPONSE = {"stdout": URL + "\n", "stderr": "", "interrupted": False}
 STRING_RESPONSE = f"Creating pull request for feature into main in o/r\n\n{URL}\n"
+# `gh pr create … 2>&1 | tail -2` can keep a gh notice and drop the URL (shader-slang/slang#14969).
+PIPED_RESPONSE = {"stdout": "  - See `gh event listen --help` for other event types.\n"
+                            "  - Event subscriptions are in preview and may change.\n", "stderr": ""}
 
 
 class PrSizeHookTest(unittest.TestCase):
@@ -46,17 +51,33 @@ class PrSizeHookTest(unittest.TestCase):
         os.chmod(os.path.join(bin_dir, "gh"), 0o755)
         self.log = os.path.join(tmp.name, "gh.log")
         self.pages = os.path.join(tmp.name, "pages.json")
+        self.prs = os.path.join(tmp.name, "prs.json")
+        self.tmp = tmp.name
+        self.set_prs()
         self.env = {k: v for k, v in os.environ.items() if k != "PR_SIZE_WARN_LINES"} | {
-            "PATH": bin_dir + os.pathsep + os.environ["PATH"], "FAKE_GH_LOG": self.log, "FAKE_GH_PAGES": self.pages}
+            "PATH": bin_dir + os.pathsep + os.environ["PATH"], "FAKE_GH_LOG": self.log, "FAKE_GH_PAGES": self.pages,
+            "FAKE_GH_PRS": self.prs}
 
     def set_pages(self, *pages: list[tuple[str, int, int]]) -> None:
         with open(self.pages, "w") as fh:
             fh.writelines(json.dumps([{"filename": n, "status": "modified", "additions": a, "deletions": d}
                                       for n, a, d in page]) + "\n" for page in pages)
 
-    def run_hook(self, response: object, command: str = CREATE, env: dict[str, str] | None = None) -> tuple[int, str]:
+    def set_prs(self, *prs: tuple[str, str]) -> None:
+        """The open PRs `gh pr list` returns, newest first, as (URL, head repository owner)."""
+        with open(self.prs, "w") as fh:
+            json.dump([{"url": u, "headRepositoryOwner": {"login": o}} for u, o in prs], fh)
+
+    def git_checkout(self, branch: str) -> str:
+        """A git checkout of `branch` under the temporary directory, as `<tmp>/repo`."""
+        repo = os.path.join(self.tmp, "repo")
+        subprocess.run(["git", "init", "-q", "-b", branch, repo], check=True)
+        return repo
+
+    def run_hook(self, response: object, command: str = CREATE, env: dict[str, str] | None = None,
+                 cwd: str = "/workspace/agent") -> tuple[int, str]:
         payload = {"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_input": {"command": command},
-                   "tool_response": response, "cwd": "/workspace/agent"}
+                   "tool_response": response, "cwd": cwd}
         proc = subprocess.run(["bash", SCRIPT], input=json.dumps(payload), capture_output=True, text=True,
                               env=self.env | (env or {}), check=False)
         return proc.returncode, proc.stderr.strip()
@@ -105,15 +126,60 @@ class PrSizeHookTest(unittest.TestCase):
         cc = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cc)
         self.assertEqual(pr_size.TEST_DIR_SEGMENTS, cc.TEST_DIR_SEGMENTS)
+        self.assertEqual(pr_size.TEST_DIR_SUFFIXES, cc.TEST_DIR_SUFFIXES)
         self.assertEqual(pr_size.TEST_BASENAME_GLOBS, cc.TEST_BASENAME_GLOBS)
         for path in ("tests/a.py", "a/test/b.c", "test_a.py", "a/b_test.go", "a/b.test.ts", "b.spec.js",
-                     "src/a.py", "testing/a.py", "contest.py", "test.py", "src/latest_x.py", "Tests/a.py"):
+                     "src/a.py", "testing/a.py", "contest.py", "test.py", "src/latest_x.py", "Tests/a.py",
+                     "tools/slang-unit-test/a.cpp", "a/unit-tests/b.cpp", "tools/slang-test/main.cpp",
+                     "tools/render-test/a.cpp", "tools/test-server/a.cpp", "src/unit-testing/a.cpp"):
             self.assertEqual(pr_size.is_test_path(path), cc.is_test_path(path), path)
 
     def test_no_pr_url_is_silent_and_reads_nothing(self) -> None:
         self.set_pages([("src/a.py", 500, 0)])
         response = {"stdout": "", "stderr": "pull request create failed: GraphQL: No commits between main and feature"}
         self.assertEqual(self.run_hook(response), (0, ""))
+        self.assertEqual(self.gh_calls(), [])
+
+    def test_a_piped_create_is_found_by_its_head_and_repo(self) -> None:
+        url = "https://github.com/shader-slang/slang/pull/14969"
+        self.set_prs(("https://github.com/shader-slang/slang/pull/14970", "someone"), (url, "Shader-Slang"))
+        self.set_pages([("source/a.cpp", 200, 17), ("tests/a.slang", 386, 0)])
+        command = ("gh pr create -R shader-slang/slang --head shader-slang:fix/issue-14917 --draft --title t "
+                   "--body-file /workspace/agent/tmp-14917/pr-body.md 2>&1 | tail -2")
+        code, err = self.run_hook(PIPED_RESPONSE, command=command)
+        self.assertEqual(code, 2)
+        self.assertIn(f"{url} changes 217 non-test lines", err)
+        calls = self.gh_calls()
+        self.assertEqual(calls[0], "pr list --head fix/issue-14917 --repo shader-slang/slang --json url,headRepositoryOwner")
+        self.assertTrue(calls[2].startswith("api --paginate repos/shader-slang/slang/pulls/14969/files"))
+
+    def test_without_head_or_repo_the_lookup_uses_the_branch_where_the_command_ran(self) -> None:
+        repo = self.git_checkout("fix/x")
+        self.set_prs((URL, "o"))
+        self.set_pages([("src/a.py", 150, 0)])
+        for command, cwd in ((f"cd {repo} && gh pr create --fill 2>&1 | tail -2", "/workspace/agent"),
+                             ("cd repo && gh pr create --fill | tail -2", self.tmp),
+                             ("gh pr create --fill | tail -2", repo)):
+            if os.path.exists(self.log):
+                os.remove(self.log)
+            code, err = self.run_hook(PIPED_RESPONSE, command=command, cwd=cwd)
+            self.assertEqual(code, 2, command)
+            self.assertIn(f"{URL} changes 150 non-test lines", err)
+            self.assertEqual(self.gh_calls()[:2], ["pr list --head fix/x --json url,headRepositoryOwner", f"in {repo}"])
+
+    def test_a_lookup_that_finds_no_pr_of_ours_is_silent(self) -> None:
+        self.set_pages([("src/a.py", 500, 0)])
+        piped = "gh pr create -R o/r --head me:fix/x --fill 2>&1 | tail -2"
+        self.assertEqual(self.run_hook(PIPED_RESPONSE, command=piped), (0, ""))
+        self.set_prs((URL, "someone-else"))
+        self.assertEqual(self.run_hook(PIPED_RESPONSE, command=piped), (0, ""))
+        self.assertEqual(self.run_hook(PIPED_RESPONSE, command=piped, env={"FAKE_GH_FAIL": "1"}), (0, ""))
+        self.assertEqual([c for c in self.gh_calls() if not c.startswith("in ")], [
+            "pr list --head fix/x --repo o/r --json url,headRepositoryOwner"] * 3)
+        os.remove(self.log)
+        for command in ('gh pr create -R o/r --head "$BR" --fill | tail -2', 'cd "$WT" && gh pr create --fill | tail -2',
+                        "cd /no/such/dir && gh pr create --head me:fix/x --fill | tail -2"):
+            self.assertEqual(self.run_hook(PIPED_RESPONSE, command=command), (0, ""), command)
         self.assertEqual(self.gh_calls(), [])
 
     def test_a_github_failure_is_silent(self) -> None:

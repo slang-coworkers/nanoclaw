@@ -115,7 +115,7 @@ esac
 
 # A PR-creating command and the PR it created (lib/created-pr.sh).
 if is_pr_create "$COMMAND"; then
-  PR_URL=$(created_pr_url "$RESPONSE")
+  PR_URL=$(created_pr_url "$RESPONSE" "$COMMAND" "$(echo "$INPUT" | jq -r '.cwd // empty' 2>/dev/null || true)")
   if [ -n "$PR_URL" ]; then
     REPO=$(printf '%s' "$PR_URL" | sed -E 's#^https://github\.com/([^/]+/[^/]+)/pull/.*#\1#')
     PR_NUM=$(printf '%s' "$PR_URL" | sed -E 's#.*/pull/([0-9]+)$#\1#')

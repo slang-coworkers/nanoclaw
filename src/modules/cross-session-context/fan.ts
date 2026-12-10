@@ -54,6 +54,7 @@ import {
   HOT_SESSION_LIMIT,
 } from './config.js';
 import { mapConcurrent } from './parallel.js';
+import { isThreadScoped } from './scope.js';
 
 /** Surface values that appear on the wire in echo.{surface}: the sibling-
  *  thread marker and the task-delivery marker (backfill's timeline surfaces
@@ -261,6 +262,8 @@ async function writeEcho(input: EchoFanInput, targetSessionId: string, content: 
 
 async function fanEcho(input: EchoFanInput): Promise<number> {
   if (input.sourceMessagingGroupId === null) return 0;
+  // Source and targets share the agent group: a thread-scoped group copies nothing.
+  if (await isThreadScoped(input.agentGroupId)) return 0;
   const candidates = await loadHotCandidates(input.agentGroupId, input.sourceMessagingGroupId);
   // A session never mixes privileges: an echo copies a person's words into the
   // target's context, so an open session's words do not reach a closed sibling.
