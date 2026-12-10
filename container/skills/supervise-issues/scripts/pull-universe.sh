@@ -821,8 +821,8 @@ for i, t in enumerate(threads):
 
     # Rehydrate disposition from the prior tick so scan.py's HUMAN_OWNED gate
     # fires on live data (pull-universe never populated this before → the gate
-    # always saw None and over-flagged). Current-tick disposition is agent-
-    # supplied later (§1a); the prior value is the durable carrier.
+    # always saw None and over-flagged). The tick supplies a new verdict through
+    # scan.py's input (SKILL.md Step 3); the prior value is the durable carrier.
     prior_snap = prior_state.get(thread, {}) if isinstance(prior_state, dict) else {}
     if isinstance(prior_snap, dict) and prior_snap.get("disposition"):
         chain["disposition"] = prior_snap["disposition"]
