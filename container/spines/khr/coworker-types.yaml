@@ -10,11 +10,42 @@
 # no internet tools. Its only network destinations are the model endpoint and
 # read-only GitLab through the credential gateway.
 
+khr-base:
+  abstract: true
+  project: khr
+  description: "The nanoclaw basics every khr worker needs: the universal invariants, workspace, memory and recall, invocation and ncl notes."
+  # khr types do not extend base-common. Its rules (the Decision table and
+  # Report formats), its chain-reporting context and its GitHub delivery markers
+  # are written for GitHub PR coworkers, and they conflict with the khr job
+  # contract: "cannot reproduce: stop", parking on a human question, 5-bullet
+  # reports up a chain. The composer appends rules along `extends` and cannot
+  # drop them, so khr takes only these pieces of base-common. When base-common
+  # gains an invariant or context file that applies to khr workers, add it here.
+  invariants:
+    - container/spines/base/invariants/principles.md
+    - container/spines/base/invariants/safety.md
+    - container/spines/base/invariants/truthfulness.md
+    - container/spines/base/invariants/scope.md
+    - container/spines/base/invariants/formatting.md
+    - container/spines/base/invariants/packages.md
+    - container/spines/base/invariants/gpu.md
+    - container/spines/base/invariants/clock.md
+  context:
+    - container/spines/base/context/workspace.md
+    - container/spines/base/context/recall.md
+    - container/spines/base/context/learnings.md
+    - container/spines/base/context/invocation.md
+    - container/spines/base/tool-instructions/ncl-group.md
+    - container/spines/base/tool-instructions/ncl-global.md
+  skills:
+    - base-nanoclaw
+    - codex-critique
+
 khr-common:
   abstract: true
   description: "You work on Khronos specification and tooling repositories hosted on a members-only GitLab; their content is confidential and never leaves this install."
   project: khr
-  extends: base-common
+  extends: khr-base
   identity: container/spines/khr/identity/spec-engineer.md
   invariants:
     - container/spines/khr/invariants/confidentiality.md
@@ -29,13 +60,8 @@ khr-common:
     - container/spines/khr/context/bounded-context.md
     - container/spines/khr/context/layout.md
     - container/spines/khr/context/install-scope.md
-  # base-common's rules (its Decision table and Report formats) are inherited
-  # and cannot be dropped: the composer appends rules along the extends chain.
-  # This fragment renders after them in the same `## Rules` section and takes
-  # precedence for every khr job. Two base rows broke parity with the source
-  # bot: "Cannot reproduce: stop" (it reads the code, fixes and adds a focused
-  # test) and "Build/verify fails twice: blocked" (a failed check alone never
-  # blocks a Draft MR, see invariants/completeness.md).
+  # The khr job rules are the only rule table a khr job sees (khr-base takes
+  # no rules from base-common).
   rules:
     - container/spines/khr/context/job-rules.md
   skills:
@@ -68,7 +94,7 @@ khr-writer:
 khr-fetcher:
   description: "You fetch reviewed, pinned public dependencies into the shared khr dependency cache on request from khr jobs. You never see Khronos content, hold no forge credentials, and never write anywhere except the shared cache."
   project: khr
-  extends: base-common
+  extends: khr-base
   identity: container/spines/khr/identity/fetcher.md
   invariants:
     - container/spines/khr/invariants/fetcher.md
@@ -83,7 +109,7 @@ khr-fetcher:
 khr-publisher:
   description: "You publish finished khr jobs: for each package khrbotnv sends, the deterministic publisher re-verifies it against GitLab, pushes the topic branch without force, keeps one Draft MR per branch and posts the job's note. You never write anything else, and you hold the install's only write-scoped key."
   project: khr
-  extends: base-common
+  extends: khr-base
   identity: container/spines/khr/identity/publisher.md
   invariants:
     - container/spines/khr/invariants/confidentiality.md

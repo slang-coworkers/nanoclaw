@@ -4,7 +4,7 @@ requires:
   coworkerTypes:
     - khr-writer
     - khr-common
-    - base-common
+    - khr-base
 agent:
   name: khrbotnv
   folder: khrbotnv
