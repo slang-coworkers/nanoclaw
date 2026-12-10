@@ -19,11 +19,18 @@ reviewed hosts, and the size limits come from the allowlist. Files are written
 to a temp name and renamed only after verifying, so a partial or tampered
 download never becomes a cache entry. Output: one JSON line per pin, then a
 summary.
+
+One run at a time: a run holds an exclusive lock on ``<root>/.fetch.lock`` for
+its whole duration, and a second run waits for it. Concurrent git fetches into
+one bare mirror collide on git's own lock files, and ``index.json`` updates
+would race.
 """
 
 from __future__ import annotations
 
 import argparse
+import contextlib
+import fcntl
 import json
 import os
 import shutil
@@ -128,9 +135,52 @@ def download(
             os.unlink(tmp)
 
 
+LOCK_NAME = ".fetch.lock"
+# Lock files that a killed `git fetch` can leave at the top of a bare mirror.
+GIT_LOCKS = ("shallow.lock", "FETCH_HEAD.lock", "packed-refs.lock", "config.lock", "HEAD.lock")
+
+
+@contextlib.contextmanager
+def cache_lock(root: Path):
+    """Hold the shared cache's writer lock; wait while another run holds it.
+
+    The orchestrator can run several fetches at once, one per job's pin request.
+    Unserialized, git fetches into the same bare mirror fail ("remove the file
+    manually to continue", "shallow file has changed since we read it") and
+    ``index.json`` loses updates. The wait is bounded by the holder's own per-pin
+    fetch and download time limits.
+    """
+    root.mkdir(parents=True, exist_ok=True)
+    fd = os.open(root / LOCK_NAME, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)  # closing the descriptor releases the lock
+
+
+def clear_stale_git_locks(mirror: Path) -> None:
+    """Remove git lock files that a killed fetch left in ``mirror``.
+
+    Call only under ``cache_lock``: no other fetch can be running, so any lock
+    file is stale. Without this, one fetch killed at its timeout makes every
+    later fetch into the same mirror fail.
+    """
+    for name in GIT_LOCKS:
+        p = mirror / name
+        if p.is_file() and not p.is_symlink():
+            p.unlink()
+    for dirpath, _dirs, files in os.walk(mirror / "refs", followlinks=False):
+        for name in files:
+            p = Path(dirpath) / name
+            if name.endswith(".lock") and p.is_file() and not p.is_symlink():
+                p.unlink()
+
+
 def fetch_git(root: Path, pin: dict[str, str], git_base: str) -> None:
     mirror = mirror_path(root, pin["repo"])
     env = clean_git_env()
+    clear_stale_git_locks(mirror)
     if not (mirror / "HEAD").exists():
         mirror.mkdir(parents=True, exist_ok=True)
         subprocess.run(
@@ -174,6 +224,9 @@ def fetch_git(root: Path, pin: dict[str, str], git_base: str) -> None:
             str(mirror),
             "fetch",
             "-q",
+            # No detached gc/maintenance: it would outlive the cache lock and
+            # rewrite shallow.lock while the next run fetches.
+            "--no-auto-maintenance",
             "--no-tags",
             "--upload-pack=git-upload-pack",  # ignore a repository-configured one
             "--depth",
@@ -206,6 +259,17 @@ def run(
     allow: dict[str, Any],
     git_base: str = "https://github.com",
     opener=None,
+) -> list[dict[str, Any]]:
+    with cache_lock(root):
+        return _run_locked(request, root, allow, git_base, opener)
+
+
+def _run_locked(
+    request: dict[str, Any],
+    root: Path,
+    allow: dict[str, Any],
+    git_base: str,
+    opener,
 ) -> list[dict[str, Any]]:
     results = []
     for entry in request.get("pins", [])[

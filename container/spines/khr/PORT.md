@@ -143,6 +143,7 @@ Behaviour follows the source harness's task-agent instructions (its job-root `AG
 
 Lego-specific:
 - `context/install-scope.md` overrides the base context for this install: GitLab is the only forge, the resumable record is local, there is no coworker chain, and `/codex-critique` is an optional second opinion. The runner seeds the `codex` MCP child for every session, so nothing needs configuring.
+- One deliberate addition to the source harness's rules: the Decision table row for API that the pinned headers do not define (draft companion changes in the header repositories, regenerated code, an integration profile, never a build switch in place of a feature). The source prompt has no such rule; on one replay the same model chose a default-off build option instead, which the shadow comparison ruled worse than the source bot's companion changes.
 - `khr-base` supplies the nanoclaw basics, picked from `base-common`: the universal invariants, workspace, memory (OKF), recall, invocation and ncl notes. khr types do not extend `base-common`, so its GitHub Decision table, Report formats, chain reporting and delivery markers never reach a khr worker; `context/job-rules.md` is the only rule table.
 - Install settings that the khr contract depends on (set once per install, on the host):
   - `ncl groups config update --id <khrbotnv group> --cross-session-context thread`: all khr jobs share one chat, and each job is its own thread. With the default (`conversation`), a new job is seeded with other jobs' messages and receives live copies of them.

@@ -210,6 +210,7 @@ class FetchTests(unittest.TestCase):
         base = Path(self.tmp.name)
         self.gh = base / "gh"
         src, self.sha = repo_with(base / "src", {"README": "headers\n"})
+        self.src = src
         (self.gh / "KhronosGroup").mkdir(parents=True)
         sh(
             base,
@@ -270,6 +271,74 @@ class FetchTests(unittest.TestCase):
             check=False,
         )
         self.assertNotEqual(push.returncode, 0)
+
+    def _req(self, sha: str) -> dict:
+        return {
+            "pins": [
+                {
+                    "kind": "git",
+                    "url": "https://github.com/KhronosGroup/SPIRV-Headers.git",
+                    "ref": sha,
+                }
+            ]
+        }
+
+    def test_runs_are_serialized_by_the_cache_lock(self) -> None:
+        import fcntl
+        import threading
+
+        self.root.mkdir(parents=True)
+        fd = os.open(self.root / fetch_deps.LOCK_NAME, os.O_RDWR | os.O_CREAT)
+        fcntl.flock(fd, fcntl.LOCK_EX)  # another run holds the cache
+        out: list = []
+        t = threading.Thread(
+            target=lambda: out.append(
+                fetch_deps.run(
+                    self._req(self.sha), self.root, ALLOW, git_base=f"file://{self.gh}"
+                )
+            )
+        )
+        t.start()
+        t.join(0.5)
+        self.assertTrue(t.is_alive(), "a second run must wait for the lock")
+        self.assertFalse(
+            (khrdeps.mirror_path(self.root, "KhronosGroup/SPIRV-Headers") / "HEAD").exists()
+        )
+        os.close(fd)  # the first run ends
+        t.join(30)
+        self.assertFalse(t.is_alive())
+        self.assertEqual(out[0][0]["status"], "fetched")
+
+    def test_stale_git_lock_from_a_killed_fetch_is_cleared(self) -> None:
+        first = fetch_deps.run(
+            self._req(self.sha), self.root, ALLOW, git_base=f"file://{self.gh}"
+        )
+        self.assertEqual(first[0]["status"], "fetched")
+        mirror = khrdeps.mirror_path(self.root, "KhronosGroup/SPIRV-Headers")
+        # A fetch killed at its timeout leaves git's lock files behind.
+        (mirror / "shallow.lock").write_text("")
+        (mirror / "refs" / "khr").mkdir(parents=True, exist_ok=True)
+        (mirror / "refs" / "khr" / "x.lock").write_text("")
+        (self.src / "README").write_text("headers 2\n")
+        sh(self.src, "git", "commit", "-q", "-am", "c2")
+        sha2 = sh(self.src, "git", "rev-parse", "HEAD")
+        sh(
+            self.src,
+            "git",
+            "push",
+            "-q",
+            str(self.gh / "KhronosGroup" / "SPIRV-Headers.git"),
+            "main",
+        )
+        again = fetch_deps.run(
+            self._req(sha2), self.root, ALLOW, git_base=f"file://{self.gh}"
+        )
+        self.assertEqual(again[0]["status"], "fetched", again)
+        self.assertFalse((mirror / "shallow.lock").exists())
+        index = json.loads((self.root / "index.json").read_text())
+        self.assertEqual(
+            index[f"git:KhronosGroup/SPIRV-Headers@{sha2}"]["status"], "fetched"
+        )
 
     def test_download_hash_mismatch_never_lands(self) -> None:
         url = next(iter(ALLOW["files"]))
