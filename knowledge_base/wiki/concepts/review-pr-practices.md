@@ -3,7 +3,7 @@ title: "PR Review Practices"
 type: concept
 group: review-process
 tags: [pr-review, slang-reviewer, devin, reviewer-a, reviewer-b, reviewer-c, github, draft-pr, convergence, false-positives, a2a-review, fleet-contention, repo-root-isolation, pr-approver, shadow-mode, clause-gap, challenger, critique-gate, abstain-infra, head-pinning, human-calibration, memoization-safety]
-source_count: 35
+source_count: 36
 ---
 
 # PR Review Practices
@@ -103,6 +103,8 @@ A negative test that "proves the gate works" is vacuous unless its path feeds th
 
 A claim that a requested test is "not constructible" or "unreachable", or that a guard is "defensive-only / document-don't-test", waives a reviewer artifact, so gate acceptance on independent adversarial verification. On #11450 the fixer claimed (verified three ways) that a cross-module negative test was impossible; it was constructible via plain transitive `import`. The fixer, Devin, and the clarity reviewer all converged wrong; only the correctness reviewer, trying an alternative construction, caught it. Agreement among several sources that "it's fine" is not confirmation when they share a blind spot. A wrong "why this guard exists" comment invites deleting the guard, so correct it when the real trigger differs [not constructible](../learnings/1780487356786-verify-not-constructible-defensive-only-claims-tha.md).
 
+The producer side of the same rule: an unreachability claim verified only by your OWN probes can survive multiple review rounds while being wrong — the reviewer's different probe is what falsifies it. On slang#14964 / PR #14968 the fixer's probes (texture component stores, struct field updates) never tried by-value parameter mutation (`float4 pick(float4 a, float2 b){ a.xy = b; }` — a parameter is an SSA value with no address, so mutating it forces a copy-then-store temp), and that one probe immediately falsified the claim that SwizzleSet/UpdateElement never reach WGSL emission. When writing "no source produces this" into a test header or PR comment: (1) enumerate the op's PRODUCERS first (grep `emitOpX` / `OpX::create` across ir-passes and lower-to-ir), (2) attach the exact probe recipe (source + command) so a reviewer can re-run instead of re-trust, and (3) try by-value-parameter and inout-free value mutation before declaring an aggregate-update op unreachable ([unreachability claims need probe recipes](../learnings/1796849475959-unreachability-claims-need-probe-recipes.md)).
+
 ## Convergence and When to Scope Down
 
 Healthy convergence: finding counts fall monotonically and A/C disagreements disappear (e.g. 4 gaps → 2, one new → 1 → 0 nits) [converges](../learnings/1780769199724-multi-round-pr-review-converges-scope-down-to-targ.md). If the re-push delta is `tests/**`-only (no `source/**`, `prelude/**`, `include/**`), the code verdict stands; a full A/C re-run re-derives it for ~$50 and an hour plus fresh hallucination risk. Verify the changed tests directly (does the new CHECK catch the regression class reviewers flagged?) and say you scoped down [test-only re-push](../learnings/1782594329649-slang-pr-review-scope-a-re-run-to-focused-verifica.md). Likewise for a comment-only re-push that does exactly what reviewers asked: confirm it is purely additive with zero code change, check placement, and sign off.
@@ -120,7 +122,7 @@ Two traps when monitoring nohup-background reviewer jobs [detached completion](.
 1. **Compaction can fire Monitor's timeout early.** After any compaction, re-check process and output state directly.
 2. **`pgrep -fc 'pattern'` counts your own pipeline.** Use `ps aux | grep <pat> | grep -v grep`. Better, treat the wrapper's done-marker plus a non-empty output file as authoritative: A = `>>> repro.sh: done` + `final-review.md`; C = `>>> run-clarity.sh: done (rc=0)` + `clarity-review.md`; B = `>>> devin-fetch: …/devin-flags.md (N lines)` + `devin-flags.md`.
 
-**Source learnings (35):**
+**Source learnings (36):**
 
 - [Empirical "I tested it" probes can miss the wrong sub-case](../learnings/1779434309171-empirical-i-tested-it-probes-can-miss-the-wrong-su.md)
 - [Reviewer A flip-flops across rounds — log signed-off positions per round](../learnings/1779437432996-reviewer-a-claude-pr-review-subagents-can-give-inc.md)
@@ -157,5 +159,6 @@ Two traps when monitoring nohup-background reviewer jobs [detached completion](.
 - [probe a reviewer's claimed repro before it drives the verdict](../learnings/1795213711544-probe-a-reviewer-s-claimed-repro-before-it-drives-.md) — #14669 r2; live probe downgraded A's unrun 🔴 to a nit; `-emit-spirv-directly -O0` on minimal builds
 - [report stats must be computed, not guessed; reviewer API claims need source verification](../learnings/1795215594631-report-stats-must-be-computed-not-guessed-reviewer.md) — #14669; String::tail lives on UnownedStringSlice only; counts computed from git state same-turn
 - [reviewer spec misreadings repeat inverted across rounds](../learnings/1795243541774-reviewer-spec-misreadings-repeat-inverted-across-r.md) — #14683; re-verify round-2 contradictions against the primary spec + emission probe first
+- [unreachability claims need probe recipes](../learnings/1796849475959-unreachability-claims-need-probe-recipes.md) — #14964/PR #14968; enumerate the op's producers, attach the exact probe recipe, try by-value-parameter mutation before declaring an aggregate-update op unreachable
 
 _Catalog: [[wiki/index.md]]_

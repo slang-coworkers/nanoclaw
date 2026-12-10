@@ -3,7 +3,7 @@ title: Metal backend — emit bugs, intrinsic-string codegen, argument buffers, 
 type: concept
 group: slang-backends
 tags: [metal, msl, emit, intrinsic-asm, texture, multisample, argument-buffer, precedence, dispatchmesh, repro, binding, register, groupshared, threadgroup, buffer-layout, texture-fence, read-write-texture, image-subscript]
-source_count: 25
+source_count: 26
 ---
 
 # Metal backend — emit bugs, intrinsic-string codegen, argument buffers, groupshared, read_write texture fences, and GPU-free repro
@@ -14,6 +14,7 @@ Metal backend bugs and the discipline for reproducing them without a Mac/GPU:
 
 - **Most Metal bugs are GPU-free reproducible**: `slangc -target metal` on Linux shows emit-time crashes and wrong emission; "Metal is CI-only" holds for runtime behaviour only. Defeat folding/hoisting with a runtime, single-use operand. Linux slang-test ignores `-mtl` and `-target metallib` lanes, so real-Metal evidence comes from the macOS CI job log.
 - **Texture-intrinsic emit lives in the core-module intrinsic-string layer** (`hlsl.meta.slang` `__intrinsic_asm` + `slang-core-module-textures.cpp`), not mainly in `slang-emit-metal.cpp`; fix it there and keep the emitter dumb. Contrast controls (color vs depth, MS vs non-MS) decide the scope; a sibling backend's arm often has the right guard.
+- **Metal MS-texture emission failures are compile errors, never runtime hangs** (MS `Load` coord cast, `GetDimensions` `get_width(0)`); a macOS GPU hang on MS textures points at slang-rhi's upload/clear path, not the emitted MSL (#14974).
 - **`__intrinsic_asm` arms are pasted with no cast**, so a Metal arm hard-coding a narrower type (`as_type<half>`, `as_type<ushort>`) silently changes the declared type; prefer `as_type<$TR>`.
 - **C-style-cast cases in `tryEmitInstExprImpl` dropped precedence parens** (`(T*)p->field`), a family bug; the repro needs an inlined single-use cast.
 - **The Metal argument-buffer tier is a runtime device capability**, not a compile-time choice: one portable struct compiles once and runs on both tiers.
@@ -42,6 +43,8 @@ Metal read/gather/GetDimensions emission lives in the core-module intrinsic laye
 Metal's `depth2d::gather` takes no component argument, but the `__texture_gather`/`__texture_gather_offset` Metal arms append `metal::component($n)` unconditionally, while the WGSL arm already omits the channel under `if (isShadow == 1)`; mirror that guard. **When triaging a per-target codegen bug, grep the other targets' arms of the same intrinsic.** Trap: the public `Gather` template's `isShadow` is a generation-loop variable (Cmp vs plain), not the texture's depth flavour, so the guard belongs inside `__texture_gather`'s per-target arm ([WGSL isShadow guard](../learnings/1786994230312-metal-depth-texture-gather-bug-wgsl-branch-already.md)).
 
 For MS `GetDimensions`, `TextureTypeInfo::writeGetDimensionFunctions()` hard-codes `metalMipLevel = "0"` across 6 sites; the mip-info overload is skipped for MS textures, so `includeMipInfo` stays 0 and the `"$1"` override never runs. The fix is `metalMipLevel = isMultisample ? "" : "0";`. The report named only `DepthTexture2DMS`; the `isMultisample` trigger shows only in the per-flavour control matrix ([GetDimensions get_width(0)](../learnings/1786994294348-metal-getdimensions-on-multisample-textures-emits-.md)).
+
+#14974 confirms those MS emission failures are compile-error-only, never a runtime GPU hang: the pre-#14971 missing `uint2` coord cast in the MS `Load` arm (`hlsl.meta.slang:5513-5545`, `"$c$0.read($1, uint($2))$z"`) fails Metal compilation (Metal 4 dropped the implicit int2→uint2 conversion), and MS `GetDimensions`' `get_width(0)` is likewise a compile error (#12588). The hang suspect in #14974 is instead slang-rhi's upload path: `DeviceImpl::createTexture` (src/metal/metal-texture.cpp:118-170) has no MS special-casing for initData — the staging texture reuses the 2DMultisample descriptor with StorageModeShared (Apple Silicon requires Private for MS), then replaceRegion and a blit copyFromTexture, both unsupported on MS, which needs a render-pass resolve [MS texture: emission vs slang-rhi upload](../learnings/1796861825268-metal-multisample-texture-emission-vs-slang-rhi-up.md). Repro trap: the generated capability tests under tests/generated/capabilities/texture/types/ still call the combined-vector `Load(int3)` overload, which lacks metal in its `[require]` (hlsl.meta.slang:5581) and fails with E36107 — a Metal MS repro must use the 2-arg `Load(int2, sample)`.
 
 The emitter pastes `__intrinsic_asm` text as-is and never inserts a cast (`emitIntrinsicCallExprImpl` in `slang-emit-c-like.cpp`), so a Metal arm with a narrower MSL type than the Slang declaration silently gives callers the narrower type: `float f16tof32(uint)` emits `as_type<half>(...)` (#13653) and `uint f32tof16(float)` emits `as_type<ushort>(...)`. Both compile cleanly and fail where MSL won't convert implicitly, such as the ambiguous `min(half, float)`. Vector overloads through `VECTOR_MAP_UNARY` are safe, because each element is assigned into the declared vector type ([narrower asm type](../learnings/1792075407123-metal-intrinsic-asm-can-emit-a-narrower-msl-type-t.md)).
 
@@ -93,7 +96,7 @@ Three Slang-specific facts shape the pass:
 
 Packed-vector conversions, layout-rule names, the ignored CB data-layout parameter (#13423) and the `ParameterBlock` matrix-layout bug (#13141) are on [Metal buffer element lowering](slang-backends-metal-buffer-lowering-and-layout-rules.md).
 
-**Source learnings (25):**
+**Source learnings (26):**
 - [Binding tests: zero-based indices pass (#12294)](../learnings/1790695616872-metal-binding-tests-zero-based-indices-can-pass-on.md) — index past earlier slots; avoid E39001.
 - [GPU-free repro + fold/hoist trap](../learnings/1788374380808-reproducing-metal-backend-bugs-locally-without-a-g.md) — single-use runtime operand.
 - [MS-texture emit bugs are multisample-general](../learnings/1786993599232-metal-ms-texture-emit-int2-read-coord-get-width-lo.md) — color controls.
@@ -119,3 +122,4 @@ Packed-vector conversions, layout-rule names, the ignored CB data-layout paramet
 - [-dump-ir ends before simplifyForEmit](../learnings/1793881673347-dump-ir-s-last-dump-is-before-simplifyforemit-a-co.md) — #14345 helper variant.
 - [Real-Metal evidence from macOS CI](../learnings/1793960493621-verify-a-merged-slang-metal-fix-with-real-metal-ev.md) — grep the job log.
 - [Flat tables via plain global struct](../learnings/1794015012510-metal-getting-flat-texture-sampler-tables-sdl3-fro.md) — SDL3; cbuffer reserves buffer(0).
+- [MS texture: emission fine, slang-rhi upload the hang suspect (#14974)](../learnings/1796861825268-metal-multisample-texture-emission-vs-slang-rhi-up.md) — createTexture has no MS initData path; generated capability tests call the metal-less `Load(int3)` overload (E36107).

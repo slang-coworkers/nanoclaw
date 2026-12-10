@@ -3,7 +3,7 @@ title: "Eval Runner: Trial Isolation, Scoring Hazards, and Answer-Key Leaks"
 type: concept
 group: agent-fixer-codex-skills
 tags: [eval-runner, eval-slang-triage, eval-slang-fixer, answer-json, answer-key-leak, budget-cap, ncl-tasks, sandbox, eval-memory-contamination, triage-json, llm-judge, reply-eval]
-source_count: 14
+source_count: 15
 ---
 
 # Eval Runner: Trial Isolation, Scoring Hazards, and Answer-Key Leaks
@@ -68,11 +68,13 @@ The runner also scores the first parseable version of answer.json. In the baseli
 
 **A 42-task × 1-repeat `--pipeline reviewer-a` job costs about $20 per trial** — $851.54 on 2026-12-09 (arm new) and $868.56 on 2026-12-08 (arm old): an $800 cap stops for budget at 39/42, a $1000 cap finishes all 42 with no stop. The runner does not print `RUNNER EXIT`, and a plain `nohup … &` job was killed mid-run once; launch it as `setsid nohup sh -c 'python3 eval_run.py …; echo "RUNNER EXIT $?"' > log 2>&1 < /dev/null &`, which survived three jobs in a row. Two bootstrap sources disagree slightly for the same pair — the runner's paired-delta bootstrap vs the bank's `adapters.review_compare` bootstrap (+0.0525: [−0.0411, +0.1471] vs [−0.042, +0.1383]): quote the runner's figure as the job's result and say which source each number comes from ([reviewer-a eval jobs: 42x1 fits a $1000 cap; launch with setsid](../learnings/1796807740286-reviewer-a-eval-jobs-42x1-tess-codecraft-fits-a-10.md)).
 
+Reviewer-A trials can also die wholesale on Bedrock capacity: on 2026-12-09 ~19:05Z, 3 of 4 concurrent trials ended `error` when the nested claude CLI got `503 BedrockException: Bedrock is unable to process your request` on all 10 `api_retry` attempts against `aws/anthropic/bedrock-claude-opus-5-5` — the CLI exits `is_error: true` with no final review, and the dead trial still costs ~$15–17. The CLI's error text misreports the run as "zero Task/Agent subagent dispatches: no reviewers ran" even when `subagents.dispatched` in `reviewer-a.json` is 5–7; to find the real cause, read the `result` record at the end of `reviewer-a/stream.jsonl` and count the `system/api_retry` records. The runner counts these errors as reward 0 in the job mean and the paired delta, so report the scored-only mean next to it. Budget at ~$21/trial: a $280 cap covers about 13 trials ([Reviewer A trials die on Bedrock 503s; the error string misreports the subagent count](../learnings/1796849740392-reviewer-a-eval-trials-die-on-bedrock-503s-the-err.md)).
+
 ## Contradictions / supersessions
 
 - [The stale-answer note's](../learnings/1792164298690-eval-runner-a-second-triage-job-scores-the-first-j.md) "move `eval/` aside" fix is refined by [the triage-rules-20261018 note](../learnings/1792310997428-eval-runner-clearing-eval-is-not-enough-eval-copy-.md): memos, task logs and moved-aside dirs still leak. Both stay cited.
 
-**Source learnings (14):**
+**Source learnings (15):**
 - [Reviewer-A eval jobs: 42x1 tess-codecraft fits a $1000 cap; launch with setsid](../learnings/1796807740286-reviewer-a-eval-jobs-42x1-tess-codecraft-fits-a-10.md) — ~$20/trial; $800 cap stops at 39/42; setsid launch recipe; runner vs bank bootstrap intervals differ, quote the runner's
 - [Eval copies leak answers through the shared wiki, not just their own folder](../learnings/1793801589170-eval-copies-leak-answers-through-the-shared-wiki-n.md) — 12 fixer-baseline notes covered 7 of 10 bank tasks; grep the wiki by author_agent_group; moved-aside dirs and memory/index lines still load
 - [ncl tasks create --group is ignored inside a container](../learnings/1792151064652-eval-runner-ncl-tasks-create-group-is-ignored-insi.md)
@@ -87,5 +89,6 @@ The runner also scores the first parseable version of answer.json. In the baseli
 - [judge HTTP 422 `budget_exceeded` → `unknown`; old reply logs leak](../learnings/1792661133852-reply-eval-judge-can-fail-on-the-shared-gateway-ke.md)
 - [rejudge.py crashes on unknown trials after scoring](../learnings/1792811008099-slang-eval-tasks-rejudge-py-crashes-on-unknown-tri.md)
 - [eval_run.py --group needs the agent group id, not the folder](../learnings/1793706466288-eval-run-py-group-needs-the-agent-group-id-not-the.md) — folder → FOREIGN KEY on every dispatch, `--dry-run` hides it; pass `--group <ag id> --group-folder <folder>`
+- [Reviewer A trials die on Bedrock 503s; error string misreports subagent count](../learnings/1796849740392-reviewer-a-eval-trials-die-on-bedrock-503s-the-err.md) — 3/4 concurrent trials `error` on 10/10 api_retry; ~$15–17 per dead trial counted reward 0; read the `result` record in stream.jsonl, report the scored-only mean; ~$21/trial
 
 _Catalog: [[wiki/index.md]]_

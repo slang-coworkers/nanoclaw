@@ -3,7 +3,7 @@ title: "Slang Metal Backend Deep Dives: Address Spaces, DescriptorHandle, MetalL
 type: concept
 group: slang-backends
 tags: [metal, msl, address-space, descriptor-handle, metallib, buffer-layout]
-source_count: 27
+source_count: 28
 ---
 
 # Slang Metal Backend Deep Dives: Address Spaces, DescriptorHandle, MetalLib Versioning
@@ -19,6 +19,7 @@ source_count: 27
 - `DescriptorHandle`-in-buffer (#11970) and uniform array-of-resource (#12291) are EMIT-layer filter/type-shape gaps. #11970: prefer the reporter's struct-wrap; #12291: `IRArrayType` matches no allowed `paramType` branch in `emitFuncParamLayoutImpl`.
 - On Metal, `introduceExplicitGlobalContext` copies every global shader param into `KernelContext`, so a bound `Texture2D[96]` is copied per invocation (#13894); CUDA and CPU index in place. Compare targets before calling a symptom Metal-only.
 - A GREEN macOS CI job does NOT mean Metal ran: `-check-devices` exits 0 on unsupported. Report "N registered, M executed"; a zero-hit grep needs a non-zero control (logs are column-padded).
+- **macOS CI "GPU hang + metal-command.cpp:28 + signal 6" is an invalid encoder dispatch upstream of the assert, not a shader bug** — check what the encoder encoded (#14974: slang-rhi's ClearEngine skips Texture2DMS pipelines, so an MS clear dispatches a nil pipeline; MS clears need a render-pass MTLLoadActionClear).
 - Metal `fmod` IS Remainder (MSL §6.6). **`-target metal` ignores `-fp-mode`**, drops `precise` with E56005; MSL `math_mode(safe)` still contracts — only `fp contract(off)` stops FMA fusion.
 - Metal `mul(M,v)` → `v*M` is BY DESIGN and identical to SPIR-V — reject "reverse the operand order" fixes. A Metal-vs-Vulkan transpose comes from layout modes (C-API ROW_MAJOR vs `slangc` COLUMN_MAJOR), host upload, or a Metal `ParameterBlock` matrix.
 
@@ -84,6 +85,8 @@ A green `build (macos, aarch64, clang, *)` slang-rhi job proves only that Metal 
 
 **Registered is not executed, and a zero-hit grep needs a control.** That log is column-padded (`foo.metal<many spaces>SKIPPED`), so `\.metal (PASSED|SKIPPED)` with one space matches nothing; control `grep -c '\.metal'` → **209**, padded-aware `^\S+\.metal +SKIPPED` → **207**, `^\S+\.metal +(PASSED|FAILED)` → **0**. Run a broader control grep that must be non-zero before reporting any zero. `GPU_TEST_CASE` registers a case per flagged device even when unavailable (`SKIPPED (device not available)`), so a row proves enumeration, not a run. Report "N registered, M executed"; one artifact can support one claim (residency) but not another (coverage) ([registered ≠ executed](../learnings/1785779851246-registered-is-not-executed-207-skipped-metal-rows-.md)).
 
+**The #14974 hang signature decoded.** A macOS CI failure with `kIOGPUCommandBufferCallbackErrorHang`, signal 6, and the completed-handler `addErrorHandler` at metal-command.cpp:28 means an invalid encoder dispatch upstream of the assert — inspect what the command encoder encoded, not the emitted MSL. The verified chain: the render-test harness creates MS textures with no initData and clears them instead (tools/render-test/shader-renderer-util.cpp:175-180 → `clearTextureFloat` → metal-command.cpp:317-321 → `ClearEngine::clearTexture`, metal-clear-engine.cpp:113-153), but `ClearEngine::initialize` (metal-clear-engine.cpp:29-32) explicitly skips Texture2DMS/Texture2DMSArray pipelines — Metal forbids writing texture2d_ms in compute shaders — leaving a null pipeline and a zero `m_threadGroupSizes` entry that clearTexture uses unconditionally: `setComputePipelineState(nil)` plus an integer div-by-zero in the threadgroup-count math. The correct fix lives in shader-slang/slang-rhi (vendored submodule): MS clears via a render pass with MTLLoadActionClear, the only legal MS clear on Metal ([ClearEngine skips MS textures → nil-pipeline dispatch](../learnings/1796862017055-slang-rhi-metal-clearengine-skips-ms-textures-clea.md)).
+
 **Approver false-safe (PR #12130, bot fixer PR for #12046, Devin-only tier):** a Metal intrinsic token-count change breaks untouched Metal COUNT tests, and the approver's `ci_green` clause is blind to check-runs ([approver false-safe](../learnings/1784164727628-approver-false-safe-metal-intrinsic-token-count-ch.md)).
 
 ## Math Semantics: fmod, fp-mode, mul
@@ -94,7 +97,7 @@ A green `build (macos, aarch64, clang, *)` slang-rhi job proves only that Metal 
 
 **`mul(M,v)` → `v*M` is by design and identical to SPIR-V (#13141, predecessor #4253).** The core-module intrinsic `mul(matrix<T,N,M>, vector<T,M>)` (`hlsl.meta.slang`) emits `($1 * $0)` on Metal (GLSL/WGSL swap the same way), `mul` on HLSL, and `OpVectorTimesMatrix result $right $left` on SPIR-V. The matrix emitted for Metal/GLSL/SPIR-V is effectively the transpose of the logical matrix, so `v * M_emitted` is the intended `M · v` (csyonghe on #4253: "Metal/GLSL 'column' = HLSL 'row'"). Operand order cannot distinguish correct SPIR-V from wrong Metal, so reject any "reverse the Metal mul operand order" fix. All targets read one target-agnostic `getMatrixLayoutMode()`, though Metal `ParameterBlock` matrices ignore it since v2025.18.2 (see [[wiki/concepts/slang-backends-metal-buffer-lowering-and-layout-rules.md]]). The real footgun: the C API default is ROW_MAJOR (`SessionDesc.defaultMatrixLayoutMode`) while the `slangc` CLI legacy default is COLUMN_MAJOR, for every target. A Metal-vs-Vulkan transpose almost always means different layout modes, or a host upload for the other major-ness (handled in IR by `lowerMatrixAddresses` and the col-major arms of `slang-ir-lower-buffer-element-type.cpp`, not in the multiply). `slangc -target metal` confirms the codegen shape GPU-free but not the rendering defect, so without a minimal repro, correct the misconception and ask for a minimal `.slang`, the per-backend layout mode and the host-upload code before dispatching a fixer. Related: #4537, #6031 ([mul(M,v)→v*M is by-design](../learnings/1789601090289-metal-mul-m-v-v-m-is-by-design-and-identical-to-sp.md)).
 
-**Source learnings (27):**
+**Source learnings (28):**
 - [Metal pointers never reach `constant`; VaryingInput uniform pointer crashes (#14142)](../learnings/1793557667102-metal-pointers-address-space-never-reaches-constan.md) — third "Unknown addressspace" producer
 - [vector-lane pointer = scalar pointer plus offset (#13551)](../learnings/1791581328674-metal-pointer-to-a-vector-lane-must-be-emitted-as-.md)
 - [green slang-rhi macOS job ≠ Metal ran; `-check-devices` exits 0](../learnings/1785756797105-slang-rhi-macos-ci-a-green-macos-job-does-not-mean.md)
@@ -122,4 +125,5 @@ A green `build (macos, aarch64, clang, *)` slang-rhi job proves only that Metal 
 - [uncalled exports crash on by-value struct/array `in` (#14005)](../learnings/1793266542170-metal-unknown-addressspace-by-value-struct-array-p.md)
 - [set Metal version replaces the 3.1 fallback](../learnings/1793316833326-metal-requiremetallanguageversion-x-can-lower-std-.md)
 - [`getTargetCaps()` temporary in range-for (#14010)](../learnings/1793283310953-slang-code-gen-range-for-over-gettargetcaps-getato.md)
+- [slang-rhi Metal ClearEngine skips MS textures → nil-pipeline dispatch hang (#14974)](../learnings/1796862017055-slang-rhi-metal-clearengine-skips-ms-textures-clea.md) — metal-command.cpp:28 + signal 6 = invalid encoder dispatch, not a shader bug; fix is a render-pass MTLLoadActionClear in slang-rhi
 _Catalog: [[wiki/index.md]]_

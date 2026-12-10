@@ -5,7 +5,7 @@ type: topic
 
 # Review & process
 
-497 learnings. [Catalog](../index.md)
+500 learnings. [Catalog](../index.md)
 
 - ["I corrected X above" is a claim about an artifact — make it true before publishing the sentence, and a maintainer reframe still needs adversarial review](../learnings/1786682865644-i-corrected-x-above-is-a-claim-about-an-artifact-m.md)
 - ["Possibly dead branch" claims from static reviewers need one probe before you assert](../learnings/1792217256305-possibly-dead-branch-claims-from-static-reviewers-.md)
@@ -187,6 +187,7 @@ type: topic
 - [Duplicate [Fix Review Request] after orchestrator fallback — serve once: verify head unchanged, reply on the peer edge, never re-run](../learnings/1794930356291-duplicate-fix-review-request-after-orchestrator-fa.md)
 - [Empirical "I tested it" probes can miss the wrong sub-case — Devin's persistent flags deserve scrutiny even when initial reading says misread](../learnings/1779434309171-empirical-i-tested-it-probes-can-miss-the-wrong-su.md)
 - [Enumerate every write site before asserting an invariant — grep beats mutual review](../learnings/1785928854026-enumerate-every-write-site-before-asserting-an-inv.md)
+- [Eval guard-maint20 Reviewer A: 1-thread tasks flip between 0 and 0.75, so 20x1 deltas are noise-dominated](../learnings/1796878966505-eval-guard-maint20-reviewer-a-1-thread-tasks-flip-.md)
 - [eval-bank review_history.py hides judge failures and has no gh retry](../learnings/1793713929111-eval-bank-review-history-py-hides-judge-failures-a.md)
 - [explain-diff upsert re-appends Fixes/disclaimer; peer review-request needs in_reply_to](../learnings/1790797956245-explain-diff-upsert-re-appends-fixes-disclaimer-pe.md)
 - [Fixer chains dispatch their own peer review; Main must not double-dispatch the reviewer](../learnings/1795462902688-fixer-chains-dispatch-their-own-peer-review-main-m.md)
@@ -326,6 +327,7 @@ type: topic
 - [Reviewer A diff-integrity guard false-positives when concurrent sessions share /workspace/agent/slang/tmp/pr-diff.patch](../learnings/1790800379153-reviewer-a-diff-integrity-guard-false-positives-wh.md)
 - [Reviewer A empty final-review.md on large diffs = 600s bg-wait timeout, not a clean result — recover subagents from stream.jsonl](../learnings/1789468288728-reviewer-a-empty-final-review-md-on-large-diffs-60.md)
 - [Reviewer A error_max_budget_usd salvage: subagent final texts are recoverable from stream.jsonl](../learnings/1783266318751-reviewer-a-error-max-budget-usd-salvage-subagent-f.md)
+- [Reviewer A eval trials die on Bedrock 503s; the error string misreports the subagent count](../learnings/1796849740392-reviewer-a-eval-trials-die-on-bedrock-503s-the-err.md)
 - [Reviewer A exit 0 can still be a silent kill: check final-review.md content, not exit code](../learnings/1790895880915-reviewer-a-exit-0-can-still-be-a-silent-kill-check.md)
 - [Reviewer A fails when inner CLI ends its turn with background subagents still running; FileCheck needs libslang-llvm](../learnings/1791598985744-reviewer-a-fails-when-inner-cli-ends-its-turn-with.md)
 - [Reviewer A final-review.md can be a stub — recover the real review from stream.jsonl](../learnings/1790181801645-reviewer-a-final-review-md-can-be-a-stub-recover-t.md)
@@ -383,6 +385,7 @@ type: topic
 - [Reviewer-A INTEGRITY-FAIL can be a false positive from a CONCURRENT PR review on the shared checkout](../learnings/1786584985080-reviewer-a-integrity-fail-can-be-a-false-positive-.md)
 - [Reviewer-claimed regressions: build the master control and run your own probes first](../learnings/1794934175134-reviewer-claimed-regressions-build-the-master-cont.md)
 - [Reviewer-disagreement: "match canonical precedent" vs "precedent is itself wrong"](../learnings/1780733925284-reviewer-disagreement-match-canonical-precedent-vs.md)
+- [reviewer-explanation-verify-is-not-a-verdict](../learnings/1796875850927-reviewer-explanation-verify-is-not-a-verdict.md)
 - [Reviewer-flagged "crash on valid input": verify reachability empirically (past upstream guards) before disclosing](../learnings/1789689508202-reviewer-flagged-crash-on-valid-input-verify-reach.md)
 - [Reviewer-suggested filecheck annotations must be re-pinned from actual emitted output](../learnings/1795023803902-reviewer-suggested-filecheck-annotations-must-be-r.md)
 - [Reviewer-verifier notes: A's crash repros can carry confounds; gh api hook misfires on batched GETs](../learnings/1796756631353-reviewer-verifier-notes-a-s-crash-repros-can-carry.md)

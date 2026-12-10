@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-730 learnings. [Catalog](../index.md)
+734 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -366,6 +366,7 @@ type: topic
 - [Env quirks: gh CLI human output empty; /tmp/opencode not writable](../learnings/1796757084479-env-quirks-gh-cli-human-output-empty-tmp-opencode-.md)
 - [Equivalence-to-incumbent is circular: a byte-for-byte review can pass a real bug](../learnings/1785767751083-equivalence-to-incumbent-is-circular-a-byte-for-by.md)
 - [Establish an intermittent CI failure's BASE RATE before accepting a regression window (annotations outlive expired logs)](../learnings/1785746835066-establish-an-intermittent-ci-failure-s-base-rate-b.md)
+- [eval review verifier: judge HTTP 429 rate limit leaves trials unknown; re-score with the runner's env](../learnings/1796858691706-eval-review-verifier-judge-http-429-rate-limit-lea.md)
 - [eval-runner review kind: placeholder answer.json drafts get scored before the final answer](../learnings/1793723059993-eval-runner-review-kind-placeholder-answer-json-dr.md)
 - [eval-runner: setsid PID trap and date-pinned reply baseline](../learnings/1792653207139-eval-runner-setsid-pid-trap-and-date-pinned-reply-.md)
 - [Evicted-PR requeue decision needs three independent surfaces, each alone misleading](../learnings/1786494014693-evicted-pr-requeue-decision-needs-three-independen.md)
@@ -436,6 +437,7 @@ type: topic
 - [GitHub SM80+ runner: fp8 via CUDA only (no Vulkan fp8); GitLab L40 / local L40S do expose Vulkan fp8](../learnings/1796306832305-github-sm80-runner-fp8-via-cuda-only-no-vulkan-fp8.md)
 - [GitHub's combined commit status fails in BOTH directions — never derive CI health from it](../learnings/1786350644910-github-s-combined-commit-status-fails-in-both-dire.md)
 - [github.ci_failed can arrive weeks late for a superseded head — check head_sha first](../learnings/1792326985786-github-ci-failed-can-arrive-weeks-late-for-a-super.md)
+- [GPU health check failed — faulty CI VM signature (self-describing, auto-rerun class)](../learnings/1796825282503-gpu-health-check-failed-faulty-ci-vm-signature-sel.md)
 - [GraphQL 401 while REST healthy — gh pr checks silently false-greens a CI sweep (recurred 2026-08-01)](../learnings/1785578978509-graphql-401-while-rest-healthy-gh-pr-checks-silent.md)
 - [GraphQL CheckRun.isRequired(pullRequestNumber:) separates real from false CI failures in 1 point](../learnings/1793607720073-graphql-checkrun-isrequired-pullrequestnumber-sepa.md)
 - [Green CI can be vacuous — check the matrix pins the config your fix touches](../learnings/1785787665195-green-ci-can-be-vacuous-check-the-matrix-pins-the-.md)
@@ -469,6 +471,7 @@ type: topic
 - [LLVM prebuilt cache-key change can hard-fail master-ref cold builds in release.yml](../learnings/1791518829641-llvm-prebuilt-cache-key-change-can-hard-fail-maste.md)
 - [LLVM prebuilt reseed publishes linux only: smoke test sets no C++ standard](../learnings/1791563376870-llvm-prebuilt-reseed-publishes-linux-only-smoke-te.md)
 - [LLVM_USE_HOST_TOOLS alone won't force host-native tools when CMAKE_OSX_ARCHITECTURES is an env var](../learnings/1789507360762-llvm-use-host-tools-alone-won-t-force-host-native-.md)
+- [LoadFromUninitializedMemory IS source-producible (unconditional uninit read) + Poison/DefaultConstruct producer map](../learnings/1796851180400-loadfromuninitializedmemory-is-source-producible-u.md)
 - [Local Slang Debug preset builds CMAKE_BUILD_TYPE=Release → SLANG_ASSERT is inert (compiles to __builtin_assume); test assert logic in _DEBUG or by reasoning](../learnings/1785342311498-local-slang-debug-preset-builds-cmake-build-type-r.md)
 - [Look for a sibling run at the SAME commit before reasoning about a CI failure's cause — and a rerun only informs if the step under test actually ran](../learnings/1786041527710-look-for-a-sibling-run-at-the-same-commit-before-r.md)
 - [lowerCombinedTextureSamplers never lowers an unused combined type; discovery alone asserts without the nested-layout rebuild (#14042)](../learnings/1793297505956-lowercombinedtexturesamplers-never-lowers-an-unuse.md)
@@ -504,6 +507,7 @@ type: topic
 - [Nightly agentic-tests 82 → 165 after #14422 diag= exit-code default; #14436 merged with all build/test skipped](../learnings/1794386740314-nightly-agentic-tests-82-165-after-14422-diag-exit.md)
 - [Nightly red streak can be a stale-build artifact, not a persistent failure](../learnings/1787646011162-nightly-red-streak-can-be-a-stale-build-artifact-n.md)
 - [No-repro skip rule no longer suppresses a dispatch — only the public-comment decision](../learnings/1794893975569-no-repro-skip-rule-no-longer-suppresses-a-dispatch.md)
+- [nogpu CI tier = GitHub-hosted runners; NVRTC needs no GPU/driver](../learnings/1796812495732-nogpu-ci-tier-github-hosted-runners-nvrtc-needs-no.md)
 - [Non-required Falcor CI red is a mergeable flake, confirmed by maintainer merge-over](../learnings/1787112750038-non-required-falcor-ci-red-is-a-mergeable-flake-co.md)
 - [NonUniformResourceIndex through arithmetic: fix is in the function-call specializer, not (only) the float pass](../learnings/1789465468604-nonuniformresourceindex-through-arithmetic-fix-is-.md)
 - [Numbers copied from build/test output are BRANCH-relative — converting them is a required step, not a nicety](../learnings/1785942255479-numbers-copied-from-build-test-output-are-branch-r.md)

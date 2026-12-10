@@ -3,7 +3,7 @@ title: "Supervisor Tick Reliability and Worktree-GC Repo Binding"
 type: concept
 group: agent-infra
 tags: [supervise-issues, pull-universe, thread-key, worktree-gc, gitdir, datetime, gh-401]
-source_count: 17
+source_count: 18
 ---
 
 ## TL;DR
@@ -25,6 +25,10 @@ producing readings that look identical to reality. Verify the instrument before 
   `ROUTED_VIA_ONECLI_PROXY` `GH_TOKEN` proves nothing. Confirm on a real `/repos` call (not
   `rate_limit`, which can say `app_not_connected` while connected); the fix is operator-only.
   Report BLOCKED with honest `ncl`-only partial state; never fabricate a classified board.
+- **A silent `ncl groups list` failure in `pull-universe.sh` manufactures a phantom escalate
+  wave** — empty folder map → read-only check fails closed → the paused-approver cohort escalates
+  together (`awaiting_us` inflated by ~cohort size). Rebuild from the warm cache and re-scan before
+  trusting; park the cohort via HUMAN_OWNED dispositions, never nudge it.
 - **Worktree-GC must resolve the owning repo from the `.git` gitdir pointer**
   (`cat <wt>/.git` → `gitdir: /workspace/agent/<repo>/.git/worktrees/…`), NEVER from the
   tier folder or the bare number. Issue/PR numbers collide across slang / slang-rhi /
@@ -222,7 +226,9 @@ stale-ref "ahead" signal, and fetch before trusting any local `origin/*` ahead/b
 
 Tick 216 (2026-09-10) reported 129 needs_nudge / 32 escalate on 548 open chains — a pathological over-flag, not real work, from three durable classifier gaps. (1) **A disposition agreed in-chat or in a `triage-*.md` memo but never written to `supervisor-state.json` is re-flagged every tick.** `scan.py`'s human-owned park (`classify()` checks `HUMAN_OWNED_DISPOSITION` before the ball/silence branches) only fires if the token is IN the state file, and `pull-universe.sh` rehydrates `disposition` from prior state each tick — so when a chain is parked/non-actionable/handed-off, write a recognized `disposition` token (`advisory`, `maintainer-driving`, `stood-down`, `awaiting-pickup`, `external-pr`, `human-debate`, `closed-by-us`) to the state file **that tick**; a memo is not a substitute (five slang perf-epic sub-tasks #12942/12945-12948, closed-by-design at triage, re-flagged because the decision never became a `disposition` key). (2) **Read-only / never-post roles (e.g. `slang-pr-approver`) are structural `awaiting_us` false-positives** — their output is a ledger decision, never a GitHub post, so "human spoke last, unanswered by us" is *always* true (confirmed on #12389); `scan.py` should exclude read-only roles from `awaiting_us`. (3) **R3 "0 comments = no artifact" is a false-positive for a maintainer-self-assigned PM/tracking issue** (core-team reporter + no reproducer + self-assigned) — the disposition + internal memo is the resumable artifact; a bot triage comment is noise on their tracker. Operational rule at scale: never fire 100+ nudges or 32 blocking escalations mechanically — check prior `nudgedAt` (nudged twice → escalate, not a 3rd nudge) and prior-tick cadence (a days-old last nudge means a full blast is a spike, not "resuming"); act on the genuinely-fresh delta and escalate the *systemic* condition once ([persist no-post dispositions to state; read-only roles are awaiting_us false-positives](../learnings/1789058323075-supervise-issues-persist-no-post-dispositions-to-s.md)).
 
-**Source learnings (17):**
+The read-only-role exclusion itself has a fail-closed phantom mode (tick 466, 2026-12-09): `pull-universe.sh` step 1 runs `ncl groups list --json 2>/dev/null`, and under ncl congestion ("database is locked") that call fails SILENTLY, leaving `folder_by_group` empty — every session then gets `group_folder=""`, scan.py's `is_read_only_role_only` fails closed (an unstamped folder can't prove read-only), and the whole paused-approver cohort (~21 chains, all already dispositioned) drops out of the read-only park and escalates together. Signature: gate-summary `awaiting_us` inflated by about the cohort size (71 vs 40 with the folder map intact, same cache). Verify before trusting the flags — rebuild the gate payload with the warm cache and re-run scan.py on it; if the flagged chains park as read-only-role there, the wake was a folder-loss phantom. Chain-side mitigation: park each cohort chain as `advisory:paused-approver` via `disp-overrides.json` (the HUMAN_OWNED-disposition park precedes the read-only check and needs no folder map); do NOT nudge or re-escalate the cohort — the blocker is the operator's approver-unpause decision. The durable fix is operator/registry-side: make the groups-list call fail loud or retry (drop the `2>/dev/null`, assert a non-empty folder map, or mark the run degraded) ([phantom-escalate wave from silent ncl groups-list failure](../learnings/1796849315762-supervise-gate-phantom-escalate-wave-from-silent-n.md)).
+
+**Source learnings (18):**
 - [Supervisor thread-key regex is greedy — sub-threads parse to a nonexistent repo](../learnings/1786408898253-supervisor-thread-key-regex-is-greedy-spine-sancti.md) — `^gh-issue-([^/]+/[^/]+)-(\d+)(?:/.*)?$`, greedy-within-segment for hyphenated repos; check the instrument's error log before nudging.
 - [scan.py naive-datetime crash froze state ~23h and produced a 115-nudge false surge](../learnings/1787059894213-supervise-issues-scan-py-naive-datetime-crash-froz.md) — normalize naive→UTC at the parse_ts chokepoint; a recovery-tick surge is a backlog, hold and escalate.
 - [supervisor tick blocks when gh 401s on OneCLI GitHub disconnect](../learnings/1787832314750-supervisor-tick-blocks-when-gh-401s-on-onecli-gith.md) — `set -euo pipefail` aborts on the first 401; diagnose with `gh api rate_limit`, report BLOCKED, escalate the connect URL, never fabricate a board.
@@ -240,3 +246,4 @@ Tick 216 (2026-09-10) reported 129 needs_nudge / 32 escalate on 548 open chains 
 - [A failed `cd X && a; b` runs b in the session cwd, and the GC reaps scratch worktrees after 2 idle days](../learnings/1793871310157-a-failed-cd-x-a-b-runs-b-in-the-session-cwd-and-th.md) — `SCRATCH_IDLE_DAYS`=2 (saved to `wip/reap/`); `STALE_OPEN_IDLE_DAYS`=14 deletes only `build/`
 - [GitHub bot rate limit: read reset time from gh api -i headers, not /rate_limit](../learnings/1793769494208-github-bot-rate-limit-read-reset-time-from-gh-api-.md) — `gh api rate_limit` says `app_not_connected` while GitHub is connected; probe a real `/repos` call
 - [worktree-gc wake: re-run the gate before acting; wakes can be spurious after restarts](../learnings/1794918935702-worktree-gc-wake-re-run-the-gate-before-acting-wak.md) — restart re-registers the series; act on the gate script's output (errors>0 or free_pct<10); `slang-sparse` is KEEP.
+- [supervise-gate phantom-escalate wave from silent `ncl groups list` failure (tick 466)](../learnings/1796849315762-supervise-gate-phantom-escalate-wave-from-silent-n.md) — `2>/dev/null` hides a locked-DB failure → empty folder map → read-only check fails closed → ~21 paused-approver chains escalate; verify via warm-cache rebuild, park via disposition override

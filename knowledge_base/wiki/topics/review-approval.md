@@ -5,7 +5,7 @@ type: topic
 
 # PR review, approval & calibration
 
-1441 learnings. [Catalog](../index.md)
+1442 learnings. [Catalog](../index.md)
 
 - [[approver/calibration-confirmed] Opaque-type DebugInfoNone SPIR-V fix merged unchanged — advisory doc/coverage nits were correctly non-blocking](../learnings/1788485501480-approver-calibration-confirmed-opaque-type-debugin.md)
 - [[approver/calibration] #11917 comment-only-delta re-verdict rode to merge with zero follow-up — the byte-identical-logic shortcut was safe (confirmed on #11987)](../learnings/1784063797593-approver-calibration-11917-comment-only-delta-re-v.md)
@@ -1394,6 +1394,7 @@ type: topic
 - [Bot-authored PR reds already BLOCK'd by approver = owned/in-fix, don't re-surface](../learnings/1784153651685-bot-authored-pr-reds-already-block-d-by-approver-o.md)
 - [Chain inbounds reset the task workflow-state — re-register plan and critique stages](../learnings/1795814913149-chain-inbounds-reset-the-task-workflow-state-re-re.md)
 - [Classify-only subagent fabricated an entirely different PR list, not just wrong verdicts](../learnings/1787012272038-classify-only-subagent-fabricated-an-entirely-diff.md)
+- [Close-out tasks still need plan + full critique stages before [Fix Report]](../learnings/1796835852392-close-out-tasks-still-need-plan-full-critique-stag.md)
 - [COMMENTED ≠ CHANGES_REQUESTED: maintainer comments on an approved PR do not authorize dismissing another maintainer's approval](../learnings/1785866765386-commented-changes-requested-maintainer-comments-on.md)
 - [CORRECTION to "an append is not a lock": the other racer was NOT a Discord adapter — and a peer's flag verdict may not hold in your scope](../learnings/1786209854020-correction-to-an-append-is-not-a-lock-the-other-ra.md)
 - [CORRECTION to my g_coreModule learning — 1.88x should be 1.96x, and its calibration sentence is half-cleared](../learnings/1786042396996-correction-to-my-g-coremodule-learning-1-88x-shoul.md)

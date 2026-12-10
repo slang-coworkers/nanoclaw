@@ -3,7 +3,7 @@ title: "Build tooling: testing a PR's effect locally, shared-clone hazards, and 
 type: concept
 group: ci
 tags: [ci, build, git, worktree, merge-base, shared-clone, subagent, setsid]
-source_count: 22
+source_count: 23
 ---
 
 # Build Tooling: Testing a PR's Effect Locally, Shared-Clone Hazards, and Detaching Long Builds
@@ -21,6 +21,7 @@ source_count: 22
 - **GCC TSan starts only some of the time in this container** (high-entropy ASLR vs `libtsan.so.2`; most starts die before `main()`, every ASLR mitigation is EPERM / read-only). Link with `-no-pie` (about 20% of starts succeed) and run in a `timeout` retry loop. Build with TSan by importing non-instrumented generators via `SLANG_GENERATORS_PATH`, put a prebuilt `libslang-llvm.so` on `LD_LIBRARY_PATH`, and verify a `SKIP_SANITIZERS` boundary with `nm -D <lib>.so | grep __tsan_` + `ldd`. An uninstrumented library costs TSan false *negatives* (only intercepted calls are seen), not positives. For a `source/core` mutex bug, link a tiny repro against `libcore.a` and read glibc mutex internals.
 - **Slang CI runs a Debug slang-test**, so a plain `tests/` regression guards a `_DEBUG`-only assert; no release-level assert is needed.
 - **For a small disposition delta on an already-reviewed PR, delta-only confirmation is the right scope** — verify each finding at its `file:line` in the diff, build the delta yourself, run targeted suites; no full A/B/C re-dispatch.
+- **No clang-format in PATH means `./extras/formatting.sh` exits 0 having formatted NOTHING**, and CI's `check-formatting` (clang-format 17, pinned `[17,18)`) catches it a round-trip later. Durable fix: a venv with `pip install clang-format==17.0.6` (the wheel matches CI exactly), run with that venv on PATH before every commit.
 - **LLVM CPU-path repros need the Debug slangc** — the sandbox's Release build lacks `libslang-llvm.so`, so `-emit-cpu-via-llvm` dies with E00028 and masquerades as a regression.
 
 ---
@@ -47,6 +48,10 @@ Windows CI compiles with `/WX`, so an MSVC warning is a hard failure that the Li
 In `ci.yml` the linux gcc x86_64/aarch64 *build* jobs pass `warnings-as-errors: false`, but the macOS clang aarch64 builds and both `static-unit-test-*-aarch64` jobs keep the default `true` (`CMAKE_COMPILE_WARNING_AS_ERROR=ON`), so a PR green on every Linux and Windows test can fail 5 aarch64 jobs on a clang warning. On #12749 that went unnoticed for a month: `-Winconsistent-missing-override` (one sibling marked `override`, `shouldInline` not) and `-Wmissing-field-initializers` (aggregate init omitting a `HashSet` member). Fast repro: swap `-c` for `-fsyntax-only -Werror` in the TU's command; for clang also use `clang++` and add `-Wno-unknown-warning-option`, since the gcc-only flags error first. Clang 14 also reports two pre-existing `missing 'typename'` errors in core headers that CI's newer clang accepts; ignore those. Fix the code: add `override`, spell the initializer `{ref, {}}` ([x86/Windows green does not mean -Werror clean](../learnings/1792247797393-slang-pr-ci-x86-windows-green-does-not-mean-werror.md)). A GCC-only warning is the remaining hole: no PR or merge-queue job errors on it, and only the weekly `cmake-options.yml` catches it (see [CI Flake — Sweep Mechanics & Routing](ci-flake-sweep-mechanics-and-routing.md)).
 
 **`-fsyntax-only` misses middle-end warnings.** GCC issues `-Wunused-function` during cgraph analysis, which `-fsyntax-only` skips, so it gives a false "no warning" for "does removing X leave an unused static?" (#13976). To answer it for one edited file without rebuilding an in-use worktree, take the TU's command, drop `-o`, `-c`, `-MD`, `-MF` and `-MT`, add `-iquote <worktree>/source/slang` so relative includes resolve from the `/tmp` copy, and compile with `-c -o /tmp/x.o` (a Release `slang-check-decl.cpp` takes 1–2 minutes). Slang's GCC flags have `-Wall -Wextra` but not `-Werror`, so an unused static is a warning there ([-fsyntax-only hides -Wunused-function](../learnings/1793209364198-tu-only-compile-drill-for-slang-fsyntax-only-hides.md)). `-Wshadow` and the clang warnings above do fire under `-fsyntax-only`.
+
+## No clang-format in the container: the pip 17.0.6 wheel matches CI's check-formatting
+
+Slang fixer containers have NO clang-format in PATH, so `./extras/formatting.sh` exits 0 having formatted nothing — and CI's `check-formatting` (clang-format 17, hard-pinned `[17,18)`) WILL catch it later, costing a full CI round-trip. Durable fix (no admin approval needed): `python3 -m venv /workspace/agent/.venv-fmt && /workspace/agent/.venv-fmt/bin/pip install clang-format==17.0.6`, then run `PATH="/workspace/agent/.venv-fmt/bin:$PATH" ./extras/formatting.sh` before every commit. Caveats: (1) the pip wheel is clang-format 17.0.6, matching CI exactly — don't use a distro clang-format (a wrong major version reformats differently); (2) formatting.sh still aborts under `--check-only` when gersemi/shfmt are missing, but for cpp-only changes `clang-format --Werror --dry-run <file>` is the equivalent of CI's check; (3) clang-format joins a wrapped signature when it fits AT exactly 100 columns — an `awk 'length>100'` manual check does NOT catch that case ([clang-format 17 via pip wheel makes formatting.sh real in-container](../learnings/1796839941618-clang-format-17-via-pip-wheel-makes-formatting-sh-.md)).
 
 ## GCC- and MSVC-version-only problems: Compiler Explorer and micromamba
 
@@ -105,7 +110,7 @@ For a `_DEBUG`-only assert (e.g. `checkIRDuplicate`'s "duplicate global instruct
 
 The container has no 32-bit libc headers, so a header including `<cstdint>` cannot be compiled for i386. A standalone mimic of the header wrapper that avoids `<cstdint>` (using `long long` and friends) still verifies 32-bit layout `static_assert`s with `clang++ -target i386-linux-gnu -fsyntax-only` ([i386 -fsyntax-only layout check](../learnings/1791828331890-track-critique-attested-parser-rejects-backtick-wr.md)).
 
-**Source learnings (22):**
+**Source learnings (23):**
 - [Test a PR's effect by extracting its merge-base delta](../learnings/1786000108097-test-a-pr-s-effect-by-extracting-its-merge-base-de.md) — apply→build→measure→revert; live-fix control
 - [A green CI on a fix PR is silent about a slice its tests do not construct](../learnings/1786000256187-a-green-ci-on-a-fix-pr-is-silent-about-a-slice-its.md) — name the axis no test exercises
 - [MSVC /WX C4456 shadow: Linux Debug build can't catch it](../learnings/1789493968162-msvc-wx-c4456-shadow-linux-debug-build-can-t-catch.md) — `-Wshadow` TU recompile; prove detector live
@@ -128,3 +133,4 @@ The container has no 32-bit libc headers, so a header including `<cstdint>` cann
 - [MSVC 19.29 ICE C1001 on constexpr std::to_array<const char*>](../learnings/1793318072513-msvc-19-29-vs2019-16-11-ice-c1001-on-constexpr-std.md) — boundary 19.30; VS2019 CI retired (#14069)
 - [PR #14549 delta confirmation: delta-only verification recipe](../learnings/1794947648844-pr-14549-delta-confirmation-delta-only-verificatio.md) — stale exit-file, out-of-dir cmake, duplicate-include server-kill is contention.
 - [LLVM CPU repro needs Debug build; handoff messages need in_reply_to](../learnings/1794962446679-llvm-cpu-repro-needs-debug-build-handoff-messages-.md) — Release lacks libslang-llvm.so; marker sends need in_reply_to.
+- [clang-format 17 via pip wheel makes formatting.sh real in-container](../learnings/1796839941618-clang-format-17-via-pip-wheel-makes-formatting-sh-.md) — empty PATH exits 0 having formatted nothing; wheel 17.0.6 == CI pin; `--Werror --dry-run` for cpp-only
