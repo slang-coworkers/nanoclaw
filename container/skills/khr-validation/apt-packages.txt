@@ -13,8 +13,12 @@
 # compilers, python3/venv/pip, node) are not repeated here.
 # clang-format 22.1.x and the pinned Python overlay come from
 # requirements-toolchain.txt instead (installed offline by setup_toolchain.py).
+#
+# One deliberate addition beyond the source harness: ripgrep, which Vulkan-Docs'
+# own writing check (config/CI/check_writing.py) runs as `rg`.
 
 silversearcher-ag
+ripgrep
 bubblewrap
 python3-lxml
 python3-networkx

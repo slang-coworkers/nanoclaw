@@ -11,7 +11,7 @@ Tools are under `/app/skills/khr-validation/scripts/`, which is read-only. If a 
 
 ## Toolchain (once per job, before any check)
 
-The image carries the CPU-only baseline (`apt-packages.txt`): compilers, CMake/Ninja, Python, asciidoctor/AsciiDoc, JRE and jing, xsltproc, `ag`, the Vulkan loader.
+The image carries the CPU-only baseline (`apt-packages.txt`): compilers, CMake/Ninja, Python, asciidoctor/AsciiDoc, JRE and jing, xsltproc, `ag`, `rg` (for Vulkan-Docs' `config/CI/check_writing.py`), the Vulkan loader.
 
 The pinned overlay comes from `requirements-toolchain.txt`: clang-format 22.1.x, pyparsing 3.3.2, beautifulsoup4. Install it offline into the job's dependency root, through the wrapper:
 
