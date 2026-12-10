@@ -140,8 +140,11 @@ describe('composed-document byte parity', () => {
       //
       // Moved a twelfth time when the resident `/onecli-gateway` instruction gained
       // its GitHub partial-coverage paragraph (two lines in every composed doc).
-      'base-common': 'ff3beca45864bc48',
-      'base-common.persona': '0106f21d45c3f85e',
+      //
+      // Moved a thirteenth time when Report formats gained the `PR stack` rule and
+      // the `[Triage handoff]` brief its `Size` field.
+      'base-common': '807e89421203f092',
+      'base-common.persona': 'eb09d79e5a7d5256',
       // `main`/`main.persona` are absent by design, not omission: their bytes depend
       // on sibling-branch skills under CI's composed-state merge (header). The
       // standalone values the content phase produced — a107cc5eae0f5a3b and
@@ -149,8 +152,8 @@ describe('composed-document byte parity', () => {
       // the emitted `Connecting external accounts` section — are
       // preserved as the goldens on disk and asserted by `anchor-retarget.test.ts`,
       // which compares golden to golden and so holds in both states.
-      default: '110dba32cbb9760d',
-      'default.persona': 'b05db1626bea5a86',
+      default: 'fdc82f9d1ee56cf9',
+      'default.persona': 'f96da3d135a3fd77',
     };
 
     const actual: Record<string, string> = {};
