@@ -316,6 +316,7 @@ The host forwards these `.env` variables into agent containers via Docker `-e` f
 | `CLAUDE_CODE_EFFORT_LEVEL` | Reasoning effort |
 | `CODEX_MODEL`, `CODEX_MODEL_PROVIDER` | Codex model config |
 | `CODEX_REASONING_EFFORT` | Codex reasoning level |
+| `CODEX_TURN_TIMEOUT_MS` | Hard ceiling for one Codex turn, in ms (default 300000, 5 min). Raise it on an install whose turns run long builds |
 
 ### OneCLI Credential Proxy
 

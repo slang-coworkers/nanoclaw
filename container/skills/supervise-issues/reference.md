@@ -26,8 +26,8 @@ from the universe (the #11802 incident: invisible for days because its session w
 bundled `scripts/pull-universe.sh` which calls `ncl` + `gh` for every chain deterministically:
 
 ```bash
-bash scripts/pull-universe.sh --state memory/supervisor-state.json \
-  | python3 scripts/scan.py > scan-out.json
+bash scripts/pull-universe.sh --state memory/supervisor-state.json > payload.json
+python3 scripts/scan.py < payload.json > scan-out.json
 ```
 
 This eliminates the sampling gap — every `gh-issue-*` session is fetched and classified. Closed
@@ -112,10 +112,11 @@ glance whether it is live or parked-and-why.
 | `triaged: awaiting-pickup` | triage posted, nobody has picked it up | "triaged <date>; no owner yet" | tracked-parked; nudge if very old |
 | `closed-by-us` | we self-resolved (audit "no change", wontfix-after-analysis) | "audit/analysis terminal — closed by us" | terminal → `_archived` |
 
-Persist each no-PR chain under its `gh-issue-…` key with `{disposition, githubArtifactUrl,
-lastObservedActivity}`. Terminal (`closed-by-us`) chains move to `_archived` with a one-line
-reason + the comment URL. Invariant: every routed+triaged issue is in the in-flight set OR
-`_archived`, never absent from both.
+Record a disposition through scan.py's input (SKILL.md Step 3, *Declining a nudge row*); scan.py
+persists it under the chain's `gh-issue-…` key with `dispositionAt`, `githubArtifactUrl` and
+`lastObservedActivity`. A PR-bearing chain the tick parks takes the same dispositions. Terminal
+(`closed-by-us`) chains move to `_archived` with a one-line reason + the comment URL. Invariant:
+every routed+triaged issue is in the in-flight set OR `_archived`, never absent from both.
 
 **Self-stop dispositions expire.** `scan.py` stamps each disposition with `dispositionAt` (kept
 while the text is unchanged; a new, changed or legacy unstamped one is stamped at that tick). A
