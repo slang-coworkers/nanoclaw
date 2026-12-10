@@ -46,7 +46,7 @@ INPUT (stdin), a JSON object:
         ],
         "our_last_push": "2026-06-20T..Z"|null,           # newest commit/push on the PR branch BY US
         "pending_ask_user": false,                        # an open ask_user_question for this thread?
-        "disposition": "active:human-debate"|...|null     # agent-supplied for no-PR chains (§1a), optional
+        "disposition": "active:human-debate"|...|null     # the tick's verdict (SKILL.md Step 3), optional
      }, ...
   }
 }
@@ -953,6 +953,8 @@ def run(payload):
         # Refresh the durable snapshot — preserve prior bookkeeping fields
         # (nudgedAt, postmortem, etc.) the LLM/other steps maintain.
         snap = dict(prior)
+        # lastState only feeds the next delta. A tick's verdict reaches scan.py as
+        # `disposition`; lastState is never read as one, so it is always overwritten.
         snap["lastState"] = state
         snap["lastActivityAt"] = last_by_us
         snap["lastPrState"] = (chain.get("pr") or {}).get("state")
