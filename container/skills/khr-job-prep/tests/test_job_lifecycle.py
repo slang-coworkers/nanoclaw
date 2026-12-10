@@ -486,6 +486,22 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(found["docs"]["mergeRequestIid"], 3)
         self.assertEqual(found["code"]["mergeRequestIid"], 4)
 
+    def test_a_merged_mr_still_links_the_mrs_made_on_it(self) -> None:
+        # Issue 5 made !3; a request on !3 made !4. !3 merged: an issue
+        # follow-up continues !4 alone, live and in a replay after the merge.
+        self.gl.mr(
+            3, self.branch(note=1), "a" * 40, state="merged",
+            created_at="2026-11-18T00:00:00Z", merged_at="2026-11-19T00:00:00Z",
+        )
+        self.gl.mr(4, self.branch("mr", 3, 4), "b" * 40, project=8,
+                   created_at="2026-11-18T12:00:00Z")
+        self.gl.versions[4] = [{"created_at": "2026-11-18T12:00:00Z", "head_commit_sha": "b" * 40}]
+        for mode in ("live", "replay-dry-run"):
+            with self.subTest(mode=mode):
+                found = self.change_set(mode=mode, note_created_at="2026-11-20T00:00:00Z")
+                self.assertEqual(list(found), ["code"])
+                self.assertEqual(found["code"]["mergeRequestIid"], 4)
+
     def test_mrs_of_another_change_set_are_not_continued(self) -> None:
         # Issue 6's MR !3 and the MR !4 made for a request on it.
         self.gl.mr(3, self.branch(iid=6), "a" * 40)

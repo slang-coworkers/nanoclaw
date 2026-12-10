@@ -430,18 +430,12 @@ def change_set_mrs(
             made = branch_thread(mr.get("source_branch"), dep)
             if made is not None:
                 start.add(made)
-        # Live: the bot account's MRs open now. Replay: every MR of the bot
-        # account made before the note, kept only if it was open then and made
-        # for an earlier request.
-        params = (
-            {
-                "state": "all",
-                "author_id": me["id"],
-                "created_before": request["note_created_at"],
-            }
-            if replay
-            else {"state": "opened", "author_id": me["id"]}
-        )
+        # Every MR of the bot account links its threads, merged or closed ones
+        # too: a merged MR still joins the MRs made on it to its change set. A
+        # replay sees only MRs made before the note, for an earlier request.
+        params: dict[str, Any] = {"state": "all", "author_id": me["id"]}
+        if replay:
+            params["created_before"] = request["note_created_at"]
         pool = [
             (name, q, m, branch_thread(m.get("source_branch"), dep))
             for name, q in ids.items()
@@ -450,20 +444,24 @@ def change_set_mrs(
             and (m.get("author") or {}).get("id") == me["id"]
             and _positive(m.get("iid"))
             and (
-                _open_at(m, cutoff)
-                and _earlier_branch(m.get("source_branch"), request.get("note_id"))
-                if cutoff is not None
-                else m.get("state") == "opened"
+                cutoff is None
+                or _earlier_branch(m.get("source_branch"), request.get("note_id"))
             )
         ]
         threads = change_set_threads(start, [(t, q, m["iid"]) for _, q, m, t in pool])
         for name, q in ids.items():
             if name in found:
                 continue
+            # Only an open MR is continued: open now, or in a replay open at the note.
             mine = [
                 m
                 for n, _, m, t in pool
                 if n == name
+                and (
+                    _open_at(m, cutoff)
+                    if cutoff is not None
+                    else m.get("state") == "opened"
+                )
                 and (
                     t in threads
                     or (same_branch is not None and m.get("source_branch") == same_branch)
