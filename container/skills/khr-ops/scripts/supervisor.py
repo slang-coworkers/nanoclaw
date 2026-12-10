@@ -74,12 +74,21 @@ STOP_GRACE = 20
 STATUS_EVERY = 30
 # The exit code of a preflight refusal: the unit does not restart on it.
 PREFLIGHT_EXIT = 3
-# The only judge.configOverrides keys allowed in khr-ops: model settings. The
-# judge's no-tools capability gate is the barrier between it and everything a
-# process in khr-ops can reach (the install's data/, with the host's ncl
-# socket), so no override that could change what the judge may do is accepted.
+# The only judge.configOverrides keys allowed in khr-ops: model settings, and
+# the endpoint. The judge's no-tools capability gate is the barrier between it
+# and everything a process in khr-ops can reach (the install's data/, with the
+# host's ncl socket), so no override that could change what the judge may do is
+# accepted. `openai_base_url` only says where codex sends its model requests
+# (codex does not read OPENAI_BASE_URL), and the judge's gateway identity
+# reaches the inference host and nothing else.
 JUDGE_OVERRIDE_KEYS = frozenset(
-    {"model", "model_reasoning_effort", "model_reasoning_summary", "model_verbosity"}
+    {
+        "model",
+        "model_reasoning_effort",
+        "model_reasoning_summary",
+        "model_verbosity",
+        "openai_base_url",
+    }
 )
 
 

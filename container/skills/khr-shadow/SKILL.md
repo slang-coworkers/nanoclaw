@@ -94,7 +94,7 @@ One JSON file, install-local, **outside the repository checkout**. `stateDir` an
 | `maxObjectBytes` | the largest object snapshot copied from the repository cache for one diff, default 4 GiB |
 | `thresholds` | see "Match rules" |
 | `directGitLab` | `true` skips the gateway guard. Tests only; khr-ops refuses it. Not in the policy digest |
-| `judge` | `enabled` (default true), `codex` (the codex binary, default `codex`; the command around it is fixed), `timeoutSeconds` (600), `maxAttempts` (2), `maxPromptBytes` (200000), `configOverrides` (extra `key=value` passed as `-c`, e.g. the model), `envPassthrough` (extra environment variable names passed to the judge) |
+| `judge` | `enabled` (default true), `codex` (the codex binary, default `codex`; the command around it is fixed), `timeoutSeconds` (600), `maxAttempts` (2), `maxPromptBytes` (200000), `configOverrides` (extra `key=value` passed as `-c`, e.g. the model, or `openai_base_url` for an OpenAI-compatible inference host: codex does not read `OPENAI_BASE_URL`), `envPassthrough` (extra environment variable names passed to the judge) |
 
 ## Pairing
 

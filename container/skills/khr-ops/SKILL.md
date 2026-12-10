@@ -40,7 +40,7 @@ khr-ops starts nothing (no intake, no khr-shadow, no judge) unless every GitLab 
 - no `NO_PROXY` sends the GitLab host around the proxy;
 - `SSL_CERT_FILE`, the gateway CA (`caFile`), is a non-empty file;
 - no config of the mode sets `directGitLab` (tests only);
-- in shadow mode, khr-shadow's `judge.configOverrides` sets only model settings (`model`, `model_reasoning_effort`, `model_reasoning_summary`, `model_verbosity`), even with the judge off: anything else could give the judge a tool (see "Not covered").
+- in shadow mode, khr-shadow's `judge.configOverrides` sets only model settings (`model`, `model_reasoning_effort`, `model_reasoning_summary`, `model_verbosity`) and the endpoint (`openai_base_url`), even with the judge off: anything else could give the judge a tool (see "Not covered").
 
 If a check fails it logs `preflight-refused` with the reasons (never a proxy URL) and exits **3**. The unit does not restart on 3 (`RestartPreventExitStatus=3`): fix the env file or the config, then start it again. The launcher runs the same checks on the host before `docker run` (`check` shows the reasons). It also checks the network: it must be **internal**, and `gateway.host` must be the gateway container's name, one of its aliases or its address on it. So even a child that ignored its proxy could not reach GitLab. These refusals exit 3 too. A docker query that fails (the daemon or the gateway container not up yet) exits 2, and the unit retries.
 
