@@ -1,7 +1,7 @@
 ---
 type: project
 name: project_13747_remove_unused_setfunctypeintorequirementdecl
-description: "slang#13747 (jhelferty-nv filed 10-19; reassigned to saipraveenb25 10-21, labels Autodiff/Office-Sai): delete dead SemanticsDeclHeaderVisitor::setFuncTypeIntoRequirementDecl (no callers since #9808) + its only-user helper addModifiersForParamPassingMode once #13406 lands. #13406 merged 10-22, so it is unblocked. 10-28 16:37Z the assignee saipraveenb25 asked @nv-slang-bot to open the PR, → draft PR #13976 (R1 APPROVE), PARKED on saipraveenb25 review + cloneModifiers answer; one-shot rechase-13747-review-b9fe fired 2026-11-04 with no change; asked operator whether to ping."
+description: "slang#13747 (jhelferty-nv filed 10-19; reassigned to saipraveenb25 10-21, labels Autodiff/Office-Sai): delete dead SemanticsDeclHeaderVisitor::setFuncTypeIntoRequirementDecl (no callers since #9808) + its only-user helper addModifiersForParamPassingMode once #13406 lands. #13406 merged 10-22, so it is unblocked. 10-28 16:37Z the assignee saipraveenb25 asked @nv-slang-bot to open the PR, → PR #13976 (R1 APPROVE). TERMINAL 2026-12-09: #13976 squash-merged by saipraveenb25 (52e33d24d8), issue auto-closed. cloneModifiers follow-up offer left unanswered."
 metadata:
   node_type: memory
   type: project
@@ -68,3 +68,11 @@ session `grtb8h`.
 and no human comments on the issue or PR since 10-28 17:45Z. Checks: 6 pass, 54 skipped. CI run 40732468787 has been `waiting` on the human approval
 gate since 10-28. The fixer session `grtb8h` is active (container stopped) and was last active 10-28 17:42. Nothing was posted to GitHub. I asked the
 dashboard on the canonical thread whether to ping saipraveenb25. **No new timer armed**; next step depends on the operator's answer or a webhook.
+
+**2026-12-09 ~17:00–19:53Z, TERMINAL — MERGED.** Maintainer jkwak-work asked on the PR to "resolve the merge conflict and rebase to master branch"
+(prcomment-7558665958). The fixer rebased `fix/issue-13747` cleanly onto master `c99061e6da` (GitHub's CONFLICTING was context drift), force-pushed
+`0ab8fab0ec` → `5a36c729b8`, refreshed the explanation comment (issuecomment-6475618103), and marked its TODO comment complete. Full debug build +
+targeted slang-test green at the rebased head (fixer's claim). Someone else flipped the PR non-draft. saipraveenb25 then APPROVED at head
+(pullrequestreview-6265516097: "Looks good. We should continue removing unused methods.") and squash-merged it as `52e33d24d8` on master; issue #13747
+auto-closed. The fixer cleaned up worktree, sentinel and local branch, and folded its memory. **Chain closed.** Loose end: the fixer's `cloneModifiers`
+follow-up offer (issuecomment-7559620746) went unanswered before merge — no action unless a maintainer asks.

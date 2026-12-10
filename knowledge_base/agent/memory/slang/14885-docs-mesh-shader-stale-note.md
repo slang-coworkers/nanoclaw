@@ -38,8 +38,8 @@ DXIL+SPIR-V+Metal; PR history #11512/#11543/#11544/#9316/#12885). Our own chain'
   verdict before the final Fix Report. Human review / ready-flip only after that; ready-flip goes to
   the weekly undraft list (no per-PR ask).
 - **12-08 19:53Z head update:** PR head advanced to `f026c6728055cb58`. The note now reads:
-  "Slang support for mesh shaders is currently experimental. See the [Metal](a2-02-metal-target-specific.md#mesh-shader-support)
-  and [SPIR-V](a2-01-spirv-target-specific.md#supported-hlsl-features-when-targeting-spirv)
+   "Slang support for mesh shaders is currently experimental. See the [Metal](https://github.com/shader-slang/slang/blob/master/docs/user-guide/a2-02-metal-target-specific.md#mesh-shader-support)
+   and [SPIR-V](https://github.com/shader-slang/slang/blob/master/docs/user-guide/a2-01-spirv-target-specific.md#supported-hlsl-features-when-targeting-spirv)
   target-specific notes for usage." Both anchors verified present on the branch. Updated explanation
   HTML: `/workspace/inbox/a2a-1796759592737-33kn5z/2026-12-08-shader-slang-slang-pr14934-mesh-shader-experimental.html`.
 - **12-08 19:53Z final Fix Report:** fixed. 1 file, +4/−1. Docs-only: `git diff --check` PASS,

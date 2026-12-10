@@ -1,0 +1,15 @@
+---
+type: chain
+description: shader-slang/slang #14964 — WGSL emitter used var (never let) for function-local SSA temporaries; WebKit counted them against the 8192-byte function-variable limit. TERMINAL 2026-12-09: fixed by draft PR #14968 (let via canEmitAsLet).
+tags: [slang, wgsl, triage, webkit, safari]
+---
+
+# #14964 WGSL: temporaries always `var`, never `let` — Safari 8192-byte function-variable limit
+
+- **Issue:** https://github.com/shader-slang/slang/issues/14964 (author albertrodriguezclo, external human — NOT a bot filing)
+- **Canonical thread:** `gh-issue-shader-slang/slang-14964`
+- **State:** triage COMPLETE 2026-12-09 16:37 UTC — REPRODUCED on master c99061e6 (513 `var`, 8196 B > 8192, byte math matches issue exactly). Root cause confirmed: `emitVarKeywordImpl` default branch slang-emit-wgsl.cpp:896-899, no `let` path except atomic CAS (#13918). Triage posted on issue (comment 7558479717) with `bot-fix` instructions; `reproduced` label + Issue Type Bug applied. **Parked: waiting for a maintainer fix request** (`bot-fix` label or `@nv-slang-bot fix` → fix_requested webhook is the wake). Recommended fix (triager's approach A): emit `let` for function-local non-IRVar SSA temps in the default branch; keep `var` for IRVar, phi temps (eliminatePhis:310), and the no-initializer default-init path (slang-emit-c-like.cpp:3659, invalid WGSL as `let`). Mirrors #14132's mechanism.
+- **TERMINAL 2026-12-09 20:38 UTC — fixed, bot-side chain complete.** Draft PR https://github.com/shader-slang/slang/pull/14968 (head 1dd5da2fc1, branch fix/issue-14964, `Fixes #14968`→#14964, 5 files +134/−17): `canEmitAsLet` guard in `emitVarKeywordImpl` (Approach A) + fixer's own SwizzleSet/UpdateElement declare-then-store catch. Reviews: peer APPROVE_WITH_NITS (8 findings, all applied), codex PLAN/CODE/OUTPUT approve. Tests: repro 513var→513let/0var (0 B, naga-VALID), tests/wgsl 203/203 incl. new regression test, full suite 16471/16492 (21 failures proven pre-existing A/B). PR→session mapping live (sess-1796840809486-tbbncs). **Ready-flip pending** (weekly-list policy — not P0/P1/regression, no undraft ask). Human action: review/merge #14968; CI run 48396932478 re-dispatched.
+- **Claim:** `WGSLSourceEmitter::emitVarKeywordImpl` (slang-emit-wgsl.cpp, master c99061e6 L891-899) emits `var` for every non-IRVar SSA temporary; WebKit's GlobalVariableRewriter counts only `var` against WGSL's 8192-byte function-space limit, so unrolled/inlined kernels fail pipeline creation in shipping Safari (Chrome/Tint doesn't check). Reporter's fix direction: emit `let` for single-assignment non-IRVar, non-block-param values.
+- **Quality:** exceptionally well-prepared report (named function, sha, WebKit source link, minimal repro with byte math: 512×vec4+1×u32 = 8196 > 8192). Related: #13902 / fix PR #14132 (same limits for private-space `static const` arrays).
+- **Full triage report:** [14964-triage-report.md](14964-triage-report.md) (from triager, 2026-12-09) — hand this to slang-fixer when a fix request arrives.

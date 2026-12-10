@@ -40,3 +40,10 @@ supervisor-state merge and scan quirks. Parent: [[orchestrator/supervise-tick-pu
 - **A `terminal:superseded` disp-override re-flags the chain as `action=nudge`** (tick 450, #14118): the override expires
   the self-stop on an issue that is still open. Revert the override and overlay the live sibling-written state entry
   (`lastState terminal`) at save time instead; archival happens next tick.
+- **Sibling Main sessions write `memory/supervisor-state.json` mid-tick, not just between ticks** (tick 464: a 17:15
+  sibling write landed during a 17:01–17:20 tick). Before saving, diff the live file against the pre-tick copy and
+  preserve fresher sibling keys — tick 464 kept the sibling's 17:15 #14687 disposition (saipraveenb25 approval 12-09)
+  over the scan's 17:01-pull value.
+- **`notes.json` note text can quote PRIOR-DAY timestamps** (tick 464: "17:08Z" written by a Dec-8 tick sat unchanged
+  in the carried file): verify every 🔼 candidate against live GitHub anyway — #13747's real today-delta was a NEW
+  rebase ask 16:43Z under a stale-looking note.

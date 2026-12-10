@@ -45,4 +45,6 @@ The fix is the same each time: a pinned resume nudge that **names the unfinished
     ≤ 10 min. **A dead Main chain session resumes the same way:** `send_message(to="orchestrator",
     target_session_id=<Main sid>, thread_id=<its gh-issue thread>)` landed in that exact session in 1 min
     (slangpy#1260, `z557lh`), with no self-loop to the legacy null-thread session — the pin wins when the cron
-    session's auto in_reply_to has no source session.
+    session's auto in_reply_to has no source session. **A DEAD verdict can recover** — tick 466: sess-…20re4u,
+    reported DEAD at tick 465, had recovered by tick 466 (eval-slang-reviewer 429/503 bursts 19:13–20:36Z all
+    RECOVERED); re-check before carrying a DEAD forward as dead.
