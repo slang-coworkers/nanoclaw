@@ -96,13 +96,14 @@ merely idle apart from one deliberately `stopped` pending a human cost decision 
 out closed issues (skips expensive fetches), and pipes the result directly into `scan.py`:
 
 ```bash
-bash scripts/pull-universe.sh --state memory/supervisor-state.json \
-  | python3 scripts/scan.py > scan-out.json
+bash scripts/pull-universe.sh --state memory/supervisor-state.json > payload.json
+python3 scripts/scan.py < payload.json > scan-out.json
 ```
 
 The output `scan-out.json` contains `{rows, summary, state}` — read `rows` for the board, write
-`state` back to `memory/supervisor-state.json`. Closed issues appear with minimal data
-(`issue_open: false`) so scan.py can archive them; active issues get full PR/comments/outbound.
+`state` back to `memory/supervisor-state.json`. Keep `payload.json`: Step 3 records declined nudges
+in it and scans again. Closed issues appear with minimal data (`issue_open: false`) so scan.py can
+archive them; active issues get full PR/comments/outbound.
 Report **total** (all chains) and **active** (open issues) counts in the board header.
 
 **Fallback (manual assembly):** if the script fails, discover the universe live (R1) and dedup
@@ -185,6 +186,28 @@ tick narrated it as dispatched; and the #12097 miss: a bounced handoff parked as
 — it does not, unless the host redrive is deployed). The board row and the nudge are not
 alternatives — write the row **and** send the nudge; a dead session wakes on the inbound.
 
+**Declining a nudge row means recording a disposition.** When you judge an `action='nudge'` row to
+be waiting on a human, do not nudge it: write that verdict as the chain's disposition in the scan
+input and scan again. Record the verdict nowhere else.
+
+```bash
+jq --arg t '<thread>' --arg d '<disposition>' '.chains[$t].disposition = $d' payload.json \
+  > payload.tmp && mv payload.tmp payload.json
+python3 scripts/scan.py < payload.json > scan-out.json
+```
+
+Write `<disposition>` as `<label>:<token> — <reason>` (tokens: reference.md → *No-PR chain
+dispositions*; PR-bearing chains take the same ones). Use a human-owner token (`maintainer-driving`,
+`external-pr`, `human-debate`) only when a named human is driving, for example
+`advisory:maintainer-driving — draft #<pr> is assigned to <login>`; it holds until a tick replaces
+it. Otherwise use a self-stop token (`awaiting-pickup`, `stood-down`): it lapses the next time we act
+on the chain. The new row must read `action='none'` with `non_nudge_reason: human-owned:<token>`;
+if it does not, nudge it. scan.py stamps the disposition into `state`, and `pull-universe.sh`
+carries it into every later pull, the hourly gate's included. Never record a verdict in `lastState`:
+scan.py rewrites it from its own classification on every run. A failed-turn row stays
+`action='nudge'` whatever its disposition: nudge it, and the disposition parks the chain once the
+retried turn answers.
+
 **A provider failure is a reason to nudge, never to park.** A session whose last turn ended on a
 model error (a 429 "Model capacity reached", or the "Sorry, something went wrong and I couldn't
 answer" notice) gets its nudge every time scan.py flags it. Do not wait for an operator report that
@@ -200,7 +223,7 @@ row is the notice. When `summary.recent_failed_turns` is 5 or more, open the boa
 `first_recent_failure_at`), so the operator sees one cause; the nudges still go out.
 
 **[MUST] Fails-loudly reconciliation.** After the nudge pass, count the nudges you actually sent this
-tick and compare to `summary.must_nudge` from `scan.py`. If `sent_nudges != must_nudge`, the tick is
+tick and compare to the last scan's `summary.must_nudge`. If `sent_nudges != must_nudge`, the tick is
 **NOT clean**: emit a `[SUPERVISOR INVARIANT VIOLATION]` line naming every `action='nudge'` thread
 that did not receive a nudge, and escalate via `ask_user_question`. This is the hard backstop that
 makes "never suppress a nudge row" checkable instead of a request the LLM can rationalize around
@@ -402,9 +425,12 @@ Per chain (`threadId` key):
 - `nudgedAt: [iso, …]`, `escalatedAt`, `lastObservedActivity` — nudge/escalation bookkeeping.
 - `githubCommentRequestedAt`, `githubCommentUrl` — Step 5 enforcement.
 - `postmortem: {done, supersededByPr, learningTitle, at}` — Step 7, once per chain.
-- `disposition`, `dispositionAt`, `githubArtifactUrl` — no-PR chains (R3). `dispositionAt` is
-  stamped by `scan.py`; an expired self-stop disposition is dropped (don't re-add it). Terminal
+- `disposition`, `dispositionAt`, `githubArtifactUrl` — the tick's verdict on a parked chain, with
+  or without a PR (R3, Step 3). Set a disposition through scan.py's input (Step 3), which stamps
+  `dispositionAt`; an expired self-stop disposition is dropped (don't re-add it). Terminal
   (`closed-by-us`) chains move to `_archived` with the URL + reason.
+- `lastState`, `lastActivityAt`, `lastPrState` — scan.py's snapshot for the next delta, rewritten
+  every run. Never edit them.
 - `ci: {cell, latestRunId}` — Step 2b. `latestRunId` is the last CI run's `databaseId`; "stale" =
   a bad conclusion on the *same* id next tick (nobody re-dispatched).
 
