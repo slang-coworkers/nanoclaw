@@ -8,12 +8,14 @@ Markdown `- ` bullets with bold field names, never Unicode `•` (it degrades to
 |---|---|
 | `[Report]` | the 5-bullet; the ungated status channel — roll downstream reports into one, never relay verbatim |
 | `[Triage]` | **Classification** (category / severity / component / priority) · **Summary** · **Solution space** (N approaches; recommended) · **Files** (top 3) · **Routing** (handed to fixer / parked for direction) |
-| `[Triage handoff]` | `Priority | Component`, then the **solution brief** (≤15 lines): **Hypothesis** · **Suspected files** (file:line) · **Repro command** · **Acceptance criteria** · **Recommended** (name — why); alternatives and risks stay in the attached memo |
+| `[Triage handoff]` | `Priority | Component`, then the **solution brief** (≤15 lines): **Hypothesis** · **Suspected files** (file:line) · **Repro command** · **Acceptance criteria** · **Recommended** (name — why) · **Size** (changed lines, not counting tests; the stack when over about 100); alternatives and risks stay in the attached memo |
 | `[Fix Review Request]` | **Mode** (pr / patch) · **PR / Patch** · **Base** · **Tests added** · **Test results** · **Maintainer direction** (comment URLs, or `none — <why>`) · **Fixer self-check** (R1 met · R2 partial (why) · …) |
 | `[Review Verdict]` | **Verdict** · **Findings** (bugs, gaps, questions per reviewer) · **Top concern** · **Test gaps** · **Disagreements** · **Sent to** |
 | `[Fix Report]` | **Status** (fixed / partial / blocked) · **Changes** (N files, +X / −Y — what) · **Tests** (repro PASS/FAIL; suite result) · **Review** (verdict or N findings — top concern) · **Next** (draft PR url / patch / human action) |
 | `[Triage Resolution]` | **Outcome** (fixed / partial / blocked / abandoned) · **Draft PR** · **Review** · **Tests** · **Next human action** |
 
 **PR description** (hook-enforced by `container/hooks/gate-pr-description.sh`): four labeled sections of at most 2 lines each — **Summary**, **Root cause** (`file:line`), **Tests**, **Risk** — then `Fixes #<n>`; under 1,000 characters, no tables; written to a file and passed with `--body-file`. Rationale, alternatives and tables go in the explanation comment.
+
+**PR stack** (warned by `container/hooks/gate-pr-size.sh`): test lines never count. A PR changes about 100 lines, a soft bound, and never reaches 200. The triage plan on the issue estimates the size; above about 100 lines, the plan is a stack: foundation PRs first (refactor, rename or helper; no behaviour change), then feature PRs, each about 100 lines and under 200. A large design starts with a short proposal on the issue, before any PR. The maintainer's fix request approves the stack. The fixer opens one PR at a time: the next starts when the previous one merges, or as a draft based on the previous PR's branch. Each PR links the plan comment and names its step (`Step 2 of 3`).
 
 **Verdict vocabulary** (`[Review Verdict]` → fixer action): `APPROVE` → `[Fix Report]`; `APPROVE_WITH_NITS` → apply the nits without another review round, then `[Fix Report]`; `REQUEST_CHANGES` → apply the edits, re-verify, re-send `[Fix Review Request]` (Decision table, review rounds).
