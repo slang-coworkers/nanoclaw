@@ -9,7 +9,7 @@ khr job as a list of pins (URL plus SHA, tag or hash, nothing else).
 The request is untrusted. Every entry is rebuilt from the reviewed allowlist, and
 anything that doesn't validate is refused, never fetched:
 
-- git: a reviewed GitHub repo at an exact SHA or vX.Y tag, fetched shallow by
+- git: a reviewed GitHub repo at an exact SHA or version tag, fetched shallow by
   ref into a bare mirror and verified with ``git cat-file -e <ref>^{commit}``;
 - npm: a registry.npmjs.org tarball, verified against its sha512 integrity;
 - blob: a reviewed archive or file URL, verified against its pinned sha256.

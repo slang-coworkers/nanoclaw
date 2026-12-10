@@ -64,11 +64,20 @@ class AllowlistTests(unittest.TestCase):
             )["ref"],
             "v1.4.330",
         )
+        # jsoncpp tags its releases without a "v".
+        self.assertEqual(
+            khrdeps.git_pin(
+                "https://github.com/open-source-parsers/jsoncpp.git", "1.9.6", ALLOW
+            )["ref"],
+            "1.9.6",
+        )
         for url, ref in [
             ("https://github.com/evil/repo.git", SHA),
             ("https://gitlab.com/KhronosGroup/SPIRV-Headers.git", SHA),
             ("https://github.com/KhronosGroup/SPIRV-Headers.git", "main"),
             ("https://github.com/KhronosGroup/SPIRV-Headers.git", "a" * 39),
+            ("https://github.com/KhronosGroup/SPIRV-Headers.git", "1"),
+            ("https://github.com/KhronosGroup/SPIRV-Headers.git", "1.9.6-rc1"),
         ]:
             with self.assertRaises(khrdeps.PinError):
                 khrdeps.git_pin(url, ref, ALLOW)
@@ -339,6 +348,26 @@ class FetchTests(unittest.TestCase):
         self.assertEqual(
             index[f"git:KhronosGroup/SPIRV-Headers@{sha2}"]["status"], "fetched"
         )
+
+    def test_version_tag_without_v_is_fetched_as_a_tag_only(self) -> None:
+        bare = self.gh / "KhronosGroup" / "SPIRV-Headers.git"
+        sh(bare, "git", "tag", "1.9.6", self.sha)
+        (self.src / "README").write_text("branch\n")
+        sh(self.src, "git", "commit", "-q", "-am", "b")
+        sh(self.src, "git", "push", "-q", str(bare), "HEAD:refs/heads/1.9.7")
+        got = fetch_deps.run(
+            self._req("1.9.6"), self.root, ALLOW, git_base=f"file://{self.gh}"
+        )
+        self.assertEqual(got[0]["status"], "fetched", got)
+        mirror = khrdeps.mirror_path(self.root, "KhronosGroup/SPIRV-Headers")
+        self.assertEqual(
+            sh(mirror, "git", "rev-parse", "refs/tags/1.9.6^{commit}"), self.sha
+        )
+        # A branch with a version-like name is never taken for the tag.
+        got = fetch_deps.run(
+            self._req("1.9.7"), self.root, ALLOW, git_base=f"file://{self.gh}"
+        )
+        self.assertEqual(got[0]["status"], "failed", got)
 
     def test_download_hash_mismatch_never_lands(self) -> None:
         url = next(iter(ALLOW["files"]))

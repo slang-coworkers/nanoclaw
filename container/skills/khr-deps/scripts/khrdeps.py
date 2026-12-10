@@ -29,7 +29,9 @@ DEFAULT_ROOT = "/workspace/shared/khr-deps"
 _GH_URL = re.compile(
     r"^https://github\.com/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$"
 )
-_REF = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64}|v[0-9]+(?:\.[0-9]+){1,3})$")
+# Version tags with or without "v" (jsoncpp tags "1.9.6"). Both are fetched and
+# resolved only as refs/tags/<ref>, so a branch of the same name never matches.
+_REF = re.compile(r"^(?:[0-9a-f]{40}|[0-9a-f]{64}|v?[0-9]+(?:\.[0-9]+){1,3})$")
 _SAFE_PATH = re.compile(r"^[A-Za-z0-9@_./%+-]+$")
 
 
