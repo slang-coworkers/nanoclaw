@@ -37,8 +37,24 @@ import {
   writeCodexMcpConfigToml,
 } from './codex-app-server.js';
 
-/** Hard ceiling for a single turn. Guards against app-server wedging. */
-const TURN_TIMEOUT_MS = 5 * 60 * 1000;
+/** Default hard ceiling for a single turn. Guards against app-server wedging. */
+export const DEFAULT_TURN_TIMEOUT_MS = 5 * 60 * 1000;
+
+/** setTimeout's largest delay; a longer one fires after 1 ms. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+/**
+ * The turn ceiling: `CODEX_TURN_TIMEOUT_MS` when it is a positive integer,
+ * else the default. An install whose turns run long builds (a job that runs
+ * a full conformance build in one turn) raises it in its `.env`; an install
+ * that does not set it keeps the default.
+ */
+export function codexTurnTimeoutMs(env: Record<string, string | undefined> | undefined): number {
+  const raw = env?.CODEX_TURN_TIMEOUT_MS?.trim();
+  if (!raw || !/^[0-9]+$/.test(raw)) return DEFAULT_TURN_TIMEOUT_MS;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value > 0 && value <= MAX_TIMER_MS ? value : DEFAULT_TURN_TIMEOUT_MS;
+}
 
 // ── System-prompt assembly ──────────────────────────────────────────────────
 // Codex's app-server doesn't expand Claude Code's `@-import` syntax in
@@ -246,11 +262,13 @@ export class CodexProvider implements AgentProvider {
   private readonly mcpServers: Record<string, McpServerConfig>;
   private readonly model: string;
   private readonly additionalDirectories?: string[];
+  private readonly turnTimeoutMs: number;
 
   constructor(options: ProviderOptions = {}) {
     this.mcpServers = options.mcpServers ?? {};
     this.model = (options.env?.CODEX_MODEL as string | undefined) ?? 'gpt-5.4-mini';
     this.additionalDirectories = options.additionalDirectories;
+    this.turnTimeoutMs = codexTurnTimeoutMs(options.env as Record<string, string | undefined> | undefined);
   }
 
   // The hook is a Claude Code mechanism with no codex equivalent; returning
@@ -328,6 +346,7 @@ export class CodexProvider implements AgentProvider {
             () => {
               initYielded = true;
             },
+            self.turnTimeoutMs,
           );
         }
       } finally {
@@ -366,6 +385,7 @@ async function* runOneTurn(
   cwd: string,
   hasInit: () => boolean,
   markInit: () => void,
+  turnTimeoutMs: number = DEFAULT_TURN_TIMEOUT_MS,
 ): AsyncGenerator<ProviderEvent> {
   // Mutable refs via object properties — TS can't track closure assignments
   // for narrowing, but property access keeps the declared type visible.
@@ -449,10 +469,10 @@ async function* runOneTurn(
   server.notificationHandlers.push(handler);
 
   const timer = setTimeout(() => {
-    turnState.error = new Error(`Turn timed out after ${TURN_TIMEOUT_MS}ms`);
+    turnState.error = new Error(`Turn timed out after ${turnTimeoutMs}ms`);
     turnDone = true;
     kick();
-  }, TURN_TIMEOUT_MS);
+  }, turnTimeoutMs);
 
   try {
     // If we yield init before turn/start, the poll-loop stores

@@ -3850,6 +3850,8 @@ async function forkContainerEnv(input: ComposeSessionSpecInput): Promise<Record<
     'CODEX_MODEL',
     'CODEX_MODEL_PROVIDER',
     'CODEX_REASONING_EFFORT',
+    // Codex turn ceiling in ms (agent-runner providers/codex.ts; default 5 min when unset).
+    'CODEX_TURN_TIMEOUT_MS',
     // Model the intent-router hook uses in non-Claude groups (default in the hook).
     'INTENT_ROUTER_OPENAI_MODEL',
     'PI_MODEL',
