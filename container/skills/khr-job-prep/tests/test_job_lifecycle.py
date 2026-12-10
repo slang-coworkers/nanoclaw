@@ -36,13 +36,13 @@ class FakeLab:
         self.versions: dict[int, list[dict]] = {}
         self.urls: list[str] = []
 
-    def mr(self, iid: int, branch: str, sha: str, **over) -> dict:
+    def mr(self, iid: int, branch: str, sha: str, project: int = 7, **over) -> dict:
         self.mrs[iid] = {
             "iid": iid,
             "state": "opened",
             "author": {"id": ME},
-            "source_project_id": 7,
-            "target_project_id": 7,
+            "source_project_id": project,
+            "target_project_id": project,
             "source_branch": branch,
             "target_branch": "main",
             "sha": sha,
@@ -58,21 +58,25 @@ class FakeLab:
         path = parts.path
         if path == "/api/v4/user":
             return {"id": ME}, {}
-        if path == "/api/v4/projects/grp%2Fdocs":
-            return {"id": 7, "path_with_namespace": "grp/docs"}, {}
-        if path == "/api/v4/projects/7/merge_requests":
+        projects = {"grp%2Fdocs": (7, "grp/docs"), "grp%2Fcode": (8, "grp/code")}
+        name = path.removeprefix("/api/v4/projects/")
+        if name in projects:
+            return {"id": projects[name][0], "path_with_namespace": projects[name][1]}, {}
+        m = re.fullmatch(r"/api/v4/projects/([0-9]+)/merge_requests", path)
+        if m:
             found = [
-                m
-                for m in self.mrs.values()
-                if m["state"] == query.get("state")
-                and m["author"]["id"] == int(query.get("author_id", 0))
+                mr
+                for mr in self.mrs.values()
+                if mr["target_project_id"] == int(m[1])
+                and query.get("state") in ("all", mr["state"])
+                and mr["author"]["id"] == int(query.get("author_id", 0))
             ]
             return (found if query.get("page") == "1" else []), {}
-        m = re.fullmatch(r"/api/v4/projects/7/merge_requests/([0-9]+)(/versions)?", path)
-        if m and int(m[1]) in self.mrs:
-            if m[2]:
-                return self.versions.get(int(m[1]), []), {}
-            return self.mrs[int(m[1])], {}
+        m = re.fullmatch(r"/api/v4/projects/([0-9]+)/merge_requests/([0-9]+)(/versions)?", path)
+        if m and self.mrs.get(int(m[2]), {}).get("target_project_id") == int(m[1]):
+            if m[3]:
+                return self.versions.get(int(m[2]), []), {}
+            return self.mrs[int(m[2])], {}
         raise GitLabError(f"404 {path}", status=404)
 
 
@@ -302,7 +306,11 @@ class LifecycleTests(unittest.TestCase):
     def test_replay_mr_request_starts_at_the_version_before_the_note(self) -> None:
         old = self.bot_branch("keep/old", "old\n")  # reachable: the cache fetches it
         new = self.bot_branch("feature/x", "new\n")
-        self.gl.mr(3, "feature/x", new, state="merged")
+        # Merged since, but open at the note.
+        self.gl.mr(
+            3, "feature/x", new, state="merged",
+            created_at="2026-11-18T00:00:00Z", merged_at="2026-11-25T00:00:00Z",
+        )
         self.gl.versions[3] = [
             {"created_at": "2026-11-21T00:00:00Z", "head_commit_sha": new},
             {"created_at": "2026-11-19T00:00:00Z", "head_commit_sha": old},
@@ -311,9 +319,106 @@ class LifecycleTests(unittest.TestCase):
         self.assertEqual(t["base"], old)
         self.assertEqual(t["continues"]["head"], old)
 
-    def test_replay_issue_follow_up_reads_no_gitlab(self) -> None:
-        self.prepare(self.f.job("j1"))
-        self.assertEqual(self.gl.urls, [])
+    def test_replay_request_on_an_mr_no_longer_open_at_the_note_fails(self) -> None:
+        tip = self.bot_branch("feature/x")
+        for name, over in (
+            ("merged", {"state": "merged", "merged_at": "2026-11-19T00:00:00Z"}),
+            ("closed at the note", {"state": "closed", "closed_at": "2026-11-20T00:00:00Z"}),
+        ):
+            with self.subTest(name):
+                self.gl.mr(3, "feature/x", tip, created_at="2026-11-18T00:00:00Z", **over)
+                jr = self.f.job(f"m-{name[:6]}", kind="mr", iid=3, note_id=2)
+                with self.assertRaisesRegex(JobError, "was not open when the request was made"):
+                    prepare_job.prepare(jr, self.f.manifest, self.gl)
+
+    def test_replay_fetches_a_version_head_lost_to_a_rebase(self) -> None:
+        # The version at the note is in no branch any more (the MR was rebased
+        # since); the origin still has the commit, as GitLab keeps it.
+        old = self.bot_branch("tmp/old", "old\n")
+        sh(self.f.origin, "git", "update-ref", "-d", "refs/heads/tmp/old")
+        sh(self.f.origin, "git", "config", "uploadpack.allowAnySHA1InWant", "true")
+        new = self.bot_branch("feature/x", "new\n")
+        self.gl.mr(3, "feature/x", new, created_at="2026-11-18T00:00:00Z")
+        self.gl.versions[3] = [
+            {"created_at": "2026-11-21T00:00:00Z", "head_commit_sha": new},
+            {"created_at": "2026-11-19T00:00:00Z", "head_commit_sha": old},
+        ]
+        t = self.prepare(self.f.job("m1", kind="mr", iid=3, note_id=2))["repositories"][0]
+        self.assertEqual(t["base"], old)
+
+    def test_replay_issue_follow_up_continues_the_source_bot_mr_as_it_was(self) -> None:
+        # The source bot's MR for the first request: merged since, but open at
+        # the note (2026-11-20), and two versions on either side of it.
+        earlier = {"project_id": 7, "kind": "issue", "iid": 5, "note_id": 1}
+        branch = khrjob.topic_branch(earlier, "khrbot-production")
+        old = self.bot_branch("keep/old", "old\n")
+        new = self.bot_branch(branch, "new\n")
+        self.gl.mr(
+            8, branch, new, state="merged",
+            created_at="2026-11-19T00:00:00Z", merged_at="2026-11-25T00:00:00Z",
+        )
+        self.gl.versions[8] = [
+            {"created_at": "2026-11-21T00:00:00Z", "head_commit_sha": new},
+            {"created_at": "2026-11-19T00:00:00Z", "head_commit_sha": old},
+        ]
+        t = self.prepare(self.f.job("j2", note_id=2))["repositories"][0]
+        self.assertEqual(t["base"], old)
+        self.assertEqual(t["continues"]["mergeRequestIid"], 8)
+        self.assertEqual(t["continues"]["head"], old)
+        self.assertTrue(t["continuesChangeSet"])
+
+    def test_replay_skips_mrs_that_were_not_open_at_the_note(self) -> None:
+        def branch(note: int) -> str:
+            return khrjob.topic_branch(
+                {"project_id": 7, "kind": "issue", "iid": 5, "note_id": note},
+                "khrbot-production",
+            )
+
+        tip = self.bot_branch(branch(1))
+        # merged before the note
+        self.gl.mr(8, branch(1), tip, state="merged",
+                   created_at="2026-11-18T00:00:00Z", merged_at="2026-11-19T00:00:00Z")
+        # closed before the note
+        self.gl.mr(9, branch(1), tip, state="closed",
+                   created_at="2026-11-18T00:00:00Z", closed_at="2026-11-19T00:00:00Z")
+        # opened after the note
+        self.gl.mr(10, branch(1), tip, created_at="2026-11-21T00:00:00Z")
+        # made for this request or a later one
+        self.gl.mr(11, branch(2), tip, created_at="2026-11-19T00:00:00Z")
+        self.gl.mr(12, branch(3), tip, created_at="2026-11-19T00:00:00Z")
+        # no creation time
+        self.gl.mr(13, branch(1), tip)
+        t = self.prepare(self.f.job("j2", note_id=2))["repositories"][0]
+        self.assertEqual(t["base"], self.f.c2)
+        self.assertNotIn("continues", t)
+
+    def test_replay_mr_request_continues_its_siblings_as_they_were(self) -> None:
+        earlier = {"project_id": 7, "kind": "issue", "iid": 5, "note_id": 1}
+        branch = khrjob.topic_branch(earlier, "khrbot-production")
+        self.gl.mr(3, branch, "a" * 40, state="merged", created_at="2026-11-18T00:00:00Z")
+        self.gl.versions[3] = [{"created_at": "2026-11-18T00:00:00Z", "head_commit_sha": "a" * 40}]
+        self.gl.mr(4, branch, "c" * 40, project=8, state="closed",
+                   created_at="2026-11-18T00:00:00Z", closed_at="2026-11-30T00:00:00Z")
+        self.gl.versions[4] = [
+            {"created_at": "2026-11-18T00:00:00Z", "head_commit_sha": "b" * 40},
+            {"created_at": "2026-11-22T00:00:00Z", "head_commit_sha": "c" * 40},
+        ]
+        repos = [
+            {"name": "docs", "projectPath": "grp/docs", "targetBranch": "main"},
+            {"name": "code", "projectPath": "grp/code", "targetBranch": "main"},
+        ]
+        req = {
+            "kind": "mr", "project_id": 7, "iid": 3, "note_id": 2,
+            "note_created_at": "2026-11-20T00:00:00Z", "mode": "replay-dry-run",
+        }
+        found = prepare_job.change_set_mrs(
+            req, json.loads(self.f.manifest.read_text()), repos, self.gl
+        )
+        self.assertEqual(found["docs"]["mergeRequestIid"], 3)
+        self.assertEqual(
+            found["code"],
+            {"mergeRequestIid": 4, "sourceBranch": branch, "targetBranch": "main", "head": "b" * 40},
+        )
 
     def test_replay_pins_target_as_of_the_note_and_reads_trusted_instructions_from_base(
         self,
@@ -352,50 +457,16 @@ class LifecycleTests(unittest.TestCase):
             (entry["noteId"], entry["noteCreatedAt"]), (3, "2026-11-20T00:00:00Z")
         )
 
-    def test_a_job_never_continues_itself(self) -> None:
-        # The same job sent again (its old directory archived) starts from its
-        # request's base, not from the commits of its own earlier run.
-        jr = self.f.job("j3", note_id=5)
-        self.journal(self.entry("j3", "a" * 40, noteId=5))
-        self.assertEqual(
-            prepare_job.prior_heads(jr, json.loads((jr / "request.json").read_text())),
-            {},
+    def test_replay_never_continues_the_local_journal(self) -> None:
+        # The journal holds our own earlier replies, which can differ from the
+        # ones the person was answering: a replay never builds on them.
+        self.journal(
+            self.entry("j1", "c" * 40, noteId=2),
+            self.entry("j3", "a" * 40, noteId=5),
         )
-        t = self.prepare(jr)["repositories"][0]
+        t = self.prepare(self.f.job("j3", note_id=5))["repositories"][0]
         self.assertEqual(t["base"], self.f.c2)
         self.assertFalse(t["continuesChangeSet"])
-
-    def test_only_earlier_requests_feed_a_follow_up(self) -> None:
-        jr = self.f.job("j3", note_id=5, note_created_at="2026-11-20T00:00:00Z")
-        req = json.loads((jr / "request.json").read_text())
-        self.journal(
-            self.entry("j0", "d" * 40),  # written before note ids were recorded
-            self.entry("j1", "c" * 40, noteId=2),
-            self.entry("j2", "e" * 40, noteId=5),  # the same request, another job
-            self.entry("j9", "b" * 40, noteId=7),  # a later request
-            self.entry("j8", "f" * 40, noteCreatedAt="2026-11-21T00:00:00Z"),
-            self.entry("j7", "9" * 40, noteCreatedAt="bad"),
-            {**self.entry("j6", "8" * 40, noteId=1), "changeSet": "p7:issue:6"},
-        )
-        self.assertEqual(prepare_job.prior_heads(jr, req), {"docs": "c" * 40})
-        self.journal(
-            self.entry("j1", "c" * 40, noteId=2),
-            self.entry("j4", "7" * 40, noteCreatedAt="2026-11-19T00:00:00Z"),
-        )
-        self.assertEqual(prepare_job.prior_heads(jr, req), {"docs": "7" * 40})
-
-    def test_older_entries_are_ordered_by_their_job_id(self) -> None:
-        # Entries written before note ids were recorded: the job id names the note.
-        jr = self.f.job("j3", note_id=5)
-        req = json.loads((jr / "request.json").read_text())
-        self.journal(
-            self.entry("p7-i5-n2", "1" * 40),  # an earlier request
-            self.entry("p7-i5-n8", "2" * 40),  # a later request
-            self.entry("j0", "d" * 40),  # order unknown: never a base
-        )
-        self.assertEqual(prepare_job.prior_heads(jr, req), {"docs": "1" * 40})
-        self.journal(self.entry("j0", "d" * 40))
-        self.assertEqual(prepare_job.prior_heads(jr, req), {})
 
     def rerun(self, name: str, **req) -> Path:
         """Move the job directory away, as an operator does, and stage it again."""
@@ -590,11 +661,12 @@ class LifecycleTests(unittest.TestCase):
         pkg, digest = package_job.package(jr)
         self.assertEqual(pkg.name, "publish-j1.tar")
         self.assertEqual(len(digest), 64)
-        head = out["repositories"][0]["head"]
+        # A replayed follow-up never builds on our own earlier reply: with no
+        # source-bot MR open at its note, it starts from the target.
         j2 = self.f.job("j2", note_id=2)
         t2 = self.prepare(j2)["repositories"][0]
-        self.assertEqual(t2["base"], head)
-        self.assertTrue(t2["continuesChangeSet"])
+        self.assertEqual(t2["base"], self.f.c2)
+        self.assertFalse(t2["continuesChangeSet"])
 
     def test_finish_rejects_foreign_identity_and_dirty_tree(self) -> None:
         jr = self.f.job("j1")

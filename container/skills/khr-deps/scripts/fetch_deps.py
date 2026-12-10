@@ -229,12 +229,12 @@ def fetch_git(root: Path, pin: dict[str, str], git_base: str) -> None:
             "-C",
             str(mirror),
             "fetch",
+            "--upload-pack=git-upload-pack",  # ignore a repository-configured one
             "-q",
             # No detached gc/maintenance: it would outlive the cache lock and
             # rewrite shallow.lock while the next run fetches.
             "--no-auto-maintenance",
             "--no-tags",
-            "--upload-pack=git-upload-pack",  # ignore a repository-configured one
             "--depth",
             "1",
             "origin",
