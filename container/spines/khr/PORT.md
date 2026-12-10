@@ -143,7 +143,7 @@ Behaviour follows the source harness's task-agent instructions (its job-root `AG
 
 Lego-specific:
 - `context/install-scope.md` overrides the base context for this install: GitLab is the only forge, the resumable record is local, there is no coworker chain, and `/codex-critique` is an optional second opinion. The runner seeds the `codex` MCP child for every session, so nothing needs configuring.
-- `base-common` still supplies the nanoclaw basics: messaging, memory (OKF), recall, ncl, report formats.
+- `khr-base` supplies the nanoclaw basics, picked from `base-common`: the universal invariants, workspace, memory (OKF), recall, invocation and ncl notes. khr types do not extend `base-common`, so its GitHub Decision table, Report formats, chain reporting and delivery markers never reach a khr worker; `context/job-rules.md` is the only rule table.
 
 P4.1 (toolchain): `khr-validation/apt-packages.txt` lists the per-group Debian baseline, installed as the group's derived image. `requirements-toolchain.txt` plus `setup_toolchain.py` add the hash-pinned overlay (clang-format 22.1.x, pyparsing 3.3.2, beautifulsoup4), installed offline from a host-prefetched wheel cache.
 
