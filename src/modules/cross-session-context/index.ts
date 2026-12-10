@@ -52,3 +52,9 @@ export {
   type HistoryRow,
 } from './history.js';
 export { backfillSession, BACKFILL_LIMIT, type BackfillOptions } from './backfill.js';
+export {
+  CROSS_SESSION_CONTEXT_SCOPES,
+  isThreadScoped,
+  parseCrossSessionContextScope,
+  type CrossSessionContextScope,
+} from './scope.js';
