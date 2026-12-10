@@ -127,6 +127,25 @@ class ResetTest(unittest.TestCase):
         stamp = er.reset_stamp(self.group)
         self.assertEqual((stamp["quarantine"], stamp["moved"]), (quarantine, 13))
 
+    def test_reset_deletes_the_branch_of_a_trial_worktree_it_moved(self):
+        # A trial leaves its branch checked out in wt-*; the reset moves that folder first,
+        # so git still records the worktree until it is pruned.
+        git(self.slang, "worktree", "add", "-q", "-b", "eval/job-1/slang-pr-1-r1",
+            os.path.join(self.group, "wt-slang-pr-1-r1"))
+        rc, out = self.run_reset("--reset", "--quarantine", os.path.join(self.root, "q"))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(git(self.slang, "branch", "--format=%(refname:short)").split(), ["master"])
+        self.assertEqual(er.workspace_leftovers(self.group, GID, self.shared, self.claude), [])
+
+    def test_reset_fails_when_a_branch_cannot_be_deleted(self):
+        # A worktree outside the group folder is not moved, so its branch stays checked out.
+        outside = tempfile.mkdtemp(prefix="wt-outside.")
+        self.addCleanup(shutil.rmtree, outside, True)
+        git(self.slang, "worktree", "add", "-q", "-b", "eval/job-1/slang-pr-2-r1", os.path.join(outside, "w"))
+        with self.assertRaisesRegex(RuntimeError, "eval/job-1/slang-pr-2-r1"):
+            self.run_reset("--reset", "--quarantine", os.path.join(self.root, "q"))
+        self.assertFalse(os.path.exists(os.path.join(self.group, er.RESET_STAMP)))
+
     def test_reset_moves_across_file_systems(self):
         # A rename across file systems fails with EXDEV; the reset still moves everything.
         import errno

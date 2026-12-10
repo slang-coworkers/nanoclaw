@@ -316,17 +316,24 @@ def label(root: str, base: str, rel: str) -> str:
 
 def reset_checkout(c: dict, dest: str) -> None:
     """Bundle and delete the extra branches, save and revert tracked changes, put the
-    initialized submodules back at the commits HEAD records, move the untracked files into
-    `dest`, and prune the worktrees whose directories went away."""
+    initialized submodules back at the commits HEAD records, and move the untracked files
+    into `dest`.
+
+    We prune the worktrees whose directories went away before deleting branches: the reset
+    has already moved the trial worktrees (wt-*) into the quarantine, and git refuses to
+    delete a branch that a recorded worktree still has checked out."""
     checkout = c["dir"]
     os.makedirs(dest, exist_ok=True)
+    git(checkout, "worktree", "prune")
     if c["branches"]:
         refs = [f"refs/heads/{b}" for b in c["branches"]]
         r = git(checkout, "bundle", "create", os.path.join(dest, "branches.bundle"), *refs)
         if r.returncode != 0:
             raise RuntimeError(f"git bundle in {checkout}: {r.stderr.strip()}")
         for b in c["branches"]:
-            git(checkout, "branch", "-D", b)
+            r = git(checkout, "branch", "-D", b)
+            if r.returncode != 0:
+                raise RuntimeError(f"git branch -D {b} in {checkout}: {r.stderr.strip()}")
     diff = git(checkout, "diff", "--binary", "HEAD", "--ignore-submodules=dirty").stdout
     if diff:
         with open(os.path.join(dest, "tracked.patch"), "w", encoding="utf-8") as fh:
@@ -338,7 +345,6 @@ def reset_checkout(c: dict, dest: str) -> None:
     untracked = git(checkout, "ls-files", "--others", "--exclude-standard", "-z").stdout.split("\0")
     for rel in filter(None, untracked):
         move_aside(os.path.join(checkout, rel), os.path.join(dest, "untracked", rel))
-    git(checkout, "worktree", "prune")
 
 
 def move_aside(src: str, dst: str) -> None:

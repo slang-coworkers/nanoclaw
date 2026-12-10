@@ -55,6 +55,8 @@ export interface ContainerConfigRow {
   critic_model?: string | null;
   /** 'open' = open-weights models only; 'any' = no rule; NULL = the install default (NANOCLAW_DEFAULT_WEIGHTS). */
   weights?: string | null;
+  /** Cross-session context scope ('conversation' | 'thread'). NULL = 'conversation'. See src/modules/cross-session-context/scope.ts. */
+  cross_session_context?: string | null;
   /**
    * Session isolation tier ('container' | 'vm') — see SessionSpec.runtimeTier.
    * Optional on the TS type because the trunk schema does not carry the
