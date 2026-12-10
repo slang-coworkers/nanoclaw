@@ -137,7 +137,13 @@ def download(
 
 LOCK_NAME = ".fetch.lock"
 # Lock files that a killed `git fetch` can leave at the top of a bare mirror.
-GIT_LOCKS = ("shallow.lock", "FETCH_HEAD.lock", "packed-refs.lock", "config.lock", "HEAD.lock")
+GIT_LOCKS = (
+    "shallow.lock",
+    "FETCH_HEAD.lock",
+    "packed-refs.lock",
+    "config.lock",
+    "HEAD.lock",
+)
 
 
 @contextlib.contextmanager
