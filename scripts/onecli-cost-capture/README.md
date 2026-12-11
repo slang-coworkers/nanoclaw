@@ -223,8 +223,12 @@ git apply /path/to/gateway-response-header-capture-v1.42.0.patch
 git apply /path/to/gateway-body-usage-tap-v1.42.0.patch
 git apply /path/to/gateway-model-rule-v1.42.0.patch
 git apply /path/to/api-policy-recompute-tx-timeout-v1.42.0.patch
-docker build -f docker/Dockerfile -t onecli-cost:v6 .
+docker build -f docker/Dockerfile -t onecli-cost:v6 \
+  --build-context node:22-alpine=docker-image://docker.io/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a \
+  --build-context rust:1-alpine=docker-image://docker.io/library/rust:1-alpine@sha256:2cccd8b212b37dad15a555589c1b6787da4ab913fe24d8a9b2d99d3498869409 .
 ```
+
+The two `--build-context` pins are the base images that v5 was built from (Node 22.23.5 on Alpine 3.24.4, Rust 1.100.0). Without them the build takes the current `node:22-alpine` and `rust:1-alpine` tags, and the image differs from v5 in more than this patch. With them, the gateway binary of v6 is byte-identical to v5's.
 
 Verify after the swap: the boot sweep logs `[policy-oss-cutover] done: ... 0 failed` with no `bridge sweep ... failed` line, and, when the rule set changed since the last generation that succeeded, `policy_rules_v2` has a newer published generation:
 
