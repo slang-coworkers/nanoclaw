@@ -208,3 +208,27 @@ curl -X POST "$ONECLI/v1/policy/publish" -H 'Content-Type: application/json' -d 
 ```
 
 Nanoclaw writes the rules itself for each open agent: a body rule, a routes rule and a query rule. Verified on lego with a proxy test: a closed model and a body without a model are refused for the agent with the rule, and an open model passes. The same closed model passes for an agent without the rule. The script `scripts/onecli-cost-capture/model-rule-drills.sh` sends 69 bypass attempts and checks through a side gateway.
+
+## Policy recompute timeout (`onecli-cost:v6`)
+
+`api-policy-recompute-tx-timeout-v1.42.0.patch` changes only `packages/api/src/services/policy-oss-bridge.ts`. It gives the one interactive transaction in `rematerializeOssScope` a 60 s timeout and a 10 s `maxWait`, the same limits that the 1.42.0 backfill in `policy-service.ts` uses.
+
+Why: OneCLI recomputes the full v2 rule set of a project when an agent, secret or blocklist entry changes, and when the container starts. It deletes and re-creates the derived draft rules and then writes a new published generation, one row at a time, in one transaction. Prisma stops an interactive transaction after 5 s by default. With about 900 rules the work takes a little more than 5 s. Each recompute then fails with `The timeout for this transaction was 5000 ms, however 5001 ms passed`, the API logs `policy coherence bridge failed`, and the gateway keeps enforcing the last generation that succeeded.
+
+Build (v5 source plus this patch, in this order):
+
+```bash
+git clone --depth 1 --branch v1.42.0 https://github.com/onecli/onecli onecli-src && cd onecli-src
+git apply /path/to/gateway-response-header-capture-v1.42.0.patch
+git apply /path/to/gateway-body-usage-tap-v1.42.0.patch
+git apply /path/to/gateway-model-rule-v1.42.0.patch
+git apply /path/to/api-policy-recompute-tx-timeout-v1.42.0.patch
+docker build -f docker/Dockerfile -t onecli-cost:v6 .
+```
+
+Verify after the swap: the boot sweep logs `[policy-oss-cutover] done: ... 0 failed` with no `bridge sweep ... failed` line, and, when the rule set changed since the last generation that succeeded, `policy_rules_v2` has a newer published generation:
+
+```sql
+SELECT generation, status, count(*) FROM policy_rules_v2
+WHERE generation >= <old max> GROUP BY 1, 2 ORDER BY 1, 2;
+```
