@@ -28,6 +28,7 @@ INPUT (stdin), a JSON object:
   "state": { ...prior supervisor-state.json... },        # last tick; {} on first run
   "sessions": [                              # ncl sessions list --json -> .data
      {"id","thread_id","container_status","last_active","agent_group_id","group_folder"?,
+      "group_paused"?,                       # the agent group's `paused` flag (ncl groups list)
       "cost_status"?}                        # 'stopped'|'ok' (or 'warn'|'escalated')|'unknown';
                                               # stamped by pull-universe.sh from one `ncl
                                               # cost-cap stopped` call. Absent/'unknown' means
@@ -38,6 +39,8 @@ INPUT (stdin), a JSON object:
         "repo": "shader-slang/slang", "issue": 11487,
         "sessions": ["sess-..."],                         # session ids on this thread
         "our_last_outbound": "2026-06-20T..Z"|null,       # newest outbound BY US on any of those sessions
+        "last_outbound_text": "..."|null,                 # its text
+        "last_outbound_session": "sess-..."|null,         # the session that wrote it
         "pr": {"number":1234,"state":"OPEN","isDraft":true,"fixes_issue":11487,"body_has_fixes":true}|null,
         "issue_open": true,
         "comments": [                                      # issue+PR comments/reviews, any order
@@ -75,7 +78,7 @@ OUTPUT (stdout), a JSON object:
   # action = 'nudge' iff needs_nudge else 'none' (strict 1:1; no 'suppress').
   # non_nudge_reason = enum-like token on 'none' rows (human-owned:<disp> |
   #   pr-open | running | fresh-dispatch | awaiting-human | cost-stopped |
-  #   terminal), else null.
+  #   paused-group | terminal), else null.
   # state can be 'cost_stopped': a session on the chain hit its Tier-2 cost
   #   ceiling and is hard-blocked pending a human Continue/Stop decision (the
   #   dashboard's cost-approval card) — see any_session_cost_stopped. This
@@ -365,6 +368,28 @@ def last_turn_failed(chain):
     return FAILED_TURN_NOTICE in (chain.get("last_outbound_text") or "").lower()
 
 
+def failed_turn_in_paused_group(chain, sessions_by_id):
+    """True iff our last turn failed in a session whose agent group is paused.
+
+    pull-universe.sh names the session that wrote the newest outbound
+    (`last_outbound_session`) and stamps each session with its group's `paused`
+    flag (`group_paused`). The host starts no container for a paused group, so a
+    nudge cannot retry the turn; the retry waits on whoever unpauses the group.
+    Consider an approver group its owner paused after one of its turns failed:
+    the notice stays that chain's newest outbound for weeks, and once the group
+    is unpaused this returns False and the failed turn is nudged as usual. A
+    session without the stamp counts as not paused, so a missing signal still
+    nudges.
+    """
+    session = sessions_by_id.get(chain.get("last_outbound_session")) or {}
+    return last_turn_failed(chain) and session.get("group_paused") is True
+
+
+def failed_turn_to_retry(chain, sessions_by_id):
+    """True iff our last turn failed and a nudge can wake its session to retry it."""
+    return last_turn_failed(chain) and not failed_turn_in_paused_group(chain, sessions_by_id)
+
+
 def disposition_expired(chain, last_by_us):
     """True iff the chain's disposition is a self-stop park that our own later
     activity has superseded. The single source of truth: run() strips an expired
@@ -510,6 +535,8 @@ def compute_non_nudge_reason(chain, sessions_by_id, ball, state, needs_nudge):
 
     Tokens:
       cost-stopped        a session hit its cost ceiling; awaiting human decision
+      paused-group        our last turn failed in a paused agent group; its
+                          unpause re-arms the failed-turn nudge
       human-owned:<disp>  human-owned disposition genuinely owns the next step
       read-only-role      chain held only by a read-only role (approver); verdict
                           is a ledger decision, not a GitHub post — nothing to nudge
@@ -524,6 +551,9 @@ def compute_non_nudge_reason(chain, sessions_by_id, ball, state, needs_nudge):
     if state == "cost_stopped":
         return "cost-stopped"
     disp = (chain.get("disposition") or "").lower()
+    # Same order as classify(): closed-by-us holds a failed turn, paused or not.
+    if CLOSED_DISPOSITION not in disp and failed_turn_in_paused_group(chain, sessions_by_id):
+        return "paused-group"
     for tok in HUMAN_OWNED_DISPOSITION:
         if tok in disp:
             return f"human-owned:{tok}"
@@ -590,7 +620,9 @@ def classify(now, chain, sessions_by_id, bot_logins):
     # Checked before the human-owned park for that reason; closed-by-us still wins
     # (a later failed turn has already expired it in run()). The run() cooldown
     # re-arms the nudge when the nudged turn fails again, at most once per gate run.
-    if last_turn_failed(chain) and CLOSED_DISPOSITION not in disp:
+    # A failed turn in a paused group is not retried: the chain is classified by
+    # the rules below until the group is unpaused.
+    if failed_turn_to_retry(chain, sessions_by_id) and CLOSED_DISPOSITION not in disp:
         return ("awaiting_us", ball, last_by_us, True,
                 "our last turn failed (couldn't answer); wake the session to retry")
 
@@ -879,7 +911,8 @@ def run(payload):
         # A failed turn newer than our nudge means the nudge did not land (the woken
         # turn failed too), so it re-arms like an external event. A nudge that lands
         # produces a normal outbound, never the notice, so this cannot self-rearm.
-        failed_turn_at = parse_ts(chain.get("our_last_outbound")) if last_turn_failed(chain) else None
+        failed_turn_at = (parse_ts(chain.get("our_last_outbound"))
+                          if failed_turn_to_retry(chain, sessions_by_id) else None)
 
         newest_material_ts = max(
             (t for t in (newest_inbound_ts, parse_ts(pr_state_changed_at),
