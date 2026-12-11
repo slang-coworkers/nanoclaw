@@ -3,7 +3,7 @@ title: "Slang SPIR-V debug info: -g levels, DebugSource/DebugLine, debug types, 
 type: concept
 group: slang-backends
 tags: [spirv, debug-info, nonsemantic, g0, g2, DebugSource, DebugLine, DebugTypeMatrix, DebugTypeComposite, DebugValue, DebugDeclare, dbgvar, spirv-opt-adce, OpName, spirv_asm, separate-debug-info]
-source_count: 35
+source_count: 38
 ---
 
 # Slang SPIR-V debug info: -g levels, DebugSource/DebugLine, debug types, debug variables, and OpName
@@ -27,6 +27,8 @@ Producer/consumer rules for SPIR-V debug info. `DebugFunction` records are on [[
 - Every named `%id` in a `spirv_asm` block gets an `OpName`; stdlib registers are `__`-prefixed. Settle "wrong debug name" claims with a rename drill.
 - spirv-opt strip-debug deletes `DebugBuildIdentifier` (`-separate-debug-info` needs a shim); the `DebugEntryPoint` string hardcodes `-g2` and drops un-cased options.
 - spirv-val does not validate NonSemantic debug info; these defects ship at rc=0.
+- `DebugTypeMember` offsets/sizes hardcode the fully-packed Natural layout, so they disagree with `OpMemberDecorate Offset` for any padded std140/std430 struct (#15016); the fix is consumer-side — use the struct's preferred layout rule, as `emitLayoutDecorations` does. Only filecheck tests catch the class.
+- All function params' `DebugLocalVariable` get the function name's loc (#15018): a lowering gap (no debug-location decoration on params) AND a pass hardcode (`funcDebugLoc` per param) — fixing one link does nothing.
 
 ## Debug levels and source embedding
 
@@ -60,6 +62,8 @@ The emitter builds these itself, so it is their producer.
 
 **Opaque `DebugTypeComposite` (#12807).** The fallback (`:11241-11255`) emits `Size` as integer 0 instead of `DebugInfoNone` (ext-inst op 0, from a cached `getDebugInfoNone()` mirroring `getDwarfExpr()`) and reuses `name` as LinkageName (:11252). The requested `"@Texture2D"` is literal `"@"+Name`, not IR mangling (`getMangledTypeName` gives `_ST…`): check helper output against the expected text. The struct branch has the same LinkageName defect (maintainer's call) ([`"@"+Name`](../learnings/1787878146168-spir-v-debug-composite-issue-requested-name-linkag.md)).
 
+**`DebugTypeMember` offsets hardcode the packed Natural layout, not the struct's applied buffer layout (#15016).** The struct branch of `emitDebugTypeImpl` (slang-emit-spirv.cpp:11322-11444, forward-ref path :11643) computes member offset, member size and composite size with `getNaturalOffset`/`getNaturalSizeAndAlignment`, while `emitLayoutDecorations` (:7193) uses `getOffset` under `IRTypeLayoutRules::get(rule)` with the rule from `tryGetPreferredSizeAndAlignmentLayoutRuleName` (:1968). The trap: Slang's `NaturalLayoutRules` (slang-ir-layout.cpp:672-698) is FULLY PACKED — `adjustOffset` is identity and vector alignment equals element alignment (float2 aligns to 4) — so "natural" is a raw member-size summation, and debug offsets for any std140/std430/D3DConstantBuffer-laid-out struct with padding never match the `OpMemberDecorate Offset` decorations (check: debug offset bits must equal 8 × Offset-decoration bytes). The debug emitter walks the legalized `_std140` struct (debug types emit after `lowerBufferElementTypeToStorageType`, slang-emit.cpp:2763), so the fix is purely consumer-side: reuse `tryGetPreferredSizeAndAlignmentLayoutRuleName` (which prefers the cached non-Natural IRSizeAndAlignmentDecoration) in the debug branch, exactly as `emitLayoutDecorations` does — while staying clear of the order-dependence on the IRSizeAndAlignmentDecoration cache that the :1959-1967 comment and the #10964 TODO exist for. No test covers DebugTypeMember offset operands; spirv-val does not validate NonSemantic debug info, so only filecheck tests catch this class. Same source-layout-vs-storage-layout bug class as the `DebugTypeMatrix` canonicalization above (#12757 / PR #12860) ([DebugTypeMember offsets disagree with OpMemberDecorate Offset for padded layouts](../learnings/1796938679010-slang-spir-v-debugtypemember-offsets-use-hardcoded.md), [fix pattern: reuse tryGetPreferredSizeAndAlignmentLayoutRuleName as emitLayoutDecorations does](../learnings/1796938839998-slang-spir-v-debugtypemember-offsets-hardcode-pack.md)).
+
 ## Debug variables for opaque handles (#12918, PR #12919)
 
 Opaque resource/sampler locals lack debug info due to two upstream type gates: `isDebuggableType` (`slang-ir-insert-debug-value-store.cpp`; true by default only for `IRBasicType`; runs before `constructSSA`) and spirv-legalize's `isSimpleDataType` strip (`slang-ir-util.cpp:356`). The emitter is correct already (`emitDebugVarDeclaration`, `slang-emit-spirv.cpp:4676`, skips `OpDebugDeclare` without a backing var and binds via `OpDebugValue`). Fix rules:
@@ -70,6 +74,10 @@ Opaque resource/sampler locals lack debug info due to two upstream type gates: `
 - `cleanUpVoidType`'s `argIndexRemap` uses all-params positions while earlier legalization strips empty params unremapped, so advancing per param breaks `debug-var-void-argument.slang`; flag ArgNumber remapping to the maintainer.
 
 Sources: [two type gates](../learnings/1788744414687-slang-spir-v-opaque-resource-sampler-function-loca.md), [leaf gates, let-path](../learnings/1788748635093-slang-spir-v-opaque-handle-local-debug-info-fix-at.md), [operand limits, ArgNumber](../learnings/1789468940215-slang-spir-v-debug-var-value-operand-limits-param-.md).
+
+## Function params' DebugLocalVariable locations (#15018)
+
+All function params' `DebugLocalVariable` get the function name's loc, and the root cause is TWO links — fixing only one does nothing. (1) Lowering gap: `slang-lower-to-ir.cpp` ~14228 sets `irParam->sourceLoc = paramDecl->loc` but never calls `maybeAddDebugLocationDecoration` for function params (global shader params DO get it at ~11504), so function IRParams carry only `[nameHint]` — verify with `-dump-ir` at the LOWER-TO-IR stage. (2) Pass hardcode: `slang-ir-insert-debug-value-store.cpp:168-174` hardcodes `funcDebugLoc` for every param's `emitDebugVar`; the IRVar loop at :229-239 correctly reads the var's own decoration — which is why locals are right and params are wrong. Two traps for the fixer: `copyNameHintAndDebugDecorations` (slang-ir-util.cpp:822) DOES copy `IRDebugLocationDecoration` onto the DebugVar, but `emitDebugVarDeclaration` (slang-emit-spirv.cpp:4727-4739) reads the DebugVar's construction OPERANDS (getSource/getLine/getCol), never the decoration — a copied decoration is silently ignored. And the params loop uses `isDebuggableType` (not the opaque-handle-extended `isDebugVarTypeSupported` used for locals), so texture/sampler params get no DebugVar at all — a pre-existing limitation adjacent to the #12918 gates above. Existing debug tests match name strings, not line/col, so they won't catch location regressions ([param DebugLocalVariable locations: two-link root cause (lowering gap + pass hardcode)](../learnings/1796938520454-slang-spir-v-param-debuglocalvariable-locations-tw.md)).
 
 ## Debug variables across `-O` levels: `_dbgvar_` shadows and spirv-opt ADCE (#13841, #13842)
 
@@ -113,7 +121,7 @@ The #12108 generalization (`hlsl.meta.slang` + `glsl.meta.slang`, 53 sites, plus
 
 [[wiki/concepts/slang-backends-spirv.md]] · [[wiki/concepts/slang-backends-spirv-debug-function-info.md]] · [[wiki/concepts/slang-backends-spirv-spirv-opt-and-optimization-levels.md]] · [[wiki/concepts/slang-backends-spirv-precise-and-nocontraction.md]] · [[wiki/concepts/slang-backends-spirv-capabilities-and-version-gating.md]] · [[wiki/concepts/slang-backends-spirv-descriptor-handles-and-heap.md]] · [[wiki/concepts/slang-backends-spirv-entry-points-varyings-and-execution-modes.md]] · [[wiki/concepts/slang-backends-spirv-emit-and-legalization-defects.md]] · [[wiki/concepts/slang-backends-spirv-validation-testing-and-environment.md]]
 
-**Source learnings (35):**
+**Source learnings (38):**
 - [-g0 doesn't zero debug info](../learnings/1782145409789-slang-g0-doesn-t-zero-spir-v-debug-info-opsource-o.md)
 - [-g0 emits exactly three records](../learnings/1784828289031-g0-debuginfolevel-none-emits-exactly-opsource-opna.md)
 - [source embedding gated at two layers (#12181)](../learnings/1784666850986-slang-spir-v-source-text-embedding-is-gated-at-two.md)
@@ -149,3 +157,6 @@ The #12108 generalization (`hlsl.meta.slang` + `glsl.meta.slang`, 53 sites, plus
 - [DebugSource ownership needs the producer (PR #13992)](../learnings/1793220067281-slang-linker-a-module-s-debugsource-list-includes-.md)
 - [maintainer wants NSDI-shaped debug IR (#13872)](../learnings/1793386932115-slang-debug-info-ir-maintainer-tangent-vector-want.md)
 - [substituting passes retarget DebugDeclare (PR #14114)](../learnings/1793413639606-slang-ir-a-pass-that-substitutes-a-param-or-var-ca.md)
+- [DebugTypeMember offsets hardcode packed Natural layout (#15016)](../learnings/1796938679010-slang-spir-v-debugtypemember-offsets-use-hardcoded.md) — disagree with OpMemberDecorate Offset for padded structs; Natural is fully packed, not C-natural
+- [DebugTypeMember fix pattern (#15016)](../learnings/1796938839998-slang-spir-v-debugtypemember-offsets-hardcode-pack.md) — reuse tryGetPreferredSizeAndAlignmentLayoutRuleName as emitLayoutDecorations does; bits = 8 × Offset bytes; filecheck-only coverage
+- [param DebugLocalVariable locations: lowering gap + pass hardcode (#15018)](../learnings/1796938520454-slang-spir-v-param-debuglocalvariable-locations-tw.md) — fixing one link does nothing; copied decorations are silently ignored by emitDebugVarDeclaration

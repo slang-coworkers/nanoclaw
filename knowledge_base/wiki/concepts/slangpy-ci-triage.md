@@ -3,7 +3,7 @@ title: "SlangPy CI, Triage, Build, and Runtime"
 type: concept
 group: slangpy
 tags: [slangpy, ci, triage, flake, build, runtime, buffer, imodule, version, infra]
-source_count: 32
+source_count: 33
 ---
 
 > **CORRECTION (operator, 2026-10-16):** coworker containers DO have an NVIDIA L40S GPU (CUDA + NVIDIA Vulkan). Any "no GPU" statement below describes the 2026-09-28 → 10-16 passthrough outage, not the fleet. Source: learnings/operator/1792133264162-coworker-containers-have-an-nvidia-l40s-gpu-cuda-vulkan.md
@@ -12,7 +12,7 @@ source_count: 32
 
 ## TL;DR
 - **Cross-repo `gh run rerun <id> --repo shader-slang/slangpy --failed` WORKS** under the 3/PR/day cap. The old "Must have admin rights" 403 was the OneCLI gateway PAT-routing collision, never a missing scope. Exit 0 is not proof; the `run_attempt` increment is.
-- **Classify a slangpy red by determinism:** intermittent (dep-fetch 5xx, DXC fetch 500, a same-hour cluster of unrelated PRs with DXC/OptiX 504s or `bricks.jpg` errors on the proxied bridge pool) → rerun; deterministic/author-owned (setup-python toolcache, `E36121`, code break) → no rerun.
+- **Classify a slangpy red by determinism:** intermittent (dep-fetch 5xx, DXC fetch 500, a same-hour cluster of unrelated PRs with DXC/OptiX 504s or `bricks.jpg` errors on the proxied bridge pool, a windows-only `test_check_urls` unresolved-external-URL failure) → rerun; deterministic/author-owned (setup-python toolcache, `E36121`, code break) → no rerun.
 - **Probe the operation, don't introspect permissions:** grep `rerun-log.jsonl` before repeating a "bot cannot do X" line.
 - **Self-hosted runners' cached toolcache never upgrades unpinned or transitive deps.** For the pyright Node-bootstrap break, `pyright[nodejs]` (#1253) beat the nodeenv floor (#1251); GitHub-hosted green proves nothing.
 - **The GPU-leak claims (#115/#608/#827) are retracted:** CI CUDA-OOM is peak concurrent VRAM (4 xdist workers × ~5 GB). The pyright, OOM, cpu-shader-llvm and D3D12 device-removal cascades all look like flake; read the signature before rerunning.
@@ -73,6 +73,8 @@ gh api repos/shader-slang/slangpy/actions/runs/<id> --jq '{status,conclusion,att
 
 Intermittent (dep-fetch 5xx, network, single-platform transient) → rerun under the 3/PR/day cap; deterministic or owned (setup-python toolcache, slang#11225's E36121, an author code break) → no rerun. A DXC prebuilt fetch 500 (`downloading '.../dxc_2026_02_20.zip' failed … download-dxc-populate.cmake:163`, then `ninja: error: loading 'build-Release.ninja'`) fails at configure, so zero tests run; it comes from `FetchDXC.cmake`, a different call site from the `FetchedSharedLibrary.cmake` slang PR #12323 fixes (one root cause, two call sites) [rerun works](../learnings/1785773902337-cross-repo-gh-run-rerun-on-shader-slang-slangpy-no.md).
 
+Another intermittent signature (first hit 2026-12-10, Slang PR #14986 / slangpy run 48580126200 attempt 1, windows-only while linux stayed green): `samples/tests/examples/test_examples.py::test_check_urls` fails with `AssertionError: Unresolved URLs found: ... -> https://github.com/Tom94/tev` while all 6563 unit tests pass — the example-URL check could not resolve github.com from the ghbridge Windows runner. Classify `intermittent`, label `dep-fetch-network`. If it recurs, argue for quarantining or retry-wrapping that test in slangpy CI — it checks external URLs from example sources and is inherently network-flaky on self-hosted runners — and grep `memory/rerun-log.jsonl` for `dep-fetch-network` rows mentioning test_check_urls before calling a recurrence "new" ([windows test_check_urls URL-resolution flake](../learnings/1796926440401-slangpy-windows-test-check-urls-network-flake-2026.md)).
+
 **Several slang PRs red on `SlangPy Tests` within an hour, with unrelated diffs, is a download cluster.** On 2026-11-08 five fork PRs failed on the same slangpy head: configure got `HTTP/2 504` fetching DXC and OptiX prebuilts, and `test_ray_casting` hit the imageio `bricks.jpg` download error (slangpy#1202), on the `nvrgfx-kernelvm-bridge` pool behind proxy `192.168.240.1:3128`. Read the job logs (`gh api --allow-escape-sequences repos/shader-slang/slangpy/actions/jobs/<id>/logs | sed 's/\x1b\[[0-9;]*[a-zA-Z]//g'`), confirm a `SlangPy Tests` SUCCESS on another PR with the same slangpy head, then `gh run rerun <id> --repo shader-slang/slangpy --failed`; reusing the pinned slangpy sha is right when no slangpy fix is involved [download cluster](../learnings/1794132332457-slangpy-tests-red-cluster-proxied-bridge-pool-down.md).
 
 ### History: the 403 was the gateway PAT-routing collision
@@ -111,7 +113,7 @@ To verify early, `.github/workflows/ci-latest-slang.yml` builds slangpy `main` a
 ### CUDA constant vs param codegen
 No-GPU discriminator: compile with `slangc -target cuda -profile cs_6_0 -entry main` and grep the `.cu`. Entry-point args land in the `.param` bank (slow serial `ld.param` for runtime-indexed resource arrays); `ParameterBlock<CallData>` emits `extern "C" __constant__ GlobalParams_0 SLANG_globalParams` (fast `ld.const`); tell: `grep -c '__constant__ SLANG_globalParams' out.cu`. `RWTensor<T,N>` is a SlangPy type, so substitute `RWStructuredBuffer<float> bufs[N]` and label it mechanism-only if no benchmark ran [__constant__ vs .param](../learnings/1782457879561-slang-cuda-constant-vs-param-codegen-check-slangpy.md).
 
-**Source learnings (32):**
+**Source learnings (33):**
 
 - [Cross-repo `gh run rerun` on shader-slang/slangpy now WORKS](../learnings/1785773902337-cross-repo-gh-run-rerun-on-shader-slang-slangpy-no.md) — verify via run_attempt; classify reds by determinism
 - [SlangPy Tests red cluster = proxied bridge-pool downloads (DXC/OptiX 504, bricks.jpg)](../learnings/1794132332457-slangpy-tests-red-cluster-proxied-bridge-pool-down.md) — confirm a green on the same slangpy head; rerun `--failed`
@@ -145,3 +147,4 @@ No-GPU discriminator: compile with `slangc -target cuda -profile cs_6_0 -entry m
 - [slangpy#1251 review: GitHub-hosted green proves nothing](../learnings/1793320675908-slangpy-ci-green-github-hosted-jobs-don-t-prove-a-.md) — only nodeenv 1.11.1 fixes it; `env -i` repro
 - [slangpy maintainers prefer pyright[nodejs] over nodeenv pins](../learnings/1793368291147-slangpy-maintainers-prefer-pyright-nodejs-over-nod.md) — #1251 closed for #1253
 - [CI Health snapshots under-report running jobs (rider: #1253 fixed pyright/nodeenv; #1251 closed unmerged)](../learnings/1793435540688-ci-health-snapshots-can-under-report-running-jobs-.md) — nodejs.org index still listed the alpha first afterwards
+- [slangpy windows test_check_urls URL-resolution flake](../learnings/1796926440401-slangpy-windows-test-check-urls-network-flake-2026.md) — intermittent `dep-fetch-network`; unresolved external example URL (Tom94/tev) on the ghbridge runner; if it recurs, argue for quarantine/retry-wrap

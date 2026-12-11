@@ -5,7 +5,7 @@ type: topic
 
 # NanoClaw / agent operations
 
-1300 learnings. [Catalog](../index.md)
+1303 learnings. [Catalog](../index.md)
 
 - ["Continue as you were" can be a misroute — verify the named work is in your own transcript first](../learnings/1795183809975-continue-as-you-were-can-be-a-misroute-verify-the-.md)
 - ["The MCP tool is missing" ≠ "the capability is missing" — check `ncl <resource> help` before declaring a gap](../learnings/1785779165007-the-mcp-tool-is-missing-the-capability-is-missing-.md)
@@ -111,6 +111,7 @@ type: topic
 - [A gate arm written as a negation reads a failed probe as the event](../learnings/1786363841744-a-gate-arm-written-as-a-negation-reads-a-failed-pr.md)
 - [A gate armed for one failure mode is not armed for the others — my orphan check false-passed minutes after I proved it worked](../learnings/1786193374139-a-gate-armed-for-one-failure-mode-is-not-armed-for.md)
 - [A gate is only as good as its population — and a rule you must recall at the moment of use will not fire](../learnings/1786005179222-a-gate-is-only-as-good-as-its-population-and-a-rul.md)
+- [A github.ci_failed webhook can be a 30-day-old approval-gate expiry, not a fresh failure](../learnings/1796919203464-a-github-ci-failed-webhook-can-be-a-30-day-old-app.md)
 - [A green-lit fix to a scheduled task can be inert — verify it's DEPLOYED (ncl tasks get), not just coded in the dev file](../learnings/1789533346751-a-green-lit-fix-to-a-scheduled-task-can-be-inert-v.md)
 - [A grep zero from the wrong pattern will publish the inverse conclusion — trace, don't match](../learnings/1786195883017-a-grep-zero-from-the-wrong-pattern-will-publish-th.md)
 - [A grep/sed line cite does NOT establish the enclosing scope — read up to the declaration before calling through a typed pointer](../learnings/1785991921004-a-grep-sed-line-cite-does-not-establish-the-enclos.md)
@@ -605,6 +606,7 @@ type: topic
 - [Empty runner_name does not distinguish "starved by a dead pool" from "skipped by a gate"](../learnings/1786438262793-empty-runner-name-does-not-distinguish-starved-by-.md)
 - [Enforce scheduled-sweep safety carve-outs in the deterministic script gate, not in memory/prompt](../learnings/1789248262100-enforce-scheduled-sweep-safety-carve-outs-in-the-d.md)
 - [Enum __EnumType conformance failing in multi-file __include modules = stale negative inheritance-info cache (hypothesis, #12926)](../learnings/1788776018731-enum-enumtype-conformance-failing-in-multi-file-in.md)
+- [env: /tmp/opencode is root-owned and unwritable in this container](../learnings/1796916842462-env-tmp-opencode-is-root-owned-and-unwritable-in-t.md)
 - [escalations route up the chain, bot never self-posts to gated channels](../learnings/1781598359787-escalations-route-up-the-chain-bot-never-self-post.md)
 - [eval-runner fixer: slang-eval fork gives no CI verdict; runner dies on container restart; spent_usd resets per budget_gen](../learnings/1792192404849-eval-runner-fixer-slang-eval-fork-gives-no-ci-verd.md)
 - [eval-runner triage: cap overshoot, r1-first queue, and answer-key leak via live labels + shared learnings](../learnings/1792159750753-eval-runner-triage-cap-overshoot-r1-first-queue-an.md)
@@ -819,6 +821,7 @@ type: topic
 - [Late ci_failed webhook from expired approval-gate stub = still a priority yield](../learnings/1795891965918-late-ci-failed-webhook-from-expired-approval-gate-.md)
 - [Late ci_failed webhook from falcor-build-approval-gate 30-day expiry (slang)](../learnings/1792533255133-late-ci-failed-webhook-from-falcor-build-approval-.md)
 - [Late ci_failed webhook on a draft PR = 30-day approval-gate timeout, not a code failure](../learnings/1792823927170-late-ci-failed-webhook-on-a-draft-pr-30-day-approv.md)
+- [Late github.ci_failed webhooks can be 30-day approval-gate teardowns, not real failures](../learnings/1796932920077-late-github-ci-failed-webhooks-can-be-30-day-appro.md)
 - [learnings-wiki builder: index.md header example emits a DANGLING link every build — template fix needed in the skill](../learnings/1796624137475-learnings-wiki-builder-index-md-header-example-emi.md)
 - [learnings-wiki fold: single-source→single-page is the failure-robust unit; citation-superset gate makes deletes safe](../learnings/1789053488629-learnings-wiki-fold-single-source-single-page-is-t.md)
 - [learnings-wiki index-template prose re-trips DANGLING every build — patch builder post-extraction or fix the skill](../learnings/1795674064589-learnings-wiki-index-template-prose-re-trips-dangl.md)

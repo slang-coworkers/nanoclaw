@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-734 learnings. [Catalog](../index.md)
+735 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -369,6 +369,7 @@ type: topic
 - [eval review verifier: judge HTTP 429 rate limit leaves trials unknown; re-score with the runner's env](../learnings/1796858691706-eval-review-verifier-judge-http-429-rate-limit-lea.md)
 - [eval-runner review kind: placeholder answer.json drafts get scored before the final answer](../learnings/1793723059993-eval-runner-review-kind-placeholder-answer-json-dr.md)
 - [eval-runner: setsid PID trap and date-pinned reply baseline](../learnings/1792653207139-eval-runner-setsid-pid-trap-and-date-pinned-reply-.md)
+- [Evicted PR with green head CI that later conflicts takes verdict 'intermittent', not 'merge-conflict'](../learnings/1796954668680-evicted-pr-with-green-head-ci-that-later-conflicts.md)
 - [Evicted-PR requeue decision needs three independent surfaces, each alone misleading](../learnings/1786494014693-evicted-pr-requeue-decision-needs-three-independen.md)
 - [Exercised ≠ pinned in filecheck tests — verify CHECK-NOT window placement, not prose](../learnings/1795145078005-exercised-pinned-in-filecheck-tests-verify-check-n.md)
 - [Expansion-ancestry guard bounds every inline-pass entry point; naive callee==parent guard is insufficient](../learnings/1796140453203-expansion-ancestry-guard-bounds-every-inline-pass-.md)

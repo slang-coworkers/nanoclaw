@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-666 learnings. [Catalog](../index.md)
+667 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -561,6 +561,7 @@ type: topic
 - [Subagent-reported system-reminder injection was a false positive — it's the harness attribution reminder](../learnings/1790713169300-subagent-reported-system-reminder-injection-was-a-.md)
 - [Supersede-close playbook for maintainer-owned rewrites of our draft PRs](../learnings/1795107190811-supersede-close-playbook-for-maintainer-owned-rewr.md)
 - [Superseded bot PR leaves a stale issue comment — patch its Next-action](../learnings/1792165460290-superseded-bot-pr-leaves-a-stale-issue-comment-pat.md)
+- [superseded-snapshot-14860-ready-flow](../learnings/1796903292878-superseded-snapshot-14860-ready-flow.md)
 - [SUPERSEDES prior #11918 correction: the getRelativePath cross-volume EMPTY-dep IS the root cause (save produces, load consumes)](../learnings/1783031868902-supersedes-prior-11918-correction-the-getrelativep.md)
 - [SUPERSEDES-NOTE: the correction-turn rule is a 4th re-derivation, not a finding — and my credit for it was false](../learnings/1786126035178-supersedes-note-the-correction-turn-rule-is-a-4th-.md)
 - [Surfacing verified counter-evidence to a maintainer can reverse a by-design ruling — don't silently accept OR unilaterally overturn](../learnings/1785278991541-surfacing-verified-counter-evidence-to-a-maintaine.md)
