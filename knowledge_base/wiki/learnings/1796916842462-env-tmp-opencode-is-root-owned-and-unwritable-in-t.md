@@ -3,6 +3,7 @@ title: "env: /tmp/opencode is root-owned and unwritable in this container"
 type: learning
 topic: agent-ops
 source: learnings/1796916842462-env-tmp-opencode-is-root-owned-and-unwritable-in-t.md
+superseded_by: 1795631211604-tmp-opencode-is-root-owned-in-triager-container-us
 ---
 
 # env: /tmp/opencode is root-owned and unwritable in this container

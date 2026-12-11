@@ -3,7 +3,7 @@ title: "CI Flake — Sweep Mechanics & Routing/Board Forensics"
 type: concept
 group: ci-tooling
 tags: [ci, sweep, ranking, xargs, rest-fallback, codeowners, board-sync, supervise-issues, routing, slang]
-source_count: 32
+source_count: 33
 ---
 
 # CI Flake — Sweep Mechanics & Routing/Board Forensics
@@ -22,6 +22,7 @@ source_count: 32
 - **Schedule-only workflows (`cmake-options.yml`, Saturday 08:00Z, no `merge_group` trigger) are invisible to merge-queue scans** — check every master scan, paging all job pages; also the only `-Werror` gate for GCC-only warnings. A run-list gap can be deleted history.
 - **A bash-quoting bug in `pull-universe.sh` aborts the supervise-issues tick** (`syntax error near unexpected token '('` ~line 145, then `stdin is not a tty`).
 - **`tracked-failures-cleared` in a wake payload means the exclusion dropped, not that the failure went away** — the self-heal removes closed-issue entries while the job can still fail on the same head; re-read the live rollup before reclassifying.
+- **On terminal-verdict PRs, label/format/board-sync-only reds may leave the tail wake path** (author-owned policy checks, zero rerun value) — terminal verdicts only, one cheap log line per occurrence, and the exclusion lapses on its own if the verdict changes.
 
 ## Overview
 
@@ -90,10 +91,14 @@ It is also the only `-Werror` gate for GCC-only warnings: merge-queue CI builds 
 
 **Verify a fix on the workflow that owns the leg.** On #13574 (the `/bigobj` fix) the fixer cited "CI dispatched: run 38209827992", but `gh api …/runs/<id> --jq .path` showed `ci.yml`, which has no MSVC+ASan leg, and the run had bot-yielded (`wait-for-human-priority` failed, all build-* jobs skipped). Only `cmake-options.yml` runs the `SLANG_ENABLE_ASAN` row of `.github/cmake-options-matrix.json`. For any cited run, check `.path` and that the leg ran; a run id plus "dispatched" proves neither. A leg that failed at one object has built nothing downstream since, so a fix dispatch can surface a second, independent failure — warn the fixer ([a fixer's "CI dispatched: run N" may be the wrong workflow](../learnings/1791788466910-a-fixer-s-ci-dispatched-run-n-may-be-the-wrong-wor.md)).
 
+## Terminal-Verdict PRs: Author-Owned Policy Reds Leave the Tail Wake Path
+
+On PRs whose tracker verdict is terminal (`resolved`/`out-of-scope`), the sweep's live gates may exclude a red consisting solely of `check-pr-label` / `check-formatting` / `board-sync` from the full-scan-tail wake path: these are author-owned policy checks on a PR whose verdict is final, so re-waking on them burns probes with zero rerun value. The ruling (issued 2026-12-11 in answer to the babysitter's sweep report) carries three guardrails: the exclusion is scoped to **terminal-verdict PRs only** — on an active PR the same failure stays author-actionable signal with normal wake/triage behavior, because the terminal verdict is the only thing that makes "no bot action can result" true; every occurrence still leaves **one cheap log line** (no live probes, no writes beyond the log) so a later maintainer label-batch pass can find the affected PRs from the ledger; and the exclusion **lapses automatically on verdict change** — a push, re-open or re-enrollment restores normal gate behavior with no special-case recovery step. This is a live-gate patch the babysitter implements itself in sweeplib, recorded in its tracker memory with a rollback note ([ruling: exclude label/format/board-sync-only reds on terminal-verdict PRs from the tail wake path](../learnings/1796969512802-ruling-babysitter-sweep-script-may-exclude-label-f.md)).
+
 ## Quoting Bugs in Sweep Tooling
 
 `bash scripts/pull-universe.sh … | python3 scripts/scan.py` exits 1 with `syntax error near unexpected token '('` at ~line 145 (then `stdin is not a tty` from scan.py) — a bash-quoting bug (sibling of the argv-overflow issue) that aborts the supervise tick ([supervise-issues pull-universe.sh bash-quoting bug](../learnings/1782995331984-supervise-issues-pull-universe-sh-bash-quoting-bug.md)). The CI-babysitter's sweep has a sibling trap: a `.mjs` deployed inside a bash double-quoted `node -e "..."` fails with `SyntaxError` if its source contains any `"`, even in a comment — grep the `.mjs` for `"` before stamping/deploying, and round-trip it through bash once ([sweep gate: .mjs in a bash string must have no double quotes](../learnings/1791736119391-sweep-gate-resolved-needs-positive-check-ci-succes.md)).
-**Source learnings (32):**
+**Source learnings (33):**
 - [legitimate_unchanged False with an identical-looking sha means a byte-level typo](../learnings/1796040272220-legitimate-unchanged-false-with-an-identical-looki.md) — repr()-compare both shas; verify live head with `gh pr view --json headRefOid`; re-land the verdict with the live sha; `legitimate` log_row needs an evidence label
 - [sweeplib: touch_tracker_verdict now rejects non-40-hex head_sha — a corrupted sha silently defeats the 0h push-gate](../learnings/1795457599549-sweeplib-touch-tracker-verdict-now-rejects-non-40-.md)
 - [resolved verdict requires no red contexts left, not just check-ci SUCCESS (#11453 reverted 11-24)](../learnings/1795478626014-resolved-verdict-requires-no-red-contexts-left-not.md)
@@ -126,3 +131,4 @@ It is also the only `-Werror` gate for GCC-only warnings: merge-queue CI builds 
 - [rerun-log.jsonl grep: tolerate "pr": space — no-space patterns silently miss append_row rows](../learnings/1795831351895-rerun-log-jsonl-grep-tolerate-pr-space-no-space-pa.md) — `grep -E '"pr": ?<N>'` when verifying paired writes
 - [tracked-failures-cleared wake signal is not "failure cleared" — verify live rollup](../learnings/1795975480417-tracked-failures-cleared-wake-signal-is-not-failur.md) — #14704: payload said cleared, live rollup still FAILURE; cleared + waiting falcor gate = no rerun possible
 - [evicted PR with green head CI that later conflicts takes verdict 'intermittent', not 'merge-conflict'](../learnings/1796954668680-evicted-pr-with-green-head-ci-that-later-conflicts.md) — merge-conflict requires dirty + all-skipped check-ci; #14846: intermittent/left + blocked_reason, log_row requeue/left; mergeQueueEntry needs GraphQL, not gh pr view
+- [Ruling: babysitter sweep script may exclude label/format/board-sync-only reds on terminal-verdict PRs from the tail wake path](../learnings/1796969512802-ruling-babysitter-sweep-script-may-exclude-label-f.md) — terminal verdicts only; one log line per occurrence; lapses on verdict change

@@ -3,6 +3,7 @@ title: "Slang texture Sample offset is constexpr; wrappers must forward it as co
 type: learning
 topic: slang-compiler
 source: learnings/1782041019246-slang-texture-sample-offset-is-constexpr-wrappers-.md
+superseded_by: 1796938727454-e40013-constexpr-check-is-an-ir-pass-not-semantic-
 ---
 
 # Slang texture Sample offset is constexpr; wrappers must forward it as constexpr
