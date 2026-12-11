@@ -49,7 +49,7 @@ ncl groups restart --id <group-id>
 
 | Role | Default | Install setting that replaces it |
 |---|---|---|
-| `main` | `nvidia/moonshotai/kimi-k3` | `NANOCLAW_OPEN_MODEL` |
+| `main` | `nvidia/zai-org/glm-5.3` | `NANOCLAW_OPEN_MODEL` |
 | `small` | `nvidia/zai-org/glm-5.3-flash` | `NANOCLAW_OPEN_SMALL_MODEL` |
 | `router` | `nvidia/zai-org/glm-5.3-flash` | `NANOCLAW_OPEN_ROUTER_MODEL` |
 | `critic` | `nvidia/moonshotai/kimi-k3` | `NANOCLAW_OPEN_CRITIC_MODEL` |
