@@ -96,9 +96,17 @@ merely idle apart from one deliberately `stopped` pending a human cost decision 
 out closed issues (skips expensive fetches), and pipes the result directly into `scan.py`:
 
 ```bash
-bash scripts/pull-universe.sh --state memory/supervisor-state.json > payload.json
+flock .supervise-gate/lock bash scripts/pull-universe.sh --state memory/supervisor-state.json \
+  --cache-dir .supervise-gate/cache > payload.json
 python3 scripts/scan.py < payload.json > scan-out.json
 ```
+
+The tick pulls through the hourly gate's cache, under the gate's lock, with no time budget. The
+cache refetches only what changed since the gate's last run, so the pull takes minutes, not the
+full pull's hour, and the tick reads every chain from the same data the gate flagged it from. No
+other pull replaces this one, whatever a memory runbook says: a pull with its own cache of last
+outbounds misses a turn that failed after the cache was built, so its scan reads that chain as
+waiting on a human while the gate's scan, correctly, reads it as a failed turn to nudge.
 
 The output `scan-out.json` contains `{rows, summary, state}` — read `rows` for the board, write
 `state` back to `memory/supervisor-state.json`. Keep `payload.json`: Step 3 records declined nudges
@@ -355,8 +363,11 @@ inside your container before you wake: it pulls the chain universe incrementally
 - three gate runs in a row could not pull (`data.degraded`).
 
 A woken tick runs the whole procedure above, whatever the reason. `data.reasons` says why it woke
-and `data.nudge` / `data.escalate` name the chains that tripped the gate; they must appear in this
-tick's scan. When `data.degraded` is set, put it in the summary's **Blocker** line. Three cost levers
+and `data.nudge` / `data.escalate` name the chains that tripped the gate; each must come out of this
+tick's scan with the same action. If one does not, this tick's payload did not come from Step 1's
+pull: pull again as Step 1 says. A gate flag is never a false positive because another pull reads
+the chain differently; the tick nudges it or records a disposition for it (Step 3). When
+`data.degraded` is set, put it in the summary's **Blocker** line. Three cost levers
 keep the supervisor cheap: the gate (an hour with nothing new stuck costs no tokens), the 12-hour
 full pass, and the fresh session per tick (all durable state is in `supervisor-state.json`, which is
 why live rediscovery per R1 is mandatory). The rules behind the gate — the presented-flag dedup, the
