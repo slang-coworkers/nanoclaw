@@ -94,7 +94,7 @@ describe('the install default', () => {
     expect(installDefaultProvider(ENV)).toBe('opencode');
     // A group that names nothing runs the open defaults, and the policy lets it start.
     const r = resolveGroupModels(installDefaultProvider(ENV), {}, ENV);
-    expect(r).toMatchObject({ provider: 'opencode', weights: 'open', main: 'openai/nvidia/moonshotai/kimi-k3' });
+    expect(r).toMatchObject({ provider: 'opencode', weights: 'open', main: 'openai/nvidia/zai-org/glm-5.3' });
     expect(modelPolicyViolations(r, ENV)).toEqual([]);
   });
 
@@ -159,12 +159,12 @@ describe('a group setting', () => {
 });
 
 describe('weights=open', () => {
-  it('gives an OpenCode group the open defaults: Kimi K3.1 Pro for main and critic, GLM flash for small and router', () => {
+  it('gives an OpenCode group the open defaults: GLM 5.3 for main, Kimi K3 for critic, GLM flash for small and router', () => {
     const r = resolveGroupModels('opencode', { weights: 'open' }, ENV);
     expect(r).toEqual({
       provider: 'opencode',
       weights: 'open',
-      main: 'openai/nvidia/moonshotai/kimi-k3',
+      main: 'openai/nvidia/zai-org/glm-5.3',
       small: 'openai/nvidia/zai-org/glm-5.3-flash',
       router: 'nvidia/zai-org/glm-5.3-flash',
       critic: 'nvidia/moonshotai/kimi-k3',
@@ -196,7 +196,7 @@ describe('weights=open', () => {
   it('keeps an install-wide NANOCLAW_DEFAULT_MODEL out of the container.json of an open group', () => {
     const env = { ...ENV, NANOCLAW_DEFAULT_MODEL: 'aws/anthropic/bedrock-claude-opus-5-5' };
     expect(containerJsonModel('opencode', { weights: 'open' }, env.NANOCLAW_DEFAULT_MODEL, env)).toBe(
-      'openai/nvidia/moonshotai/kimi-k3',
+      'openai/nvidia/zai-org/glm-5.3',
     );
     // A Claude group keeps the value it had before the policy.
     expect(containerJsonModel('claude', {}, 'claude-default', env)).toBe('claude-default');
@@ -209,15 +209,15 @@ describe('container env', () => {
       NANOCLAW_MODEL_WEIGHTS: 'open',
       NANOCLAW_CRITIC_MODEL: 'nvidia/moonshotai/kimi-k3',
       INTENT_ROUTER_OPENAI_MODEL: 'nvidia/zai-org/glm-5.3-flash',
-      OPENCODE_MODEL: 'openai/nvidia/moonshotai/kimi-k3',
+      OPENCODE_MODEL: 'openai/nvidia/zai-org/glm-5.3',
       OPENCODE_SMALL_MODEL: 'openai/nvidia/zai-org/glm-5.3-flash',
       CODEX_MODEL: 'nvidia/moonshotai/kimi-k3',
-      ANTHROPIC_MODEL: 'nvidia/moonshotai/kimi-k3',
-      ANTHROPIC_DEFAULT_OPUS_MODEL: 'nvidia/moonshotai/kimi-k3',
-      ANTHROPIC_DEFAULT_SONNET_MODEL: 'nvidia/moonshotai/kimi-k3',
+      ANTHROPIC_MODEL: 'nvidia/zai-org/glm-5.3',
+      ANTHROPIC_DEFAULT_OPUS_MODEL: 'nvidia/zai-org/glm-5.3',
+      ANTHROPIC_DEFAULT_SONNET_MODEL: 'nvidia/zai-org/glm-5.3',
       ANTHROPIC_DEFAULT_HAIKU_MODEL: 'nvidia/zai-org/glm-5.3-flash',
       ANTHROPIC_SMALL_FAST_MODEL: 'nvidia/zai-org/glm-5.3-flash',
-      CLAUDE_CODE_SUBAGENT_MODEL: 'nvidia/moonshotai/kimi-k3',
+      CLAUDE_CODE_SUBAGENT_MODEL: 'nvidia/zai-org/glm-5.3',
       ANTHROPIC_FALLBACK_MODEL: 'nvidia/zai-org/glm-5.3-flash',
       CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: '1',
     });

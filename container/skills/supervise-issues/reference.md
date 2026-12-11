@@ -23,10 +23,12 @@ from the universe (the #11802 incident: invisible for days because its session w
 `ncl sessions messages --id <sess> --limit 1 --json`.
 
 **Exhaustive pull (preferred).** Instead of assembling the chains payload by hand, pipe through the
-bundled `scripts/pull-universe.sh` which calls `ncl` + `gh` for every chain deterministically:
+bundled `scripts/pull-universe.sh` which calls `ncl` + `gh` for every chain deterministically. The
+tick runs it through the hourly gate's cache (SKILL.md Step 1):
 
 ```bash
-bash scripts/pull-universe.sh --state memory/supervisor-state.json > payload.json
+flock .supervise-gate/lock bash scripts/pull-universe.sh --state memory/supervisor-state.json \
+  --cache-dir .supervise-gate/cache > payload.json
 python3 scripts/scan.py < payload.json > scan-out.json
 ```
 
@@ -143,7 +145,7 @@ gh pr view <pr> --repo <owner>/<repo> --json reviews,comments
 | State | Condition | Action |
 |---|---|---|
 | `cost_stopped` | any session on the chain has `cost_status == 'stopped'` — checked BEFORE every other rule below, regardless of ball direction or staleness | never nudge/escalate; post one factual notice on the tick it (re-)enters this state (Step 3) |
-| failed turn → `awaiting_us` | our newest outbound is the runner's "couldn't answer" notice — checked after `cost_stopped` and before every disposition and read-only-role park except `closed-by-us` | nudge the session to retry; a failed turn newer than `nudgedAt` re-arms the cooldown |
+| failed turn → `awaiting_us` | our newest outbound is the runner's "couldn't answer" notice — checked after `cost_stopped` and before every disposition and read-only-role park except `closed-by-us`; skipped while the session that wrote it is in a paused agent group (`non_nudge_reason: paused-group`) | nudge the session to retry; a failed turn newer than `nudgedAt` re-arms the cooldown |
 | `dispatched` | < 5 min ago | fresh — leave alone |
 | `triaging`/`fixing`/`reviewing`/`pr_open` | < 60 min since `last_activity_by_us` | working — leave alone |
 | `awaiting_human` | pending `ask_user_question`, OR bot spoke last and we await a human — **except** the fixer-owned carve-out below | leave alone — blocked on operator/maintainer |
@@ -185,7 +187,7 @@ with the **host-side a2a redrive** (once that ships): the host re-drives bounced
 the session layer; the supervisor is the fallback for bounces that surface as issue chains. `scan.py`
 emits the per-row decision as `action` (`nudge` iff `needs_nudge`, else `none`) with an enum
 `non_nudge_reason` (`human-owned:<disp>` | `pr-open` | `running` | `fresh-dispatch` |
-`awaiting-human` | `cost-stopped` | `terminal`); Step 3 acts on `action`, and `summary.must_nudge` is
+`awaiting-human` | `cost-stopped` | `paused-group` | `terminal`); Step 3 acts on `action`, and `summary.must_nudge` is
 the fails-loudly reconciliation target.
 
 **Cost-stopped chains (highest priority — evaluated before the carve-out and the bounce limb).** A

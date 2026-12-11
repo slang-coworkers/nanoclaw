@@ -12,11 +12,15 @@ and discarded the whole batch. gh_graphql must now SALVAGE the data.
 Run: python3 test_pull_universe.py
 """
 
+import json
+import os
 import re
+import subprocess
 import sys
 import types
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 SCRIPT = Path(__file__).resolve().parent / "pull-universe.sh"
 
@@ -241,6 +245,52 @@ class DispositionRehydration(unittest.TestCase):
         self.assertLess(state_write, step4b,
                         "state.json must be written before Step 4b for rehydration")
 
+
+
+class FailedTurnSessionFacts(unittest.TestCase):
+    """scan.py skips the failed-turn nudge when the session that wrote the newest
+    outbound is in a paused agent group, so the pull names that session and stamps
+    every session with its group's paused flag."""
+
+    def test_step1_stamps_group_paused(self):
+        src = SCRIPT.read_text()
+        head = "GH_SESSIONS=$(GROUPS_JSON=\"$ALL_GROUPS\" python3 -c '"
+        start = src.index(head) + len(head)
+        code = src[start:src.index("' <<<\"$ALL_SESSIONS\")", start)]
+        groups = {"data": [{"id": "ag-approver", "folder": "slang-pr-approver", "paused": 1},
+                           {"id": "ag-fixer", "folder": "slang-fixer", "paused": 0}]}
+        sessions = {"data": [{"id": f"s-{g}", "thread_id": "gh-issue-o/r-1", "agent_group_id": g}
+                             for g in ("ag-approver", "ag-fixer", "ag-gone")]}
+        r = subprocess.run([sys.executable, "-c", code], input=json.dumps(sessions), text=True,
+                           capture_output=True, env={**os.environ, "GROUPS_JSON": json.dumps(groups)},
+                           check=True)
+        stamped = {s["id"]: s["group_paused"] for s in json.loads(r.stdout)}
+        self.assertEqual(stamped, {"s-ag-approver": True, "s-ag-fixer": False, "s-ag-gone": False})
+
+    def _load(self, name, end, **globals_):
+        src = SCRIPT.read_text()
+        start = src.index(f"def {name}(")
+        mod = types.ModuleType(name)
+        mod.__dict__.update(globals_)
+        exec(compile(src[start:src.index(end, start)], name, "exec"), mod.__dict__)  # noqa: S102
+        return getattr(mod, name)
+
+    READS: ClassVar = {"s-fixer": ("2026-09-18T02:11:13Z", "Confirmed both refs are live."),
+                       "s-approver": ("2026-11-16T06:47:41Z", "Sorry, something went wrong")}
+
+    def test_full_pull_names_the_newest_outbound_session(self):
+        ncl_last_outbound = self._load(
+            "ncl_last_outbound", "def session_last_outbound",
+            session_last_outbound=lambda sid: (*self.READS[sid], "chat"))
+        self.assertEqual(ncl_last_outbound(["s-fixer", "s-approver"]),
+                         ("2026-11-16T06:47:41Z", "Sorry, something went wrong", "s-approver"))
+
+    def test_cached_pull_names_the_newest_outbound_session(self):
+        cache = types.SimpleNamespace(cached_outbound=self.READS.get, outbound_is_current=lambda s: True)
+        cached_chain_outbound = self._load(
+            "cached_chain_outbound", "# --- Step 4b", cache=cache, sessions_by_id={}, outbound_read=set())
+        self.assertEqual(cached_chain_outbound(["s-approver", "s-fixer"]),
+                         ("2026-11-16T06:47:41Z", "Sorry, something went wrong", "s-approver", False))
 
 
 def load_chain_bot_pr():
