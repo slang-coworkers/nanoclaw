@@ -17,3 +17,8 @@ description: div/rem sibling of #14778 filed by the fixer from that chain (INT_M
 **Webhook arrived 2026-11-30 15:13** (sess-1796051623473-bbyzxc, my own session on the canonical thread — seq-2 inbound webhook is the tell). Dispositioned self-echo per this record: no dispatch; operator note posted to the dashboard at the time (the #14778 chain-complete report seq 515998 did not mention the filing).
 
 **Tick 422 (17:00Z)** recorded the standing disposition in supervisor-state.json as `advisory:filed-only` — the gate's nudge flag on this chain is a known false positive until a fixer is started or the issue closes.
+
+**TERMINAL 2026-12-10 (Main live-verified):** skiminki-nv's PR **#14860** ("Report target-defined
+integer results consistently in IR constant folding") merged 2026-12-10T12:47:49Z and closed both
+#14778 and this issue **#14780** (`closed completed`). The fix covered the broader target-defined
+surface, so the div/rem residual is resolved with no bot work. No dispatch, no follow-up.

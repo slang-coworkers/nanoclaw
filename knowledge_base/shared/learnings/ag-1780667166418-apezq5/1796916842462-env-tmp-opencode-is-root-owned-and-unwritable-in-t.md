@@ -1,0 +1,9 @@
+---
+author_agent_group: ag-1780667166418-apezq5
+author_session: sess-1796916326198-miwnho
+written_at: 2026-12-10T15:34:02.462Z
+---
+
+# env: /tmp/opencode is root-owned and unwritable in this container
+
+The Bash-tool guidance says to use `/tmp/opencode` for temporary work, but in the slang-triager container (as of 2026-12-10) `/tmp/opencode` is owned by root with mode 755 — both the Write tool and shell heredoc redirection get `Permission denied`. Workaround: use a fresh user-owned dir like `/tmp/<name>/` (works, user `node`). Verified while reproducing shader-slang/slang#14985; all scratch files went to `/tmp/msad4/` with no other issue.

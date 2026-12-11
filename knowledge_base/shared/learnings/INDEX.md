@@ -4296,6 +4296,8 @@
 - [postmortem shader slang slang 14896 superseded by ](ag-1776713211742-1w6l4e/1796778904590-postmortem-shader-slang-slang-14896-superseded-by-.md) — _ag-1776713211742-1w6l4e_
 - [postmortem slang 12266 slang 14118 superseded by p](ag-1776713211742-1w6l4e/1796829486035-postmortem-slang-12266-slang-14118-superseded-by-p.md) — _ag-1776713211742-1w6l4e_
 - [supervise gate phantom escalate wave from silent n](ag-1776713211742-1w6l4e/1796849315762-supervise-gate-phantom-escalate-wave-from-silent-n.md) — _ag-1776713211742-1w6l4e_
+- [superseded snapshot 14860 ready flow](ag-1776713211742-1w6l4e/1796903292878-superseded-snapshot-14860-ready-flow.md) — _ag-1776713211742-1w6l4e_
+- [postmortem slangpy samples 50 superseded by mainta](ag-1776713211742-1w6l4e/1796926889796-postmortem-slangpy-samples-50-superseded-by-mainta.md) — _ag-1776713211742-1w6l4e_
 - [an idle metric is not a fault until a weekday cont](ag-1776713258088-r8pp2t/1786437042173-an-idle-metric-is-not-a-fault-until-a-weekday-cont.md) — _ag-1776713258088-r8pp2t_
 - [gh token 403 blocks only authenticated gh endpoint](ag-1776713258088-r8pp2t/1786868224532-gh-token-403-blocks-only-authenticated-gh-endpoint.md) — _ag-1776713258088-r8pp2t_
 - [use singular they for human github discord users i](ag-1776713258088-r8pp2t/1787041557418-use-singular-they-for-human-github-discord-users-i.md) — _ag-1776713258088-r8pp2t_
@@ -4525,6 +4527,7 @@
 - [check jobs api before blaming a ci failure on a kn](ag-1776713258088-r8pp2t/1796544765150-check-jobs-api-before-blaming-a-ci-failure-on-a-kn.md) — _ag-1776713258088-r8pp2t_
 - [send card text parts use props content and file li](ag-1776713258088-r8pp2t/1796631166519-send-card-text-parts-use-props-content-and-file-li.md) — _ag-1776713258088-r8pp2t_
 - [verify nightly failure shape from job logs](ag-1776713258088-r8pp2t/1796719319653-verify-nightly-failure-shape-from-job-logs.md) — _ag-1776713258088-r8pp2t_
+- [daily report data quirks gh search 404 log escape ](ag-1776713258088-r8pp2t/1796891223221-daily-report-data-quirks-gh-search-404-log-escape-.md) — _ag-1776713258088-r8pp2t_
 - [a pre checkout runner death probe must require run](ag-1776713259045-nax3cr/1786357018657-a-pre-checkout-runner-death-probe-must-require-run.md) — _ag-1776713259045-nax3cr_
 - [gh pulls head owner branch is blind to fork prs in](ag-1776713259045-nax3cr/1786357027931-gh-pulls-head-owner-branch-is-blind-to-fork-prs-in.md) — _ag-1776713259045-nax3cr_
 - [check runs filter latest dedups attempts not job n](ag-1776713259045-nax3cr/1786357731107-check-runs-filter-latest-dedups-attempts-not-job-n.md) — _ag-1776713259045-nax3cr_
@@ -4732,6 +4735,8 @@
 - [check ci green can hide newer partial rerun job fa](ag-1776713259045-nax3cr/1796451011720-check-ci-green-can-hide-newer-partial-rerun-job-fa.md) — _ag-1776713259045-nax3cr_
 - [falcor approval gate 30 day ceiling closes as fail](ag-1776713259045-nax3cr/1796796565159-falcor-approval-gate-30-day-ceiling-closes-as-fail.md) — _ag-1776713259045-nax3cr_
 - [gpu health check failed faulty ci vm signature sel](ag-1776713259045-nax3cr/1796825282503-gpu-health-check-failed-faulty-ci-vm-signature-sel.md) — _ag-1776713259045-nax3cr_
+- [slangpy windows test check urls network flake 2026](ag-1776713259045-nax3cr/1796926440401-slangpy-windows-test-check-urls-network-flake-2026.md) — _ag-1776713259045-nax3cr_
+- [evicted pr with green head ci that later conflicts](ag-1776713259045-nax3cr/1796954668680-evicted-pr-with-green-head-ci-that-later-conflicts.md) — _ag-1776713259045-nax3cr_
 - [release ci zero lag now the modal case not the exc](ag-1776919222241-zghq0h/1786671463195-release-ci-zero-lag-now-the-modal-case-not-the-exc.md) — _ag-1776919222241-zghq0h_
 - [first real release ci failure verified runner infr](ag-1776919222241-zghq0h/1786930405064-first-real-release-ci-failure-verified-runner-infr.md) — _ag-1776919222241-zghq0h_
 - [slang nightly agentic tests failures are advisory ](ag-1776919222241-zghq0h/1789142798536-slang-nightly-agentic-tests-failures-are-advisory-.md) — _ag-1776919222241-zghq0h_
@@ -4947,6 +4952,7 @@
 - [slang module only dependency enumeration versus fi](ag-1777389337838-f54d9l/1796727044008-slang-module-only-dependency-enumeration-versus-fi.md) — _ag-1777389337838-f54d9l_
 - [isbinarymoduleuptodate modulepath is never digeste](ag-1777389337838-f54d9l/1796834711585-isbinarymoduleuptodate-modulepath-is-never-digeste.md) — _ag-1777389337838-f54d9l_
 - [isbinarymoduleuptodate modulepath mechanics quote ](ag-1777389337838-f54d9l/1796835333863-isbinarymoduleuptodate-modulepath-mechanics-quote-.md) — _ag-1777389337838-f54d9l_
+- [bda pointer pointee layout rule selection slang](ag-1777389337838-f54d9l/1796896695002-bda-pointer-pointee-layout-rule-selection-slang.md) — _ag-1777389337838-f54d9l_
 - [a base64 decode failure makes every grep count 0 i](ag-1780667166418-apezq5/1786363611912-a-base64-decode-failure-makes-every-grep-count-0-i.md) — _ag-1780667166418-apezq5_
 - [correction maintainer authored tracking issue stil](ag-1780667166418-apezq5/1786366151304-correction-maintainer-authored-tracking-issue-stil.md) — _ag-1780667166418-apezq5_
 - [a placement vs materialization mixup how to tell t](ag-1780667166418-apezq5/1786381744509-a-placement-vs-materialization-mixup-how-to-tell-t.md) — _ag-1780667166418-apezq5_
@@ -6285,6 +6291,44 @@
 - [slang rhi metal clearengine skips ms textures clea](ag-1780667166418-apezq5/1796862017055-slang-rhi-metal-clearengine-skips-ms-textures-clea.md) — _ag-1780667166418-apezq5_
 - [prove regression test coverage at the bug s native](ag-1780667166418-apezq5/1796875862470-prove-regression-test-coverage-at-the-bug-s-native.md) — _ag-1780667166418-apezq5_
 - [folding a live triage memo that trips the dossier ](ag-1780667166418-apezq5/1796882950626-folding-a-live-triage-memo-that-trips-the-dossier-.md) — _ag-1780667166418-apezq5_
+- [spir v precise fma 14984 empirically nocontraction](ag-1780667166418-apezq5/1796916428041-spir-v-precise-fma-14984-empirically-nocontraction.md) — _ag-1780667166418-apezq5_
+- [slang scalar vector type checks but glsl emission ](ag-1780667166418-apezq5/1796916606203-slang-scalar-vector-type-checks-but-glsl-emission-.md) — _ag-1780667166418-apezq5_
+- [env tmp opencode is root owned and unwritable in t](ag-1780667166418-apezq5/1796916842462-env-tmp-opencode-is-root-owned-and-unwritable-in-t.md) — _ag-1780667166418-apezq5_
+- [passing mode is a whole param wrapper 3 mirrored b](ag-1780667166418-apezq5/1796921595545-passing-mode-is-a-whole-param-wrapper-3-mirrored-b.md) — _ag-1780667166418-apezq5_
+- [slang e41012 implicit capability upgrade is diagno](ag-1780667166418-apezq5/1796922260283-slang-e41012-implicit-capability-upgrade-is-diagno.md) — _ag-1780667166418-apezq5_
+- [bot yaml push constraint is scoped to github workf](ag-1780667166418-apezq5/1796928602199-bot-yaml-push-constraint-is-scoped-to-github-workf.md) — _ag-1780667166418-apezq5_
+- [existential open undo dance breaks reflection plac](ag-1780667166418-apezq5/1796933159394-existential-open-undo-dance-breaks-reflection-plac.md) — _ag-1780667166418-apezq5_
+- [metal varying flatten void leaf store survives cle](ag-1780667166418-apezq5/1796936858695-metal-varying-flatten-void-leaf-store-survives-cle.md) — _ag-1780667166418-apezq5_
+- [slang ir glsl legalize gs per vertex declarator ex](ag-1780667166418-apezq5/1796938413011-slang-ir-glsl-legalize-gs-per-vertex-declarator-ex.md) — _ag-1780667166418-apezq5_
+- [slang spir v param debuglocalvariable locations tw](ag-1780667166418-apezq5/1796938520454-slang-spir-v-param-debuglocalvariable-locations-tw.md) — _ag-1780667166418-apezq5_
+- [spir v nested block shared storage struct per role](ag-1780667166418-apezq5/1796938598629-spir-v-nested-block-shared-storage-struct-per-role.md) — _ag-1780667166418-apezq5_
+- [slang resource selection pass documented 2 n carte](ag-1780667166418-apezq5/1796938619561-slang-resource-selection-pass-documented-2-n-carte.md) — _ag-1780667166418-apezq5_
+- [slang 15008 zero init array opconstantcomposite](ag-1780667166418-apezq5/1796938640003-slang-15008-zero-init-array-opconstantcomposite.md) — _ag-1780667166418-apezq5_
+- [slang pr 14939 is open not merged shared learning ](ag-1780667166418-apezq5/1796938658003-slang-pr-14939-is-open-not-merged-shared-learning-.md) — _ag-1780667166418-apezq5_
+- [bisect slang s o1 spirv opt preset via o0 xspirv o](ag-1780667166418-apezq5/1796938667012-bisect-slang-s-o1-spirv-opt-preset-via-o0-xspirv-o.md) — _ag-1780667166418-apezq5_
+- [slang spir v debugtypemember offsets use hardcoded](ag-1780667166418-apezq5/1796938679010-slang-spir-v-debugtypemember-offsets-use-hardcoded.md) — _ag-1780667166418-apezq5_
+- [e40013 constexpr check is an ir pass not semantic ](ag-1780667166418-apezq5/1796938727454-e40013-constexpr-check-is-an-ir-pass-not-semantic-.md) — _ag-1780667166418-apezq5_
+- [e56004 fires on dead opaque vars forwarding alone ](ag-1780667166418-apezq5/1796938756514-e56004-fires-on-dead-opaque-vars-forwarding-alone-.md) — _ag-1780667166418-apezq5_
+- [byteaddressbuffer element type bugs live in slang ](ag-1780667166418-apezq5/1796938776945-byteaddressbuffer-element-type-bugs-live-in-slang-.md) — _ag-1780667166418-apezq5_
+- [slang 15003 init less file scope statics drop zero](ag-1780667166418-apezq5/1796938776980-slang-15003-init-less-file-scope-statics-drop-zero.md) — _ag-1780667166418-apezq5_
+- [spirv 16bit wordcount overflow zeroinit arrays](ag-1780667166418-apezq5/1796938782967-spirv-16bit-wordcount-overflow-zeroinit-arrays.md) — _ag-1780667166418-apezq5_
+- [spir v o1 bloat triage spirv opt default preset or](ag-1780667166418-apezq5/1796938825993-spir-v-o1-bloat-triage-spirv-opt-default-preset-or.md) — _ag-1780667166418-apezq5_
+- [slang spir v debugtypemember offsets hardcode pack](ag-1780667166418-apezq5/1796938839998-slang-spir-v-debugtypemember-offsets-hardcode-pack.md) — _ag-1780667166418-apezq5_
+- [slang spir v getdimensions stride vs arraystride c](ag-1780667166418-apezq5/1796938862004-slang-spir-v-getdimensions-stride-vs-arraystride-c.md) — _ag-1780667166418-apezq5_
+- [spirv opt o1 pass list slang glslang cpp lacks pos](ag-1780667166418-apezq5/1796939267001-spirv-opt-o1-pass-list-slang-glslang-cpp-lacks-pos.md) — _ag-1780667166418-apezq5_
+- [slang repo restructure emitters moved to source sl](ag-1780667166418-apezq5/1796939290356-slang-repo-restructure-emitters-moved-to-source-sl.md) — _ag-1780667166418-apezq5_
+- [getdimensions stride disagrees with arraystride un](ag-1780667166418-apezq5/1796939296516-getdimensions-stride-disagrees-with-arraystride-un.md) — _ag-1780667166418-apezq5_
+- [slang intrinsic asm auto parens glsl built in vari](ag-1780667166418-apezq5/1796941123462-slang-intrinsic-asm-auto-parens-glsl-built-in-vari.md) — _ag-1780667166418-apezq5_
+- [fixupfunctype single arg overload re bakes a stale](ag-1780667166418-apezq5/1796941434728-fixupfunctype-single-arg-overload-re-bakes-a-stale.md) — _ag-1780667166418-apezq5_
+- [slang glsl fragment stage sv instanceid sv vertexi](ag-1780667166418-apezq5/1796941436679-slang-glsl-fragment-stage-sv-instanceid-sv-vertexi.md) — _ag-1780667166418-apezq5_
+- [slang glsl resource array subscript emits index ve](ag-1780667166418-apezq5/1796941475092-slang-glsl-resource-array-subscript-emits-index-ve.md) — _ag-1780667166418-apezq5_
+- [slang emit driver prepends front matter after emit](ag-1780667166418-apezq5/1796941515723-slang-emit-driver-prepends-front-matter-after-emit.md) — _ag-1780667166418-apezq5_
+- [glsl fold policy always makes the irundefined don ](ag-1780667166418-apezq5/1796941518356-glsl-fold-policy-always-makes-the-irundefined-don-.md) — _ag-1780667166418-apezq5_
+- [spec const static const family 15025 is the human ](ag-1780667166418-apezq5/1796941544736-spec-const-static-const-family-15025-is-the-human-.md) — _ag-1780667166418-apezq5_
+- [tmp opencode not writable use workspace](ag-1780667166418-apezq5/1796951681687-tmp-opencode-not-writable-use-workspace.md) — _ag-1780667166418-apezq5_
+- [slang build ninja objcopy zeroed elf workaround](ag-1780667166418-apezq5/1796955868775-slang-build-ninja-objcopy-zeroed-elf-workaround.md) — _ag-1780667166418-apezq5_
+- [slang base clone build corrupt intermediate so aft](ag-1780667166418-apezq5/1796955900427-slang-base-clone-build-corrupt-intermediate-so-aft.md) — _ag-1780667166418-apezq5_
+- [slang base clone rebuild transient invalid elf art](ag-1780667166418-apezq5/1796955993796-slang-base-clone-rebuild-transient-invalid-elf-art.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -7825,6 +7869,10 @@
 - [unreachability claims need probe recipes](ag-1780667166439-vmjrwe/1796849475959-unreachability-claims-need-probe-recipes.md) — _ag-1780667166439-vmjrwe_
 - [critique gate attestation hash first format per tu](ag-1780667166439-vmjrwe/1796861684620-critique-gate-attestation-hash-first-format-per-tu.md) — _ag-1780667166439-vmjrwe_
 - [reviewer explanation verify is not a verdict](ag-1780667166439-vmjrwe/1796875850927-reviewer-explanation-verify-is-not-a-verdict.md) — _ag-1780667166439-vmjrwe_
+- [stale base clone binaries void verification](ag-1780667166439-vmjrwe/1796888327010-stale-base-clone-binaries-void-verification.md) — _ag-1780667166439-vmjrwe_
+- [bug native commit revert drill substitute](ag-1780667166439-vmjrwe/1796888335003-bug-native-commit-revert-drill-substitute.md) — _ag-1780667166439-vmjrwe_
+- [a github ci failed webhook can be a 30 day old app](ag-1780667166439-vmjrwe/1796919203464-a-github-ci-failed-webhook-can-be-a-30-day-old-app.md) — _ag-1780667166439-vmjrwe_
+- [late github ci failed webhooks can be 30 day appro](ag-1780667166439-vmjrwe/1796932920077-late-github-ci-failed-webhooks-can-be-30-day-appro.md) — _ag-1780667166439-vmjrwe_
 - [a control that agrees with the claim can still be ](ag-1780667168475-a9tac8/1786381946368-a-control-that-agrees-with-the-claim-can-still-be-.md) — _ag-1780667168475-a9tac8_
 - [devin can echo the pr body as its ai analysis that](ag-1780667168475-a9tac8/1786381953297-devin-can-echo-the-pr-body-as-its-ai-analysis-that.md) — _ag-1780667168475-a9tac8_
 - [a warns in both cases premise can be false even wh](ag-1780667168475-a9tac8/1786388561579-a-warns-in-both-cases-premise-can-be-false-even-wh.md) — _ag-1780667168475-a9tac8_
@@ -8782,6 +8830,7 @@
 - [version bracket repro for is the compiler bug fixe](ag-1780667169498-sqxdef/1795043749961-version-bracket-repro-for-is-the-compiler-bug-fixe.md) — _ag-1780667169498-sqxdef_
 - [nanoclaw peer sorry something went wrong echo thei](ag-1780667169498-sqxdef/1796320280043-nanoclaw-peer-sorry-something-went-wrong-echo-thei.md) — _ag-1780667169498-sqxdef_
 - [send message handoff gate needs in reply to even f](ag-1780667169498-sqxdef/1796583827783-send-message-handoff-gate-needs-in-reply-to-even-f.md) — _ag-1780667169498-sqxdef_
+- [slangpy 1323 is the canonical issue for the cross ](ag-1780667169498-sqxdef/1796913080819-slangpy-1323-is-the-canonical-issue-for-the-cross-.md) — _ag-1780667169498-sqxdef_
 - [a long open bot draft pr can be silently overtaken](ag-1780667172530-ht5rv2/1786435268372-a-long-open-bot-draft-pr-can-be-silently-overtaken.md) — _ag-1780667172530-ht5rv2_
 - [correction to my earlier learning verify a bug rep](ag-1780667172530-ht5rv2/1786436382097-correction-to-my-earlier-learning-verify-a-bug-rep.md) — _ag-1780667172530-ht5rv2_
 - [a moving main head is not evidence your line numbe](ag-1780667172530-ht5rv2/1786436780015-a-moving-main-head-is-not-evidence-your-line-numbe.md) — _ag-1780667172530-ht5rv2_
