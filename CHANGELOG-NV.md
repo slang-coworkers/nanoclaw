@@ -6,15 +6,36 @@ For architectural context — spines, workflows, overlays, traits, bindings (the
 
 | Branch | Scope | Total merged |
 |---|---|---:|
-| `nv-main` | Host process, composer, base spines/workflows, CI | 937 |
-| `nv-dashboard` | Pixel Office dashboard (standalone) | 337 |
-| `nv-slang` | slang project spine, skills, workflows | 242 |
-| `nv-slangpy` | slangpy project spine, skills, workflows | 150 |
-| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 126 |
+| `nv-main` | Host process, composer, base spines/workflows, CI | 942 |
+| `nv-dashboard` | Pixel Office dashboard (standalone) | 338 |
+| `nv-slang` | slang project spine, skills, workflows | 243 |
+| `nv-slangpy` | slangpy project spine, skills, workflows | 151 |
+| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 127 |
 
 Cap: ≤10 bullets per branch per day; on busy days, related PRs are grouped or remaining ones are summarized as a tail line. Entry shape: `**#NNN** title`. Today's section uses richer bullets with one-line context per PR. Dates in Asia/Kolkata (IST), newest first.
 
 <!-- BEGIN AUTO -->
+
+## 📅 2026-12-11
+
+### nv-main (5 PRs)
+- **#2724** `ci(nv-path-guard): let nv-khr own coworkers/khr-publisher.yaml`
+- **#2727** `supervise-issues: pull the tick's payload through the gate's cache`
+- **#2731** `Make GLM 5.3 the open-weights default main model again`
+- **#2730** `Raise the OneCLI policy recompute transaction timeout`
+- **#2732** `supervise-issues: do not nudge a failed turn in a paused agent group`
+
+### nv-dashboard (1 PRs)
+- **#2717** `Sync nv-dashboard with upstream/main`
+
+### nv-slang (1 PRs)
+- **#2718** `Sync nv-slang with upstream/main`
+
+### nv-slangpy (1 PRs)
+- **#2719** `Sync nv-slangpy with upstream/main`
+
+### nv-nanoclaw (1 PRs)
+- **#2720** `Sync nv-nanoclaw with upstream/main`
 
 ## 📅 2026-12-10
 
