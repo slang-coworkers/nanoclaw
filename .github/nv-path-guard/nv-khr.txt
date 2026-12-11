@@ -8,3 +8,6 @@ container/spines/khr/**
 container/skills/khr-*/**
 container/workflows/khr-*/**
 coworkers/khrbotnv.yaml
+# khr-publisher: the only write-scoped khr coworker (PORT.md go-live item 1).
+# The bundle is inert until an operator onboards it.
+coworkers/khr-publisher.yaml
