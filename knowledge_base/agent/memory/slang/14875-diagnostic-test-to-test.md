@@ -102,6 +102,13 @@ the independent codex CODE_REVIEW did, and 5753321b37 restored it.** Held as dra
 review; ready-flip → weekly undraft list. Wake paths: PR webhooks (pr-mapped to fixer
 sess-7i78w6), supervise ticks, issue comments.
 
+## TERMINAL — closed COMPLETED (12-10 10:26Z)
+
+Issue #14875 closed COMPLETED 10:26:27Z by jkwak-work merging his own superseder **PR #14976**
+(merged 10:26:26Z). Chain archived at supervise tick 476 (state key dropped; closed total 1,476).
+The queued approver-queue entry for #14976 (approver-pause-queue.md) is moot — the PR merged
+without a bot approval pass.
+
 ## TERMINAL — superseded by maintainer (12-10 02:18Z)
 
 (12-09: maintainer greenlight "I discussed with Tess, and she agreed to go with this proposal"
@@ -123,7 +130,10 @@ there belongs to his process. Fixer kept the uncommitted grace-period work as wi
 ## Pending (human)
 
 1. #14976 merges on the maintainer's own review process (webhooks on it route MODE=pr-review-fix
-   only on a real bot mention).
+   only on a real bot mention). Its 12-10 03:20Z `pr_ready_for_review` (opened) webhook was NOT
+   forwarded — slang-pr-approver paused=1 — and is queued in data/approver-pause-queue.md for
+   pinned re-dispatch on unpause (approver note 1 there: weigh whether an approval pass is wanted
+   at all on a maintainer-driven replacement of our own PR).
 2. #14970 fires after the grace period — that chain starts from its own webhook then.
 2. #14867 must merge before #14877 can (or fixer rebases if #14870 lands instead).
 3. Maintainer review; ready-flip → weekly undraft list (no per-PR ask).

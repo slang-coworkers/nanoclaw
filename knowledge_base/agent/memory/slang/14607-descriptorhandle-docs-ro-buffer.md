@@ -23,3 +23,8 @@ Disposition (11-18 19:3xZ, session yjepjk — minted by the webhook on the canon
   Trivial enough for a maintainer to just take — flag that in the dashboard report.
 
 Do not re-dispatch its `issue_opened`. A human comment on the issue is a live inbound — resume then.
+
+12-10 11:34Z: operator manually re-forwarded it for triage (seq 56, same session yjepjk). Live re-check: still
+open, 0 comments, `HelpWanted` (added after filing — webhook payload had `labels:[]`). Answered with the verdict
+(docs/user-guide, low, one-line verified fix; bot fixer chain only on a maintainer's bot-fix request).
+Disposition unchanged: FILED-ONLY.

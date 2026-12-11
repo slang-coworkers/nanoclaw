@@ -17,3 +17,9 @@ slang-triager (task session `sess-1793667544858-o8dnsv`) filed it 11-04 03:35Z: 
 vector form compiles. Triager suggests P3, after #14290.
 
 **11-04 03:3xZ, Main:** held filed-only (P3, older bug, fails loudly). Revisit when the #14279/#14290 chains close.
+
+**12-10 update:** revisit condition nearly met — #14290 closed via merged #14300; #14279 has open fix PR #14293.
+Human-filed [#15025](15025-glsl-static-const-spec-array.md) (same glslang rejection, module-scope variant) is now the
+anchor chain for the GLSL side; its triage memo's recommended fix (GLSL `GlobalInstInliningContext` hook) names
+"#14291's struct-member repro compiles clean" as an accept criterion. Keep #14291 filed-only; when a fix lands for
+#15025, verify this repro against it and let the maintainer close or ask to close.

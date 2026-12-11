@@ -1,7 +1,7 @@
 ---
 type: project
 name: project_14009_oversized_vector_matrix_lower_to_arrays
-description: "HELD, no bot action. slang#14009 (albertrodriguezclo, CONTRIBUTOR): accept vector<T,N>/matrix<T,R,C> with N,R,C > 4, lowered to arrays; author's PR #14012 open, not rebased pending direction. 11-06 19:01Z the assignee jkwak-work: Slang prefers to support it, low priority, approach to be aligned with Yong (label Office-Yong). No @-mention: no dispatch, no post, no timer."
+description: "HELD, no bot action. slang#14009 (albertrodriguezclo, CONTRIBUTOR): accept vector<T,N>/matrix<T,R,C> with N,R,C > 4, lowered to arrays; author's PR #14012 open (reviewer dshreiner-nv requested, updated 12-09). 12-10 18:02Z jkwak-work: aligned with Yong to implement, no plan yet. No @-mention: no dispatch, no post, no timer."
 ---
 
 # slang#14009: vector and matrix sizes larger than 4, lowered to arrays
@@ -59,6 +59,15 @@ The label changed from `Office-Tess` to `Office-Yong`. It @-mentions nobody, so 
 post, no timer. The direction (how to approach it) is still open between jkwak-work and Yong. PR #14012 is still
 open, not a draft, only a coderabbitai review, and no pr-mappings row.
 **Resume on:** an approach posted on #14009/#14012, an @nv-slang-bot mention, or an operator ask.
+
+**12-10 18:02:27Z maintainer comment (`pr_mention`, issuecomment-7595523587).** jkwak-work (MEMBER, the assignee)
+wrote: "We discussed with Yong last week and we are aligned to implement this feature; but we currently don't have
+a plan for it yet." The live body matches the payload and @-mentions nobody, so it is not a summons: no dispatch,
+no post, no timer. This closes the 11-06 "discuss with Yong" step — the direction is now "implement", but there is
+no plan or approach yet. The `Office-Yong` label is gone (no labels on the issue). PR #14012 is still open, not a
+draft, updated 12-09 20:32Z, now requesting review from dshreiner-nv (the maintainer side is moving); no
+pr-mappings row, no coworker owns it.
+**Resume on:** a plan/approach posted on #14009/#14012, an @nv-slang-bot mention, or an operator ask.
 
 Same-author siblings: [#13949](project_13949_peephole_param_self_arg_hang.md),
 [#13960](project_13960_single_call_site_inlining_hlsl_wgsl.md).

@@ -81,6 +81,7 @@ CI dispatch 38546790314 (ref `fix/issue-13617-ci`, code commit f58c7dae03) is wa
 **Follow-up 1, GO to file (orchestrator ~10:2xZ):** global `in uint s : SV_SampleIndex` in a vertex entry compiles rc 0 on wgsl and puts
 `@builtin(sample_index)` on an `@vertex` fn; the param form gives E30702. **I reproduced it on local Release 8230cdaeb3.** Dedup was empty
 (#13209 and #6319 are not it). Reviewer's pointer: `validateSystemValueSemantic` slang-check-shader.cpp ~2020. Filed as [#13622](https://github.com/shader-slang/slang/issues/13622) 10:26Z (checked live: bot, unrouted; its issue_opened is a self-echo).
+**#13622 disposition confirmed 2026-12-10:** the dashboard re-surfaced it as "new issue to triage" — verified still our own filing (bot author, verified body) and maintainer-owned (tangent-vector design-notes comment 10-14 20:43Z). No triage dispatch; do not dispatch on any future resurface unless a maintainer asks the bot.
 Whole-module shared-global-`in` var<private> note: noted only, not filed.
 **Parked on:** maintainer approach confirmation + operator `gh pr ready` decision. Re-chase `rechase-13617-primitive-3220`
 (one-shot, 2026-10-15T10:30Z). Chain rests; the triager sends FINAL on merge.

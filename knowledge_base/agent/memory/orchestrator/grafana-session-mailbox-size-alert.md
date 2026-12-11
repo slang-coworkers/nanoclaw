@@ -6,6 +6,8 @@ description: Recurring Grafana warning about the largest session DB (2.04 GB, st
 
 # Grafana session-mailbox-size alert
 
+Sibling alert with the same absorb pattern: **"issue supervisor has not completed a tick in 4 hours"** races in-flight ticks on quiet evenings — the gate stays off ~3.5–4h between ticks when nothing needs a nudge, and the alert fires at hour 4 while the just-woken tick is mid-pipeline. Seen 2026-12-10 18:06Z (tick 478, recorded msg #517919, RESOLVED 18:31Z) and 22:06Z (tick 479, recorded msg #517979). **Check procedure: `ls -dt /workspace/agent/tickNNN` + `stat` the newest payload files — if files are seconds old, a tick is in flight; never start a second one (state/dir collision). Absorb identical firings silently; act only if NO tick dir is in progress.**
+
 - **Alert:** "NanoClaw session mailbox over 1 GB (warning)" — largest session DB reported as **2,186,379,264 bytes (~2.04 GB)**.
 - **Firings seen:** 2026-12-09 08:28Z (msg #517564), 14:33Z (#517620), 20:38Z (#517708), 2026-12-10 02:38Z (#517774) — **6h cadence confirmed, identical byte count all four times**; the DB has not grown in 18+ h. Pure noise on a static DB. (Stop logging individual refires; this count stays at 4.)
 - **Alert-tuning ask posted 20:38Z (msg #517709):** raise the 1 GB threshold (e.g. 4 GB) or silence until host-side prune; non-blocking, operator may leave as-is. Absorb future identical refires silently.

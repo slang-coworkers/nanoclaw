@@ -35,6 +35,7 @@ okf_version: "0.1"
 - [#11135 IRTypeAlignmentAttr chain](project_11135_ir_type_alignment_attr_12306.md) - maintainer-requested impl; peer review found a triple-verified 🔴 `addAttrs` interleaving bug. Relinked 2026-08-05 (reachable from no index in either store).
 - [#12307 reflection-json scope representation](project_12307_reflection_json_scope_representation.md) - MERGED 2026-08-15/19 (PR #12310). Terminal record + durable CI/reachability lessons.
 - [slang-vscode-extension #76 MEMFS sync](project_vscode_extension_76_memfs_sync.md) - triage-only disposition for the out-of-fleet repo (no coworker owns it; I triage its webhooks directly); left to human assignee.
+- [slang-vscode-extension #78 -experimental-feature IntelliSense](project_vscode_extension_78_experimental_feature.md) - same out-of-fleet triage-only pattern; dependency-blocked on slang#13678, left to human assignee.
 - [Orchestrator operational reference](orchestrator/index.md) - on-demand Main reference (mounts, create_agent vs SDK Agent, interactive prompts, self-modification); the composed spine stays canonical.
 - [Harness / provider findings](harness/index.md) - Codex-vs-Claude structural facts (headline: settings.json hooks are inert for Codex).
 - [PR approvers paused](pr-approvers-paused.md) - check `paused` before routing any approver webhook (decision still pending). Per-PR bounce dispositions (grep before re-investigating any bounce): [pr-approvers-paused-bounce-log.md](pr-approvers-paused-bounce-log.md).

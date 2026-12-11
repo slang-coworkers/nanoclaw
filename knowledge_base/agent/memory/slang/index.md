@@ -6,6 +6,358 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang family chains
 
+> **🆕 #15041 (TRIAGED + PARKED 12-11):** 73 decls in `source/slang/glsl.meta.slang`
+> spell `GLSL_EXT_buffer_reference_uvec2` (one letter too many); emitted verbatim
+> into `#extension`, glslang rejects it; slangc exits 0 without
+> `-validate-with-downstream-compiler`. Typo since PR #9230, not a regression.
+> bug/medium/target-emit GLSL/P2, Type=Bug, `reproduced`. Fix = mechanical rename
+> (73 sites, one file). jkwak-work downstream-validation family (siblings
+> #15021–#15028, #15040, #15042); marker tests glsl-rayGen.slang +
+> ser-ext-all-functions.slang. Triage cmt 7607574779. Parked — wakes on a
+> maintainer fix request.
+> [record](15041-glsl-ext-buffer-reference-uvec2-typo.md) ·
+> [triage memo](triage-memos/triage-15041.md)
+
+> **🆕 #15042 (TRIAGED + PARKED 12-11):** `-lang glsl` emits a `hitObjectAttributeNV`
+> miss-shader variable as `hitObjectAttributeEXT` but never emits
+> `#extension GL_EXT_shader_invocation_reorder`; bundled glslang only scans the keyword
+> when the extension is on (Scan.cpp:1966-70) → "unexpected VEC4". Reproduced on master
+> 2c6681125; not a #11343 regression; explicit `-capability` can't help
+> (`trackGLSLTargetCaps` ignores SER GLSL atoms). bug/medium/target-emit GLSL/P2,
+> `reproduced` + Type=Bug. Recommended fix (~15-25 lines): require the extension at the
+> two emit sites (slang-emit-glsl.cpp:4069-77, :3729-43), mirroring the `pervertexEXT`
+> branch at :4036. jkwak-work downstream-validation family; dedup vs sibling #15041.
+> Marker test `tests/glsl-intrinsic/raytracing/glsl-rayMiss.slang`. Triage cmt
+> 7607617741. Parked — wakes on a
+> maintainer fix request.
+> [record](15042-glsl-hitobjectattribute-ext.md) ·
+> [triage memo](triage-memos/triage-15042.md)
+
+> **#15040 (TRIAGED + PARKED 12-11):** GLSL buffer-block memory qualifiers
+> (`volatile`/`restrict`/`coherent`) emitted twice — before `layout(...)` and before
+> `buffer` — glslang rejects "replicated qualifiers". jkwak-work, downstream-validation
+> family (siblings #15021–#15028). Reproduced on master 2c6681125; IR correct, pure
+> emission bug: dup write at slang-emit-glsl.cpp:468 (`emitSSBOHeader`) after
+> emitGlobalParam already wrote them — recommended fix deletes the second write
+> (1-line + un-mark tests/glsl/ssboMemoryQualifier.slang + ssboMemberMemoryQualifier.slang).
+> bug/medium/target-emit GLSL/P2. Triage cmt 7607588058 (verified). Parked — wakes on
+> a maintainer fix request. [record](15040-glsl-buffer-qualifier-duplication.md) ·
+> [triage memo](triage-memos/triage-15040.md)
+
+> **#15033 (TRIAGED + PARKED 12-11):** slangd LSP bug bundle (12 items — stale header
+> analysis, dropped warnings, wrong diagnostic anchor, field colors, oversized
+> tokens, Find Usages in `__init`, `if (let ...)` Go-to-Decl, column shifts across
+> imports, autodiff hover, Doxygen margins, `_clang-format` filename, formatter
+> errors dropped) from external contributor machinemaslo, who offers to work on
+> fixes. All 12 code-confirmed with file:line root causes; 8 are ~1-40-line fixes;
+> Find Usages = unimplemented feature (#6335/#13216). bug/medium/language-server/P2,
+> Type=Bug, `reproduced` not applied (no runtime LSP repro). Triage comment posted
+> with per-item pointers + bot-fix path. Parked — wakes on a maintainer fix request.
+> [record](15033-lsp-jetbrains-plugin-bugs.md) ·
+> [triage memo](triage-memos/triage-15033.md)
+
+> **🆕 #15024 (TRIAGED + PARKED 12-10):** never-written local `Sampler2D` passed to a
+> `[noinline]` function — GLSL passes undeclared `combined_1` at the call site (glslang
+> rejects; slangc exits 0 without `-validate-with-downstream-compiler`). Root cause: GLSL
+> fold policy `Always` for `IRResourceTypeBase` (slang-emit-c-like.cpp:1686-1691) folds the
+> `LoadFromUninitializedMemory` before the `IRUndefined` guard (:1793) runs, so its
+> declaration is never emitted; no legal GLSL spelling of a local opaque var exists.
+> Reproduced on master 2c614dec6. bug/medium/target-emit GLSL/P2, `reproduced` label.
+> Recommended fix (~40-90 lines): run `eliminateUndefinedOpaqueHandles` for GLSL too —
+> ungate at slang-emit.cpp:2847-2852 (SPIR-V precedent #14342). Same downstream-validation
+> WIP family as #15021/#15022/#15027/#15028 (jkwak-work, self-assigned — not a stand-down).
+> `tests/ir/undefined-combined-texture-sampler-whole-value.slang` loses its
+> `no-downstream-validation` marker on fix. Parked — wakes on a maintainer fix request.
+> Triage cmt 7602497728.
+> [record](15024-glsl-undefined-combined-sampler.md) ·
+> [triage memo](triage-memos/triage-15024.md)
+
+> **🆕 #15022 (TRIAGED + PARKED 12-10):** GLSL domain shader emits per-vertex
+> inputs as arrays sized by the `OutputPatch` count (`in vec3 patch_pos_0[3];`);
+> glslang requires unsized or `gl_MaxPatchVertices`. No `layout(triangles) in;`
+> either (next error). Reproduced verbatim on master 2c614dec6; SPIR-V clean.
+> Hull shaders share the same-class latent gap. Recommended fix = 2-PR stack:
+> PR1 ~15-30 lines (GLSL-gated unsized array in `legalizePatchParam`,
+> slang-ir-glsl-legalize.cpp:3311-3338 — pass shared with SPIR-V, must gate),
+> PR2 ~80-120 lines (Stage::Hull/Domain arms in `emitEntryPointAttributesImpl`,
+> slang-emit-glsl.cpp:1534-1799). bug/medium/target-emit (GLSL)/P2, Type=Bug.
+> Author jkwak-work. Parked — wakes on a maintainer fix request (event-driven,
+> no timer).
+> [record](15022-glsl-domain-patch-input-array-size.md) ·
+> [triage memo](triage-memos/triage-15022.md)
+
+> **🆕 #15027 (TRIAGED + PARKED 12-10):** GLSL mesh shader — the standalone
+> layout lines (`max_vertices`/`max_primitives`/`topology out;`) are emitted
+> just before `main` (slang-emit-glsl.cpp:1752-1771), AFTER helper functions
+> writing `gl_PrimitiveTriangleIndicesEXT`; glslang gates that builtin on the
+> topology declaration and rejects. slangc exits 0 without
+> `-validate-with-downstream-compiler`. Reproduced on master 2c614dec6.
+> bug/medium/target-emit GLSL/P2, `reproduced` + Type=Bug. Recommended fix
+> (~30-50 emitter lines + regen 7 mesh .glsl expected files): record the 3
+> layout lines in the Stage::Mesh arm, flush from a new
+> `GLSLSourceEmitter::emitPreModuleImpl` override — the prepend flow
+> (slang-emit.cpp:3289-3345) already hoists `#extension` lines the same way.
+> Blocks jkwak-work's GLSL downstream-validation WIP (gh-9918). Author
+> jkwak-work. Parked — wakes on a maintainer fix request.
+> [record](15027-glsl-mesh-layout-order.md) ·
+> [triage memo](triage-memos/triage-15027.md)
+
+> **🆕 #15028 (TRIAGED + PARKED 12-10):** fragment-stage `SV_InstanceID` → GLSL
+> emits `gl_InstanceIndex - gl_BaseInstance` (vertex-only builtins; glslang
+> rejects FS) while SPIR-V demotes to `Location`+`Flat`. Root cause:
+> fragment-stage demotion in `createSimpleGLSLGlobalVarying`
+> (slang-ir-glsl-legalize.cpp:1576) is gated `isSPIRV(target)` since #7150.
+> Recommended fix (~5-15 lines): extend that demotion to the GLSL target;
+> `tests/bugs/gh-3087.slang` GLSL checkline flips to flat varying. bug/medium/
+> target-emit (GLSL)/P2, `reproduced` + Type=Bug. Author jkwak-work. Parked —
+> wakes on a maintainer fix request (event-driven, no timer).
+> [record](15028-glsl-sv-instanceid-pixel.md) ·
+> [triage memo](triage-memos/triage-15028.md)
+
+> **🆕 #15021 (TRIAGED + PARKED 12-10):** GLSL hull patch-constant function keeps
+> its struct return type after legalization rewrote `return <struct>` into
+> gl_TessLevel* stores + bare `return;` — glslang rejects (non-void must return
+> a value); slangc exits 0 without `-validate-with-downstream-compiler`.
+> Reproduced on master 2026.13.1-50-g3649fb982. bug/medium/target-emit GLSL/P2,
+> `reproduced` + Type=Bug. Root cause: single-arg `fixUpFuncType(constantFunc)`
+> at slang-ir-glsl-legalize.cpp:1475 re-bakes the stale result type; call site
+> (:1427) already void. Recommended fix ~1 line: pass `builder.getVoidType()`
+> (mirrors :1431). Author jkwak-work. Parked — wakes on a maintainer fix
+> request.
+> [record](15021-glsl-hull-patch-constant-bare-return.md) ·
+> [triage memo](triage-memos/triage-15021.md)
+
+> **#15025 (TRIAGED + PARKED 12-10):** glsl target emits a `static const` array
+> whose initializer uses a specialization constant as a global `const` array —
+> glslang rejects non-constant global const initializers. Reproduced on master
+> 2c614dec6; bug/medium/target-emit GLSL/P3. Reaches emit via merged #14300's
+> spec-const E31226 exemption. Duplicate-family: bot-filed GLSL twin #14291
+> (held filed-only), SPIR-V side #14279 (open fix PR #14293). Recommended fix:
+> GLSL `GlobalInstInliningContext` hook mirroring WGSL's (PR #14285), ~50-100
+> lines + tests. Author jkwak-work. Parked — wakes on a maintainer fix request.
+> [record](15025-glsl-static-const-spec-array.md) ·
+> [triage memo](triage-memos/triage-15025.md)
+
+> **🆕 #15015 (TRIAGED + PARKED 12-10):** on SPIR-V, `GetDimensions` stride
+> disagrees with the buffer's own `ArrayStride` decoration — stride read from
+> an unkeyed per-rule SizeAndAlignment cache on the shared element type
+> (last-query-wins, order-dependent; Natural 12 vs Std430 16 for float3) vs
+> ArrayStride's explicit stamped stride operand. BOTH variants reproduced on
+> master 2c614dec6: Consume<float3> reports 12 vs ArrayStride 16;
+> ScalarDataLayout<float3> reports 16 vs ArrayStride 12. Recommended fix
+> (~5-15 lines + test): emitter uses existing `getArrayElementStrideValue`
+> (prefers explicit stride operand) — single source of truth with
+> ArrayStride. Same ambiguity precedent as #10964 (member Offset);
+> keyed lookup exists but unused here. bug/high/SPIR-V emit/P2,
+> `reproduced` + Type=Bug, triage cmt 7601583465. Author pdeayton-nv
+> self-assigned (not a stand-down). Parked — wakes on a maintainer fix
+> request. Scalar-only repro prints 12/12 (order-dependent); needs the
+> two-buffer file.
+> [record](15015-getdimensions-stride.md) ·
+> [triage memo](triage-memos/triage-15015.md)
+
+> **🆕 #15013 (TRIAGED + PARKED 12-10):** `-O1` (DEFAULT) SPIR-V fully inlines a
+> 15-deep undecorated call tree and leaves 32,768 `sin` in dead blocks (2.11 MB,
+> ~1.02 s) though the `enabled` guard is literal `false` at the top call;
+> `-O2`/`-O3`/`-DPRUNE_DEAD_PATH` clean. Root cause is NOT Slang IR (no
+> interprocedural const-prop, no general inliner — call tree survives to emission);
+> it's the spirv-opt DEFAULT pass list (slang-glslang.cpp:338-395): DeadBranchElim
+> (:367) runs BEFORE InlineExhaustive (:370), nothing prunes after CCP (:379);
+> HIGH/MAXIMAL already run DBE after CCP (:495/:498). Verified by pass-sequence
+> replay + `--eliminate-dead-branches` after `--ccp` (0 sins, 11.5 KB). Reproduced
+> on master 2c614dec6; enhancement(compile-quality bug impact)/high/target-emit
+> SPIR-V (spirv-opt pass list)/P2, `reproduced` + Type=Bug. Recommended Approach A:
+> add CreateDeadBranchElimPass after CreateCCPPass (:379), ~2 lines + test;
+> Approach B (titular constant-arg specialization, slang-ir-specialize-function-call.cpp)
+> overlaps #13994 SCCP overhaul — coordinate. Related #14752, #15014; overlapping
+> -O1 fix surface with same-day #15012 — check both if a fix is requested. Parked —
+> wakes on a maintainer fix request. Triage cmt 7601577872.
+> [record](15013-specialization-constant-call-args.md) ·
+> [triage memo](triage-memos/triage-15013.md)
+
+> **🆕 #15005 (TRIAGED + PARKED 12-10):** passing a never-written `static
+> ByteAddressBuffer` to a helper retypes the SHARED hash-consed BAB type
+> module-wide to `StructuredBuffer<float>` — `gIndices.Load<uint3>` keeps a
+> v3uint `OpAccessChain` into a float-element base (spirv-val fails; exit 0
+> with silently inconsistent SPIR-V without validation). Mechanism: undef
+> `static` global → `isParamSuitableForSpecialization`
+> (slang-ir-specialize-function-call.cpp:21) lacks an `IRUndefined` case →
+> call not specialized → byte-address-legalize `IRParam` case
+> `replaceUsesWith` on the shared type (slang-ir-byte-address-legalize.cpp:1512).
+> Reproduced on master 2c614dec6 (includes #14654; same class as fixed #14652,
+> distinct trigger); bug/high/IR byte-address legalization + SPIR-V emit/P2,
+> `reproduced` + Type=Bug, triage cmt 7601368366. Recommended fix (~<100
+> lines): (a) accept `IRUndefined` in call specialization + (b) `IRUndefined`
+> leaf in `getEquivalentStructuredBuffer` (:1400) — (b) also fixes an adjacent
+> inlined-load emit crash. Assigned jhelferty-nv (not a stand-down). Parked —
+> wakes on a maintainer fix request.
+> [record](15005-uninitialized-bab-corrupts-load.md) ·
+> [triage memo](triage-memos/triage-15005.md)
+
+> **🆕 #15012 (TRIAGED + PARKED 12-10):** local struct `options.enabled = false` (partial
+> field store) never folds at `-O1`, so spirv-opt's DEFAULT preset inline-expands the guarded
+> dead call tree — 32,768 sins / 2.12 MB / 1.21 s; `-DPRUNE_DEAD_PATH`/`-O2`/`-O3` clean.
+> Root cause: constructSSA partial-store promotion gap (slang-ir-ssa.cpp:497-597, gap
+> self-documented :522-529); recommended Approach A — scalarize partial stores there
+> (root cause, all targets). Reproduced on master 2c614dec6; bug/medium/IR SSA+SCCP/P2,
+> `reproduced` + Type=Bug; not a dup (related #14752, #12787 — and same-day #15014 with a
+> different reproducer shape but overlapping -O1 spirv-opt fix surface; check both if a
+> fix is requested). Parked — wakes on a maintainer fix request. Triage cmt 7601395417.
+> [record](15012-constant-propagation-field-stores.md) ·
+> [triage memo](triage-memos/triage-15012.md)
+
+> **🆕 #15003 (TRIAGED + PARKED 12-10):** init-less file-scope `static uint value;` emits
+> `OpVariable %_ptr_Private_uint Private` with NO Initializer operand (undefined read; DXC
+> zero-inits). Not HLSL-specific (pure-Slang repro too); HLSL/GLSL/WGSL targets safe via
+> target-language zero-init; Metal/CUDA/C++ share the shape via KernelContext demotion.
+> Reproduced on master 2c614dec6; bug/high/target-emit (SPIR-V)/P2, `reproduced` + Type=Bug.
+> Recommended fix (A): SPIR-V emitter passes `OpConstantNull` Initializer for init-less
+> Private globals (slang-emit-spirv.cpp:4087, ~10-20 lines + test; never zero-init
+> Workgroup/groupshared); producer-side uniform fix (B) anchored on design #13137. Parked —
+> wakes on a maintainer fix request. [record](15003-file-scope-static-zero-init.md) ·
+> [triage memo](triage-memos/triage-15003.md) (solution brief ready to forward to slang-fixer
+> on a fix request)
+
+> **🆕 #15002 (TRIAGED + PARKED 12-10):** local `Texture2D t[2]` with element-wise stores
+> (`t[0]=texA; t[1]=texB;`) + constant-index reads → E56004 on SPIR-V/GLSL/WGSL (HLSL/Metal
+> and the `{texA,texB}` init-list compile). Root cause (IR-dump verified): `isPromotableVar`
+> (slang-ir-ssa.cpp:497) rejects stores through GEP chains (partial stores "not yet
+> implemented" :522-529) → the opaque-array var is never SSA-promoted; store→load forwarding
+> can't save it (nothing deletes load-less stores; checkUnsupportedInst
+> slang-ir-check-unsupported-inst.cpp:526-545 flags every `var`, live or dead). Reproduced on
+> master 2c614dec6; bug/medium/IR SSA/P2, `reproduced` + Type=Bug; not a dup (#13685/#14214/
+> #10526 family). Recommended fix: Approach A — promote constant-index partial stores in
+> constructSSA via `updateElement`, reusing slang-ir-addr-inst-elimination.cpp:41-66
+> (~60-120 lines, producer-side). Parked — wakes on a maintainer fix request. Triage cmt
+> 7601359206. [record](15002-local-texture-array-e56004.md) ·
+> [triage memo](triage-memos/triage-15002.md)
+
+> **🆕 #15014 (TRIAGED + PARKED 12-10):** dead call tree guarded by a struct field that is false on
+> every return path of `configure` is not pruned — `-O1` SPIR-V carries 32,768 sins / 2.13 MB /
+> 3.3 s (pruned-source variant: 0 / 16.9 KB / 0.35 s); `-O2`/`-O3` output clean but compile time
+> unchanged. Two-layer root cause: (1) Slang SCCP is intra-procedural — call results hard-coded
+> `Any` (slang-ir-sccp.cpp:1242), no constant-return propagation; (2) the hand-tuned `-O1`
+> spirv-opt preset (slang-glslang.cpp:366-390) runs DeadBranchElim only before InlineExhaustive
+> and lacks SSARewrite, so the inlined dead tree (64×512) never cleans up. Reproduced on master
+> 2c614dec6; bug/medium/target-emit+IR optimizer/P2, `reproduced` + Type=Bug; not a dup (related
+> #14752, #15011). Recommended fix: Approach A — append LocalMultiStoreElim+DeadBranchElim+ADCE to
+> the `-O1` preset (proven by `-Xspirv-opt` replay; <20 lines). Approach B (the title's ask) is
+> interprocedural constant-return analysis in Slang IR (>100 lines) — confirm direction with the
+> maintainer. Parked — wakes on a maintainer fix request. Triage cmt 7601326436.
+> [record](15014-constant-returned-fields-propagation.md) ·
+> [triage memo](triage-memos/triage-15014.md)
+
+> **🆕 #15019 (TRIAGED + PARKED 12-10):** HLSL runtime shift counts emitted without the DXC
+> mask — raw `OpShiftLeftLogical`/`OpShiftRightLogical` with the loaded count (poison ≥ 32;
+> DXC emits `& 31`). No HLSL-vs-Slang distinction in the pipeline (builtin fast path → raw
+> `kIROp_Lsh/Rsh`); `.slang`/GLSL equally unmasked; masking exists only in the interpreter VM
+> (out-of-range deliberately target-defined per #9374). Reproduced on master 2c614dec6;
+> bug/high/frontend-IR/P2, `reproduced` + Type=Bug. Recommended fix: mask
+> `& (elemBitWidth-1)` at lowering, gated on HLSL source mode — the gating is the maintainer
+> decision (unconditional mask would settle #9374 by fiat). Parked — wakes on a maintainer
+> fix request. Triage cmt 7601327417. [record](15019-hlsl-shift-count-mask.md) ·
+> [triage memo](triage-memos/triage-15019.md) (solution brief ready to forward to slang-fixer
+> on a fix request)
+
+> **🆕 #15009 (TRIAGED + PARKED 12-10):** mesh shader — swizzle store into a `float3
+> SV_Position` output-struct field ICEs (E99997 "Swizzled store to a non-address
+> ScalarizedVal"); whole-field assignment is fine. Root cause: the `IRSwizzledStore`
+> branch of `replaceAllUsesOfMeshOutputValWithLegalizedVal()`
+> (slang-ir-glsl-legalize.cpp:3513) is an unconditional `SLANG_UNEXPECTED` — never
+> implemented since mesh-shader support (#2464); ANY struct-typed mesh-output element
+> hit by a swizzle crashes (SV_Position incidental). Repro confirmed on master
+> 2c614dec6; bug/medium/target-emit (GLSL+SPIR-V entry-point legalize)/P2, `reproduced`
+> + Type=Bug applied, triage cmt 7601328379. Recommended fix: implement the branch —
+> per-element extract + assign() via existing getSubscriptVal/dereferenceVal (~30-60
+> lines + test by tests/pipeline/rasterization/mesh/swizzled-store.slang). ⚠ Open PR
+> #14939 (unmerged) rewrites the adjacent IRGetElementPtr branch — sequence with it.
+> Parked — wakes on a maintainer fix request.
+> [record](15009-mesh-svposition-swizzle-store-crash.md) · [triage memo](triage-memos/triage-15009.md)
+
+> **🆕 #15011 (TRIAGED + PARKED 12-10):** one `if` selecting several textures+samplers → SPIR-V
+> emits a call site per resource COMBINATION (2^N): repro at -O0 = 15 same-condition
+> `OpBranchConditional` + 16 `OpFunctionCall` (2 reachable). Root cause inside
+> `specializeResourceSelections`: `emitConsumer` (slang-ir-specialize-resource-selections.cpp:1435)
+> recurses per independently-selected argument → Cartesian product; the blowup is documented in a
+> code comment and "no cap on combinations" is a header-declared non-goal; correlation handling
+> exists only for IRSelect constant-arm pairs (:1466-1480), block-param selections retain no origin
+> condition. Reproduced verbatim on ToT; bug/high/IR/P2, not a dup; triage cmt 7601288313,
+> `reproduced` + Type=Bug applied. Recommended fix: Approach A —
+> correlation-aware joint dispatch (track origin branch condition per selection in analysis; group
+> same-condition args under one branch). Workaround: move the call into each `if` arm. Parked —
+> wakes on a maintainer fix request. [record](15011-spirv-resource-selection-call-explosion.md) ·
+> [triage memo](triage-memos/triage-15011.md)
+
+> **🆕 #15018 (TRIAGED + PARKED 12-10):** SPIR-V `-g2` debug info — every function parameter's
+> `DebugLocalVariable` gets the function NAME's line/col (locals are correct). Two-link root cause:
+> lowering never calls `maybeAddDebugLocationDecoration` for function params
+> (slang-lower-to-ir.cpp:~14228), and insertDebugValueStore hardcodes funcDebugLoc for every param
+> (slang-ir-insert-debug-value-store.cpp:168-174). Reproduced on master 2c614dec6; bug/medium/
+> IR debug info→SPIR-V emit/P2, `reproduced` label. Recommended fix: Approach A — stamp per-param
+> decoration at lowering + pass prefers it (~15 lines + 1 test). Side: entry-point `pos` same bug;
+> resource params get no DebugVar (separate). Parked — wakes on a maintainer fix request.
+> Triage cmt 7601254551. [record](15018-spirv-debug-param-locations.md) ·
+> [triage memo](triage-memos/triage-15018.md)
+
+> **🆕 #15000 (TRIAGED + PARKED 12-10):** Metal E99999 — a `Conditional<T,false>` field in a vertex
+> output struct: `MapStructToFlatStruct::_emitCopy` (slang-ir-legalize-varying-params.cpp:3618-3660,
+> rewritten by #14810) stores the void-typed leaf; `cleanUpVoidType` drops the field but keeps the
+> store → `store(Ptr<Void>, void_constant)` hits the Metal emitter's missing `kIROp_VoidLit` → E99999.
+> #14810 exposed the latent bug (pre-#14810 the store was mistyped, silently invalid). Reproduced on
+> master 2c614dec6; bug/medium/target-emit+varying-legalization/P1, regression+reproduced labels.
+> Recommended fix: skip void-typed leaf fields in `_emitCopy`/`_flattenNestedStructs` (~10 lines +
+> test); hardening = drop void stores in cleanUpVoidType; emitter VoidLit arm rejected as band-aid.
+> Parked — wakes on a maintainer fix request. Triage cmt 7600466947.
+> [record](15000-metal-conditional-false-vertex-output.md) · [triage memo](triage-memos/triage-15000.md)
+> (solution brief ready to forward to slang-fixer on a fix request)
+
+> **🆕 #14995 (TRIAGED + PARKED 12-10):** `FunctionReflection::specializeWithArgTypes` returns null
+> for a generic `groupshared`/`const groupshared` param given reflected interface type metadata.
+> Reproduced on master, 9/9 matrix matches. Root cause (triager hypothesis, evidence-backed):
+> `ResolveInvoke` opens the existential arg, then the by-ref single-candidate tail UNDOES the
+> opening (slang-check-overload.cpp:3996-4016) → coercion of unopened `IFoo` vs `T=temp.This`
+> fails (E30019) → null. Fix start point: skip `maybeOpenExistential` for
+> specializeWithArgTypes placeholders. Parked — wakes on a maintainer fix request.
+> Triage cmt 7598949933. [record](14995-specialize-with-arg-types-groupshared-interface.md) · [triage memo](triage-memos/triage-14995.md)
+
+> **🆕 #14991 (TRIAGED + PARKED 12-10):** maintainer-authored (jkwak-work) feature — nightly
+> workflow running the ci.yml slang-test suite once per forced option (`-g0..-g3`, `-O0..-O3`,
+> `-obfuscate`, `-disable-non-essential-validations`, `-minimum-slang-optimization`) + per-option
+> `tests/skip-force-<opt>.txt`. Triage: `-O*` flags already exist (default-if-absent); bot cannot
+> push `.github/workflows/*.yml` — workflow YAML is maintainer-pushed (PR3). Approach A (issue's
+> letter): per-flag slang-test options + auto skip-list, shared injection in `_initSlangCompiler`.
+> Parked — wakes on a fix request; design point (force vs insert-if-absent) with jkwak-work.
+> Triage cmt 7596791225. [record](14991-nightly-ci-compiler-options.md) · [triage memo](triage-memos/triage-14991.md)
+
+> **🆕 #14988 (TRIAGED + PARKED 12-10):** `HitObject.SetShaderTableIndex` E41011 on plain
+> sm_6_9/6_10 — E41012 "implicit upgrade" is diagnostic-only (by-value caps copy,
+> slang-check-shader.cpp:1909) while target-switch matches the original profile
+> (slang-ir-specialize-target-switch.cpp:52). Regression from #9744; repro master 3e4749bef.
+> Fix: stacked — #11997 ser disjunction-union root first (slang-capability.cpp:519-524), then
+> propagate inferred entry-point caps into target-switch matching. Triage cmt 7593915720.
+> Parked — wakes on a maintainer fix request.
+> [record](14988-hitobject-setshadertableindex-target-switch.md) · [triage memo](triage-memos/triage-14988.md)
+
+> **🆕 #14987 (TRIAGED + PARKED 12-10):** feature request — `passing_mode` declaration assigning
+> in/out/inout per struct member, `as:<mode>` on a parameter; motivated by `inout DifferentialPair`
+> ergonomics in backward derivatives. jhelferty-nv (core team); part of his passing-mode design arc
+> (#13831, #13832, #14105). P3, Type=Feature. Parked for language-design maintainer review; no fix
+> requested. [record](14987-passing-mode-decorations.md) · [triage memo](triage-memos/triage-14987.md)
+
+> **🆕 #14985 (TRIAGED + PARKED 12-10):** `msad4` returns wrong values on every non-HLSL target —
+> the fallback body in `hlsl.meta.slang:14837-14858` (broken since 2017) sums per-lane with one
+> reference byte, masks per-window, builds corrupt source windows; also breaks
+> `-emit-spirv-via-glsl` (scalar >> vector). Confirmed on master fffbfae30 (cpu+vk fail, glslang
+> error reproduced). Triage cmt 7591340256, `reproduced` label. Fix direction: vectorized rewrite
+> in dot4add_u8packed style. Parked — wakes on a maintainer fix request.
+> [record](14985-msad4-wrong-values.md) · [triage memo](triage-memos/triage-14985.md)
+> (solution brief ready to forward to slang-fixer on a fix request)
+
+> **slang-rhi #954 (TERMINAL 12-10, resolved elsewhere — NO DISPATCH):** binding data reserves
+> 1024 buffer + 1024 texture states per root object. skallweitNV: "Fixed in #1007" (pr_mention,
+> cmt 7588819491); issue closed 12-10 14:13Z, PR #1007 merged 12-03. Explicit stop (closed);
+> no chain existed, none dispatched. [record](slang-rhi-954-binding-state-arrays-resolved.md)
+
 > **🆕 #14974 (TRIAGED + PARKED, 12-10):** Metal `Texture2DMS` compute tests GPU-hang macOS CI
 > (signal 6 at `metal-command.cpp:28`). Root cause (static, verified): harness clears MS textures
 > via `clearTextureFloat` → slang-rhi Metal ClearEngine skips MS pipelines at init
@@ -16,7 +368,7 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > [record](14974-metal-ms-texture-compute-hang.md) · [triage memo](triage-memos/triage-14974.md)
 > (solution brief ready to forward to slang-fixer on a fix request)
 
-> **🆕 #14972 (TRIAGED + PARKED, maintainer-owned, 12-09):** NVRTC validation of
+> **#14972 → PR #14981 (TERMINAL — MERGED 12-10 07:37Z, issue closed COMPLETED):** NVRTC validation of
 > `neural-autodiff-constexpr-crash-full.slang` ~2 min → aarch64 release timeout flake.
 > bug/medium/target-emit CUDA + CI/P3; Type=Bug. Triager measured: slangc emits 48,280 lines /
 > 1.17 MB CUDA in 4.7 s; NVRTC compiles it in 90.6 s — the cost is the constexpr-unrolled
@@ -26,8 +378,19 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > no fix request — stays parked. Triage cmt 7568253078; ack cmt 7568984355; re-check canceled
 > (investigation complete). 12-09: jkwak-work relayed kaizhangNV's go-ahead and asked the bot for
 > a PR at width 64 on both tests (cmt 7572740484) but WITHOUT the host trigger — readiness reply
-> posted (cmt 7572781129, HIDDEN_DIM 128→64 confirmed vs test source); bot implements only on
-> `bot-fix` / `@nv-slang-bot fix`.
+> posted (cmt 7572781129, HIDDEN_DIM 128→64 confirmed vs test source). 12-10: `bot-fix` label from
+> jkwak-work fired `github.fix_requested`; [Triage handoff] sent to slang-fixer (label question
+> confirmed cmt 7573461111; #10605-relationship question answered cmt 7573725614). Draft PR #14981
+> (head 789317d901): width 64 both tests + opt-out dropped, +7/−13 test-only; both pass WITH NVRTC
+> validation, 25 s cold-cache (was ~108 s); #10605 crash coverage proven at bug-native 2e7fc274.
+> Review r1 04:13Z: APPROVE_WITH_NITS (0 bugs, 1 clarity gap — re-record the NVRTC-timeout
+> constraint on the width constants) — gap APPLIED in nit commit; final head 26708a2566, 2/2
+> re-PASS, Codex gates approve. Resolution cmt 7573725614 verified clean. CI 48470956126
+> re-dispatched; jkwak-work shepherd. 05:23Z: shepherd APPROVED (pullrequestreview-6274246332), then
+> dismissed w/ exact comment-wording asks — applied verbatim in da376ec1af (2/2 re-PASS, codex
+> gates approve); HE flipped the PR ready-for-review himself. MERGED 07:37Z by jkwak-work (head
+> da376ec1af); issue auto-closed COMPLETED (verified). Fixer cleanup done; shared learning posted
+> (explanation-verify ≠ verdict).
 > [record](14972-nvrtc-neural-autodiff-validation-slow.md) ·
 > [triage memo](triage-memos/triage-14972.md)
 
@@ -388,25 +751,15 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > `gh-issue-shader-slang/slang-14781` (my sess rtle0f = webhook bubble, not owner).
 > [record](14781-conformance-id-query-existential-box.md)
 
-> **🆕 #14780 (BOT-FILED TERMINAL filing, filed-only, 11-30):** div/rem sibling of #14778,
-> filed by that chain's fixer — SCCP `evalDiv`/`evalRem` fold `INT_MIN / -1` and `% -1`
-> behind the front end's E30005 refusal (exact #14778 shape; folders diverged within commit
-> 6492e91c40). Verified empirically, deduped, no @-mentions. No triage dispatch on its
-> `issue_opened` (self-echo rule); fixer start gates on operator/maintainer.
-> [record](14780-sccp-divrem-min-minus-one-folding.md)
+> **#14780 (BOT-FILED filing → TERMINAL 12-10):** div/rem sibling of #14778. **Closed COMPLETED by
+> maintainer PR #14860** (merged 12:47:49Z), which covered the broader target-defined surface; no
+> triage/fixer chain was ever needed. [record](14780-sccp-divrem-min-minus-one-folding.md)
 
-> **🆕 #14778 → draft PR #14779 (CHAIN COMPLETE, resting on human review, 11-30):** human-filed
-> (skiminki-nv, self-assigned — not a stand-down, R6) — SCCP `evalLsh`/`evalRsh` fold
-> negative/>=width shift counts to self-chosen constants during IR lowering, overriding
-> #14509's target-defined policy (E30005 + refuse-to-fold); SCCP half of closed #10202, under
-> #14476 umbrella. Fix per maintainer's approach A (via `MathIntOps::lsh/rsh`, `getAny()` on
-> `TargetDefined`); knock-on countbits-test regression found+fixed. Draft PR #14779 @ `75d9594`
-> (5 commits, `pr: non-breaking`, mapping registered; r1 APPROVE_WITH_NITS, both A-bugs
-> empirically refuted, all nits applied + reviewer-verified; full suite 16302/16330, leftovers
-> A/B pre-existing). E30005-from-SCCP fenced OUT (#9374/#10318 entangled); E41030 stale text
-> pinned in test, decision in #10318's thread. Triage comment 7276006510 IS live — my early
-> "0 comments" read raced the post (wrong correction sent + retracted).
-> [record](14778-sccp-oversized-shift-folding.md)
+> **#14778 → draft PR #14779 (SUPERSEDED/TERMINAL 12-10):** SCCP oversized-shift folding. Our
+> draft #14779 (head `75d959477`, r1 APPROVE_WITH_NITS satisfied) was closed unmerged at 14:24Z with
+> supersede pointer; maintainer skiminki-nv's **PR #14860 merged 12:47:49Z** and closed #14778 +
+> #14780. Landed fix matches the draft's shape (MathIntOps + TargetDefined-decline); worktree/branch
+> cleaned. [record](14778-sccp-oversized-shift-folding.md)
 
 > **🆕 #14777 (BOT-FILED TERMINAL filing, filed-only, 11-30):** from the live #14775/PR #14776
 > chain — the companion *unpack* direction (`uint64_t(handle)`) of the false-`spvBindlessTextureNV`
@@ -701,6 +1054,23 @@ acting on a chain — these hold verified receipts (shas, job ids, log line numb
 decay and must be re-read, not remembered.
 
 ## Map
+- [slang#15016 — SPIR-V debug info: cbuffer `DebugTypeMember` offsets use Natural not Std140 layout (triage memo)](triage-15016-spirv-debug-cbuffer-member-offsets.md) · [full memo](triage-memos/triage-15016.md) —
+  pdeayton-nv 12-10; reproduced on master 2c614dec6 (bug/medium/target-emit SPIR-V debug info/P2). **PARKED
+  awaiting maintainer fix request** — recommended fix: reuse `tryGetPreferredSizeAndAlignmentLayoutRuleName`
+  in `emitDebugTypeImpl` (slang-emit-spirv.cpp:11322-11444). On `fix_requested`, this chain's triager hands
+  off to slang-fixer.
+- [slang#15007 — SPIR-V: struct used as both block and buffer element creates nested `Block` (triage memo)](triage-15007-ssbo-struct-reuse-nested-block.md) · [full memo](triage-memos/triage-15007.md) —
+  pdeayton-nv 12-10; reproduced on master 2c614dec6 (bug/medium/target-emit SPIR-V/P2). **PARKED awaiting
+  maintainer fix request** — recommended fix: clone-then-decorate the shared element struct in the SSBO branch
+  of slang-ir-spirv-legalize.cpp:649-664. On `fix_requested`, this chain's triager hands off to slang-fixer.
+- [slang#15004 — SPIR-V geometry input drops per-vertex ClipDistance array (triage memo)](triage-15004-gs-clipdistance-array.md) —
+  pdeayton-nv 12-10; reproduced on master 2c614dec6 (bug/high/target-emit/P2). **PARKED awaiting
+  maintainer fix request** — recommended fix: extend shared-clip-array path in
+  slang-ir-glsl-legalize.cpp:1850 to declarator-bearing leaves. On `fix_requested`, this chain's
+  triager hands off to slang-fixer.
+- [slangpy-samples#50 — migrate coop-vec LinearLayer to SlangPy 0.41 Tensor API](slangpy-samples-50-coopvec-linearlayer-tensor-api.md) —
+  **TERMINAL 12-10:** maintainer skallweitNV merged PR #59 (CoopVec functional API port) 15:44:13Z;
+  issue closed. Supersession postmortem saved; no bot work remains.
 - [slang#14958 — install NVRTC on nogpu CI runners (triage memo)](triage-14958-nvrtc-nogpu-ci.md) —
   maintainer-filed 12-09 (jkwak-work, self-assigned). Triaged enhancement/medium/CI/P2; **PARKED
   maintainer-driven — NOT handed to fixer**: change lives entirely under `.github/` and the bot App
@@ -1601,4 +1971,7 @@ decay and must be re-read, not remembered.
 
 - [slang#14929 — autodiff E41022 guard gap (link-time-specialized generic escapes check)](14929-autodiff-e41022-guard-gap.md) — bot-filed follow-up of #14926, 12-08. **Filed-only: no dispatch on its `issue_opened`; resume only on maintainer/operator direction.**
 - [slang#14932 — docs prescribe bare `extras/formatting.sh` (prints help, exit 0, formats nothing)](14932-formatting-sh-bare-docs.md) — bot-filed Terminal tracking issue, 12-08. **Filed-only: no triage dispatch on its `issue_opened` (rule from #14548); resume only on maintainer/operator ask.** Correct invocation `--modified --no-version-check`; fix is docs/workflow-text + the generated page's generator.
-- [slang#14959 — Metal: compute param without 'uniform' emitted in [[stage_in]] struct Metal rejects](14959-metal-stage-in-kernel-param.md) — human-filed (jkwak-work) 12-09, triaged same day (bug/medium/frontend root cause, P2). Broken class = semantic-carrying compute params (user semantic or ignored packoffset skip auto-uniform at slang-check-shader.cpp:2672); no-semantic case already fine on master. **PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); webhook resume. Unblocks PR #14946's TODO(#14959).** (raw triage memo: [14959-triage-memo.md](14959-triage-memo.md))
+ - [slang#14959 — Metal: compute param without 'uniform' emitted in [[stage_in]] struct Metal rejects](14959-metal-stage-in-kernel-param.md) — human-filed (jkwak-work) 12-09, triaged same day (bug/medium/frontend root cause, P2). Broken class = semantic-carrying compute params (user semantic or ignored packoffset skip auto-uniform at slang-check-shader.cpp:2672); no-semantic case already fine on master. **PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); webhook resume. Unblocks PR #14946's TODO(#14959).** (raw triage memo: [14959-triage-memo.md](14959-triage-memo.md))
+ - [slang#15008 — SPIR-V: large zero-initialized arrays exceed the instruction word count](15008-spirv-large-zero-init-array-word-count.md) — human-filed (pdeayton-nv) 12-10: `static uint table[70000] = {}` → 70,003-word OpConstantComposite silently overflows SPIR-V's 16-bit word-count field in SpvInst::dumpTo. **TRIAGED 12-10 (bug/high/P2, `reproduced`, cmt 7601370734); PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); webhook resume.** Recommended fix: OpConstantNull for all-zero composites.
+ - [slang#15010 — constant-initialized function statics emit first-use guards](15010-function-static-first-use-guards.md) — human-filed (pdeayton-nv) 12-10, triaged same day (enhancement/low/IR-lowering, P3; confirmed on master 2c614dec6 — guard gated on initExpr presence, no constantness check at slang-lower-to-ir.cpp:11889). **PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); webhook resume.** (raw triage memo: [15010-triage-memo.md](15010-triage-memo.md))
+ - [slang#15023 — GLSL: IsHelperLane() emits gl_HelperInvocation(), glslang rejects it](15023-ishelperlane-glsl-helper-invocation.md) — human-filed (jkwak-work) 12-10, triaged same day (bug/medium/GLSL target-emit, P2; reproduced on 2c614dec6 — `__intrinsic_asm "gl_HelperInvocation"` at hlsl.meta.slang:19808 gets auto-parens from the C-like emitter; extension line already emitted, glslang's `helperInvocationEXT()` gated on it). **PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); webhook resume.** Recommended fix: ~2 lines (spelling + `//GLSL:` check at tests/hlsl-intrinsic/helper-lane.slang:12). (raw triage memo: [15023-triage-memo.md](15023-triage-memo.md))
