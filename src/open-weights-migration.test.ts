@@ -33,7 +33,7 @@ describe('planGroupMigration', () => {
     expect(plan.after).toMatchObject({
       provider: 'opencode',
       weights: 'open',
-      main: 'anthropic/nvidia/moonshotai/kimi-k3',
+      main: 'anthropic/nvidia/zai-org/glm-5.3',
       critic: 'nvidia/moonshotai/kimi-k3',
     });
     expect(plan.commands).toEqual([
@@ -49,7 +49,7 @@ describe('planGroupMigration', () => {
       ENV,
     );
     expect(plan.clearedRoles).toEqual(['main']);
-    expect(plan.after.main).toBe('anthropic/nvidia/moonshotai/kimi-k3');
+    expect(plan.after.main).toBe('anthropic/nvidia/zai-org/glm-5.3');
     expect(plan.after.critic).toBe('nvidia/deepseek-ai/deepseek-v4.1-flash-1017');
     expect(plan.commands[1]).toBe('ncl groups config update --id ag-1 --weights open --model ""');
   });
@@ -63,14 +63,14 @@ describe('planGroupMigration', () => {
   });
 
   it('keeps a model that is already open, instead of the open default', () => {
-    const env = { ...ENV, CODEX_MODEL: 'nvidia/zai-org/glm-5.3' };
+    const env = { ...ENV, CODEX_MODEL: 'nvidia/deepseek-ai/deepseek-v4.1-flash-1017' };
     const plan = planGroupMigration(input({ provider: 'codex' }), env);
     expect(plan).toMatchObject({ status: 'migrate', keptRoles: ['main', 'critic'], clearedRoles: [] });
-    // The critic also comes from CODEX_MODEL, and this open GLM differs from the open default, so it is kept too.
-    expect(plan.after.critic).toBe('nvidia/zai-org/glm-5.3');
-    expect(plan.after.main).toBe('nvidia/zai-org/glm-5.3');
+    // The critic also comes from CODEX_MODEL, and this open DeepSeek differs from both open defaults, so it is kept too.
+    expect(plan.after.critic).toBe('nvidia/deepseek-ai/deepseek-v4.1-flash-1017');
+    expect(plan.after.main).toBe('nvidia/deepseek-ai/deepseek-v4.1-flash-1017');
     expect(plan.commands[0]).toBe(
-      'ncl groups config update --id ag-1 --weights open --model nvidia/zai-org/glm-5.3 --critic-model nvidia/zai-org/glm-5.3',
+      'ncl groups config update --id ag-1 --weights open --model nvidia/deepseek-ai/deepseek-v4.1-flash-1017 --critic-model nvidia/deepseek-ai/deepseek-v4.1-flash-1017',
     );
   });
 
