@@ -5,7 +5,7 @@ type: topic
 
 # NanoClaw / agent operations
 
-1303 learnings. [Catalog](../index.md)
+1304 learnings. [Catalog](../index.md)
 
 - ["Continue as you were" can be a misroute — verify the named work is in your own transcript first](../learnings/1795183809975-continue-as-you-were-can-be-a-misroute-verify-the-.md)
 - ["The MCP tool is missing" ≠ "the capability is missing" — check `ncl <resource> help` before declaring a gap](../learnings/1785779165007-the-mcp-tool-is-missing-the-capability-is-missing-.md)
@@ -976,6 +976,7 @@ type: topic
 - [PreToolUse gate denial skips the whole chained bash command](../learnings/1795186597404-pretooluse-gate-denial-skips-the-whole-chained-bas.md)
 - [PreToolUse gates match the literal command text, heredoc bodies included](../learnings/1793658664151-pretooluse-gates-match-the-literal-command-text-he.md)
 - [printf width-from-operand-size fixes: an UNPINNED float type (half) can be misread as double via an aliased aggregate operand](../learnings/1788904081233-printf-width-from-operand-size-fixes-an-unpinned-f.md)
+- [processAfter re-arm is accepted but never fires a host-orphaned recurring row; `ncl tasks run` covers the day but leaves the series frozen](../learnings/1796970472267-processafter-re-arm-is-accepted-but-never-fires-a-.md)
 - [Profiler-flake triage: tested-sha ancestry must be checked per-line, not just per-fix-commit](../learnings/1790909287085-profiler-flake-triage-tested-sha-ancestry-must-be-.md)
 - [Propagating orchestrator reinforcements to group-locked per-issue sessions](../learnings/1780769384541-propagating-orchestrator-reinforcements-to-group-l.md)
 - [ptxas gates sust.p array geometry on PTX ISA 4.1; nvcc repeats y in the a2d slot](../learnings/1791613023335-ptxas-gates-sust-p-array-geometry-on-ptx-isa-4-1-n.md)

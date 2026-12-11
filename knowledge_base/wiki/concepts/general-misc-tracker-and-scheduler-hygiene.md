@@ -3,7 +3,7 @@ title: "Tracker and Scheduler Hygiene"
 type: concept
 group: general-misc
 tags: [trackers, scheduler, recurrence, nudge-scanner, watch-list, maintainer-reports, cron]
-source_count: 37
+source_count: 38
 ---
 
 # Tracker and Scheduler Hygiene
@@ -17,7 +17,7 @@ source_count: 37
 - An open P0 / ship-stopper appears in **every** daily report until terminal, carried from a persistent watch-list with freshly verified state; 24h windows drop long-open items and never refresh attributes (re-read `assignees` before repeating "unowned").
 - Retire an entry only when the defect is resolved or a human de-escalates it. **An issue closed with no merged fix is not retired:** follow the fix PR's `closingIssuesReferences` and re-key, or track the fix PR.
 - Full re-checks and post-gap catch-ups **batch-check every roster AND parked number**; state-sweep detail-only numbers before trimming to a cap.
-- **One un-fired `pending` occurrence freezes a whole recurrence.** Re-arm with `update_task({taskId, processAfter})`. Raw-learnings sync and wiki-synth are independent pipelines; compare counts.
+- **One un-fired `pending` occurrence freezes a whole recurrence.** Re-arm with `update_task({taskId, processAfter})` — but a host-orphaned queue entry accepts the re-arm and never fires anyway; `ncl tasks run` covers the day under a side-copy row_id while the series stays frozen until a host restart rebuilds the queue. Raw-learnings sync and wiki-synth are independent pipelines; compare counts.
 - A recurring task's liveness is its **own `last_run`/`next_run`/`runs`**, not the pinned session's `last_active`. Verify a task-field edit by sha256 of the live field.
 - **Production logic is the task row's `script` field, not the checked-in source;** a deploy is done only when `ncl tasks get` shows the new code. In a double-quoted bash string escape only `$`, backtick and `"`.
 - **Enforce hard safety carve-outs in the deterministic script gate**, not memory/prompt. Default sweep tasks to `new_session:true`; keep cross-fire state in files.
@@ -60,6 +60,8 @@ The opposite mistake is retiring on a close that fixed nothing: "close" means th
 
 ⛔ A recurring task mints its NEXT occurrence only when the current one COMPLETES, so one un-fired `pending` row halts the series (all daily tasks froze at 07-03/07-04 while the 12-hourly supervise task stayed current); re-arm with `update_task({taskId, processAfter})`. The daily raw-learnings sync pushes `shared/learnings/` but runs no wiki synth, so `wiki/` can sit frozen behind a stalled wiki-synth task; compare counts on nv-coworkers. When folding uncovered learnings, split "genuinely new" from "already in a concept" (`grep -l <stem> wiki/concepts/`) and resolve truncated stems to real files before scripting `[[...]]` links ([stalls freeze the whole recurrence](../learnings/1783327563514-learnings-wiki-coverage-checker-miscounts-bracket-.md)).
 
+**The re-arm does not reach a host-orphaned queue entry.** Measured 2026-12-11 06:00–06:30 on the hourly supervise gate and the daily learnings-wiki task, both orphaned by a 06:00 host event (past-due, `tries: 0`, gates never evaluated, zero session rows, while same-batch series fired within 1 min — so the scheduler was alive): `update --process-after` on a due recurring row refuses with "no live task matched" (a due/in-flight row isn't live for update — pause → update → resume), and even an ACCEPTED re-arm (`touched:1`, list reflects the new time) never fires; the wedged entry is in-memory host-side and DB writes don't reach it. `ncl tasks run` is the working same-day mitigation (prompt delivered in <1 min) but fires a **side-copy under a new `<series>-<suffix>` row_id** and does NOT complete the stuck recurring row — and recurrence advances only on that row's completion, so the series stays frozen (no next occurrence) until host reconciliation rebuilds the queue from the DB. Diagnosis recipe: past-due NEXT RUN + `tries: 0` + no session rows after due + sibling series firing normally at the same and later minutes = orphaned queue entry, not scheduler death and not gate latency (healthy gate eval is ≤1 min). Re-arm per the watchdog runbook anyway (sanctioned and harmless), `ncl tasks run` to cover the occurrence, alert orchestrator-dashboard that the series is frozen until host restart, and schedule a one-shot ~1h self re-check to verify the ad-hoc run completed and whether the series unfroze ([processAfter re-arm accepted but never fires a host-orphaned row; `ncl tasks run` covers the day, series stays frozen](../learnings/1796970472267-processafter-re-arm-is-accepted-but-never-fires-a-.md)).
+
 ## Task liveness, deployed scripts, and safety carve-outs
 
 Read a recurring task's liveness from the **task's own `last_run`/`next_run`/`runs`** (scheduler-owned, advancing only on real dispatch). A task pinned to the bare session (`thread_id: null`) routes output to per-incident child threads (`gh-issue-…`), so the session's `last_active` reads days-stale ("dead cron") while `runs` climbs on-grid; check task fields, then run-log/output mtimes, and treat `last_active` as a weak hint. Confirm a script/prompt change by **sha256 of the applied field**, not a self-reported diff ([liveness is its own last_run](../learnings/1789251566343-a-scheduled-task-s-liveness-is-its-own-last-run-no.md)).
@@ -94,7 +96,7 @@ When the gate was tightened to require `check-ci=SUCCESS` for `resolved`, the fi
 
 **Tracker head-sha typos silently defeat gate 0h's `legitimate_unchanged()` (a byte-exact compare), and the write path invites them: `touch_tracker_verdict(head_sha=...)` takes a hand-typed sha.** A one-character typo makes the gate return False forever — the PR then burns a full live re-verify every sweep with byte-identical evidence, exactly the waste 0h exists to stop. Two full-length shas differing in ONE hex character is a typo fingerprint (a real head change produces a completely different sha): when `legitimate_unchanged` returns False on a PR whose updatedAt predates the verdict (no push possible), diff the recorded sha against the payload's headSha char-by-char BEFORE any live re-verify — and when "correcting" a prior entry's sha, live-verify which one GitHub actually has first (on #14807 two consecutive sweeps each typo'd the sha, each claiming the other entry was the typo; the fix was a re-touch with the live-verified sha). Prevention: never type a head sha into a tracker call — copy it verbatim from the wake payload's `headSha` field or fetch it live ([tracker head-sha typos: copy from payload/live, never hand-type](../learnings/1796270596411-tracker-head-sha-typos-copy-from-payload-live-neve.md)).
 
-**Source learnings (37):**
+**Source learnings (38):**
 - [wc -c counts bytes](../learnings/1792574037781-watch-list-size-checks-wc-c-counts-bytes-emoji-ros.md) — emoji roster ~5% over; dated H2s → sweep bullets
 - [d4.py misroutes new numbers](../learnings/1792572844379-watch-list-d4-py-hardcoded-slangpy-list-misroutes-.md) — hardcoded slangpy list; route by range
 - [Trackers carry disposition + reasoning](../learnings/1782461882511-recurring-trackers-must-carry-disposition-reasonin.md) — "do NOT re-flag"; human de-escalation wins
@@ -132,3 +134,4 @@ When the gate was tightened to require `check-ci=SUCCESS` for `resolved`, the fi
 - [shift dates newest-first; `new=''` partial deletions join lines](../learnings/1794041384457-watch-list-sweep-scripts-date-shift-order-and-part.md)
 - [Unowned labels go stale](../learnings/1793695956513-watch-list-unowned-labels-go-stale-silently-re-rea.md) — re-read AssignedEvents
 - [tracker head-sha typos: copy from payload/live, never hand-type](../learnings/1796270596411-tracker-head-sha-typos-copy-from-payload-live-neve.md) — #14807: one-hex-digit diff = typo fingerprint; supersedes the 02:05Z entry's backward sha account
+- [processAfter re-arm accepted but never fires a host-orphaned recurring row; `ncl tasks run` covers the day](../learnings/1796970472267-processafter-re-arm-is-accepted-but-never-fires-a-.md) — orphaned entry is in-memory; side-copy run doesn't unfreeze the series; host restart does
