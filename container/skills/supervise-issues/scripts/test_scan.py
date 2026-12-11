@@ -1569,5 +1569,88 @@ class TickVerdictIsDisposition(unittest.TestCase):
         self.assertEqual((r["action"], r["non_nudge_reason"]), ("none", "human-owned:maintainer-driving"))
 
 
+class FailedTurnInPausedGroup(unittest.TestCase):
+    """A failed turn in a session whose agent group is paused is not ours to retry:
+    the host starts no container for a paused group. Replays the prod gate payload
+    of 2026-12-11 15:00Z, where 9 of 10 nudge flags were 2026-11-16 failed turns of
+    slang-pr-approver sessions, a group the owner had paused; slang-13383's failed
+    turn was in the orchestrator's own (active) session and stays flagged."""
+
+    NOW = "2026-12-11T15:00:00Z"
+    APPROVER = "sess-1789474853813-221nuz"
+
+    def _slang_12563(self, paused=True, failing=APPROVER):
+        # Reviewer and fixer worked the PR in September; the bot spoke last on 10-18;
+        # the approver's turn failed on 11-16 and is the chain's newest outbound.
+        thread = "gh-issue-shader-slang/slang-12563"
+        sessions = [
+            {"id": "sess-1789680062326-r2h68j", "group_folder": "slang-reviewer", "group_paused": False},
+            {"id": "sess-1789673789843-icglu2", "group_folder": "slang-fixer", "group_paused": False},
+            {"id": self.APPROVER, "group_folder": "slang-pr-approver", "group_paused": paused},
+        ]
+        for s in sessions:
+            s.update(thread_id=thread, container_status="stopped", cost_status="ok")
+        return thread, {
+            "now": self.NOW,
+            "state": {thread: {"lastState": "awaiting_us", "lastPrState": "OPEN"}},
+            "sessions": sessions,
+            "chains": {thread: {
+                "repo": "shader-slang/slang", "issue": 12563, "issue_open": True,
+                "sessions": [s["id"] for s in sessions],
+                "our_last_outbound": "2026-11-16T06:47:41.974Z", "our_last_push": "2026-11-18T08:26:49Z",
+                "last_outbound_text": FAILED_NOTICE, "last_outbound_session": failing,
+                "pr": {"number": 12563, "state": "OPEN", "isDraft": False,
+                       "fixes_issue": 12563, "body_has_fixes": True},
+                "comments": [
+                    {"author": "jvepsalainen-nv", "at": "2026-09-16T09:24:29Z", "is_bot": False, "kind": "review"},
+                    {"author": "nv-slang-bot", "at": "2026-10-18T05:36:37Z", "is_bot": True, "kind": "comment"},
+                ],
+            }},
+        }
+
+    def test_failed_turn_in_paused_group_is_not_nudged(self):
+        thread, payload = self._slang_12563()
+        out = run_scan(payload)
+        r = row_for(out, thread)
+        self.assertEqual((r["action"], r["non_nudge_reason"]), ("none", "paused-group"))
+        self.assertEqual(r["state"], "awaiting_human")
+        self.assertEqual(out["summary"]["must_nudge"], 0)
+
+    def test_unpaused_group_gets_the_failed_turn_nudge_back(self):
+        thread, payload = self._slang_12563(paused=False)
+        r = row_for(run_scan(payload), thread)
+        self.assertEqual(r["action"], "nudge")
+        self.assertIn("couldn't answer", r["nudge_reason"])
+
+    def test_the_failing_session_decides_not_a_paused_sibling(self):
+        # slang-13383 shape: a paused session sits on the chain, but the failed turn
+        # is an active session's.
+        thread, payload = self._slang_12563(failing="sess-1789673789843-icglu2")
+        self.assertEqual(row_for(run_scan(payload), thread)["action"], "nudge")
+
+    def test_payload_without_the_stamps_still_nudges(self):
+        thread, payload = self._slang_12563()
+        del payload["chains"][thread]["last_outbound_session"]
+        self.assertEqual(row_for(run_scan(payload), thread)["action"], "nudge")
+
+    def test_closed_by_us_reads_as_closed_not_paused(self):
+        thread, payload = self._slang_12563()
+        disp = "closed-by-us: superseded by #13164"
+        payload["chains"][thread]["disposition"] = disp
+        payload["state"][thread].update(disposition=disp, dispositionAt="2026-11-20T00:00:00Z")
+        r = row_for(run_scan(payload), thread)
+        self.assertEqual((r["action"], r["non_nudge_reason"]), ("none", "human-owned:closed-by-us"))
+
+    def test_paused_failure_does_not_rearm_another_nudge(self):
+        # The maintainer spoke last and we nudged the fixer on 11-01; the paused
+        # approver's later failure is not news for the fixer, so the cooldown holds.
+        thread, payload = self._slang_12563()
+        payload["chains"][thread]["comments"].append(
+            {"author": "jvepsalainen-nv", "at": "2026-10-20T00:00:00Z", "is_bot": False, "kind": "comment"})
+        payload["state"][thread]["nudgedAt"] = "2026-11-01T00:00:00Z"
+        r = row_for(run_scan(payload), thread)
+        self.assertEqual((r["action"], r["non_nudge_reason"]), ("none", "nudge-cooldown"))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
