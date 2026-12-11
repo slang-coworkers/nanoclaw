@@ -51,18 +51,23 @@ NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 # --- 1. Pull all sessions, filter to gh-issue-*, stamp each with its agent
 #        group's folder (the role signal scan.py needs to tell a fixer-owned
-#        chain apart from a triage-only one — see scan.py we_owe_next_step). ---
+#        chain apart from a triage-only one — see scan.py we_owe_next_step)
+#        and its paused flag (scan.py failed_turn_in_paused_group). ---
 ALL_SESSIONS=$(ncl sessions list --limit 10000 --json 2>/dev/null)
 ALL_GROUPS=$(ncl groups list --json 2>/dev/null)
 GH_SESSIONS=$(GROUPS_JSON="$ALL_GROUPS" python3 -c '
 import json, os, sys
 data = json.load(sys.stdin)["data"]
 # agent_group_id -> folder map (best-effort; absent -> "" -> non-fixer, current behavior)
+# and the paused groups (absent -> not paused -> a failed turn is nudged, current behavior)
 folder_by_group = {}
+paused_groups = set()
 try:
     for g in (json.loads(os.environ.get("GROUPS_JSON") or "{}").get("data") or []):
         if g.get("id"):
             folder_by_group[g["id"]] = g.get("folder") or ""
+            if g.get("paused"):
+                paused_groups.add(g["id"])
 except (json.JSONDecodeError, AttributeError, TypeError):
     pass
 gh = []
@@ -70,6 +75,7 @@ for s in data:
     if not (s.get("thread_id") or "").startswith("gh-issue-"):
         continue
     s["group_folder"] = folder_by_group.get(s.get("agent_group_id"), "")
+    s["group_paused"] = s.get("agent_group_id") in paused_groups
     gh.append(s)
 json.dump(gh, sys.stdout)
 ' <<<"$ALL_SESSIONS")
@@ -286,8 +292,8 @@ def classify_error_text(text):
     return "unknown" if is_errorish else None
 
 def ncl_last_outbound(sess_ids):
-    """Return (latest_ts, latest_text, latest_kind) for the newest OUTBOUND row
-    across the chain's sessions.
+    """Return (latest_ts, latest_text, latest_sid) for the newest OUTBOUND row
+    across the chain's sessions, latest_sid naming the session that wrote it.
 
     Previously this discarded text/kind AND used `--limit 1` without `--reverse`,
     which returns the OLDEST merged row — so it never actually saw the last
@@ -298,12 +304,12 @@ def ncl_last_outbound(sess_ids):
     """
     latest = None
     latest_text = None
-    latest_kind = None
+    latest_sid = None
     for sid in sess_ids:
-        ts, text, kind = session_last_outbound(sid) or (None, None, None)
+        ts, text, _kind = session_last_outbound(sid) or (None, None, None)
         if ts and (latest is None or ts > latest):
-            latest, latest_text, latest_kind = ts, text, kind
-    return latest, latest_text, latest_kind
+            latest, latest_text, latest_sid = ts, text, sid
+    return latest, latest_text, latest_sid
 
 def session_last_outbound(sid):
     """(ts, text, kind) of the newest outbound row among one session's 10 newest
@@ -705,9 +711,10 @@ if cache is not None:
 
 
 def cached_chain_outbound(sess_ids):
-    """(ts, text, cold) for a chain from the outbound cache: the newest outbound
-    across its sessions, and whether any session's read is missing or out of date."""
-    latest, latest_text, cold = None, None, False
+    """(ts, text, sid, cold) for a chain from the outbound cache: the newest outbound
+    across its sessions, the session that wrote it, and whether any session's read
+    is missing or out of date."""
+    latest, latest_text, latest_sid, cold = None, None, None, False
     for sid in sess_ids:
         s = sessions_by_id.get(sid) or {"id": sid}
         read = cache.cached_outbound(sid)
@@ -715,7 +722,8 @@ def cached_chain_outbound(sess_ids):
             cold = True
         if read is not None and read[0] and (latest is None or read[0] > latest):
             latest, latest_text = read
-    return latest, latest_text, cold
+            latest_sid = sid
+    return latest, latest_text, latest_sid, cold
 
 
 # --- Step 4b: Assemble chain JSON from pre-fetched data ---
@@ -808,15 +816,16 @@ for i, t in enumerate(threads):
     # outbound's text so we can derive an error class (a bounced a2a handoff
     # shows up as an error-shaped last outbound — the #12097 shape).
     if cache is None:
-        lo_ts, lo_text, _lo_kind = ncl_last_outbound(sess_ids)
+        lo_ts, lo_text, lo_sid = ncl_last_outbound(sess_ids)
     else:
-        lo_ts, lo_text, outbound_cold = cached_chain_outbound(sess_ids)
+        lo_ts, lo_text, lo_sid, outbound_cold = cached_chain_outbound(sess_ids)
         if outbound_cold or f"{repo}:{issue}" in cold_keys:
             # Built from missing or out-of-date data: classify it, but the gate
             # leaves it out of its wake decision until a later run warms it.
             chain["cache_cold"] = True
     chain["our_last_outbound"] = lo_ts
     chain["last_outbound_text"] = lo_text
+    chain["last_outbound_session"] = lo_sid
     chain["last_outbound_error_class"] = classify_error_text(lo_text)
 
     # Rehydrate disposition from the prior tick so scan.py's HUMAN_OWNED gate
