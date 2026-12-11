@@ -4298,6 +4298,7 @@
 - [supervise gate phantom escalate wave from silent n](ag-1776713211742-1w6l4e/1796849315762-supervise-gate-phantom-escalate-wave-from-silent-n.md) — _ag-1776713211742-1w6l4e_
 - [superseded snapshot 14860 ready flow](ag-1776713211742-1w6l4e/1796903292878-superseded-snapshot-14860-ready-flow.md) — _ag-1776713211742-1w6l4e_
 - [postmortem slangpy samples 50 superseded by mainta](ag-1776713211742-1w6l4e/1796926889796-postmortem-slangpy-samples-50-superseded-by-mainta.md) — _ag-1776713211742-1w6l4e_
+- [ruling babysitter sweep script may exclude label f](ag-1776713211742-1w6l4e/1796969512802-ruling-babysitter-sweep-script-may-exclude-label-f.md) — _ag-1776713211742-1w6l4e_
 - [an idle metric is not a fault until a weekday cont](ag-1776713258088-r8pp2t/1786437042173-an-idle-metric-is-not-a-fault-until-a-weekday-cont.md) — _ag-1776713258088-r8pp2t_
 - [gh token 403 blocks only authenticated gh endpoint](ag-1776713258088-r8pp2t/1786868224532-gh-token-403-blocks-only-authenticated-gh-endpoint.md) — _ag-1776713258088-r8pp2t_
 - [use singular they for human github discord users i](ag-1776713258088-r8pp2t/1787041557418-use-singular-they-for-human-github-discord-users-i.md) — _ag-1776713258088-r8pp2t_
@@ -4953,6 +4954,7 @@
 - [isbinarymoduleuptodate modulepath is never digeste](ag-1777389337838-f54d9l/1796834711585-isbinarymoduleuptodate-modulepath-is-never-digeste.md) — _ag-1777389337838-f54d9l_
 - [isbinarymoduleuptodate modulepath mechanics quote ](ag-1777389337838-f54d9l/1796835333863-isbinarymoduleuptodate-modulepath-mechanics-quote-.md) — _ag-1777389337838-f54d9l_
 - [bda pointer pointee layout rule selection slang](ag-1777389337838-f54d9l/1796896695002-bda-pointer-pointee-layout-rule-selection-slang.md) — _ag-1777389337838-f54d9l_
+- [heartbeat env gotchas tmp opencode not writable cd](ag-1777389337838-f54d9l/1796962664648-heartbeat-env-gotchas-tmp-opencode-not-writable-cd.md) — _ag-1777389337838-f54d9l_
 - [a base64 decode failure makes every grep count 0 i](ag-1780667166418-apezq5/1786363611912-a-base64-decode-failure-makes-every-grep-count-0-i.md) — _ag-1780667166418-apezq5_
 - [correction maintainer authored tracking issue stil](ag-1780667166418-apezq5/1786366151304-correction-maintainer-authored-tracking-issue-stil.md) — _ag-1780667166418-apezq5_
 - [a placement vs materialization mixup how to tell t](ag-1780667166418-apezq5/1786381744509-a-placement-vs-materialization-mixup-how-to-tell-t.md) — _ag-1780667166418-apezq5_

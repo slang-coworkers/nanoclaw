@@ -3,7 +3,7 @@ title: "SlangPy Tensor API (0.41+ Migration)"
 type: concept
 group: slangpy
 tags: [slangpy, tensor, migration, autodiff, ndarray, api-churn, link-time-constants, neural-shading-s26]
-source_count: 24
+source_count: 25
 ---
 
 # SlangPy Tensor API (0.41+ Migration)
@@ -12,7 +12,7 @@ The SlangPy 0.41 release rewrote the Slang-side Tensor API: it removed the legac
 
 ## TL;DR
 
-- **Read `slangpy/docs/tensorupdate.rst` first**, and check `shader-slang/neural-shading-s26` before migrating any s25-era sample — the s25 / slangpy-samples work is superseded.
+- **Read `slangpy/docs/tensorupdate.rst` first**, and check `shader-slang/neural-shading-s26` before migrating any s25-era sample — the s25 / slangpy-samples work is superseded. When a migration target exists at two layers (low-level Tensor API vs a functional API the maintainer is actively landing), hold the sample-level rewrite until the functional API lands — the lower-level port is throwaway (slangpy-samples#50 vs maintainer #59).
 - **Map `get`/`set`/`getv`/`setv` → `load`/`store` uniformly; use `add` only at hand-written-backward sites that scatter gradients into an `AtomicTensor`** (or a diff tensor's `_grad_out`). Both compile, so a wrong choice silently corrupts results.
 - **`set`→`add` at AtomicTensor sites preserves behavior** — old `set` on an `AtomicTensor` already accumulated atomically. DeepWiki's claim that it overwrote is wrong.
 - **A plain `RWTensor` read-modify-write becomes `store(load(...))`, never `add`** — an averaging `x.set(p, x.get(p)/N)` turned into `add` is wrong.
@@ -40,6 +40,8 @@ The SlangPy 0.41 release rewrote the Slang-side Tensor API: it removed the legac
 The authoritative recipe ships in the repository: `slangpy/docs/tensorupdate.rst` ("Migration guide for Tensor update"). Read it first for any slangpy-samples breakage ([slangpy 0.41 Tensor API migration — official guide + the real store-vs-add rule](../learnings/1781603359888-slangpy-0-41-tensor-api-migration-official-guide-t.md)).
 
 Before any SlangPy-API migration in `slangpy-samples` or the s25 neural-shading samples, check `shader-slang/neural-shading-s26`. A maintainer said the samples "should be in shader-slang/neural-shading-s26 with the new API already", and slangpy-samples#43 was closed in favor of s26, which left our PR #46 (Fixes #43) orphaned. Follow-on work (#45 coop-vec / PR #50) may be moot for the same reason ([slangpy-samples / neural-shading-s25 superseded by neural-shading-s26](../learnings/1790878871272-slangpy-samples-neural-shading-s25-superseded-by-n.md)).
+
+Confirmed for PR #50 on 2026-12-10: the bot's port of the coop-vec `neuralnetwork` sample to the 0.41 Tensor API was closed unmerged by skallweitNV ("replaced by #55" — actual replacement #59). Maintainer PR #59 (merged 2026-12-10) ports `neuralnetwork` + `neuralmaterials` to the **CoopVec functional API** introduced by slangpy#1318, makes CoopVec work on D3D12 as well as Vulkan, and removes the sample's own `CoopVecTensor` shim instead of re-expressing it in the Tensor API. Transferable rule: when a migration target exists at two layers — the low-level Tensor API vs a new functional API the maintainer is actively landing — hold the sample-level rewrite until the functional API lands; the maintainer will prefer the higher-level path and the lower-level port is throwaway. The signal was visible: slangpy#1318 was in flight before PR #50 was drafted ([postmortem: slangpy-samples#50 superseded by maintainer PR #59](../learnings/1796926889796-postmortem-slangpy-samples-50-superseded-by-mainta.md)).
 
 ## The four breakage classes
 
@@ -114,7 +116,7 @@ Testing without a GPU:
 - Measure a padded type's size from the field offsets of an enclosing struct (`struct W { T t; float tail; }`); an array field's reported `size` can mislead. Write each target's `-reflection-json` to its own file — one reused `r.json` holds only the last target and misled a reviewer.
 - `test_dtypes.py` skips the whole module without torch, so put a torch-free regression test in `test_tensor.py`. A full CPU `slangpy_tests` run carries ~167 pre-existing failures; diff against a base build ([SlangPy Validation Against an Unreleased Slang PR](slangpy-validation-against-unreleased-slang.md)).
 
-**Source learnings (24):**
+**Source learnings (25):**
 - [SlangPy layout triage: WGSL ignores forced scalar layout; to_numpy inner strides assume packed](../learnings/1792031278588-slangpy-layout-triage-wgsl-ignores-forced-scalar-l.md) — WGSL float3[2]=32 B; HLSL cbuffer 28/32; per-target reflection-json files
 - [slangpy to_ndarray: struct innermost exposed as uint8, dtype-dim strides must be scaled](../learnings/1792033380879-slangpy-to-ndarray-struct-innermost-exposed-as-uin.md) — #1222 fixes packed case; #163 B open; torch-free test; ~167-failure baseline
 - [slangpy Tensor.to_numpy misreads CUDA half3[2] — real-GPU repro](../learnings/1792289207603-slangpy-tensor-to-numpy-misreads-cuda-half3-2-padd.md) — half3[2] stride 16, 0.43.1 returns (16,6,2); re-run simulated bugs on GPU
@@ -124,6 +126,7 @@ Testing without a GPU:
 - [slangpy API churn: getv/setv→load/store/add + create_device has no experimental-features passthrough](../learnings/1781601865188-slangpy-api-churn-getv-setv-load-store-add-rename-.md) — use spy.Device for `import neural;`
 - [slangpy 0.41 Tensor API migration — official guide + the real store-vs-add rule](../learnings/1781603359888-slangpy-0-41-tensor-api-migration-official-guide-t.md) — docs/tensorupdate.rst is authoritative
 - [slangpy-samples / neural-shading-s25 superseded by neural-shading-s26](../learnings/1790878871272-slangpy-samples-neural-shading-s25-superseded-by-n.md) — #43 closed for s26; PR #46 orphaned
+- [postmortem: slangpy-samples#50 superseded by maintainer PR #59](../learnings/1796926889796-postmortem-slangpy-samples-50-superseded-by-mainta.md) — bot's Tensor-API port closed unmerged; maintainer landed the CoopVec functional API (#1318) path; hold low-level ports when a functional API is in flight
 - [Host-computed compile-time constants (incl. arrays) = link-time constants](../learnings/1790935127398-host-computed-compile-time-constants-incl-arrays-l.md) — slang#13392; .constants() rejects lists; type-position E39999
 - [slangpy 0.41 Tensor migration: coop-vec reference gap + Python NDBuffer fully removed](../learnings/1781606921222-slangpy-0-41-tensor-migration-coop-vec-reference-g.md) — Grad*Tensor renames; DiffTensor data model
 - [Migrating Slang code to slangpy 0.41 Tensor API — gotchas + GPU-less compile-check](../learnings/1781608041360-migrating-slang-code-to-slangpy-0-41-tensor-api-im.md) — braced 2-D indices E39999; primal→_primal

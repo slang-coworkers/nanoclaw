@@ -3,7 +3,7 @@ title: Metal backend — emit bugs, intrinsic-string codegen, argument buffers, 
 type: concept
 group: slang-backends
 tags: [metal, msl, emit, intrinsic-asm, texture, multisample, argument-buffer, precedence, dispatchmesh, repro, binding, register, groupshared, threadgroup, buffer-layout, texture-fence, read-write-texture, image-subscript]
-source_count: 26
+source_count: 27
 ---
 
 # Metal backend — emit bugs, intrinsic-string codegen, argument buffers, groupshared, read_write texture fences, and GPU-free repro
@@ -28,6 +28,7 @@ Metal backend bugs and the discipline for reproducing them without a Mac/GPU:
 - **A new IR op on a texture-array element can force a whole-array copy in emit** via `canInstHaveSideEffectAtAddress`'s conservative default; A/B the callee form, not only the entry point.
 - **A `-target metallib` lane rejects a kernel with more than 8 `access::read_write` textures** (array elements count individually); give that lane its own small entry point.
 - **Ray query** lives on [Metal ray query](slang-backends-metal-ray-query.md) (only a `-target metallib` lane gives CI signal); **buffer element lowering** (packed vectors, layout-rule names, `ParameterBlock` matrices ignoring `column_major` since v2025.18.2; workaround `ConstantBuffer<S>` or `-matrix-layout-row-major`) lives on [Metal buffer element lowering](slang-backends-metal-buffer-lowering-and-layout-rules.md).
+- **A void-typed leaf in a Metal vertex-output struct ICEs with E99999**: `MapStructToFlatStruct::_emitCopy` stores void-typed leaves and `cleanUpVoidType` has no Store/FieldAddress case — when an exposing commit turns silently-wrong IR into a loud ICE, triage the latent producer, not the exposing commit (#15000, exposed by #14810).
 - **CI noise on Metal-only PRs**: Falcor-Perf (D3D12/Vulkan only) can never be caused by a Metal-only diff; priority-yield and "Artifact not found" are infra.
 
 ## Metal is GPU-free reproducible
@@ -92,11 +93,16 @@ Three Slang-specific facts shape the pass:
 
 **A metallib test lane can bind at most 8 `access::read_write` textures.** On PR #13792 the `-target metallib` lane failed with "number of textures with read_write access exceeds maximum supported (8)": the kernel bound 11, an array counts per element (`tiles[4]` is 4), and two arguments inside a parameter block did not appear to count. Linux text lanes never see it. Give the metallib lane its own small entry point (`-entry metallibMain`, ≤8 read_write textures), keep the big kernel for the filecheck lanes, and count by grepping `access::read_write` in the emitted `[[kernel]]` signature. Merge trap: master moved `k_min/maxSupportedModuleVersion` to 37/37 while the PR's appended op also bumped max to 37 (resolution: max 38, min 37); after merging master, re-check the module-version tail and the stable-name id ([8 read_write cap](../learnings/1793272321100-apple-metal-rejects-a-kernel-with-more-than-8-acce.md)).
 
+## Varying flatten: a void-typed leaf store survives cleanUpVoidType (#15000, exposed by #14810)
+
+A `Conditional<T,false>` field in a Metal vertex output struct ICEs with E99999 because `MapStructToFlatStruct::_emitCopy` (`slang-ir-legalize-varying-params.cpp:3618-3660`) emits `get_field_addr`+`store` for void-typed leaves, and `cleanUpVoidType` (`slang-ir-cleanup-void.cpp`) has no `kIROp_Store`/`kIROp_FieldAddress` case — its use-replacement allowlist covers loads/extracts/calls only, so the dangling void store survives. Key twist: the bad copy predates PR #14810; before it, the store was mistyped as the enclosing struct type and silently emitted dangling `.foo` references — invalid Metal nobody validated. #14810 typed the copy honestly, converting silent bad output into a loud ICE. When a "regression" commit makes latent bad IR visible, triage the latent producer, not the exposing commit. Fix direction: skip void-typed leaf fields in `_emitCopy`/`_flattenNestedStructs` (producer), optionally drop void stores in `cleanUpVoidType` (hardening). Related E99999 family: #12664/#12665 (cleanUpVoidType ordering), #13620 (nested-struct WGSL varying). [Metal varying flatten: void-leaf store survives cleanUpVoidType](../learnings/1796936858695-metal-varying-flatten-void-leaf-store-survives-cle.md)
+
 ## Buffer element lowering moved
 
 Packed-vector conversions, layout-rule names, the ignored CB data-layout parameter (#13423) and the `ParameterBlock` matrix-layout bug (#13141) are on [Metal buffer element lowering](slang-backends-metal-buffer-lowering-and-layout-rules.md).
 
-**Source learnings (26):**
+**Source learnings (27):**
+- [Metal varying flatten: void-leaf store survives cleanUpVoidType (#15000, exposed by #14810)](../learnings/1796936858695-metal-varying-flatten-void-leaf-store-survives-cle.md) — `_emitCopy` stores void leaves; cleanUpVoidType has no Store/FieldAddress case; triage the latent producer, not the exposing commit
 - [Binding tests: zero-based indices pass (#12294)](../learnings/1790695616872-metal-binding-tests-zero-based-indices-can-pass-on.md) — index past earlier slots; avoid E39001.
 - [GPU-free repro + fold/hoist trap](../learnings/1788374380808-reproducing-metal-backend-bugs-locally-without-a-g.md) — single-use runtime operand.
 - [MS-texture emit bugs are multisample-general](../learnings/1786993599232-metal-ms-texture-emit-int2-read-coord-get-width-lo.md) — color controls.

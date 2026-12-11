@@ -27,6 +27,7 @@ When Slang's capability and stage checks fire; how changing a public core-module
 - **Prototype a requested intrinsic as a user-level `__target_switch` function**; never mark a void hint `[__readNone]` (DCE deletes it).
 - **"Missing intrinsic" reports may be overload-tiering under a module import** (#14613): probe the core meta.slang overloads with a live repro before accepting the premise.
 - **Same-target `__target_switch` cases must have nested capability sets, else E36120.** A case's set includes the `[require]` of free helpers and non-generic static members it calls, not GENERIC static members; `case hlsl:` also serves `hlsl_nvapi`. Revert-drill a reviewer's "just reuse/split" suggestion before forwarding it.
+- **E41012 "profile implicitly upgraded" is diagnostic-only** — the upgrade is never written back to the target, and `specializeTargetSwitch` matches `__target_switch` cases against the ORIGINAL profile caps, so a warn-then-error follows for leaf atoms the profile does not imply.
 
 ## Conflicting capabilities are checked per function, eagerly (E36100)
 
@@ -43,6 +44,10 @@ Every compile of the module fails, whatever the `-entry` or `-target` (even `-o 
 ## E41012 spurious upgrades: abstract-atom disjunctions collapse in `CapabilityStageSet` (#11997)
 
 Capability aliases with a disjunction of alternatives (e.g. `alias ser = raytracing + GL_EXT_shader_invocation_reorder | ser_nvapi | ser_dxr | cuda`) lose the disjunction during inference: `CapabilityStageSet` stores ONE `atomSet` and `addNewSet` UNIONS all branches into it. Result: requiring abstract `ser` on HLSL simultaneously requires `hlsl_nvapi` AND `ser_hlsl_native`, so E41012 "profile implicitly upgraded" names whichever sibling atom the user did NOT pass (#11997; minimal repro `HitObject hit; hit.IsNop()`). #9777 handled the SPIR-V EXT/NV pair by re-parenting NV under EXT — that only works when one alternative derives from the other; `hlsl_nvapi` vs `ser_hlsl_native` are true siblings, so the fix must go through inference or concrete per-ABI atoms. Watch for the same false-upgrade shape on other disjunctive aliases (ser_nv, ser_motion have the same form) ([E41012 spurious capability upgrades](../learnings/1794833691838-slang-e41012-spurious-capability-upgrades-abstract.md)).
+
+## E41012's upgrade never reaches `__target_switch` matching (#14988)
+
+The E41012 "profile implicitly upgraded" warning does NOT change what codegen sees. `validateEntryPointCapabilities` (source/slang/semantic-checking/slang-check-shader.cpp:1885) works on a by-value copy `auto targetCaps = target->getTargetCaps()` (:1909) and never calls `setTargetCaps`. Downstream, `specializeTargetSwitch` (slang-ir-specialize-target-switch.cpp:38-66) accepts a `__target_switch` case only if the ORIGINAL `target->getTargetCaps()` implies the case atom (:52), else E41011 + `emitMissingReturn` (:82). So a `[require(...)]` naming a leaf atom the profile does not imply (e.g. `ser_hlsl_native : _sm_6_9`, capdef:1427 — implication runs child→parent, so sm_6_10 does NOT imply it) warns "profile implicitly upgraded" and then errors on the very same compile: #14988's `HitObject.SetShaderTableIndex` has only `case ser_hlsl_native:` and fails on a plain sm_6_9+ profile. A correct fix needs BOTH (1) the disjunction branch selection from the #11997 section above and (2) per-entry-point inferred-cap propagation into target-switch matching — propagating without (1) flips the HLSL emitter's nvapi-first HitObject ABI check (slang-emit-hlsl.cpp:2025-2042) to NvHitObject on plain sm_6_9+ ([E41012 implicit capability upgrade is diagnostic-only](../learnings/1796922260283-slang-e41012-implicit-capability-upgrade-is-diagno.md)).
 
 ## `loadModule` validates every discovered entry point against every target (E36107)
 
@@ -115,7 +120,7 @@ L40S render-test limits from the same PR: with `-vk -rt`, HitObject TraceRay→R
 
 **A GLSL-compat wrapper's `[require]` cannot go below its CALLEE's floor** — the core-module eager capability check fails the bootstrap with E36104: `texelFetch(SamplerBuffer, int)` forwards to the RW-flavor `Load` (carrying texture_sm_4_1_compute_fragment) because the GLSL `SamplerBuffer` typealias is `_Texture<…,1 /*RW*/,…>`, so the wrapper must keep 4_1 with a comment saying why, even though the other non-MS texelFetch wrappers sit at SM 4.0. Riders: trust-but-verify a fixer's "finding flipped during application" claim with the revert drill (scratch-edit, rebuild, observe the exact diagnostic, revert), and verify a sed-based drill edit actually changed the file (git diff --stat) before building ([texelFetch wrapper requires cannot go below their callee's floor](../learnings/1796246490386-texelfetch-wrapper-requires-cannot-go-below-their-.md)).
 
-**Source learnings (24):**
+**Source learnings (25):**
 - [merging the parent-chain declared-capability set into vars breaks target_switch validation (#14548)](../learnings/1795179606360-merging-parent-chain-declared-capability-set-into-.md) — merge only the var's own [require]s
 - [E36100 (conflicting capability) is eager per-function, not reachability-scoped](../learnings/1792071882191-e36100-conflicting-capability-is-eager-per-functio.md) — fix with `__target_switch` in the helper
 - [E41012 spurious upgrades: abstract-atom disjunctions union in CapabilityStageSet](../learnings/1794833691838-slang-e41012-spurious-capability-upgrades-abstract.md)
@@ -142,3 +147,4 @@ L40S render-test limits from the same PR: with `-vk -rt`, HitObject TraceRay→R
 - [texelFetch wrapper requires cannot go below their callee's floor](../learnings/1796246490386-texelfetch-wrapper-requires-cannot-go-below-their-.md)
  - [Capability checks: __stage_switch matching-case direct calls compile clean on master (asymmetry with __target_switch)](../learnings/1796764784770-capability-checks-stage-switch-matching-case-direc.md)
  - [Widening a [require] capability gate is not sufficient when the emitter has no lowering](../learnings/1796812127652-widening-a-require-capability-gate-is-not-sufficie.md) — literal-call undefined symbol on CPU (#14957); triage = conjunct → alias → emitter case
+- [E41012 implicit capability upgrade is diagnostic-only](../learnings/1796922260283-slang-e41012-implicit-capability-upgrade-is-diagno.md) — the upgraded caps never reach `specializeTargetSwitch` (#14988); fix needs disjunction selection AND inferred-cap propagation

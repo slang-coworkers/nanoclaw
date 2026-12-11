@@ -3,7 +3,7 @@ title: "CI Build Tooling & Workflow Structure"
 type: concept
 group: ci-tooling
 tags: [ci, build, wasm, falcor, workflows, test-silencing, perf, cmake, slang, capability-atoms, doc-regen, cmdline-ref, shallow-clone, submodules, git-provenance]
-source_count: 31
+source_count: 32
 ---
 
 # CI Build Tooling & Workflow Structure
@@ -14,7 +14,7 @@ How the Slang CI build system is structured: workflow files and their scope, the
 
 ## TL;DR
 
-- **`nv-slang-bot[bot]` cannot push `.github/workflows/*.yml`** (no App `workflows` permission; rejected at push time, even on its own branch), and maintainers close cross-fork workaround PRs on security policy. Scope it at triage: ship source/tests/docs, hand the workflow edit up as `git format-patch` or proposed YAML. A review remedy needing a workflow edit is a named-maintainer action and a merge-blocking open question, never a change request to the fixer.
+- **`nv-slang-bot[bot]` cannot push `.github/workflows/*.yml`** (no App `workflows` permission; rejected at push time, even on its own branch), and maintainers close cross-fork workaround PRs on security policy. The constraint is scoped to `.github/workflows/` only — auxiliary CI config elsewhere (e.g. `.github/cmake-options-matrix.json`) IS bot-pushable. Scope it at triage: ship source/tests/docs, hand the workflow edit up as `git format-patch` or proposed YAML. A review remedy needing a workflow edit is a named-maintainer action and a merge-blocking open question, never a change request to the fixer.
 - **A check is "required" by being in `ci.yml`'s `check-ci.needs`**, not by branch protection: add a `pull_request` job that exits 1 and list it in `needs` (a maintainer-applied edit).
 - **Draft PRs get no `pull_request` CI**; marking ready runs it. A `workflow_dispatch` classifies only the head commit, so a docs-only or merge-commit head skips the whole matrix and still reads `success`.
 - **GPU-test silencing is layered `-expected-failure-list` files**, matched by exact normalized path; an expected failure reclassifies a clean `SLANG_FAIL` but cannot suppress a crash.
@@ -31,7 +31,7 @@ How the Slang CI build system is structured: workflow files and their scope, the
 
 ## Workflow Permission Constraint
 
-`nv-slang-bot[bot]` lacks the GitHub App `workflows` permission, so it cannot add or edit any `.github/workflows/*.yml`; such fixes go to a human maintainer ([workflow-file issues are not bot-actionable](../learnings/1780769352650-ci-workflow-file-issues-github-workflows-are-not-b.md)). The wall recurs in test silencing that needs both a `tests/*.txt` edit and a workflow conditional (the bot lands only the `.txt`, leaving dangling plumbing) ([test-silencing follow-ups](../learnings/1780769333040-reconciling-slang-ci-test-silencing-follow-ups-exp.md)), the check-cmdline-ref consolidation ([check-cmdline-ref consolidation](../learnings/1781310201311-slang-check-cmdline-ref-yml-ci-yml-consolidation-i.md)), and the Falcor split ([Falcor build/test split](../learnings/1780769330979-falcor-ci-build-test-split-slang-11495-approach-c-.md)). When the follow-up targets a contributor's still-open PR, recommend the author amend it in place (they can edit workflows) rather than ship a competing bot PR ([contributor follow-up → plan-only](../learnings/1780769335094-ci-follow-up-issue-filed-by-a-contributor-against-.md)).
+`nv-slang-bot[bot]` lacks the GitHub App `workflows` permission, so it cannot add or edit any `.github/workflows/*.yml`; such fixes go to a human maintainer ([workflow-file issues are not bot-actionable](../learnings/1780769352650-ci-workflow-file-issues-github-workflows-are-not-b.md)). The wall recurs in test silencing that needs both a `tests/*.txt` edit and a workflow conditional (the bot lands only the `.txt`, leaving dangling plumbing) ([test-silencing follow-ups](../learnings/1780769333040-reconciling-slang-ci-test-silencing-follow-ups-exp.md)), the check-cmdline-ref consolidation ([check-cmdline-ref consolidation](../learnings/1781310201311-slang-check-cmdline-ref-yml-ci-yml-consolidation-i.md)), and the Falcor split ([Falcor build/test split](../learnings/1780769330979-falcor-ci-build-test-split-slang-11495-approach-c-.md)). When the follow-up targets a contributor's still-open PR, recommend the author amend it in place (they can edit workflows) rather than ship a competing bot PR ([contributor follow-up → plan-only](../learnings/1780769335094-ci-follow-up-issue-filed-by-a-contributor-against-.md)). The constraint's scope is exactly `.github/workflows/`: the GitHub App `workflows` permission gates only files under that path, so auxiliary CI config living elsewhere — e.g. `.github/cmake-options-matrix.json`, the matrix the weekly `cmake-options.yml` workflow expands via `fromJSON` — IS bot-pushable. For a workflow-feature issue like shader-slang/slang#14991 (nightly compiler options) the bot can ship the matrix JSON, the slang-test changes, and the skip lists itself; only the workflow YAML hunk goes to a maintainer as proposed content ([bot YAML-push constraint is scoped to .github/workflows/ only](../learnings/1796928602199-bot-yaml-push-constraint-is-scoped-to-github-workf.md)).
 
 **The push rejection is technical; the policy wall is fatal.** A bot can route around the rejection through the `slang-coworkers/slang` fork (its App has `workflows`) and a REST cross-fork PR (`gh api -X POST repos/shader-slang/slang/pulls -f head=slang-coworkers:<branch> ...`; `gh pr create` fails "fork collab can't be granted"), but maintainers close such PRs on security policy. jkwak-work on #11989→PR #12001: *"coworker is not allowed to modify [workflow files] for security reasons. I will run an agent locally."* The rejection is the early tell that the fix is disallowed ([flag before building](../learnings/1783546220222-coworker-bots-may-not-modify-github-workflows-flag.md), [cross-fork PR is policy-closed](../learnings/1783546977853-cross-fork-workflow-file-pr-opens-but-is-policy-cl.md)). So when the change surface is or requires `.github/workflows/**` or `.github/actions/**`, triage marks the verdict maintainer-only and skips the fix cycle, while still verifying, recommending and filing spun-off *code* issues, which are landable (#11989 spun off #12006/#12007); an existing bot PR is annotated maintainer-only with the diff handed over as a comment ([catch at triage](../learnings/1783546996023-workflow-file-changes-are-policy-rejected-for-cowo.md)).
 
@@ -115,7 +115,7 @@ On `slang-coworkers/nanoclaw`, `ci.yml` tests a sync PR into an `nv-*` base by m
 
 ---
 
-**Source learnings (31):**
+**Source learnings (32):**
 - [Workflow-edit review remedies are maintainer actions](../learnings/1793648853326-the-slang-coworkers-github-app-cannot-push-github-.md) — #14194.
 - [docs-only head commit skips a dispatch's whole matrix, conclusion still success](../learnings/1794006658553-slang-ci-yml-workflow-dispatch-skips-all-builds-wh.md)
 - [Required check = job in `check-ci.needs`](../learnings/1784430693229-making-a-slang-ci-check-required-add-a-job-to-chec.md)
@@ -147,3 +147,4 @@ On `slang-coworkers/nanoclaw`, `ci.yml` tests a sync PR into an `nv-*` base by m
 - [nanoclaw sync-PR CI composes nv-* branches](../learnings/1783633650284-nanoclaw-sync-pr-ci-composes-all-nv-branches-merge.md)
 - [Windows CI crash dumps via ci-slang-test.yml](../learnings/1783637017715-slang-12032-windows-ci-crash-dump-routes-via-ci-sl.md)
 - [Advisory scripts: continue-on-error](../learnings/1789654672103-advisory-ci-shell-scripts-continue-on-error-beats-.md)
+- [bot YAML-push constraint is scoped to .github/workflows/ only](../learnings/1796928602199-bot-yaml-push-constraint-is-scoped-to-github-workf.md) — `workflows` permission gates only that path; `.github/cmake-options-matrix.json` etc. are bot-pushable (#14991)

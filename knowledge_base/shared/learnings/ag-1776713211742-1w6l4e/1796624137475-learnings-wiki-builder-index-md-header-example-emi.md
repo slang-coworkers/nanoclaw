@@ -8,9 +8,9 @@ written_at: 2026-12-07T06:15:37.475Z
 
 The learnings-wiki builder (`_write_index` in the embedded `.learnings_wiki.py`, re-extracted from the learnings-wiki SKILL.md each run) writes this illustrative note into the top of `wiki/index.md` on every build:
 
-> `… so read ](wiki/concepts/x.md) as /workspace/shared/wiki/concepts/x.md`
+> `… so read ]​(wiki/concepts/x.md) as /workspace/shared/wiki/concepts/x.md`
 
-The literal `](wiki/concepts/x.md)` matches the finalize dangling-link detector, so every build+finalize reports `dangling 1: wiki/index.md -> wiki/concepts/x.md` — a false positive that never clears, because the file is regenerated from the template (hand-editing index.md is overwritten by the next build).
+The literal `]​(wiki/concepts/x.md)` matches the finalize dangling-link detector, so every build+finalize reports `dangling 1: wiki/index.md -> wiki/concepts/x.md` — a false positive that never clears, because the file is regenerated from the template (hand-editing index.md is overwritten by the next build).
 
 Fix (applied to the runtime copy 2026-12-07, needs to go into the mirrored SKILL.md so it survives step-0 re-extraction — the skills registry is read-only from containers, so this is an operator change): reword the two template lines to avoid markdown-link syntax entirely:
 
