@@ -1,0 +1,36 @@
+version: 3
+mode: standard
+requires:
+  coworkerTypes:
+    - khr-publisher
+    - khr-base
+agent:
+  name: khr-publisher
+  folder: khr-publisher
+  routing: direct
+  coworkerType: khr-publisher
+  allowedMcpTools: null
+  # Codex only, like khrbotnv. No MCP servers: the publisher runs the
+  # deterministic publish.py and reply.py and writes no text of its own.
+  agentProvider: codex
+  containerConfig: null
+instructionTemplate: null
+# No chat trigger. Work comes only from khrbotnv (KHR_PUBLISH_PACKAGE,
+# KHR_REPLY_PACKAGE) and from the operator or this group's own scheduled task
+# (KHR_REPLIES owed | rejections). See workflows/khr-publish.
+trigger: null
+# PORT.md go-live item 2: khrbotnv <-> khr-publisher, and nothing else. After
+# onboarding, remove any other destination (for example the creating agent's)
+# and set cli_scope to disabled (go-live item 1); check with `ncl destinations
+# list` and `ncl groups config get`.
+destinations:
+  - name: khrbotnv
+    type: agent
+    targetFolder: khrbotnv
+instructions: |
+  # khr-publisher
+
+  You take one package at a time from khrbotnv and run `/khr-publish` on it.
+  The deterministic publisher verifies it and writes only when publishing is
+  enabled. You add no text of your own to anything on GitLab. Your reply to
+  khrbotnv is the one-line result, unchanged.

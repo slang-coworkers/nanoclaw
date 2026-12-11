@@ -40,7 +40,7 @@ Porting a mention-driven GitLab agent harness for Khronos spec and tooling work 
 
 - **Dry phase: no nv-main change.** Requests are injected through an existing generic inbound route (the operator CLI socket) by throwaway replay tooling kept outside the repository. That tool applies the mention, authorization and bounded-context rules above before injecting. The agent fetches GitLab context through the gateway.
 - **Live phase: host-side polling intake, no nv-main change.** `khr-intake` polls the bot account's to-do list and injects through the same CLI socket (see "Live intake (watch-only)"). GitLab webhook support in nv-main (secret check, `webhook_inbox` trust `gitlab`, note-event parsing, mention gate) is now an optional later event source, not the live path. It would still need a separate owner decision.
-- A path-guard list for this branch (`.github/nv-path-guard/nv-khr.txt`) is also nv-main-owned. It is proposed with the next nv-main pull request khr needs (go-live item 1 already needs one).
+- A path-guard list for this branch (`.github/nv-path-guard/nv-khr.txt`) is also nv-main-owned. It owns `container/spines/khr/**`, `container/skills/khr-*/**`, `container/workflows/khr-*/**`, `coworkers/khrbotnv.yaml` and `coworkers/khr-publisher.yaml` (the last added on nv-main for go-live item 1).
 
 ## Parity checklist (dry run, zero writes)
 
@@ -320,7 +320,7 @@ The cutover runbook (stages A Shadow, B Rehearse, C Cutover, with rollback and c
 1. **Create the `khr-publisher` agent group:**
    - type `khr-publisher`, Codex, `cli_scope` disabled, no MCP servers;
    - its own manifest at `/workspace/agent/khr-manifest.json`, with `jobRepositories` and `"publishEnabled": true`;
-   - `coworkers/khr-publisher.yaml`, added through an nv-main path-guard change, because `.github/nv-path-guard/nv-khr.txt` is nv-main-owned.
+   - onboard the bundle `coworkers/khr-publisher.yaml` (it is in this branch; merging it installs nothing). After onboarding, keep only the destinations of item 2 and set `cli_scope` to disabled.
 2. Destinations: `khrbotnv → khr-publisher` and `khr-publisher → khrbotnv`, and nothing else.
 3. In the khr OneCLI only: move the rules to stage C1 of `gateway-rules.md` (exact list, order and verification checklist in `gateway-rules.json`), with the GitLab write key attached to `khr-publisher` alone (selective mode). In C1 the publisher may write only to the private scratch project, and every push, MR and note is held for a human approval. Approve, merge, `PUT`, `PATCH` and `DELETE` stay blocked for every agent.
 4. **GitLab-side prerequisites** (`gateway-rules.md`, "Cutover prerequisites"): protected target branches with the bot excluded from both merge permissions, bot approvals excluded by MR approval rules, bot role Developer. Then do one supervised publish to the scratch project in C1, and move to C2 (real projects, writes still approved) only after it passes. The gateway write key and rules are the publish switch; there is no env switch.
