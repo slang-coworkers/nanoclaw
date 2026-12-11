@@ -1,6 +1,9 @@
 - Before finishing, compare the complete diff against every requested deliverable and against the applicable guides in every affected repository. Confirm that:
   - the change is complete, internally consistent and in the expected files;
   - extension, capability, feature and version conditions agree across repositories;
+  - the change covers every parallel case: each platform, variant, alias and list that names the same thing;
+  - the focused tests cover the edge cases of the changed logic: its limits, each value width (for example 32-bit and 64-bit), and each variant;
+  - every test that you added or changed was selected and ran by its exact name, as the recorded evidence shows, or the report says why it could not run;
   - every intended change is committed and every working tree is clean;
   - any proposal comes with the requested normative changes.
 - Report what actually ran, keeping passed, failed, infrastructure-error, timeout, skipped and not-run checks distinct.
