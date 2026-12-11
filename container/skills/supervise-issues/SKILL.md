@@ -96,9 +96,17 @@ merely idle apart from one deliberately `stopped` pending a human cost decision 
 out closed issues (skips expensive fetches), and pipes the result directly into `scan.py`:
 
 ```bash
-bash scripts/pull-universe.sh --state memory/supervisor-state.json > payload.json
+flock .supervise-gate/lock bash scripts/pull-universe.sh --state memory/supervisor-state.json \
+  --cache-dir .supervise-gate/cache > payload.json
 python3 scripts/scan.py < payload.json > scan-out.json
 ```
+
+The tick pulls through the hourly gate's cache, under the gate's lock, with no time budget. The
+cache refetches only what changed since the gate's last run, so the pull takes minutes, not the
+full pull's hour, and the tick reads every chain from the same data the gate flagged it from. No
+other pull replaces this one, whatever a memory runbook says: a pull with its own cache of last
+outbounds misses a turn that failed after the cache was built, so its scan reads that chain as
+waiting on a human while the gate's scan, correctly, reads it as a failed turn to nudge.
 
 The output `scan-out.json` contains `{rows, summary, state}` — read `rows` for the board, write
 `state` back to `memory/supervisor-state.json`. Keep `payload.json`: Step 3 records declined nudges
@@ -214,12 +222,15 @@ answer" notice) gets its nudge every time scan.py flags it. Do not wait for an o
 capacity is back: the nudge is the probe. If the model still fails, the session fails again and the
 next flag nudges it again; once it answers, the chain resumes with no human step. scan.py flags such
 a chain whatever disposition a prior tick recorded (only `closed-by-us` holds it), and flags it again
-only when the nudged turn fails too. A memory note or learning that says to hold a chain "until
-provider capacity is restored" does not apply. The gate reads such a row from the session's outbound
-table, so an outbound cache carried from an earlier tick cannot clear it: check it with
-`ncl sessions messages <session> --reverse --limit 1` (the first row is the newest) and nudge when that
-row is the notice. When `summary.recent_failed_turns` is 5 or more, open the board with one line,
-"Model failing fleet-wide: N chains failed in the last hour, first at HH:MM UTC" (from
+only when the nudged turn fails too. The one exception is a turn that failed in a paused agent
+group: the host starts no container for that group, so a nudge cannot retry it. Its row reads
+`non_nudge_reason: paused-group`, the other rules classify the chain, and scan.py flags the failed
+turn again once the operator unpauses the group. A memory note or learning that says to hold a
+chain "until provider capacity is restored" does not apply. The gate reads such a row from the
+session's outbound table, so an outbound cache carried from an earlier tick cannot clear it: check
+it with `ncl sessions messages <session> --reverse --limit 1` (the first row is the newest) and nudge
+when that row is the notice. When `summary.recent_failed_turns` is 5 or more, open the board with
+one line, "Model failing fleet-wide: N chains failed in the last hour, first at HH:MM UTC" (from
 `first_recent_failure_at`), so the operator sees one cause; the nudges still go out.
 
 **[MUST] Fails-loudly reconciliation.** After the nudge pass, count the nudges you actually sent this
@@ -355,8 +366,11 @@ inside your container before you wake: it pulls the chain universe incrementally
 - three gate runs in a row could not pull (`data.degraded`).
 
 A woken tick runs the whole procedure above, whatever the reason. `data.reasons` says why it woke
-and `data.nudge` / `data.escalate` name the chains that tripped the gate; they must appear in this
-tick's scan. When `data.degraded` is set, put it in the summary's **Blocker** line. Three cost levers
+and `data.nudge` / `data.escalate` name the chains that tripped the gate; each must come out of this
+tick's scan with the same action. If one does not, this tick's payload did not come from Step 1's
+pull: pull again as Step 1 says. A gate flag is never a false positive because another pull reads
+the chain differently; the tick nudges it or records a disposition for it (Step 3). When
+`data.degraded` is set, put it in the summary's **Blocker** line. Three cost levers
 keep the supervisor cheap: the gate (an hour with nothing new stuck costs no tokens), the 12-hour
 full pass, and the fresh session per tick (all durable state is in `supervisor-state.json`, which is
 why live rediscovery per R1 is mandatory). The rules behind the gate — the presented-flag dedup, the
