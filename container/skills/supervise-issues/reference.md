@@ -23,10 +23,12 @@ from the universe (the #11802 incident: invisible for days because its session w
 `ncl sessions messages --id <sess> --limit 1 --json`.
 
 **Exhaustive pull (preferred).** Instead of assembling the chains payload by hand, pipe through the
-bundled `scripts/pull-universe.sh` which calls `ncl` + `gh` for every chain deterministically:
+bundled `scripts/pull-universe.sh` which calls `ncl` + `gh` for every chain deterministically. The
+tick runs it through the hourly gate's cache (SKILL.md Step 1):
 
 ```bash
-bash scripts/pull-universe.sh --state memory/supervisor-state.json > payload.json
+flock .supervise-gate/lock bash scripts/pull-universe.sh --state memory/supervisor-state.json \
+  --cache-dir .supervise-gate/cache > payload.json
 python3 scripts/scan.py < payload.json > scan-out.json
 ```
 
