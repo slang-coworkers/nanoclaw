@@ -951,6 +951,64 @@ class JobTest(unittest.TestCase):
         self.assertIsNone(trial.reward, "a PR whose CI never finished is not a zero")
         self.assertIn("CI verdict", trial.reason)
 
+    def fixer_job(self, gh, timeout=14400, **cfg):
+        """A one-trial fixer job on slang-1 whose PR is read through `gh`."""
+        write_task(self.bank, "slang-1", "fixer", timeout=timeout)
+        return er.EvalJob(self.cfg(kind="fixer", repeats=1, **cfg), er.load_bank(self.bank, "fixer"), FakeDispatcher(),
+                          er.Budget(300.0, lambda s: None, 20.0), gh=gh, clock=self.clock, sleep=self.clock.sleep)
+
+    def test_fixer_scores_the_head_the_agent_finished_with(self):
+        # The agent's first head fails CI; about 21 minutes after the red verdict it pushes
+        # a fix whose CI passes. The trial scores the second head, not the first.
+        red = [{"name": "eval-ci", "status": "completed", "conclusion": "failure"}]
+        green = [{"name": "eval-ci", "status": "completed", "conclusion": "success"}]
+        gh = FakeGh(pulls=[pr(1, "slang-1", 1, "s1")], checks={"s1": red, "s2": green})
+        job = self.fixer_job(gh)
+        start, orig_poll = self.clock.t, job._poll
+
+        def poll(task, trial):
+            if self.clock.t - start >= 1260:
+                gh.pulls = [pr(1, "slang-1", 1, "s2")]
+            return orig_poll(task, trial)
+        job._poll = poll
+        trial = job.run_all()[0]
+        self.assertEqual((trial.status, trial.reward, trial.pr["head_sha"]), (er.SCORED, 1.0, "s2"))
+        self.assertTrue(trial.reason.startswith("head s2: "), trial.reason)
+        self.assertGreaterEqual(trial.duration_sec, 1260 + er.DEFAULT_HEAD_SETTLE_SEC)
+
+    def test_fixer_verdict_counts_after_the_settle_window_or_at_the_timeout(self):
+        red = [{"name": "eval-ci", "status": "completed", "conclusion": "failure"}]
+        trial = self.fixer_job(FakeGh(pulls=[pr(1, "slang-1", 1, "s1")], checks={"s1": red}), head_settle_sec=600).run_all()[0]
+        self.assertEqual((trial.status, trial.reward), (er.SCORED, 0.0))
+        self.assertTrue(600 <= trial.duration_sec <= 620, trial.duration_sec)
+        shutil.rmtree(self.bank)
+        trial = self.fixer_job(FakeGh(pulls=[pr(1, "slang-1", 1, "s1")], checks={"s1": red}), timeout=100).run_all()[0]
+        self.assertEqual((trial.status, trial.reward), (er.SCORED, 0.0), "the agent's time is up: its last head counts")
+        self.assertLess(trial.duration_sec, er.DEFAULT_HEAD_SETTLE_SEC)
+
+    def test_fixer_check_read_error_after_a_verdict_is_not_unknown(self):
+        # Once the head has a verdict, an empty read (a failed API call) does not make the
+        # trial unknown after the CI grace; the verdict is scored when it reads again.
+        green = [{"name": "eval-ci", "status": "completed", "conclusion": "success"}]
+        gh = FakeGh(pulls=[pr(1, "slang-1", 1, "s1")], checks={"s1": green})
+        job = self.fixer_job(gh, head_settle_sec=600, ci_grace_sec=60)
+        start, orig_poll = self.clock.t, job._poll
+
+        def poll(task, trial):
+            gh.checks = {"s1": [] if 100 <= self.clock.t - start < 700 else green}
+            return orig_poll(task, trial)
+        job._poll = poll
+        trial = job.run_all()[0]
+        self.assertEqual((trial.status, trial.reward), (er.SCORED, 1.0))
+        self.assertGreaterEqual(trial.duration_sec, 700)
+
+    def test_resumed_fixer_trial_restarts_its_settle_window(self):
+        row = {"task_id": "slang-1", "repeat": 1, "trial_name": "slang-1#r1__1-ab12", "attempt": 1, "kind": "fixer",
+               "status": er.RUNNING, "dispatched_at": er.iso(self.clock.t - 3600), "pr": pr(1, "slang-1", 1, "s1")}
+        trial = er.Trial.from_public(row, self.clock.t)
+        self.assertEqual((trial._head_seen_at, trial._verdict_at), (self.clock.t, 0.0))
+        self.assertNotIn("_verdict_at", trial.public())
+
     def test_retry_selects_unscored_repeats_once_and_runs_only_those(self):
         previous = [{"task_id": "slang-1", "repeat": 1, "trial_id": "slang-1#r1", "reward": 1.0, "status": "scored", "attempt": 1},
                     {"task_id": "slang-1", "repeat": 2, "trial_id": "slang-1#r2", "reward": None, "status": "timeout", "attempt": 1},

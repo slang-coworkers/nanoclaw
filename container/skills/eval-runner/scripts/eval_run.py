@@ -133,6 +133,11 @@ DEFAULT_VERIFIER_TIMEOUT_SEC = 300
 # How long after the PR appears the runner waits for the fork's CI to report at least
 # one check run before calling the trial unknown.
 DEFAULT_CI_GRACE_SEC = 900
+# How long a green or red verdict must stand on an unchanged fixer PR head before it is
+# scored. The runner cannot see whether the agent session is still working, and an agent
+# that watches CI can take 20 minutes or more to push a fix after a red run, so the
+# default leaves room for that.
+DEFAULT_HEAD_SETTLE_SEC = 1800
 FALLBACK_COST_USD = {"triage": 1.5, "fixer": 20.0, "reply": 1.5, "review": 3.0}
 # The review pipelines. `reviewer-a` runs the production Reviewer A inside the trial: it
 # takes 60 to 95 minutes and its nested `claude --print` spends far more than a direct
@@ -1205,7 +1210,8 @@ class Trial:
     base_commit: str | None = None
     judge_model: str | None = None
     _started: float = field(default=0.0, repr=False)
-    _pr_seen_at: float = field(default=0.0, repr=False)
+    _head_seen_at: float = field(default=0.0, repr=False)
+    _verdict_at: float = field(default=0.0, repr=False)
     _answer_sig: str = field(default="", repr=False)
 
     @property
@@ -1215,7 +1221,8 @@ class Trial:
     def public(self) -> dict:
         d = asdict(self)
         d.pop("_started", None)
-        d.pop("_pr_seen_at", None)
+        d.pop("_head_seen_at", None)
+        d.pop("_verdict_at", None)
         d.pop("_answer_sig", None)
         d["trial_id"] = self.trial_id
         return d
@@ -1223,12 +1230,12 @@ class Trial:
     @classmethod
     def from_public(cls, row: dict, now: float) -> Trial:
         """The trial a journal row describes, ready to poll again: its dispatch time comes
-        back from `dispatched_at`, and a fixer PR it had found restarts its CI grace at
-        `now`."""
+        back from `dispatched_at`, and a fixer PR it had found restarts its CI grace and
+        its settle window at `now`."""
         names = {f for f in cls.__dataclass_fields__ if not f.startswith("_")}
         trial = cls(**{k: v for k, v in row.items() if k in names})
         trial._started = parse_iso(trial.dispatched_at) or now
-        trial._pr_seen_at = now if trial.pr else 0.0
+        trial._head_seen_at = now if trial.pr else 0.0
         return trial
 
 
@@ -1259,6 +1266,7 @@ class JobConfig:
     judge_model: str | None = None
     pipeline: str = "direct"
     inputs_mount: str = DEFAULT_INPUTS_MOUNT
+    head_settle_sec: int = DEFAULT_HEAD_SETTLE_SEC
 
 
 class EvalJob:
@@ -1479,38 +1487,57 @@ class EvalJob:
                 self._finish(trial, SCORED if reward is not None else UNKNOWN, reward, why)
                 return True
         else:
+            self._follow_head(task, trial)
             if trial.pr is None:
-                try:
-                    pr = poll_fixer(self.gh, self.cfg.fork, task, trial.repeat, self.cfg.job_id,
-                                    not_before=trial._started)
-                except RuntimeError as exc:
-                    pr = None
-                    self.log(f"{trial.trial_id}: poll failed: {exc}")
-                if pr is not None:
-                    trial.pr = pr
-                    trial._pr_seen_at = self.clock()
-                    self.log(f"{trial.trial_id}: PR #{pr.get('number')} found ({pr.get('head_ref')})")
-                else:
-                    answer = poll_triage(self.cfg.group_dir, task, trial.repeat, not_before=trial._started)
-                    if answer is not None and "error" in answer:
-                        self._finish(trial, ERROR, 0.0, f"agent reported: {str(answer.get('error'))[:200]}")
-                        return True
-            if trial.pr is not None:
-                verdict, why = fork_ci(self.gh, self.cfg.fork, trial.pr.get("head_sha") or "", self.cfg.ci_check)
-                if verdict == "green":
-                    self._write_reward(verifier_dir, 1.0)
-                    self._finish(trial, SCORED, 1.0, why)
+                answer = poll_triage(self.cfg.group_dir, task, trial.repeat, not_before=trial._started)
+                if answer is not None and "error" in answer:
+                    self._finish(trial, ERROR, 0.0, f"agent reported: {str(answer.get('error'))[:200]}")
                     return True
-                if verdict == "red":
-                    self._write_reward(verifier_dir, 0.0)
-                    self._finish(trial, SCORED, 0.0, why)
-                    return True
-                if verdict == "none" and self.clock() - trial._pr_seen_at >= self.cfg.ci_grace_sec:
-                    self._finish(trial, UNKNOWN, None, why + "; the scorer cannot tell green from red without them")
-                    return True
+            elif self._score_head(trial, verifier_dir, elapsed >= task.agent_timeout_sec):
+                return True
         if elapsed >= task.agent_timeout_sec and not answer_settling:
             self._finish(trial, TIMEOUT, 0.0 if trial.pr is None else None,
                          f"no {'answer' if task.kind in FILE_KINDS else 'CI verdict'} within {task.agent_timeout_sec}s")
+            return True
+        return False
+
+    def _follow_head(self, task: Task, trial: Trial) -> None:
+        """Read the trial's fork PR again and move the trial to its current head. A fixer
+        agent may push again after CI fails on its first head, so the PR is read on every
+        poll, and a new head restarts the CI grace and the settle window of `_score_head`."""
+        try:
+            pr = poll_fixer(self.gh, self.cfg.fork, task, trial.repeat, self.cfg.job_id,
+                            not_before=trial._started)
+        except RuntimeError as exc:
+            self.log(f"{trial.trial_id}: poll failed: {exc}")
+            return
+        if pr is None or (trial.pr is not None and pr.get("head_sha") == trial.pr.get("head_sha")):
+            return
+        found = "new head" if trial.pr is not None else "found"
+        trial.pr, trial._head_seen_at, trial._verdict_at = pr, self.clock(), 0.0
+        self.log(f"{trial.trial_id}: PR #{pr.get('number')} {found} "
+                 f"({pr.get('head_ref')} at {str(pr.get('head_sha'))[:8]})")
+
+    def _score_head(self, trial: Trial, verifier_dir: str, timed_out: bool) -> bool:
+        """Score the CI verdict of the trial's current PR head when the agent is done with
+        that head; True when the trial is finished. The runner cannot see whether the agent
+        session is still working, so a green or red verdict counts only after it has stood
+        on an unchanged head for `head_settle_sec`, or once the agent's time is up. A push
+        in between moves the score to the new head. A head that never gets a check run is
+        unknown after `ci_grace_sec`; once it has a verdict, a later "none" is a read error."""
+        now = self.clock()
+        sha = trial.pr.get("head_sha") or ""
+        verdict, why = fork_ci(self.gh, self.cfg.fork, sha, self.cfg.ci_check)
+        why = f"head {sha[:8]}: {why}"
+        if verdict in ("green", "red"):
+            trial._verdict_at = trial._verdict_at or now
+            if timed_out or now - trial._verdict_at >= self.cfg.head_settle_sec:
+                reward = 1.0 if verdict == "green" else 0.0
+                self._write_reward(verifier_dir, reward)
+                self._finish(trial, SCORED, reward, why)
+                return True
+        elif verdict == "none" and not trial._verdict_at and now - trial._head_seen_at >= self.cfg.ci_grace_sec:
+            self._finish(trial, UNKNOWN, None, why + "; the scorer cannot tell green from red without them")
             return True
         return False
 
@@ -2035,6 +2062,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--concurrency", type=int, default=2)
     p.add_argument("--poll-interval", type=float, default=30.0)
     p.add_argument("--ci-grace-sec", type=int, default=DEFAULT_CI_GRACE_SEC)
+    p.add_argument("--head-settle-sec", type=int, default=DEFAULT_HEAD_SETTLE_SEC,
+                   help="how long a fixer PR head's green or red verdict must stand before it is scored")
     p.add_argument("--judge-model", help="the judge model id every review/reply verdict of the job uses; give the same "
                    "id to jobs you compare (default: what the verifier picks from the forwarded model env)")
     p.add_argument("--ci-check", default=DEFAULT_CI_CHECK,
@@ -2120,6 +2149,7 @@ def main(argv: list[str] | None = None) -> int:
         job_id=job_id, kind=args.kind, group=group_id, group_dir=group_dir, bank=os.path.abspath(args.bank),
         variant=args.variant, fork=args.fork, budget_usd=args.budget_usd, concurrency=max(1, args.concurrency),
         limit=args.limit, repeats=repeats, poll_interval_sec=args.poll_interval, ci_grace_sec=args.ci_grace_sec, ci_check=args.ci_check or None,
+        head_settle_sec=args.head_settle_sec,
         judge_model=args.judge_model or None,
         reports_dir=args.reports, compare=args.compare, retry_from=args.retry_from,
         answer_cap_chars=max(0, args.answer_cap_chars or 0), pipeline=args.pipeline, inputs_mount=args.inputs_mount,
