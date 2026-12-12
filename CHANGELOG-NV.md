@@ -6,15 +6,37 @@ For architectural context — spines, workflows, overlays, traits, bindings (the
 
 | Branch | Scope | Total merged |
 |---|---|---:|
-| `nv-main` | Host process, composer, base spines/workflows, CI | 942 |
-| `nv-dashboard` | Pixel Office dashboard (standalone) | 338 |
-| `nv-slang` | slang project spine, skills, workflows | 243 |
-| `nv-slangpy` | slangpy project spine, skills, workflows | 151 |
-| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 127 |
+| `nv-main` | Host process, composer, base spines/workflows, CI | 948 |
+| `nv-dashboard` | Pixel Office dashboard (standalone) | 339 |
+| `nv-slang` | slang project spine, skills, workflows | 244 |
+| `nv-slangpy` | slangpy project spine, skills, workflows | 152 |
+| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 128 |
 
 Cap: ≤10 bullets per branch per day; on busy days, related PRs are grouped or remaining ones are summarized as a tail line. Entry shape: `**#NNN** title`. Today's section uses richer bullets with one-line context per PR. Dates in Asia/Kolkata (IST), newest first.
 
 <!-- BEGIN AUTO -->
+
+## 📅 2026-12-12
+
+### nv-main (6 PRs)
+- **#2734** `Sync nv-main with upstream/main`
+- **#2744** `Let a critic call run to its own 30-minute budget, not 15 minutes`
+- **#2728** `Score fixer trials on the PR head the agent finished with`
+- **#2746** `Say where open groups get their models in the host move checklist`
+- **#2749** `Move an OpenCode turn to Kimi K3 when GLM 5.3 is overloaded`
+- **#2750** `Delete CMake build trees at an eval reset instead of moving them`
+
+### nv-dashboard (1 PRs)
+- **#2736** `Sync nv-dashboard with upstream/main`
+
+### nv-slang (1 PRs)
+- **#2737** `Sync nv-slang with upstream/main`
+
+### nv-slangpy (1 PRs)
+- **#2738** `Sync nv-slangpy with upstream/main`
+
+### nv-nanoclaw (1 PRs)
+- **#2739** `Sync nv-nanoclaw with upstream/main`
 
 ## 📅 2026-12-11
 
