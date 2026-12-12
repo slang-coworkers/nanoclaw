@@ -51,7 +51,14 @@ beforeAll(async () => {
   // A recorder that keeps each payload, standing in for track-critique.sh.
   recordFile = path.join(binDir, 'recorded.jsonl');
   writeFileSync(path.join(binDir, 'track-critique.sh'), `cat >> ${recordFile}; echo >> ${recordFile}\n`);
-  transport = new StdioClientTransport({
+  ({ client, transport } = await startBridge());
+});
+
+/** Start the bridge over stdio against the fake codex, with `env` on top of the test settings. */
+async function startBridge(
+  env: Record<string, string> = {},
+): Promise<{ client: Client; transport: StdioClientTransport }> {
+  const transport = new StdioClientTransport({
     command: 'bun',
     args: ['run', BRIDGE],
     env: {
@@ -66,12 +73,14 @@ beforeAll(async () => {
       CODEX_MCP_RETRY_BASE_MS: '20',
       CODEX_MCP_RETRY_BUDGET_MS: '400',
       [CODEX_MCP_BRIDGE_OVERRIDES_ENV]: JSON.stringify(['sandbox_mode=danger-full-access', 'features.hooks=true']),
+      ...env,
     },
     stderr: 'pipe',
   });
-  client = new Client({ name: 'bridge-test', version: '0' });
+  const client = new Client({ name: 'bridge-test', version: '0' });
   await client.connect(transport);
-});
+  return { client, transport };
+}
 
 afterAll(async () => {
   await client?.close().catch(() => undefined);
@@ -487,6 +496,36 @@ describe('codex MCP bridge over stdio', () => {
   });
 });
 
+// On prod a K3 critique that ran past THREAD_IDLE_MS (15 min) was stopped at
+// exactly 15:00: the idle timer armed before the turn ran through it, and its
+// app-server exited mid-review. Here the idle time is 300 ms and the turn ~1 s.
+describe('codex MCP bridge thread idle timer', () => {
+  it('lets a turn run past the idle time, then releases the thread once it is idle', async () => {
+    const short = await startBridge({ CODEX_MCP_THREAD_IDLE_MS: '300' });
+    try {
+      const r = (await short.client.callTool({ name: 'codex', arguments: { prompt: 'SLOW_TURN', cwd: binDir } })) as {
+        isError?: boolean;
+        content: Array<{ text: string }>;
+        structuredContent?: { threadId: string };
+      };
+      expect(r.content[0].text).toBe('VERDICT: approve');
+      expect(r.isError).toBeFalsy();
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      const before = readFileSync(logFile, 'utf8').trim().split('\n').length;
+      const reply = (await short.client.callTool({
+        name: 'codex-reply',
+        arguments: { threadId: r.structuredContent!.threadId, prompt: 'ping' },
+      })) as { isError?: boolean };
+      expect(reply.isError).toBeFalsy();
+      const after = readFileSync(logFile, 'utf8').trim().split('\n').slice(before);
+      // The idle thread was released, so the reply resumed it on a new app-server.
+      expect(after.some((l) => JSON.parse(l).method === 'thread/resume')).toBe(true);
+    } finally {
+      await short.client.close().catch(() => undefined);
+    }
+  });
+});
+
 describe('codexToolResult', () => {
   it('keeps the message as its own first text item and names the thread in a second', () => {
     expect(codexToolResult({ threadId: 't-9', text: '### Verdict\napprove' })).toEqual({
@@ -609,6 +648,19 @@ describe('withCriticRetry', () => {
     await expect(pending).rejects.toThrow(CANCELLED);
     expect(calls).toBe(1);
     expect(retries).toHaveLength(1);
+  });
+
+  it('starts no retry past the deadline, which bounds the whole call', async () => {
+    let calls = 0;
+    const run = async (): Promise<string> => {
+      calls += 1;
+      throw new Error('exceeded retry limit, last status: 429 Too Many Requests');
+    };
+    const signal = new AbortController().signal;
+    await expect(withCriticRetry(run, { backoff: backoff(), signal, deadline: Date.now() + 1 })).rejects.toThrow(
+      /429 Too Many Requests$/,
+    );
+    expect(calls).toBe(1);
   });
 
   it('does not start a call the client already cancelled', async () => {
