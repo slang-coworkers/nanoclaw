@@ -387,6 +387,48 @@ describe.skipIf(!hasBodyGateTools)('the GitHub comment-body gate through the bri
   });
 });
 
+// The real PR size refusal, run the way the host registers it: an OpenCode coworker
+// that runs `gh pr create` in its worktree (the bash tool's `workdir`) is refused
+// before the PR exists.
+const SIZE_GATE = path.join(import.meta.dir, '..', '..', '..', 'hooks', 'gate-pr-size-block.sh');
+const hasSizeGateTools = ['python3', 'jq', 'git'].every(
+  (tool) => Bun.spawnSync(['sh', '-c', `command -v ${tool}`]).success,
+);
+
+describe.skipIf(!hasSizeGateTools)('the PR size refusal through the bridge', () => {
+  it('refuses `gh pr create` from the bash tool at 200 non-test lines and lets a smaller PR through', async () => {
+    const repo = path.join(dir, 'wt-slang-14489');
+    fs.mkdirSync(repo);
+    const git = (...args: string[]) => {
+      const r = Bun.spawnSync(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo });
+      if (!r.success) throw new Error(r.stderr.toString());
+    };
+    git('init', '-q', '-b', 'main');
+    git('commit', '-q', '--allow-empty', '-m', 'base');
+    git('checkout', '-q', '-b', 'fix/x');
+    fs.writeFileSync(path.join(repo, 'a.py'), 'x\n'.repeat(199));
+    fs.mkdirSync(path.join(repo, 'tests'));
+    fs.writeFileSync(path.join(repo, 'tests', 'test_a.py'), 'x\n'.repeat(300));
+    git('add', '-A');
+    git('commit', '-q', '-m', 'fix');
+    const settings: HookSettings = {
+      PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: `bash ${SIZE_GATE}`, timeout: 10 }] }],
+    };
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ hooks: settings }));
+    process.env.NANOCLAW_HOOK_SETTINGS = path.join(dir, 'settings.json');
+    const hooks = await NanoclawHookBridge({});
+    const create = () =>
+      hooks['tool.execute.before'](
+        { tool: 'bash', sessionID: 's1' },
+        { args: { command: 'gh pr create --base main --draft --fill', workdir: repo } },
+      );
+    await create();
+    fs.appendFileSync(path.join(repo, 'a.py'), 'x\n');
+    git('commit', '-q', '-am', 'one more');
+    await expect(create()).rejects.toThrow('this PR would change 200 non-test lines, and a PR must stay under 200');
+  });
+});
+
 describe('lifecycle events', () => {
   const event = (type: string, properties: Record<string, unknown>) => ({ event: { type, properties } });
 

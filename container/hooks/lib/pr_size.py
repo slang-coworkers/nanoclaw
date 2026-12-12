@@ -1,4 +1,4 @@
-"""PR size warning behind gate-pr-size.sh (run as `python3 pr_size.py <PR URL>`).
+"""PR size checks behind gate-pr-size.sh (a warning) and gate-pr-size-block.sh (a refusal).
 
 Maintainers asked for PRs of about 100 changed lines or less, tests apart. Given the URL of a PR
 the agent just created, we read its files from GitHub (`gh api --paginate
@@ -7,7 +7,11 @@ are not tests. Above PR_SIZE_WARN_LINES (default 100; 0 = off) we exit 2 with on
 on stderr, which Claude Code shows the model and the OpenCode bridge appends to the tool output.
 We measure the PR on GitHub, not in a local checkout, because the hook's cwd need not be the
 checkout and a fork's base branch can lag upstream. Any failure exits 0 with no output, because
-this is a warning and not a gate.
+a PR is never held up by a size we cannot measure.
+
+`python3 pr_size.py --before-create DIR BASE HEAD` refuses a PR before it exists. There is no PR to
+read yet, so we count the same lines with git in DIR (local_non_test_lines). At PR_SIZE_BLOCK_LINES
+(default 200; 0 = off) or more we exit 2 with the refusal on stderr, which blocks the command.
 """
 
 from __future__ import annotations
@@ -20,6 +24,7 @@ import subprocess
 import sys
 
 DEFAULT_WARN_LIMIT = 100
+DEFAULT_BLOCK_LIMIT = 200
 GH_TIMEOUT_SEC = 8
 GIT_TIMEOUT_SEC = 2
 PR_URL_RE = re.compile(r"https://github\.com/([^/]+/[^/]+)/pull/(\d+)")
@@ -87,6 +92,13 @@ def warning(url: str, lines: int, limit: int) -> str:
             "each linking the plan.")
 
 
+def refusal(lines: int, limit: int) -> str:
+    """The refusal: the count and the limit, that tests do not count, and how to split."""
+    return (f"PR SIZE BLOCK (no PR was created): this PR would change {lines:,} non-test lines, and a PR must stay "
+            f"under {limit:,}; test lines do not count. Split the work into a stack: first a foundation PR with no "
+            "behaviour change, then PRs of about 100 lines, each linking the plan.")
+
+
 def env_limit(name: str, default: int) -> int:
     """The line limit in the environment variable `name`, else `default`; 0 turns its check off."""
     raw = os.environ.get(name, "").strip()
@@ -94,6 +106,13 @@ def env_limit(name: str, default: int) -> int:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--before-create"] and len(argv) == 4:
+        limit = env_limit("PR_SIZE_BLOCK_LINES", DEFAULT_BLOCK_LIMIT)
+        lines = local_non_test_lines(*argv[1:]) if limit else None
+        if lines is None or lines < limit:
+            return 0
+        print(refusal(lines, limit), file=sys.stderr)
+        return 2
     limit = env_limit("PR_SIZE_WARN_LINES", DEFAULT_WARN_LIMIT)
     m = PR_URL_RE.fullmatch(argv[0]) if argv else None
     if limit == 0 or not m:  # 0 turns the warning off
