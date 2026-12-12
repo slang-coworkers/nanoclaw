@@ -3,7 +3,7 @@ title: "Slang build, binary-freshness, and shared-clone hazards"
 type: concept
 group: slang
 tags: [slang, build, ninja, freshness, core-module, worktree, backtrace, shared-clone]
-source_count: 20
+source_count: 25
 ---
 
 ## TL;DR
@@ -51,6 +51,12 @@ cmake --build --preset <preset> --target slangc
 
 A link failure right after this (`undefined reference to ...`) can be a stale-link race, not a real break: check whether the defining object is newer than the link step and re-run once. [Slang core-module generated header is shared across configs — a stale slangc lies silently, and mtime will not tell you](../learnings/1786040498662-slang-core-module-generated-header-is-shared-acros.md)
 
+## The base clone's `build/` tree can go stale-broken: slang-bootstrap segfaults (Dec 2026)
+
+The shared base clone's pre-existing `build/` directory can become **stale-broken after `git pull --ff-only` cycles**: `slang-bootstrap -compile-core-module` segfaults deterministically (exit 139, Release config), so every `cmake --build --preset release --target slangc` fails at the core-module step while master CI is green on the same commit — it is local staleness, not a master regression. Reconfiguring the same dir (`cmake --preset default`) does **not** fix it; configuring a **fresh dir** does (`cmake -B build2 -S . -G "Ninja Multi-Config" -DCMAKE_CONFIGURATION_TYPES="Debug;Release;RelWithDebInfo;MinSizeRel"`, ~3 min on the L40S host) [Stale slang build dir: slang-bootstrap segfaults on -compile-core-module after pulls](../learnings/1796977898484-stale-slang-build-dir-slang-bootstrap-segfaults-on.md). A relinked bootstrap can also segfault only on `-save-glsl-module-bin-source` (6/6 with the flag, 0/6 without — an early "/tmp works, build dir fails" reading was a red herring), which points to a **franken-build**: multiple coworker sessions build in the shared checkout, untracked scratch accumulates, and a binary relinked from mixed objects can be flaky even with a clean `git status` [Franken-build alert: slang-bootstrap glsl-bin-source segfault in shared base clone](../learnings/1796993389596-franken-build-alert-slang-bootstrap-glsl-bin-sourc.md). When the bootstrap segfault blocks a Release rebuild, fall back to repro-with-existing-binary plus `git log <binaryVer>..HEAD -- <mechanism files>` to prove the code path is unchanged, and document both; the durable fix is a clean rebuild or fresh clone.
+
+Two environment rules that hold across the Dec 2026 episode: (1) the **Release config is the quirk carrier** — in the slang-triager L40S container the Release `slang-bootstrap` segfaults on core-module compile while **Debug builds fine** (~46 s for the bootstrap core-module step), so build **Debug** for master repros when Release is blocked [Release slang-bootstrap segfaults in L40S triage container — use Debug build](../learnings/1796987595606-release-slang-bootstrap-segfaults-in-l40s-triage-c.md); the sibling `build2/` tree builds Release fine where `build/` segfaults, so prefer `build2/` for Release repro builds [Pipe-masked exit codes hid a slang-bootstrap segfault; build2 vs build trees](../learnings/1797013044626-pipe-masked-exit-codes-hid-a-slang-bootstrap-segfa.md). (2) **Pipes mask exit codes** — `cmd 2>&1 | head; echo $?` (or `| tail`) reports the *pipe tail's* exit code, which presented a 100%-segfaulting bootstrap as "exit 0" for the first probes; use `set -o pipefail` or redirect to a file when a build result gates a verdict. And per the page's theme: check `git reflog --date=iso` before trusting a build dir in a frequently ff-pulled shared checkout — the build dir's `slang-tag-version.h` is NOT refreshed on pull, so `slangc -version` can report a months-old version while sources are at v2026.24 [slang triage: Debug-build asserts pinpoint Release crashes; local build tree staleness after ff-pulls](../learnings/1797012938870-slang-triage-debug-build-asserts-pinpoint-release-.md).
+
 ## Concurrent ninja on one build dir: a recurring, shape-shifting race
 
 The symptom changes; the class doesn't. Instances observed: `FAILED: libSPIRV-Tools-opt.a` + `ranlib: 'No such file'` (2026-07); `FAILED: libslang-compiler.so` + **7 `undefined reference`** serialization symbols (2026-08); a third occurrence *during recovery* on `libslang-without-embedded-core-module.so`. A shared-build-dir race can present as a **link error naming your own symbols** — the most misleading face, reading as "your patch broke the build." All seven undefined references were false: the object existed, was fresh, defined the symbol (`nm -C --defined-only`), and was on the failing link line; `.ninja_log` showed the library linking successfully seconds *after* the reported failure.
@@ -91,7 +97,12 @@ For a deterministic rc=139 segfault inside `libslang-compiler` reached from Pyth
 
 Related: [Reproducing version-specific Slang bugs with release tarballs, and bisecting across releases](../concepts/slang-tooling-release-tarball-repro-and-version-bisect.md)
 
-**Source learnings (20):**
+**Source learnings (25):**
+- [Stale slang build dir: slang-bootstrap segfaults on -compile-core-module after pulls](../learnings/1796977898484-stale-slang-build-dir-slang-bootstrap-segfaults-on.md) — shared build/ stale-broken after ff-pulls; fresh dir (build2) fixes; pipe exit codes masked it; supersedes the same-day duplicate note
+- [Release slang-bootstrap segfaults in L40S triage container — use Debug build](../learnings/1796987595606-release-slang-bootstrap-segfaults-in-l40s-triage-c.md) — Release config is the quirk carrier; Debug builds fine; stale slang-tag-version.h; supersedes the same-day duplicate
+- [Franken-build alert: slang-bootstrap glsl-bin-source segfault in shared base clone](../learnings/1796993389596-franken-build-alert-slang-bootstrap-glsl-bin-sourc.md) — flag-specific segfault; green CI + local-only failure ⇒ corrupt local tree
+- [Pipe-masked exit codes hid a slang-bootstrap segfault; build2 vs build trees](../learnings/1797013044626-pipe-masked-exit-codes-hid-a-slang-bootstrap-segfa.md) — `| tail` reports the tail's exit; use pipefail or a file; build2 works where build/ segfaults
+- [slang triage: Debug-build asserts pinpoint Release crashes; local build tree staleness after ff-pulls](../learnings/1797012938870-slang-triage-debug-build-asserts-pinpoint-release-.md) — check git reflog; version header not refreshed on pull; Debug assert = precise file:line evidence
 - [`slangc -v` is a configure-time CACHE var; post-pull source mtimes lie](../learnings/1786001761726-slangc-v-lies-about-freshness-cache-var-and-irptrt.md)
 - [exit 255 cannot tell an ICE from a clean diagnostic](../learnings/1786200321229-exit-255-is-slangc-s-generic-failure-code-it-canno.md)
 - [a worktree `build/` slangc may be a fetched release tarball](../learnings/1786039375947-a-slangc-under-a-pr-worktree-s-build-dir-may-be-a-.md)

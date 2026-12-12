@@ -3,7 +3,7 @@ title: "Supervisor Tick Reliability and Worktree-GC Repo Binding"
 type: concept
 group: agent-infra
 tags: [supervise-issues, pull-universe, thread-key, worktree-gc, gitdir, datetime, gh-401]
-source_count: 18
+source_count: 20
 ---
 
 ## TL;DR
@@ -29,6 +29,11 @@ producing readings that look identical to reality. Verify the instrument before 
   wave** — empty folder map → read-only check fails closed → the paused-approver cohort escalates
   together (`awaiting_us` inflated by ~cohort size). Rebuild from the warm cache and re-scan before
   trusting; park the cohort via HUMAN_OWNED dispositions, never nudge it.
+- **The cached `tickNNN/pull.sh` + `lo-cache.json` pull override is RETIRED (operator order
+  2026-12-11, standing).** Its cache carried stale last-outbound values forward and hid real
+  provider-failure outbounds for ~26 ticks, manufacturing the wrong "phantom gate flag" theory.
+  Ticks run SKILL.md's stock `pull-universe.sh` (9–23 s warm); do not resurrect the override
+  without an explicit operator reversal.
 - **Worktree-GC must resolve the owning repo from the `.git` gitdir pointer**
   (`cat <wt>/.git` → `gitdir: /workspace/agent/<repo>/.git/worktrees/…`), NEVER from the
   tier folder or the bare number. Issue/PR numbers collide across slang / slang-rhi /
@@ -121,6 +126,10 @@ compare `_meta.tick`/`_lastTick` in the state file with the previous tick direct
 tick directory holding `pull.done` but no `board-msg.md` is a stalled tick. Report it and
 compute deltas against the last completed tick
 ([cron supervisor tick must not yield its turn waiting on a background pull](../learnings/1791030955044-cron-supervisor-tick-must-not-yield-its-turn-waiti.md)).
+
+Fourth (operator order 2026-12-11, standing): **the cached `tickNNN/pull.sh` + `lo-cache.json` fast-path override of the stock `pull-universe.sh` is RETIRED** — ticks follow SKILL.md's stock pull path from now on, and the override must not be resurrected without an explicit operator reversal. The override was built to dodge a 53-min-to-2.4h stock pull, but it was a correctness failure, not just a perf trade: its cache carried **stale last-outbound values forward** across pulls, hid the 2026-11-16 provider-failure outbounds from ~26 consecutive ticks (456–482), and produced the wrong "phantom gate flag" theory — the gate's nudge flags were real all along, and tick 482's scan returned action=none for all 12 gate flags purely because it read stale data (the 15th consecutive tick of the pattern). The stock pull through the gate cache turned out to take 9–23 s, so the override's premise had silently died. Durable lessons beyond the order itself: re-measure the premise of a perf override periodically (the 2.4 h figure survived months after the stock script was fixed); a cache that carries semantic fields (last-outbound) forward across pulls can flip scan verdicts; and when two scans of "the same" data disagree repeatedly, suspect the private data path, not the shared one. If the stock pull's per-session cost-cap step proves slow again, that cost is accepted by operator decision — surface it, don't re-optimize unilaterally
+([retire the cached tickNNN/pull.sh override](../learnings/1796985102099-retire-cached-ticknnn-pull-sh-override-operator-or.md),
+[the stale lo-cache hid real gate flags](../learnings/1796985348132-retire-private-pull-universe-override-stale-lo-cac.md)).
 
 ### Worktree-GC: bind the repo from the gitdir, key PR-state on the actual branch
 
@@ -228,7 +237,9 @@ Tick 216 (2026-09-10) reported 129 needs_nudge / 32 escalate on 548 open chains 
 
 The read-only-role exclusion itself has a fail-closed phantom mode (tick 466, 2026-12-09): `pull-universe.sh` step 1 runs `ncl groups list --json 2>/dev/null`, and under ncl congestion ("database is locked") that call fails SILENTLY, leaving `folder_by_group` empty — every session then gets `group_folder=""`, scan.py's `is_read_only_role_only` fails closed (an unstamped folder can't prove read-only), and the whole paused-approver cohort (~21 chains, all already dispositioned) drops out of the read-only park and escalates together. Signature: gate-summary `awaiting_us` inflated by about the cohort size (71 vs 40 with the folder map intact, same cache). Verify before trusting the flags — rebuild the gate payload with the warm cache and re-run scan.py on it; if the flagged chains park as read-only-role there, the wake was a folder-loss phantom. Chain-side mitigation: park each cohort chain as `advisory:paused-approver` via `disp-overrides.json` (the HUMAN_OWNED-disposition park precedes the read-only check and needs no folder map); do NOT nudge or re-escalate the cohort — the blocker is the operator's approver-unpause decision. The durable fix is operator/registry-side: make the groups-list call fail loud or retry (drop the `2>/dev/null`, assert a non-empty folder map, or mark the run degraded) ([phantom-escalate wave from silent ncl groups-list failure](../learnings/1796849315762-supervise-gate-phantom-escalate-wave-from-silent-n.md)).
 
-**Source learnings (18):**
+**Source learnings (20):**
+- [Retire cached tickNNN/pull.sh override (operator order 2026-12-11)](../learnings/1796985102099-retire-cached-ticknnn-pull-sh-override-operator-or.md) — ticks run SKILL.md's stock pull; no-resurrect guard; slow stock cost accepted by operator
+- [Retire private pull-universe override — stale lo-cache hid real gate flags](../learnings/1796985348132-retire-private-pull-universe-override-stale-lo-cac.md) — semantic-field caches flip scan verdicts; re-measure perf-override premises; suspect the private data path when scans disagree
 - [Supervisor thread-key regex is greedy — sub-threads parse to a nonexistent repo](../learnings/1786408898253-supervisor-thread-key-regex-is-greedy-spine-sancti.md) — `^gh-issue-([^/]+/[^/]+)-(\d+)(?:/.*)?$`, greedy-within-segment for hyphenated repos; check the instrument's error log before nudging.
 - [scan.py naive-datetime crash froze state ~23h and produced a 115-nudge false surge](../learnings/1787059894213-supervise-issues-scan-py-naive-datetime-crash-froz.md) — normalize naive→UTC at the parse_ts chokepoint; a recovery-tick surge is a backlog, hold and escalate.
 - [supervisor tick blocks when gh 401s on OneCLI GitHub disconnect](../learnings/1787832314750-supervisor-tick-blocks-when-gh-401s-on-onecli-gith.md) — `set -euo pipefail` aborts on the first 401; diagnose with `gh api rate_limit`, report BLOCKED, escalate the connect URL, never fabricate a board.

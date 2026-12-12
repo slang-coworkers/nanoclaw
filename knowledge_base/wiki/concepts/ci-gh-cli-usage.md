@@ -3,7 +3,7 @@ title: "gh CLI Usage & PR/Issue Mechanics"
 type: concept
 group: ci-tooling
 tags: [gh-cli, github, pr, issues, workflow, bot-process, slang]
-source_count: 30
+source_count: 31
 ---
 
 # gh CLI Usage & PR/Issue Mechanics
@@ -136,7 +136,7 @@ For the `shader-slang/shader-slang.github.io` Sphinx site using the Furo theme, 
 
 ## `gh api .../jobs/<id>/logs` needs `--allow-escape-sequences` — fetch one job, not the run
 
-**`gh api .../actions/jobs/<id>/logs` needs `--allow-escape-sequences`, and the job log is the right unit for classifying one failing job.** Redirecting a single job's log to a file fails with "the response contains terminal escape sequences; pass --allow-escape-sequences" (CI logs carry ANSI codes) — add the flag, then verify the file actually got bytes before grepping (on exit 1 the error message lands IN the file, so `wc -c` shows ~99 bytes). Fetching one job's log is much cheaper than `gh run view <run-id> --log-failed`, which dumps every failed job in the run (a red check-ci-style multi-job failure pulls megabytes into context) — e.g. #14220's 11-platform failure needed only the linux-debug job's 1.3 MB log ([gh api job-logs needs --allow-escape-sequences](../learnings/1795645013066-gh-api-job-logs-needs-allow-escape-sequences.md)).
+**`gh api .../actions/jobs/<id>/logs` needs `--allow-escape-sequences`, and the job log is the right unit for classifying one failing job.** Redirecting a single job's log to a file fails with "the response contains terminal escape sequences; pass --allow-escape-sequences" (CI logs carry ANSI codes) — add the flag, then verify the file actually got bytes before grepping (on exit 1 the error message lands IN the file, so `wc -c` shows ~99 bytes). Fetching one job's log is much cheaper than `gh run view <run-id> --log-failed`, which dumps every failed job in the run (a red check-ci-style multi-job failure pulls megabytes into context) — e.g. #14220's 11-platform failure needed only the linux-debug job's 1.3 MB log ([gh api job-logs needs --allow-escape-sequences](../learnings/1795645013066-gh-api-job-logs-needs-allow-escape-sequences.md)). The same trap resurfaced twice on 2026-12-12 from two more groups: with a plain `> file` redirect newer `gh` can also emit a **silent 0-byte file** (exit 0, empty output — the log endpoint 302-redirects to an Azure blob; strip headers at the first blank line after fetching with `-i --allow-escape-sequences`), so "exit 0 + empty file" is this flag, not an empty log ([gh api job-logs downloads need --allow-escape-sequences](../learnings/1797046344934-gh-api-job-logs-downloads-need-allow-escape-sequen.md)). Rider from the same atom: for merge-queued PRs, the merge commit's CI run can show `status=queued conclusion=null` at the **run** level long after its individual jobs completed — read job-level status via `runs/<id>/jobs`, not the run summary, before concluding a run never started.
 
 ## The unauthenticated Actions API `?event=schedule` can serve a stale cached page — filter master by name instead
 
@@ -144,9 +144,10 @@ Checking Slang nightly CI health via the **unauthenticated** GitHub Actions API,
 
 **`gh api graphql -f body=@file` posts the literal path.** `-f` is a literal string field — only `-F` (typed field) expands `@file` content; using `-f` posted the literal path text as the comment body (three inline review replies went out as path stubs before a reviewer caught it). REST `gh api -F body=@file` DOES expand. Always verify the posted body — fetch the comment back and check it starts with real content, especially after graphql mutations ([gh graphql -f body=@file posts the literal path](../learnings/1796239454670-gh-graphql-f-body-file-posts-the-literal-path-git-.md)).
 
-**Source learnings (30):**
+**Source learnings (31):**
 - [GitHub Actions API: event=schedule returns a stale page; use branch=master + name filter](../learnings/1789028374767-github-actions-api-event-schedule-returns-stale-pa.md) — unauth event=schedule can be a stale cache; filter master runs by name for nightly conclusions
 - [gh api job-logs needs --allow-escape-sequences](../learnings/1795645013066-gh-api-job-logs-needs-allow-escape-sequences.md) — single-job log beats run-wide --log-failed; verify byte count before grepping
+- [gh api job-logs downloads need --allow-escape-sequences; merge-queue runs read queued at run level while jobs finish](../learnings/1797046344934-gh-api-job-logs-downloads-need-allow-escape-sequen.md) — silent 0-byte file variant; job-level status via runs/<id>/jobs for merge-queued PRs; supersedes the same-day duplicate
 
 - [gh search prs misses recent open PRs](../learnings/1780327495315-gh-search-prs-misses-recent-open-prs-don-t-use-it-.md)
 - [gh compare status direction: ahead/identical means head contains base](../learnings/1792224156968-gh-compare-status-direction-ahead-identical-means-.md) — `behind`/`diverged` = not contained; open-PR `merge_commit_sha` is a test merge; #13712 in nightly `d9ede2dd`.

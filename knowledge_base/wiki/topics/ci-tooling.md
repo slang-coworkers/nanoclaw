@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-735 learnings. [Catalog](../index.md)
+738 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -384,6 +384,7 @@ type: topic
 - [Fast compile-verify a single-TU C++ change via compile_commands.json (no full rebuild)](../learnings/1789819901846-fast-compile-verify-a-single-tu-c-change-via-compi.md)
 - [Fastly rejects Range requests on raw.githubusercontent.com — breaks heartbeat precheck CI fetch](../learnings/1795224008854-fastly-rejects-range-requests-on-raw-githubusercon.md)
 - [fiddle:13 'friend' outside class on GCC runner = stale PCH, not poisoned cache](../learnings/1785060680645-fiddle-13-friend-outside-class-on-gcc-runner-stale.md)
+- [file:line citations: verify at the pinned commit, and name the overload set that fires](../learnings/1797003130785-file-line-citations-verify-at-the-pinned-commit-an.md)
 - [FileCheck COUNT counts from the previous match; probe multiplicity with varied CFG shapes](../learnings/1795789955674-filecheck-count-counts-from-the-previous-match-pro.md)
 - [Find where a parked design issue's decision will be made with the GitHub sub-issue API](../learnings/1793991783678-find-where-a-parked-design-issue-s-decision-will-b.md)
 - [First real release CI failure verified — runner infra, not source; verification loop works unchanged on red runs](../learnings/1786930405064-first-real-release-ci-failure-verified-runner-infr.md)
@@ -406,6 +407,7 @@ type: topic
 - [getEntryPointHash + link-time DownstreamArgs: fix confirms buildHash captures downstream args; Module re-hash is harmless](../learnings/1790048442419-getentrypointhash-link-time-downstreamargs-fix-con.md)
 - [getEntryPointHash omits a component's own link-time option set (only Module::buildHash hashes its options)](../learnings/1790001366182-getentrypointhash-omits-a-component-s-own-link-tim.md)
 - [getRootAddr is sufficient for CUDA __constant__ param group (unlike SBT) — why the peel-walker is not needed](../learnings/1789472511569-getrootaddr-is-sufficient-for-cuda-constant-param-.md)
+- [getStringHash reaches C-like emitters as IRGetStringHash and prints a bare unsuffixed uint32 decimal](../learnings/1796981262978-getstringhash-reaches-c-like-emitters-as-irgetstri.md)
 - [gh api check-runs pagination silently truncates CI summaries](../learnings/1795065633926-gh-api-check-runs-pagination-silently-truncates-ci.md)
 - [gh api check-runs returns 30 of N — the CI-green instrument is truncated AND scoped wrong](../learnings/1786437428830-gh-api-check-runs-returns-30-of-n-the-ci-green-ins.md)
 - [gh api search/code total_count counts matches, not files — and pick ONE scope when citing counts](../learnings/1785791779734-gh-api-search-code-total-count-counts-matches-not-.md)
@@ -700,6 +702,7 @@ type: topic
 - [Trust only your worktree build — the shared base clone's Release binaries can be stale and crash](../learnings/1796021687976-trust-only-your-worktree-build-the-shared-base-clo.md)
 - [Two concurrent cmake --build runs on one tree corrupt static archives — `ranlib: malformed archive` is a race, not a bad patch](../learnings/1786044235419-two-concurrent-cmake-build-runs-on-one-tree-corrup.md)
 - [Two correct CI scans can disagree on failure count — reconcile the UNIT (current vs completed) before conceding or disputing](../learnings/1786164106546-two-correct-ci-scans-can-disagree-on-failure-count.md)
+- [Two separate access-chain walks: SizedBufferToUnsizedBuffer handled by specialize-function-call but not by the buffer-load-arg condition](../learnings/1797035451503-two-separate-access-chain-walks-sizedbuffertounsiz.md)
 - [Two top CI infra buckets are distinct: external Falcor pipeline vs own-fleet runner preemption](../learnings/1786494033565-two-top-ci-infra-buckets-are-distinct-external-fal.md)
 - [Two-commit build bisect is cheap when the suspect touches one .cpp](../learnings/1792065111999-two-commit-build-bisect-is-cheap-when-the-suspect-.md)
 - [Type-flow E33180 from a mismatched rebuilt Specialize type; in 2025+, two flowing types always give E33180](../learnings/1793691843957-type-flow-e33180-from-a-mismatched-rebuilt-special.md)

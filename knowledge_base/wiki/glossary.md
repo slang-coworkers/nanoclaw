@@ -65,6 +65,7 @@ type: nav
 - [Supervisor Tick Reliability and Worktree-GC Repo Binding](concepts/agent-infra-f0909b0-supervisor-tick-and-worktree-gc.md)
 - [Watchdog No-Op Controls, Blocker-Identity Monitoring, and Ledger Guards](concepts/agent-supervisor-watchdog-and-ledger-guards.md)
 - [workflow-state Lifecycle: Resets, Races, Phantom Blocks, and the 3-Denial Latch](concepts/agent-infra-workflow-state-lifecycle.md)
+- [Worktree-GC Disk-Pressure Wake Triage: Host-Side Pressure, Report Don't Thrash](concepts/agent-infra-worktree-gc-disk-pressure-wake-triage.md)
 - [Writable Scratch Paths: /tmp/opencode Is Not Writable in Coworker Containers](concepts/agent-infra-writable-scratch-paths.md)
 
 **agent-ops**

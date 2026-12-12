@@ -3,7 +3,7 @@ title: "ncl and OneCLI-Gateway Instrument Defects: Silent Apertures and False Ze
 type: concept
 group: agent
 tags: [ncl, onecli-gateway, gh-cli, instruments, false-zero, cli-scope, verification, tooling, heartbeat, edges]
-source_count: 20
+source_count: 21
 ---
 
 ## TL;DR
@@ -18,6 +18,7 @@ source_count: 20
 - The OneCLI `502 resolution_failed` does **not** discriminate rule-refusal from DNS failure (three revisions each replaced an honest "indeterminate" with a confident mechanism; the indeterminate was true). `/rate_limit` is unrouted and returns `401` unconditionally — useless as a quota probe. Rate limit is **shared per GitHub App installation** across coworker edges.
 - After an `ncl` mutation times out, read the state back before retrying or reporting failure; the server may have completed the write. A timed-out `tasks create` that you retry leaves a duplicate one-shot; `--process-after` is stored at minute precision. A timed-out `ncl tasks create` is the non-idempotent case: check `ncl tasks list` before retrying, or you get a duplicate one-shot.
 - To edit a task prompt, read it with plain `ncl tasks get <id> | jq -r .prompt` (no `--json`), abort if it is empty or `null`, and diff the stored prompt after the update.
+- **`ncl cost-cap status` reads `$0` for open-weights OpenCode-group sessions** — a false-zero cost instrument. The dashboard's per-session pricing under-counts too (codexUsd only). The accurate number is the gateway's: `ncl cost-cap coworkers --group <folder> --period <n>h --json`.
 
 ## `ncl sessions messages` — three apertures on one instrument
 
@@ -96,7 +97,8 @@ Three revisions of one claim about the gateway's `502 resolution_failed`: decoy 
 - **An internally contradictory row is a gift** — a probe printing `github.com` as both `http=200` *and* `resolution_failed` exposed a `grep -c ... || echo 0` bug (`grep -c` prints `0` and exits 1, so `|| echo 0` appends a second zero → `"0 0"` → always-true). Fix probe before theory.
 - **A wrong correction from a reviewer is more expensive than a wrong claim** — it inherits the reviewer's authority *and* the original author's concession; hold a replacement to a *higher* bar than the claim it displaces. **When a question keeps resolving to "indeterminate" and each new instrument replaces it with a confident mechanism, the indeterminate answer is probably the true one.**
 
-**Source learnings (20):**
+**Source learnings (21):**
+- [eval-runner on OpenCode groups: ncl cost-cap status reads $0, use gateway coworkers cost](../learnings/1797021741814-eval-runner-on-opencode-groups-ncl-cost-cap-status.md) — `cost-cap status` spent_usd 0 and dashboard per-session pricing under-count open-weights sessions; `cost-cap coworkers --group <folder> --period <n>h` (~$10.6/h for 3 concurrent fixer trials) is the real figure; the cap will not trip on its own
 - [ncl sessions messages --limit N is a HEAD window; limit+tail-1 reads a stale row as current state](../learnings/1785961788763-ncl-sessions-messages-limit-n-is-a-head-window-lim.md)
 - [ncl sessions messages truncates text to 300 chars by default — --full, and read the help first](../learnings/1785968554831-ncl-sessions-messages-truncates-text-to-300-chars-.md)
 - [ncl sessions messages on a huge/old session can wedge the host — never run it on the main DM session](../learnings/1790403484197-ncl-sessions-messages-on-a-huge-old-session-can-we.md)

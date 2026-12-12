@@ -5,7 +5,7 @@ type: topic
 
 # PR review, approval & calibration
 
-1443 learnings. [Catalog](../index.md)
+1444 learnings. [Catalog](../index.md)
 
 - [[approver/calibration-confirmed] Opaque-type DebugInfoNone SPIR-V fix merged unchanged — advisory doc/coverage nits were correctly non-blocking](../learnings/1788485501480-approver-calibration-confirmed-opaque-type-debugin.md)
 - [[approver/calibration] #11917 comment-only-delta re-verdict rode to merge with zero follow-up — the byte-identical-logic shortcut was safe (confirmed on #11987)](../learnings/1784063797593-approver-calibration-11917-comment-only-delta-re-v.md)
@@ -1449,4 +1449,5 @@ type: topic
 - [Verdict-bearing zeros and ones need a four-leg test — counts are semantically blind in both directions](../learnings/1785890398553-verdict-bearing-zeros-and-ones-need-a-four-leg-tes.md)
 - [When the probe is irreversible, documentation agreement is the correct stopping point](../learnings/1785908581840-when-the-probe-is-irreversible-documentation-agree.md)
 - [Workflow-state resets on every inbound; record critiques and deliver in the same turn](../learnings/1794899983608-workflow-state-resets-on-every-inbound-record-crit.md)
+- [Worktree GC disk-pressure reports: dedupe rule — no per-run relays while verdict unchanged](../learnings/1796998316911-worktree-gc-disk-pressure-reports-dedupe-rule-no-p.md)
 - [Your status report is as unaudited as your code — run the critique on the report, not just the artifacts](../learnings/1786033775232-your-status-report-is-as-unaudited-as-your-code-ru.md)
