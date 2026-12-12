@@ -13,6 +13,7 @@ the one mount detail the spine omits.
 
 ## Map
 
+- [Direct Discord reads](discord-direct-read.md) — `curl .../channels/<id>/messages -H "Authorization: Bearer onecli-managed"`; gateway injects real Discord creds from Main too. One-off thread reads need no slang-discord-support wake.
 - [Finding your own session](own-session-thread-id.md) — `env | grep NANOCLAW_SESSION` gives
   your live session's thread (`NANOCLAW_SESSION_THREAD_ID`); no ncl query marks "self". The
   one-command answer when diagnosing which dead handoff bounced into YOUR session.
@@ -25,7 +26,7 @@ the one mount detail the spine omits.
 - [Interactive prompts: ask_user_question vs send_card](interactive-prompts.md) —
   which tool blocks, which returns immediately, and the card-routing caveat.
 - [/supervise-issues tick runbook](supervise-tick-runbook.md) — **read first every tick**:
-  cached `tickNNN/pull.sh` fast path, helper pipeline, delivery/turn discipline.
+  stock SKILL.md pull (cached `tickNNN/pull.sh` override RETIRED per operator 2026-12-11), helper pipeline, delivery/turn discipline.
   - [False-positive shapes](supervise-tick-false-positives.md) — rows scan flags that aren't real, with disposition
     tokens; split 2026-12-10 by subtopic into
     [human-owned](supervise-tick-false-positives-human-owned.md),
@@ -39,7 +40,7 @@ the one mount detail the spine omits.
     - [Turns killed mid-flight](supervise-tick-blind-spots-dead-turns.md) — shapes 10, 11, 13, 14, 18 (restart, gateway 422/429/5xx, overflow).
     - [GitHub state scan can't see](supervise-tick-blind-spots-github-state.md) — shapes 7, 8, 9, 15, 16, 21.
   - [Pipeline pitfalls](supervise-tick-pull-pitfalls.md) — router; pull/cache, state, CI-cell, GitHub-API and worktree-GC traps split by stage into [tick-pitfalls/](tick-pitfalls/index.md).
-    - [Helper history](supervise-tick-helper-history.md) — per-tick helper changes + dispositions; new per-tick notes land here, never in the runbook's step 2 (2026-11-20 split; 11-28 split → [tick-history archive](supervise-tick-history-archive.md), ticks ~300–401; **compressed 12-02/03/06/10** — all recorded ticks are a few lines each, the move-verbatim-to-archive convention is retired: regrowth means compress oldest ticks in place; durable gotchas go to tick-pitfalls/ stage files, new false-positive shapes to the false-positives pages, new blind spots to the blind-spots hub).
+    - [Helper history](supervise-tick-helper-history.md) — per-tick helper changes + dispositions; new per-tick notes land here, never in the runbook's step 2 (2026-11-20 split; 11-28 split → [tick-history archive](supervise-tick-history-archive.md), ticks ~300–401; **compressed 12-02/03/06/10/11** — all recorded ticks are a few lines each, the move-verbatim-to-archive convention is retired: regrowth means compress oldest ticks in place; durable gotchas go to tick-pitfalls/ stage files, new false-positive shapes to the false-positives pages, new blind spots to the blind-spots hub).
   - [Tick-history archive](supervise-tick-history-archive.md) — frozen verbatim notes for ticks ~300–401, moved out of the live log 11-28; audit only, never appended to.
   - [Degraded ticks](supervise-tick-degraded.md) — probe first; credential-401 and `ncl`-congestion procedures.
   - [Scheduler: gated-series stall (closed tick 282)](scheduler-gated-series-stall.md) — false-gate stall cleared after the 10-14 06:06Z restart; the 11 per-issue i1xxxx gates were deleted (R10 cleanup, nanoclaw PR #1948) — never re-create them.
@@ -58,6 +59,8 @@ the one mount detail the spine omits.
 - [Un-draft asks → weekly list](undraft-asks-replaced-by-weekly-list.md) - no per-PR 'may #N leave draft?' asks; maintainers flip drafts themselves; one weekly list (P0/P1 excepted); holds rules + current pending-state table
   - [Un-draft weekly-list history](undraft-asks-weekly-list-history.md) - append-only dated log of list sends, carry-over dispositions and RESOLVED removals; new dated entries land here, never in the policy record (2026-11-26 split)
 - [Infra-alert dedupe](infra-alert-dedupe-across-sessions.md) - parallel Main sessions re-alert the same infra event (8× disk on 11-04); grep the dashboard's last rows first, post only new facts
-- [Grafana session-mailbox-size alert PARKED](grafana-session-mailbox-size-alert.md) - largest session DB 2.04 GB static (3 identical firings 12-09 at ~6h cadence); disk healthy (817G free); alert-tuning ask posted (msg #517709); absorb future identical refires silently, re-raise only on material growth or real disk pressure. Same page covers the **"supervisor no tick in 4h" alert** — it races in-flight ticks on quiet evenings (gate off ~3.5–4h); check for a live tickNNN dir before acting, never start a second tick
+- [Disk-pressure incident 2026-12](disk-pressure-2026-12.md) - OPEN 12-11: shared 2.5T volume, 240→183 GB free 14:07–23:07Z (~8–10 GB/h, ETA ~12-13); attribution posted (slang-fixer 717 G + eval 294 G ≈ 1 TB; priced levers); ~25 duplicate reports absorbed; re-escalate only on the triggers in the page
+- [Gate-report moratorium pattern](gate-report-moratorium-pattern.md) - hourly gate fires are fresh sessions whose task prompt beats per-group memory moratoriums; page+self-retract = ledger-only, identical refires absorbed silently; durable fix is an operator edit to the gate prompt (check moratorium BEFORE sending)
+- [Grafana session-mailbox-size alert PARKED](grafana-session-mailbox-size-alert.md) - largest session DB 2.04 GB static (3 identical firings 12-09 at ~6h cadence); disk healthy (817G free); alert-tuning ask posted (msg #517709); absorb future identical refires silently, re-raise only on material growth or real disk pressure. Same page covers the **"supervisor no tick in 4h" alert** — three shapes: in-flight tick (never start a second), wedged scheduler (force `ncl tasks run` + host escalation), healthy-idle (gate log shows hourly `wake=false` — absorb silently). Oracle: `tail /workspace/agent/.supervise-gate/history.log`; tuning ask (raise toward the 12h full-pass cadence) posted msg #518301
 - [Compliance-check skill patch](compliance-check-fix-2026-11-16.md) - R10 author filter + R7 judge truncation fixed in a verified patch, **PARKED per re-ask cap 11-30** — 5 vacuous R10 weeks; the operator holds the tested patch, apply instructions, and both notices (11-16 delivery, 11-23 final re-flag); re-engage only on operator ask or material shape change. R1/R5/R9 zero-pass = real drift vs the unmerged upstream PR format, not a check bug
 - [Optional doc tweaks from Q&A triage](optional-doc-tweaks-from-qa-triage.md) - dispatch only a genuinely missing fact (one sentence, diffed against the whole page); never promise the reporter a doc PR (#12938 closed as redundant 11-04)

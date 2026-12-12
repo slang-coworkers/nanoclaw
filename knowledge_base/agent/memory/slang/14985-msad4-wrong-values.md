@@ -43,3 +43,8 @@ tags: [slang, hlsl-intrinsic, msad4, triage, parked]
   `bot-fix`/`@nv-slang-bot fix` webhook; no timer needed.
   Solution brief: [triage memo](triage-memos/triage-14985.md) (msg 14), ready to forward to
   slang-fixer on a fix request.
+
+**TERMINAL 2026-12-11 (Main live-verified; postmortem learning saved).** saipraveenb25 merged PR
+**#14986** ("Fix the portable implementation of `msad4`") at **2026-12-11T09:31:07Z**; it says
+`Fixes #14985` and issue #14985 is CLOSED. The maintainer's portable fallback landed before any
+bot fixer chain started, so the parked triage chain is terminal. Nothing bot-actionable remains.

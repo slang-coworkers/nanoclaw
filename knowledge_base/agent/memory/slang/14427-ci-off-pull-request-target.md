@@ -31,6 +31,16 @@ show an infra `startup_failure`, not a code failure.
 
 **Resume on:** an @nv-slang-bot mention, an operator ask, or the issue being unassigned.
 
+**2026-11-17 03:11Z, backlog release.** Operator correction struck the assignee-only hold; triaged
+triage-only by slang-triager (session `mabb0u`), triage comment posted on the issue 03:16Z. No
+fixer dispatched. Chain parked `awaiting_human`. Scheduled pre-deadline recheck task
+(`recheck-14427-predeadlin-c51a`) ran its course (sessions closed 11-25).
+
+**2026-12-11 22:12Z, TERMINAL.** Maintainer jhelferty-nv closed the issue (comment 7636585729):
+"@jkwak-work says he addressed this for slang, slang-rhi and slangpy repositories. Closing."
+Live read confirms state=closed, 3 comments. Human-resolved — no bot action, no post (note is not
+a summons). Chain record closed.
+
 **2026-11-10 06:42Z, `pr_mention` (comment 6760933971, jkiviluoto-nv, MEMBER).** I read the live body. It
 starts "My recommendation…" and has no `@` mention at all, so no mention was stripped. It is not a
 summons (rung 5): hold, no dispatch, no reaction, no post. The assignee's assessment: add a scoped

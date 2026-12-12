@@ -5,8 +5,10 @@ description: /supervise-issues false-positive shapes where AUTOMATION (github-ac
 
 # False positives: automation misread as human
 
-Parent: [[orchestrator/supervise-tick-false-positives.md]]. Root cause shared by all three: `pull.sh`'s `bot_logins`
-covers only `nv-slang-bot`, so other automation authors read as human.
+Parent: [[orchestrator/supervise-tick-false-positives.md]]. Root cause shared by all three: the pull script's
+`bot_logins` covers only `nv-slang-bot`, so other automation authors read as human. (The defect lives in the stock
+`pull-universe.sh` — the retired private `pull.sh` inherited it — so these shapes still apply after the 2026-12-11
+pull change.)
 
 | Shape | Detector | Disposition |
 |---|---|---|

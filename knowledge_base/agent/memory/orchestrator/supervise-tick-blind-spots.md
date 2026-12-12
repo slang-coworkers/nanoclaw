@@ -46,3 +46,4 @@ and go in the matching subtopic file, not here.
 15. A merged PR fires a resume trigger that lives only in chain memory.
 16. The reporter's own fix PR lands after dispatch.
 21. Fixer mid-turn, no PR yet: commits pushed to the branch are invisible to scan (nudge sent anyway, no disposition).
+22. PR open ⇒ `pr-open`/`ball-human`, but the chain stalled pre-review-dispatch (restart-killed build) — ball never passed (#12588, ticks 458–481).

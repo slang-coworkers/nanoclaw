@@ -34,6 +34,9 @@ Normal procedure: [[orchestrator/supervise-tick-runbook.md]]. Other pitfalls:
 - **Fix:** `tick287/pull-nocl.sh` with `NO_NCL=1` — a cache miss takes the previous lo-cache value and is marked
   `lo_stale`; the GraphQL part finishes in ~10 min. Then verify each flagged row by hand: retry `ncl sessions messages`
   (~1 in 2 succeed), and use `.claude-trace/session-<sid>.jsonl` `request.timestamp` and worktree mtimes for liveness.
+  **(2026-12-11: this procedure rides the RETIRED private pull + lo-cache. On ncl congestion now, re-run the stock
+  gate-cache pull later rather than serving carried-forward last-outbound values — that carry-forward is what hid
+  the 2026-11-16 failed-turn outbounds and produced the wrong "phantom gate flag" readings.)**
 - A fleet restart (127 sessions with `last_active` 11:31:14Z) moves `last_active` with no new rows, so `NO_NCL` loses
   little on those misses.
 - **Don't `pkill -f <script>`** from a shell whose command line contains that name: it kills the relaunch too. Don't

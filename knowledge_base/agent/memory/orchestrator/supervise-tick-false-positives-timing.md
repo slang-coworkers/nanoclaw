@@ -1,6 +1,6 @@
 ---
 type: runbook
-description: /supervise-issues false-positive shapes from TIMING (pull-vs-scan windows, in-place edits, mid-turn fixers) and from bookkeeping noise (babysitter sweeps, re-triage batches, stale ci_failed webhooks, the gate's pre-botbind phantom nudges). Split from supervise-tick-false-positives.md 2026-12-10.
+description: /supervise-issues false-positive shapes from TIMING (pull-vs-scan windows, in-place edits, mid-turn fixers) and from bookkeeping noise (babysitter sweeps, re-triage batches, stale ci_failed webhooks). Split from supervise-tick-false-positives.md 2026-12-10. CORRECTED 2026-12-11: the "gate's pre-botbind phantom nudges" shape was WRONG and is removed — see the correction note below.
 ---
 
 # False positives: timing windows & bookkeeping noise
@@ -8,9 +8,19 @@ description: /supervise-issues false-positive shapes from TIMING (pull-vs-scan w
 Parent: [[orchestrator/supervise-tick-false-positives.md]]. Verify the row, record the disposition in
 `disp-overrides.json`, re-scan.
 
+**CORRECTION 2026-12-11 (operator order) — the "gate's pre-botbind phantom nudges" shape below was WRONG and is
+removed.** This page previously read the recurring gate nudge flags of ticks 456–482 as a structural gate defect
+("gate's incremental scan runs before botbind"). In fact the flags were REAL: the gate's pull
+(`.supervise-gate/last/payload.json`) showed a failed turn (the 2026-11-16 provider-failure outbound) on 10 of the
+12 flagged chains, while the tick's private `lo-cache.json` carried old last-outbound values forward, so the
+failures never reached the tick's payload and its scan read action=none. The defect was the tick's private pull,
+not the gate. That pull is retired; the tick now pulls through the gate cache, so the tick scans the same data
+the gate flagged and every `data.nudge`/`data.escalate` chain must come out of the tick's scan with the same
+action. The parked dispositions on those chains (read-only-role, human-owned:advisory, pr-open) still stand as
+dispositions — what was wrong was calling the gate's flags phantom.
+
 | Shape | Detector | Disposition |
 |---|---|---|
-| **The gate's incremental scan runs before botbind** — chains the full pull binds to a live OPEN closer PR (`awaiting_human`/`pr-open`) still look nudgeable to the hourly gate. The recurring "9 phantom nudges" of ticks 456–467 (7 consecutive ticks); same structural delta as the tick-457 "gate misses dispositions" flavor | the flagged set re-parks as `awaiting_human · pr-open` on the full-pull scan and botbind binds each to its closer PR; verify with `gh pr view … closingIssuesReferences` | none — must_nudge 0, sent 0; the gate-vs-full-scan delta is structural, not a chain stall |
 | A triage that posted between pull and scan reads as `silent` | issue's last comment is newer than the pull | none — re-check, don't nudge |
 | Newest row is an `in` but the session was correctly silent | `.claude-trace` final response is an `<internal>` "no reply owed" turn (#13544 triager) | none |
 | Human-last, but the reply went into an **in-place edit** of our earlier comment (scan reads only comment `created_at`) | our comment's `updated_at` is after the human comment; the triager's `[Report]` says "edited in place" (#13632, #13653, tick 294) | `external-pr` when a reporter PR owns the fix, else `advisory:…` |
