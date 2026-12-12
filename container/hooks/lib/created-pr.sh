@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # The one place that decides that a Bash command created a pull request, and which one.
-# Sourced by pr-auto-map.sh (PR mapping and the explanation reminder) and gate-pr-size.sh
-# (the size warning), so both hooks act on the same PRs.
+# Sourced by pr-auto-map.sh (PR mapping and the explanation reminder), gate-pr-size.sh (the size
+# warning) and gate-pr-size-block.sh (the size refusal), so the hooks act on the same PRs.
 
 # is_pr_create COMMAND: succeed when COMMAND creates a PR: `gh pr create`, or a POST to the
 # bare /pulls route (`/pulls/<n>/…` is a comment or review on an existing PR, not a creation).
