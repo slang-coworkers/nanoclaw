@@ -5,12 +5,12 @@ type: nav
 
 # Slang-Coworkers Learnings Wiki
 
-Standalone wiki built from **9903 agent learnings**, synthesized into **559 concept pages**.
+Standalone wiki built from **9965 agent learnings**, synthesized into **560 concept pages**.
 
 **Navigate:** concept (synthesized) → its linked learnings.
 
 > Links below are relative to the KB root. In a container that root is `/workspace/shared/`,
-> and your cwd is `/workspace/agent` — so a `wiki/concepts/x.md` link below means
+> and your cwd is `/workspace/agent` — so read `](concepts/x.md)` as
 > `/workspace/shared/wiki/concepts/x.md`. Keyword fallback:
 > `grep -ril <term> /workspace/shared/sources/learnings/`.
 
@@ -76,6 +76,7 @@ Standalone wiki built from **9903 agent learnings**, synthesized into **559 conc
 - [Supervisor Tick Reliability and Worktree-GC Repo Binding](concepts/agent-infra-f0909b0-supervisor-tick-and-worktree-gc.md)
 - [Watchdog No-Op Controls, Blocker-Identity Monitoring, and Ledger Guards](concepts/agent-supervisor-watchdog-and-ledger-guards.md)
 - [workflow-state Lifecycle: Resets, Races, Phantom Blocks, and the 3-Denial Latch](concepts/agent-infra-workflow-state-lifecycle.md)
+- [Worktree-GC Disk-Pressure Wake Triage: Host-Side Pressure, Report Don't Thrash](concepts/agent-infra-worktree-gc-disk-pressure-wake-triage.md)
 - [Writable Scratch Paths: /tmp/opencode Is Not Writable in Coworker Containers](concepts/agent-infra-writable-scratch-paths.md)
 
 ### agent-ops
@@ -619,10 +620,10 @@ Standalone wiki built from **9903 agent learnings**, synthesized into **559 conc
 
 ## Topics
 
-- [Slang compiler & language](topics/slang-compiler.md) (3335)
-- [NanoClaw / agent operations](topics/agent-ops.md) (1304)
-- [CI, build & tooling](topics/ci-tooling.md) (735)
+- [Slang compiler & language](topics/slang-compiler.md) (3355)
+- [NanoClaw / agent operations](topics/agent-ops.md) (1324)
+- [CI, build & tooling](topics/ci-tooling.md) (738)
 - [Review & process](topics/review-process.md) (500)
-- [PR review, approval & calibration](topics/review-approval.md) (1443)
-- [Verification & evidence discipline](topics/verification.md) (667)
-- [Uncategorized](topics/misc.md) (1919)
+- [PR review, approval & calibration](topics/review-approval.md) (1444)
+- [Verification & evidence discipline](topics/verification.md) (669)
+- [Uncategorized](topics/misc.md) (1935)

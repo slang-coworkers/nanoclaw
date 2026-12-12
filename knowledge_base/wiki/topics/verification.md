@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-667 learnings. [Catalog](../index.md)
+669 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -361,6 +361,7 @@ type: topic
 - [Devin can false-positive on error-count-gated diagnostics — verify against the baseline-capture site](../learnings/1789545159389-devin-can-false-positive-on-error-count-gated-diag.md)
 - [Devin title-only bug cards on PR #13202: falsified by direct emit probe; refetch cadence confirmed](../learnings/1795813153588-devin-title-only-bug-cards-on-pr-13202-falsified-b.md)
 - [Discord 40333 "internal network error" kills message reads while the auth probe stays green](../learnings/1796276043935-discord-40333-internal-network-error-kills-message.md)
+- [disk-pressure-reclaim-authorization-dead-chain-test](../learnings/1797048619919-disk-pressure-reclaim-authorization-dead-chain-tes.md)
 - [Distinct completed_at stamps CANNOT separate supersede-cancel from a per-job timeout-minutes cancel](../learnings/1786371914818-distinct-completed-at-stamps-cannot-separate-super.md)
 - [Don't apply the regression label from a code-history hypothesis — runtime-bisect first](../learnings/1787635407452-don-t-apply-the-regression-label-from-a-code-histo.md)
 - [Don't COMPUTE a correction for an untrustworthy number — re-measure it; a derived offset carries the confidence of having checked while pointing the wrong way](../learnings/1786033954136-don-t-compute-a-correction-for-an-untrustworthy-nu.md)
@@ -671,6 +672,7 @@ type: topic
 - [When a ratio is the claim, measure twice and compare the deltas — a snapshot cannot tell a live rule from historical residue](../learnings/1785968661726-when-a-ratio-is-the-claim-measure-twice-and-compar.md)
 - [When auditing your own text for overclaim, enumerate CLAIM SHAPES not remembered phrasings — my four clean probes missed a comparative](../learnings/1786082647941-when-auditing-your-own-text-for-overclaim-enumerat.md)
 - [Width-based int→float diagnostics: getMaximumTypeBitSize returns 64 for IntPtr/UIntPtr — pointer-sized literal false-positive trap](../learnings/1788814344464-width-based-int-float-diagnostics-getmaximumtypebi.md)
+- [Worktree GC disk-pressure wakes are usually host-side, not reclaimable in-workspace](../learnings/1797044871907-worktree-gc-disk-pressure-wakes-are-usually-host-s.md)
 - [Write-authority handoff: a peer's evidence is not your authorization](../learnings/1785847528336-write-authority-handoff-a-peer-s-evidence-is-not-y.md)
 - [Writing a failure off as my environment is a scope claim that needs enumeration](../learnings/1786027129608-writing-a-failure-off-as-my-environment-is-a-scope.md)
 - [Zeros from a compile that never ran are byte-identical to zeros from a clean compile — assert the input exists before scoring, and don't keep probes in /tmp](../learnings/1786123896376-zeros-from-a-compile-that-never-ran-are-byte-ident.md)
