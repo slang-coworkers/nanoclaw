@@ -4,7 +4,8 @@ Each test runs the hook the way the runtimes do, with the PostToolUse JSON on st
 `bash gate-pr-size.sh`, and a fake `gh` first on PATH. The fake records its arguments and
 prints a fixture of PR file pages through the hook's own `--jq` filter, as `gh api --paginate
 --jq` does for every page, so the count is computed from real GitHub-shaped JSON. For `gh pr
-list` it records the directory it ran in and prints a fixture list of PRs.
+list` it records the directory it ran in and prints a fixture list of PRs. Before a PR exists its
+size is counted with git, so those tests build a small clone and commit lines to a branch.
 """
 
 from __future__ import annotations
@@ -201,6 +202,92 @@ class PrSizeHookTest(unittest.TestCase):
         for command in ("gh pr view 7", "gh pr edit 7 --body x", "gh api repos/o/r/pulls/7/comments -X POST -f body=x"):
             self.assertEqual(self.run_hook(CLAUDE_RESPONSE, command=command), (0, ""), command)
         self.assertEqual(self.gh_calls(), [])
+
+
+class GitCloneTest(unittest.TestCase):
+    """A clone, `<tmp>/wt`, of a repository with one commit on main, checked out on the new branch
+    fix/x. Its origin/HEAD is main, so main is its default branch."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.tmp = tmp.name
+        self.env = {k: v for k, v in os.environ.items() if k != "PR_SIZE_BLOCK_LINES"} | {
+            "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+        self.up = os.path.join(self.tmp, "up")
+        self.wt = os.path.join(self.tmp, "wt")
+        self.git(self.tmp, "init", "-q", "-b", "main", self.up)
+        self.commit(self.up, {"README.md": 3})
+        self.git(self.tmp, "clone", "-q", self.up, self.wt)
+        self.git(self.wt, "checkout", "-q", "-b", "fix/x")
+
+    def git(self, cwd: str, *args: str) -> None:
+        subprocess.run(["git", *args], cwd=cwd, env=self.env, check=True, capture_output=True)
+
+    def commit(self, repo: str, files: dict[str, int]) -> None:
+        """Commit `files`, each path with its number of lines, in `repo`."""
+        for name, lines in files.items():
+            path = os.path.join(repo, name)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w") as fh:
+                fh.writelines(f"{name} {i}\n" for i in range(lines))
+        self.git(repo, "add", "-A")
+        self.git(repo, "commit", "-q", "-m", "change")
+
+
+class LocalCountTest(GitCloneTest):
+    """pr_size.local_non_test_lines: the lines a PR would carry, counted with git before it exists."""
+
+    def count(self, base: str = "", head: str = "HEAD", repo: str | None = None) -> int | None:
+        return pr_size.local_non_test_lines(repo or self.wt, base, head)
+
+    def test_it_counts_the_non_test_lines_since_the_merge_base(self) -> None:
+        self.commit(self.wt, {"src/a.py": 150, "tests/big.py": 400, "src/a.test.ts": 100,
+                              "tools/x-unit-test/u.cpp": 90})
+        with open(os.path.join(self.wt, "logo.png"), "wb") as fh:
+            fh.write(bytes(range(256)))
+        self.git(self.wt, "add", "-A")
+        self.git(self.wt, "commit", "-q", "-m", "binary")
+        self.assertEqual(self.count(), 150)
+
+    def test_a_rename_counts_only_its_changed_lines_as_on_github(self) -> None:
+        self.commit(self.up, {"src/old.py": 300})
+        self.git(self.wt, "pull", "-q", "--rebase", "origin", "main")
+        self.git(self.wt, "config", "diff.renames", "false")  # GitHub detects renames whatever the config
+        self.git(self.wt, "mv", "src/old.py", "src/new.py")
+        with open(os.path.join(self.wt, "src", "new.py"), "a") as fh:
+            fh.write("one more line\n")
+        self.git(self.wt, "commit", "-q", "-am", "move")
+        self.assertEqual(self.count(), 1)
+
+    def test_the_base_is_the_branch_given_else_the_default_branch(self) -> None:
+        # A stack: fix/x is step 1, and fix/y builds on it.
+        self.commit(self.wt, {"src/a.py": 150})
+        self.git(self.wt, "checkout", "-q", "-b", "fix/y")
+        self.commit(self.wt, {"src/b.py": 100})
+        self.assertEqual((self.count(), self.count("main"), self.count("fix/x")), (250, 250, 100))
+
+    def test_a_stale_copy_of_the_base_does_not_inflate_the_count(self) -> None:
+        # Upstream main moved on; the clone fetched it into origin/main, but its local main is stale.
+        self.commit(self.up, {"src/theirs.py": 400})
+        self.git(self.wt, "fetch", "-q", "origin")
+        self.git(self.wt, "checkout", "-q", "-B", "fix/x", "origin/main")
+        self.commit(self.wt, {"src/a.py": 50})
+        self.assertEqual(self.count("main"), 50)
+
+    def test_the_head_is_the_branch_given(self) -> None:
+        self.commit(self.wt, {"src/a.py": 150})
+        self.git(self.wt, "checkout", "-q", "main")
+        self.assertEqual((self.count(head="fix/x"), self.count()), (150, 0))
+
+    def test_none_when_git_cannot_measure(self) -> None:
+        self.commit(self.wt, {"src/a.py": 150})
+        self.assertIsNone(self.count(repo=self.tmp))  # not a checkout
+        self.assertIsNone(self.count("no-such-branch"))
+        self.assertIsNone(self.count(head="no-such-branch"))
+        self.git(self.wt, "remote", "set-head", "origin", "-d")
+        self.assertIsNone(self.count())  # no default branch
+        self.assertEqual(self.count("main"), 150)
 
 
 if __name__ == "__main__":
