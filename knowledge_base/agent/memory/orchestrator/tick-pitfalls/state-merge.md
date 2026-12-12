@@ -23,7 +23,9 @@ supervisor-state merge and scan quirks. Parent: [[orchestrator/supervise-tick-pu
   last_active stayed 01:54:13Z), so the pull kept serving 01:55:24Z and scan read the chain as silent. Both the
   03:00 gate and the full scan flagged it. Fix: before dispositioning a fixer-no-PR nudge as genuine, read the
   owning fixer session's transcript (`ncl sessions messages <id> --reverse --limit 3`) — the outbound is there,
-  and record `advisory:fixer-active` for one tick.
+  and record `advisory:fixer-active` for one tick. **(2026-12-11: the lo-cache is retired with the private pull —
+  this exact mechanism is gone — but the verification habit stands: the same stale-read class is what produced
+  the wrong "phantom gate flag" readings of ticks 456–482.)**
 - **Tick 385: a `notes.json` demote pass that only mutates the dict in memory is lost** — it must end in `json.dump`, or the stale 🔼 markers resurface in the next board render (#10232/#13973, caught at review).
 - **Re-read the copied `notes.json` BEFORE rewriting it** (tick 437, 12-04): sibling Main sessions edit notes.json after
   the previous tick with richer entries than the carried copy; an over-shallow overwrite dropped their 14256/14263/

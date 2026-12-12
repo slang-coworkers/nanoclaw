@@ -5,6 +5,12 @@ description: Router for /supervise-issues tick pitfalls, split by pipeline stage
 
 # /supervise-issues tick pitfalls (router)
 
+**2026-12-11 correction (operator order):** the tick's private pull (`tickNNN/pull.sh` + `lo-cache.json`) is
+RETIRED — the pull is now SKILL.md's stock `pull-universe.sh --cache-dir .supervise-gate/cache`. Pitfall entries
+about the lo-cache build, `pull.sh` internals and the refetch helpers document the retired pull and are
+historical-only; entries about GraphQL batch stripping, `ncl` truncation/locks, state-file handling and the
+harness still apply to the stock pull.
+
 Split 2026-11-20 by pipeline stage into [tick-pitfalls/](tick-pitfalls/index.md) — each stage file carries the pitfalls with the tick that hit it and the fix. Add new dated entries to the matching stage file, not to this router.
 
 - Pull & cache keys, GraphQL batch stripping, lo-cache build, dead predecessor ticks: [[orchestrator/tick-pitfalls/pull-cache.md]]

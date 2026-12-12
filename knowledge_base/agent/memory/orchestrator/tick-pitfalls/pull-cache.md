@@ -1,9 +1,18 @@
 ---
 type: runbook
-description: Pull-stage pitfalls of the /supervise-issues tick — cache-key comparison, GraphQL batch stripping, lo-cache build, dead predecessor ticks, --state handling.
+description: Pull-stage pitfalls of the /supervise-issues tick — cache-key comparison, GraphQL batch stripping, lo-cache build, dead predecessor ticks, --state handling. NOTE 2026-12-11: the private tickNNN/pull.sh + lo-cache pull is RETIRED (operator order) — lo-cache/pull.sh/refetch entries below are historical-only.
 ---
 
 Pull- and cache-stage traps for the tick pipeline. Parent: [[orchestrator/supervise-tick-pull-pitfalls.md]].
+
+**RETIRED-PULL WARNING (operator order 2026-12-11):** the pull is now exactly SKILL.md's
+`flock .supervise-gate/lock bash scripts/pull-universe.sh --state memory/supervisor-state.json --cache-dir .supervise-gate/cache > payload.json`.
+Every entry below about building `lo-cache.json`/`prev-la.json`, `pull.sh` internals (line-83/`pull.sh:594`),
+`run-pull.sh`, and the `refetch_lo.py`/`refetch_none.py` repair pass documents the RETIRED private pull — kept for
+audit, never re-applied. The lo-cache's carry-forward of stale last-outbound values is what hid the 2026-11-16
+failed-turn outbounds from ticks 456–482 and produced the WRONG "phantom gate flag" readings. Still applicable to
+the stock pull: the GraphQL 5xx batch-stripping entry, the `ncl` truncation/`database is locked` entries, and the
+dead-predecessor/`--state`-file entries (as concepts — the file names differ).
 
 - **Cache keys must compare SORTED session lists.** Stored lists are in pull order; comparing to `sorted(...)` misses
   almost every chain. Bit `refetch_lo.py` (tick 269: 530 re-fetches instead of 27) and `pull.sh:594` (tick 271: timed

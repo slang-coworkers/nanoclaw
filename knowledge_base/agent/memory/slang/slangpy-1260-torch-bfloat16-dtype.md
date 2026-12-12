@@ -117,6 +117,14 @@ resource: raw/slangpy-1260-triage-memo.md
   image-fixture needs go through its install flow). No polling — `ci_failed` webhook resumes the
   fixer if anything breaks; else the chain waits on **jhelferty-nv's merge** (auto-closes #1260).
 
+- **12-11 14:21Z — CI flake question closed; still parked for maintainer merge.** The Dec-4 CI rerun
+  finished green (run 47440696593, completed Dec-05 01:41Z): the linux-gcc Debug failure was infra/flaky,
+  not code; CI at head `02931760` is fully green. PR #1261 remains OPEN + APPROVED but
+  `mergeable_state=behind` because main moved. **Main decision (msg 114247, in reply to the fixer's
+  report): no merge-refresh now** — refreshing would only churn CI; leave it for jhelferty-nv unless
+  he asks for a current branch, merge policy actually blocks, or a real code/CI failure appears.
+  No periodic status reports while unchanged.
+
 - **12-05 00:56Z — CI triage: 1 matrix job failed, rerun dispatched (fixer update; Main-checked).**
   Run 47440696593 (full matrix) failed one job only — **`build (linux, x86_64, gcc, Debug, 3.10)`**;
   every other matrix leg (msvc/clang/aarch64/macos, Debug+Release) green + the fast `checks`

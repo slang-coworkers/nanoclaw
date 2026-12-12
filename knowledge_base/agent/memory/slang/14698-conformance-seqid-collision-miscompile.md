@@ -56,6 +56,10 @@ because #6924 got no triage pickup). Chain: triager → fixer, canonical thread
   ⛔ **#14965's `issue_opened` webhook = our own Terminal filing — do NOT dispatch triage
   on it** (bot-authored, carries verification evidence; filed-only, parked for
   maintainers — the fix needs slang-rhi + API design work, no fixer chain).
+- **CLOSED 12-11 22:19Z:** jhelferty-nv closed #14698 ("Closing per Sai's comment.",
+  comment 7636756203 — live body carries no bot mention; no reply or dispatch needed).
+  Chain fully terminal: issue closed by maintainer, follow-up #14965 filed, #14699
+  closed superseded. Remaining live thread: human activity on #14965 only.
 
 ## Status (11-23, EVENING — triage side CLOSED, chain parked on maintainer review)
 

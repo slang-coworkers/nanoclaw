@@ -1,16 +1,29 @@
 ---
 type: runbook
-description: Fast path for a /supervise-issues tick — read FIRST, before SKILL.md. Use the cached tickNNN/pull.sh (never the stock pull-universe.sh), the helper pipeline, and delivery/turn discipline. Pitfalls, degraded-tick procedures and per-tick helper history live in linked sibling pages (split 2026-10-13, again 2026-10-18 and 2026-11-20).
+description: Fast path for a /supervise-issues tick — read FIRST, before SKILL.md. Pull = SKILL.md's stock pull-universe.sh through the gate cache (the cached tickNNN/pull.sh + lo-cache override was retired by operator order 2026-12-11), then the helper pipeline, and delivery/turn discipline. Pitfalls, degraded-tick procedures and per-tick helper history live in linked sibling pages (split 2026-10-13, again 2026-10-18 and 2026-11-20).
 ---
 
 # /supervise-issues tick runbook (fast path distilled through tick 383)
 
-**This runbook overrides SKILL.md's "use `scripts/pull-universe.sh` (preferred)".** Never launch the stock
-script: its step 1b calls `ncl cost-cap status` once per gh-issue session (~1.2–2 s × ~4,100 sessions ≈ 80 min–2.4 h),
-and it has no outbound cache. Ticks 257, 272, 273 and 274 each lost 4–35 min by starting there (274 because this page
-was only linked from the orchestrator index — hence the Core Memory pointer). A one-call `cost-cap stopped` patch
-without the outbound cache (`tick274/pull-universe-fast.sh`) still took 53 min. The cached `tickNNN/pull.sh` takes ~4–6 min.
-A clean tick runs ~20–30 min end to end.
+**Pull rule RETIRED per operator order 2026-12-11:** the cached `tickNNN/pull.sh` + `lo-cache.json` override of
+SKILL.md is removed. The pull step (step 2 below) is exactly the SKILL.md command (stock `scripts/pull-universe.sh` through the gate
+cache). History: the override existed because the stock script's step 1b called `ncl cost-cap status` once per
+gh-issue session (~1.2–2 s × ~4,100 sessions ≈ 80 min–2.4 h) with no outbound cache (ticks 257, 272, 273, 274
+each lost 4–35 min; `tick274/pull-universe-fast.sh` still took 53 min; the cached pull took ~4–6 min). The
+operator's 12-11 facts retired both halves of that premise: (1) the stock pull through the gate cache takes
+**9–23 s** (`.supervise-gate/history.log`), so the cost premise is dead; and (2) the private lo-cache was a
+correctness bug, not a wash — tick 482's cached-pull scan gave action=none for all 12 gate nudge flags
+(read-only-role 6, pr-open 4, human-owned:advisory 2), but the gate's pull (`.supervise-gate/last/payload.json`)
+shows a failed turn (a provider-failure outbound from 2026-11-16) on 10 of those 12 chains. lo-cache carried old
+last-outbound values forward, so those failures never reached the tick's payload. **The gate flags were REAL, not
+phantom** — the ticks-456–482 "gate-vs-full-scan phantom" readings (helper history, false-positives-timing) were
+WRONG; the defect was the tick's private pull, not the gate. The downstream helper pipeline below
+(prfix/botbind/apply_disp → scan → render) is unchanged; it operates on the pull's payload files by name. The
+refetch helpers are removed: they existed to repair/replace last-outbound fields, which the gate-cache pull owns.
+**First post-retirement tick 483 (12-11 13:00Z) confirmed it in practice:** 12 genuine must-nudge chains surfaced
+(board flags `sent_nudges 2 != must_nudge 12` — the supervisor session owns the remaining sends/dispositions),
+and chain totals re-baselined to 2,239 total / 1,146 active (stock-pull accounting differs from the cached pull's
+2,720 / 1,236 at tick 482). Boards now carry real nudges; the ticks-456–482 "all flags are phantoms" prior is dead.
 
 Companion pages:
 - [[orchestrator/supervise-tick-pull-pitfalls.md]] — pull/cache, state, CI-cell, GitHub-API and worktree-GC pitfalls.
@@ -30,18 +43,20 @@ what regrew this page to 15 KB by tick 290 and 17 KB by tick 383.
 1. New `tickNNN/` dir. Fetch inputs once, **serially** (concurrent `ncl` → "database is locked"):
    `ncl sessions list --limit 20000 --json > sessions.json` (**`--limit 10000` truncation is LIVE since tick 461, 12-09**: the list returned exactly 10,000 rows against a real total of 11,465, silently dropping 1,465 sessions incl. gh-issue chains — assert the row count is below the limit), `ncl groups list --json > groups.json`,
    `ncl cost-cap stopped --json > stopped.json`.
-2. Copy helpers (`*.py *.sh`, plus `escalate-list.json`, `art-override.json` AND `disp-overrides.json` + `notes.json` + `nudged.json` (reset to `[]` after copying) + `real-updates.json` (recompute, see step 7) — apply_disp.py **crashes** without disp-overrides.json, tick 375) + **`prev-la-blind.json`** (blind.py/moved.py need it and the `*.py *.sh` glob does NOT match it, tick 461; if missing, rebuild `{id:last_active}` from the previous tick's `sessions2.json`) + **`prev-sessions2.json`** (runstop.py needs it — copy the previous tick's `sessions2.json`, tick 470)    from the latest tick dir (**latest: `/workspace/agent/tick479/`**; per-tick changes: [[orchestrator/supervise-tick-helper-history.md]]) and `sed` every `tickNNN` path. Also reset the hardcoded `since=` in `killed.py`/`budget.py`/`rl429.py` to the previous tick's start — it is a date, not a tick path, so the `sed` misses it. **Reset `disp-overrides.json` to `{}`** — the copy holds last tick's overrides, and `apply_disp.py` would silently re-apply them (tick 300).
+2. Copy helpers (`*.py *.sh` — **but EXCLUDE the retired pull artifacts `pull.sh`/`run-pull.sh`/`lo-cache.json`/`prev-la.json` if the source dir still has them** (2026-12-11); the pull is the stock SKILL.md command below, not a copied script — **and EXCLUDE `scan.py`/`worktree-gc.py`: those two are REGISTRY scripts — copy them fresh from `.agents/skills/supervise-issues/scripts/` every tick, never inherit them from the previous tick dir** (tick 484, 2026-12-11: the inherited scan.py predated the registry's `last_turn_failed` check and read all 10 gate-flagged failed-turn chains as action=none on byte-identical payload rows — the tick silently disagreed with the gate; re-copying the registry scan.py restored must_nudge=10) — , plus `escalate-list.json`, `art-override.json` AND `disp-overrides.json` + `notes.json` + `nudged.json` (reset to `[]` after copying) + `real-updates.json` (recompute, see step 7) — apply_disp.py **crashes** without disp-overrides.json, tick 375) + **`prev-la-blind.json`** (blind.py/moved.py need it and the `*.py *.sh` glob does NOT match it, tick 461; if missing, rebuild `{id:last_active}` from the previous tick's `sessions2.json`) + **`prev-sessions2.json`** (runstop.py needs it — copy the previous tick's `sessions2.json`, tick 470)    from the latest tick dir (**latest: `/workspace/agent/tick483/`**; per-tick changes: [[orchestrator/supervise-tick-helper-history.md]]) and `sed` every `tickNNN` path. Also reset the hardcoded `since=` in `killed.py`/`budget.py`/`rl429.py` to the previous tick's start — it is a date, not a tick path, so the `sed` misses it. **Reset `disp-overrides.json` to `{}`** — the copy holds last tick's overrides, and `apply_disp.py` would silently re-apply them (tick 300).
    - **Before starting, check the real tick number** — `grep -n "^## Tick" reports/issue-chain-tracker.md | tail -1` — not the dir name: a pre-staged dir can turn out to BE the previous tick (tick 382 needed a mid-tick `mv tick381 tick382` + repoint of `supervisor-state.pre-tickNNN.json` and board274.py, which hardcodes the previous tick's pre-state path).
    - **Pre-tick state = the previous tick's FINAL saved state (since tick 341):** copy `memory/supervisor-state.json`, NOT the previous tick's `scan-out3.json` `state` key — sibling Main sessions edit it mid-hour — and diff value fields to confirm which is fresher (`state-final.json` is no longer written).
-   `board274.py` hardcodes `supervisor-state.pre-tickNNN.json`; repoint `titles.py` to payload5.json.
-   Build `lo-cache.json` from the **previous `payload3.json`** (not payload1, so last tick's re-fetch fixes carry
-   forward) and `prev-la.json` from the previous `sessions.json`. Run `pull.sh` with env
-   `SESSIONS_FILE GROUPS_FILE STOPPED_FILE LO_CACHE PREV_LA` and args `--state supervisor-state.pre-tickNNN.json --include-closed > payload1.json 2> pull.err`
-   (lo-cache = `{key:{ts,text,sess}}` from prev payload3 chains — **include EVERY chain, also `ts: null` ones (tick 375 recurrence: a null-filtered cache made the pull run ~2 s/chain, 440/2551 in 15 min before a timeout; the all-chains cache finishes in ~3 min)** — `ts`/`text`/`sess` come from each chain's `our_last_outbound`/`last_outbound_text`/**`sessions`** fields (a wrong field name gives empty `sess` and silently disables the cache); prev-la = `{sid:last_active}` from prev `sessions2.json`); it reuses `our_last_outbound`/`last_outbound_text` for any
-   chain whose session set and per-session `last_active` are unchanged (typically ~15 of ~4,200 sessions change).
-   Its cost result uses the dashboard's own predicate, so it is exact.
-3. On payload1: `refetch_lo.py payload1.json payload1b.json` + `refetch_none.py payload1b.json payload1c.json`
-   (retrying, 90 s timeout; both need the output arg), then normalize naive `YYYY-MM-DD HH:MM:SS` stamps to ISO `Z`.
+    `board274.py` hardcodes `supervisor-state.pre-tickNNN.json`; repoint `titles.py` to payload5.json.
+    **Pull (per operator 2026-12-11, exactly the SKILL.md command):**
+    `flock .supervise-gate/lock bash scripts/pull-universe.sh --state memory/supervisor-state.json --cache-dir .supervise-gate/cache > payload.json`
+    then `cp payload.json payload1.json` so the downstream helpers keep their payload1→payload2→… names. The
+    cached `tickNNN/pull.sh` + `lo-cache.json`/`prev-la.json` fast pull is RETIRED — never resurrect it without an
+    explicit operator reversal. The pull runs through the hourly gate's cache under the gate's lock (9–23 s
+    measured, `.supervise-gate/history.log`), so the tick scans the same data the gate flagged. No tick-side
+    cache of last outbounds: that is what hid the 2026-11-16 failed-turn outbounds from ticks 456–482.
+3. **(Removed 2026-12-11 with the retired pull.)** `refetch_lo.py`/`refetch_none.py` are gone — they repaired or
+   replaced last-outbound fields, which the gate-cache pull now owns. No post-pull helper may replace
+   last-outbound fields; helpers that only read the payload (prfix/botbind/apply_disp below) are unaffected.
 4. `prfix.py payload1.json payload2.json` (live `fix/issue-N` PR over a CLOSED first cross-ref) →
    `botprs.py` + **`botbind.py payload2.json payload2b.json`** (bind via closingIssuesReferences; not optional — without
    it `dev/slangpy-fixer/*` and reused `fix/issue-<other>` branches read as fixer-owned with no PR) →

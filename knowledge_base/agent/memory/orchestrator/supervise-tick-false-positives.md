@@ -21,8 +21,9 @@ The shapes, by subtopic:
   bubbles: silent Main-only sessions parked by design, `<internal>`-only holds, side-finding bursts, sibling
   mid-fan-out.
 - [[orchestrator/supervise-tick-false-positives-timing.md]] — pull-vs-scan timing windows, in-place comment edits,
-  mid-turn fixers, bookkeeping noise (babysitter sweeps, re-triage batches, stale `ci_failed` webhooks), and the
-  gate's pre-botbind phantom-nudge pattern.
+  mid-turn fixers, bookkeeping noise (babysitter sweeps, re-triage batches, stale `ci_failed` webhooks).
+  (2026-12-11 correction: the "gate's pre-botbind phantom-nudge pattern" was WRONG — the gate flags were real,
+  hidden from the tick by its retired private lo-cache pull; see the timing page's correction note.)
 - [[orchestrator/supervise-tick-false-positives-disposition-tokens.md]] — the disposition token itself is the bug:
   unrecognized prefixes (`parked:`, free text, `watch:`/`handed-off:`), rewrites dropping the token, one-shot
   re-check lifecycle.

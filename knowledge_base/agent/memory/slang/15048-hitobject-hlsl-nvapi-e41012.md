@@ -1,0 +1,17 @@
+---
+type: chain
+title: "#15048 HitObject requires hlsl_nvapi capability on HLSL even with native DXR HitObject (E41012)"
+description: Capability-inference bug — abstract `ser` disjunction unions hlsl_nvapi + ser_hlsl_native into one atomSet; E41012 names the sibling not passed. TRIAGED + PARKED 12-11.
+---
+
+# #15048 HitObject spurious hlsl_nvapi E41012 on native DXR path
+
+- **State:** TRIAGED + PARKED (2026-12-11). Waiting on a maintainer fix request (`bot-fix` / `@nv-slang-bot fix`); triage comment 7614687225 frames the Approach A/B decision for maintainers. No re-check timer — the fix request arrives as a webhook.
+- **Reporter:** skallweitNV (RTG + Type=Bug pre-set by reporter, untouched); bot applied `reproduced`. bug/medium/frontend (capability inference)/P2. Not a duplicate — same root family as #11997, sibling of #14988 (this issue is the E41012 split-out offered in #11997).
+- **Repro:** verbatim on master 986e2f3d8 — all 4 rows exact, minimal = IsNop-only; emitted HLSL confirmed native `dx::HitObject`, zero NVAPI calls. Warning is benign here: the implicit upgrade did NOT flip `__target_switch` selection or codegen.
+- **Root cause (triager finding, two rounds, probe-verified):** abstract `ser` (capdef:1442 = `raytracing + GL_EXT… | ser_nvapi | ser_dxr | cuda`) has its disjunction branches union-flattened into the single per-stage atomSet (`addUnexpandedCapabilites`, slang-capability.cpp:~519); CapabilitySet buckets by one of only 11 BASE targets, so the whole hlsl family (hlsl_nvapi, _sm_x_y, ser_hlsl_native) shares ONE `hlsl` bucket, and stacked `[require]`s union within it. The representation cannot express "hlsl_nvapi+ser_nvapi XOR hlsl+ser_dxr". `validateEntryPointCapabilities` (slang-check-shader.cpp:~2039) `calcSubtract` then names the sibling atom not passed. Deeper MakeNop probes: the leak is the FIRST arg `nvapi` itself + per-bucket union of stacked requires — **no meta-file require-line edit fixes both compile directions** (probe-proven; split-entry MakeNop/Invoke pattern does NOT generalize).
+- **Solution space:** A (recommended) — sibling-branch filtering in the E41012 added-atom computation (slang-check-shader.cpp:~2039), extends the #9777 capdef-derivation precedent, ~60-100 LOC + tests, single PR. B — disjunction-preserving CapabilitySet (systemic, >100 LOC, belongs to #11997 design). C — per-intrinsic require re-gating RULED OUT (probes).
+- **Files:** source/slang/slang-check-shader.cpp:~2039 · source/slang/slang-capability.cpp:~519 + slang-capability.h:78-83 · source/slang/slang-capabilities.capdef:1442. ABI choice is emit-time: slang-emit-hlsl.cpp:2017-2048 (`NvHitObject` iff targetCaps imply `hlsl_nvapi`, else `dx::HitObject` iff `_sm_6_9`).
+- **Prior precedent:** #9777 (7567e66a5) made `spvShaderInvocationReorderNV` DERIVE from EXT so the sibling atom is implied away; regression test tests/language-feature/capability/alternative-vendor-capability-warning.slang.
+- **Triager probes:** /workspace/agent/scratch/capprobe/ on the triager's container (nop1.slang, nopA-D.slang) — user-level MakeNop replicas proving the symmetric leak.
+- **On a fix request:** dispatch slang-fixer with the triage memo ([triage-15048.md](triage-memos/triage-15048.md)) — solution brief is ready to forward; Approach A only if maintainers pick it, coordinate with #11997 if they pick B. Issue comment 7614687225 was PATCHed in place to the refined analysis (require-split explicitly ruled out up front).
