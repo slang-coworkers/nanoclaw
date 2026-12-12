@@ -26,6 +26,7 @@ import {
   withCloneClaudeMdInstructions,
 } from './opencode-config.js';
 import { buildDeliverySentences } from '../compact-instructions.js';
+import { TURN_TIMEOUT_MS as CRITIC_CALL_TIMEOUT_MS } from '../codex-mcp-bridge.js';
 import type { ResolvedRuntimeConfiguration } from '../provider-contracts/registry.js';
 import { getTaskSeriesId } from '../db/session-routing.js';
 import { getAllDestinations } from '../destinations.js';
@@ -54,13 +55,17 @@ function log(msg: string): void {
 
 /**
  * In-turn watchdog defaults (see the two tiers in `query()`). Env overrides:
- * `OPENCODE_STREAM_SILENCE_MS` and `OPENCODE_IDLE_TIMEOUT_MS`. The server
- * heartbeats every 10 s, so 60 s of total silence is six missed beats; the
- * activity budget is generous because a single tool call (a long build, a
- * browser session) legitimately streams nothing for many minutes.
+ * `OPENCODE_STREAM_SILENCE_MS`, `OPENCODE_IDLE_TIMEOUT_MS` and
+ * `OPENCODE_TOOL_TIMEOUT_MS`. The server heartbeats every 10 s, so 60 s of
+ * total silence is six missed beats; the activity budget is generous because a
+ * single tool call (a long build, a browser session) legitimately streams
+ * nothing for many minutes. A running tool call gets longer: the longest, a
+ * codex critique, ends by CRITIC_CALL_TIMEOUT_MS, and one more minute lets its
+ * error reach the agent before this watchdog ends the turn.
  */
 const DEFAULT_STREAM_SILENCE_MS = 60_000;
 const DEFAULT_IDLE_TIMEOUT_MS = 900_000;
+const DEFAULT_TOOL_TIMEOUT_MS = CRITIC_CALL_TIMEOUT_MS + 60_000;
 
 const AGENT_DIR = '/workspace/agent';
 
@@ -712,6 +717,7 @@ export class OpenCodeProvider implements AgentProvider {
               signal: abort.signal,
               silenceMs: positiveIntegerEnv('OPENCODE_STREAM_SILENCE_MS', DEFAULT_STREAM_SILENCE_MS),
               idleMs: positiveIntegerEnv('OPENCODE_IDLE_TIMEOUT_MS', DEFAULT_IDLE_TIMEOUT_MS),
+              toolMs: positiveIntegerEnv('OPENCODE_TOOL_TIMEOUT_MS', DEFAULT_TOOL_TIMEOUT_MS),
               discard: () => {
                 discardDeadSharedRuntime(runtime);
                 runtime.streamRelease?.();

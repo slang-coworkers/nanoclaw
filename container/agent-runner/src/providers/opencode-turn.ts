@@ -126,6 +126,19 @@ export class OpenCodeEventPump {
   }
 }
 
+/**
+ * Return the id of the tool call `part` and whether it is running, or undefined
+ * when `part` is not a tool call. OpenCode sends no event while a tool runs; an
+ * MCP tool's progress notifications stay inside its MCP client. So the turn
+ * reads a running tool call as work in progress, and gives it the tool budget
+ * (`toolMs`) instead of the idle budget.
+ */
+function runningToolCall(part: unknown): { id: string; running: boolean } | undefined {
+  const p = part as { id?: unknown; type?: unknown; state?: { status?: unknown } } | undefined;
+  if (p?.type !== 'tool' || typeof p.id !== 'string') return undefined;
+  return { id: p.id, running: p.state?.status === 'running' };
+}
+
 const turns = new WeakMap<object, Promise<void>>();
 
 /** The native server joins concurrent calls to one run; queue them here instead. */
@@ -213,6 +226,8 @@ export async function* executeOpenCodeTurn(options: {
   signal: AbortSignal;
   silenceMs: number;
   idleMs: number;
+  /** The idle budget while a tool call runs, when longer than `idleMs` (see runningToolCall). */
+  toolMs?: number;
   prepare?(): void | Promise<void>;
   discard(): void;
 }): AsyncGenerator<
@@ -229,6 +244,8 @@ export async function* executeOpenCodeTurn(options: {
   let failure: Error | undefined;
   let activity = false;
   let lastActivityAt = Date.now();
+  const runningTools = new Set<string>();
+  const idleBudget = () => (runningTools.size > 0 ? Math.max(options.idleMs, options.toolMs ?? 0) : options.idleMs);
   let wake: (() => void) | undefined;
   const fail = (error: Error) => {
     failure ??= error;
@@ -246,6 +263,9 @@ export async function* executeOpenCodeTurn(options: {
     // an independent limit that can cut off a recoverable native request.
     // Only the synchronous response determines whether this turn succeeded.
     if (event.type === 'session.idle' || event.type === 'session.error') return;
+    const tool = event.type === 'message.part.updated' ? runningToolCall(properties.part) : undefined;
+    if (tool?.running) runningTools.add(tool.id);
+    else if (tool) runningTools.delete(tool.id);
     activity = true;
     lastActivityAt = Date.now();
     wake?.();
@@ -255,8 +275,8 @@ export async function* executeOpenCodeTurn(options: {
       if (Date.now() - pump.lastEventAt >= options.silenceMs) {
         streamSilent = true;
         fail(new Error(`OpenCode event stream silent for ${options.silenceMs}ms; server dropped`));
-      } else if (Date.now() - lastActivityAt >= options.idleMs) {
-        fail(new Error(`OpenCode turn produced no activity for ${options.idleMs}ms; aborted`));
+      } else if (Date.now() - lastActivityAt >= idleBudget()) {
+        fail(new Error(`OpenCode turn produced no activity for ${idleBudget()}ms; aborted`));
       }
     },
     Math.min(5000, options.silenceMs, options.idleMs),

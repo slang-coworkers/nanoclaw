@@ -985,7 +985,7 @@ describe('abort and watchdog', () => {
 
   describe('with short watchdog budgets', () => {
     const saved: Record<string, string | undefined> = {};
-    const KEYS = ['OPENCODE_IDLE_TIMEOUT_MS', 'OPENCODE_STREAM_SILENCE_MS'] as const;
+    const KEYS = ['OPENCODE_IDLE_TIMEOUT_MS', 'OPENCODE_STREAM_SILENCE_MS', 'OPENCODE_TOOL_TIMEOUT_MS'] as const;
     beforeEach(() => {
       for (const k of KEYS) saved[k] = process.env[k];
     });
@@ -1031,6 +1031,65 @@ describe('abort and watchdog', () => {
 
       await expect(runOneTurn(provider)).rejects.toThrow('OpenCode event stream silent for 150ms');
       expect(server.proc.kill).toHaveBeenCalledTimes(1);
+      expect(server.abort).toHaveBeenCalledTimes(1);
+    });
+
+    /** A tool-call part event for `sid`, as OpenCode sends it when the call starts and when it ends. */
+    const toolPart = (sid: string, status: 'running' | 'completed'): Ev => ({
+      type: 'message.part.updated',
+      properties: {
+        part: {
+          id: 'prt_tool',
+          type: 'tool',
+          tool: 'codex_codex',
+          sessionID: sid,
+          messageID: 'msg_tool',
+          state: { status },
+        },
+      },
+    });
+
+    // On prod a critic call is one MCP tool call that runs for 5 to 30 minutes,
+    // and OpenCode sends no event while it runs: the idle budget (15 min) ended
+    // the whole turn at exactly 15:00 into a working critique.
+    it('activity tier: a running tool call gets the tool budget, not the idle budget', async () => {
+      process.env.OPENCODE_STREAM_SILENCE_MS = '10000';
+      process.env.OPENCODE_IDLE_TIMEOUT_MS = '100';
+      process.env.OPENCODE_TOOL_TIMEOUT_MS = '10000';
+      const server = fakeServer((sid) => {
+        server.push([toolPart(sid, 'running')]);
+        let ticks = 0;
+        const beat = setInterval(() => {
+          server.push([{ type: 'server.heartbeat', properties: {} }]);
+          ticks += 1;
+          if (ticks >= 12) {
+            clearInterval(beat);
+            server.push([toolPart(sid, 'completed')]);
+            server.reply(sid, 'done after a long critique');
+          }
+        }, 40);
+      });
+      installDeps([server]);
+      const provider = newProvider();
+
+      const events = await runOneTurn(provider);
+      expect(resultText(events)).toEqual(['done after a long critique']);
+      expect(server.abort).not.toHaveBeenCalled();
+    });
+
+    it('activity tier: a tool call silent past the tool budget still aborts the turn', async () => {
+      process.env.OPENCODE_STREAM_SILENCE_MS = '10000';
+      process.env.OPENCODE_IDLE_TIMEOUT_MS = '100';
+      process.env.OPENCODE_TOOL_TIMEOUT_MS = '300';
+      const server = fakeServer((sid) => {
+        server.push([toolPart(sid, 'running')]);
+        const beat = setInterval(() => server.push([{ type: 'server.heartbeat', properties: {} }]), 40);
+        setTimeout(() => clearInterval(beat), 2000);
+      });
+      installDeps([server]);
+      const provider = newProvider();
+
+      await expect(runOneTurn(provider)).rejects.toThrow('OpenCode turn produced no activity for 300ms; aborted');
       expect(server.abort).toHaveBeenCalledTimes(1);
     });
 
