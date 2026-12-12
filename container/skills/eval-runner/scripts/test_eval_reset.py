@@ -137,6 +137,23 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(git(self.slang, "branch", "--format=%(refname:short)").split(), ["master"])
         self.assertEqual(er.workspace_leftovers(self.group, GID, self.shared, self.claude), [])
 
+    def test_reset_deletes_build_trees_and_moves_the_rest(self):
+        # A trial's Slang build is output its commits can make again, so it is not kept.
+        wt = os.path.join(self.group, "wt-slang-pr-1-r1")
+        write_file(os.path.join(wt, "a.c"), "x")
+        write_file(os.path.join(wt, "build", "CMakeCache.txt"), "cache")
+        write_file(os.path.join(wt, "build", "Debug", "lib", "libslang.so"), "x")
+        write_file(os.path.join(wt, "external", "dep", "build", "CMakeCache.txt"), "cache")
+        quarantine = os.path.join(self.root, "q")
+        rc, out = self.run_reset("--reset", "--quarantine", quarantine)
+        self.assertEqual(rc, 0, out)
+        moved = os.path.join(quarantine, "groups", FOLDER, "wt-slang-pr-1-r1")
+        self.assertTrue(os.path.isfile(os.path.join(moved, "a.c")))
+        self.assertFalse(os.path.exists(os.path.join(moved, "build")))
+        self.assertFalse(os.path.exists(os.path.join(moved, "external", "dep", "build")))
+        self.assertFalse(os.path.exists(wt))
+        self.assertEqual(er.reset_stamp(self.group)["build_trees_dropped"], 2)
+
     def test_reset_fails_when_a_branch_cannot_be_deleted(self):
         # A worktree outside the group folder is not moved, so its branch stays checked out.
         outside = tempfile.mkdtemp(prefix="wt-outside.")
