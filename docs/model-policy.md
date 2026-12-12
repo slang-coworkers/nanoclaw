@@ -11,7 +11,7 @@ Each coworker uses up to four models. You can set each one for one group, and yo
 
 A Claude group uses one setting for its small model and its router.
 
-An OpenCode group whose `main` model is `nvidia/moonshotai/kimi-k3.1-pro` gets `nvidia/moonshotai/kimi-k3` as its fallback (`OPENCODE_FALLBACK_MODEL`). When the main model still returns a retryable error (a 429 at capacity) after OpenCode's own retries, the turn moves to the fallback at once; the next turn starts on the main model again. OpenCode has no fallback setting of its own, so the runner makes the move.
+An OpenCode group whose `main` model is `nvidia/zai-org/glm-5.3` or `nvidia/moonshotai/kimi-k3.1-pro` gets `nvidia/moonshotai/kimi-k3` as its fallback (`OPENCODE_FALLBACK_MODEL`). When the main model still returns a retryable error (a 429 at capacity, a 529 overload) after OpenCode's own retries, the turn moves to the fallback at once; the next turn starts on the main model again. OpenCode has no fallback setting of its own, so the runner makes the move.
 
 ## The install default
 
