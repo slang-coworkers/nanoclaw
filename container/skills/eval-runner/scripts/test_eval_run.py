@@ -733,6 +733,32 @@ class JobTest(unittest.TestCase):
         self.assertIn("slang-2#r2", html_text)
         self.assertIn("claude-fable-5-1", html_text)
 
+    def test_the_runner_touches_the_heartbeat_before_every_poll_wait(self):
+        write_task(self.bank, "slang-1", "triage", timeout=50)
+        tasks = er.load_bank(self.bank, "triage")
+        beats, sleeps = [], []
+
+        def sleep(s):
+            sleeps.append(len(beats))
+            self.clock.sleep(s)
+        job = er.EvalJob(self.cfg(repeats=1), tasks, FakeDispatcher(), er.Budget(300.0, lambda s: None, 1.5),
+                         clock=self.clock, sleep=sleep, heartbeat=lambda: beats.append(self.clock.t))
+        self.assertEqual(job.run_all()[0].status, er.TIMEOUT)
+        # A trial without an answer is polled until its timeout; each wait follows a fresh beat.
+        self.assertGreater(len(sleeps), 1)
+        self.assertEqual(sleeps, list(range(1, len(sleeps) + 1)))
+
+    def test_touch_container_heartbeat_refreshes_an_existing_file_only(self):
+        d = tempfile.mkdtemp(prefix="hb.")
+        self.addCleanup(shutil.rmtree, d, True)
+        hb = os.path.join(d, ".heartbeat")
+        er.touch_container_heartbeat(hb)
+        self.assertFalse(os.path.exists(hb))
+        open(hb, "w").close()
+        os.utime(hb, (1, 1))
+        er.touch_container_heartbeat(hb)
+        self.assertGreater(os.path.getmtime(hb), 1)
+
     def test_an_answer_written_before_dispatch_is_not_this_trials_answer(self):
         write_task(self.bank, "slang-1", "triage", timeout=50)
         tasks = er.load_bank(self.bank, "triage")
