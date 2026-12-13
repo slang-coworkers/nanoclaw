@@ -16,6 +16,7 @@ import {
   markBounced,
   markFailed,
   markScriptSkipped,
+  getMessageIn,
   getMessageInBySeq,
   isControlRow,
   type MessageInRow,
@@ -171,12 +172,13 @@ export function idleEndLimit(
 // A scheduled task run whose provider turn dies on a KNOWN transient error
 // (stream stall, gateway 5xx, connection reset) is bounced so the host reclaims
 // the claim and the row is polled again, instead of being acked complete with
-// the error text as its run log. Bounded per row for the life of this runner.
+// the error text as its run log. Bounded by the row's own `tries`, which the
+// host bumps on each re-arm (TASK_BOUNCE_MAX_TRIES in src/reconcile-session.ts),
+// because every retry runs in a fresh container.
 const TASK_BOUNCE_MAX_TRIES = 3;
 // Stop-hook continuations of one user message. gate-explain-on-stop.sh blocks
 // once (it honours stop_hook_active); the cap stops a hook that never does.
 const MAX_STOP_HOOK_ROUNDS = 3;
-const taskBounceCounts = new Map<string, number>();
 
 /**
  * Number of consecutive driver-classified read failures after which the
@@ -4866,11 +4868,11 @@ export async function processQuery(
           event.isError === true && !!errorNotice && (routing.channelType === 'agent' || isTaskTurn);
         const bounceClass = bounceEligible && errorNotice ? classifyTurnError(errorNotice) : 'permanent';
         // Task runs bounce only on KNOWN transient signatures (never 'unknown'),
-        // and at most TASK_BOUNCE_MAX_TRIES times per row while this runner lives;
-        // after that the error is logged as the run's result as before. Prod
+        // and at most TASK_BOUNCE_MAX_TRIES times per row; after that the error
+        // is logged as the run's result as before. Prod
         // 2026-09-09: a stream stall ("The response stopped arriving") ended a
         // wiki fold after 4 minutes and the fire was acked complete, no retry.
-        const taskTries = isTaskTurn ? Math.max(0, ...initialBatchIds.map((id) => taskBounceCounts.get(id) ?? 0)) : 0;
+        const taskTries = isTaskTurn ? Math.max(0, ...initialBatchIds.map((id) => getMessageIn(id)?.tries ?? 0)) : 0;
         const taskBounce = isTaskTurn && bounceClass === 'transient' && taskTries < TASK_BOUNCE_MAX_TRIES;
         if (
           bounceEligible &&
@@ -4883,7 +4885,6 @@ export async function processQuery(
           bouncedIds.push(...initialBatchIds);
           bounced = true;
           if (isTaskTurn) {
-            for (const id of initialBatchIds) taskBounceCounts.set(id, taskTries + 1);
             log(
               `task-run transient bounce (try ${taskTries + 1}/${TASK_BOUNCE_MAX_TRIES}) — row left pending for retry: ` +
                 errorNotice.slice(0, 80),
