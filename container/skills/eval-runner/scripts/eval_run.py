@@ -1269,6 +1269,22 @@ class JobConfig:
     head_settle_sec: int = DEFAULT_HEAD_SETTLE_SEC
 
 
+def touch_container_heartbeat(path: str | None = None) -> None:
+    """Set the modification time of the container heartbeat file to now, when the file exists.
+
+    The runner runs detached inside the driver's container. The host stops a container whose
+    heartbeat is 3 hours old, and the agent touches the heartbeat only while its turn runs. If
+    the driver's turn ends early, for example on an inference API error, the host stops the
+    container 3 hours later and the runner with it, in the middle of the job. The poll loop is
+    the container's real work, so the runner touches the heartbeat each poll. A runner that
+    hangs stops touching it, and the host still stops the container. Outside a container
+    there is no heartbeat file, and nothing is created."""
+    try:
+        os.utime(path or os.environ.get("NANOCLAW_HEARTBEAT_PATH") or "/workspace/.heartbeat")
+    except OSError:
+        pass
+
+
 class EvalJob:
     """One job: dispatch up to `concurrency` trials at a time, poll, score, write.
 
@@ -1285,8 +1301,10 @@ class EvalJob:
                  clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
                  log: Callable[[str], None] | None = None, attempts: dict[str, int] | None = None,
                  frozen: dict | None = None, pairs: list[tuple[Task, int]] | None = None,
-                 resumed: list[dict] | None = None, guard: Callable[[], str | None] | None = None):
+                 resumed: list[dict] | None = None, guard: Callable[[], str | None] | None = None,
+                 heartbeat: Callable[[], None] = touch_container_heartbeat):
         self.cfg = cfg
+        self.heartbeat = heartbeat
         self.tasks = tasks
         self.dispatcher = dispatcher
         self.budget = budget
@@ -1361,6 +1379,7 @@ class EvalJob:
                     in_flight.append((task, trial))
             if not in_flight:
                 continue
+            self.heartbeat()
             self.sleep(self.cfg.poll_interval_sec)
             in_flight = [(task, trial) for task, trial in in_flight if not self._poll(task, trial)]
         self.finished_at = self.clock()

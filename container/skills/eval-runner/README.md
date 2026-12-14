@@ -134,7 +134,9 @@ can read it: the workspace leftovers the runner checks (`LEFTOVER_GLOBS`), Claud
 state in `data/v2-sessions/<group id>/.claude-shared` (`CLAUDE_STATE_GLOBS`: transcripts,
 task lists, plans, file history, shell snapshots, `.claude.json` backups) and the shared
 learnings the eval group wrote. Extra branches of its checkouts go into a bundle, tracked
-changes into a patch, untracked files are moved. It then drops the `memory/index.md` lines
+changes into a patch, untracked files are moved. CMake build trees (a folder holding
+`CMakeCache.txt`) are deleted rather than moved: a fixer job builds 5 to 8 GB per trial, and
+its commits can make that output again. It then drops the `memory/index.md` lines
 that name a note no longer in `memory/` (the original goes to the quarantine), because a
 trial reads the index first. It writes `.eval-reset.json`, which the runner requires
 before a new job. No container of the group, found by the host's `nanoclaw-group-folder`
