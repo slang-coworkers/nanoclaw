@@ -86,6 +86,9 @@ python3 /home/node/.claude/skills/eval-runner/scripts/eval_run.py \
   on drafts); the upstream workflows the fork also carries are ignored because they skip
   drafts, want labels, or need runners the fork does not have. The bank's fixer verifier
   needs a Slang Release build that this container does not have.
+  The score is the verdict of the PR head the agent finished with: the runner re-reads the PR
+  on every poll and scores a head's verdict once it has stood for `--head-settle-sec`
+  (default 1800) or the task's time is up, so a fix pushed after a red run counts.
 - `--repeats` defaults to 3 for triage and reply and 2 for fixer and review. Every repeat is an independent
   one-shot task with its own session and answer directory; never set it to 1 for a job
   whose numbers you intend to compare.
