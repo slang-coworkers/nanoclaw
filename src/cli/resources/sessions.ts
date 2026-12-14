@@ -5,6 +5,7 @@ import {
   type HistoryRow,
 } from '../../modules/cross-session-context/index.js';
 import { registerResource } from '../crud.js';
+import { replayFailedTurns } from '../replay-failed-turns.js';
 import { readSessionMessages, type ReadOpts } from '../session-messages.js';
 import { formatSessionPin, pinSessionProvider, presentSessionProviders } from '../session-provider-pin.js';
 
@@ -115,6 +116,26 @@ registerResource({
         },
       ],
       handler: async (args) => readSessionMessages(args as unknown as ReadOpts),
+    },
+    'replay-failed': {
+      access: 'approval',
+      hostOnly: true,
+      description:
+        'Re-arm webhook and chat turns that failed since --since, so their sessions run them again.\n\n' +
+        'A provider outage fails every such turn it reaches, and nothing retries them. Dry run unless ' +
+        '--apply. Fires of a recurring series stay failed, because the series has already moved on. A ' +
+        'session whose container is running is listed as deferred and left alone: run the verb again ' +
+        'after the container stops.',
+      examples: [
+        '# What an outage since 09:00 UTC failed:\nncl sessions replay-failed --since 2026-12-12T09:00Z',
+        '# Replay them for one group:\nncl sessions replay-failed --since 2026-12-12T09:00Z --group main --apply',
+      ],
+      args: [
+        { name: 'since', type: 'string', description: 'ISO time: turns that arrived at or after it.', required: true },
+        { name: 'group', type: 'string', description: 'Agent group folder or id. Default: every group.' },
+        { name: 'apply', type: 'boolean', description: 'Re-arm the turns. Default false (dry run).' },
+      ],
+      handler: async (args) => replayFailedTurns(args),
     },
     history: {
       access: 'open',

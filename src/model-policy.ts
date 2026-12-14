@@ -106,11 +106,13 @@ const OPEN_WEIGHTS_PREFIXES = [
 ];
 
 // The model an OpenCode turn moves to when its main model still returns a
-// retryable error (a 429 at capacity) after OpenCode's own retries (operator
-// decision, 2026-12-08: Kimi K3 backs Kimi K3.1 Pro). Keyed by the endpoint id;
-// the OpenCode provider prefix of the main model is kept.
+// retryable error (a 429 at capacity, a 529 overload) after OpenCode's own
+// retries. Kimi K3 backs both open-weights main models: it is the critic model,
+// so every open-weights group already reaches it. Keyed by the endpoint id; the
+// OpenCode provider prefix of the main model is kept.
 const OPENCODE_FALLBACKS: Record<string, string> = {
   'nvidia/moonshotai/kimi-k3.1-pro': 'nvidia/moonshotai/kimi-k3',
+  'nvidia/zai-org/glm-5.3': 'nvidia/moonshotai/kimi-k3',
 };
 
 /**
