@@ -40,6 +40,7 @@ import { touchHeartbeat } from './heartbeat.js';
 import { getAgentMailbox } from './mailbox/index.js';
 import {
   clearContinuation,
+  getContinuation,
   getContinuationAgeMs,
   clearCurrentReplyRoute,
   migrateLegacyContinuation,
@@ -3876,6 +3877,13 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
       const errMsg = err instanceof Error ? err.message : String(err);
       log(`Query error: ${err instanceof Error ? (err.stack ?? err.message) : errMsg}`);
 
+      // A query stores its session at init. One that started a new session
+      // and then failed must not leave the loop on the session before it:
+      // the next query would resume that one (for Claude, a chat that a
+      // fresh start had just left behind).
+      const stored = getContinuation(config.providerName);
+      if (stored && stored !== continuation) continuation = stored;
+
       // Stale/corrupt continuation recovery: ask the provider whether
       // this error means the stored continuation is unusable, and clear
       // it so the next attempt starts fresh.
@@ -4570,6 +4578,10 @@ export async function processQuery(
 
         // Accumulated context must not engage a warm query by itself.
         if (!newMessages.some((m) => m.trigger === 1)) return;
+
+        // A closed query takes no more input. Leave the rows unclaimed so the
+        // next query takes them at once, not after the host's claim sweep.
+        if (query.closed) return;
 
         // A follow-up for a provider that ends its query on one (#1360 review,
         // BLOCKER; Codex, OpenCode, Pi): never push external work into its
