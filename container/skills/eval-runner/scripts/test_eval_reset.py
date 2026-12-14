@@ -137,6 +137,15 @@ class ResetTest(unittest.TestCase):
         self.assertEqual(git(self.slang, "branch", "--format=%(refname:short)").split(), ["master"])
         self.assertEqual(er.workspace_leftovers(self.group, GID, self.shared, self.claude), [])
 
+    def test_reset_deletes_the_branch_of_a_locked_trial_worktree(self):
+        # A lock left on a trial worktree keeps its record through `git worktree prune`.
+        git(self.slang, "worktree", "add", "-q", "--lock", "-b", "eval/job-1/slang-pr-1-r1",
+            os.path.join(self.group, "wt-slang-pr-1-r1"))
+        rc, out = self.run_reset("--reset", "--quarantine", os.path.join(self.root, "q"))
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(git(self.slang, "branch", "--format=%(refname:short)").split(), ["master"])
+        self.assertEqual(git(self.slang, "worktree", "list", "--porcelain").count("worktree "), 1)
+
     def test_reset_deletes_build_trees_and_moves_the_rest(self):
         # A trial's Slang build is output its commits can make again, so it is not kept.
         wt = os.path.join(self.group, "wt-slang-pr-1-r1")
