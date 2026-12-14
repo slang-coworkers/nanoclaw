@@ -22,6 +22,7 @@ import {
   EVAL_SANDBOX_GATE_MATCHER,
   GITHUB_COMMENT_BODY_GATE_CMD,
   GITHUB_COMMENT_BODY_GATE_MATCHER,
+  PR_SIZE_BLOCK_GATE_CMD,
   PR_SIZE_GATE_CMD,
   REVIEW_LENGTH_GATE_CMD,
   REVIEW_LENGTH_GATE_MATCHER,
@@ -159,6 +160,17 @@ describe('overlay hook registration', () => {
     expect(entry).toMatchObject({ matcher: 'Bash', hooks: [{ command: PR_SIZE_GATE_CMD, timeout: 10 }] });
     hooks = await settingsAfterSpawn({ disable_overlays: 1 });
     expect(count(hooks.PostToolUse, 'gate-pr-size.sh')).toBe(1);
+  });
+
+  it('registers gate-pr-size-block.sh as a PreToolUse Bash hook for every group, once', async () => {
+    // The refusal must run before `gh pr create`; the timeout covers its git reads (2 s each).
+    let hooks = await settingsAfterSpawn();
+    expect(count(hooks.PreToolUse, 'gate-pr-size-block.sh')).toBe(1);
+    expect(count(hooks.PostToolUse, 'gate-pr-size-block.sh')).toBe(0);
+    const entry = hooks.PreToolUse.find((e) => e.hooks?.some((h) => h.command?.includes('gate-pr-size-block.sh')));
+    expect(entry).toMatchObject({ matcher: 'Bash', hooks: [{ command: PR_SIZE_BLOCK_GATE_CMD, timeout: 10 }] });
+    hooks = await settingsAfterSpawn({ disable_overlays: 1 });
+    expect(count(hooks.PreToolUse, 'gate-pr-size-block.sh')).toBe(1);
   });
 
   it('registers gate-eval-sandbox.sh as a PreToolUse hook for every group, once', async () => {
