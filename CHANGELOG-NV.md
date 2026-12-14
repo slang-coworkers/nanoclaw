@@ -6,7 +6,7 @@ For architectural context — spines, workflows, overlays, traits, bindings (the
 
 | Branch | Scope | Total merged |
 |---|---|---:|
-| `nv-main` | Host process, composer, base spines/workflows, CI | 948 |
+| `nv-main` | Host process, composer, base spines/workflows, CI | 958 |
 | `nv-dashboard` | Pixel Office dashboard (standalone) | 339 |
 | `nv-slang` | slang project spine, skills, workflows | 244 |
 | `nv-slangpy` | slangpy project spine, skills, workflows | 152 |
@@ -15,6 +15,24 @@ For architectural context — spines, workflows, overlays, traits, bindings (the
 Cap: ≤10 bullets per branch per day; on busy days, related PRs are grouped or remaining ones are summarized as a tail line. Entry shape: `**#NNN** title`. Today's section uses richer bullets with one-line context per PR. Dates in Asia/Kolkata (IST), newest first.
 
 <!-- BEGIN AUTO -->
+
+## 📅 2026-12-14
+
+### nv-main (7 PRs)
+- **#2747** `Share gh pr create parsing and count a PR's lines with git`
+- **#2755** `reply latency: count only asks (closes end a wait, no forks, L2 = @-mention)`
+- **#2748** `Refuse creating a PR of 200 or more non-test lines`
+- **#2756** `reply latency: p90 targets on the Grafana tiles`
+- **#2757** `Add ncl sessions replay-failed to re-arm turns an outage failed`
+- **#2758** `Recycle containers older than a day between turns`
+- **#2759** `Unlock gone trial worktrees before the eval reset prunes`
+
+## 📅 2026-12-13
+
+### nv-main (3 PRs)
+- **#2752** `Keep the eval runner's container alive while the runner polls`
+- **#2753** `Keep a task bounce when the query throws afterwards`
+- **#2754** `Retry a bounced task in minutes, not after the 3 h ceiling`
 
 ## 📅 2026-12-12
 
