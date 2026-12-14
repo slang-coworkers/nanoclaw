@@ -1033,6 +1033,15 @@ export function isContainerRunning(sessionId: string): boolean {
   return activeContainers.has(sessionId);
 }
 
+/**
+ * True while the session has a container running or a wake still starting one.
+ * A host writer of outbound.db checks this, not isContainerRunning, because a
+ * wake registers its container only after awaiting the spawn.
+ */
+export function isContainerRunningOrStarting(sessionId: string): boolean {
+  return activeContainers.has(sessionId) || wakePromises.has(sessionId);
+}
+
 /** Stop host-local observation without revoking resources that may survive restart. */
 export async function abortGatewaySessionObservers(reason = 'host-shutdown'): Promise<void> {
   await Promise.all(
@@ -2082,7 +2091,7 @@ export async function stopOrphanedSessions(): Promise<number> {
  */
 export async function retryPendingAdoptions(): Promise<void> {
   for (const sessionId of [...pendingAdoptions]) {
-    if (activeContainers.has(sessionId) || wakePromises.has(sessionId)) continue;
+    if (isContainerRunningOrStarting(sessionId)) continue;
     const retry = retryPendingAdoption(sessionId)
       .then(
         () => true,
