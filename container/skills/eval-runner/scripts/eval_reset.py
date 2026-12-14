@@ -315,6 +315,24 @@ def label(root: str, base: str, rel: str) -> str:
     return os.path.relpath(os.path.join(base, rel), root)
 
 
+def unlock_gone_trial_worktrees(checkout: str) -> None:
+    """Unlock each locked trial worktree (wt-*) whose folder no longer exists, so that
+    `git worktree prune` drops its record.
+
+    Prune keeps a locked worktree even when its folder is gone, and git then refuses to delete
+    the branch it has checked out. A trial leaves such a lock when its `git worktree add` is
+    stopped midway or when it locks the worktree itself. The folder is a trial's, so the reset
+    owns it: either the reset has moved it into the quarantine, or it is a container path
+    that does not exist on the host."""
+    listing = git(checkout, "worktree", "list", "--porcelain").stdout
+    for entry in listing.split("\n\n"):
+        lines = entry.splitlines()
+        path = next((line[len("worktree "):] for line in lines if line.startswith("worktree ")), "")
+        locked = any(line == "locked" or line.startswith("locked ") for line in lines)
+        if locked and os.path.basename(path).startswith("wt-") and not os.path.exists(path):
+            git(checkout, "worktree", "unlock", path)
+
+
 def reset_checkout(c: dict, dest: str) -> None:
     """Bundle and delete the extra branches, save and revert tracked changes, put the
     initialized submodules back at the commits HEAD records, and move the untracked files
@@ -325,6 +343,7 @@ def reset_checkout(c: dict, dest: str) -> None:
     delete a branch that a recorded worktree still has checked out."""
     checkout = c["dir"]
     os.makedirs(dest, exist_ok=True)
+    unlock_gone_trial_worktrees(checkout)
     git(checkout, "worktree", "prune")
     if c["branches"]:
         refs = [f"refs/heads/{b}" for b in c["branches"]]
