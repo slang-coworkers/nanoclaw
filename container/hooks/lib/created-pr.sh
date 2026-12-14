@@ -27,26 +27,39 @@ created_pr_url() {
   printf '%s' "$url"
 }
 
+# pr_create_arg COMMAND FLAGS: print the value that the `gh pr create` in COMMAND gives the first
+# of FLAGS, an ERE alternation such as `--head|-H`, as written: a shell expansion stays in it.
+pr_create_arg() {
+  local args=" ${1#*gh pr create}" re="[[:space:]]($2)[[:space:]=]+[\"']?([^\"'[:space:];&|)]+)"
+  if [[ $args =~ $re ]]; then printf '%s' "${BASH_REMATCH[2]}"; fi
+}
+
+# pr_create_dir COMMAND [CWD]: print the directory the `gh pr create` in COMMAND runs in: its last
+# `cd DIR` before the create, from CWD, else CWD. Prints nothing when that DIR is a shell expansion.
+pr_create_dir() {
+  local cd_to dir="${2:-.}"
+  cd_to=$(grep -oE "(^|[;&|(])[[:space:]]*cd[[:space:]]+[\"']?[^\"';&|()[:space:]]+" <<< "${1%%gh pr create*}" \
+    | tail -n 1 | sed -E "s/^.*cd[[:space:]]+[\"']?//" || true)
+  case "$cd_to" in *'$'* | *'`'*) return 0 ;; esac
+  case "$cd_to" in '') ;; '~'*) dir="$HOME${cd_to#\~}" ;; /*) dir="$cd_to" ;; *) dir="$dir/$cd_to" ;; esac
+  printf '%s' "$dir"
+}
+
 # created_pr_lookup COMMAND [CWD]: print the URL of the open PR on the head branch of a
 # `gh pr create` COMMAND. It serves a create whose output never reached the tool response: in
 # `gh pr create … 2>&1 | tail -2` the last two lines can be a gh notice instead of the URL.
 # The head is the command's `--head [owner:]branch`, else the branch checked out where the
-# command ran (its last `cd DIR`, else CWD); the repo is `-R/--repo`, else the one gh resolves
+# command ran (pr_create_dir); the repo is `-R/--repo`, else the one gh resolves
 # there, as for the create. Only literal values count: a shell expansion, a gh failure or the
 # 4 s cap prints nothing. The cap keeps pr-auto-map.sh inside its 5 s hook timeout.
 created_pr_lookup() {
-  local cmd="$1" dir="${2:-.}" args head="" repo="" owner="" branch cd_to re
-  local q="[\"']?" v="([^\"'[:space:];&|)]+)"
+  local cmd="$1" dir head repo owner="" branch
   case "$cmd" in *"gh pr create"*) ;; *) return 0 ;; esac
-  args=" ${cmd#*gh pr create}"
-  re="[[:space:]](--head|-H)[[:space:]=]+$q$v"
-  if [[ $args =~ $re ]]; then head="${BASH_REMATCH[2]}"; fi
-  re="[[:space:]](--repo|-R)[[:space:]=]+$q$v"
-  if [[ $args =~ $re ]]; then repo="${BASH_REMATCH[2]}"; fi
-  cd_to=$(grep -oE "(^|[;&|(])[[:space:]]*cd[[:space:]]+$q[^\"';&|()[:space:]]+" <<< "${cmd%%gh pr create*}" \
-    | tail -n 1 | sed -E "s/^.*cd[[:space:]]+[\"']?//" || true)
-  case "$head$repo$cd_to" in *'$'* | *'`'*) return 0 ;; esac
-  case "$cd_to" in '') ;; '~'*) dir="$HOME${cd_to#\~}" ;; /*) dir="$cd_to" ;; *) dir="$dir/$cd_to" ;; esac
+  head=$(pr_create_arg "$cmd" '--head|-H')
+  repo=$(pr_create_arg "$cmd" '--repo|-R')
+  dir=$(pr_create_dir "$cmd" "${2:-.}")
+  case "$head$repo" in *'$'* | *'`'*) return 0 ;; esac
+  [ -n "$dir" ] || return 0
   case "$head" in *:*) owner="${head%%:*}" ;; esac
   branch="${head#*:}"
   [ -n "$branch" ] || branch=$(git -C "$dir" branch --show-current 2>/dev/null || true)

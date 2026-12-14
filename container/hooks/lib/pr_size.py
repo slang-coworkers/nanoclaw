@@ -19,8 +19,9 @@ import re
 import subprocess
 import sys
 
-DEFAULT_LIMIT = 100
+DEFAULT_WARN_LIMIT = 100
 GH_TIMEOUT_SEC = 8
+GIT_TIMEOUT_SEC = 2
 PR_URL_RE = re.compile(r"https://github\.com/([^/]+/[^/]+)/pull/(\d+)")
 # A path is a test file when a directory segment is `test` or `tests` or ends with `unit-test` or
 # `unit-tests`, or the basename matches one of these globs: the rule of compliance-check's PR
@@ -52,6 +53,32 @@ def non_test_lines(repo: str, number: str) -> int | None:
         return None
 
 
+def local_non_test_lines(repo_dir: str, base: str, head: str) -> int | None:
+    """Non-test additions plus deletions of a PR from `head` into the branch `base` (empty: origin/HEAD,
+    as for `gh pr create`), counted with git in `repo_dir` as GitHub counts them: from the merge base,
+    with renames detected. The smallest count over the local copies of `base` (the branch and each
+    remote's) wins, so a stale copy cannot inflate it. None when git cannot measure."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", repo_dir, *args], capture_output=True, text=True,
+                              timeout=GIT_TIMEOUT_SEC, check=True).stdout
+    try:
+        base = base or git("symbolic-ref", "--short", "refs/remotes/origin/HEAD").strip().removeprefix("origin/")
+        counts = []
+        for ref in git("for-each-ref", "--format=%(refname)", f"refs/heads/{base}", f"refs/remotes/*/{base}").split():
+            entries, total = iter(git("diff", "--numstat", "-z", "-M", f"{ref}...{head}").split("\0")), 0
+            for entry in filter(None, entries):
+                added, deleted, path = entry.split("\t")
+                if not path:  # a rename: the old path, then the new one GitHub lists the file under
+                    next(entries)
+                    path = next(entries)
+                if added != "-" and not is_test_path(path):  # "-" marks a binary file
+                    total += int(added) + int(deleted)
+            counts.append(total)
+        return min(counts, default=None)
+    except (OSError, subprocess.SubprocessError, ValueError, StopIteration):
+        return None
+
+
 def warning(url: str, lines: int, limit: int) -> str:
     """The warning: the count and the limit, what maintainers asked for, and how to split."""
     return (f"PR SIZE WARNING (the PR was created; nothing was blocked): {url} changes {lines:,} non-test lines, "
@@ -60,9 +87,14 @@ def warning(url: str, lines: int, limit: int) -> str:
             "each linking the plan.")
 
 
+def env_limit(name: str, default: int) -> int:
+    """The line limit in the environment variable `name`, else `default`; 0 turns its check off."""
+    raw = os.environ.get(name, "").strip()
+    return int(raw) if raw.isdigit() else default
+
+
 def main(argv: list[str]) -> int:
-    raw = os.environ.get("PR_SIZE_WARN_LINES", "").strip()
-    limit = int(raw) if raw.isdigit() else DEFAULT_LIMIT
+    limit = env_limit("PR_SIZE_WARN_LINES", DEFAULT_WARN_LIMIT)
     m = PR_URL_RE.fullmatch(argv[0]) if argv else None
     if limit == 0 or not m:  # 0 turns the warning off
         return 0
