@@ -211,6 +211,7 @@ describe('container env', () => {
       INTENT_ROUTER_OPENAI_MODEL: 'nvidia/zai-org/glm-5.3-flash',
       OPENCODE_MODEL: 'openai/nvidia/zai-org/glm-5.3',
       OPENCODE_SMALL_MODEL: 'openai/nvidia/zai-org/glm-5.3-flash',
+      OPENCODE_FALLBACK_MODEL: 'openai/nvidia/moonshotai/kimi-k3',
       CODEX_MODEL: 'nvidia/moonshotai/kimi-k3',
       ANTHROPIC_MODEL: 'nvidia/zai-org/glm-5.3',
       ANTHROPIC_DEFAULT_OPUS_MODEL: 'nvidia/zai-org/glm-5.3',
@@ -338,6 +339,9 @@ describe('openCodeFallbackModel', () => {
   it('maps Kimi K3.1 Pro to Kimi K3 and keeps the provider prefix', () => {
     expect(openCodeFallbackModel('openai/nvidia/moonshotai/kimi-k3.1-pro')).toBe('openai/nvidia/moonshotai/kimi-k3');
     expect(openCodeFallbackModel('nvidia/moonshotai/kimi-k3.1-pro')).toBe('nvidia/moonshotai/kimi-k3');
+  });
+  it('maps GLM 5.3 to Kimi K3', () => {
+    expect(openCodeFallbackModel('openai/nvidia/zai-org/glm-5.3')).toBe('openai/nvidia/moonshotai/kimi-k3');
   });
   it('gives no fallback for a model without one', () => {
     expect(openCodeFallbackModel('openai/nvidia/zai-org/glm-5.3-flash')).toBeUndefined();
