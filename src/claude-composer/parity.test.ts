@@ -143,8 +143,8 @@ describe('composed-document byte parity', () => {
       //
       // Moved a thirteenth time when Report formats gained the `PR stack` rule and
       // the `[Triage handoff]` brief its `Size` field.
-      'base-common': 'd596cda641a2a25f',
-      'base-common.persona': '00d386a16768bc3a',
+      'base-common': 'c1e5d0f042437bd4',
+      'base-common.persona': 'd63cf973e56208d3',
       // `main`/`main.persona` are absent by design, not omission: their bytes depend
       // on sibling-branch skills under CI's composed-state merge (header). The
       // standalone values the content phase produced — a107cc5eae0f5a3b and
@@ -152,8 +152,8 @@ describe('composed-document byte parity', () => {
       // the emitted `Connecting external accounts` section — are
       // preserved as the goldens on disk and asserted by `anchor-retarget.test.ts`,
       // which compares golden to golden and so holds in both states.
-      default: 'd2c888aaf9f772f2',
-      'default.persona': 'bf2aec37db956b91',
+      default: '4fac5791030f7283',
+      'default.persona': '067c632fa7be523a',
     };
 
     const actual: Record<string, string> = {};
