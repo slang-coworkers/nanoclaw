@@ -16,7 +16,7 @@ vi.mock('./config.js', async () => ({
 
 // Bounce claims stay free functions on the SQLite driver — the wrapped mailbox
 // surface has no operation for them (see the import comment in host-sweep.ts).
-import { getBouncedClaims } from './mailbox/sqlite/session-db.js';
+import { getBouncedClaims, getIdleBounceSince } from './mailbox/sqlite/session-db.js';
 import {
   ABSOLUTE_CEILING_MS,
   CLAIM_STUCK_MS,
@@ -577,7 +577,7 @@ describe('redriveBouncedA2a', () => {
     expect(pa - before).toBeGreaterThan(3_500_000);
   });
 
-  it('reclaims a bounced TASK claim (channel_type NULL) so the container can poll it again', () => {
+  it('re-arms a bounced TASK claim (channel_type NULL) with backoff so the container can poll it again', () => {
     // Regression (prod 2026-07-17..08-04): a `*/5` task bounced transiently and
     // its ack row survived 18 days. getPendingMessages filters on ackedIds, so
     // the container reported "0 pending" forever while messages_in stayed
@@ -600,11 +600,26 @@ describe('redriveBouncedA2a', () => {
 
     // The claim is gone — that is what makes the row pollable again.
     expect(getBouncedClaims(outDb)).toEqual([]);
-    // The row itself is untouched: still pending and still due, so the next
-    // poll picks it up. No a2a backoff applies to a task.
+    // The row is still pending, with one try charged and a short backoff, so a
+    // gateway outage cannot turn the retry into a respawn loop.
     const row = inRow(inDb, 'task-frozen');
     expect(row.status).toBe('pending');
-    expect(row.process_after).toBe(past);
+    expect(row.tries).toBe(1);
+    expect(parseSqliteUtc(row.process_after!)).toBeGreaterThan(Date.now());
+  });
+
+  it('fails a bounced TASK claim once its 3 tries are spent, without a dead-letter', () => {
+    const { inDb, outDb } = makeA2aSessionDbs();
+    insertBounce(inDb, outDb, 'task-spent', 'bounced-transient', { tries: 3 });
+    // Tasks never set platform/channel/thread, so channel_type is NULL.
+    inDb.prepare("UPDATE messages_in SET channel_type = NULL, kind = 'task' WHERE id = 'task-spent'").run();
+    const calls: string[] = [];
+
+    _redriveBouncedA2aForTesting(inDb, outDb, fakeSession(), (_s, r) => calls.push(r.id));
+
+    expect(inRow(inDb, 'task-spent').status).toBe('failed');
+    expect(calls).toEqual([]);
+    expect(getBouncedClaims(outDb)).toEqual([]);
   });
 
   it('does nothing when there are no bounced claims', () => {
@@ -621,6 +636,19 @@ describe('redriveBouncedA2a', () => {
 
     expect(inRow(inDb, 'ok').status).toBe('pending');
     expect(inRow(inDb, 'ok').tries).toBe(0);
+  });
+});
+
+describe('getIdleBounceSince', () => {
+  it('returns the oldest bounce time only while no turn holds a processing claim', () => {
+    const { outDb } = makeA2aSessionDbs();
+    expect(getIdleBounceSince(outDb)).toBeNull();
+    outDb.prepare("INSERT INTO processing_ack VALUES ('b2', 'bounced-transient', '2026-12-13 02:40:00')").run();
+    outDb.prepare("INSERT INTO processing_ack VALUES ('b1', 'bounced-unknown', '2026-12-13 02:31:00')").run();
+    outDb.prepare("INSERT INTO processing_ack VALUES ('c1', 'completed', '2026-12-13 02:00:00')").run();
+    expect(getIdleBounceSince(outDb)).toBe('2026-12-13 02:31:00');
+    outDb.prepare("INSERT INTO processing_ack VALUES ('p1', 'processing', '2026-12-13 02:45:00')").run();
+    expect(getIdleBounceSince(outDb)).toBeNull();
   });
 });
 
