@@ -429,6 +429,22 @@ export function deleteOrphanProcessingClaims(outDb: Database.Database): number {
   return outDb.prepare("DELETE FROM processing_ack WHERE status = 'processing'").run().changes;
 }
 
+/**
+ * The status_changed of the oldest bounced claim, or null when there is none or
+ * a turn holds a 'processing' claim. A non-null value means the container is
+ * idle and a bounce is parked in its outbound.db.
+ */
+export function getIdleBounceSince(outDb: Database.Database): string | null {
+  const row = outDb
+    .prepare(
+      `SELECT (SELECT COUNT(*) FROM processing_ack WHERE status = 'processing') AS processing,
+              (SELECT MIN(status_changed) FROM processing_ack
+                WHERE status IN ('bounced-transient', 'bounced-unknown')) AS oldest`,
+    )
+    .get() as { processing: number; oldest: string | null };
+  return row.processing > 0 ? null : row.oldest;
+}
+
 export interface BouncedClaim {
   message_id: string;
   status: 'bounced-transient' | 'bounced-unknown';

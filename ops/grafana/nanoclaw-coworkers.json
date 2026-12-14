@@ -5948,7 +5948,7 @@
       "id": 88,
       "type": "stat",
       "title": "L1 new issue: reply time (7d)",
-      "description": "L1: a person opens an issue -> the bot's first comment. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. No target yet: set after one week of data.",
+      "description": "L1: a person opens an issue -> the bot's first comment. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos except forks (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. Target: p90 under 1 h (the p90 turns orange at 1 h).",
       "datasource": {
         "type": "influxdb",
         "uid": "PF3A0F3054C0DA367"
@@ -6010,14 +6010,39 @@
             ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 3600
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       }
     },
     {
       "id": 89,
       "type": "stat",
       "title": "L2 issue follow-up: reply time (7d)",
-      "description": "L2: a person comments on an issue the bot already spoke on -> the bot's next comment. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. No target yet: set after one week of data.",
+      "description": "L2: a person @-mentions the bot in an issue comment -> the bot's next comment. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos except forks (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. Target: p90 under 2 h (the p90 turns orange at 2 h).",
       "datasource": {
         "type": "influxdb",
         "uid": "PF3A0F3054C0DA367"
@@ -6079,14 +6104,39 @@
             ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 7200
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       }
     },
     {
       "id": 90,
       "type": "stat",
       "title": "L3 review on bot PR: reply time (7d)",
-      "description": "L3: a person reviews a bot PR (review or inline comments, counted once) -> the bot's next comment, review reply or push. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. No target yet: set after one week of data.",
+      "description": "L3: a person reviews a bot PR (review or inline comments, counted once) -> the bot's next comment, review reply or push. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos except forks (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. Target: p90 under 1 h (the p90 turns orange at 1 h).",
       "datasource": {
         "type": "influxdb",
         "uid": "PF3A0F3054C0DA367"
@@ -6148,14 +6198,39 @@
             ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 3600
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       }
     },
     {
       "id": 91,
       "type": "stat",
       "title": "L4 bot PR thread: reply time (7d)",
-      "description": "L4: a person comments in a bot PR's conversation -> the bot's next comment or review reply. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. No target yet: set after one week of data.",
+      "description": "L4: a person comments in a bot PR's conversation -> the bot's next comment or review reply. p50 and p90 of the wait. Times are GitHub's own (created_at / submitted_at), over the person's events of the last 7 days, all repos except forks (per-repo series carry the repo tag). Answered events only: see the no-reply panels. Other bots and edits are ignored. Target: p90 under 30 min (the p90 turns orange at 30 min).",
       "datasource": {
         "type": "influxdb",
         "uid": "PF3A0F3054C0DA367"
@@ -6217,14 +6292,39 @@
             ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "B"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 1800
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
       }
     },
     {
       "id": 92,
       "type": "timeseries",
       "title": "p90 reply time by metric (rolling 7d)",
-      "description": "p90 of the wait for each metric over the person's events of the preceding 7 days. L1: a person opens an issue -> the bot's first comment. L2: a person comments on an issue the bot already spoke on -> the bot's next comment. L3: a person reviews a bot PR (review or inline comments, counted once) -> the bot's next comment, review reply or push. L4: a person comments in a bot PR's conversation -> the bot's next comment or review reply.",
+      "description": "p90 of the wait for each metric over the person's events of the preceding 7 days. L1: a person opens an issue -> the bot's first comment. L2: a person @-mentions the bot in an issue comment -> the bot's next comment. L3: a person reviews a bot PR (review or inline comments, counted once) -> the bot's next comment, review reply or push. L4: a person comments in a bot PR's conversation -> the bot's next comment or review reply.",
       "datasource": {
         "type": "influxdb",
         "uid": "PF3A0F3054C0DA367"
@@ -6388,7 +6488,7 @@
       "id": 94,
       "type": "stat",
       "title": "No reply within 24 h (7d)",
-      "description": "Events of the last 7 days the bot answered after more than 24 h, or not at all once 24 h passed. L2 includes people talking to each other on an issue the bot is in, so it is never zero.",
+      "description": "Events of the last 7 days the bot answered after more than 24 h, or not at all once 24 h passed. Closing the issue or PR ends the wait: an event closed within 24 h without a reply is not counted.",
       "datasource": {
         "type": "influxdb",
         "uid": "PF3A0F3054C0DA367"

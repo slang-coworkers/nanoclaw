@@ -95,6 +95,9 @@ describe('agent mailbox registry', () => {
       // Startup session merge; aborts if any affected session is running/idle
       // or has a -wal/-journal sidecar (reconcile-gh-sessions.ts:216-227).
       'src/reconcile-gh-sessions.ts',
+      // `ncl sessions replay-failed`, gated on !isContainerRunningOrStarting with
+      // no await between the check and the write (replay-failed-turns.ts).
+      'src/cli/replay-failed-turns.ts',
     ]);
 
     const unsanctioned = writers
