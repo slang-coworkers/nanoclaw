@@ -16,6 +16,7 @@ import {
   markBounced,
   markFailed,
   markScriptSkipped,
+  getMessageIn,
   getMessageInBySeq,
   isControlRow,
   type MessageInRow,
@@ -171,12 +172,13 @@ export function idleEndLimit(
 // A scheduled task run whose provider turn dies on a KNOWN transient error
 // (stream stall, gateway 5xx, connection reset) is bounced so the host reclaims
 // the claim and the row is polled again, instead of being acked complete with
-// the error text as its run log. Bounded per row for the life of this runner.
+// the error text as its run log. Bounded by the row's own `tries`, which the
+// host bumps on each re-arm (TASK_BOUNCE_MAX_TRIES in src/reconcile-session.ts),
+// because every retry runs in a fresh container.
 const TASK_BOUNCE_MAX_TRIES = 3;
 // Stop-hook continuations of one user message. gate-explain-on-stop.sh blocks
 // once (it honours stop_hook_active); the cap stops a hook that never does.
 const MAX_STOP_HOOK_ROUNDS = 3;
-const taskBounceCounts = new Map<string, number>();
 
 /**
  * Number of consecutive driver-classified read failures after which the
@@ -3826,10 +3828,9 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
     // processQuery as later messages are answered.
     publishReplyRoute(routing);
     let queryResult: QueryResult | undefined;
-    // Trigger ids bounced via the THROWN-error path (outer catch) this turn.
-    // Kept separate from queryResult.bouncedIds because a throw means
-    // processQuery never returned a result to carry them.
-    let thrownBouncedIds: string[] = [];
+    // Ids processQuery acked as bounced or failed, plus ids bounced by the
+    // thrown-error path below. The fallback markCompleted skips all of them.
+    const turnOutcome: TurnOutcome = { bouncedIds: [], undeliveredIds: [] };
     // Forward a loop stop to the ACTIVE query. The stream deliberately stays
     // open between turns, so the loop can be parked inside processQuery when
     // config.signal fires; without this, the "stopped" loop's query — and its
@@ -3858,6 +3859,7 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
         refreshDestinations,
         config.stopHooks ?? null,
         config.provider.followUpEndsQuery === true,
+        turnOutcome,
       );
       // The provider took the turn that carried the handoff note; later starts
       // must not repeat it. A turn that threw keeps it for the next start.
@@ -3899,7 +3901,7 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
       const thrownBounce = classifyThrownBounce(routing.channelType, errMsg);
       if (thrownBounce) {
         markBounced(processingIds, thrownBounce);
-        thrownBouncedIds = processingIds;
+        turnOutcome.bouncedIds.push(...processingIds);
         log(
           `a2a thrown-error bounce (${thrownBounce}) — trigger left pending for host redrive: ` + errMsg.slice(0, 80),
         );
@@ -3930,17 +3932,14 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
     // (e.g. stream closed unexpectedly). EXCLUDE any ids marked as a transient
     // a2a bounce — completing them here would clobber the 'bounced-*' marker
     // back to 'completed' and permanently consume the un-actioned handoff. This
-    // covers both bounce paths: the structured-result bounce (queryResult.
-    // bouncedIds) and the thrown-error bounce (thrownBouncedIds) above.
-    // Silent turns (queryResult.undeliveredIds) are excluded for the same
+    // covers both bounce paths, which both land in turnOutcome.bouncedIds: the
+    // structured-result bounce (kept even when processQuery throws later in the
+    // same query) and the thrown-error bounce above.
+    // Silent turns (turnOutcome.undeliveredIds) are excluded for the same
     // reason: they were acked 'failed' after delivering a failure notice, and
     // overwriting that with 'completed' is exactly how the silence used to
     // disappear from the record.
-    const skipAck = new Set([
-      ...(queryResult?.bouncedIds ?? []),
-      ...(queryResult?.undeliveredIds ?? []),
-      ...thrownBouncedIds,
-    ]);
+    const skipAck = new Set([...turnOutcome.bouncedIds, ...turnOutcome.undeliveredIds]);
     const ackedIds = processingIds.filter((id) => !skipAck.has(id));
     markCompleted(ackedIds);
     log(
@@ -4048,6 +4047,17 @@ function formatMessagesWithCommands(
   return parts.join('\n\n');
 }
 
+/**
+ * Ids whose ack processQuery already wrote as something other than completed.
+ * The caller passes this in rather than reading it off the QueryResult because
+ * a query can bounce a row and then throw (a 502 result, then the provider
+ * process exits), and a throw returns no QueryResult.
+ */
+interface TurnOutcome {
+  bouncedIds: string[];
+  undeliveredIds: string[];
+}
+
 interface QueryResult {
   continuation?: string;
   // Trigger ids that were marked as a transient a2a bounce (markBounced) this
@@ -4123,6 +4133,8 @@ export async function processQuery(
   stopHooks: StopHookRunner | null = null,
   /** The provider's `followUpEndsQuery`: a follow-up ends the query instead of joining it. */
   followUpEndsQuery = false,
+  /** Filled as ids are bounced or acked failed; the caller owns it so the ids survive a throw. */
+  outcome: TurnOutcome = { bouncedIds: [], undeliveredIds: [] },
 ): Promise<QueryResult> {
   // adoptTurn mutates routing in place; keep the caller's batch route intact.
   routing = { ...routing };
@@ -4133,11 +4145,10 @@ export async function processQuery(
   // Once-per-turn guard for the task-run "<message> block was not delivered"
   // nudge — mirrors unwrappedNudged for chat turns.
   let taskBlockNudged = false;
-  // Trigger ids marked as a transient a2a bounce this turn (see the result
-  // branch). Returned so the outer loop's fallback markCompleted skips them.
-  const bouncedIds: string[] = [];
-  // Ids acked 'failed' by finalizeSilentTurn. Same contract as bouncedIds.
-  const undeliveredIds: string[] = [];
+  // Trigger ids marked as a bounce (see the result branch) and ids acked
+  // 'failed' by finalizeSilentTurn. The outer loop's fallback markCompleted
+  // skips both, also when this function throws after marking them.
+  const { bouncedIds, undeliveredIds } = outcome;
   // Once-per-batch guard for the silent-turn re-send nudge, and the flag that
   // says a nudged turn is still awaiting its retry (so nothing is acked yet).
   let silentTurnNudged = false;
@@ -4857,11 +4868,11 @@ export async function processQuery(
           event.isError === true && !!errorNotice && (routing.channelType === 'agent' || isTaskTurn);
         const bounceClass = bounceEligible && errorNotice ? classifyTurnError(errorNotice) : 'permanent';
         // Task runs bounce only on KNOWN transient signatures (never 'unknown'),
-        // and at most TASK_BOUNCE_MAX_TRIES times per row while this runner lives;
-        // after that the error is logged as the run's result as before. Prod
+        // and at most TASK_BOUNCE_MAX_TRIES times per row; after that the error
+        // is logged as the run's result as before. Prod
         // 2026-09-09: a stream stall ("The response stopped arriving") ended a
         // wiki fold after 4 minutes and the fire was acked complete, no retry.
-        const taskTries = isTaskTurn ? Math.max(0, ...initialBatchIds.map((id) => taskBounceCounts.get(id) ?? 0)) : 0;
+        const taskTries = isTaskTurn ? Math.max(0, ...initialBatchIds.map((id) => getMessageIn(id)?.tries ?? 0)) : 0;
         const taskBounce = isTaskTurn && bounceClass === 'transient' && taskTries < TASK_BOUNCE_MAX_TRIES;
         if (
           bounceEligible &&
@@ -4874,7 +4885,6 @@ export async function processQuery(
           bouncedIds.push(...initialBatchIds);
           bounced = true;
           if (isTaskTurn) {
-            for (const id of initialBatchIds) taskBounceCounts.set(id, taskTries + 1);
             log(
               `task-run transient bounce (try ${taskTries + 1}/${TASK_BOUNCE_MAX_TRIES}) — row left pending for retry: ` +
                 errorNotice.slice(0, 80),

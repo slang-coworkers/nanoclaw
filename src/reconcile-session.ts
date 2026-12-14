@@ -72,6 +72,7 @@ import {
   deleteBouncedClaims,
   getBouncedClaims,
   getBouncedTriggerRow,
+  getIdleBounceSince,
   markMessageFailed,
   retryWithBackoff,
   rollBackHotJournal,
@@ -124,6 +125,15 @@ const A2A_MAX_TRIES = 12;
 const A2A_UNKNOWN_MAX_TRIES = 2;
 const A2A_BACKOFF_BASE_MS = 60_000; // 1 min, doubling …
 const A2A_BACKOFF_CAP_MS = 3_600_000; // … capped at 1h per step (multi-hour total).
+// A bounced task run (channel_type is not 'agent') gets a short budget with the
+// same backoff (1, 2, 4 min), then fails, because a recurring series does not
+// advance while its row waits. Mirrors TASK_BOUNCE_MAX_TRIES in the agent-runner,
+// which fails the row itself once its `tries` reaches the cap.
+const TASK_BOUNCE_MAX_TRIES = 3;
+// Only a stopped container's bounce can be redriven (the redrive writes the
+// container's outbound.db), so an idle container that has held a bounce this
+// long is stopped instead of parking the row until the absolute ceiling.
+const BOUNCED_IDLE_STOP_MS = 2 * 60_000;
 
 // --- quiet-session skip -------------------------------------------------------
 // A tick reconciles every active session with synchronous SQLite work (two DB
@@ -532,6 +542,8 @@ async function reconcileActiveSession(session: Session): Promise<void> {
     // never contend with the ones that session holds open on the same files.
     if (!isContainerRunning(session.id)) {
       redriveBouncedA2aForSession(session);
+    } else {
+      stopIdleContainerHoldingBounce(session);
     }
 
     let dueCount = 0;
@@ -969,6 +981,30 @@ function recoverOutboundJournal(session: Session): void {
 }
 
 /** Open the raw handles the bounce sweep needs, run it, and always close them. */
+/**
+ * Stop a running container that is idle and has held a bounced claim for
+ * BOUNCED_IDLE_STOP_MS, so the next pass can redrive the bounce. Consider a task
+ * turn that ends on a gateway 502: the runner marks the row bounced and goes
+ * idle, and without this stop the row waits for the absolute ceiling (3 h on
+ * prod) before the redrive below can re-arm it.
+ */
+function stopIdleContainerHoldingBounce(session: Session): void {
+  let since: string | null = null;
+  let outDb: SessionDbHandle | null = null;
+  try {
+    outDb = openOutboundDb(session.agent_group_id, session.id);
+    since = getIdleBounceSince(outDb);
+  } catch (err) {
+    log.debug('idle bounce check skipped', { sessionId: session.id, err });
+  } finally {
+    outDb?.close();
+  }
+  const ageMs = since === null ? NaN : Date.now() - parseSqliteUtc(since);
+  if (Number.isNaN(ageMs) || ageMs < BOUNCED_IDLE_STOP_MS) return;
+  log.info('Stopping idle container holding a bounced claim', { sessionId: session.id, bounceAgeMs: ageMs });
+  killContainer(session.id, 'bounced-idle');
+}
+
 function redriveBouncedA2aForSession(session: Session): void {
   let inDb: SessionDbHandle | null = null;
   let outDb: SessionDbHandle | null = null;
@@ -1038,24 +1074,15 @@ function redriveBouncedA2a(
     // later tick (after process_after elapses) will clear it. Same guard as
     // resetStuckProcessingRows.
     if (row.processAfter && parseSqliteUtc(row.processAfter) > now) continue;
-    // Non-a2a bounce (channel_type NULL — e.g. a scheduled task, which never
-    // sets platform/channel/thread). No a2a backoff applies, but clearing the
-    // claim is exactly what unblocks it: the row is still 'pending', so once the
-    // ack is gone the container's next poll sees it again. Logged because this
-    // is the only signal that a task turn bounced and was reclaimed — it was
-    // silent before, which is why an 18-day freeze left no trace.
-    if (row.channelType !== 'agent') {
-      handled.push(message_id);
-      log.info('Reclaimed non-a2a bounced claim', {
-        sessionId: session.id,
-        messageId: message_id,
-        status,
-        tries: row.tries,
-      });
-      continue;
-    }
-
-    const maxTries = status === 'bounced-transient' ? A2A_MAX_TRIES : A2A_UNKNOWN_MAX_TRIES;
+    // A non-a2a bounce (channel_type NULL, e.g. a scheduled task) is re-armed
+    // the same way on the short task budget, and failed without a dead-letter
+    // because no delegator is waiting on it.
+    const isA2a = row.channelType === 'agent';
+    const maxTries = !isA2a
+      ? TASK_BOUNCE_MAX_TRIES
+      : status === 'bounced-transient'
+        ? A2A_MAX_TRIES
+        : A2A_UNKNOWN_MAX_TRIES;
     if (row.tries < maxTries) {
       const backoffMs = Math.min(A2A_BACKOFF_CAP_MS, A2A_BACKOFF_BASE_MS * Math.pow(2, row.tries));
       // Re-arm FIRST (sets a future process_after + tries++), THEN clear the
@@ -1064,7 +1091,7 @@ function redriveBouncedA2a(
       // would re-fire with no backoff.
       retryWithBackoff(inDb, message_id, Math.floor(backoffMs / 1000));
       handled.push(message_id);
-      log.info('Re-armed bounced a2a handoff', {
+      log.info(isA2a ? 'Re-armed bounced a2a handoff' : 'Re-armed bounced task run', {
         sessionId: session.id,
         messageId: message_id,
         status,
@@ -1075,7 +1102,7 @@ function redriveBouncedA2a(
       // Budget spent — dead-letter and fail the trigger so it stops redriving.
       markMessageFailed(inDb, message_id);
       handled.push(message_id);
-      log.warn('Bounced a2a handoff dead-lettered after max redrive tries', {
+      log.warn(isA2a ? 'Bounced a2a handoff dead-lettered after max redrive tries' : 'Bounced task run failed', {
         sessionId: session.id,
         messageId: message_id,
         status,
@@ -1083,7 +1110,7 @@ function redriveBouncedA2a(
       });
       // Fire-and-forget the escalation — never let a delivery failure abort the
       // sweep (mirrors the recurrence/notify pattern).
-      deadLetter(session, row, status);
+      if (isA2a) deadLetter(session, row, status);
     }
   }
 

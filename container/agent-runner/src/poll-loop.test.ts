@@ -718,8 +718,7 @@ describe('a2a transient bounce (Part a — do not ack a bounced handoff)', () =>
 
   function ackStatus(id: string): string | undefined {
     const row = getOutboundDb().prepare('SELECT status FROM processing_ack WHERE message_id = ?').get(id) as
-      | { status: string }
-      | undefined;
+      { status: string } | undefined;
     return row?.status;
   }
 
@@ -1806,8 +1805,7 @@ describe('task-run transient bounce — a provider stall must not complete the f
   // (outbound.db) and the host syncs that back. Read the ack.
   function rowStatus(id: string): string {
     const row = getOutboundDb().prepare('SELECT status FROM processing_ack WHERE message_id = ?').get(id) as
-      | { status: string }
-      | undefined;
+      { status: string } | undefined;
     return row?.status ?? 'pending';
   }
 
@@ -1846,8 +1844,23 @@ describe('task-run transient bounce — a provider stall must not complete the f
     expect(taskLogRows().map((l) => l.text)[0]).toContain('billing_error');
   });
 
+  it('continues the count from the row in a fresh container (host re-armed it twice)', async () => {
+    insertMessage('tb4', 'task', { prompt: 'fold' });
+    getInboundDb().prepare("UPDATE messages_in SET tries = 2 WHERE id = 'tb4'").run();
+    async function* events(): AsyncGenerator<ProviderEvent> {
+      yield { type: 'init', continuation: 's1' };
+      yield { type: 'result', text: 'API Error: 502 Bad Gateway. This is a server-side issue.', isError: true };
+    }
+    const query: AgentQuery = { push: () => {}, end: () => {}, events: events(), abort: () => {} };
+    await processQuery(query, { ...TASK_ROUTING, inReplyTo: 'tb4' }, ['tb4'], 'claude', undefined, 'prompt', undefined);
+    expect(rowStatus('tb4')).toBe('bounced-transient');
+    expect(taskLogRows()[0].text).toContain('[transient provider error, retry 3/3]');
+  });
+
   // BEHAVIOUR CHANGE, same reason: exhausting the bounce budget means the fire
-  // never ran, so it is a failed run rather than a completed one.
+  // never ran, so it is a failed run rather than a completed one. Each retry
+  // runs in a fresh container, so the count is the row's `tries`, which the
+  // host's redrive bumps on every re-arm; the test does that bump by hand.
   it('gives up after the per-row cap and FAILS with the error logged', async () => {
     insertMessage('tb3', 'task', { prompt: 'fold' });
     const stall = 'API Error: The response stopped arriving. The response above may be incomplete.';
@@ -1867,8 +1880,15 @@ describe('task-run transient bounce — a provider stall must not complete the f
         undefined,
       );
       if (i < 3) expect(rowStatus('tb3')).toBe('bounced-transient');
+      getInboundDb().prepare("UPDATE messages_in SET tries = tries + 1 WHERE id = 'tb3'").run();
     }
     expect(rowStatus('tb3')).toBe('failed');
+    expect(taskLogRows().map((l) => l.text.slice(0, 40))).toEqual([
+      '[transient provider error, retry 1/3] AP',
+      '[transient provider error, retry 2/3] AP',
+      '[transient provider error, retry 3/3] AP',
+      'API Error: The response stopped arriving',
+    ]);
   });
 });
 
@@ -1879,8 +1899,7 @@ describe('silent turn — a result that delivers nothing is never acked complete
 
   function ackStatus(id: string): string | undefined {
     const row = getOutboundDb().prepare('SELECT status FROM processing_ack WHERE message_id = ?').get(id) as
-      | { status: string }
-      | undefined;
+      { status: string } | undefined;
     return row?.status;
   }
 
