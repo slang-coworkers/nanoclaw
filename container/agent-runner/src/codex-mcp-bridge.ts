@@ -69,10 +69,15 @@ function errorText(err: unknown): string {
 
 /** Env var the runner sets: JSON array of `-c key=value` overrides computed in the runner's env. */
 export const CODEX_MCP_BRIDGE_OVERRIDES_ENV = 'CODEX_MCP_BRIDGE_OVERRIDES';
-/** Per-turn wall clock; a critique that runs longer than this is failed, not hung. */
+/**
+ * The longest one critic call may run, retries included; a call still running
+ * then is failed, not hung. The OpenCode turn waits a minute longer than this on
+ * a running tool (opencode.ts), so a slow critique ends with this error and the
+ * agent's turn goes on.
+ */
 export const TURN_TIMEOUT_MS =
   Number(process.env.CODEX_MCP_TURN_TIMEOUT_MS) > 0 ? Number(process.env.CODEX_MCP_TURN_TIMEOUT_MS) : 30 * 60_000;
-/** A thread's app-server is kept for follow-up `codex-reply` calls this long after its last turn. */
+/** A thread's app-server is kept for follow-up `codex-reply` calls this long after its last turn ends. */
 export const THREAD_IDLE_MS =
   Number(process.env.CODEX_MCP_THREAD_IDLE_MS) > 0 ? Number(process.env.CODEX_MCP_THREAD_IDLE_MS) : 15 * 60_000;
 /** Live app-servers kept at once; the least recently used one is evicted (its thread can still be resumed). */
@@ -329,6 +334,8 @@ interface LiveThread {
   cwd: string;
   lastUsed: number;
   timer: ReturnType<typeof setTimeout>;
+  /** Turns running on the thread. The idle timer runs only while this is 0. */
+  turns: number;
 }
 
 const live = new Map<string, LiveThread>();
@@ -349,12 +356,38 @@ function evict(threadId: string, why: string): void {
 function touch(threadId: string, t: LiveThread): void {
   t.lastUsed = Date.now();
   clearTimeout(t.timer);
-  t.timer = setTimeout(() => evict(threadId, 'idle'), THREAD_IDLE_MS);
-  t.timer.unref?.();
+  if (t.turns === 0) {
+    t.timer = setTimeout(() => evict(threadId, 'idle'), THREAD_IDLE_MS);
+    t.timer.unref?.();
+  }
   while (live.size > MAX_LIVE_THREADS) {
     const oldest = [...live.entries()].sort((a, b) => a[1].lastUsed - b[1].lastUsed)[0];
     if (!oldest || oldest[0] === threadId) break;
     evict(oldest[0], 'lru');
+  }
+}
+
+/**
+ * Run one turn on the live thread `threadId`, failing it at `deadline` (epoch
+ * ms). The thread counts as in use until the turn ends, so its idle timer
+ * (touch) starts only then: a critique can run longer than THREAD_IDLE_MS, and
+ * an idle timer that ran through the turn would stop its app-server mid-review.
+ */
+async function runLiveTurn(
+  threadId: string,
+  t: LiveThread,
+  params: Parameters<typeof runTurn>[1],
+  deadline: number,
+  onActivity?: () => void,
+  signal?: AbortSignal,
+): Promise<TurnResult> {
+  t.turns += 1;
+  touch(threadId, t);
+  try {
+    return await runTurn(t.server, params, Math.max(1, deadline - Date.now()), onActivity, signal);
+  } finally {
+    t.turns -= 1;
+    touch(threadId, t);
   }
 }
 
@@ -442,6 +475,7 @@ export async function handleCodex(
   args: CodexToolArgs,
   onActivity?: () => void,
   signal?: AbortSignal,
+  deadline: number = Date.now() + TURN_TIMEOUT_MS,
 ): Promise<{ threadId: string; text: string }> {
   if (!args || typeof args.prompt !== 'string' || !args.prompt.trim()) throw new Error('codex: `prompt` is required');
   const refused = openWeightsModelError(args);
@@ -465,27 +499,34 @@ export async function handleCodex(
     killCodexAppServer(server);
     throw err;
   }
-  const t: LiveThread = { server, overrides, model, cwd, lastUsed: Date.now(), timer: setTimeout(() => undefined, 0) };
+  const t: LiveThread = {
+    server,
+    overrides,
+    model,
+    cwd,
+    lastUsed: Date.now(),
+    timer: setTimeout(() => undefined, 0),
+    turns: 0,
+  };
   live.set(threadId, t);
-  touch(threadId, t);
   const started = Date.now();
   try {
-    const r = await runTurn(
-      server,
+    const r = await runLiveTurn(
+      threadId,
+      t,
       {
         threadId,
         inputText: inputWithDeveloperInstructions(args.prompt, args['developer-instructions']),
         ...(model ? { model } : {}),
         cwd,
       },
-      TURN_TIMEOUT_MS,
+      deadline,
       onActivity,
       signal,
     );
     log(
       `thread ${threadId}: turn done in ${Math.round((Date.now() - started) / 1000)}s, ${r.items} item(s), ${r.text.length} chars`,
     );
-    touch(threadId, t);
     return { threadId, text: r.text };
   } catch (err) {
     evict(threadId, `turn failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -497,6 +538,7 @@ export async function handleCodexReply(
   args: CodexReplyArgs,
   onActivity?: () => void,
   signal?: AbortSignal,
+  deadline: number = Date.now() + TURN_TIMEOUT_MS,
 ): Promise<{ threadId: string; text: string }> {
   const threadId = (args?.threadId || args?.conversationId || '').trim();
   if (!threadId) throw new Error('codex-reply: `threadId` is required');
@@ -518,17 +560,16 @@ export async function handleCodexReply(
         ...(model ? { model } : {}),
       } as ThreadParams);
       if (resumed !== threadId) log(`thread ${threadId} was stale; codex started ${resumed} instead`);
-      t = { server, overrides, model, cwd, lastUsed: Date.now(), timer: setTimeout(() => undefined, 0) };
+      t = { server, overrides, model, cwd, lastUsed: Date.now(), timer: setTimeout(() => undefined, 0), turns: 0 };
       live.set(resumed, t);
-      touch(resumed, t);
-      const r = await runTurn(
-        server,
+      const r = await runLiveTurn(
+        resumed,
+        t,
         { threadId: resumed, inputText: args.prompt, ...(model ? { model } : {}), cwd },
-        TURN_TIMEOUT_MS,
+        deadline,
         onActivity,
         signal,
       );
-      touch(resumed, t);
       return { threadId: resumed, text: r.text };
     } catch (err) {
       // Unregister the thread with its server: a registered dead server would
@@ -538,16 +579,15 @@ export async function handleCodexReply(
       throw err;
     }
   }
-  touch(threadId, t);
   try {
-    const r = await runTurn(
-      t.server,
+    const r = await runLiveTurn(
+      threadId,
+      t,
       { threadId, inputText: args.prompt, ...(t.model ? { model: t.model } : {}), cwd: t.cwd },
-      TURN_TIMEOUT_MS,
+      deadline,
       onActivity,
       signal,
     );
-    touch(threadId, t);
     return { threadId, text: r.text };
   } catch (err) {
     evict(threadId, `reply failed: ${err instanceof Error ? err.message : String(err)}`);
@@ -657,18 +697,20 @@ export function criticRetryPolicy(env: NodeJS.ProcessEnv = process.env): ModelRe
  * timeout resets on progress (OpenCode, 330 s) keeps waiting. `onRetry` runs
  * before each wait. A cancel, before an attempt, during one (the turn ends)
  * or during a wait, ends the call with CANCELLED, which is not a critic
- * failure. The last error names how many retries ran.
+ * failure. No retry starts at or after `deadline` (epoch ms), the end of the
+ * call's budget. The last error names how many retries ran.
  */
 export async function withCriticRetry<T>(
   run: () => Promise<T>,
   opts: {
     backoff: ModelRetryBackoff;
     signal: AbortSignal;
+    deadline?: number;
     onActivity?: () => void;
     onRetry?: (error: string, waitMs: number) => Promise<void>;
   },
 ): Promise<T> {
-  for (;;) {
+  for (let retries = 0; ; retries += 1) {
     if (opts.signal.aborted) throw new Error(CANCELLED);
     try {
       return await run();
@@ -677,9 +719,9 @@ export async function withCriticRetry<T>(
       if (opts.signal.aborted) throw new Error(CANCELLED);
       const retryable = retryableCriticError(msg);
       const waitMs = retryable ? opts.backoff.next(retryable) : undefined;
-      if (waitMs === undefined) {
-        if (opts.backoff.retries === 0) throw err;
-        throw new Error(`${msg} (after ${opts.backoff.retries} retries)`);
+      if (waitMs === undefined || Date.now() + waitMs >= (opts.deadline ?? Infinity)) {
+        if (retries === 0) throw err;
+        throw new Error(`${msg} (after ${retries} retries)`);
       }
       await opts.onRetry?.(msg, waitMs);
       for await (const _ of waitWithActivity(waitMs, opts.signal)) opts.onActivity?.();
@@ -698,11 +740,13 @@ export function createBridgeServer(): Server {
       (name === 'codex-reply' ? CODEX_REPLY_TOOL : CODEX_TOOL).inputSchema.properties as Record<string, unknown>,
     );
     const onActivity = progressReporter(req.params._meta?.progressToken, (n) => extra.sendNotification(n));
+    // TURN_TIMEOUT_MS bounds the whole call: every attempt ends by this deadline.
+    const deadline = Date.now() + TURN_TIMEOUT_MS;
     const run =
       name === 'codex'
-        ? () => handleCodex(args as unknown as CodexToolArgs, onActivity, extra.signal)
+        ? () => handleCodex(args as unknown as CodexToolArgs, onActivity, extra.signal, deadline)
         : name === 'codex-reply'
-          ? () => handleCodexReply(args as unknown as CodexReplyArgs, onActivity, extra.signal)
+          ? () => handleCodexReply(args as unknown as CodexReplyArgs, onActivity, extra.signal, deadline)
           : undefined;
     if (!run) return { isError: true, content: [{ type: 'text', text: `unknown tool: ${name}` }] };
     const tool = name as 'codex' | 'codex-reply';
@@ -716,6 +760,7 @@ export function createBridgeServer(): Server {
       const r = await withCriticRetry(run, {
         backoff: new ModelRetryBackoff(criticRetryPolicy()),
         signal: extra.signal,
+        deadline,
         onActivity,
         onRetry: async (error, waitMs) => {
           log(`${name} failed: ${error}; retrying in ${Math.round(waitMs / 1000)}s`);
