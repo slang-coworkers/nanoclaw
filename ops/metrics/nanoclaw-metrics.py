@@ -1081,6 +1081,8 @@ REPLY_WINDOWS = (("1d", 86400), ("7d", 7 * 86400))
 REPLY_LATE_S = 86400
 REPLY_PARTICIPATION_KEEP_S = 90 * 86400
 REPLY_REREAD_S = 300
+# A state of another version is read again from webhook_inbox, so that a rule change covers the whole window.
+REPLY_STATE_VERSION = 2
 REPLY_EVENT_TYPES = ("issues", "issue_comment", "pull_request", "pull_request_review", "pull_request_review_comment")
 # The metric a person's event starts, and the bot events that stop its clock.
 REPLY_METRIC = {"issue_open": "L1", "issue_comment": "L2", "review": "L3", "pr_comment": "L4"}
@@ -1107,7 +1109,8 @@ def reply_event(event_type, body):
 
     The time is GitHub's own (created_at, submitted_at, updated_at), not the receive time. A person's
     kinds are issue_open, issue_comment, review and pr_comment (the last two only on a PR the bot opened);
-    the bot's kinds are bot_open, bot_comment, bot_review, bot_review_comment and bot_push. `key` is set
+    the bot's kinds are bot_open, bot_comment, bot_review, bot_review_comment and bot_push, and `closed`
+    marks an issue or PR that anyone closed, which ends every wait on it. `key` is set
     for a person's review and its inline comments, so that one review counts once: consider a reviewer who
     drafts three inline comments in the morning and submits the review at noon. GitHub sends one
     pull_request_review (submitted_at noon) and three pull_request_review_comment deliveries (created_at in
@@ -1116,10 +1119,14 @@ def reply_event(event_type, body):
     Edits never count: the bot rewrites its status comments in place, and an edit would read as an instant
     reply. Other bots (CodeRabbit, Copilot, Actions) are ignored on both sides.
     """
-    repo = (body.get("repository") or {}).get("full_name")
-    action = body.get("action")
-    if not repo:
+    repository = body.get("repository") or {}
+    repo, action = repository.get("full_name"), body.get("action")
+    # A fork is where we run evals and try the bot out, so nobody there is a user waiting for it.
+    if not repo or repository.get("fork"):
         return None
+    if event_type in ("issues", "pull_request") and action == "closed":
+        thread = body.get("issue" if event_type == "issues" else "pull_request") or {}
+        return (parse_iso(thread.get("closed_at")), repo, thread.get("number"), "closed", None)
     if event_type == "issues" and action == "opened":
         issue = body.get("issue") or {}
         t, num, user = parse_iso(issue.get("created_at")), issue.get("number"), issue.get("user")
@@ -1179,6 +1186,10 @@ def _ingest_reply_events(state, now):
     the first run reads 8 days (about 5,000 rows, 155 MB of JSON on prod).
     """
     st = state.setdefault("reply_latency", {})
+    if st.get("version") != REPLY_STATE_VERSION:
+        st.pop("events", None)
+        st.pop("cursor", None)
+        st["version"] = REPLY_STATE_VERSION
     ev = st.setdefault("events", {})
     bot_in = st.setdefault("bot_in", {})
     cursor = st.get("cursor") or _iso_utc(now - REPLY_KEEP_S)
@@ -1228,13 +1239,19 @@ def collect_reply_latency(state, now_s=None):
     Over the person's events of the last 1d and 7d (by event time) the point carries p50_s, p90_s and
     p99_s of the answered waits, answered, late_24h (no reply within 24 h) and waiting (younger than 24 h,
     no reply yet). The percentiles leave out unanswered events, so late_24h and waiting go with them.
+    Closing the issue or PR ends the wait: consider a maintainer who comments "Closing in favor of #12"
+    on a bot PR and closes it. The comment asks nothing, so it is neither answered nor waiting. A question
+    that waited more than 24 h before its close still counts as late.
     """
     now = now_s if now_s is not None else time.time()
     events, bot_in = _ingest_reply_events(state, now)
     answers = {}
     asks = []
+    closes = {}
     for t, repo, num, kind in events:
-        if kind.startswith("bot_"):
+        if kind == "closed":
+            closes.setdefault((repo, num), []).append(t)
+        elif kind.startswith("bot_"):
             answers.setdefault((repo, num, kind), []).append(t)
         elif kind == "issue_comment" and bot_in.get(f"{repo}#{num}", now + 1) > t:
             continue  # the bot is not in this issue (yet), so nobody waits for it
@@ -1245,7 +1262,10 @@ def collect_reply_latency(state, now_s=None):
     stats = {(m, w, r): {"lat": [], "late_24h": 0, "waiting": 0}
              for m in REPLY_ANSWERS for w, _ in REPLY_WINDOWS for r in repos}
     for t, repo, num, metric in asks:
-        replies = [x for kind in REPLY_ANSWERS[metric] for x in answers.get((repo, num, kind), ()) if x >= t]
+        closed = min((c for c in closes.get((repo, num), ()) if c >= t), default=None)
+        end = now if closed is None else closed
+        replies = [x for kind in REPLY_ANSWERS[metric] for x in answers.get((repo, num, kind), ())
+                   if t <= x <= end]
         wait = min(replies) - t if replies else None
         for wname, wsec in REPLY_WINDOWS:
             if now - t > wsec:
@@ -1254,9 +1274,9 @@ def collect_reply_latency(state, now_s=None):
                 s = stats[(metric, wname, r)]
                 if wait is not None:
                     s["lat"].append(wait)
-                if (wait if wait is not None else now - t) > REPLY_LATE_S:
+                if (wait if wait is not None else end - t) > REPLY_LATE_S:
                     s["late_24h"] += 1
-                elif wait is None:
+                elif wait is None and closed is None:
                     s["waiting"] += 1
     for (metric, wname, repo), s in sorted(stats.items()):
         lat = sorted(s["lat"])

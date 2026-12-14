@@ -23,6 +23,7 @@ ALICE = {"login": "alice", "type": "User"}
 RABBIT = {"login": "coderabbitai[bot]", "type": "Bot"}
 SLANG = {"full_name": "shader-slang/slang"}
 SLANGPY = {"full_name": "shader-slang/slangpy"}
+FORK = {"full_name": "alice/slang", "fork": True}
 
 
 def _load(nc_dir):
@@ -63,6 +64,11 @@ def review_comment(num, user, t, rid, pr_author=BOT):
                                            "pull_request": {"number": num, "user": pr_author},
                                            "comment": {"user": user, "created_at": iso(t),
                                                        "pull_request_review_id": rid}}
+
+
+def closed(num, t, kind="issues", repo=SLANG):
+    key = "issue" if kind == "issues" else "pull_request"
+    return kind, {"action": "closed", "repository": repo, key: {"number": num, "closed_at": iso(t)}}
 
 
 def bot_push(num, t, repo=SLANG, sender=BOT):
@@ -176,6 +182,37 @@ class ReplyLatency(unittest.TestCase):
         self.assertEqual(p[("L4", "1d", "all")]["answered"], 1)
         self.assertEqual(p[("L4", "1d", "all")]["p50_s"], 240)
         self.assertEqual(p[("L2", "1d", "all")]["answered"], 0)
+
+    def test_closing_the_thread_ends_the_wait(self):
+        # "Closing in favor of #12" on a bot PR asks nothing, and the bot's later note does not answer it.
+        self.add(issue_comment(9, ALICE, NOW - 30 * H, pr_author=BOT))
+        self.add(closed(9, NOW - 30 * H + 5, kind="pull_request"))
+        self.add(issue_comment(9, BOT, NOW - 29 * H))
+        # A question left unanswered for 30 h before its close is still late.
+        self.add(issue_opened(1, ALICE, NOW - 50 * H))
+        self.add(closed(1, NOW - 20 * H))
+        # A close before the ask, then a reopen, does not end the new wait.
+        self.add(closed(2, NOW - 6 * H))
+        self.add(issue_opened(2, ALICE, NOW - 5 * H))
+        p = self.run_collector()
+        self.assertEqual(p[("L4", "7d", "all")], {"answered": 0, "late_24h": 0, "waiting": 0})
+        self.assertEqual(p[("L1", "7d", "all")], {"answered": 0, "late_24h": 1, "waiting": 1})
+
+    def test_forks_are_not_counted(self):
+        self.add(issue_opened(1, ALICE, NOW - 2 * H, repo=FORK))
+        self.add(issue_opened(2, ALICE, NOW - 2 * H))
+        p = self.run_collector()
+        self.assertEqual(p[("L1", "1d", "all")]["waiting"], 1)
+        self.assertNotIn(("L1", "1d", "alice/slang"), p)
+
+    def test_state_of_an_older_version_is_read_again(self):
+        self.add(closed(9, NOW - 30 * H + 5, kind="pull_request"), processed=NOW - 30 * H)
+        self.state = {"reply_latency": {"events": {"d0": [NOW - 30 * H, "shader-slang/slang", 9, "pr_comment"]},
+                                        "cursor": iso(NOW - H), "bot_in": {"shader-slang/slang#1": NOW - 40 * 24 * H}}}
+        p = self.run_collector()
+        self.assertEqual(p[("L4", "7d", "all")]["late_24h"], 0)
+        self.assertNotIn("d0", self.state["reply_latency"]["events"])
+        self.assertIn("shader-slang/slang#1", self.state["reply_latency"]["bot_in"])
 
     def test_incremental_runs_read_only_new_deliveries(self):
         self.add(issue_opened(1, ALICE, NOW - 2 * H), processed=NOW - 2 * H)
