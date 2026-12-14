@@ -42,14 +42,17 @@ function hookEntries(toml: string): HookEntry[] {
 const entries = hookEntries(fs.readFileSync(path.resolve('container', 'codex-hooks.toml'), 'utf-8'));
 
 describe('Codex managed hooks', () => {
-  it.each(['gate-critique-on-deliver.sh', 'gate-pr-description.sh', 'gate-plan.sh', 'plan-tracker.sh'])(
-    'runs %s on Bash before the command, once',
-    (script) => {
-      const wired = entries.filter((e) => e.commands.some((c) => c === `bash /app/hooks/${script}`));
-      expect(wired).toHaveLength(1);
-      expect(wired[0]).toMatchObject({ event: 'PreToolUse', matcher: 'Bash' });
-    },
-  );
+  it.each([
+    'gate-critique-on-deliver.sh',
+    'gate-pr-description.sh',
+    'gate-pr-size-block.sh',
+    'gate-plan.sh',
+    'plan-tracker.sh',
+  ])('runs %s on Bash before the command, once', (script) => {
+    const wired = entries.filter((e) => e.commands.some((c) => c === `bash /app/hooks/${script}`));
+    expect(wired).toHaveLength(1);
+    expect(wired[0]).toMatchObject({ event: 'PreToolUse', matcher: 'Bash' });
+  });
 
   it('runs the eval sandbox on Bash and its MCP tools, with the matcher Claude groups get', () => {
     const wired = entries.filter((e) => e.commands.includes('bash /app/hooks/gate-eval-sandbox.sh'));

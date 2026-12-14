@@ -8,7 +8,8 @@ clean). With --reset it moves each item into `<root>/eval-quarantine/<folder>-<U
 
   workspace         groups/<folder>/<rel> for every LEFTOVER_GLOBS entry (memory notes,
                     eval answers, trial worktrees, eval task files, the conversations
-                    archive, .claude-trace, quarantine and reports folders)
+                    archive, .claude-trace, quarantine and reports folders); the CMake
+                    build trees inside them are deleted, not moved (drop_build_trees)
   Claude state      data/v2-sessions/<group id>/.claude-shared/<rel> for every
                     CLAUDE_STATE_GLOBS entry (session transcripts, task lists, plans,
                     file history, shell snapshots, prompt history, .claude.json backups)
@@ -314,6 +315,24 @@ def label(root: str, base: str, rel: str) -> str:
     return os.path.relpath(os.path.join(base, rel), root)
 
 
+def unlock_gone_trial_worktrees(checkout: str) -> None:
+    """Unlock each locked trial worktree (wt-*) whose folder no longer exists, so that
+    `git worktree prune` drops its record.
+
+    Prune keeps a locked worktree even when its folder is gone, and git then refuses to delete
+    the branch it has checked out. A trial leaves such a lock when its `git worktree add` is
+    stopped midway or when it locks the worktree itself. The folder is a trial's, so the reset
+    owns it: either the reset has moved it into the quarantine, or it is a container path
+    that does not exist on the host."""
+    listing = git(checkout, "worktree", "list", "--porcelain").stdout
+    for entry in listing.split("\n\n"):
+        lines = entry.splitlines()
+        path = next((line[len("worktree "):] for line in lines if line.startswith("worktree ")), "")
+        locked = any(line == "locked" or line.startswith("locked ") for line in lines)
+        if locked and os.path.basename(path).startswith("wt-") and not os.path.exists(path):
+            git(checkout, "worktree", "unlock", path)
+
+
 def reset_checkout(c: dict, dest: str) -> None:
     """Bundle and delete the extra branches, save and revert tracked changes, put the
     initialized submodules back at the commits HEAD records, and move the untracked files
@@ -324,6 +343,7 @@ def reset_checkout(c: dict, dest: str) -> None:
     delete a branch that a recorded worktree still has checked out."""
     checkout = c["dir"]
     os.makedirs(dest, exist_ok=True)
+    unlock_gone_trial_worktrees(checkout)
     git(checkout, "worktree", "prune")
     if c["branches"]:
         refs = [f"refs/heads/{b}" for b in c["branches"]]
@@ -345,6 +365,25 @@ def reset_checkout(c: dict, dest: str) -> None:
     untracked = git(checkout, "ls-files", "--others", "--exclude-standard", "-z").stdout.split("\0")
     for rel in filter(None, untracked):
         move_aside(os.path.join(checkout, rel), os.path.join(dest, "untracked", rel))
+
+
+def drop_build_trees(path: str) -> int:
+    """Delete every CMake build tree under `path` (a folder that holds CMakeCache.txt) and
+    return how many went.
+
+    A fixer trial builds Slang in its worktree: 5 to 8 GB a trial, about 200 GB for a 42-task
+    job. The trial's commits can make that output again, so the reset deletes it. Kept in the
+    quarantine, it takes the disk the next job needs, and a move across file systems copies
+    every byte of it."""
+    if os.path.islink(path) or not os.path.isdir(path):
+        return 0
+    dropped = 0
+    for dirpath, dirnames, filenames in os.walk(path):
+        if "CMakeCache.txt" in filenames:
+            shutil.rmtree(dirpath)
+            dirnames[:] = []
+            dropped += 1
+    return dropped
 
 
 def move_aside(src: str, dst: str) -> None:
@@ -394,14 +433,21 @@ def main(argv=None) -> int:
         print(f"stopped idle container {name}")
     stamp_at = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     dest = os.path.abspath(args.quarantine or os.path.join(root, "eval-quarantine", f"{args.folder}-{stamp_at}"))
+    builds = 0
     for base, rel in todo["paths"]:
-        move_aside(os.path.join(base, rel), os.path.join(dest, label(root, base, rel)))
+        src = os.path.join(base, rel)
+        builds += drop_build_trees(src)
+        if os.path.lexists(src):
+            move_aside(src, os.path.join(dest, label(root, base, rel)))
     for c in todo["checkouts"]:
         reset_checkout(c, os.path.join(dest, "checkouts", os.path.relpath(c["dir"], root)))
     pruned = prune_memory_index(todo["group_dir"], os.path.join(dest, "memory-index"))
     if pruned:
         print(f"memory/index.md: dropped {pruned} line(s) naming notes that were moved (original kept in the quarantine)")
-    stamp = {"at": stamp_at, "quarantine": dest, "moved": len(todo["paths"]), "index_lines_dropped": pruned,
+    if builds:
+        print(f"deleted {builds} CMake build tree(s) instead of moving them")
+    stamp = {"at": stamp_at, "quarantine": dest, "moved": len(todo["paths"]), "build_trees_dropped": builds,
+             "index_lines_dropped": pruned,
              "checkouts": [os.path.relpath(c["dir"], root) for c in todo["checkouts"]], "stopped": stopped}
     with open(os.path.join(todo["group_dir"], er.RESET_STAMP), "w", encoding="utf-8") as fh:
         json.dump(stamp, fh, indent=2)
