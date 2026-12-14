@@ -14,6 +14,7 @@ from __future__ import annotations
 import glob
 import json
 import os
+import re
 import socket
 import sqlite3
 import sys
@@ -1072,6 +1073,9 @@ def collect_supervisor(now_s=None):
 BOT_LOGINS = frozenset(x.strip() for x in os.environ.get("NANOCLAW_BOT_LOGINS",
                                                          "nv-slang-bot[bot],nv-slang-bot").split(",")
                        if x.strip())
+# People address the bot by its user login; the App's "[bot]" login cannot be mentioned.
+_HANDLES = "|".join(re.escape(x) for x in sorted({x.removesuffix("[bot]") for x in BOT_LOGINS}))
+REPLY_MENTION = re.compile(rf"(?<![\w./-])@(?:{_HANDLES})(?![\w-])", re.IGNORECASE)
 # An issue opened with one of these labels is not for the bot, so its first-reply clock never starts.
 REPLY_SKIP_LABELS = frozenset(x.strip().lower() for x in
                               os.environ.get("NANOCLAW_REPLY_SKIP_LABELS", "no-bot,GoodFirstBug,HelpWanted").split(",")
@@ -1079,7 +1083,6 @@ REPLY_SKIP_LABELS = frozenset(x.strip().lower() for x in
 REPLY_KEEP_S = 8 * 86400
 REPLY_WINDOWS = (("1d", 86400), ("7d", 7 * 86400))
 REPLY_LATE_S = 86400
-REPLY_PARTICIPATION_KEEP_S = 90 * 86400
 REPLY_REREAD_S = 300
 # A state of another version is read again from webhook_inbox, so that a rule change covers the whole window.
 REPLY_STATE_VERSION = 2
@@ -1104,11 +1107,22 @@ def _is_other_bot(user):
     return not _is_ours(user) and ((user or {}).get("type") == "Bot" or _login(user).endswith("[bot]"))
 
 
+def _mentions_bot(text):
+    """Return whether the prose of a comment @-mentions the bot, as the webhook's mention gate reads it.
+
+    Fenced blocks, quoted lines and code spans do not count: quoting "@nv-slang-bot please fix" asks nothing.
+    """
+    text = re.sub(r"(?ms)^ {0,3}(`{3,}|~{3,}).*?^ {0,3}\1[ \t]*$", "", text or "")
+    text = re.sub(r"(?m)^ {0,3}>.*$", "", text)
+    return bool(REPLY_MENTION.search(re.sub(r"`[^`\n]*`", "", text)))
+
+
 def reply_event(event_type, body):
     """Return (time, repo, number, kind, key) for a delivery that starts or stops a reply clock, else None.
 
     The time is GitHub's own (created_at, submitted_at, updated_at), not the receive time. A person's
-    kinds are issue_open, issue_comment, review and pr_comment (the last two only on a PR the bot opened);
+    kinds are issue_open, issue_comment (only one that @-mentions the bot), review and pr_comment (the last
+    two only on a PR the bot opened);
     the bot's kinds are bot_open, bot_comment, bot_review, bot_review_comment and bot_push, and `closed`
     marks an issue or PR that anyone closed, which ends every wait on it. `key` is set
     for a person's review and its inline comments, so that one review counts once: consider a reviewer who
@@ -1145,7 +1159,7 @@ def reply_event(event_type, body):
             return None
         if issue.get("pull_request") is not None:
             return (t, repo, num, "pr_comment", None) if _is_ours(issue.get("user")) else None
-        return (t, repo, num, "issue_comment", None)
+        return (t, repo, num, "issue_comment", None) if _mentions_bot(comment.get("body")) else None
     if event_type == "pull_request_review" and action == "submitted":
         pr, review = body.get("pull_request") or {}, body.get("review") or {}
         t, num, user = parse_iso(review.get("submitted_at")), pr.get("number"), review.get("user")
@@ -1181,17 +1195,15 @@ def _ingest_reply_events(state, now):
     """Read the webhook deliveries processed since the last run into state['reply_latency'].
 
     The state holds the parsed events of the last 8 days keyed by delivery id (or review key), a
-    processed_at cursor, and the first time the bot spoke on each issue or PR (kept 90 days, for L2).
+    processed_at cursor and the state version.
     The query uses idx_webhook_inbox_processed, so a normal run reads only the last minute of deliveries;
     the first run reads 8 days (about 5,000 rows, 155 MB of JSON on prod).
     """
     st = state.setdefault("reply_latency", {})
     if st.get("version") != REPLY_STATE_VERSION:
-        st.pop("events", None)
-        st.pop("cursor", None)
+        st.clear()
         st["version"] = REPLY_STATE_VERSION
     ev = st.setdefault("events", {})
-    bot_in = st.setdefault("bot_in", {})
     cursor = st.get("cursor") or _iso_utc(now - REPLY_KEEP_S)
     # Deliveries are processed concurrently, so one can commit with a processed_at a moment older than the
     # cursor; re-reading the last few minutes catches it, and the event keys make the re-read a no-op.
@@ -1217,22 +1229,17 @@ def _ingest_reply_events(state, now):
         # A review's own delivery carries the submit time, so it replaces an inline comment's draft time.
         if key not in ev or event_type == "pull_request_review":
             ev[key] = [t, repo, num, kind]
-        if kind in ("bot_comment", "bot_open"):
-            where = f"{repo}#{num}"
-            bot_in[where] = min(t, bot_in.get(where, t))
     st["cursor"] = cursor
     for key in [k for k, e in ev.items() if e[0] < now - REPLY_KEEP_S]:
         del ev[key]
-    for where in [w for w, t in bot_in.items() if t < now - REPLY_PARTICIPATION_KEEP_S]:
-        del bot_in[where]
-    return list(ev.values()), bot_in
+    return list(ev.values())
 
 
 def collect_reply_latency(state, now_s=None):
     """Emit nanoclaw_reply_latency: how long a person waits for the bot, per metric, window and repo.
 
     L1: a person opens an issue -> the bot's first comment.
-    L2: a person comments on an issue the bot already spoke on -> the bot's next comment.
+    L2: a person @-mentions the bot in an issue comment -> the bot's next comment.
     L3: a person reviews a bot PR -> the bot's next comment, review, review reply or push.
     L4: a person comments in a bot PR's conversation -> the bot's next comment or review reply.
 
@@ -1244,7 +1251,7 @@ def collect_reply_latency(state, now_s=None):
     that waited more than 24 h before its close still counts as late.
     """
     now = now_s if now_s is not None else time.time()
-    events, bot_in = _ingest_reply_events(state, now)
+    events = _ingest_reply_events(state, now)
     answers = {}
     asks = []
     closes = {}
@@ -1253,8 +1260,6 @@ def collect_reply_latency(state, now_s=None):
             closes.setdefault((repo, num), []).append(t)
         elif kind.startswith("bot_"):
             answers.setdefault((repo, num, kind), []).append(t)
-        elif kind == "issue_comment" and bot_in.get(f"{repo}#{num}", now + 1) > t:
-            continue  # the bot is not in this issue (yet), so nobody waits for it
         else:
             asks.append((t, repo, num, REPLY_METRIC[kind]))
     # Every repo of the last 8 days gets a point, so a quiet repo reads 0 answered instead of its last value.

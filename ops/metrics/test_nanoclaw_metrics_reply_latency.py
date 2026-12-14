@@ -44,12 +44,12 @@ def issue_opened(num, user, t, repo=SLANG, labels=()):
                                 "labels": [{"name": n} for n in labels]}}
 
 
-def issue_comment(num, user, t, repo=SLANG, pr_author=None, action="created"):
+def issue_comment(num, user, t, repo=SLANG, pr_author=None, action="created", body="@nv-slang-bot can you look?"):
     issue = {"number": num, "user": pr_author or ALICE}
     if pr_author is not None:
         issue["pull_request"] = {"url": "x"}
     return "issue_comment", {"action": action, "repository": repo, "issue": issue,
-                             "comment": {"user": user, "created_at": iso(t)}}
+                             "comment": {"user": user, "created_at": iso(t), "body": body}}
 
 
 def review(num, user, t, rid, pr_author=BOT, state="commented", body=""):
@@ -142,13 +142,16 @@ class ReplyLatency(unittest.TestCase):
         self.assertEqual(p[("L1", "7d", "all")]["p50_s"], 30 * H)
         self.assertEqual(p[("L1", "1d", "shader-slang/slang")], {"answered": 0, "late_24h": 0, "waiting": 0})
 
-    def test_issue_follow_up_counts_only_where_the_bot_already_spoke(self):
+    def test_issue_follow_up_counts_only_a_mention_of_the_bot(self):
         self.add(issue_opened(1, ALICE, NOW - 6 * H))
         self.add(issue_comment(1, BOT, NOW - 6 * H + 60))
         self.add(issue_comment(1, ALICE, NOW - 3 * H))
         self.add(issue_comment(1, BOT, NOW - 3 * H + 120, action="edited"))
         self.add(issue_comment(1, BOT, NOW - 3 * H + 300))
-        self.add(issue_comment(2, ALICE, NOW - 2 * H))  # the bot never spoke on #2
+        # People talking to each other, or quoting an old ask, do not wait for the bot.
+        self.add(issue_comment(1, ALICE, NOW - 2 * H, body="@bob does this match what you saw?"))
+        self.add(issue_comment(1, ALICE, NOW - 2 * H, body="> @nv-slang-bot can you fix it?\n\nSame here."))
+        self.add(issue_comment(1, ALICE, NOW - 2 * H, body="Run `@nv-slang-bot fix` when ready."))
         p = self.run_collector()
         self.assertEqual(p[("L2", "1d", "all")]["answered"], 1)
         self.assertEqual(p[("L2", "1d", "all")]["p50_s"], 300)
@@ -211,8 +214,8 @@ class ReplyLatency(unittest.TestCase):
                                         "cursor": iso(NOW - H), "bot_in": {"shader-slang/slang#1": NOW - 40 * 24 * H}}}
         p = self.run_collector()
         self.assertEqual(p[("L4", "7d", "all")]["late_24h"], 0)
+        self.assertEqual(sorted(self.state["reply_latency"]), ["cursor", "events", "version"])
         self.assertNotIn("d0", self.state["reply_latency"]["events"])
-        self.assertIn("shader-slang/slang#1", self.state["reply_latency"]["bot_in"])
 
     def test_incremental_runs_read_only_new_deliveries(self):
         self.add(issue_opened(1, ALICE, NOW - 2 * H), processed=NOW - 2 * H)
