@@ -106,6 +106,15 @@ export const ABSOLUTE_CEILING_MS = envOverrideMs(
   parseInt(process.env.CONTAINER_TIMEOUT || '1800000', 10),
   60 * 1000,
 );
+// A session that never goes ABSOLUTE_CEILING_MS without work (an hourly task, a
+// busy chat) keeps one container for days. That container runs the agent-runner
+// code it started with and never gets the host's container-down maintenance
+// (mailbox space reclaim, bounce redrive). So a container older than
+// CONTAINER_MAX_AGE_MS is stopped between turns: no claim in flight, no tool
+// running, and no SDK event for RECYCLE_QUIET_MS, which is past the runner's
+// 20-minute idle end. The next due message starts a fresh container.
+export const CONTAINER_MAX_AGE_MS = DAY_MS;
+export const RECYCLE_QUIET_MS = 30 * 60 * 1000;
 // Stuck tolerance window applied per 'processing' claim — "did we see any
 // signs of life since this message was claimed?" Override with
 // NANOCLAW_CLAIM_STUCK_MS (10 s .. 24 h).
@@ -214,7 +223,8 @@ export function parseSqliteUtc(s: string): number {
 export type StuckDecision =
   | { action: 'ok' }
   | { action: 'kill-ceiling'; heartbeatAgeMs: number; ceilingMs: number }
-  | { action: 'kill-claim'; messageId: string; claimAgeMs: number; toleranceMs: number };
+  | { action: 'kill-claim'; messageId: string; claimAgeMs: number; toleranceMs: number }
+  | { action: 'recycle-aged'; containerAgeMs: number; quietMs: number };
 
 /**
  * Pure decision for whether a running container should be killed this sweep
@@ -264,6 +274,17 @@ export function decideStuckAction(args: {
     if (claimAge <= tolerance) continue;
     if (heartbeatMtimeMs > claimedAt) continue;
     return { action: 'kill-claim', messageId: claim.messageId, claimAgeMs: claimAge, toleranceMs: tolerance };
+  }
+
+  const containerAgeMs = containerStartedAtMs === undefined ? 0 : now - containerStartedAtMs;
+  const quietMs = effectiveHeartbeatMs === 0 ? 0 : now - effectiveHeartbeatMs;
+  if (
+    containerAgeMs >= CONTAINER_MAX_AGE_MS &&
+    claims.length === 0 &&
+    !containerState?.currentTool &&
+    quietMs >= RECYCLE_QUIET_MS
+  ) {
+    return { action: 'recycle-aged', containerAgeMs, quietMs };
   }
 
   return { action: 'ok' };
@@ -1256,6 +1277,16 @@ async function enforceRunningContainerSla(
     }
     killContainer(session.id, 'absolute-ceiling');
     resetStuckProcessingRows(inDb, outDb, session, 'absolute-ceiling');
+    return;
+  }
+
+  if (decision.action === 'recycle-aged') {
+    log.info('Recycling an aged container between turns', {
+      sessionId: session.id,
+      containerAgeMs: decision.containerAgeMs,
+      quietMs: decision.quietMs,
+    });
+    killContainer(session.id, 'max-age');
     return;
   }
 
