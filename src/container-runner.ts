@@ -4091,6 +4091,8 @@ env_key = "NVIDIA_API_KEY"
 [projects."/workspace/agent"]
 trust_level = "trusted"
 TOML_EOF
+# A fix trial works from its base commit alone; a codex the agent runs itself must not search the web either.
+if [ "\${EVAL_BASE_ONLY:-}" = 1 ]; then sed -i '1i web_search = "disabled"' ~/.codex/config.toml; fi
 # NOTE: hooks are deliberately NOT written here any more. They used to be
 # emitted as ~/.codex/hooks.json, which lands in Codex's USER config layer —
 # where every command hook needs per-hook, content-hash trust before it may
