@@ -12,7 +12,8 @@ tokens whether a tick is needed now:
      universe_cache.py) within a soft time budget.
   2. It classifies every chain with scan.py's own `run()` — the same function the
      full tick uses, so the nudge and escalate rules have one source.
-  3. It wakes the agent when a chain newly needs a nudge or an escalation, or
+  3. It wakes the agent when a chain newly needs a nudge, an escalation or a
+     superseded-PR postmortem (scan.py `postmortems`), or
      when FULL_PASS_EVERY_S has passed since the last tick (the periodic full
      discovery pass), and otherwise answers wakeAgent=false.
 
@@ -222,7 +223,8 @@ def classify(payload: dict):
     """Run scan.py over the payload; return (flags, cold threads, scan summary, scan output).
 
     A flag is "<thread>|nudge" for a row whose action is 'nudge', "<thread>|escalate"
-    for a row with escalate=true. Cold chains raise no flag.
+    for a row with escalate=true, "<thread>|postmortem" for a chain in `postmortems`.
+    Cold chains raise no flag.
     """
     try:
         result = load_scan().run(payload)
@@ -239,6 +241,8 @@ def classify(payload: dict):
             flags.add(f"{row['thread']}|nudge")
         if row.get("escalate"):
             flags.add(f"{row['thread']}|escalate")
+    flags |= {f"{p['thread']}|postmortem" for p in result.get("postmortems", [])
+              if p.get("thread") not in cold}
     return flags, cold, result.get("summary") or {}, result
 
 
@@ -278,6 +282,8 @@ def run_gate(mode: str) -> dict:
         reasons.append("nudge")
     if threads_of(new, "escalate"):
         reasons.append("escalate")
+    if threads_of(new, "postmortem"):
+        reasons.append("postmortem")
     if full_due:
         reasons.append("full-pass")
     if degraded:
@@ -298,6 +304,7 @@ def run_gate(mode: str) -> dict:
         "reasons": reasons,
         "nudge": threads_of(new, "nudge")[:MAX_LISTED],
         "escalate": threads_of(new, "escalate")[:MAX_LISTED],
+        "postmortem": threads_of(new, "postmortem")[:MAX_LISTED],
         "already_presented": len(flags - new),
         "shown_again": sorted(stale | unseen)[:MAX_LISTED],
         "unseen_by_a_saved_tick": sorted(unseen)[:MAX_LISTED],
@@ -323,7 +330,8 @@ def run_gate(mode: str) -> dict:
             new_state["last_ok_at"] = iso(now)
         write_json(STATE_DIR / "state.json", new_state)
         if scan_out is not None:
-            write_json(STATE_DIR / "last" / "scan-out.json", {"summary": summary, "rows": scan_out.get("rows", [])})
+            write_json(STATE_DIR / "last" / "scan-out.json", {"summary": summary, "rows": scan_out.get("rows", []),
+                                                                "postmortems": scan_out.get("postmortems", [])})
         write_json(STATE_DIR / "last-run.json", {
             "at": iso(now), "elapsed_s": elapsed, "wake": wake, "reasons": reasons,
             "new_flags": sorted(new), "flags": sorted(flags), "cold_chains": sorted(cold),

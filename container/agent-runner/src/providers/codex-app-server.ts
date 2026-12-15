@@ -659,5 +659,9 @@ export function createCodexConfigOverrides(): string[] {
     else overrides.push(`model_providers.${p}.wire_api="responses"`);
   }
   if (process.env.CODEX_REASONING_EFFORT) overrides.push(`model_reasoning_effort=${process.env.CODEX_REASONING_EFFORT}`);
+  // A fix trial works from its base commit alone. Codex's web search runs at the
+  // model provider, out of reach of the PreToolUse gate and the egress proxy, and
+  // its results index the upstream fix, so a base-only session turns it off.
+  if (process.env.EVAL_BASE_ONLY === '1') overrides.push('web_search="disabled"');
   return overrides;
 }
