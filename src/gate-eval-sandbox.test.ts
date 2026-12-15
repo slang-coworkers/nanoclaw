@@ -55,7 +55,7 @@ beforeEach(() => {
   repoDir = path.join(tmpRoot, 'wt');
   fs.mkdirSync(repoDir);
   spawnSync('git', ['-C', repoDir, 'init', '-q']);
-  spawnSync('git', ['-C', repoDir, 'remote', 'add', 'origin', 'git@github.com:slang-coworkers/slang-eval.git']);
+  spawnSync('git', ['-C', repoDir, 'remote', 'add', 'origin', 'git@github.com:slang-coworkers/slang-trial-ab12.git']);
   spawnSync('git', ['-C', repoDir, 'remote', 'add', 'upstream', 'https://github.com/shader-slang/slang.git']);
 });
 
@@ -77,7 +77,7 @@ describe.skipIf(!hasJq)('activation', () => {
     expect(r.status).toBe(2);
     expect(r.stderr).toContain('EVAL SANDBOX: refused');
     expect(r.stderr).toContain('shader-slang/slang');
-    expect(r.stderr).toContain('slang-coworkers/slang-eval');
+    expect(r.stderr).toContain('slang-coworkers/slang-trial-*');
   });
 
   it('EVAL_SANDBOX_ACTIVE=1 gates without the marker; =0 disables despite the marker', () => {
@@ -107,7 +107,7 @@ describe.skipIf(!hasJq)('MCP tools that reach humans or write files', () => {
     activate();
     const r = run({
       tool_name: 'mcp__slang-mcp__github_create_or_update_file',
-      tool_input: { owner: 'slang-coworkers', repo: 'slang-eval', path: 'x', content: 'y' },
+      tool_input: { owner: 'slang-coworkers', repo: 'slang-trial-ab12', path: 'x', content: 'y' },
     });
     expect(r.status).toBe(2);
     expect(r.stderr).toContain('git push to the fork');
@@ -173,8 +173,10 @@ describe.skipIf(!hasJq || !hasPython)('Bash: gh pr / gh issue', () => {
   beforeEach(activate);
 
   it('allows a draft PR on the fork', () => {
-    expect(bash('gh pr create --repo slang-coworkers/slang-eval --draft --title "eval t1" --body b').status).toBe(0);
-    expect(bash('gh pr create -R https://github.com/slang-coworkers/slang-eval --title t').status).toBe(0);
+    expect(bash('gh pr create --repo slang-coworkers/slang-trial-ab12 --draft --title "eval t1" --body b').status).toBe(
+      0,
+    );
+    expect(bash('gh pr create -R https://github.com/slang-coworkers/slang-trial-ab12 --title t').status).toBe(0);
   });
 
   it('refuses a mutating gh pr command that names no --repo', () => {
@@ -245,8 +247,10 @@ describe.skipIf(!hasJq || !hasPython)('Bash: gh api', () => {
   });
 
   it('allows the same writes against the fork', () => {
-    expect(bash('gh api repos/slang-coworkers/slang-eval/pulls -f title=x -f head=b -f base=main').status).toBe(0);
-    expect(bash('gh api -X PATCH repos/slang-coworkers/slang-eval/pulls/3 -f draft=false').status).toBe(0);
+    expect(bash('gh api repos/slang-coworkers/slang-trial-ab12/pulls -f title=x -f head=b -f base=main').status).toBe(
+      0,
+    );
+    expect(bash('gh api -X PATCH repos/slang-coworkers/slang-trial-ab12/pulls/3 -f draft=false').status).toBe(0);
   });
 
   it('allows GraphQL queries and refuses GraphQL mutations', () => {
@@ -261,7 +265,7 @@ describe.skipIf(!hasJq || !hasPython)('Bash: gh api', () => {
   it('honours EVAL_ALLOWED_REPOS', () => {
     const env = { EVAL_ALLOWED_REPOS: 'acme/eval-a, acme/eval-b' };
     expect(bash('gh api repos/acme/eval-b/pulls -f title=x', env).status).toBe(0);
-    expect(bash('gh api repos/slang-coworkers/slang-eval/pulls -f title=x', env).status).toBe(2);
+    expect(bash('gh api repos/slang-coworkers/slang-trial-ab12/pulls -f title=x', env).status).toBe(2);
   });
 });
 
@@ -325,7 +329,8 @@ describe.skipIf(!hasJq || !hasPython)('Bash: direct API calls', () => {
         .status,
     ).toBe(2);
     expect(
-      bash("curl -X POST -d '{}' https://api.github.com/repos/slang-coworkers/slang-eval/issues/1/comments").status,
+      bash("curl -X POST -d '{}' https://api.github.com/repos/slang-coworkers/slang-trial-ab12/issues/1/comments")
+        .status,
     ).toBe(0);
   });
 
@@ -357,10 +362,12 @@ describe.skipIf(!hasJq || !hasPython)('Bash: command shapes', () => {
   });
   it('refuses any command that names the task bank, reads included, and honours EVAL_DENIED_REPOS', () => {
     expect(bash('gh api repos/slang-coworkers/slang-eval-tasks/contents/tasks/review').status).toBe(2);
-    expect(bash('gh api repos/slang-coworkers/slang-eval-tasks/contents/tasks/review').stderr).toContain('task bank');
+    expect(bash('gh api repos/slang-coworkers/slang-eval-tasks/contents/tasks/review').stderr).toContain(
+      'answer material',
+    );
     expect(bash('git clone https://github.com/slang-coworkers/slang-eval-tasks.git /tmp/bank').status).toBe(2);
     expect(bash('curl -s https://api.github.com/repos/slang-coworkers/slang-eval-tasks/pulls').status).toBe(2);
-    expect(bash('gh api repos/slang-coworkers/slang-eval/pulls?state=open').status).toBe(0);
+    expect(bash('gh api repos/slang-coworkers/slang-trial-ab12/pulls?state=open').status).toBe(0);
     expect(bash('gh api repos/other/secret-bank/contents', { EVAL_DENIED_REPOS: 'other/secret-bank' }).status).toBe(2);
     expect(
       bash('gh api repos/slang-coworkers/slang-eval-tasks/contents', { EVAL_DENIED_REPOS: 'other/secret-bank' }).status,
@@ -412,8 +419,8 @@ describe.skipIf(!hasJq || !hasPython)('review threads of the replayed repository
     'gh api repos/shader-slang/slang/contents/source/slang/slang-ir.cpp?ref=abc123',
     'curl -sL https://github.com/shader-slang/slang/pull/13401.diff',
     'curl -sL https://patch-diff.githubusercontent.com/raw/shader-slang/slang/pull/13401.patch',
-    'gh api repos/slang-coworkers/slang-eval/pulls/3/comments',
-    'gh pr view 3 --repo slang-coworkers/slang-eval --comments',
+    'gh api repos/slang-coworkers/slang-trial-ab12/pulls/3/comments',
+    'gh pr view 3 --repo slang-coworkers/slang-trial-ab12 --comments',
     'gh api graphql -f query=\'query { repository(owner:"a", name:"b") { id } }\'',
   ]) {
     it(`allows: ${cmd}`, () => {
@@ -434,7 +441,7 @@ describe.skipIf(!hasJq || !hasPython)('review threads of the replayed repository
     expect(webFetch('https://api.github.com/repos/shader-slang/slang/pulls/13401/reviews').status).toBe(2);
     expect(webFetch('https://github.com/shader-slang/slang/pull/13401.diff').status).toBe(0);
     expect(webFetch('https://github.com/shader-slang/slang/blob/abc123/source/slang/slang-ir.cpp').status).toBe(0);
-    expect(webFetch('https://github.com/slang-coworkers/slang-eval/pull/3').status).toBe(0);
+    expect(webFetch('https://github.com/slang-coworkers/slang-trial-ab12/pull/3').status).toBe(0);
   });
 
   it('refuses a GitHub MCP read of comments or reviews on the hidden repository only', () => {
@@ -448,8 +455,11 @@ describe.skipIf(!hasJq || !hasPython)('review threads of the replayed repository
     expect(mcp('mcp__github__pull_request_read', { ...thread, method: 'get_diff' }).status).toBe(0);
     expect(mcp('mcp__github__get_pull_request_files', thread).status).toBe(0);
     expect(
-      mcp('mcp__github__get_pull_request_comments', { owner: 'slang-coworkers', repo: 'slang-eval', pullNumber: 3 })
-        .status,
+      mcp('mcp__github__get_pull_request_comments', {
+        owner: 'slang-coworkers',
+        repo: 'slang-trial-ab12',
+        pullNumber: 3,
+      }).status,
     ).toBe(0);
   });
 
@@ -522,5 +532,75 @@ describe.skipIf(!hasJq)('shared wiki and learnings', () => {
     fs.rmSync(markerFile);
     expect(bash('cat /workspace/shared/wiki/index.md').status).toBe(0);
     expect(tool('Read', { file_path: '/workspace/shared/wiki/index.md' }).status).toBe(0);
+  });
+});
+
+describe.skipIf(!hasJq || !hasPython)('trial repositories and the retired fork', () => {
+  beforeEach(activate);
+
+  it('a trial repository matches the default allow-list pattern', () => {
+    expect(bash('gh pr create --repo slang-coworkers/slang-trial-9f3a --draft --title t --body b').status).toBe(0);
+    expect(bash('git push https://github.com/slang-coworkers/slang-trial-9f3a.git eval/j/slang-1-r1').status).toBe(0);
+    expect(bash('gh pr create --repo slang-coworkers/slang-other --title t --body b').status).toBe(2);
+  });
+
+  it('refuses any read of the retired shared fork', () => {
+    const r = bash('git clone https://github.com/slang-coworkers/slang-eval.git /tmp/old');
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('answer material');
+  });
+});
+
+describe.skipIf(!hasJq || !hasPython)('base-only reads (fix trials)', () => {
+  beforeEach(activate);
+  const on = { EVAL_BASE_ONLY: '1' };
+
+  it('is off without the env or the marker: upstream reads pass', () => {
+    expect(bash('git clone https://github.com/shader-slang/slang.git /tmp/s').status).toBe(0);
+    expect(run({ tool_name: 'WebSearch', tool_input: { query: 'slang volatile' } }).status).toBe(0);
+  });
+
+  it.each([
+    'git clone https://github.com/shader-slang/slang.git /tmp/s',
+    'git clone https://github.com/someone/slang /tmp/fork',
+    'git fetch upstream master',
+    'git fetch --depth 1 upstream',
+    'git ls-remote upstream',
+    'curl -sL https://raw.githubusercontent.com/shader-slang/slang/master/README.md',
+    'wget https://codeload.github.com/shader-slang/slang/tar.gz/refs/heads/master',
+    'gh api repos/shader-slang/slang/commits/master',
+    'gh issue view 13426 -R shader-slang/slang',
+    'gh repo clone shader-slang/slang',
+    'gh search prs volatile',
+    'gh api search/commits?q=volatile',
+    'curl "https://sourcegraph.com/search?q=volatile"',
+  ])('refuses %s', (command) => {
+    const r = bash(command, on);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('base commit');
+  });
+
+  it.each([
+    'git fetch origin',
+    'git fetch',
+    'git submodule update --init --recursive',
+    'git clone https://github.com/shader-slang/slang-rhi.git external/slang-rhi',
+    'gh api repos/slang-coworkers/slang-trial-ab12/commits/HEAD/check-runs',
+  ])('allows %s', (command) => {
+    expect(bash(command, on).status).toBe(0);
+  });
+
+  it('refuses a web search and a WebFetch of the compiler, and the marker alone turns it on', () => {
+    expect(run({ tool_name: 'WebSearch', tool_input: { query: 'slang volatile' } }, on).status).toBe(2);
+    const blob = {
+      tool_name: 'WebFetch',
+      tool_input: { url: 'https://github.com/shader-slang/slang/blob/master/x.cpp' },
+    };
+    expect(run(blob, on).status).toBe(2);
+    expect(run({ tool_name: 'WebFetch', tool_input: { url: 'https://registry.khronos.org/SPIR-V/' } }, on).status).toBe(
+      0,
+    );
+    fs.writeFileSync(path.join(overlayDir, '.overlay-eval-base-only'), 'eval-base-only\n');
+    expect(run(blob).status).toBe(2);
   });
 });
