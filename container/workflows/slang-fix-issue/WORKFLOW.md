@@ -127,7 +127,7 @@ uses:
    - **Triaged-issue mode (default):** push to a writable remote (`origin`, else the `slang-coworkers/slang` fork) and open a **draft PR** against `--repo shader-slang/slang --base master`.
    - **PR-review-fix mode:** deliver into the author's PR per the deltas above (slangbot-style cross-fork PR via the `nv-slang-bot` user PAT, else patch-comment).
 
-   Keep the description **concise**: a squash merge copies it into slang's git log as the commit message. Write it to a file and pass `--body-file` (single-line `--body` strips badly) with four labeled sections, **each at most 2 lines**: **Summary** (the bug and the fix), **Root cause** (`file:line`), **Tests** (repro + broader suite), **Risk** (blast radius), then `Fixes #<n>` / `Closes #<n>.` The whole description stays under 1,000 characters and has no tables; a hook refuses `gh pr create` / `gh pr edit` otherwise and names what is over. A question that blocks merge is one line: `Open question (blocks merge): <the question> — details in the explanation comment.` The approach, rejected alternatives, design rationale, per-case tables and long risk lists go in the explanation comment, not here; GitHub already lists the files. Capture the PR URL for the **Peer review** step.
+   Keep the description **concise**: a squash merge copies it into slang's git log as the commit message. Write it as Report formats → **PR description** says: the parts that the checkout's `CLAUDE.md` and `AGENTS.md` prescribe, the root cause shown with a small example, then `Fixes #<n>`. Write it to a file and pass `--body-file` (single-line `--body` strips badly); a hook refuses a description over the limits and names what is over. Capture the PR URL for the **Peer review** step.
 
    Once the PR is open, and after **every** later push, run `/explain-diff-html` so the PR's explanation comment (one marker-identified comment, edited in place; other bots usually comment first) explains the current head. While a push is unexplained the turn cannot end and `[Fix Review Request]` / `[Fix Report]` are refused.
 
@@ -153,7 +153,7 @@ uses:
 8. **Peer review** {#peer-review} — When `slang-reviewer` is in your destinations, dispatch with the artifact + test summary:
 
    ```
-   send_message(to="slang-reviewer", text="[Fix Review Request] shader-slang/slang#<number>: <title>\n\nMode: pr (or patch)\nPR / Patch: <url-or-path>\nBase: shader-slang/slang@master\nTests added: tests/<area>/test-<issue_number>.slang\nTest results: <PASS / X failures>\nMaintainer direction: <comment URLs, or none>\nFixer self-check: <R1 met · R2 partial (why) · …>")
+   send_message(to="slang-reviewer", text="[Fix Review Request] shader-slang/slang#<number>: <title>\n\nRound: <k>\nMode: pr (or patch)\nPR / Patch: <url-or-path>\nBase: shader-slang/slang@master\nTests added: tests/<area>/test-<issue_number>.slang\nTest results: <PASS / X failures>\nMaintainer direction: <comment URLs, or none>\nFixer self-check: <R1 met · R2 partial (why) · …>")
    ```
 
    Send the maintainer's comment links, not your paraphrase: the reviewer builds its own requirement list from them and checks it against your self-check. The critique gate refuses a request whose `Maintainer direction:` is a bare "none": give the reason after the dash (`none — <why no maintainer direction applies>`), and when you cite maintainer comments include `Fixer self-check:` with R1, R2… for each.
@@ -162,8 +162,8 @@ uses:
 
    On the reviewer's substantive reply:
    - APPROVE → the **Report** step.
-   - APPROVE_WITH_NITS → apply the nits, re-run **Fix + verify**, re-push; no new review round; the **Report** step.
-   - REQUEST_CHANGES (or any critical/high finding) → apply edits, re-run **Fix + verify**, re-push (or regenerate the patch), re-send. **Two review rounds at most** — then ship the better diff and list the unresolved feedback in the report.
+   - APPROVE_WITH_NITS → apply every nit, re-run **Fix + verify**, re-push; no new review round; the **Report** step.
+   - REQUEST_CHANGES (or any critical/high finding) → apply edits, re-run **Fix + verify**, re-push (or regenerate the patch), re-send. The Decision table's review-round rows decide whether another round runs and what happens when none does.
 
    If `slang-reviewer` isn't in destinations, skip to the **Report** step.
 
@@ -177,7 +177,7 @@ uses:
 
    `in_reply_to` names the inbound that dispatched this fix (the triage handoff) so the report routes back up the exact edge — it is **required** on `[Fix Report]` under the chain-routing-gate (`thread_id` is derived from it).
 
-   Refresh the draft PR description with final values in the same concise shape as **Push + draft PR** (Summary, Root cause, Tests, Risk → renamed Review, each at most 2 lines, under 1,000 characters, no tables, `Closes #<n>.`; no files list, no explanation), then `gh pr edit <pr-number> -R shader-slang/slang --body-file <file>`. The explanation comment is separate and already follows the head.
+   Refresh the draft PR description with final values in the same format as **Push + draft PR**, then `gh pr edit <pr-number> -R shader-slang/slang --body-file <file>`. The explanation comment is separate and already follows the head.
 
    Persist the run to `/workspace/agent/memory/fix-<number>.md`: title, date, status, worktree path, branch, files changed, test result, PR/patch URL.
 

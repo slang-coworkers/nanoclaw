@@ -70,7 +70,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
      [--max-budget-usd 30]
    ```
 
-   **Reviewer C** — skip only if **Setup** found the clarity skills absent; runs in all three modes, prints `run_dir_C` and returns at once. Produces `<run_dir_C>/clarity-review.md`. Never posts.
+   **Reviewer C** — runs every round, in all three modes; skip it only if **Setup** found the clarity skills absent. Reviewer A's report does not replace it, even when A lists clarity items; a memory note or learning that says otherwise is wrong. Its findings on code the PR changes go to the fixer like A's. Prints `run_dir_C` and returns at once. Produces `<run_dir_C>/clarity-review.md`. Never posts.
 
    ```
    CLARITY_RUN_DIR=/workspace/agent/runs/C-<n>-r<k> \
@@ -81,7 +81,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
      [--max-budget-usd 30]
    ```
 
-   **Reviewer B** — skip if `DEVIN_URL=""`. Best-effort, one attempt, 15-minute cap (the reviewer's first visit is what starts Devin's analysis, which took 6–11 minutes on the PRs measured so far; a shorter cap skips B on larger PRs). Run it as one foreground Bash call with the tool's timeout above the cap; it is merged if it finished, otherwise marked skipped (exit 2 = auth-wall, 3 = timeout, 4 = transient browser-launch failure). Never retry within the review.
+   **Reviewer B** — skip if `DEVIN_URL=""`. Best-effort, one attempt, 15-minute cap (the reviewer's first visit is what starts Devin's analysis, which took 6–11 minutes on the PRs measured so far; a shorter cap skips B on larger PRs). Run it as one foreground Bash call with the tool's timeout above the cap; it is merged if it finished, otherwise marked skipped (exit 2 = auth-wall, 3 = timeout, 4 = transient browser-launch failure). Never retry within the review, except once for a Bug without its text (**Merge + report**).
 
    ```
    slang-pr-review-runner devin-fetch --url <DEVIN_URL> --out /workspace/agent/runs/B-<n>-r<k> --max-minutes 15
@@ -98,6 +98,8 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
    A reviewer whose final `wait-run.sh` exit is nonzero has no usable output — do not read `final-review.md` / `clarity-review.md` from it; record it as failed in the result block. Inbound messages that arrive while you wait: substantive (new patch, abort) → respond; status-only → ignore (chain-reporting quietness rule).
 
 5. **Merge + report** {#report} — Once `wait-run.sh` has returned 0 for every detached reviewer (or failed as above) and Devin has finished or been skipped, call `slang-pr-review-runner`'s summarizer on `run_dir_A`. It returns severity counts, per-subagent cost, and a drift signal (must be 0 — nonzero = a non-COMMENT bot review was submitted). Reviewer C must also be drift-free: confirm `<run_dir_C>/tool-uses.jsonl` contains no GitHub-write tool call (no `gh api … --method POST/PUT`).
+
+   **Settle findings before the verdict.** A Devin Bug is an open bug until you disprove it with evidence: a test, a repro, or a code citation that shows it cannot happen. If `devin-flags.md` gives a Bug's title and location without its text, run `devin-fetch` once more; if the text is still missing, keep the Bug open under its title and location. Never merge it into another finding by guess. From round 2, mark each finding the previous round left open as closed (with the evidence) or open. Rounds 3 and 4 check only those findings and the diff since the last round.
 
    **Build one combined report — all three reviews WHOLE, verbatim** — so the fixer gets every finding in a single file, plus a machine-readable result block at the end so the **PR-approver can parse a verdict without re-reading prose**. Concatenate in order, each section the full file contents (or an explicit `_skipped: <reason>_` line if that reviewer didn't run), then append one ` ```json ` result block:
 
@@ -132,7 +134,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
    {"verdict":"<APPROVE|APPROVE_WITH_NITS|REQUEST_CHANGES>","bugs":<N>,"gaps":<N>,"questions":<N>,"diff_hash":"<run_dir_A integrity marker: the reviewed diff/patch hash>","reviewers_complete":<true|false>}
    ```
 
-   - `verdict` — the same verdict as the `[Review Verdict]` message below. The rule *Review against the maintainers' ask and the repository's rules* sets it, never the round number.
+   - `verdict` — the same verdict as the `[Review Verdict]` message below. Report formats → **Verdict vocabulary** and the rule *Review against the maintainers' ask and the repository's rules* set it from the bugs and gaps of A, B, C and every subagent, never from the round number.
    - `bugs`/`gaps`/`questions` — Reviewer A's severity counts from the summarizer (🔴 bugs, 🟡 gaps, questions).
    - `diff_hash` — the diff-integrity marker the runner recorded for what it actually reviewed (`pr` mode: the head diff hash; `patch` mode: the patch hash).
    - `reviewers_complete` — `true` only if every dispatched reviewer finished (`wait-run.sh` exit 0) and drift==0; `false` if any errored, timed out, died (`wait-run.sh` 124 after the last call, or 125), or drift was nonzero.
@@ -145,7 +147,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
    ```
    # always reply to the requester (parent).
    send_file(to="parent", path="<run_dir_A>/combined-review.md")
-   send_message(to="parent", in_reply_to=<id-of-review-request>, text="[Review Verdict] <repo>#<number> (<mode>)\n\n- **Verdict:** <APPROVE / APPROVE_WITH_NITS / REQUEST_CHANGES>\n- **Findings:** <X bugs, Y gaps, Z questions> (A: <counts>; B: <counts or skipped>; C clarity: <counts or skipped>)\n- **Top concern:** <one-line of the highest-severity finding, or 'no bugs'>\n- **Test gaps:** <one-line of recommended tests, or 'none'>\n- **Disagreements:** <N A/B/C disagreements — see combined-review.md, or 'none'>\n- **Sent to:** <parent + fixer | parent only>")
+   send_message(to="parent", in_reply_to=<id-of-review-request>, text="[Review Verdict] <repo>#<number> (<mode>)\n\n- **Verdict:** <APPROVE / APPROVE_WITH_NITS / REQUEST_CHANGES>\n- **Findings:** <X bugs, Y gaps, Z questions> (A: <counts>; B: <counts or skipped>; C clarity: <counts or skipped>)\n- **Earlier findings:** <N closed, M still open, or 'round 1'>\n- **Top concern:** <one-line of the highest-severity finding, or 'no bugs'>\n- **Test gaps:** <one-line of recommended tests, or 'none'>\n- **Disagreements:** <N A/B/C disagreements — see combined-review.md, or 'none'>\n- **Sent to:** <parent + fixer | parent only>")
 
    # live pr mode: fix loop.
    send_file(to="slang-fixer", path="<run_dir_A>/combined-review.md")
@@ -154,7 +156,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
    Notes:
    - `combined-review.md` (with its embedded ` ```json ` result) is what the fixer and the parent receive — one artifact, everyone sees the same whole report.
 
-6. **Post review back to GitHub (authorized only)** {#post-review-to-github} — only when **the tasking message that started this review** (in your context — do not read any file) carries the `<github-post-authorized />` marker (emitted by the orchestrator's `slang-github-webhook` skill when a human tagged `@nv-slang-bot`); else a no-op. That same message carries the `REPO=<owner>/<name>` and `PR=<number>` lines — read the two values from it. **Posts Reviewer A's correctness review only** (`<run_dir_A>/final-review.md`) — Reviewer C's clarity findings are advisory and delivered to the fixer/parent via the combined report, not auto-posted to the PR. (Clarity has a lower bar; auto-posting it as a bot review would be noisy. Revisit if a clarity post is explicitly wanted.)
+6. **Post review back to GitHub (authorized only)** {#post-review-to-github} — only when **the tasking message that started this review** (in your context — do not read any file) carries the `<github-post-authorized />` marker (emitted by the orchestrator's `slang-github-webhook` skill when a human tagged `@nv-slang-bot`); else a no-op. That same message carries the `REPO=<owner>/<name>` and `PR=<number>` lines — read the two values from it. **Posts Reviewer A's correctness review only** (`<run_dir_A>/final-review.md`) — Reviewer C's clarity findings reach the fixer through the combined report and are not auto-posted (a lower bar; a bot review of them would be noisy).
 
    Substitute `<REPO>` and `<PR>` with the values you read from the tasking message, and run this only if that message contained `<github-post-authorized />`:
 
@@ -181,7 +183,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
 - **Round-2 hygiene.** Re-running on a PR minimizes the prior bot review OUTDATED and resolves its threads BEFORE posting the new one.
 - **403 = graceful degrade.** No `pull_requests:write` → exit 3, fall back to `send_file`. Affects `slang-coworkers/*`; `shader-slang/*` are write-capable.
 - **Patch mode is sandboxed** — temp branch, reviewed, reset; no leak to `slang/master`. Skips Devin (no PR URL). Reviewer C still runs (sandboxes its own temp branch).
-- **Reviewer C (clarity) runs in all modes** — wraps the checkout's `slang-review-clarity-workflow` (shader-slang/slang#11340). It NEVER posts: the wrapper forbids `slang-review-post-github` and any GitHub-write tool; output is `clarity-review.md` only. Clarity is advisory — folded into the combined report sent to the fixer, never auto-posted to the PR.
+- **Reviewer C (clarity) runs in every round and mode** — wraps the checkout's `slang-review-clarity-workflow` (shader-slang/slang#11340). It NEVER posts: the wrapper forbids `slang-review-post-github` and any GitHub-write tool; output is `clarity-review.md` only, sent to the fixer in the combined report.
 - **Name any ad-hoc git worktree `wt-<pr-or-issue-num>-<tag>`** under `/workspace/agent/` (e.g. `wt-11544-verify`, not `slang-11544-verify`). The supervisor's worktree GC (supervise-issues §8) reaps every per-task checkout under that prefix, a linked worktree or a standalone `git clone`, after saving its unsaved work; a checkout under any other name is never discovered. Reviewer C's isolation worktree already follows this (`wt-clarity-*`).
 - **Combined report is whole.** A + B + C are concatenated verbatim into `combined-review.md` and sent to the fixer un-summarized — the fixer sees every finding, not a digest. The `[Review Verdict]` message is the only summarized artifact.
 - **Reviewer C drift watch.** C reads the `slang-review-*` skills live from the checkout. If shader-slang/slang renames/restructures them, C breaks at the read step — update `slang-clarity-review-runner`'s wrapper prompt to track the new skill names.
