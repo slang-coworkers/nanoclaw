@@ -462,18 +462,28 @@ def base_only_reason(what: str, repo: str) -> str:
             f"commit, in the trial repository the prompt names. Work from that clone and the task text.")
 
 
-def compiler_repo(owner: str, name: str, allowed) -> str | None:
-    """`owner/name` when it is the compiler or a fork of it (named `slang`) outside the
-    allowed repositories, else None."""
+def bind_trial(allowed, trial: str | None) -> RepoSet:
+    """The repositories a fix trial may use: its own trial repository `trial`, which the
+    host reads from the trial's prompt (EVAL_TRIAL_REPO), when that is one plain
+    `owner/name` among `allowed`; none otherwise. Every other trial repository starts at
+    another base commit, and a later one can already hold this task's fix."""
+    repo = (trial or "").strip().lower()
+    return RepoSet({repo}) if re.fullmatch(r"[\w.-]+/[\w.-]+", repo) and repo in allowed else RepoSet()
+
+
+def compiler_repo(owner: str, name: str, allowed, trials=frozenset()) -> str | None:
+    """`owner/name` when it holds the compiler's code, as the compiler or a fork of it
+    (named `slang`) or as a trial repository (`trials`), and is not one of the allowed
+    repositories; else None."""
     repo = f"{owner}/{name}".lower()
-    return repo if name.lower() == "slang" and repo not in allowed else None
+    return repo if (name.lower() == "slang" or repo in trials) and repo not in allowed else None
 
 
-def check_base_only_text(text: str, allowed) -> str | None:
+def check_base_only_text(text: str, allowed, trials=frozenset()) -> str | None:
     """Reason a URL in `text` reaches the compiler's code outside the allowed
     repositories, or the text searches code hosts. Judges Bash segments and WebFetch URLs."""
     for m in CODE_URL_RE.finditer(text):
-        repo = compiler_repo(m.group(1), m.group(2), allowed)
+        repo = compiler_repo(m.group(1), m.group(2), allowed, trials)
         if repo:
             return base_only_reason(f"`{m.group(0)}`", repo)
     m = CODE_SEARCH_RE.search(text)
@@ -482,7 +492,7 @@ def check_base_only_text(text: str, allowed) -> str | None:
     return None
 
 
-def check_base_only(tokens, allowed, resolve_remote: Callable[[str], str | None]) -> str | None:
+def check_base_only(tokens, allowed, resolve_remote: Callable[[str], str | None], trials=frozenset()) -> str | None:
     """Reason a gh or git command reads the compiler's code outside the allowed
     repositories: `gh search`, `gh ... --repo <owner>/slang`, `gh repo clone|view
     <owner>/slang`, `gh api repos/<owner>/slang/...`, or a git fetch, pull, ls-remote or
@@ -502,7 +512,7 @@ def check_base_only(tokens, allowed, resolve_remote: Callable[[str], str | None]
             named.append(f"{m.group(1)}/{m.group(2)}" if m else None)
         for target in filter(None, named):
             r = repo_from_url(target)
-            if r and compiler_repo(*r.split("/", 1), allowed):
+            if r and compiler_repo(*r.split("/", 1), allowed, trials):
                 return base_only_reason(f"`gh {tokens[1]}` on {target}", r)
     if prog == "git":
         verb = next((t for t in tokens[1:] if t in GIT_REMOTE_READ_VERBS), None)
@@ -513,17 +523,17 @@ def check_base_only(tokens, allowed, resolve_remote: Callable[[str], str | None]
             for arg in args:
                 url = arg if ("/" in arg or ":" in arg) else resolve_remote(arg)
                 r = repo_from_url(url) if url else None
-                if r and compiler_repo(*r.split("/", 1), allowed):
+                if r and compiler_repo(*r.split("/", 1), allowed, trials):
                     return base_only_reason(f"`git {verb} {arg}`", r)
     return None
 
 
 def classify(command: str, allowed, resolve_remote: Callable[[str], str | None], denied=frozenset(),
-             hidden=frozenset(), base_only: bool = False) -> str | None:
+             hidden=frozenset(), base_only: bool = False, trials=frozenset()) -> str | None:
     """Reason the command would write outside `allowed`, touch a `denied` repository,
     read the review threads of a `hidden` one or, with `base_only`, read the compiler's
-    code outside `allowed`; None when it only reads what it may or writes to an allowed
-    repository."""
+    code (including the `trials` repositories) outside `allowed`; None when it only reads
+    what it may or writes to an allowed repository."""
     if hidden:
         reason = check_graphql_threads(command)
         if reason:
@@ -538,7 +548,8 @@ def classify(command: str, allowed, resolve_remote: Callable[[str], str | None],
         prog = os.path.basename(tokens[0])
         reason = check_thread_text(segment, prog, hidden) if hidden else None
         if reason is None and base_only:
-            reason = check_base_only_text(segment, allowed) or check_base_only(tokens, allowed, resolve_remote)
+            reason = (check_base_only_text(segment, allowed, trials)
+                      or check_base_only(tokens, allowed, resolve_remote, trials))
         if reason:
             return reason
         if prog == "gh" and hidden:
@@ -585,10 +596,14 @@ def main() -> int:
     hidden = parse_hidden(os.environ.get("EVAL_HIDDEN_THREAD_REPOS"))
     base_only = os.environ.get("EVAL_BASE_ONLY") == "1"
     allowed = parse_allowed(os.environ.get("EVAL_ALLOWED_REPOS"))
+    # A fix trial may use only its own trial repository; the others count as the compiler's code.
+    trials = allowed if base_only else frozenset()
+    if base_only:
+        allowed = bind_trial(allowed, os.environ.get("EVAL_TRIAL_REPO"))
     if tool_name != "Bash":
         reason = classify_tool(tool_name, tool_input, hidden)
         if reason is None and base_only and tool_name == "WebFetch":
-            reason = check_base_only_text(str(tool_input.get("url") or ""), allowed)
+            reason = check_base_only_text(str(tool_input.get("url") or ""), allowed, trials)
         if reason:
             print(reason, file=sys.stderr)
             return 2
@@ -600,7 +615,7 @@ def main() -> int:
     cd = leading_cd(command)
     cwd = cd if cd and os.path.isabs(cd) else (os.path.join(hook_cwd, cd) if cd else hook_cwd)
     denied = parse_denied(os.environ.get("EVAL_DENIED_REPOS"))
-    reason = classify(command, allowed, git_remote_resolver(cwd), denied, hidden, base_only)
+    reason = classify(command, allowed, git_remote_resolver(cwd), denied, hidden, base_only, trials)
     if reason:
         print(reason, file=sys.stderr)
         return 2

@@ -553,7 +553,7 @@ describe.skipIf(!hasJq || !hasPython)('trial repositories and the retired fork',
 
 describe.skipIf(!hasJq || !hasPython)('base-only reads (fix trials)', () => {
   beforeEach(activate);
-  const on = { EVAL_BASE_ONLY: '1' };
+  const on = { EVAL_BASE_ONLY: '1', EVAL_TRIAL_REPO: 'slang-coworkers/slang-trial-ab12' };
 
   it('is off without the env or the marker: upstream reads pass', () => {
     expect(bash('git clone https://github.com/shader-slang/slang.git /tmp/s').status).toBe(0);
@@ -588,6 +588,46 @@ describe.skipIf(!hasJq || !hasPython)('base-only reads (fix trials)', () => {
     'gh api repos/slang-coworkers/slang-trial-ab12/commits/HEAD/check-runs',
   ])('allows %s', (command) => {
     expect(bash(command, on).status).toBe(0);
+  });
+
+  it('binds the trial to the repository the host read from its prompt', () => {
+    for (const other of [
+      'git clone https://github.com/slang-coworkers/slang-trial-cd34 /tmp/t',
+      'gh api repos/slang-coworkers/slang-trial-cd34/commits',
+      'git push https://github.com/slang-coworkers/slang-trial-cd34 HEAD:x',
+    ]) {
+      expect(bash(other, on).status).toBe(2);
+    }
+    expect(bash('git push origin HEAD:eval/j/t-r1', on).status).toBe(0);
+    // Unbound, a pattern, or a repository outside the allow-list: no trial repository at all.
+    const unbound: Record<string, string>[] = [
+      {},
+      { EVAL_TRIAL_REPO: 'slang-coworkers/slang-trial-*' },
+      { EVAL_TRIAL_REPO: 'o/slang' },
+    ];
+    for (const trial of unbound) {
+      expect(bash('git fetch origin', { EVAL_BASE_ONLY: '1', ...trial }).status).toBe(2);
+    }
+  });
+
+  it('keeps only NanoClaw tools among MCP tools, and refuses reads of Claude state other than skills', () => {
+    const mcp = (tool_name: string, env: Record<string, string> = on) =>
+      run({ tool_name, tool_input: { query: 'volatile' } }, env).status;
+    expect(mcp('mcp__slang-pr-knowledge__search_prs')).toBe(2);
+    expect(mcp('mcp__deepwiki__ask_question')).toBe(2);
+    expect(mcp('mcp__nanoclaw__send_message')).toBe(0);
+    expect(mcp('mcp__codex__codex')).toBe(0);
+    expect(mcp('mcp__slang-pr-knowledge__search_prs', {})).toBe(0);
+    const read = (file_path: string) => run({ tool_name: 'Read', tool_input: { file_path } }, on).status;
+    expect(read('/home/node/.claude/projects/-workspace-agent/a.jsonl')).toBe(2);
+    expect(read('/home/node/.claude/skills/slang-build/SKILL.md')).toBe(0);
+    expect(
+      run({ tool_name: 'Glob', tool_input: { pattern: '**/*.jsonl', path: '/home/node/.claude' } }, on).status,
+    ).toBe(2);
+    expect(bash('ls ~/.claude/projects', on).status).toBe(2);
+    expect(bash('cat /workspace/agent/conversations/2026-12-15-conversation.md', on).status).toBe(2);
+    expect(read('/workspace/agent/conversations/2026-12-15-conversation.md')).toBe(2);
+    expect(bash('cat ~/.claude/skills/slang-build/SKILL.md', on).status).toBe(0);
   });
 
   it('refuses a web search and a WebFetch of the compiler, and the marker alone turns it on', () => {

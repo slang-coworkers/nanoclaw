@@ -35,8 +35,10 @@
 #     path inside it or above it (a search of / or /workspace reaches it), and a Bash
 #     command that names it or runs from inside it;
 #   - in a fix trial (EVAL_BASE_ONLY=1, from the `eval-base-only` overlay's marker), any
-#     web search and any read of the compiler's code outside the allowed repositories:
-#     later commits of shader-slang/slang and every fork of it hold the task's fix.
+#     web search and any read of the compiler's code outside the trial's own repository
+#     (EVAL_TRIAL_REPO, which the host reads from the trial's prompt; none when unset):
+#     later commits of shader-slang/slang, every fork of it and the other trial
+#     repositories can hold the task's fix. Writes, too, go only to that repository.
 # Everything else that only reads stays allowed. The classification lives in
 # lib/eval_sandbox.py so it can be unit-tested; this script handles activation,
 # the MCP tools and the fail-closed path when python3 is missing.
@@ -69,6 +71,14 @@ reaches_shared() {
   case "$p/" in "$SHARED/"*) return 0 ;; esac
   case "$SHARED/" in "${p%/}/"*) return 0 ;; esac
   return 1
+}
+
+# What every session of the group shares and other trials fill: Claude Code's state under
+# ~/.claude other than skills (transcripts, todos) and the group's conversation archive.
+CLAUDE_STATE='(~|\$HOME|/home/node)/\.claude(/(projects|todos|file-history|shell-snapshots|history\.jsonl|sessions|plans)|/?([[:space:]"'"'"';|&)*]|$))|(^|[^[:alnum:]_.-])(/workspace/agent/)?conversations([/[:space:]"'"'"';|&)*]|$)'
+
+deny_claude_state() {
+  deny "a read of another trial's transcripts (~/.claude state or the conversation archive): in a fix trial each trial works alone in /workspace/trial"
 }
 
 deny_shared() {
@@ -131,6 +141,7 @@ case "$TOOL" in
     if [ "$TOOL" = Glob ] && [ "${PATTERN#/}" != "$PATTERN" ]; then
       reaches_shared "${PATTERN%%[*?[{]*}" && deny_shared
     fi
+    [ "$BASE_ONLY" = 1 ] && grep -qE "$CLAUDE_STATE" <<< "$INPUT" && deny_claude_state
     exit 0
     ;;
   Bash)
@@ -141,6 +152,7 @@ case "$TOOL" in
     if grep -qE '(^|[^[:alnum:]_.-])(/workspace/shared|shared/(wiki|learnings))([^[:alnum:]_.-]|$)|(^|[[:space:]=])(/workspace/?|/)([[:space:]"'"'"';|&)]|$)' <<< "$COMMAND"; then
       deny_shared
     fi
+    [ "$BASE_ONLY" = 1 ] && grep -qE "$CLAUDE_STATE" <<< "$COMMAND" && deny_claude_state
     # Only commands that can reach GitHub need the classifier; everything else is
     # local work and passes without spawning python. A fix trial also sends git reads of
     # a remote and the other code hosts, which the base-only rule judges.
@@ -157,7 +169,13 @@ case "$TOOL" in
     exit 0
     ;;
   # The classifier judges these for review-thread reads (a PR page, a comments tool).
-  WebFetch | mcp__*) ;;
+  # A fix trial keeps only NanoClaw's own tools and the critic, a Codex child in this
+  # container whose own commands pass this gate: external servers (code search, pull
+  # request knowledge bases, repository wikis) index the code after the task's fix.
+  mcp__nanoclaw__* | mcp__codex__* | WebFetch) ;;
+  mcp__*)
+    [ "$BASE_ONLY" = 1 ] && deny "an external MCP tool ($TOOL): in a fix trial it indexes the upstream fix; work from the task text and the trial repository"
+    ;;
   *) exit 0 ;;
 esac
 
