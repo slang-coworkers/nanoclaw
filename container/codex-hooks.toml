@@ -97,7 +97,7 @@ matcher = "Bash"
   timeout = 10
 
 [[hooks.PreToolUse]]
-matcher = "Bash|mcp__slang-mcp__discord_send_message|mcp__slang-mcp__github_create_or_update_file|mcp__nanoclaw__append_learning|McpScript|Write|Edit|MultiEdit|NotebookEdit|WebFetch|mcp__.*github.*|Read|Grep|Glob"
+matcher = "Bash|mcp__.*|McpScript|Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch|Read|Grep|Glob"
   [[hooks.PreToolUse.hooks]]
   type = "command"
   command = "bash /app/hooks/gate-eval-sandbox.sh"
