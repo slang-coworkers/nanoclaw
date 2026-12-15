@@ -90,6 +90,8 @@ OUTPUT (stdout), a JSON object:
   #   reuses the same delta/lastState-transition tracking already computed for
   #   the board's 🆕/🔼/• tags, so it re-arms correctly across a
   #   resume-then-re-stop cycle with no extra bookkeeping.
+  "postmortems": [ {thread,repo,issue,pr,superseded_by} ],   # open or closed chains a PR
+  #   not ours superseded, with no postmortem.done yet (see superseded_by())
   "summary": {"in_flight","new","updated","same","awaiting_us","silent",
               "needs_nudge","must_nudge","escalate","closed","cost_stopped",
               "recent_failed_turns","first_recent_failure_at"},
@@ -119,6 +121,9 @@ ESCALATE_S = 4 * 60 * 60
 NO_PROGRESS_ESCALATE_S = 24 * 60 * 60
 
 DEFAULT_BOT_LOGINS = ["nv-slang-bot[bot]", "nv-slang-bot"]
+# The superseded-PR postmortem fires only for work superseded at or after this time, so
+# chains superseded earlier never fire.
+POSTMORTEM_SINCE = "2026-12-15T00:00:00Z"
 
 
 def parse_ts(value):
@@ -722,6 +727,39 @@ def mis_threaded(chain):
     return fixes is not None and fixes != chain.get("issue")
 
 
+def snapshot(state, key):
+    """The dict stored under `key` in a supervisor state, or {} when it is absent or not a
+    dict. The state also holds free-form entries, such as a string note under a key
+    `gh-issue-<owner>/<repo>-<num>_note`."""
+    value = state.get(key) if isinstance(state, dict) else None
+    return value if isinstance(value, dict) else {}
+
+
+def superseded_by(chain):
+    """The number of the PR that superseded our work on the chain, or None.
+
+    Our work is superseded when a PR that is not ours closes the issue (merged), or names it
+    while our PR closed unmerged (open or merged), at or after POSTMORTEM_SINCE. Consider an
+    issue where our PR on fix/issue-7 closes unmerged and a maintainer's PR "Fixes #7"
+    merges: that maintainer PR is returned. Our own merged PR is never superseded.
+    `linked_prs` comes from pull-universe.sh, fresh each pull."""
+    prs = [p for p in chain.get("linked_prs") or [] if isinstance(p, dict)]
+    if any(p.get("ours") and p.get("state") == "MERGED" for p in prs):
+        return None
+    if chain.get("issue_open") is False:
+        theirs = [p for p in prs if not p.get("ours") and p.get("closes") and p.get("state") == "MERGED"]
+        when = parse_ts(chain.get("issue_closed_at"))
+    else:
+        theirs = [p for p in prs if not p.get("ours") and p.get("closes")
+                  and p.get("state") in ("OPEN", "MERGED")]
+        closed = [t for p in prs if p.get("ours") and p.get("state") == "CLOSED"
+                  and (t := parse_ts(p.get("closedAt"))) is not None]
+        when = max(closed, default=None)
+    if not theirs or when is None or when < parse_ts(POSTMORTEM_SINCE):
+        return None
+    return min(theirs, key=lambda p: (p.get("state") != "MERGED", -int(p.get("number") or 0)))["number"]
+
+
 def run(payload):
     now = parse_ts(payload.get("now"))
     if now is None:
@@ -739,11 +777,14 @@ def run(payload):
     # `--thread-prefix` is silently ignored by ncl — see SKILL.md note).
     live_keys = set(chains.keys())
     archived = prior_state.get("_archived", {}) if isinstance(prior_state, dict) else {}
-    journaled_keys = {k for k in prior_state if k.startswith("gh-issue-")}
+    journaled_keys = {k for k in prior_state if k.startswith("gh-issue-") and snapshot(prior_state, k)}
     archived_keys = {k for k in archived if k.startswith("gh-issue-")}
     new_keys = live_keys - journaled_keys - archived_keys
 
     rows = []
+    # Chains, open or closed, whose work a PR that is not ours superseded and that have no
+    # recorded postmortem yet (SKILL.md Step 7).
+    postmortems = []
     next_state = dict(prior_state)  # shallow copy; we refresh per-chain snapshots
     counts = {
         "in_flight": 0, "new": 0, "updated": 0, "same": 0,
@@ -773,6 +814,11 @@ def run(payload):
 
     for thread in sorted(live_keys):
         chain = chains[thread]
+        theirs = superseded_by(chain)
+        if theirs is not None and not (snapshot(snapshot(prior_state, thread), "postmortem").get("done")
+                                       or snapshot(snapshot(archived, thread), "postmortem").get("done")):
+            postmortems.append({"thread": thread, "repo": chain.get("repo"), "issue": chain.get("issue"),
+                                "pr": (chain.get("pr") or {}).get("number"), "superseded_by": theirs})
 
         # We only supervise OPEN issues. A chain whose issue is CLOSED
         # (pull-universe emits it as a minimal stub with issue_open:false) is
@@ -785,8 +831,8 @@ def run(payload):
             archived_map = next_state.get("_archived")
             if not isinstance(archived_map, dict):
                 archived_map = dict(archived) if isinstance(archived, dict) else {}
-            if thread not in archived_map:
-                prior_snap = prior_state.get(thread, {}) if isinstance(prior_state, dict) else {}
+            prior_snap = snapshot(prior_state, thread)
+            if not isinstance(archived_map.get(thread), dict):
                 archived_map[thread] = {
                     "issue": chain.get("issue"),
                     "repo": chain.get("repo"),
@@ -794,12 +840,15 @@ def run(payload):
                     "archivedAt": now.isoformat().replace("+00:00", "Z"),
                     "githubArtifactUrl": prior_snap.get("githubArtifactUrl"),
                 }
+            # A postmortem recorded on the chain's entry stays with the archived chain.
+            if prior_snap.get("postmortem"):
+                archived_map[thread]["postmortem"] = prior_snap["postmortem"]
             next_state["_archived"] = archived_map
             next_state.pop(thread, None)  # drop the live top-level snapshot
             counts["closed"] += 1
             continue
 
-        prior = prior_state.get(thread, {}) if isinstance(prior_state, dict) else {}
+        prior = snapshot(prior_state, thread)
 
         # Disposition stamp: carry the prior `dispositionAt` in only while the text
         # is unchanged; a new/changed/legacy disposition is stamped at this tick
@@ -1037,7 +1086,8 @@ def run(payload):
     order = {"new": 0, "updated": 1, "same": 2}
     rows.sort(key=lambda r: (order.get(r["delta"], 3), 0 if r["needs_nudge"] else 1, str(r["thread"])))
 
-    return {"now": payload.get("now"), "rows": rows, "summary": counts, "state": next_state}
+    return {"now": payload.get("now"), "rows": rows, "postmortems": postmortems, "summary": counts,
+            "state": next_state}
 
 
 def main():
