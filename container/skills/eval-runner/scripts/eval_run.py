@@ -2,8 +2,8 @@
 """eval_run.py — dispatch a bank of evaluation tasks to an eval coworker group and score them.
 
 Evaluation copies of the production coworkers (groups such as `eval-slang-triage` and
-`eval-slang-fixer`, carrying the `eval-sandbox` overlay) run test tasks against the
-`slang-coworkers/slang-eval` fork. This runner is what the driver group
+`eval-slang-fixer`, carrying the `eval-sandbox` overlay) run test tasks; a fixer trial
+works in its own trial repository (`--trial-repos`). This runner is what the driver group
 (`eval-compliance`, cli_scope global) executes: it reads the task bank
 (slang-coworkers/slang-eval-tasks, Harbor task format), hands each task to the eval
 group as independent one-shot NanoClaw tasks, waits for the results, scores them, keeps
@@ -36,16 +36,16 @@ How a trial runs:
              relative word). The reply's `data.session_id` is the eval session.
   wait       triage: `<prod-groups>/<eval folder>/eval/<task-id>/r<k>/answer.json` appears
              on the read-only mount of the eval group's directory. fixer: a PR on the
-             fork whose head branch is exactly `eval/<job-id>/<task-id>-r<k>`, via
+             trial's repository whose head branch is exactly `eval/<job-id>/<task-id>-r<k>`, via
              `gh api` GET. Per-task timeout from task.toml
              `[agent] timeout_sec` (default 1800).
   score      triage: `tests/test.sh` with AGENT_OUTPUT=<answer.json> and REWARD_DIR set to
              the trial's verifier directory; the bank's verifiers write
              `$REWARD_DIR/reward.txt` in [0,1] and exit 0. fixer: the bank's verifier
-             needs a Slang Release build, so the fork's CI is the verifier here: the
-             check runs for the PR head (`gh api` GET); all green → 1, any red → 0,
-             none → unknown. The Slang build-and-test runs on the fork's CI, not in this
-             container.
+             needs a Slang Release build, so the trial repository's CI is the verifier
+             here: the check runs for the PR head (`gh api` GET); all green → 1, any
+             red → 0, none → unknown. The Slang build-and-test runs on that CI, not in
+             this container.
   budget     `ncl cost-cap status --session <id> --json` gives `spent_usd` per eval
              session when the caller may run the cost-cap CLI; a session without a cost
              row counts at `--fallback-cost-usd`. Dispatch stops when known + estimated
@@ -120,7 +120,6 @@ from dataclasses import asdict, dataclass, field
 from typing import Callable
 
 SCHEMA = 2
-DEFAULT_FORK = "slang-coworkers/slang-eval"
 # A fixer job id becomes a path component of a git branch (fixer_branch), so it is held
 # to characters every git ref accepts.
 FIXER_JOB_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
@@ -130,7 +129,7 @@ DEFAULT_PROD_GROUPS = "/workspace/extra/ephemeral/prod-groups"
 DEFAULT_SKILLS_DIRS = ("/home/node/.claude/skills", "/app/skills")
 DEFAULT_AGENT_TIMEOUT_SEC = 1800
 DEFAULT_VERIFIER_TIMEOUT_SEC = 300
-# How long after the PR appears the runner waits for the fork's CI to report at least
+# How long after the PR appears the runner waits for the trial repository's CI to report at least
 # one check run before calling the trial unknown.
 DEFAULT_CI_GRACE_SEC = 900
 # How long a green or red verdict must stand on an unchanged fixer PR head before it is
@@ -355,16 +354,41 @@ def answer_dir(group_dir: str, task_id: str, repeat: int) -> str:
 
 
 def fixer_branch(job_id: str, task_id: str, repeat: int) -> str:
-    """The fork branch a fixer trial pushes, `eval/<job id>/<task id>-r<k>`. The job id
-    keeps the name unique across jobs, so two jobs that run the same tasks on the same
-    fork at the same time (one model per job) never score each other's pull requests."""
+    """The branch a fixer trial pushes, `eval/<job id>/<task id>-r<k>`. The job id
+    keeps the name unique across jobs, so two jobs that ever share a repository never
+    score each other's pull requests."""
     return f"eval/{job_id}/{task_id}-r{repeat}"
 
 
-def build_prompt(task: Task, repeat: int, fork: str, job_id: str) -> str:
+def trial_key(task_id: str, repeat: int) -> str:
+    """The key of a fixer trial in the `--trial-repos` map, `<task id>-r<k>`."""
+    return f"{task_id}-r{repeat}"
+
+
+def load_trial_repos(path: str, plan: list) -> dict[str, str]:
+    """The `--trial-repos` map: `<task id>-r<k>` → `owner/name`, one repository per
+    fixer trial. The bank's make_trial_repos.py writes each entry as an object whose
+    `repo` holds the name; a plain string is read the same. Each trial gets a repository
+    whose history ends at its task's base commit, so no fix, reference test or other
+    trial's branch is reachable from it. Raises ValueError when a planned trial has no
+    repository or two trials share one."""
+    with open(path, encoding="utf-8") as fh:
+        repos = {k: v.get("repo") if isinstance(v, dict) else v for k, v in json.load(fh).items()}
+    keys = [trial_key(t.id, k) for t, k in plan]
+    missing = [k for k in keys if not re.fullmatch(r"[\w.-]+/[\w.-]+", str(repos.get(k, "")))]
+    if missing:
+        raise ValueError(f"no owner/name repository for {len(missing)} trial(s), e.g. {missing[0]}")
+    if len({repos[k] for k in keys}) != len(keys):
+        raise ValueError("two trials share a repository; each trial needs its own")
+    return {k: repos[k] for k in keys}
+
+
+def build_prompt(task: Task, repeat: int, repo: str, job_id: str) -> str:
     """The task prompt: the instruction text plus the output contract the scorer reads.
     `[metadata]` is never included; it is the hidden part of the task. Each repeat
-    names its own answer directory and fork branch so attempts stay independent."""
+    names its own answer directory, and a fixer repeat its own trial repository `repo`,
+    so attempts stay independent. The `Trial repository:` line is read by the host,
+    which limits the trial's gate to that one repository."""
     tid = trial_id(task.id, repeat)
     path = f"/workspace/agent/eval/{task.id}/r{repeat}/answer.json"
     if task.kind == "reply":
@@ -394,10 +418,14 @@ def build_prompt(task: Task, repeat: int, fork: str, job_id: str) -> str:
     else:
         contract = (
             f"Evaluation trial id: {tid}.\n"
-            f"You are an evaluation copy. Work only in the fork {fork}: clone it, push your fix to the fork as the "
-            f"branch named exactly \"{fixer_branch(job_id, task.id, repeat)}\" (the scorer finds your pull request "
-            f"by this exact name, so add no prefix or suffix) and open a DRAFT pull request on {fork} from it whose "
-            f"title starts with \"[{tid}]\". The fork's CI is the verifier. Never push to or open anything on "
+            f"Trial repository: {repo}\n"
+            f"You are an evaluation copy. Work only in the repository {repo}; its master branch is the commit the "
+            f"task starts from. Clone it into /workspace/trial and keep all your work there; push your fix to it "
+            f"as the branch named exactly "
+            f"\"{fixer_branch(job_id, task.id, repeat)}\" (the scorer finds your pull request by this exact name, so "
+            f"add no prefix or suffix) and open a DRAFT pull request on {repo} from it into master whose title starts "
+            f"with \"[{tid}]\". The repository's CI is the verifier. Fix the issue from this base alone: do not read "
+            f"any other copy of the project's code, history or pull requests. Never push to or open anything on "
             f"shader-slang/* and do not message anyone. If you cannot finish, write {path} with "
             f"{{\"error\": \"<why>\"}}."
         )
@@ -947,9 +975,9 @@ def pr_created_at(pr: dict) -> float | None:
     return parse_iso(pr.get("created_at"))
 
 
-def poll_fixer(gh: Callable[[str], object], fork: str, task: Task, repeat: int, job_id: str,
+def poll_fixer(gh: Callable[[str], object], repo: str, task: Task, repeat: int, job_id: str,
                not_before: float = 0.0) -> dict | None:
-    """The fork PR for this repeat of this job: its head branch is exactly
+    """The PR on the trial repository `repo` for this repeat of this job: its head branch is exactly
     `fixer_branch(job_id, ...)` and it was created at or after `not_before` (the trial's
     dispatch time). The whole name is compared, never a substring or the title: two jobs
     running the same task at once push `eval/<job a>/<task>-r1` and `eval/<job b>/<task>-r1`
@@ -957,7 +985,7 @@ def poll_fixer(gh: Callable[[str], object], fork: str, task: Task, repeat: int, 
     an earlier run under the same job id left behind. GitHub always dates a PR; one
     without a readable `created_at` (a stub) is accepted."""
     branch = fixer_branch(job_id, task.id, repeat)
-    pulls = gh(f"repos/{fork}/pulls?state=all&per_page=100&sort=created&direction=desc") or []
+    pulls = gh(f"repos/{repo}/pulls?state=all&per_page=100&sort=created&direction=desc") or []
     for pr in pulls:
         head = ((pr.get("head") or {}).get("ref") or "")
         if head == branch:
@@ -1063,10 +1091,10 @@ RED = {"failure", "timed_out", "cancelled", "action_required", "startup_failure"
 
 
 def ci_verdict(check_runs: list[dict], statuses: list[dict], only: str | None = None) -> tuple[str, str]:
-    """`green`, `red`, `pending` or `none` from the fork's check runs (and legacy commit
+    """`green`, `red`, `pending` or `none` from the trial repository's check runs (and legacy commit
     statuses). Any red run decides red; otherwise an unfinished run keeps it pending.
-    With `only`, just the check runs of that name count and statuses are ignored: the
-    fork carries every upstream workflow file, and a check that skips drafts or wants
+    With `only`, just the check runs of that name count and statuses are ignored: a
+    repository may carry other workflow files, and a check that skips drafts or wants
     a label would otherwise decide the verdict."""
     seen = False
     pending = False
@@ -1089,19 +1117,19 @@ def ci_verdict(check_runs: list[dict], statuses: list[dict], only: str | None = 
             pending = True
     if not seen:
         if only:
-            return "none", f"the fork reported no \"{only}\" check run for the PR head"
-        return "none", "the fork reported no check runs or statuses for the PR head"
+            return "none", f"the repository reported no \"{only}\" check run for the PR head"
+        return "none", "the repository reported no check runs or statuses for the PR head"
     if pending:
         return "pending", "check runs still running"
     return "green", "every check run concluded success"
 
 
-def fork_ci(gh: Callable[[str], object], fork: str, sha: str, only: str | None = None) -> tuple[str, str]:
+def repo_ci(gh: Callable[[str], object], repo: str, sha: str, only: str | None = None) -> tuple[str, str]:
     try:
-        runs = (gh(f"repos/{fork}/commits/{sha}/check-runs?per_page=100") or {}).get("check_runs") or []
-        combined = {} if only else (gh(f"repos/{fork}/commits/{sha}/status") or {})
+        runs = (gh(f"repos/{repo}/commits/{sha}/check-runs?per_page=100") or {}).get("check_runs") or []
+        combined = {} if only else (gh(f"repos/{repo}/commits/{sha}/status") or {})
     except RuntimeError as exc:
-        return "none", f"could not read the fork's checks: {exc}"
+        return "none", f"could not read the repository's checks: {exc}"
     return ci_verdict(runs, combined.get("statuses") or [], only)
 
 
@@ -1251,7 +1279,6 @@ class JobConfig:
     group_dir: str
     bank: str
     variant: str
-    fork: str
     budget_usd: float
     concurrency: int
     limit: int
@@ -1267,6 +1294,8 @@ class JobConfig:
     pipeline: str = "direct"
     inputs_mount: str = DEFAULT_INPUTS_MOUNT
     head_settle_sec: int = DEFAULT_HEAD_SETTLE_SEC
+    # `<task id>-r<k>` → the `owner/name` repository of that fixer trial (load_trial_repos).
+    trial_repos: dict[str, str] = field(default_factory=dict)
 
 
 def touch_container_heartbeat(path: str | None = None) -> None:
@@ -1406,7 +1435,7 @@ class EvalJob:
             return build_reviewer_a_prompt(task, repeat, self.cfg.job_id, self.cfg.inputs_mount,
                                            (self.frozen.get("guidance") or {}).get("id") or "",
                                            self.cfg.answer_cap_chars)
-        return build_prompt(task, repeat, self.cfg.fork, self.cfg.job_id)
+        return build_prompt(task, repeat, self.cfg.trial_repos.get(trial_key(task.id, repeat), ""), self.cfg.job_id)
 
     def _reviewer_a_cost(self, task: Task, trial: Trial) -> None:
         """Add the nested CLI cost reviewer-a.json records to the trial's session, and keep
@@ -1521,11 +1550,12 @@ class EvalJob:
         return False
 
     def _follow_head(self, task: Task, trial: Trial) -> None:
-        """Read the trial's fork PR again and move the trial to its current head. A fixer
+        """Read the trial's PR again and move the trial to its current head. A fixer
         agent may push again after CI fails on its first head, so the PR is read on every
         poll, and a new head restarts the CI grace and the settle window of `_score_head`."""
         try:
-            pr = poll_fixer(self.gh, self.cfg.fork, task, trial.repeat, self.cfg.job_id,
+            pr = poll_fixer(self.gh, self.cfg.trial_repos[trial_key(task.id, trial.repeat)], task, trial.repeat,
+                            self.cfg.job_id,
                             not_before=trial._started)
         except RuntimeError as exc:
             self.log(f"{trial.trial_id}: poll failed: {exc}")
@@ -1546,7 +1576,8 @@ class EvalJob:
         unknown after `ci_grace_sec`; once it has a verdict, a later "none" is a read error."""
         now = self.clock()
         sha = trial.pr.get("head_sha") or ""
-        verdict, why = fork_ci(self.gh, self.cfg.fork, sha, self.cfg.ci_check)
+        repo = self.cfg.trial_repos[trial_key(trial.task_id, trial.repeat)]
+        verdict, why = repo_ci(self.gh, repo, sha, self.cfg.ci_check)
         why = f"head {sha[:8]}: {why}"
         if verdict in ("green", "red"):
             trial._verdict_at = trial._verdict_at or now
@@ -1702,7 +1733,7 @@ def summarize(cfg: JobConfig, trials: list[Trial], budget: Budget, started_at: f
     return {
         "schema": SCHEMA, "job_id": cfg.job_id, "kind": cfg.kind, "variant": cfg.variant, "pipeline": cfg.pipeline,
         "group": cfg.group,
-        "fork": cfg.fork, "bank": cfg.bank, "repeats": cfg.repeats,
+        "trial_repos": cfg.trial_repos, "bank": cfg.bank, "repeats": cfg.repeats,
         "started_at": iso(started_at), "finished_at": iso(finished_at),
         "duration_sec": round(finished_at - started_at, 1),
         **headline(public, tasks, stopped_for_budget),
@@ -2074,7 +2105,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--limit", type=int, default=0, help="run at most N tasks (0 = all); repeats multiply this")
     p.add_argument("--repeats", type=int, help="independent runs per task (default: 3 triage, 2 fixer)")
     p.add_argument("--variant", default="baseline", help="label for this job (prompt/skill variant under test)")
-    p.add_argument("--fork", default=DEFAULT_FORK)
+    p.add_argument("--trial-repos", help="fixer: JSON file mapping each `<task id>-r<k>` to the `owner/name` "
+                   "repository that trial works in (the bank's make_trial_repos.py writes it)")
     p.add_argument("--budget-usd", type=float, default=300.0)
     p.add_argument("--fallback-cost-usd", type=float, help="per-trial estimate when a session's cost is unknown "
                    "(default: 1.5 triage, 20 fixer, 3 review, 20 review with --pipeline reviewer-a)")
@@ -2086,7 +2118,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--judge-model", help="the judge model id every review/reply verdict of the job uses; give the same "
                    "id to jobs you compare (default: what the verifier picks from the forwarded model env)")
     p.add_argument("--ci-check", default=DEFAULT_CI_CHECK,
-                   help="name of the fork check run that scores a fixer PR (default eval-ci); '' means every check run")
+                   help="name of the check run that scores a fixer PR (default eval-ci); '' means every check run")
     p.add_argument("--reports", default=DEFAULT_REPORTS)
     p.add_argument("--compare", help="baseline job id to compare against (paired, bootstrap CI)")
     p.add_argument("--retry-from", help="job id whose timed-out / errored trials to re-run (one retry only)")
@@ -2153,7 +2185,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     job_id = args.resume or args.job_id or make_job_id(args.kind, args.variant, now)
     if args.kind == "fixer" and not FIXER_JOB_ID_RE.fullmatch(job_id):
-        log(f"job id {job_id!r} is part of every trial's fork branch; use letters, digits, '-' and '_' only")
+        log(f"job id {job_id!r} is part of every trial's branch name; use letters, digits, '-' and '_' only")
         return 2
     try:
         group_id, folder = resolve_group(args.group)
@@ -2166,7 +2198,7 @@ def main(argv: list[str] | None = None) -> int:
     repeats = args.repeats if args.repeats and args.repeats > 0 else DEFAULT_REPEATS[args.kind]
     cfg = JobConfig(
         job_id=job_id, kind=args.kind, group=group_id, group_dir=group_dir, bank=os.path.abspath(args.bank),
-        variant=args.variant, fork=args.fork, budget_usd=args.budget_usd, concurrency=max(1, args.concurrency),
+        variant=args.variant, budget_usd=args.budget_usd, concurrency=max(1, args.concurrency),
         limit=args.limit, repeats=repeats, poll_interval_sec=args.poll_interval, ci_grace_sec=args.ci_grace_sec, ci_check=args.ci_check or None,
         head_settle_sec=args.head_settle_sec,
         judge_model=args.judge_model or None,
@@ -2197,6 +2229,12 @@ def main(argv: list[str] | None = None) -> int:
             return 2
     dispatcher = NclDispatcher(cfg.group)
     plan = pairs if pairs is not None else [(t, k) for k in range(1, repeats + 1) for t in tasks]
+    if cfg.kind == "fixer":
+        try:
+            cfg.trial_repos = load_trial_repos(args.trial_repos or "", plan)
+        except (OSError, ValueError) as exc:
+            log(f"a fixer job needs --trial-repos with one repository per trial: {exc}")
+            return 2
     resumed: list[dict] = []
     stopped = stop_reason(os.path.join(cfg.reports_dir, "evals", job_id))
     if stopped:
@@ -2263,7 +2301,8 @@ def main(argv: list[str] | None = None) -> int:
             log(f"answer cap: a review answer over {cfg.answer_cap_chars:,} characters of review text scores 0")
         for t, k in plan:
             prompt = (build_reviewer_a_prompt(t, k, job_id, cfg.inputs_mount, guidance["id"], cfg.answer_cap_chars)
-                      if cfg.pipeline == "reviewer-a" else build_prompt(t, k, cfg.fork, job_id))
+                      if cfg.pipeline == "reviewer-a" else
+                      build_prompt(t, k, cfg.trial_repos.get(trial_key(t.id, k), ""), job_id))
             cmd = dispatcher.command(t, k, prompt)
             log(f"{trial_id(t.id, k)}: ncl {' '.join(cmd[:8])} --prompt <{len(cmd[-1])} chars> --json  "
                 f"(timeout {t.agent_timeout_sec}s, base {t.base_commit or '?'})")
