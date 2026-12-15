@@ -222,7 +222,8 @@ class BankTest(unittest.TestCase):
             return er.load_trial_repos(path, plan)
 
         plan = [(task, 1), (task, 2)]
-        doc = {"slang-5-r1": "o/slang-trial-a", "slang-5-r2": "o/slang-trial-b", "slang-9-r1": "o/slang-trial-c"}
+        doc = {"slang-5-r1": {"repo": "o/slang-trial-a", "base": "b" * 40, "master": None},
+               "slang-5-r2": "o/slang-trial-b", "slang-9-r1": "o/slang-trial-c"}
         self.assertEqual(load(doc, plan), {"slang-5-r1": "o/slang-trial-a", "slang-5-r2": "o/slang-trial-b"})
         with self.assertRaisesRegex(ValueError, "slang-5-r2"):
             load({"slang-5-r1": "o/slang-trial-a"}, plan)

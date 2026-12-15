@@ -367,11 +367,13 @@ def trial_key(task_id: str, repeat: int) -> str:
 
 def load_trial_repos(path: str, plan: list) -> dict[str, str]:
     """The `--trial-repos` map: `<task id>-r<k>` → `owner/name`, one repository per
-    fixer trial. Each trial gets a repository whose history ends at its task's base
-    commit, so no fix, reference test or other trial's branch is reachable from it.
-    Raises ValueError when a planned trial has no repository or two trials share one."""
+    fixer trial. The bank's make_trial_repos.py writes each entry as an object whose
+    `repo` holds the name; a plain string is read the same. Each trial gets a repository
+    whose history ends at its task's base commit, so no fix, reference test or other
+    trial's branch is reachable from it. Raises ValueError when a planned trial has no
+    repository or two trials share one."""
     with open(path, encoding="utf-8") as fh:
-        repos = json.load(fh)
+        repos = {k: v.get("repo") if isinstance(v, dict) else v for k, v in json.load(fh).items()}
     keys = [trial_key(t.id, k) for t, k in plan]
     missing = [k for k in keys if not re.fullmatch(r"[\w.-]+/[\w.-]+", str(repos.get(k, "")))]
     if missing:
