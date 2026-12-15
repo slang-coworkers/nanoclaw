@@ -51,6 +51,9 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 
 GITHUB_CACHE = "github.json"
+# Bumped when the pull stores new issue fields (2: `closedAt` and the closing PRs). Issue
+# entries of an older version are dropped, so every chain is refetched once.
+GITHUB_CACHE_VERSION = 2
 OUTBOUND_CACHE = "outbound.json"
 REPORT = "report.json"
 
@@ -172,6 +175,8 @@ class UniverseCache:
         gh = load_json(os.path.join(cache_dir, GITHUB_CACHE), {})
         self.repos = gh.get("repos") if isinstance(gh.get("repos"), dict) else {}
         self.issues = gh.get("issues") if isinstance(gh.get("issues"), dict) else {}
+        if gh.get("version") != GITHUB_CACHE_VERSION:
+            self.issues = {}
         self.prs = gh.get("prs") if isinstance(gh.get("prs"), dict) else {}
         self.dirty = set(gh.get("dirty") or [])
         lo = load_json(os.path.join(cache_dir, OUTBOUND_CACHE), {})
@@ -326,7 +331,7 @@ class UniverseCache:
             for k, v in issues.items() if isinstance(v.get("bot_pr"), dict)
         }
         save_json_atomic(os.path.join(self.dir, GITHUB_CACHE), {
-            "version": 1,
+            "version": GITHUB_CACHE_VERSION,
             "repos": self.repos,
             "issues": issues,
             "prs": {k: v for k, v in self.prs.items() if k in live_prs},
