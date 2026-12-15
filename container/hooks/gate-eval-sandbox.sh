@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse hook (matcher: Bash|mcp__slang-mcp__discord_send_message|
 # mcp__slang-mcp__github_create_or_update_file|mcp__nanoclaw__append_learning|McpScript|
-# Write|Edit|MultiEdit|NotebookEdit|WebFetch|mcp__.*github.*|Read|Grep|Glob):
+# Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch|mcp__.*github.*|Read|Grep|Glob):
 # keep an evaluation copy of a
 # coworker from writing anywhere but the evaluation fork.
 #
@@ -18,7 +18,7 @@
 #   - a Write/Edit/MultiEdit/NotebookEdit under the workspace's memory/ (a note
 #     there reaches the next trial of the same task);
 #   - any Bash command that would write to a GitHub repository outside
-#     EVAL_ALLOWED_REPOS (default slang-coworkers/slang-eval): mutating `gh pr`
+#     EVAL_ALLOWED_REPOS (default slang-coworkers/slang-trial-*): mutating `gh pr`
 #     / `gh issue` / `gh repo` / `gh release` ... subcommands, `gh api` with a
 #     non-GET method or -f/-F fields, `git push` to a remote whose URL is not an
 #     allowed repo, and curl/wget/python/node calls to api.github.com that
@@ -33,8 +33,11 @@
 #     production coworkers wrote them while working on the very pull requests the
 #     bank replays, so they carry what the reviewers asked for. Read/Grep/Glob on a
 #     path inside it or above it (a search of / or /workspace reaches it), and a Bash
-#     command that names it or runs from inside it.
-# Everything that only reads stays allowed. The classification lives in
+#     command that names it or runs from inside it;
+#   - in a fix trial (EVAL_BASE_ONLY=1, from the `eval-base-only` overlay's marker), any
+#     web search and any read of the compiler's code outside the allowed repositories:
+#     later commits of shader-slang/slang and every fork of it hold the task's fix.
+# Everything else that only reads stays allowed. The classification lives in
 # lib/eval_sandbox.py so it can be unit-tested; this script handles activation,
 # the MCP tools and the fail-closed path when python3 is missing.
 set -euo pipefail
@@ -48,7 +51,12 @@ fi
 
 INPUT=$(cat)
 TOOL=$(echo "$INPUT" | jq -r '.tool_name // ""')
-ALLOWED="${EVAL_ALLOWED_REPOS:-slang-coworkers/slang-eval}"
+ALLOWED="${EVAL_ALLOWED_REPOS:-slang-coworkers/slang-trial-*}"
+if [ -n "${EVAL_BASE_ONLY:-}" ]; then
+  BASE_ONLY="$EVAL_BASE_ONLY"
+else
+  BASE_ONLY=$([ -f "$OVERLAY_DIR/.overlay-eval-base-only" ] && echo 1 || echo 0)
+fi
 SHARED="$(realpath -m -- "${EVAL_SHARED_DIR:-/workspace/shared}")"
 CWD=$(echo "$INPUT" | jq -r '.cwd // ""')
 
@@ -134,10 +142,19 @@ case "$TOOL" in
       deny_shared
     fi
     # Only commands that can reach GitHub need the classifier; everything else is
-    # local work and passes without spawning python.
-    if ! grep -qiE '(^|[^[:alnum:]_./-])gh([[:space:]]|$)|git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?push|github\.com' <<< "$COMMAND"; then
+    # local work and passes without spawning python. A fix trial also sends git reads of
+    # a remote and the other code hosts, which the base-only rule judges.
+    REACH='(^|[^[:alnum:]_./-])gh([[:space:]]|$)|git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?push|github\.com'
+    [ "$BASE_ONLY" = 1 ] && REACH="$REACH"'|git[[:space:]].*(fetch|pull|ls-remote)|githubusercontent|sourcegraph|gitlab|bitbucket|grep\.app|searchcode'
+    if ! grep -qiE "$REACH" <<< "$COMMAND"; then
       exit 0
     fi
+    ;;
+  WebSearch)
+    # Search results index the upstream pull request and its discussion, so a fix
+    # trial works from the task text and its own clone instead.
+    [ "$BASE_ONLY" = 1 ] && deny "a web search: in a fix trial the results index the upstream fix; work from the task text and the trial repository"
+    exit 0
     ;;
   # The classifier judges these for review-thread reads (a PR page, a comments tool).
   WebFetch | mcp__*) ;;
@@ -153,7 +170,7 @@ if ! command -v python3 > /dev/null 2>&1 || [ ! -f "$LIB" ]; then
 fi
 
 set +e
-REASON=$(printf '%s' "$INPUT" | EVAL_ALLOWED_REPOS="$ALLOWED" python3 "$LIB" 2>&1 >/dev/null)
+REASON=$(printf '%s' "$INPUT" | EVAL_ALLOWED_REPOS="$ALLOWED" EVAL_BASE_ONLY="$BASE_ONLY" python3 "$LIB" 2>&1 >/dev/null)
 rc=$?
 set -e
 case "$rc" in
