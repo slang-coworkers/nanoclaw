@@ -187,6 +187,8 @@ Four invariants govern every message you send in a chain.
 
 A human landing on the issue or PR must be able to see where the chain stands and pick it up: every chain keeps a **resumable GitHub artifact** (an open PR, a comment on the PR, or a comment on the issue) at all times, in progress or parked. Propagate the canonical `thread_id` **unchanged** across every tier; post the 5-bullet on **every** state change (edit your own last comment in place, post a fresh delta when someone else commented since); treat a human comment as a **live inbound** — even on a chain you already closed. A silent close, or a silent no-op on a closed chain, is the failure this rule exists to prevent.
 
+When another person's PR supersedes yours, say so plainly in your status comment and link that PR. Name only the parts of your work that its diff uses. Do not claim joint design or shared credit.
+
 ### Received attachments
 
 Files sent to you arrive at **`/workspace/inbox/<message-id>/<filename>`**, and the message names the exact path: `[image: photo.jpg — saved to /workspace/inbox/.../photo.jpg]`. Read that path directly.
