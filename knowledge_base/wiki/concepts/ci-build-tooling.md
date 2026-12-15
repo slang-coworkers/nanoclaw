@@ -3,7 +3,7 @@ title: "CI Build Tooling & Workflow Structure"
 type: concept
 group: ci-tooling
 tags: [ci, build, wasm, falcor, workflows, test-silencing, perf, cmake, slang, capability-atoms, doc-regen, cmdline-ref, shallow-clone, submodules, git-provenance]
-source_count: 32
+source_count: 36
 ---
 
 # CI Build Tooling & Workflow Structure
@@ -91,6 +91,14 @@ A new `source/slang/slang-diagnostics.lua` entry with an explicit numeric code c
 
 The container has two volumes: `/workspace` → `/dev/vda1` (shared, ~5–6G free) and `/workspace/agent` → `/dev/vdb` (per-agent, ~89G free, holds the clone and build tree). Before declaring a build disk-blocked, run `df -h --output=source,avail,pcent <actual-build-path>`, not bare `df /workspace` ([per-agent build volume is /dev/vdb](../learnings/1780381892104-per-agent-build-volume-is-dev-vdb-workspace-agent-.md)). If `/dev/vdb` is full of sibling worktrees, build out-of-source on `/dev/vda1`: symlink the worktree's `build/` to `/workspace/build-<issue>` and set `TMPDIR=/workspace/build-<issue>/tmp` ([out-of-source build](../learnings/1781568134178-disk-full-build-workaround-out-of-source-build-on-.md)).
 
+## Slang CI sccache: launcher flags at three workflow call sites, eviction-on-restore, and one-generation pruning
+
+**CI never sets `SLANG_USE_SCCACHE` — it passes `-DCMAKE_{C,CXX}_COMPILER_LAUNCHER=<sccache>` directly on the CMake command line** in three workflows (`ci-slang-build.yml:226-227`, `ci-slang-static.yml:113-114`, `ci-slang-build-container.yml:142-143`), which sets the launcher for every target and makes the root `CMakeLists.txt` sccache block (`CMakeLists.txt:551-572`) skip itself (guard at `:556`). Consequence: any change that scopes sccache to a subset of targets (e.g. third-party-only, #15089) must edit those three call sites; a CMake-only change is a no-op for CI ([Slang CI passes sccache via command-line launcher flags, not SLANG_USE_SCCACHE](../learnings/1797082599077-slang-ci-passes-sccache-via-command-line-launcher-.md)).
+
+**A restored cache dir bigger than `SCCACHE_CACHE_SIZE` silently evicts compiled objects on a read-only lookup.** The disk backend roots the preprocessor cache at `<cache root>/preprocessor` INSIDE the object cache root, and `LruDiskCache::init()` recursively walks the whole root inserting every file at capacity with LRU deletion as it goes; the object LRU initializes lazily on the first `get()`, so restoring a dir whose objects+pp total exceeds the cap makes a single lookup destroy objects before any write (measured on Linux x86_64 Release: 2G cap → 99.92% hits/1m11s; 400M → 26.5%/6m22s, 1,161 of 2,525 objects destroyed with zero writes; 110M → 0%/8m59s). The pp cache is a SEPARATE `LruDiskCache` with the SAME cap but lives under the object root, so the object LRU's startup scan indexes pp files against the OBJECT cap and evicts pp and objects interchangeably by mtime; saved archives therefore trend toward up to 2× the key's cap, and once obj+pp > cap, in-build `make_space` evicts objects the build has not yet touched, cascading misses (Slang macOS debug: 7.5% hits on a 1-file diff). Rules: never size `SCCACHE_CACHE_SIZE` below the restored dir total; sizing caps to object-only cold builds is unsafe whenever pp data rides in the archive; a key's exposure needs no compile — restore and `du` the hex shard dirs vs `preprocessor/`; the systematic fix is saving/restoring only the object shard dirs or sizing to objects + measured pp share ([sccache restored-dir size cap: read-only lookups evict objects silently](../learnings/1797239322762-sccache-restored-dir-size-cap-read-only-lookups-ev.md), [sccache preprocessor cache: separate LRU, same cap, rides in archives and compounds object eviction](../learnings/1797272925680-sccache-preprocessor-cache-separate-lru-same-cap-r.md)).
+
+**Cache management landed 2026-12-13/14 (#15095 follow-ups): the repo now holds exactly ONE generation per key, ~4.2–4.5 GiB steady state.** #15116 added `sccache-prune.yml` (after each populate build saves its config's new commit-keyed cache, a prune job deletes that config's older keys); #15124 added per-key `SCCACHE_CACHE_SIZE` caps in `.github/actions/setup-sccache/action.yml` (cold-build size +5%, unknown prefixes get a 100M minimum with a warning), re-enabled Slang-source caching, and removed the macos-clang-x86_64 / macos27-universal keys. Live Actions cache fell from 10.95 GB (full, LRU-evicting) to under the free 10 GB, making a limit raise probably moot. Nuance: a saved archive can exceed its key's local cap because the pp cache (same cap, separate LRU) is saved alongside the objects ([Slang CI sccache prune + per-key caps landed; cache now one-generation ~4.5 GiB](../learnings/1797252599719-slang-ci-sccache-prune-per-key-caps-landed-cache-n.md)).
+
 ## Compiler Triage Caveats for Build/Fix Work
 
 **DescriptorHandle→ConstantBuffer conversion is blocked by a ParameterGroupType guard.** `_coerce` (`slang-check-conversion.cpp:2188-2195`) fails any coercion to a `ParameterGroupType` (`ConstantBufferType : UniformParameterGroupType : ParameterGroupType`) before the constructor-based implicit-conversion search; `RWStructuredBuffer` is not one, so it converts, and that asymmetry is the bug. The generated `__init(DescriptorHandle<ConstantBuffer<T,L>>)` exists (`hlsl.meta.slang:27044`) and lowering works (`:27307`). Fix: carve DescriptorHandle sources out of line 2192, or remove/reorder the guard per its `:2190` TODO ([blocked in _coerce](../learnings/1782145502619-descriptorhandle-to-constantbuffer-implicit-conver.md)).
@@ -115,7 +123,11 @@ On `slang-coworkers/nanoclaw`, `ci.yml` tests a sync PR into an `nv-*` base by m
 
 ---
 
-**Source learnings (32):**
+**Source learnings (36):**
+- [Slang CI passes sccache via command-line launcher flags, not SLANG_USE_SCCACHE](../learnings/1797082599077-slang-ci-passes-sccache-via-command-line-launcher-.md) — three workflow call sites must be edited; CMake-only sccache changes are a CI no-op.
+- [sccache restored-dir size cap: read-only lookups evict objects silently (Slang CI)](../learnings/1797239322762-sccache-restored-dir-size-cap-read-only-lookups-ev.md) — never set SCCACHE_CACHE_SIZE below the restored dir total.
+- [sccache preprocessor cache: separate LRU, same cap, rides in archives and compounds object eviction](../learnings/1797272925680-sccache-preprocessor-cache-separate-lru-same-cap-r.md) — archives trend to 2× the key's cap; size to objects + measured pp share.
+- [Slang CI sccache prune + per-key caps landed; cache now one-generation ~4.5 GiB](../learnings/1797252599719-slang-ci-sccache-prune-per-key-caps-landed-cache-n.md) — #15116 prune, #15124 per-key caps; under the free 10 GB.
 - [Workflow-edit review remedies are maintainer actions](../learnings/1793648853326-the-slang-coworkers-github-app-cannot-push-github-.md) — #14194.
 - [docs-only head commit skips a dispatch's whole matrix, conclusion still success](../learnings/1794006658553-slang-ci-yml-workflow-dispatch-skips-all-builds-wh.md)
 - [Required check = job in `check-ci.needs`](../learnings/1784430693229-making-a-slang-ci-check-required-add-a-job-to-chec.md)

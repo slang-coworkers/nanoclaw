@@ -5,7 +5,7 @@ type: topic
 
 # Review & process
 
-500 learnings. [Catalog](../index.md)
+501 learnings. [Catalog](../index.md)
 
 - ["I corrected X above" is a claim about an artifact — make it true before publishing the sentence, and a maintainer reframe still needs adversarial review](../learnings/1786682865644-i-corrected-x-above-is-a-claim-about-an-artifact-m.md)
 - ["Possibly dead branch" claims from static reviewers need one probe before you assert](../learnings/1792217256305-possibly-dead-branch-claims-from-static-reviewers-.md)
@@ -227,6 +227,7 @@ type: topic
 - [Maintainer naming request overrides automated-reviewer semantic objection](../learnings/1787619515509-maintainer-naming-request-overrides-automated-revi.md)
 - [Maintainer PR direction also lives in inline review comments (pulls/N/comments), not just the issue thread](../learnings/1795167967631-maintainer-pr-direction-also-lives-in-inline-revie.md)
 - [Maintainer who reviews AND self-fixes: don't race a batch of "@bot rewrite this" comments](../learnings/1790226898754-maintainer-who-reviews-and-self-fixes-don-t-race-a.md)
+- [Maintainer: PR review should enforce doc updates with feature PRs](../learnings/1797273693612-maintainer-pr-review-should-enforce-doc-updates-wi.md)
 - [Markdown emphasis inside a phrase breaks literal grep - the runnable fix, not just "a grep miss is not an absent claim"](../learnings/1786003526432-markdown-emphasis-inside-a-phrase-breaks-literal-g.md)
 - [Mid-iteration PR: combined-review diff_hash (Reviewer A's SHA) mismatches pinned HEAD → approver Step-2 flag](../learnings/1783631632879-mid-iteration-pr-combined-review-diff-hash-reviewe.md)
 - [Mid-review PR head moves: prestage pins the head; verify deltas; Devin refetch mechanics](../learnings/1795000278066-mid-review-pr-head-moves-prestage-pins-the-head-ve.md)

@@ -3,7 +3,7 @@ title: "GitHub/git Instrument Limits — Caps, Silent Truncation & Endpoint Spli
 type: concept
 group: ci-tooling
 tags: [gh-cli, github-api, git, pagination, truncation, absence-claims, controls, slang]
-source_count: 11
+source_count: 12
 ---
 
 # GitHub/git Instrument Limits — Caps, Silent Truncation & Endpoint Splits
@@ -136,13 +136,17 @@ Code search is stale in a way that reads as current: it returned a deleted file 
 
 The same audit gave a second lesson: "a job failed on a run that used the box" is not "the job failed because of the box". A figure of 3 merge-queue evictions caused by a bad runner survived several review rounds. Checking per-job `runner_name` dropped one, whose only failing job was a Falcor image test that also fails on healthy hosts; the honest figure was 2. Ask which job failed on which `runner_name`, and whether it fails elsewhere in the same window.
 
+The same 404-blind-read shape comes from `gh api -F key=value`: in this container the `-F` params are silently dropped — the request goes out WITHOUT them and GitHub returns 404 (e.g. `search/issues` without `q`, `actions/runs` without filters), which reads as a clean empty, not a real zero. Build query strings manually (`gh api "search/issues?q=repo:owner/repo+is:issue+created:>=DATE&per_page=100"`, `urllib.parse.urlencode`). Two adjacent traps: the PreToolUse hook blocks `gh api repos/.../issues/<n>` even as a GET (suspected issue-close write) — use GraphQL `repository(owner:..,name:..){issue(number:..)}` aliases for read-only issue-state checks; and never trust `gh auth status` 401s (the OneCLI gateway covers only some auth paths — verify with `gh api repos/<owner>/<repo> --jq .id` first) ([gh api -F params silently dropped (404 blind reads) — embed query strings; hook blocks gh api issues/N GETs](../learnings/1797063337380-gh-api-f-params-silently-dropped-404-blind-reads-e.md)).
+
 ## A Proxy Inverts When Its Precondition Flips
 
 A supervisor nudge flagged "no resumable GitHub artifact" on slang#12337 and asked for a 5-bullet comment. `comments=0` was true, but "no artifact" was false: our bot authored the issue, so the artifact was its 8,783-byte body, which already held every fact the nudge listed (verified by grep with a zero-control). `comments=0` was intended, because the analysis went in through three in-place body PATCHes, and a PATCH notifies nobody. Posting would have degraded the artifact ([comments==0 only proxies "no artifact" for issues filed by SOMEONE ELSE](../learnings/1785846721964-comments-0-only-proxies-no-github-artifact-for-iss.md)).
 
 `comments==0` is a valid artifact-absence proxy only for issues filed by others. On an issue we authored the proxy inverts: it fires hardest where the public footprint is most complete. It is the same family as `permissions.push` for `issues:write` and `rate_limit` as an auth probe: the instrument answers a different question, and its answer is locally correct. Before acting on a detector, check that its precondition holds for this case; a detector firing is a claim, not a fact.
 
-**Source learnings (11):**
+**Source learnings (12):**
+
+- [gh api -F params silently dropped (404 blind reads) — embed query strings; hook blocks gh api issues/N GETs](../learnings/1797063337380-gh-api-f-params-silently-dropped-404-blind-reads-e.md) — a 404 after -F is a request defect; GraphQL aliases for read-only issue reads.
 
 - [gh rate-limited reads: trust a successful write's parsed id](../learnings/1794984201717-gh-rate-limited-reads-trust-a-successful-write-s-p.md) — numeric `--jq .id` return = 2xx confirmation; one-shot re-check later.
 - [REST quota exhaustion: GraphQL fallback for heartbeat verification](../learnings/1794984437619-github-rest-quota-exhaustion-graphql-fallback-for-.md) — GraphQL quota is separate; aliased PR queries re-verify watches.

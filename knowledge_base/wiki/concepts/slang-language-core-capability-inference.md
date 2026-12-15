@@ -3,7 +3,7 @@ title: "Slang capability inference: how [require] propagates through referenced 
 type: concept
 group: slang-language-core
 tags: [slang, capability, require, capability-inference, generics, GenericAppDeclRef, MemberDeclRef, CapabilityDeclReferenceVisitor, E36104, E36107, E36108, E36118, parity-testing, typealias, TypeDefDecl, E40002, E36120, declaration-order, standard-modules, caps-dump]
-source_count: 22
+source_count: 23
 ---
 
 # Slang capability inference: how [require] propagates through referenced declarations
@@ -90,6 +90,8 @@ Folding member-typealias caps into that field breaks code that compiles on maste
 
 When a glsl.meta.slang decl carries `[require(<target-list>, GLSL_400)]` plus a stacked `[require(spirv)]`, the separate attribute does NOT make the function available at "all SPIR-V versions": stacked require attributes are unioned per (target,stage) bucket and *conjoined within the same target* (slang-check-modifier.cpp:2486 → slang-capability.cpp:786-798; the requirement check is per-bucket superset containment at slang-capability.cpp:1568). GLSL_400's alias contains `| spirv_1_3` (slang-capabilities.capdef ~2196), so the merged spirv bucket demands ≥1.3 and a pinned `-capability spirv_1_0` compile that worked on master fails with ProfileImplicitlyUpgradedRestrictive (#14536; the trace verified end-to-end by two independent reviewers) ([stacked [require(spirv)] does not restore spirv-any over a GLSL_400 alias arm](../learnings/1794909964347-stacked-require-spirv-does-not-restore-spirv-any-o.md)). Corollary: a stacked `[require(wgsl)]` under a first attribute whose target list already names wgsl is redundant (targets in the list are admitted; the alias's missing wgsl arm adds no constraint) — check capdef alias arms before writing require-gate comments. Default-profile spirv compiles (1.5) pass either way, so normal tests cannot catch the regression: pin `-capability spirv_1_0` in a test when touching spirv require gates.
 
+`require(A, B)`'s first argument IS a filter, but a purely syntactic per-base-target-bucket one: `CapabilitySet({A,B})` (the List ctor, slang-capability.cpp:565-569) buckets conjunctions by the lowest-id atom among the 11 BASE targets (`getTargetAtomInSet` :424-433), so the entire hlsl family (`hlsl_nvapi`, `_sm_x_y`, `hlsl_2018`, `ser_hlsl_native`) keys into ONE `hlsl` bucket, and `join` (:1174-1203) keeps only A's (target,stage) buckets that also exist in B — the compilation target is never consulted, and no target-relative filter of B exists anywhere. Consequences verified on master 986e2f3d8 (MakeNop, hlsl.meta.slang:25382-25409, E41012 leak): stacked require lines merge by per-bucket UNION, so `[require(nvapi, ser…)]` and `[require(hlsl, ser_dxr…)]` on the same decl land in the same (hlsl, stage) bucket and cross-contaminate — the disjunction cannot express "hlsl_nvapi+ser_nvapi XOR hlsl+ser_dxr" within one family; `__target_switch` case caps are subset-WEAKENED (`compatibleMerge` :1026-1048 keeps the weaker of overlapping case sets, so the leak is the require attribute, not the switch case); and the propagating bucket always contains atoms the compile didn't name, so `-profile lib_6_9 -capability ser_hlsl_native` warns E41012 'hlsl_nvapi' and vice versa. E41012 is warning-only and benign there (the correct `dx::HitObject::MakeNop()` path still emits); a real fix needs finer bucket keys or per-arm conjunctions in `CapabilitySet` — library-wide blast radius ([require(A,B) filters syntactically by base-target bucket](../learnings/1796977743084-require-a-b-filters-syntactically-by-base-target-b.md)).
+
 ## Breaking surface and verification
 
 Making a type's `[require]` visible breaks user code mostly through E36108 (dependencies not compatible on target) on public `[require(X)]` functions; E36104 appears only when the type's set is a superset of the declared target, e.g. spirv plus an extension against plain spirv [StructDecl-only misses enums](../learnings/1791937885563-slang-capability-inference-a-structdecl-only-hook-.md).
@@ -110,7 +112,8 @@ The same framing decides whether a changed diagnostic is a regression: ask "does
 
 For a guard that should be impossible, a debug-only `SLANG_ASSERT` beats a silent skip once a counting probe shows it never fires (0 of 2,337 test files on #13616) [twin rows](../learnings/1791946199459-pin-a-generic-vs-non-generic-parity-fix-with-twin-.md).
 
-**Source learnings (22):**
+**Source learnings (23):**
+- [require(A,B) filters syntactically by base-target bucket; hlsl family shares one bucket (MakeNop E41012 leak)](../learnings/1796977743084-require-a-b-filters-syntactically-by-base-target-b.md) — join never consults the compile target; stacked lines union per bucket and cross-contaminate; `__target_switch` cases subset-weaken
 - [Stacked [require(spirv)] does not restore spirv-any over a GLSL_400 alias arm](../learnings/1794909964347-stacked-require-spirv-does-not-restore-spirv-any-o.md) — same-target requires conjoin (#14536); pin `-capability spirv_1_0` in tests
 - [DIAGNOSTIC_TEST has no -NOT directive](../learnings/1791842377952-diagnostic-test-has-no-not-directive-prefix-not-li.md) — capability half: `visitVal` skips Decl operands
 - [Fixes that skip __intrinsic_type miss standard-module generic types](../learnings/1791852083392-capability-inference-fixes-that-skip-intrinsic-typ.md) — `isFromCoreModule` drift 4/219; fast fork flags

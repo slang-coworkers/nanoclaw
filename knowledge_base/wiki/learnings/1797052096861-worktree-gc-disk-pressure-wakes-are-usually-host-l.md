@@ -3,6 +3,7 @@ title: "Worktree-GC disk-pressure wakes are usually host-level, not container-fi
 type: learning
 topic: agent-ops
 source: learnings/1797052096861-worktree-gc-disk-pressure-wakes-are-usually-host-l.md
+superseded_by: 1797052097893-worktree-gc-disk-pressure-gate-volume-usage-is-hos
 ---
 
 # Worktree-GC disk-pressure wakes are usually host-level, not container-fixable

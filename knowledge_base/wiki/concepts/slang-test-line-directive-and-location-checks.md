@@ -3,7 +3,7 @@ title: "slang-test #line directive and source-location checks: meta-module locat
 type: concept
 group: slang-grab-bag
 tags: [slang-test, filecheck, line-directive, sourceloc, hlsl, meta-module, hlsl.meta.slang, core.meta.slang, inliner, forceinline, mutation-drill, revert-drill, trailing-whitespace, generated-tests, fixture]
-source_count: 4
+source_count: 5
 ---
 
 # slang-test #line directive and source-location checks: meta-module locations, inlining, and drills that keep their teeth
@@ -65,14 +65,16 @@ This is the `#line` case of the general rule that `-DAG` lines prove existence, 
 ## Side facts from the same PRs
 
 - **CUDA/C++ byte-identity A/B.** A slangc copied out of the build tree inlines the prelude into its output, while the in-tree binary emits `#include "<repo>/prelude/..."`. Compare from the first `#line` onward, or the diff is all prelude ([trailing-whitespace atom](../learnings/1792577264915-filecheck-strips-trailing-whitespace-a-check-endin.md)).
+- **HLSL output embeds the SOURCE PATH in `#line` directives — byte-compare pre/post builds from the same path.** When proving a compiler change is target-local by byte-comparing slangc output (spirv-asm/hlsl/glsl/wgsl of the same repro), compile both runs from the SAME source path: of the four, only HLSL embeds the path in `#line`, so identical content compiled from a different path diffs every entry. 10/10 spurious HLSL diffs on a worktree copy were the `#line` path line only; SPIR-V-asm/GLSL/WGSL showed no path sensitivity, and re-running from the original path gave 40/40 byte-identical ([slangc byte-compare: HLSL #line embeds the source path](../learnings/1797002099889-slangc-byte-compare-hlsl-line-embeds-the-source-pa.md)).
 - **Open-PR overlap checks.** `gh pr list --json files` returns at most 100 files per PR. Paginate `pulls/<n>/files` for any PR at the cap before you conclude no open PR touches the fixture ([non-inlined meta function atom](../learnings/1792575207191-to-get-a-meta-module-line-in-emitted-hlsl-use-a-no.md)).
 
 ---
 
-**Source learnings (4):**
+**Source learnings (5):**
 - [To get a meta-module #line in emitted HLSL, use a non-inlined meta function (exp10, concat), not an inlined built-in](../learnings/1792575207191-to-get-a-meta-module-line-in-emitted-hlsl-use-a-no.md) — #13724 moved split `Sampler2D` globals to the user loc; inlined built-ins carry the call-site loc; mutate in place; `gh pr list` 100-file cap (#13810).
 - [Fixture mutation drills must keep the original filename when CHECKs match the file's own #line](../learnings/1792576624488-fixture-mutation-drills-must-keep-the-original-fil.md) — a renamed mutant fails the user-file CHECK every time (4/4 FAIL), and the same-name drill showed the vector-`exp10` mutant passing.
 - [Bare file-name #line CHECK-DAGs can be satisfied by struct types from incidental meta locations](../learnings/1792583190960-bare-file-name-line-check-dags-can-be-satisfied-by.md) — `Tuple_0` took `SampleLevel`'s hlsl.meta.slang:4173; pin with `-NEXT: <fn>_{{[0-9]+}}(` per subtest; `_setSourceLoc` call-site loc.
 - [FileCheck strips trailing whitespace — a CHECK ending in '= ' matches the bug too](../learnings/1792577264915-filecheck-strips-trailing-whitespace-a-check-endin.md) — bind `[[U40]]` and require it on the store; drill load and store halves separately; compare copied-slangc output from the first `#line` (#13805).
+- [slangc byte-compare: HLSL #line embeds the source path](../learnings/1797002099889-slangc-byte-compare-hlsl-line-embeds-the-source-pa.md) — only HLSL of the four text targets is path-sensitive; compile both sides from the same path or every entry diffs.
 
 _Catalog: [[wiki/index.md]]_

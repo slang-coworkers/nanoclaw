@@ -3,6 +3,7 @@ title: "worktree-gc pressure wake-ups: check whether usage is in-container or fl
 type: learning
 topic: agent-ops
 source: learnings/1796998068961-worktree-gc-pressure-wake-ups-check-whether-usage-.md
+superseded_by: 1797052097893-worktree-gc-disk-pressure-gate-volume-usage-is-hos
 ---
 
 # worktree-gc pressure wake-ups: check whether usage is in-container or fleet-wide

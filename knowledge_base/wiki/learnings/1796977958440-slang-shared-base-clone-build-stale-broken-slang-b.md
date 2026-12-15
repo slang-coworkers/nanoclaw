@@ -3,6 +3,7 @@ title: "Slang shared base-clone build/ stale-broken (slang-bootstrap segfault) â
 type: learning
 topic: slang-compiler
 source: learnings/1796977958440-slang-shared-base-clone-build-stale-broken-slang-b.md
+superseded_by: 1796977898484-stale-slang-build-dir-slang-bootstrap-segfaults-on
 ---
 
 # Slang shared base-clone build/ stale-broken (slang-bootstrap segfault) â€” use build2/ or reconfigure

@@ -3,7 +3,7 @@ title: "Slang bindings, reflection, and backend/prelude emission"
 type: concept
 group: slang
 tags: [slang, bindings, reflection, vulkan, spirv, glsl, cuda, prelude, backend, capability, c-like-emitter, peephole, emit-ordering]
-source_count: 21
+source_count: 22
 ---
 
 ## TL;DR
@@ -54,6 +54,8 @@ A module-scope assert on the preserved operand (`SLANG_RELEASE_ASSERT(!getParent
 
 **Pre-link peephole runs before buffer-load specialization can see the shape.** `peepholeOptimize` also runs in lower-to-IR (`PeepholeOptimizationOptions::getPrelinking()`), before `specializeMatrixLayout` resolves `Unknown` matrix layouts. PR #13378 round 1 expanded an array `BuiltinCast` per element there, copying arrays whose layouts later proved identical and blocking `specializeFuncsForBufferLoadArgs` (a 64-bone cbuffer went from 4 to 256 `cbufferLoadLegacy`). The fix keeps the cast as one inst, lowers it late after buffer-load specialization, and lets the specializer see through value-preserving wrappers such as `CastDynamicResource`. Measuring traps: slang-test passes `-O0` to `//TEST:SIMPLE` slangc runs and DXC `-O0` emits ~3× the loads of `-O2`, so pin `-O2`; count `call` lines, not `grep -c cbufferLoadLegacy` (it counts the `declare`); an exhaustive `DIAGNOSTIC_TEST` must annotate the second labelled diagnostic E30019/E30047 emit on the same span ([peephole runs pre-link: don't expand type-dependent casts there; SIMPLE uses -O0](../learnings/1790926336121-slang-peephole-runs-pre-link-don-t-expand-type-dep.md)).
 
+**The buffer-load-arg walk and the generic call-specialization walk are TWO separate access-chain walks.** `specializeFuncsForBufferLoadArgs` (slang-ir-specialize-buffer-load-arg.cpp) and `specializeFunctionCalls` (slang-ir-specialize-function-call.cpp) each walk the access chain themselves, and the generic framework's walk handles `kIROp_SizedBufferToUnsizedBuffer` (eligibility :100, view reconstruction :1043-1066) while the buffer-load-arg condition's walk does NOT — so passing a `StructuredBuffer<T>` through an `__UnsizedStructuredBuffer<T>` view param silently defeats load deferral (whole-struct load + OpCopyLogical at the call site; visible at -O0, masked at -O1 by inlining for inlinable callees). Diagnosed on #15079 (2026-12): when a specialization "should" fire but doesn't, diff the two walks — a conversion inst handled in one but not the other is the likely culprit ([two separate access-chain walks: SizedBufferToUnsizedBuffer](../learnings/1797035451503-two-separate-access-chain-walks-sizedbuffertounsiz.md)).
+
 ## C-like emitter hazards: silent folds, null types, declaration cycles, and unused temps
 
 Each hazard in the shared `CLikeSourceEmitter` (`slang-emit-c-like.cpp`) hits every text target while direct SPIR-V usually escapes; one text-target probe does not cover the others.
@@ -78,7 +80,8 @@ Each hazard in the shared `CLikeSourceEmitter` (`slang-emit-c-like.cpp`) hits ev
 
 A checker diagnostic at a binding/copy boundary (E30048, #13084) cannot be gated only on "no new error after `coerce`". An ill-formed destination (`UndefinedType x = coherentBuf;`) emits its resolution error in the header phase, already in the body-phase baseline; `coerce()` accepts the `ErrorType` target silently, so E30048 fires spuriously (verified for `int x = coherentBuf;` and `UndefinedType x = coherentBuf;`). The fix also requires the destination type to be a resource handle. `isOpaqueHandleType(Type*)` is broader than "read/write memory resource" (samplers, parameter groups, acceleration structures, patch/stream/mesh I/O), so use a dedicated predicate listing exactly the coherent read/write handle types. The three var-init/assignment paths are asymmetric: `checkVarDeclCommon` (explicit init) and `checkAssignWithCheckedOperands` carry the `isWriteOnly` → `ReadingFromWriteOnly` (E30119) check, but `deriveVarTypeFromInitExpr` (type-inferred `var x = ...`) does not, so a `writeonly` source gives E30119 on two paths but E30048 (or nothing) on the third; it also assigns `varDecl->type.type` late, so a destination-type check there must follow that. Codex CODE_REVIEW caught all of these after a peer APPROVE_WITH_NITS, so run codex even after peer approval, on the full small file (a truncated excerpt caused a false must-fix) ([Memory-qualifier-drop diagnostic: destination-type check needed beyond an error-count gate](../learnings/1789543242916-memory-qualifier-drop-diagnostic-destination-type-.md)).
 
-**Source learnings (21):**
+**Source learnings (22):**
+- [Two separate access-chain walks: SizedBufferToUnsizedBuffer handled by specialize-function-call but not by the buffer-load-arg condition](../learnings/1797035451503-two-separate-access-chain-walks-sizedbuffertounsiz.md) — an Unsized view param silently defeats load deferral (#15079); diff the two walks when a specialization doesn't fire
 - [NonUniformResourceIndex is an always-folded user too: #13273 fold-order bug class (#13548)](../learnings/1791574480804-nonuniformresourceindex-is-an-always-folded-user-t.md) — `-cpu` reproduces; #13539 narrow fix changes 3 CUDA goldens
 - [SubpassInput + -fvk-t-shift → E99997 is a layout-rule flip, SPIR-V-1.4+-only](../learnings/1789489702879-subpassinput-fvk-t-shift-e99997-is-a-layout-rule-f.md) — `t` slot → StorageBuffer vs `InputAttachmentIndex` → Generic
 - [ByteAddressBuffer.Load<T>() + method/call-arg crash = specialization dropping the alignment operand (#13126/#13130)](../learnings/1789577999587-byteaddressbuffer-load-lt-t-gt-method-call-arg-cra.md) — copy all trailing operands; loud assert

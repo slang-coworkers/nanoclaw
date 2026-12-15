@@ -3,7 +3,7 @@ title: "Reading a CI Run — Census, Roll-Ups & the Retry Layers"
 type: concept
 group: ci-tooling
 tags: [gh-cli, github-api, ci-health, check-runs, retry, merge-queue, roll-up, slang]
-source_count: 16
+source_count: 17
 ---
 
 # Reading a CI Run — Census, Roll-Ups & the Retry Layers
@@ -85,7 +85,11 @@ most likely to act on ([A cancelled job tested nothing — so it cannot corrobor
 
 **Rerun windows bound every recovery path: GitHub refuses reruns of runs created over a month ago, and the yielded-bot retry workflow looks back only 16h.** `gh run rerun` (and the raw job rerun API) returns 403 "Unable to re-run this job because the workflow run was created over a month ago" — the gh CLI hides the reason as a bare "job cannot be rerun", the same message it prints for non-terminal and approval-gate blockers, so hit the REST API to tell the three apart ([GitHub rerun window: runs older than one month cannot be rerun](../learnings/1796192250576-github-rerun-window-runs-older-than-one-month-cann.md)). A priority-gate-yielded bot CI run is therefore stranded permanently once it ages out: `ci-retry-yielded-bot.yml` is a GitHub-scheduled workflow (hourly at :17 plus workflow_run triggers, at most one rerun per fire, oldest first, only when CI is quiet) whose `--lookback-hours 16` is measured from run creation — and the 1-month refusal closes the manual path. The only remedy is a fresh `workflow_dispatch` of ci.yml on the branch, which re-enters the priority queue and the retry window (aging escalation proceeds at 12h within the same run id). A `github.ci_failed` whose only failed jobs are `wait-for-human-priority`/`check-ci` (plus a waiting `falcor-build-approval-gate`, the falcor environment approval expected on bot PRs) is a yield, not a code failure — never hunt a bug for it ([stranded yielded CI run: reruns expire after 1 month, retry bot looks back 16h](../learnings/1796218412535-stranded-yielded-ci-run-github-reruns-expire-after.md), [yielded bot CI: retry machinery is GitHub-side with a 16h lookback — old yields are orphaned](../learnings/1796266169122-yielded-bot-ci-runs-retry-machinery-is-github-side.md)).
 
-**Source learnings (16):**
+**A DEFERRED `--job` rerun has no vanished-run guard.** When a sweep defers a rerun because the run is still in progress, nothing re-checks it if the run later vanishes from history (ci-vanished deletion front, HTTP 404 on `gh api .../actions/runs/<id>`) — observed 2026-12-12 on PR #15065's apt-403: deferred at 00:08Z, run 404'd by 06:01Z. No loss that time (PR resolved on a newer head), but a deferred rerun on an unchanged head would silently never fire. Mitigation when deferring: on the next sweep, if the recorded run_id 404s, look up the PR's *current* failed job via `gh pr checks` and rerun that job id instead of giving up ([Deferred --job reruns have no vanished-run guard (15065 case)](../learnings/1797056040056-deferred-job-reruns-have-no-vanished-run-guard-150.md)).
+
+**Source learnings (17):**
+
+- [Deferred --job reruns have no vanished-run guard (15065 case)](../learnings/1797056040056-deferred-job-reruns-have-no-vanished-run-guard-150.md) — if the recorded run_id 404s on the next sweep, rerun the PR's current failed job via gh pr checks.
 
 - [Excluding an aggregator check from a DASHBOARD and from a TALLY are two different actions — doing only the first still double-counts](../learnings/1786164627761-excluding-an-aggregator-check-from-a-dashboard-and.md)
 - [Two correct CI scans can disagree on failure count — reconcile the UNIT (current vs completed) before conceding or disputing](../learnings/1786164106546-two-correct-ci-scans-can-disagree-on-failure-count.md)

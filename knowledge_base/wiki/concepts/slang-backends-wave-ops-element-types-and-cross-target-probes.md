@@ -3,7 +3,7 @@ title: "Slang wave ops across element types and targets: bool gaps, WaveMatch la
 type: concept
 group: slang-backends
 tags: [wave-ops, subgroup, bool, WaveActiveBit, WaveMultiPrefixBit, WaveMaskPrefixBitXor, WaveMatch, WaveMaskMatch, __match_any_sync, OpGroupNonUniformLogical, OpGroupNonUniformPartitionNV, ElementTypeTrait, cuda, spirv, dxc, wgsl, sweep, control-column, self-check-probe, filecheck, merge-tree, E36107, E40009]
-source_count: 8
+source_count: 9
 ---
 
 # Slang wave ops across element types and targets
@@ -57,6 +57,10 @@ Adding CUDA `ElementTypeTrait<bool2..4>` in #14255 fixed the NVRTC errors for bo
 
 For cross-target wave-semantics adjudications, the reference is the DXC wiki Wave Intrinsics page (https://github.com/Microsoft/DirectXShaderCompiler/wiki/Wave-Intrinsics — the doc Slang's own docs cite): wave operations are "disabled on helper lanes" (only Wave Query and Quad-Wide Shuffle exempt), prefix/scan ops are defined over "active non-helper" lanes, and ballot bits "corresponding to inactive or helper lanes will be zero". Slang's built language-reference (`basics-program-execution.md`, "Wave Execution Model") mirrors the DXC model — quote it alongside the wiki when arguing that a lowering violates documented semantics (adjudicated 2026-11-29 on the Metal helper-lane side-find, shader-slang/slang#14765). When this contradicts an observed-behavior claim (e.g. the #11511 approver-challenger episode's report that helpers DO participate in wave ops on Vulkan/HLSL hardware), cite the spec first and treat the observed-behavior claim as secondary — spec promise and observed hardware behavior may both hold ([DXC wiki is the reference for wave helper-lane semantics; spec text outranks observed-behavior claims](../learnings/1795942537759-dxc-wiki-is-the-reference-for-wave-helper-lane-sem.md)).
 
+## Cite wave-op PR numbers from master history, not from memory
+
+The #14249/#14251/#14255/#14263/#14273 numbers on this page are ISSUE numbers (the 2026-11 wave-op sweep). While triaging #15068 (docs gap), the same digits cited as PRs for the H2-2026 support work did not check out: against local master history (HEAD 3ece8c489) those PR numbers do not exist in the wave-op history. The actual confirmed 2026 wave/subgroup PRs are #13270 (clustered wave ops, 10-06), #13883 (WGSL subgroup uniformity, 10-23), #13911 (WGSL WaveGetNumWaves, 10-27), #14065 ([WaveSize]→@subgroup_size + Metal/CUDA warnings, 10-30), #14483 (SPV_EXT_shader_subgroup_partitioned preferred for WaveMatch/partitioned, 11-17), #14762 (Metal WavePrefixCountBits, 12-07); CUDA WaveActive* works via WaveMask* + `ir-passes/slang-ir-synthesize-active-mask.cpp`. Rule: verify cited PR numbers with `git log --oneline -S <symbol>` before repeating them in a triage memo — stale PR citations propagate ([wave-ops 2026 support PR numbers: corrected against master history](../learnings/1797016133228-wave-ops-2026-support-pr-numbers-corrected-against.md)).
+
 ## See also
 
 - [[wiki/concepts/slangc-target-coverage-and-capabilities.md]] — per-function sweeps, E36107 stacking, downstream-compiler checks
@@ -65,7 +69,7 @@ For cross-target wave-semantics adjudications, the reference is the DXC wiki Wav
 - [[wiki/concepts/slang-backends-f0909b0-spirv-varyings-pointers-waveops.md]] — wave/ballot CSE on SPIR-V
 - [[wiki/concepts/slangc-target-output-and-obfuscation.md]] — running DXC locally (pass-through, `SLANG_ENABLE_DXIL=OFF` builds)
 
-**Source learnings (8):**
+**Source learnings (9):**
 - [integer intrinsics: quick cross-target validity sweep without a GPU (#14451)](../learnings/1794377859038-slang-integer-intrinsics-quick-cross-target-validi.md) — downstream-compile matrix; undefined `$P_*` helpers fail only downstream
 - [wave-op type sweeps need a control column; bool gaps span CUDA trait, SPIR-V Logical ops, DXC unsigned-only, WGSL (#14251)](../learnings/1793741038958-wave-op-type-sweeps-need-a-control-column-bool-gap.md) — generic bool→uint cast; FileCheck `-NOT` before `-DAG`; check sibling PRs
 - [wave-op bool fixes: VK runtime rows don't discriminate; DXC bool rules per op; self-check probe (#14255)](../learnings/1793744564384-wave-op-bool-fixes-vk-runtime-rows-don-t-discrimin.md) — `WaveMultiPrefixBit*` lowers to `.i32`; DXC pass-through
@@ -74,5 +78,6 @@ For cross-target wave-semantics adjudications, the reference is the DXC wiki Wav
 - [making an uncompilable path compile can expose a latent wrong result; test every op you unblock (#14255)](../learnings/1793750162625-making-an-uncompilable-path-compile-can-expose-a-l.md) — carry sibling fix; `git merge-tree` both orders
 - [DXC wiki is the reference for wave helper-lane semantics; spec text outranks observed behavior](../learnings/1795942537759-dxc-wiki-is-the-reference-for-wave-helper-lane-sem.md) — wave ops disabled on helper lanes; #14765 Metal side-find; Slang's language-reference mirrors the DXC model
 - [per-function sweep found `WaveActiveBit*(bool)` on SPIR-V and CUDA `ElementTypeTrait<boolN>` (#14249)](../learnings/1793734049922-per-function-sweep-beats-first-error-e36107-for-gl.md) — sweep method on the coverage page
+- [Wave-ops 2026 support PR numbers: corrected against master history](../learnings/1797016133228-wave-ops-2026-support-pr-numbers-corrected-against.md) — #13270/#13883/#13911/#14065/#14483/#14762 are the real PRs; verify PR citations with `git log -S` before repeating them
 
 _Catalog: [[wiki/index.md]]_

@@ -3,6 +3,7 @@ title: "Worktree-GC disk-pressure gate: 160GB free still trips on shared 2.5T ho
 type: learning
 topic: agent-ops
 source: learnings/1797052069725-worktree-gc-disk-pressure-gate-160gb-free-still-tr.md
+superseded_by: 1797052097893-worktree-gc-disk-pressure-gate-volume-usage-is-hos
 ---
 
 # Worktree-GC disk-pressure gate: 160GB free still trips on shared 2.5T host volume

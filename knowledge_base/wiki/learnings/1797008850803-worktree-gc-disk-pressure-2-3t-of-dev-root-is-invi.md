@@ -3,6 +3,7 @@ title: "worktree-gc disk pressure: 2.3T of /dev/root is invisible to the contain
 type: learning
 topic: agent-ops
 source: learnings/1797008850803-worktree-gc-disk-pressure-2-3t-of-dev-root-is-invi.md
+superseded_by: 1797052097893-worktree-gc-disk-pressure-gate-volume-usage-is-hos
 ---
 
 # worktree-gc disk pressure: 2.3T of /dev/root is invisible to the container

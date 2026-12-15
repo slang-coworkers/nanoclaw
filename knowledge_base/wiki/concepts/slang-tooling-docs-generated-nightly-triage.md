@@ -3,7 +3,7 @@ title: "docs/generated nightly agentic suite: harness-rule fallout, building the
 type: concept
 group: slang-tooling
 tags: [slang-test, docs-generated, nightly, agentic-tests, exit-code, filecheck, triage, spirv-validation]
-source_count: 20
+source_count: 21
 ---
 
 ## TL;DR
@@ -107,6 +107,8 @@ hits (154 raw → 151 gathered files), and old-format args can be **colon-attach
 space) — the scan pattern must admit `[:space:]:` before the dash or it silently misses whole
 populations. The generator's own `_meta` prompts still teach the old format, so regeneration
 would reintroduce it — fix the prompts too, and don't hand-edit the generated files.
+
+A second nightly-break class arrives BEFORE the suite runs at all: **docs link-validation**. PR #14846 ("Pool lexemes and tokens with trivia", merged 2026-12-11) removed `source/compiler-core/slang-token-defs.h` (replaced by `slang-token-types.h`) while generated docs still link the old path, so from the 12-12 nightlies the `agentic-tests` job of Nightly Slang Test exits 1 at its docs link-validation step BEFORE the test suite (0 `FAILED test:` lines, 29m vs 45m runs), and the `Check generated-docs gap queue (advisory)` workflow went red for the first time. Don't read "0 failures" as the fixture ledger being fixed — the tests never ran; the fix is regenerating docs/generated links. The same merge also carries a real MDL perf regression (`parse/parseTranslationUnit` 1.98x, 23.7→46.8 ms, parse-family counters lifted together; verdict `real`, bisect window 664e0ae6d..3245a58e). Rider: the Actions job-logs API now requires `gh api ... --allow-escape-sequences` or it silently writes a 99-byte hint file instead of the log ([#14846 (12-11/12-12) breaks docs link-validation before Nightly Slang Test suite runs; also MDL parse 1.98x](../learnings/1797062862510-14846-12-11-12-12-breaks-docs-link-validation-befo.md)).
 
 ## Building the fix set: intersect with `FAILED test:` lines
 
@@ -291,7 +293,8 @@ on its comment step ("at least one email address must be verified"). Stale
 `gh-readonly-queue/master` refs from months past (pr-10303, pr-10321, pr-12968) linger with old
 failing checks — only treat refs with recent check-run timestamps as live.
 
-**Source learnings (20):**
+**Source learnings (21):**
+- [#14846 (12-11/12-12) breaks docs link-validation before Nightly Slang Test suite runs; also MDL parse 1.98x](../learnings/1797062862510-14846-12-11-12-12-breaks-docs-link-validation-befo.md) — exit-1 at the link-validation step means 0 FAILED lines ≠ fixed; MDL regression real (1.98x); job-logs API needs --allow-escape-sequences.
 - [slang-test exit-code rule (#14269) staled 80 nightly-only docs/generated fixtures](../learnings/1793866079028-slang-test-exit-code-rule-14269-staled-80-nightly-.md) — PR sweep covered `tests/` only; triage by FAILED set vs previous green nightly; Nightly Coverage Pages budget red
 - [Release-regression fixture lists for docs/generated nightlies include expected-failure rows — diff against FAILED lines](../learnings/1793866800949-release-regression-fixture-lists-for-docs-generate.md) — 89 messages vs 80 FAILED; `gh pr view --json files` caps at 100
 - [Nightly Slang Test: extract failing test names with "FAILED test: 'name'" pattern](../learnings/1795622585399-nightly-slang-test-extract-failing-test-names-with.md) — grep -oP lookbehind; 0 matches with FAILED: ≠ clean; comm-diff vs prior nightly

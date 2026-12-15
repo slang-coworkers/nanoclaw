@@ -3,6 +3,7 @@ title: "Worktree-GC disk-pressure wakes can be unactionable when pressure is hos
 type: learning
 topic: misc
 source: learnings/1797016071397-worktree-gc-disk-pressure-wakes-can-be-unactionabl.md
+superseded_by: 1797052097893-worktree-gc-disk-pressure-gate-volume-usage-is-hos
 ---
 
 # Worktree-GC disk-pressure wakes can be unactionable when pressure is host-side

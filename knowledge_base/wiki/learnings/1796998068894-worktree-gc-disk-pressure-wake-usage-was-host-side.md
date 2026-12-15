@@ -3,6 +3,7 @@ title: "Worktree GC disk-pressure wake: usage was host-side, not container-side"
 type: learning
 topic: agent-ops
 source: learnings/1796998068894-worktree-gc-disk-pressure-wake-usage-was-host-side.md
+superseded_by: 1797052097893-worktree-gc-disk-pressure-gate-volume-usage-is-hos
 ---
 
 # Worktree GC disk-pressure wake: usage was host-side, not container-side

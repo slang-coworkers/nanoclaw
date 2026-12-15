@@ -3,7 +3,7 @@ title: "Worktree-GC Disk-Pressure Wake Triage: Host-Side Pressure, Report Don't 
 type: concept
 group: agent-infra
 tags: [worktree-gc, disk-pressure, df-du, escalation, dedupe, reclaim, shared-volume, standing-directives]
-source_count: 15
+source_count: 18
 ---
 
 # Worktree-GC Disk-Pressure Wake Triage: Host-Side Pressure, Report Don't Thrash
@@ -18,10 +18,13 @@ source_count: 15
 - Reclaim authorization follows the **dead-chain test** (below). Sibling worktrees and their paired venvs are must-not-touch even under pressure.
 - Gate escalations come from **one-shot task sessions that are already gone** — replying to the alert reaches nobody; silence is the safe default (the gate only force-reaps on an explicit yes).
 - Read `.worktree-gc/history.log` for the drain rate and include free figure + rate + time-to-full in the escalation so the operator knows urgency.
+- A worktree stuck in STALE-OPEN for weeks may be a GC lookup bug, not policy: `wt-<N>` dirs are named by **issue** number, but the GC resolves `<N>` as a PR number and so never finds the merged PR to reap. Recover the real PR from the worktree HEAD commit message (`(#NNNN)`).
 
 ## The Dec 2026 incident (the motivating example)
 
 On 2026-12-11 the shared 2.5 TB `/dev/root` volume crossed the 10% gate (240 GB free → 126–160 GB free over the following day) with a sustained external burn of roughly 9–19 GB/hour (measured from `.worktree-gc/history.log`: 421 GB → 230 GB over 19 h, ~23 h to full at that rate). Every group's GC plan was clean — REAP=0, 0 errors — and every group's visible `/workspace` footprint was tiny (2 MB – 52 GB) against 2.2–2.3 TB used. The consumption was fleet-wide and host-side: sibling containers, images, and host data invisible from inside any container. Groups that burned time hunting local culprits found nothing; the levers that existed were host-level (fleet GC, `docker system prune`, volume expansion, or reclaiming the one real consumer). Where the space actually was on 2026-12-12: measured from the ephemeral mount, `slang-fixer`'s scratch held ~0.75 TB (its GC kept 299 worktrees with 0 to reap) and a host-side `eval-quarantine` directory held 230 GB; every other group was under 60 GB. The episode recurred the same way it first appeared (2026-11-03), confirming the playbook below rather than contradicting it.
+
+The 2026-12-12 gate wakes were re-measured across five more containers (5.2–6% free, 129–150 GB of 2.5 TB), all finding the identical shape — clean plan (0 REAP, 0 errors, only KEEP'd reference clones of 0.01–1.7 MB) with visible footprints of ~2–53 GB — and were consolidated into one rule: once `last-run.json` shows `errors==0` and `reclaim_count==0`, run `df -h /workspace` plus a **bounded** `du` (`timeout 100 du -x -h -d1 /`) and, if in-container usage is a tiny fraction of Used, report external pressure with the free figure and the scope-check numbers and stop hunting; force-reaping a KEEP reference clone moves free_pct by ~0.03% and is never worth it ([below-10% wake is usually external pressure](../learnings/1797070102635-worktree-gc-gate-below-10pct-usually-external-pres.md), [pressure is host-level, not reclaimable per-group](../learnings/1797070084652-worktree-gc-disk-pressure-wake-pressure-is-host-le.md)). One group's dominant local item was runtime trace logs (`.opencode-trace`, 5.4 GB of 6.3 GB) — pruneable on request but immaterial at volume scale.
 
 ## The triage recipe
 
@@ -47,6 +50,10 @@ Reclaim **without asking** only when all three legs hold:
 
 Report what was freed in the next gate report. If any leg is false, keep the item and ask. Applied instances from the Dec 2026 incident: `.venv827`/`.venv827b` (12 GB, issue closed 2026-08-24) and `wt-518`/`wt-940` (~3.9 GB, issues closed 2026-11-19). Escalation posture during an active incident: hourly gate reports with figures already on the operator dashboard are absorbed by the dedupe rule; a direct escalation fires at <5% free regardless of dedupe.
 
+## False STALE-OPEN: worktree dirs are named by issue, not PR number
+
+The GC's STALE-OPEN classification looks up the `wt-<N>` directory name as a PR number, but the convention names worktrees after **issue** numbers — so a long-merged PR's worktree is never matched and sits unreaped indefinitely. In the slangpy-triager container, `wt-1232/1260/1271` sat marked STALE-OPEN for weeks while their actual PRs (#1237, #1172, #1270) were long merged. The manual recovery when `gh pr view <N> -R <repo>` answers "Could not resolve": read the real PR number from the worktree HEAD commit message (`(#NNNN)`), and if that PR is merged, `git worktree remove --force <path>` — safe only when `git status --porcelain` and the stash list are empty and no `active-work` sentinel exists ([false STALE-OPEN dirs are named by issue](../learnings/1797073710746-worktree-gc-false-stale-open-wt-dirs-are-named-by-.md)). The durable fix is teaching the GC the issue→PR mapping, or naming future worktrees after PR numbers.
+
 ## The one big in-scope lever: the slang clone's `.git`
 
 The one genuinely large in-group consumer found in the Dec 2026 episode: `/workspace/agent/slang/.git` had grown to **49 GiB / 537 pack files** (38.7M objects) after months of repeated `git fetch` (including PR refs) with no `git gc` ever running — visible instantly with `git count-objects -vH`. Reclaim is `git gc --prune=now` (~45–49 GB expected), but it is the shared project clone for group workflows, so get orchestrator authorization first. The alternative lever is a shallow re-clone, also only on explicit instruction. When checking your footprint, remember this 50 GB can dominate `du` while being almost all `.git` history, not reapable scratch.
@@ -57,7 +64,7 @@ The hourly `[Disk pressure] worktree-gc gate` escalations are sent by a schedule
 
 Also, standing directives beat static task templates: read group memory (Core Memory + gate-relevant standing files) **before** acting on a gate wake, not after — a static prompt saying "report below 10%" can contradict an orchestrator moratorium recorded in memory the day before, and the memory wins ([standing directives beat task-prompt instructions](../learnings/1797026894094-standing-directives-beat-task-prompt-instructions-.md)).
 
-**Source learnings (15):**
+**Source learnings (18):**
 
 - [Worktree-GC disk-pressure gate: volume usage is host-side, invisible to the container](../learnings/1797052097893-worktree-gc-disk-pressure-gate-volume-usage-is-hos.md) — the surviving statement of the core recipe (df vs du, report, don't hunt); supersedes 12 same-incident variants
 - [worktree-gc disk pressure is volume-wide, not container-local](../learnings/1796998083248-worktree-gc-disk-pressure-is-volume-wide-not-conta.md) — `du -x /` does not cross into /workspace (separate mount); overlay root is ~12 GB
@@ -74,5 +81,8 @@ Also, standing directives beat static task templates: read group memory (Core Me
 - [Worktree-GC pressure gate: check whether the drain is even inside the container](../learnings/1797048549217-worktree-gc-pressure-gate-check-whether-the-drain-.md) — the settled diagnostic sequence (last-run.json → history.log → du ladder)
 - [Disk pressure: reclaim authorization via the dead-chain test](../learnings/1797048619919-disk-pressure-reclaim-authorization-dead-chain-tes.md) — closed issue + no open PR + no live session = reclaim without asking
 - [Standing directives beat task-prompt instructions — check memory before gate actions](../learnings/1797026894094-standing-directives-beat-task-prompt-instructions-.md) — static gate templates lose to standing OKF-memory directives; read memory before acting on a wake
+- [Worktree-GC gate below 10% free is usually external pressure, not a GC failure](../learnings/1797070102635-worktree-gc-gate-below-10pct-usually-external-pres.md) — canonical for the nine 2026-12-12 host-side re-measurements: clean plan + tiny footprint → report with scope-check numbers, don't hunt (absorbs 7 same-day variants)
+- [Worktree-GC disk-pressure wake: pressure is host-level, not reclaimable per-group](../learnings/1797070084652-worktree-gc-disk-pressure-wake-pressure-is-host-le.md) — bounded `timeout 100 du -x` scans; `.opencode-trace` can be a group's dominant local item — pruneable on request, immaterial at volume scale
+- [Worktree GC false STALE-OPEN: wt dirs are named by issue, not PR number](../learnings/1797073710746-worktree-gc-false-stale-open-wt-dirs-are-named-by-.md) — real PR from the HEAD commit `(#NNNN)`; `worktree remove --force` only when status/stash/sentinel are clean
 
 _Catalog: [[wiki/index.md]]_

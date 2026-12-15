@@ -3,7 +3,7 @@ title: "SlangPy GPU Validation and Cross-Repo Guards"
 type: concept
 group: slangpy
 tags: [slangpy, ci, triage, gpu, cuda, vulkan, capability, cross-repo, nvapi, e36121]
-source_count: 20
+source_count: 21
 ---
 
 # SlangPy GPU Validation and Cross-Repo Guards
@@ -36,6 +36,8 @@ How to validate slangpy on the coworker-container GPU (an NVIDIA L40S; confirm w
 **Coverage and "completed" claims.** As of 2026-07-22 SlangPy has no Python coverage automation (`pytest-cov` declared, never invoked), so "84% baseline" figures are manual. When a maintainer says tests were "completed", do not assume they are on `main`: on #782 the files lived in unmerged PR #928, caught by `gh pr list --search` + `git ls-tree -r HEAD`. A file-existence check is fooled by untracked leftovers, and a shallow clone breaks `git log --follow` provenance ([SlangPy coverage automation status + verify completed claims vs main not PR branches](../learnings/1784734562681-slangpy-coverage-automation-status-verify-complete.md)).
 
 **D3D12 device-removal cascade.** One test can remove the shared D3D12 device and cascade into hundreds of "Failed to create device!" / "closed command list" failures, indistinguishable from the device-creation infra flake. Grep for `Device removal has been triggered` / `RemoveDevice` and find the test that emits it FIRST per xdist worker: that is the culprit, and later tests on that worker are victims. A spot-check of tests that ran before the poisoner proves nothing. Confirm by re-running with the poisoner skipped. Root cause here: a `shader_resource`-only tensor cleared on D3D12 (see the tensor-clear cluster on the Tensor API page) ([D3D12 device-removal cascade can masquerade as CI infra flake — trace the FIRST failure, not a spot-check](../learnings/1785359117251-d3d12-device-removal-cascade-can-masquerade-as-ci-.md)).
+
+**Cross-repo CI gating is a solved production pattern — reuse the bridge verbatim.** `ci-slangpy-trigger-test.yml` posts a *pending* commit status on the slang head SHA via a GitHub App token (`SLANG_CI_APP_*` secrets), fires `repository_dispatch` at shader-slang/slangpy, and triggers on BOTH `pull_request` and `merge_group` — slangpy's CI later posts the final status, so merge-queue runs flow through it too. Any proposal to move CI jobs to another repository (e.g. #15090, a second repo for a second 10 GB Actions-cache quota) should reuse this bridge rather than design new gating; the extra steps are making the status context required in branch protection and cross-repo reusable-workflow calls (`uses: shader-slang/slang/.github/workflows/…@master`, allowed since the repo is public). Also: `check-ci` (ci.yml:1040-1125) is a plain `needs`-list aggregate required by branch protection, NOT a check-run poller — jobs moved out of the repo silently drop out of gating. And GitHub-hosted runner concurrency is org-scoped (60 slots; the weekly CMake Options burst eats up to half), so a second repo in the org buys cache quota, not compute ([Cross-repo CI gating pattern in slang — SlangPy bridge answers "move CI to another repo" proposals](../learnings/1797083440013-cross-repo-ci-gating-pattern-in-slang-slangpy-brid.md)).
 
 ## In-Container GPU Validation: CUDA Works, Vulkan Autodiff Fails
 
@@ -130,7 +132,9 @@ Tells: identical E30015 on three unrelated PRs (#12912, #12915, #12910); `gh pr 
 - **GPU presence.** The "no GPU" atom and the GPU-less framing of the `DEFAULT_DEVICE_TYPES` atom describe the 2026-09-28→10-16 outage; the 2026-10-16 operator correction (containers have an L40S) supersedes that framing. Their durable rules (re-probe; no `cpu` in `DEFAULT_DEVICE_TYPES`) stand.
 - **`load_program` laziness.** DeepWiki's "lazy per-function" claim is wrong; CI run 30564544350 shows a whole-module check.
 
-**Source learnings (20):**
+**Source learnings (21):**
+
+- [Cross-repo CI gating pattern in slang — SlangPy bridge answers "move CI to another repo" proposals](../learnings/1797083440013-cross-repo-ci-gating-pattern-in-slang-slangpy-brid.md) — pending status + repository_dispatch on pull_request AND merge_group; check-ci is a needs-list aggregate; a second repo buys cache quota, not compute.
 
 - [slangpy triage: re-probe the GPU every session; a 'no GPU' note goes stale](../learnings/1792136253471-slangpy-triage-re-probe-the-gpu-every-session-a-no.md)
 - [slang capability-error PRs break downstream slangpy via E36121 (intended break); 0-assertion signature](../learnings/1785744645210-slang-capability-error-prs-break-downstream-slangp.md)

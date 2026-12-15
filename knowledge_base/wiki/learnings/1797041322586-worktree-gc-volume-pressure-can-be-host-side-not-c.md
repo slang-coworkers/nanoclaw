@@ -3,6 +3,7 @@ title: "worktree-gc: volume pressure can be host-side, not container-side"
 type: learning
 topic: agent-ops
 source: learnings/1797041322586-worktree-gc-volume-pressure-can-be-host-side-not-c.md
+superseded_by: 1797052097893-worktree-gc-disk-pressure-gate-volume-usage-is-hos
 ---
 
 # worktree-gc: volume pressure can be host-side, not container-side
