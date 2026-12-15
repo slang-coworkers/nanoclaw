@@ -236,7 +236,10 @@ export function resolveOpenCodeFallbackModel(
 }
 
 // OpenCode's interactive question tool cannot wait for an answer in a headless runner.
-export function resolveOpenCodeExecutionPolicy(): Record<string, unknown> {
+// A fix trial (EVAL_BASE_ONLY=1) works from its base commit alone, and web and code
+// search index the upstream fix, so a base-only session has neither search tool.
+export function resolveOpenCodeExecutionPolicy(environment: NodeJS.ProcessEnv = process.env): Record<string, unknown> {
+  const search = environment.EVAL_BASE_ONLY === '1' ? 'deny' : 'allow';
   return {
     read: 'allow',
     edit: 'allow',
@@ -249,8 +252,8 @@ export function resolveOpenCodeExecutionPolicy(): Record<string, unknown> {
     todowrite: 'allow',
     question: 'deny',
     webfetch: 'allow',
-    websearch: 'allow',
-    codesearch: 'allow',
+    websearch: search,
+    codesearch: search,
     lsp: 'allow',
     doom_loop: 'allow',
     skill: 'allow',

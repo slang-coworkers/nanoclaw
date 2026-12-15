@@ -414,6 +414,19 @@ describe('bwrap sandbox regression', () => {
     expect(createCodexConfigOverrides()).not.toContain('features.codex_hooks=true');
   });
 
+  it('codex app-server overrides turn web search off in a fix trial only', () => {
+    const saved = process.env.EVAL_BASE_ONLY;
+    try {
+      process.env.EVAL_BASE_ONLY = '1';
+      expect(createCodexConfigOverrides()).toContain('web_search="disabled"');
+      process.env.EVAL_BASE_ONLY = '0';
+      expect(createCodexConfigOverrides().some((o) => o.startsWith('web_search'))).toBe(false);
+    } finally {
+      if (saved === undefined) delete process.env.EVAL_BASE_ONLY;
+      else process.env.EVAL_BASE_ONLY = saved;
+    }
+  });
+
   it('codex-critique SKILL.md does not instruct read-only sandbox', () => {
     const skillPath = path.join(projectRoot, 'container/skills/codex-critique/SKILL.md');
     if (!fs.existsSync(skillPath)) return; // not mounted in this env — skip
