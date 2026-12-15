@@ -21,6 +21,9 @@ vi.mock('child_process', async (importOriginal) => ({
       host.events.push('smoke-test');
       return { status: 0, stdout: 'Container OK\n', stderr: '' };
     }
+    // Fork-only: the container step copies the image to the agent runtime
+    // (a no-op unless NANOCLAW_AGENT_DOCKER_HOST is set).
+    if (cmd === 'bash' && String(args[0]).endsWith('sync-agent-runtime.sh')) return { status: 0 };
     throw new Error(`Unexpected spawnSync: ${cmd} ${args.join(' ')}`);
   }),
 }));
