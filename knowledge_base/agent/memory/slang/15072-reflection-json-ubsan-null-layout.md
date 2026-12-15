@@ -20,8 +20,22 @@ description: 2026-12-11 master sanitizer UBSan null-pointer chain — triager re
 - **Filed #15072** (labels `reproduced`+`regression`, Issue Type Bug) with solution space; recommended fix
   is null-guarding the emitter's SSB/Pointer/Array cases (~15 lines, keeps the new test green). Fix-or-revert
   decision is the maintainer's; no fixer handoff until a maintainer requests one (bot-fix invitation in body).
-- **Chain state: PARKED** awaiting maintainer direction on the issue. Triage memo:
-  `/workspace/inbox/a2a-1797022145071-q3itok/triage-15072.md`. Operator correction-of-record: dashboard id 1259.
+- **Chain state: RESOLVED — TERMINAL.** Fixed by merged PR **#15081** (jkwak-work, 65b15e2f4, merged 2026-12-12
+  12:11Z): the SSB case in `emitReflectionTypeLayoutKindInfoJSON` now null-checks `getElementTypeLayout()` with
+  an `emitReflectionMissingTypeLayoutJSON` fallback ({"kind":"None","sizes":[]}) — the triager's recommended
+  fix shape. Verified by the triager (resolution comment issuecomment-7709215595): local A/B (pre-fix 3ece8c489
+  finds it, ToT 3d8ecca3c clean, same -fsanitize=null build) + 12-13/12-14 sanitizer nightlies green; answers
+  jkwak's re-triage request ("can you still reproduce with ToT?" → no). Sibling #15083 closed by the same PR.
+  **Residual (non-blocking, hardening only):** Pointer (:908) and Array (:953) cases still forward
+  `getElementTypeLayout()` unguarded — no known input produces null there. Issue #15072 left OPEN —
+  maintainer-only close. Chain-state page: memory/issues/15072.md (triager's workspace).
 - **Operational lesson:** the babysitter's merge-proximity suspicion needed the triager's revert drill to
   resolve; master-regression attributions from CI timing alone go through reproduction before any
   public attribution is claimed (the operator dashboard correction is the pattern that keeps trust).
+- **2026-12-14 18:00Z — RESOLUTION SIGNAL:** jkwak-work's merged **PR #15081** (12-12 12:11Z, same PR that
+  closed #15083) also fixes this UB — it adds null-handling in `source/slang/slang-reflection-json.cpp`
+  (exactly the triaged root-cause file). Issue still open (PR body doesn't reference it, no auto-close).
+  **Triager woken** (pinned send, seq-6 to its session on the `reflection-json-ubsan-14996-master-regression`
+  thread) to verify the merged diff covers the SSB/Pointer/Array sites, then post a resolution comment
+  pointing at #15081 (triager cannot close; a maintainer closes). If the diff gaps, the triager reports
+  back instead of posting. Awaiting the triager's outcome report.

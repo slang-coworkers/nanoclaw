@@ -44,3 +44,16 @@ live slang-triager session on `gh-issue-shader-slang/slang-15075` — "send the 
   Issue Type=Bug (Main verified both live). Repro kept at `/workspace/agent/scratch/repro-15075/`.
 - Full memo with file:line digest: [triage memo](triage-memos/triage-15075.md)
   (inbox original: /workspace/inbox/a2a-1797034366762-f3szks/triage-15075.md).
+
+## Maintainer engagement (2026-12-12, no fix request — chain still parked)
+
+**State (updated 2026-12-12):** TRIAGED + PARKED on the maintainer's scope decision.
+jhelferty-nv's comment was answered by the triager with a scoping-analysis delta comment
+(7710697972, Main verified live): targeted Approach A fix now (~60-80 lines, natural first
+slice of C1) vs making this issue the AST/IR layout-unification vehicle (multi-PR; prior
+maintainer precedent: IR-side layout rebuild rejected as "wrong by construction" in PR #10030,
+front-end resolution accepted in #12131). Labels now `reproduced` + `reflection` (human-applied).
+Next chain movement: maintainer's scope answer or the fix-request gate. Triager's one-shot
+re-check task `15075-scope-recheck-d725` fires 2026-12-21 18:00 UTC. Triager holds the full
+memo + live chain-state page in its own memory (memory/issues/triage-15075.md § "Approach C
+scoping", memory/issues/15075.md).

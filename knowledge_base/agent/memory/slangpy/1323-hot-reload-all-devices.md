@@ -49,3 +49,12 @@ the `[Triage handoff]` now." Full handoff content: [triage memo](triage-memos/tr
 isolation + deterministic closed-device crash). Solution A is the recommended direction.
 
 Triage 5-bullet posted on the issue: comment 7589327611.
+
+## 2026-12-14 human signal (no bot action)
+
+Issue now **assigned to skallweitNV** (author, maintainer), labeled `RTR`. jhelferty-nv asked
+skallweitNV on the issue (cmt 7710085928, 12-14 18:46Z): "I assume this was one you were
+expecting to work on yourself?" — human-to-human, no bot mention, skallweitNV hasn't replied.
+Not a stand-down (assignment ≠ stand-down, R6). Chain stays parked on webhooks: a skallweitNV
+"yes" → watch for his fix/issue-close via webhook; a `bot-fix` label / `@nv-slang-bot fix` →
+handoff dispatch. Do NOT nudge or comment on the human exchange.

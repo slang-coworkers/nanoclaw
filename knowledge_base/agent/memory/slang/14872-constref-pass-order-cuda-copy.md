@@ -50,7 +50,109 @@ Issue: https://github.com/shader-slang/slang/issues/14872
   approaches); fixer session sess-1796433003302-6qt3vb running on canonical thread
   `gh-issue-shader-slang/slang-14872`. Metal and CPU likely affected too (untested).
 
-## Next — CHAIN COMPLETE bot-side 12-05 04:39Z, resting on human review
+## TERMINAL (12-15 01:17Z — superseded by maintainer's own PR #15154)
+
+- Our PR #14874 **closed as superseded**; jkwak-work opened his own PR **#15154** ("Pass
+  ConstantBuffer data by address to by-value callees", `Fixes #14872`) with the same producer
+  design we verified at head `9af6198` — store-write-back removal, dead-load removal, shared
+  predicate, regression test all match his final design. #15154 OPEN, unmerged as of 01:20Z;
+  merge auto-closes issue #14872 (verified live: still open). Fixer worktree cleaned, sentinel
+  removed, stands down; re-engages only if maintainers ask for the regression test or the
+  resource/unsized exclusions to be folded into #15154. Issue status comment (7430280736)
+  points at #15154.
+- Register: `maintainer-driving` terminal disposition. Operator terminal note DM'd (msg 61).
+- **Standing (unresolved, not blocking):** NVIDIA driver bug — libnvidia-glvkspirv 595.91.07
+  SIGSEGVs vkCreateComputePipeline on spirv-val-clean modules (trigger removed by jkwak's
+  dead-load delta, so latent again). Reproducer package available from the fixer; offered to
+  the operator twice (msgs 57/59, terminal note msg 61), no response — do not re-offer
+  mechanically; fold into the weekly list if it stays unanswered.
+
+## RESOLVED bot-side (12-15 00:43Z, resting on human review)
+
+- **Final fix at head `9af6198`** (15 commits, 4 source files + test, verified live: non-draft,
+  open): jkwak-work's two tested deltas applied per csyonghe's review (6339742131) + jkwak's
+  mechanism correction — shared `isImmutableLocationForLoadDeferral` predicate
+  (ConstantBuffer/ParameterBlock/borrow params; RO StructuredBuffer excluded for aliasing),
+  immutable-root whole-composite loads deferred via `castStorageToLogicalDeref` with no temp
+  (resource-laden + unsized composites excluded, evidence-backed), late `undoParameterCopy`
+  re-run dropped, store-forwarding now removes the write-back store (**fixed Class 1**, the
+  invalid-SPIR-V bug), borrow pass removes forwarded dead loads with a dedupe guard for
+  `foo(p, p)` (**fixed Class 2's trigger** — the guard fixed a review-caught use-after-free).
+- **Suites:** cuda 247/247, dispatch/descriptor-handle/CB/PB 1064/1064, metal+cpu+matrix+
+  gh-6698 609/609, spirv+compute+glsl 2615/2615; 6-arm regression test green; the 5
+  vk-crashing arms + 6 invalid-SPIR-V dispatch tests all pass (independently re-verified by
+  CODE_REVIEW on the L40S). Repro: v2026.20 shape, PTX st.local 85→0, zero
+  `[TempCallArgImmutableVar]`.
+- **Surface:** resolution posted (PR cmt 7718615656); jkwak's mechanism correction
+  acknowledged on the issue (status comment updated in place); CI on final head run
+  49427989516 (webhook-routed to fixer session). Register disposition CLEARED (back to
+  plain awaiting_human tracking). Operator close-out DM'd (msg 59).
+- **Standing offer:** NVIDIA driver bug (libnvidia-glvkspirv 595.91.07, vkCreateComputePipeline
+  SIGSEGV on spirv-val-clean modules) remains real + latent — reproducer package available from
+  the fixer; offered to operator twice (msgs 57, 59), no response as of 12-15 00:45Z.
+- **Pending human:** maintainer review of PR #14874 (csyonghe + jkwak-work engaged); issue
+  #14872 open until merge.
+
+## REDESIGN + vk BLOCKER (12-14)
+
+- **2026-12-14 23:53Z: fixer's CI triage** (PR cmt 7717953378, answering jkwak's 7717448897) —
+  **two failure classes at head 6406faa, both root-caused:**
+  - **Class 1 — real slang bug in the deferral (ours):** six dynamic-dispatch CI tests emit
+    invalid SPIR-V (store to a uniform-block address, VUID-StandaloneSpirv-Uniform-06925;
+    smoking gun: OpAccessChain `%_ptr_Uniform__std140` + OpLoad + OpStore back to the same
+    `%105`). Mechanism: cast-propagation temp-elimination's write-once assumption is violated
+    by anyvalue/dispatch consumers writing through load-derived addresses — the immutable-source
+    condition covers the load side, not the consumer side. Fixer asked csyonghe for the shape he
+    wants (no more improvised exclusions). **Parked on csyonghe.** (My earlier store-left-behind
+    inference pointed at the right VUID class but the wrong mechanism.)
+  - **Class 2 — NVIDIA driver bug (not ours):** libnvidia-glvkspirv 595.91.07 segfaults
+    `vkCreateComputePipeline` on spirv-val-clean modules; five vk arms; minimal trigger bisected
+    (chains + call, receiver eliminated; the old v2026.20 materialization never produced the
+    shape — latent driver bug). Reproducer package available from the fixer on request.
+  - PR surface refreshed as asked: new title "ir-passes: defer immutable-root buffer loads to
+    their use sites", rewritten description, refreshed explanation comment.
+  - Operator DM updated (msg 57): corrected picture + offer to hand the driver-bug package for
+    internal routing. Register disposition refreshed (still human-debate, Class 1).
+- **2026-12-14 23:48Z:** jkwak-work posted a **mechanism correction to the triage** on the
+  issue (cmt 7717845239), relayed verbatim to the fixer owner session (seq 32, in_reply_to its
+  #44). Key content: the triage's root-cause narrative was wrong on 4 points (undoParameterCopy
+  was never moved by #13715; the copy comes from buffer lowering's kIROp_Load temp, the borrow
+  pass never reaches the call site; the 2nd-run fix is shape-based and unsafe for mutable X;
+  the late-position rationale is Metal-only). He tested a producer-side fix — same direction as
+  csyonghe's review and the fixer's redesign: no temp for loads from borrowable locations
+  (ConstantBuffer/ParameterBlock/borrowed-in param; RO StructuredBuffer excluded — aliasing),
+  one shared predicate, `castStorageToLogicalDeref` on the buffer address. **Two smaller
+  changes his fix needs:** (1) the kIROp_Store write-once-temp forwarding must also REMOVE the
+  store into the temp — otherwise it writes back to its source, which can now be a
+  ConstantBuffer → **store into a uniform block = invalid SPIR-V**; (2) the borrow pass must
+  remove the forwarded load when nothing else uses it (else dead `__ldg` on CUDA). His fix:
+  PTX 7 ld.global / 0 st.local, Metal passes the constant pointer for all 3 shapes.
+  **Orchestrator note flagged to the fixer:** change (1) is a direct candidate for the vk
+  SIGSEGV class (all 5 failing tests are (vk) arms, cuda arms green) — inference, unverified.
+- Separately, jkwak-work also pinged on PR #14874 ("CI workflows are failing", cmt 7717448897)
+  — that webhook routed to the fixer session directly (seq 30); expected red per the undraft.
+- **2026-12-14 23:07Z:** csyonghe reviewed the draft PR and requested a **producer-side
+  redesign**; the fixer implemented it at new head **`6406faa`** (PR #14874): the late
+  `undoParameterCopy` re-run is DROPPED; buffer lowering defers immutable-root loads directly
+  (R1-R3), one shared predicate `isImmutableLocationForLoadDeferral`, resource + unsized
+  exclusions (each evidence-backed). Repro dump has zero `[TempCallArgImmutableVar]` incl. the
+  maintainer's in-callee copy. Green: cuda 247/247+optix, metal/cpu/matrix/constant-buffer/
+  parameter-block 361/361, spirv+compute+glsl 2615/2615, regression test 6/6; gh-6698
+  diagnostic restored. (The old bot-side fix at 89024e9e43 — reporter-validated 12-07 — was
+  superseded by this redesign.)
+- **Blocker: vk SIGSEGV class** — five tests SIGSEGV the render-test server on their `(vk)`
+  arms with `-output-using-type`; A/B-verified branch-only (pass at parent commit, cuda arms
+  pass); not localized after two fix attempts. Examined test's SPIR-V structurally equivalent
+  old-vs-new, passes spirv-val. Fixer's dump clue on the thread: the deferral may fire in a
+  later buffer-lowering invocation after interface specialization. Findings + question posted
+  to csyonghe: PR cmt 7716935094. Worktree /workspace/agent/wt-slang-14872.
+- **PR state:** flipped OUT OF DRAFT by jkwak-work 12-14 21:38Z — CI on the new head will
+  surface the vk failures (expected; not an unexplained red).
+- **Parked:** register entry `human-debate` in supervisor-state.json (12-14 23:10Z); decision
+  named on orchestrator-dashboard (msg 51, this thread). Fixer resumes on csyonghe's direction
+  (webhooks → sess 6qt3vb) or digs autonomously next session.
+
+## Next — CHAIN COMPLETE bot-side 12-05 04:39Z (superseded by the 12-14 redesign above)
 
 - **Final:** draft PR #14874 @ head `89024e9e43` (verified), 6 commits, 2 files +188/−0:
   one-line fix in slang-emit.cpp (late `undoParameterCopy` re-run immediately before

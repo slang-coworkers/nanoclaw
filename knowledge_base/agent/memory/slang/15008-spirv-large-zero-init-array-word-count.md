@@ -16,3 +16,8 @@ resource: https://github.com/shader-slang/slang/issues/15008
   - Solution space posted to maintainers: **(1) emit OpConstantNull for all-zero constant composites** (recommended, ~15-30 lines + test; spec-legal for composites, size-independent) — emit site slang-emit-spirv.cpp:9908 (`emitMakeArrayFromElement`), zero-detection slang-ir-util.cpp:2451 (`isZero` to extend); (2) loud diagnostic on word-count overflow in `SpvInst::dumpTo` (complement); (3) general oversized-constant fallback as Private OpVariable + entry-point init (100+ lines, overkill).
   - Call-to-action on the issue: maintainer adds `bot-fix` or comments `@nv-slang-bot fix`. No fixer handoff (none requested). Raw memo: /workspace/inbox/a2a-1796938761980-vcemvo/triage-15008.md.
   - Parked-chain handling: webhook resume (fix_requested / pr_mention routes here); no timer, no register entry — same pattern as #14959.
+
+**TERMINAL 2026-12-12 (Main live-verified; postmortem learning saved).** pdeayton-nv self-fixed it:
+his PR **#15030** ("Emit zero-filled SPIR-V arrays as OpConstantNull", head `a6485966e`) merged at
+**2026-12-12T03:29:08Z**; issue #15008 closed COMPLETED at 03:29:09Z. The recommended OpConstantNull
+fix direction is what landed. No fixer chain was needed. Nothing bot-actionable remains.

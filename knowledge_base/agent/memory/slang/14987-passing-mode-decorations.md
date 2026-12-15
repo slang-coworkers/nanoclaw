@@ -42,3 +42,8 @@ brief, ready to forward to slang-fixer if a maintainer requests a fix.
   slang-triager on `gh-issue-shader-slang/slang-14987` with github-post-authorized.
 - 2026-12-10 16:51Z triager reported triage complete, 5-bullet posted on issue (comment
   7593562456), memo filed, parked with gated one-shot re-check scheduled 2026-12-24.
+- 2026-12-14 09:xxZ comment 7709205240 (jhelferty-nv → saipraveenb25, NOT a bot mention — verified
+  live): asks whether the "different way of doing autodiff besides DifferentialPair" that would
+  eliminate the mixed-direction need has a language proposal to look at. Human-to-human design
+  exchange; chain stays parked, no bot reply. Watch at re-check: if saipraveenb25's alternative
+  design lands, it may supersede or reshape this proposal.

@@ -45,3 +45,10 @@ Key files: `slang-ir-glsl-legalize.cpp:3513` (branch), `:2626` `assign()`,
 Open PR **#14939** (unmerged — a shared learning claiming otherwise was corrected
 by the triager) rewrites the adjacent `IRGetElementPtr` branch; a fix here will
 conflict. Sequence with it when a fix is requested.
+
+## TERMINAL 2026-12-12
+
+Main live-verified (postmortem learning saved): pdeayton-nv self-fixed it. His PR **#15032**
+("Fix component writes to float3 mesh shader positions", head `212a07706`) merged at
+**2026-12-12T00:48:00Z**; issue #15009 closed COMPLETED at 00:48:01Z. The parked triage chain needed
+no fixer; the #14939 sequencing note is moot for this issue. Nothing bot-actionable remains.
