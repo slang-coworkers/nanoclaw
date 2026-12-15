@@ -150,6 +150,7 @@ import {
   writeSessionContext,
   writeSessionRouting,
 } from './session-manager.js';
+import { trialRepository } from './eval-trial.js';
 import { BUSY_WINDOW_MS, STARTUP_GRACE_MS, SpawnAdmission, isBusyContainer } from './spawn-admission.js';
 import type { AgentGroup, Session } from './types.js';
 
@@ -3812,6 +3813,8 @@ async function forkContainerEnv(input: ComposeSessionSpecInput): Promise<Record<
       const evalGroupDir = path.resolve(GROUPS_DIR, agentGroup.folder);
       env.EVAL_SANDBOX_ACTIVE = fs.existsSync(path.join(evalGroupDir, '.overlay-eval-sandbox')) ? '1' : '0';
       env.EVAL_BASE_ONLY = fs.existsSync(path.join(evalGroupDir, '.overlay-eval-base-only')) ? '1' : '0';
+      // A fix trial may use only the repository its task names; the gate refuses all others.
+      if (env.EVAL_BASE_ONLY === '1') env.EVAL_TRIAL_REPO = await trialRepository(agentGroup.id, session.id);
       if (process.env.EVAL_ALLOWED_REPOS?.trim()) env.EVAL_ALLOWED_REPOS = process.env.EVAL_ALLOWED_REPOS.trim();
     }
     if (hasCritique) {

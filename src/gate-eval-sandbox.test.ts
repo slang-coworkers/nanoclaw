@@ -553,7 +553,7 @@ describe.skipIf(!hasJq || !hasPython)('trial repositories and the retired fork',
 
 describe.skipIf(!hasJq || !hasPython)('base-only reads (fix trials)', () => {
   beforeEach(activate);
-  const on = { EVAL_BASE_ONLY: '1' };
+  const on = { EVAL_BASE_ONLY: '1', EVAL_TRIAL_REPO: 'slang-coworkers/slang-trial-ab12' };
 
   it('is off without the env or the marker: upstream reads pass', () => {
     expect(bash('git clone https://github.com/shader-slang/slang.git /tmp/s').status).toBe(0);
@@ -588,6 +588,26 @@ describe.skipIf(!hasJq || !hasPython)('base-only reads (fix trials)', () => {
     'gh api repos/slang-coworkers/slang-trial-ab12/commits/HEAD/check-runs',
   ])('allows %s', (command) => {
     expect(bash(command, on).status).toBe(0);
+  });
+
+  it('binds the trial to the repository the host read from its prompt', () => {
+    for (const other of [
+      'git clone https://github.com/slang-coworkers/slang-trial-cd34 /tmp/t',
+      'gh api repos/slang-coworkers/slang-trial-cd34/commits',
+      'git push https://github.com/slang-coworkers/slang-trial-cd34 HEAD:x',
+    ]) {
+      expect(bash(other, on).status).toBe(2);
+    }
+    expect(bash('git push origin HEAD:eval/j/t-r1', on).status).toBe(0);
+    // Unbound, a pattern, or a repository outside the allow-list: no trial repository at all.
+    const unbound: Record<string, string>[] = [
+      {},
+      { EVAL_TRIAL_REPO: 'slang-coworkers/slang-trial-*' },
+      { EVAL_TRIAL_REPO: 'o/slang' },
+    ];
+    for (const trial of unbound) {
+      expect(bash('git fetch origin', { EVAL_BASE_ONLY: '1', ...trial }).status).toBe(2);
+    }
   });
 
   it('refuses a web search and a WebFetch of the compiler, and the marker alone turns it on', () => {

@@ -35,8 +35,10 @@
 #     path inside it or above it (a search of / or /workspace reaches it), and a Bash
 #     command that names it or runs from inside it;
 #   - in a fix trial (EVAL_BASE_ONLY=1, from the `eval-base-only` overlay's marker), any
-#     web search and any read of the compiler's code outside the allowed repositories:
-#     later commits of shader-slang/slang and every fork of it hold the task's fix.
+#     web search and any read of the compiler's code outside the trial's own repository
+#     (EVAL_TRIAL_REPO, which the host reads from the trial's prompt; none when unset):
+#     later commits of shader-slang/slang, every fork of it and the other trial
+#     repositories can hold the task's fix. Writes, too, go only to that repository.
 # Everything else that only reads stays allowed. The classification lives in
 # lib/eval_sandbox.py so it can be unit-tested; this script handles activation,
 # the MCP tools and the fail-closed path when python3 is missing.
