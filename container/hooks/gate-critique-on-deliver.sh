@@ -81,12 +81,28 @@ STATE="${WORKFLOW_STATE_FILE:-/workspace/.claude/workflow-state.json}"
 # shellcheck source=lib/explain-diff-owed.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/explain-diff-owed.sh"
 
+# A verdict line: a labelled verdict ("- **Verdict:** APPROVE", "Decision:
+# must-fix", "### Verdict: REQUEST_CHANGES") or a verdict token alone on its
+# line ("LGTM", "**APPROVE**"). A mid-sentence mention, a quoted relay ("> ...")
+# and a heading such as "### Must fix" are not verdict lines.
+VERDICT_TOKENS='APPROVE_WITH_NITS|APPROVED|APPROVE|REQUEST_CHANGES|CHANGES_REQUESTED|MUST[-_ ]?FIX|LGTM'
+VERDICT_LABEL='^[[:space:]]*([-*+][[:space:]]+|[0-9]+[.)][[:space:]]+|#{1,6}[[:space:]]+)?(\*\*|__)?(review[[:space:]]+)?(verdict|decision)[[:space:]]*(\*\*|__)?[[:space:]]*(:|=|-|–|—)[[:space:]]*(\*\*|__|`)?[[:space:]]*'
+VERDICT_LABELED="${VERDICT_LABEL}(${VERDICT_TOKENS})([^[:alnum:]_]|\$)"
+VERDICT_BARE='^[[:space:]]*([-*+][[:space:]]+)?(\*\*|__|`)?('"$VERDICT_TOKENS"')[.!]?(\*\*|__|`)?[[:space:]]*[.!]?[[:space:]]*$'
+verdict_line() {
+  grep -qiE "$VERDICT_LABELED" <<< "$1" || grep -qiE "$VERDICT_BARE" <<< "$1"
+}
+
 # ── Long public comments need a reviewed body file ──────────────────────────
 # A fixer posted a 2,214-char restatement of a maintainer's design 8 s after
 # being asked, before the fidelity check that found ~11 misses in it: comment
-# commands never matched BASH_PATTERNS. Design statements run 2–14k chars,
-# status notes 0.4–0.9k, so the line sits at CRITIQUE_COMMENT_MIN_CHARS
-# (default 1000). At or above it the body must be a file whose sha256 an
+# commands never matched BASH_PATTERNS. Over 30 days every 5-bullet status
+# comment the bot posted had 519+ bytes (median 1.7k); its acks had a median of
+# 390 and two thirds were under 500. So the line sits at
+# CRITIQUE_COMMENT_MIN_CHARS (default 500).
+# A body with a verdict field (VERDICT_LABEL, e.g. "**Verdict:**") is a status
+# comment: it needs the review at any size, so trimming it does not skip it.
+# A comment that needs the review is posted from a file whose sha256 an
 # OUTPUT_REVIEW attested, with that stage's last verdict approve. The size is
 # the larger of the body file and the whole command: a command that writes the
 # body file and posts it in one go carries the text itself, and an existing
@@ -154,8 +170,8 @@ if [ "$TOOL" = "Bash" ] && [ "${CRITIQUE_COMMENT_GATE:-1}" != "0" ]; then
 fi
 
 if [ -n "$COMMENT_WHAT" ]; then
-  COMMENT_MIN="${CRITIQUE_COMMENT_MIN_CHARS:-1000}"
-  case "$COMMENT_MIN" in '' | *[!0-9]*) COMMENT_MIN=1000 ;; esac
+  COMMENT_MIN="${CRITIQUE_COMMENT_MIN_CHARS:-500}"
+  case "$COMMENT_MIN" in '' | *[!0-9]*) COMMENT_MIN=500 ;; esac
   CMD_BYTES=$(printf '%s' "$TEXT" | wc -c | tr -d '[:space:]')
   HOOK_CWD=$(echo "$INPUT" | jq -r '.cwd // ""' 2>/dev/null || true)
   CMD_CD=""
@@ -181,7 +197,13 @@ if [ -n "$COMMENT_WHAT" ]; then
   fi
   SIZE=$CMD_BYTES
   [ "$BODY_BYTES" -gt "$SIZE" ] && SIZE=$BODY_BYTES
-  if [ -z "$COMMENT_DENY" ] && [ "$SIZE" -ge "$COMMENT_MIN" ]; then
+  STATUS_FORM=""
+  if [ -n "$BODY_PATH" ]; then
+    grep -qiE "$VERDICT_LABEL" "$BODY_PATH" && STATUS_FORM=1
+  else
+    grep -qiE "$VERDICT_LABEL" <<< "$TEXT" && STATUS_FORM=1
+  fi
+  if [ -z "$COMMENT_DENY" ] && { [ "$SIZE" -ge "$COMMENT_MIN" ] || [ -n "$STATUS_FORM" ]; }; then
     if [ -z "$BODY_PATH" ]; then
       COMMENT_DENY="it carries ~$SIZE bytes of body text inline (--body / -f body= / heredoc / a file this same command writes), not a reviewed file"
     elif [ "$CMD_BYTES" -ge "$COMMENT_MIN" ]; then
@@ -203,8 +225,8 @@ if [ -n "$COMMENT_WHAT" ]; then
     cat >&2 << EOF
 PUBLIC COMMENT REVIEW REQUIRED before this $COMMENT_WHAT: $COMMENT_DENY.
 
-Public comments of $COMMENT_MIN+ characters are posted only from a file an
-OUTPUT_REVIEW approved:
+Status comments (a Verdict field) and public comments of $COMMENT_MIN+ characters
+are posted only from a file an OUTPUT_REVIEW approved:
   1. Write the body to a file in its own step
      (e.g. /workspace/agent/reports/comments/<n>-<slug>.md).
   2. Run /codex-critique with STAGE: OUTPUT_REVIEW and list that file under
@@ -212,24 +234,12 @@ OUTPUT_REVIEW approved:
   3. On approve, post the file unchanged with a short command:
      gh issue comment <n> --body-file <file>   (gh api: -F body=@<file>)
 
-Status notes under $COMMENT_MIN characters need no review. This denial does not
-count toward the delivery gate's denial cap.
+Short notes under $COMMENT_MIN characters with no Verdict field need no review.
+This denial does not count toward the delivery gate's denial cap.
 EOF
     exit 2
   fi
 fi
-
-# A verdict line: a labelled verdict ("- **Verdict:** APPROVE", "Decision:
-# must-fix", "### Verdict: REQUEST_CHANGES") or a verdict token alone on its
-# line ("LGTM", "**APPROVE**"). A mid-sentence mention, a quoted relay ("> ...")
-# and a heading such as "### Must fix" are not verdict lines.
-VERDICT_TOKENS='APPROVE_WITH_NITS|APPROVED|APPROVE|REQUEST_CHANGES|CHANGES_REQUESTED|MUST[-_ ]?FIX|LGTM'
-VERDICT_LABEL='^[[:space:]]*([-*+][[:space:]]+|[0-9]+[.)][[:space:]]+|#{1,6}[[:space:]]+)?(\*\*|__)?(review[[:space:]]+)?(verdict|decision)[[:space:]]*(\*\*|__)?[[:space:]]*(:|=|-|–|—)[[:space:]]*(\*\*|__|`)?[[:space:]]*'
-VERDICT_LABELED="${VERDICT_LABEL}(${VERDICT_TOKENS})([^[:alnum:]_]|\$)"
-VERDICT_BARE='^[[:space:]]*([-*+][[:space:]]+)?(\*\*|__|`)?('"$VERDICT_TOKENS"')[.!]?(\*\*|__|`)?[[:space:]]*[.!]?[[:space:]]*$'
-verdict_line() {
-  grep -qiE "$VERDICT_LABELED" <<< "$1" || grep -qiE "$VERDICT_BARE" <<< "$1"
-}
 
 HIT=""
 EXPLAIN_HIT=""

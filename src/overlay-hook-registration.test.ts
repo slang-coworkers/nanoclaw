@@ -175,13 +175,15 @@ describe('overlay hook registration', () => {
 
   it('registers gate-eval-sandbox.sh as a PreToolUse hook for every group, once', async () => {
     // Self-scoped by the eval-sandbox marker, so every group carries it and only an
-    // evaluation group feels it; the matcher names Bash plus the two MCP writes.
+    // evaluation group feels it; the matcher covers Bash and every MCP tool.
     let hooks = await settingsAfterSpawn();
     expect(count(hooks.PreToolUse, 'gate-eval-sandbox.sh')).toBe(1);
     const entry = hooks.PreToolUse.find((e) => e.hooks?.some((h) => h.command?.includes('gate-eval-sandbox.sh')));
     expect(entry?.matcher).toBe(EVAL_SANDBOX_GATE_MATCHER);
-    expect(entry?.matcher).toContain('mcp__slang-mcp__discord_send_message');
-    expect(entry?.matcher).toContain('mcp__slang-mcp__github_create_or_update_file');
+    const matches = (tool: string) => new RegExp(`^(${entry?.matcher})$`).test(tool);
+    expect(matches('mcp__slang-mcp__discord_send_message')).toBe(true);
+    expect(matches('mcp__slang-mcp__github_create_or_update_file')).toBe(true);
+    expect(matches('TodoWrite')).toBe(false);
     expect(entry?.hooks?.[0].command).toBe(EVAL_SANDBOX_GATE_CMD);
     hooks = await settingsAfterSpawn();
     expect(count(hooks.PreToolUse, 'gate-eval-sandbox.sh')).toBe(1);

@@ -77,6 +77,18 @@ def payload(*kinds, cold=()):
     return {"now": ago(), "state": {}, "sessions": sessions, "chains": chains}
 
 
+SUPERSEDED = "gh-issue-acme/widget-400"  # our PR closed, the maintainer's PR merged: postmortem
+
+
+def superseded_payload():
+    body = payload()
+    body["chains"][SUPERSEDED] = chain(
+        SUPERSEDED, [], issue_open=False, issue_closed_at=ago(minutes=5), linked_prs=[
+            {"number": 401, "state": "CLOSED", "closedAt": ago(minutes=10), "closes": True, "ours": True},
+            {"number": 402, "state": "MERGED", "closedAt": ago(minutes=5), "closes": True, "ours": False}])
+    return body
+
+
 class GateHarness(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -204,6 +216,14 @@ class StalledChains(GateHarness):
         (memory / "supervisor-state.json").write_text(json.dumps({"_meta": {"at": shown}}))
         self.serve(payload("stalled"))
         self.set_state(last_wake_at=shown, presented={f"{STALLED}|nudge": shown})
+        self.assertFalse(self.gate()["wakeAgent"])
+
+    def test_superseded_chain_wakes_once_for_its_postmortem(self):
+        self.serve(superseded_payload())
+        out = self.gate()
+        self.assertTrue(out["wakeAgent"])
+        self.assertEqual(out["data"]["reasons"], ["postmortem"])
+        self.assertEqual(out["data"]["postmortem"], [SUPERSEDED])
         self.assertFalse(self.gate()["wakeAgent"])
 
     def test_cold_chain_never_wakes(self):

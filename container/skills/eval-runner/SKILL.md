@@ -2,7 +2,7 @@
 name: eval-runner
 license: MIT
 type: capability
-description: "Run an evaluation job: dispatch tasks from the slang-eval-tasks bank to an eval copy of a coworker (eval-slang-triage, eval-slang-fixer) as repeated one-shot NanoClaw tasks, wait for the answers on the read-only group mount or for draft PRs on the slang-eval fork, score them with the bank's verifiers or the fork's CI, keep the spend under a cap, and deliver the scorecard. Compares a variant against a baseline job with a paired bootstrap interval. Reads production; writes only under /workspace/agent/reports/evals/."
+description: "Run an evaluation job: dispatch tasks from the slang-eval-tasks bank to an eval copy of a coworker (eval-slang-triage, eval-slang-fixer) as repeated one-shot NanoClaw tasks, wait for the answers on the read-only group mount or for draft PRs on each fixer trial's own repository, score them with the bank's verifiers or that repository's CI, keep the spend under a cap, and deliver the scorecard. Compares a variant against a baseline job with a paired bootstrap interval. Reads production; writes only under /workspace/agent/reports/evals/."
 allowed-tools: Bash(python3:*), Bash(ncl:*), Bash(gh api:*), Bash(git clone:*), Bash(git -C:*), Bash(ls:*), Bash(cat:*), Bash(date:*), Read, Write, mcp__nanoclaw__send_file, mcp__nanoclaw__send_message
 ---
 
@@ -81,11 +81,13 @@ python3 /home/node/.claude/skills/eval-runner/scripts/eval_run.py \
   endpoint variables the container already carries (`ANTHROPIC_BASE_URL` and its
   credential). A review task's answer is `{"summary", "findings": [{file, line, comment}]}`
   and runs in the `eval-slang-reviewer` group.
-  `--kind fixer` scores each draft PR from one check run on the fork, the one named by
-  `--ci-check` (default `eval-ci`, the fork's own Linux build-and-test workflow, which runs
-  on drafts); the upstream workflows the fork also carries are ignored because they skip
-  drafts, want labels, or need runners the fork does not have. The bank's fixer verifier
-  needs a Slang Release build that this container does not have.
+  `--kind fixer` needs `--trial-repos <map.json>`: one repository per trial (`<task id>-r<k>`
+  → `owner/name`), written by the bank's `make_trial_repos.py`. Each repository's history ends
+  at the task's base commit, so the fix, the reference tests and other trials are out of reach.
+  The runner scores each draft PR from one check run on that repository, the one named by
+  `--ci-check` (default `eval-ci`, the repository's Linux build-and-test workflow, which runs
+  on drafts). The bank's fixer verifier needs a Slang Release build that this container does
+  not have.
   The score is the verdict of the PR head the agent finished with: the runner re-reads the PR
   on every poll and scores a head's verdict once it has stood for `--head-settle-sec`
   (default 1800) or the task's time is up, so a fix pushed after a red run counts.
@@ -196,7 +198,7 @@ scored / unknown / timeout / error counts, mean reward and pass@k, cost in USD a
 signal produced it (`ncl cost-cap status` or the per-trial fallback estimate), the resolved
 model id (or "unresolved" and the alias), and for a comparison the paired delta with its
 interval and the smoke-signal flag. Say plainly when the job stopped for budget or when fixer
-trials are unknown because the fork's CI reported nothing.
+trials are unknown because the trial repository's CI reported nothing.
 
 ## Where things are
 
@@ -216,7 +218,7 @@ Flags, the verifier contract, the budget model and the report schema are in
 ## Do not
 
 - Do not run `gh` with any verb other than `api` GET; the runner's own `gh` calls pin
-  `--method GET`. Do not open, comment on or label anything on the fork or on production.
+  `--method GET`. Do not open, comment on or label anything on a trial repository or on production.
 - Do not create tasks on any group other than the eval groups, and do not create recurring
   tasks: every dispatch is a one-shot with `--process-after`.
 - Do not write into an eval group's directory; the mount is read-only and the answers are
