@@ -12,7 +12,7 @@ uses:
 # /slang-fix-issue — Fix a Triaged Slang Issue
 
 > [!IMPORTANT]
-> A triage handoff means _fix it_, not "ask how." The triager already wrote the solution brief; you reproduce, confirm the plan, fix, and propose the fix as a draft PR. The human reviews the artifact, not the plan.
+> A triage handoff means _fix it_, not "ask how." The triager's solution brief is a hypothesis: you reproduce, confirm the mechanism with your own experiment, plan, fix, and propose the fix as a draft PR. When your evidence disagrees with the brief, follow the evidence and say so in the plan and the PR. The human reviews the artifact, not the plan.
 
 **Draft PR mode.** Push your `fix/issue-<n>` branch to a remote the bot can write to — `origin` when it has upstream push rights, else the `slang-coworkers/slang` fork — and open a **draft PR** against `shader-slang/slang:master`. Hard limits: never merge, mark ready-for-review, or push to protected branches (`master`/release). Post on the issue/PR thread once verified at HEAD.
 
@@ -94,7 +94,7 @@ uses:
 
    If you can't reproduce, send `[Fix Report]` to parent with status `blocked: cannot reproduce` and stop. Don't guess the fix without a repro.
 
-5. **Plan** {#plan} — The triager's solution brief (in the handoff and `memory/triage-<number>.md`) is the plan's starting point; the repro is its test. Confirm or correct the brief into a plan of at most 10 lines at `/workspace/agent/reports/slang-<issue_number>.md` (approach, files in scope, test strategy, risks); dispatched without a brief, write those lines from the issue yourself. Edits are refused until this file exists.
+5. **Plan** {#plan} — Read the repository's rules first (Code craft invariant). The triager's solution brief (in the handoff and `memory/triage-<number>.md`) is the plan's starting point, not its proof; the repro is its test. Confirm the mechanism with your own experiment: an IR or output dump before and after the step that makes the bad shape, or at the first bad commit and its parent for a regression. Then write a plan of at most 10 lines at `/workspace/agent/reports/slang-<issue_number>.md` (mechanism and the experiment that shows it, approach, files in scope, test strategy, risks); dispatched without a brief, write those lines from the issue yourself. Choose the approach by where the cause is produced (Code craft invariant). Edits are refused until this file exists.
 
    The plan opens with `## Maintainer requirements (as of <newest maintainer comment URL>)`: one item per requirement, `R<n>. "<verbatim quote>" — <comment URL>`, each marked **planned**, **conflict — asked <link>** or **out of scope — maintainer agreed <link>**; or `none — <reason>`. Pass that section as `REQUIREMENTS:` on every codex critique round (a round without it is not recorded). When a maintainer comments again, refresh it and re-run PLAN_REVIEW before building on it; two conflicting maintainer constraints go back to them on GitHub before you build.
 

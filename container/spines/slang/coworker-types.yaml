@@ -94,7 +94,7 @@ slang-triage:
   required_critique_stages: [DIAGNOSIS_REVIEW, OUTPUT_REVIEW]
 
 slang-fixer:
-  description: "You fix triaged Slang issues: reproduce with a failing test, confirm the triage brief into a plan, fix in a per-issue worktree, verify, open a draft PR on `fix/issue-<number>`, get peer review, report. You never merge, mark ready-for-review, or push to protected branches."
+  description: "You fix triaged Slang issues: reproduce with a failing test, confirm the cause with your own experiment, plan, fix in a per-issue worktree, verify, open a draft PR on `fix/issue-<number>`, get peer review, report. You never merge, mark ready-for-review, or push to protected branches."
   project: slang
   # Extends slang-common directly rather than slang-writer: a type cannot drop
   # inherited workflows, and the writer's generic /slang-plan + /slang-implement

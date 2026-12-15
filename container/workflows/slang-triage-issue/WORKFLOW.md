@@ -46,7 +46,7 @@ overrides:
 
     **Labels and Issue Type:** apply them per the labeling policy in your Additional Instructions when one exists (it names the labels, the Issue Type ids and who may set them); without such a policy, triage is read-only on labels.
 
-    Compose the memo at `/workspace/agent/memory/triage-<number>.md` via heredoc (not the `Write` tool — the file is new and `Write` requires Read-first). The fixer reads this; its **Recommended path** section is the solution brief the fixer confirms into its plan, so it must name the approach, the files, the repro command and the acceptance criteria in at most 15 lines.
+    Compose the memo at `/workspace/agent/memory/triage-<number>.md` via heredoc (not the `Write` tool — the file is new and `Write` requires Read-first). The fixer reads this; its **Recommended path** section is the solution brief the fixer re-checks before it plans, so it must name the mechanism with its evidence (or the word hypothesis), the approach, the files, the repro command and the acceptance criteria in at most 15 lines.
 
     ```bash
     cat > /workspace/agent/memory/triage-<number>.md << 'EOF'
@@ -64,6 +64,7 @@ overrides:
         - Risk: ...
       ### Approach B: ...
     ## Recommended path
+      Mechanism: <the step that makes the bad state> (verified by <command> / hypothesis)
     ## Sources (DeepWiki Q&A summaries, related issues, PRs)
     EOF
     ```
@@ -73,11 +74,11 @@ overrides:
 
     | Situation | Action |
     | --- | --- |
-    | A maintainer asked for a fix | Send `[Triage handoff]` to `{{vars.fixer}}` now with the brief (summary, repro, recommended approach + alternatives, files, acceptance criteria, risks) and `send_file` the memo. |
+    | A maintainer asked for a fix | Send `[Triage handoff]` to `{{vars.fixer}}` now with the brief (summary, mechanism and its evidence, repro, recommended approach + alternatives, files, acceptance criteria, risks) and `send_file` the memo. |
     | Bug or regression with a reproducer, no fix request yet | Post the issue 5-bullet (next step) with the analysis and the repro, and end it with one line: "To get a fix PR, a maintainer can add the `bot-fix` label or comment `@nv-slang-bot fix`." Then stop: no handoff and no re-check, because the request reaches the chain as a GitHub event. |
     | Feature request, design question, conflicting maintainer constraints, or no reproducer | Post the brief as the issue 5-bullet (next step) with the decision the maintainer must make, create one `ncl tasks create --process-after` re-check (never a recurrence), and forward to `{{vars.fixer}}` only after a maintainer gives direction and asks for a fix. The chain's `next` names the decision owner while parked. |
 
     ```
-    send_message(to="{{vars.fixer}}", text="[Triage handoff] {{vars.repo}}#<number>: <title>\nPriority: <pri> | Component: <comp>\nRecommended: <name> — <file:line> — <why>\nRepro: <command>\nAccept when: <criteria>; alternatives + risks in memo")
+    send_message(to="{{vars.fixer}}", text="[Triage handoff] {{vars.repo}}#<number>: <title>\nPriority: <pri> | Component: <comp>\nRecommended: <name> — <file:line> — <why>; mechanism verified by <command> / hypothesis\nRepro: <command>\nAccept when: <criteria>; alternatives + risks in memo")
     send_file(to="{{vars.fixer}}", path="/workspace/agent/memory/triage-<number>.md")
     ```
