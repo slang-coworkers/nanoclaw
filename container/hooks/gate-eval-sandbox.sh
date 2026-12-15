@@ -73,6 +73,14 @@ reaches_shared() {
   return 1
 }
 
+# Claude Code's state under ~/.claude other than skills: every session of the group
+# shares that directory, so it holds the transcripts and todos of the other trials.
+CLAUDE_STATE='(~|\$HOME|/home/node)/\.claude(/(projects|todos|file-history|shell-snapshots|history\.jsonl|sessions|plans)|/?([[:space:]"'"'"';|&)*]|$))'
+
+deny_claude_state() {
+  deny "a read of Claude Code's state under ~/.claude: in a fix trial it holds the other trials' transcripts; work from the task and the trial repository"
+}
+
 deny_shared() {
   deny "a read of the shared wiki or learnings ($SHARED): production coworkers wrote them while working on the pull requests the evaluation replays, so they carry the answer key; skip the shared recall step and work from the task and the repository"
 }
@@ -133,6 +141,7 @@ case "$TOOL" in
     if [ "$TOOL" = Glob ] && [ "${PATTERN#/}" != "$PATTERN" ]; then
       reaches_shared "${PATTERN%%[*?[{]*}" && deny_shared
     fi
+    [ "$BASE_ONLY" = 1 ] && grep -qE "$CLAUDE_STATE" <<< "$INPUT" && deny_claude_state
     exit 0
     ;;
   Bash)
@@ -143,6 +152,7 @@ case "$TOOL" in
     if grep -qE '(^|[^[:alnum:]_.-])(/workspace/shared|shared/(wiki|learnings))([^[:alnum:]_.-]|$)|(^|[[:space:]=])(/workspace/?|/)([[:space:]"'"'"';|&)]|$)' <<< "$COMMAND"; then
       deny_shared
     fi
+    [ "$BASE_ONLY" = 1 ] && grep -qE "$CLAUDE_STATE" <<< "$COMMAND" && deny_claude_state
     # Only commands that can reach GitHub need the classifier; everything else is
     # local work and passes without spawning python. A fix trial also sends git reads of
     # a remote and the other code hosts, which the base-only rule judges.
@@ -159,7 +169,12 @@ case "$TOOL" in
     exit 0
     ;;
   # The classifier judges these for review-thread reads (a PR page, a comments tool).
-  WebFetch | mcp__*) ;;
+  # A fix trial keeps only NanoClaw's own tools: external servers (code search, pull
+  # request knowledge bases, repository wikis) index the code after the task's fix.
+  mcp__nanoclaw__* | WebFetch) ;;
+  mcp__*)
+    [ "$BASE_ONLY" = 1 ] && deny "an external MCP tool ($TOOL): in a fix trial it indexes the upstream fix; work from the task text and the trial repository"
+    ;;
   *) exit 0 ;;
 esac
 

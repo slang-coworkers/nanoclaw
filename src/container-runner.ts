@@ -2509,12 +2509,13 @@ export function ensurePrSizeGate(settingsFile: string): void {
 }
 
 export const EVAL_SANDBOX_GATE_CMD = 'bash /app/hooks/gate-eval-sandbox.sh';
-// The hook refuses three MCP tools and Pi's MCP script tool by name, refuses the
-// file tools under the workspace's memory/, refuses WebSearch in a fix trial, and
-// classifies Bash commands and WebFetch URLs; the matcher lists exactly those so unrelated tool calls never spawn it. `McpScript`
-// is Pi's `mcpScript` (pi-extensions/nanoclaw-hooks.ts).
+// The hook refuses three MCP tools and Pi's MCP script tool by name, every external MCP
+// tool and WebSearch in a fix trial, and the file tools under the workspace's memory/,
+// and classifies Bash commands and WebFetch URLs; the matcher lists exactly those tools.
+// Outside an evaluation group the hook exits at its first check. `McpScript` is Pi's
+// `mcpScript` (pi-extensions/nanoclaw-hooks.ts).
 export const EVAL_SANDBOX_GATE_MATCHER =
-  'Bash|mcp__slang-mcp__discord_send_message|mcp__slang-mcp__github_create_or_update_file|mcp__nanoclaw__append_learning|McpScript|Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch|mcp__.*github.*|Read|Grep|Glob';
+  'Bash|mcp__.*|McpScript|Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch|Read|Grep|Glob';
 
 /**
  * Register gate-eval-sandbox.sh as a PreToolUse hook in a group's settings.json.
