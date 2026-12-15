@@ -130,7 +130,9 @@ expected there; a resume still refuses guidance other than the job started with.
 
 `scripts/eval_reset.py` runs on the host between jobs. It lists, and with `--reset` moves to
 `<root>/eval-quarantine/<folder>-<UTC time>/`, everything an earlier job left where a trial
-can read it: the workspace leftovers the runner checks (`LEFTOVER_GLOBS`), Claude Code's
+can read it: the workspace leftovers the runner checks (`LEFTOVER_GLOBS`; in a fix-trial
+group, which has the eval-base-only overlay, every top-level entry outside `BASE_ONLY_SEED`,
+the group checkout included, because each trial clones its own repository), Claude Code's
 state in `data/v2-sessions/<group id>/.claude-shared` (`CLAUDE_STATE_GLOBS`: transcripts,
 task lists, plans, file history, shell snapshots, `.claude.json` backups) and the shared
 learnings the eval group wrote. Extra branches of its checkouts go into a bundle, tracked

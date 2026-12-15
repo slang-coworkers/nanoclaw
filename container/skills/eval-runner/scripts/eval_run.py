@@ -727,6 +727,13 @@ LEFTOVER_GLOBS = ("memory/*/*", "memory/*.md", "eval/*", "eval.*", "wt-*", "_*qu
                   ".worktree-gc/trash/*")
 # The memory files every group starts with; anything else under memory/ is a note.
 MEMORY_SEED = ("memory/index.md", "memory/system/")
+# A fix trial (the eval-base-only overlay) clones its own trial repository, so its group
+# workspace needs only what every group starts with. Any other top-level entry is a
+# leftover, whatever its name: a build log or pull request body an earlier trial wrote,
+# a trace folder of earlier transcripts, or a checkout whose history holds later fixes.
+BASE_ONLY_MARKER = ".overlay-eval-base-only"
+BASE_ONLY_SEED = ("CLAUDE.md", "container.json", "instructions.prepend.md", "memory", ".eval-reset.json",
+                  ".fmt-bin", ".fmt-node", ".fmt-venv")
 # Claude Code's own state in the group's .claude-shared (mounted at /home/node/.claude):
 # every earlier session's transcript (projects/<cwd>/<session>.jsonl and its subagent
 # directory), the auto-memory directory (switched off by settings, listed in case it
@@ -849,6 +856,19 @@ def shared_mentions(shared_dir: str, tasks: list[Task]) -> dict[str, list[str]]:
     return out
 
 
+def leftover_entries(group_dir: str) -> list[str]:
+    """The group-relative paths an earlier job left in the workspace: LEFTOVER_GLOBS matches
+    outside MEMORY_SEED and, in a fix-trial group, every top-level entry outside
+    BASE_ONLY_SEED and the overlay markers. A path inside another listed path is left out,
+    because moving the outer one moves it too."""
+    found = {os.path.relpath(p, group_dir) for pattern in LEFTOVER_GLOBS
+             for p in glob.glob(os.path.join(group_dir, pattern))}
+    if os.path.exists(os.path.join(group_dir, BASE_ONLY_MARKER)):
+        found |= {e for e in os.listdir(group_dir) if e not in BASE_ONLY_SEED and not e.startswith(".overlay-")}
+    found = {rel for rel in found if not rel.startswith(MEMORY_SEED)}
+    return sorted(rel for rel in found if not any(rel.startswith(other + os.sep) for other in found))
+
+
 def workspace_leftovers(group_dir: str, group_id: str, shared_dir: str = DEFAULT_SHARED,
                         claude_dir: str | None = None) -> list[str]:
     """Everything an earlier job left where the next trial can read it: the entries
@@ -861,14 +881,11 @@ def workspace_leftovers(group_dir: str, group_id: str, shared_dir: str = DEFAULT
     dangling = dangling_index_lines(group_dir)
     if dangling:
         out.append(f"{MEMORY_INDEX}: {len(dangling)} line(s) list a note that is gone, e.g. {dangling[0].strip()[:80]}")
-    for pattern in LEFTOVER_GLOBS:
-        for p in sorted(glob.glob(os.path.join(group_dir, pattern))):
-            rel = os.path.relpath(p, group_dir)
-            if not rel.startswith(MEMORY_SEED):
-                out.append(rel)
+    entries = leftover_entries(group_dir)
+    out.extend(entries)
     for git_dir in sorted(glob.glob(os.path.join(group_dir, "*", ".git"))):
         checkout = os.path.dirname(git_dir)
-        if os.path.isdir(git_dir) and not os.path.basename(checkout).startswith("wt-"):
+        if os.path.isdir(git_dir) and os.path.basename(checkout) not in entries:
             branches = local_branches(checkout)
             if branches:
                 out.append(f"{os.path.basename(checkout)}: {len(branches)} extra local branch(es), e.g. {branches[0]}")
