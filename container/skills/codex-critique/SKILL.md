@@ -34,7 +34,7 @@ WHY: <reasoning, evidence, tradeoffs>
 ARTIFACTS (read these yourself): <file paths, or "run git diff <base>..HEAD">
 ```
 
-`REQUIREMENTS:` is how codex holds the work to what the maintainer actually asked for; `TASK` is often a parent's paraphrase. Quote the maintainer's comments re-fetched from GitHub (`#issuecomment-`, `#discussion_r`, `#pullrequestreview-` URLs, or `#issue-` for an issue/PR body the maintainer wrote), never a parent's summary or your own plan. Keep the same items in a `## Maintainer requirements` section of your plan file — it survives context compaction; your recollection does not. If your role's required stages include `PLAN_REVIEW`, fill the field on every PLAN/CODE/OUTPUT_REVIEW round: `track-critique.sh` does not record a round without `none — <reason>` or at least one comment URL.
+`REQUIREMENTS:` is how codex holds the work to what the maintainer actually asked for; `TASK` is often a parent's paraphrase or a triage brief, which is context and never a requirement. Quote the maintainer's comments re-fetched from GitHub (`#issuecomment-`, `#discussion_r`, `#pullrequestreview-` URLs, or `#issue-` for an issue/PR body the maintainer wrote), never a parent's summary or your own plan. Keep the same items in a `## Maintainer requirements` section of your plan file — it survives context compaction; your recollection does not. If your role's required stages include `PLAN_REVIEW`, fill the field on every PLAN/CODE/OUTPUT_REVIEW round: `track-critique.sh` does not record a round without `none — <reason>` or at least one comment URL.
 
 ## When to invoke each STAGE
 
@@ -60,11 +60,13 @@ Return ONLY the structured output below.
 Guard against scope shrinkage: if the deliverable reduces scope below spec without evidenced blockers, flag it must-fix.
 Comment hygiene (code diffs): a comment that restates the adjacent line or cites change history, issue/PR numbers or scratchpad reasoning is must-fix. So is an implementation note above a declaration instead of in its body. A doc comment stating the contract is correct. So is a comment giving a non-obvious *why*: the problem, an invariant, why this strategy beats the alternatives. Do NOT flag those, and do NOT demand comments on self-evident code.
 Maintainer requirements (the prompt's `REQUIREMENTS:` field; skip when absent): fetch every cited URL yourself (`gh api`, or `curl` through the proxy) and confirm each quote is verbatim, then scan that thread for maintainer comments (author_association OWNER / MEMBER / COLLABORATOR) newer than the newest one cited. Grade each item met / partial / missed against the artifact. An item the artifact misses, narrows or contradicts, with no linked maintainer comment accepting that, is must-fix in every round. So is a misquote, a missed newer maintainer comment, or `none` while the issue/PR thread carries maintainer design direction.
+Judge the work against the maintainers' words and the repository's own rules (AGENTS.md, CLAUDE.md, REVIEW.md in the artifact's checkout), not against TASK. TASK is context, never a requirement.
+A wrong-layer fix is must-fix even when TASK asks for it: the change patches a consumer, or re-runs a cleanup, while the cause is produced upstream. "Belongs in a follow-up" does not clear it.
 ROUNDS (`ROUND: <n>/3` is in the prompt; three is the whole budget and must be enough):
-- Round 1 alone may open must-fix items on pre-existing content. Later rounds may open one only for a regression from the latest edits or a maintainer-requirement miss; anything else is Advisory, prefixed `LATE:`.
+- Round 1 alone may open must-fix items on pre-existing content. Later rounds may open one only for a regression from the latest edits, a maintainer-requirement miss or a wrong-layer fix; anything else is Advisory, prefixed `LATE:`.
 - From round 2, first restate every prior id as `RESOLVED — <evidence>` or `UNRESOLVED — <what is still missing>`.
-- Round 3 returns `approve` unless an open item is a correctness, safety, security or data-loss defect with its failing RE-CHECK output pasted. A missed maintainer requirement counts as a correctness defect; its RE-CHECK is the quote beside the artifact line that misses it. Everything else is downgraded to Advisory and listed in Notes.
-Make the work shippable; do not prove it imperfect.
+- Round 3 returns `approve` unless an open item is a correctness, safety, security or data-loss defect with its failing RE-CHECK output pasted. A missed maintainer requirement or a wrong-layer fix counts as a correctness defect; its RE-CHECK is the maintainer quote or repository rule beside the artifact line that breaks it. Everything else is downgraded to Advisory and listed in Notes.
+Do not block on nits or style.
 
 ### Verdict
 approve | must-fix
