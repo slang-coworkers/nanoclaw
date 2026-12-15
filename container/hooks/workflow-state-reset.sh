@@ -56,14 +56,16 @@ fi
 # If no state file exists, create fresh state for the first task
 [ ! -f "$STATE" ] && do_reset
 
-# A prompt that carries only host notifications (a critique-gate nudge, a saved
-# learning, a container-restart notice) is the host talking about the work in
-# progress, so it never starts a new task. A routed message renders as
-# <message> and a scheduled task as <task>; either one keeps the idle check.
-# The formatter XML-escapes every body, so a literal "<task" inside a
-# notification's text cannot fake either tag.
-# Without this, the gate's own nudge erased the critique round it asked for.
-if grep -q '<system-notification' <<< "$PROMPT" && ! grep -qE '<message|<task' <<< "$PROMPT"; then
+# A prompt that carries only notifications about the work in progress never
+# starts a new task. The host sends <system-notification> (a critique-gate
+# nudge, a saved learning, a container-restart notice); Claude Code sends
+# <task-notification> when a background command the agent started ends, often
+# after a build or test run long enough to pass the idle timer below. A routed
+# message renders as <message> and a scheduled task as <task ...>; either one
+# keeps the idle check. The formatter XML-escapes every body, so a literal
+# "<task" inside a notification's text cannot fake either tag.
+if grep -qE '<system-notification|<task-notification>' <<< "$PROMPT" \
+  && ! grep -qE '<message|<task[ >]' <<< "$PROMPT"; then
   exit 0
 fi
 

@@ -127,6 +127,29 @@ class ResetTest(unittest.TestCase):
         stamp = er.reset_stamp(self.group)
         self.assertEqual((stamp["quarantine"], stamp["moved"]), (quarantine, 13))
 
+    def test_a_fix_trial_group_keeps_only_its_seed(self):
+        # The eval-base-only overlay marks a group whose trials clone their own repository,
+        # so the group checkout, logs, notes and trace folders of earlier trials all move.
+        for rel in (".overlay-eval-base-only", ".overlay-eval-sandbox", "container.json", ".fmt-bin/prettier"):
+            write_file(os.path.join(self.group, rel), "seed")
+        for rel in ("logs-13278-build.log", "pr-body-13278.md", ".opencode-trace/s.jsonl", "plugins/check.sh",
+                    "scratch-12093/notes.md", "eval/slang-1/r1/answer.json", "memory/howto/probes.md"):
+            write_file(os.path.join(self.group, rel), "x")
+        rc, out = self.run_reset()
+        self.assertEqual(rc, 1)
+        listed = {line.split()[1] for line in out.splitlines() if line.startswith("leftover: groups/")}
+        self.assertEqual(listed, {f"groups/{FOLDER}/{rel}" for rel in (
+            ".opencode-trace", "eval", "logs-13278-build.log", "memory/howto/probes.md", "plugins", "pr-body-13278.md",
+            "scratch-12093", "slang")})
+        quarantine = os.path.join(self.root, "q")
+        rc, out = self.run_reset("--reset", "--quarantine", quarantine)
+        self.assertEqual(rc, 0, out)
+        self.assertEqual(er.workspace_leftovers(self.group, GID, self.shared, self.claude), [])
+        self.assertEqual(sorted(os.listdir(self.group)), sorted([
+            ".eval-reset.json", ".fmt-bin", ".overlay-eval-base-only", ".overlay-eval-sandbox", "CLAUDE.md",
+            "container.json", "memory"]))
+        self.assertTrue(os.path.isfile(os.path.join(quarantine, "groups", FOLDER, "slang", "CLAUDE.md")))
+
     def test_reset_deletes_the_branch_of_a_trial_worktree_it_moved(self):
         # A trial leaves its branch checked out in wt-*; the reset moves that folder first,
         # so git still records the worktree until it is pruned.

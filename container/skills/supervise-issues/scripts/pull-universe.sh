@@ -379,7 +379,10 @@ for repo, repo_threads in fetch_plan.items():
     {alias}: issueOrPullRequest(number: {t["issue"]}) {{
       __typename
       ... on Issue {{
-        state
+        state closedAt
+        closedByPullRequestsReferences(first: 5) {{
+          nodes {{ number state closedAt headRefName author {{ login }} }}
+        }}
         comments(last: 5) {{
           nodes {{ author {{ login }} createdAt }}
         }}
@@ -388,7 +391,7 @@ for repo, repo_threads in fetch_plan.items():
             ... on CrossReferencedEvent {{
               source {{
                 ... on PullRequest {{
-                  number state isDraft body headRefName
+                  number state isDraft body headRefName closedAt
                   author {{ login }}
                   closingIssuesReferences(first: 10) {{ nodes {{ number }} }}
                 }}
@@ -481,14 +484,24 @@ for repo, repo_threads in fetch_plan.items():
                     "isDraft": src.get("isDraft", False),
                     "body": src.get("body", ""),
                     "headRefName": src.get("headRefName", ""),
+                    "closedAt": src.get("closedAt"),
                     "author": (src.get("author") or {}).get("login", ""),
                     "closes": [n["number"] for n in
                                ((src.get("closingIssuesReferences") or {}).get("nodes") or [])
                                if n and n.get("number")],
                 })
+            # GitHub's own closing PRs (open or merged) may fall outside the last 30 timeline items.
+            for src in ((node.get("closedByPullRequestsReferences") or {}).get("nodes") or []):
+                if src and src.get("number") and all(p["number"] != src["number"] for p in prs):
+                    prs.append({"number": src["number"], "state": src.get("state", "OPEN"),
+                                "isDraft": False, "body": "", "headRefName": src.get("headRefName", ""),
+                                "closedAt": src.get("closedAt"),
+                                "author": (src.get("author") or {}).get("login", ""),
+                                "closes": [t["issue"]]})
 
             issue_data[f"{repo}:{t['issue']}"] = {
                 "state": node.get("state", "OPEN"),
+                "closedAt": node.get("closedAt"),
                 "comments": comments,
                 "prs": prs,
                 "self_pr": self_pr,
@@ -543,6 +556,22 @@ def chain_bot_pr(idata, issue):
                and pr_closes_issue(pr, issue)]
     closing.sort(key=lambda pr: (pr.get("state") != "OPEN", -pr["number"]))
     return closing[0] if closing else None
+
+
+def linked_prs(idata, issue):
+    """The PRs that name `issue` as one they close, and ours on its fix/issue-<num> branch, each
+    marked `ours` (bot author or that branch). scan.py decides from them whether a PR that is
+    not ours superseded our work."""
+    out = {}
+    for pr in idata.get("prs", []):
+        head = pr.get("headRefName", "")
+        on_branch = head == f"fix/issue-{issue}" or head.startswith(f"fix/issue-{issue}-")
+        closes = pr_closes_issue(pr, issue)
+        if closes or on_branch:
+            out[pr["number"]] = {"number": pr["number"], "state": pr.get("state"),
+                                 "closedAt": pr.get("closedAt"), "closes": closes,
+                                 "ours": on_branch or pr.get("author") in bot_logins}
+    return list(out.values())
 
 
 # --- Step 4a: Batch PR details (comments, reviews, last commit) ---
@@ -744,22 +773,17 @@ for i, t in enumerate(threads):
     issue_state = idata.get("state", "OPEN")
     is_open = issue_state == "OPEN"
 
-    if not is_open and not include_closed:
-        skipped_closed += 1
-        chains[thread] = {
-            "repo": repo, "issue": issue, "sessions": sess_ids,
-            "our_last_outbound": None, "our_last_push": None,
-            "pr": None, "issue_open": False, "comments": [],
-            "pending_ask_user": False,
-        }
-        continue
-
     chain = {
         "repo": repo, "issue": issue, "sessions": sess_ids,
         "our_last_outbound": None, "our_last_push": None,
         "pr": None, "issue_open": is_open, "comments": [],
         "pending_ask_user": False,
+        "issue_closed_at": idata.get("closedAt"), "linked_prs": linked_prs(idata, issue),
     }
+    if not is_open and not include_closed:
+        skipped_closed += 1
+        chains[thread] = chain
+        continue
 
     bot_pr = chain_bot_pr(idata, issue)
 
