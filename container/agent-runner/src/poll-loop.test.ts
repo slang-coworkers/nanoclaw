@@ -2054,9 +2054,14 @@ describe('fresh-session task arriving mid-query — defer, never abort the activ
   });
 
   it('idleEndLimit — the long limit applies only while background subagents are open', () => {
-    expect(idleEndLimit(0, 1_200_000, 5_400_000)).toBe(1_200_000);
-    expect(idleEndLimit(1, 1_200_000, 5_400_000)).toBe(5_400_000);
-    expect(idleEndLimit(3, 1_200_000, 600_000)).toBe(1_200_000); // never below the base
+    expect(idleEndLimit(0, false, 1_200_000, 5_400_000)).toBe(1_200_000);
+    expect(idleEndLimit(1, false, 1_200_000, 5_400_000)).toBe(5_400_000);
+    expect(idleEndLimit(3, false, 1_200_000, 600_000)).toBe(1_200_000); // never below the base
+  });
+
+  it('idleEndLimit — a turn in flight gets the critic budget plus two minutes', () => {
+    expect(idleEndLimit(0, true, 1_200_000, 5_400_000)).toBe(32 * 60_000);
+    expect(idleEndLimit(1, true, 1_200_000, 5_400_000)).toBe(5_400_000); // the subagent limit is longer
   });
 
   it('freshSessionArrivalAction — after a completed turn the shorter quiet period is enough', () => {

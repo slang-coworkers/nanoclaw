@@ -73,6 +73,16 @@ describe('workflow-state-reset.sh', () => {
     expect(rounds()).toBe(2);
   });
 
+  it("never resets on Claude Code's notice that a background command ended", () => {
+    writeState({ critique_rounds: 2, started_at: minutesAgo(60), last_edit_at: minutesAgo(50) });
+    run({
+      prompt:
+        '<task-notification>\n<task-id>b1</task-id>\n<status>completed</status>\n' +
+        '<summary>Background command "Full test suite" completed (exit code 0)</summary>\n</task-notification>',
+    });
+    expect(rounds()).toBe(2);
+  });
+
   it('resets on a scheduled task after 10 idle minutes, even beside a notification', () => {
     writeState({ critique_rounds: 2, started_at: minutesAgo(60) });
     run({ prompt: `${notification}\n<task time="Nov 17, 2026, 3:52 PM">check open PRs</task>` });
