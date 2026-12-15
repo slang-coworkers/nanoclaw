@@ -132,7 +132,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
    {"verdict":"<APPROVE|APPROVE_WITH_NITS|REQUEST_CHANGES>","bugs":<N>,"gaps":<N>,"questions":<N>,"diff_hash":"<run_dir_A integrity marker: the reviewed diff/patch hash>","reviewers_complete":<true|false>}
    ```
 
-   - `verdict` — the same verdict as the `[Review Verdict]` message below.
+   - `verdict` — the same verdict as the `[Review Verdict]` message below. The rule *Review against the maintainers' ask and the repository's rules* sets it, never the round number.
    - `bugs`/`gaps`/`questions` — Reviewer A's severity counts from the summarizer (🔴 bugs, 🟡 gaps, questions).
    - `diff_hash` — the diff-integrity marker the runner recorded for what it actually reviewed (`pr` mode: the head diff hash; `patch` mode: the patch hash).
    - `reviewers_complete` — `true` only if every dispatched reviewer finished (`wait-run.sh` exit 0) and drift==0; `false` if any errored, timed out, died (`wait-run.sh` 124 after the last call, or 125), or drift was nonzero.
