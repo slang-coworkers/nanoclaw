@@ -303,14 +303,14 @@ def load_chain_bot_pr():
     mod.re = re
     mod.bot_logins = {"nv-slang-bot[bot]", "nv-slang-bot"}
     exec(compile(src[start:end], "chain_bot_pr", "exec"), mod.__dict__)  # noqa: S102
-    return mod.chain_bot_pr
+    return mod
 
 
 class BotPrBinding(unittest.TestCase):
     """A chain binds the live bot PR that closes it even when the PR's branch
     names another issue, so the gate's cached pull agrees with the tick's."""
 
-    chain_bot_pr = staticmethod(load_chain_bot_pr())
+    chain_bot_pr = staticmethod(load_chain_bot_pr().chain_bot_pr)
 
     @staticmethod
     def _pr(n, head="", body="", closes=(), state="OPEN", author="nv-slang-bot"):
@@ -347,6 +347,36 @@ class BotPrBinding(unittest.TestCase):
         own = {"number": 9, "state": "OPEN", "body": "", "headRefName": "x"}
         other = self._pr(10, body="Fixes #9")
         self.assertIs(self.chain_bot_pr({"self_pr": own, "prs": [other]}, 9), own)
+
+
+class LinkedPrs(unittest.TestCase):
+    """Every chain, open or closed, carries the PRs that name its issue, each marked ours or
+    not, so scan.py can tell that a PR that is not ours superseded our work."""
+
+    linked_prs = staticmethod(load_chain_bot_pr().linked_prs)
+
+    @staticmethod
+    def _pr(n, state, head="", body="", author="nv-slang-bot", closes=()):
+        return {"number": n, "state": state, "body": body, "headRefName": head,
+                "author": author, "closes": list(closes), "closedAt": "2026-12-15T01:16:00Z"}
+
+    def test_our_closed_pr_and_their_closing_pr(self):
+        ours = self._pr(14874, "CLOSED", head="fix/issue-14872", body="Fixes #14872")
+        theirs = self._pr(15154, "MERGED", author="maintainer", closes=[14872])
+        unrelated = self._pr(9, "OPEN", author="someone", body="see #14872")
+        got = self.linked_prs({"prs": [ours, theirs, unrelated, dict(ours)]}, 14872)
+        self.assertEqual([(p["number"], p["state"], p["ours"], p["closes"]) for p in got],
+                         [(14874, "CLOSED", True, True), (15154, "MERGED", False, True)])
+
+    def test_our_branch_counts_even_without_a_closing_reference(self):
+        got = self.linked_prs({"prs": [self._pr(5, "CLOSED", head="fix/issue-7", author="x")]}, 7)
+        self.assertEqual([(p["ours"], p["closes"]) for p in got], [(True, False)])
+
+    def test_closed_stub_and_open_chain_both_carry_linked_prs(self):
+        src = SCRIPT.read_text()
+        step4b = src[src.index("# --- Step 4b"):]
+        stub = step4b.index("if not is_open and not include_closed:")
+        self.assertLess(step4b.index('"linked_prs": linked_prs(idata, issue)'), stub)
 
 
 if __name__ == "__main__":

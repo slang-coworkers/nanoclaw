@@ -797,6 +797,81 @@ class ClosedIssueArchival(unittest.TestCase):
         )
 
 
+class SupersededPostmortem(unittest.TestCase):
+    """scan.py lists a chain in `postmortems` when a PR that is not ours superseded our work,
+    from the pull's fresh `linked_prs`, not from stale snapshot fields. The shapes follow a
+    real chain: our PR on fix/issue-N closed unmerged at 01:16, the maintainer's PR that
+    closes the issue merged at 05:27, and the issue closed with it."""
+
+    T = "gh-issue-o/r-14872"
+    NOW = "2026-12-15T09:00:00Z"
+    OURS: ClassVar[dict] = {"number": 14874, "state": "CLOSED", "closedAt": "2026-12-15T01:16:00Z",
+            "closes": True, "ours": True}
+    THEIRS: ClassVar[dict] = {"number": 15154, "state": "MERGED", "closedAt": "2026-12-15T05:27:00Z",
+              "closes": True, "ours": False}
+
+    def _chain(self, prs, issue_open=False, closed_at="2026-12-15T05:27:00Z"):
+        return {"repo": "o/r", "issue": 14872, "sessions": [], "our_last_outbound": None,
+                "pr": None, "issue_open": issue_open, "comments": [],
+                "issue_closed_at": None if issue_open else closed_at, "linked_prs": prs}
+
+    def _postmortems(self, chain, state=None):
+        out = run_scan({"now": self.NOW, "state": state or {}, "sessions": [],
+                        "chains": {self.T: chain}})
+        return out["postmortems"]
+
+    def test_closed_issue_superseded_by_their_merged_pr_fires(self):
+        # The snapshot still says lastPrState OPEN: scan.py must not read it.
+        state = {self.T: {"lastPrState": "OPEN", "lastState": "terminal"}}
+        pm = self._postmortems(self._chain([self.OURS, self.THEIRS]), state)
+        self.assertEqual(pm, [{"thread": self.T, "repo": "o/r", "issue": 14872, "pr": None,
+                               "superseded_by": 15154}])
+
+    def test_open_issue_our_pr_closed_while_theirs_open_fires(self):
+        theirs = dict(self.THEIRS, state="OPEN", closedAt=None)
+        pm = self._postmortems(self._chain([self.OURS, theirs], issue_open=True))
+        self.assertEqual([p["superseded_by"] for p in pm], [15154])
+
+    def test_our_pr_closed_with_no_other_pr_does_not_fire(self):
+        self.assertEqual(self._postmortems(self._chain([self.OURS], issue_open=True)), [])
+
+    def test_our_pr_merged_does_not_fire(self):
+        ours = dict(self.OURS, state="MERGED")
+        self.assertEqual(self._postmortems(self._chain([ours, self.THEIRS])), [])
+
+    def test_close_before_the_cutoff_does_not_fire(self):
+        old = self._chain([dict(self.OURS, closedAt="2026-09-01T00:00:00Z"), self.THEIRS],
+                          closed_at="2026-09-02T00:00:00Z")
+        self.assertEqual(self._postmortems(old), [])
+        open_old = self._chain([dict(self.OURS, closedAt="2026-09-01T00:00:00Z"),
+                                dict(self.THEIRS, state="OPEN")], issue_open=True)
+        self.assertEqual(self._postmortems(open_old), [])
+
+    def test_postmortem_done_does_not_fire(self):
+        done = {"done": True, "supersededByPr": 15154}
+        chain = self._chain([self.OURS, self.THEIRS])
+        self.assertEqual(self._postmortems(chain, {self.T: {"postmortem": done}}), [])
+        self.assertEqual(self._postmortems(chain, {"_archived": {self.T: {"postmortem": done}}}), [])
+
+    def test_postmortem_recorded_on_a_closed_chain_moves_to_its_archive(self):
+        done = {"done": True, "supersededByPr": 15154}
+        out = run_scan({"now": self.NOW, "sessions": [],
+                        "state": {self.T: {"postmortem": done},
+                                  "_archived": {self.T: {"reason": "issue closed"}}},
+                        "chains": {self.T: self._chain([self.OURS, self.THEIRS])}})
+        self.assertNotIn(self.T, out["state"])
+        self.assertEqual(out["state"]["_archived"][self.T]["postmortem"], done)
+        self.assertEqual(out["postmortems"], [])
+
+    def test_string_note_entry_in_state_does_not_crash(self):
+        state = {"gh-issue-o/r-12432_note": "free-form note", self.T: "also a string"}
+        open_chain = dict(self._chain([], issue_open=True), sessions=[])
+        out = run_scan({"now": self.NOW, "state": state, "sessions": [],
+                        "chains": {self.T: open_chain}})
+        self.assertEqual(out["state"]["gh-issue-o/r-12432_note"], "free-form note")
+        self.assertEqual(row_for(out, self.T)["delta"], "new")
+
+
 class ReadOnlyRolePark(unittest.TestCase):
     """A chain held ONLY by a read-only role (slang-pr-approver) records its verdict
     in the approval ledger, never on GitHub, so ball=='ours' ('human commented last,

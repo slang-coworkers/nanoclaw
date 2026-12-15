@@ -710,6 +710,25 @@ describe('composeSessionSpec', () => {
     expect(script.trimEnd().endsWith('exec bun run /app/src/index.ts')).toBe(true);
   });
 
+  it('writes a codex config with web search off in a fix trial only', async () => {
+    const script = (await compose()).containers[0].args![0].replace('exec bun run /app/src/index.ts', 'true');
+    for (const [baseOnly, expected] of [
+      ['1', true],
+      ['0', false],
+    ] as const) {
+      const home = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-home-'));
+      const run = spawnSync('bash', ['-c', script], {
+        env: { PATH: process.env.PATH, HOME: home, EVAL_BASE_ONLY: baseOnly },
+      });
+      expect(run.status).toBe(0);
+      const toml = fs.readFileSync(path.join(home, '.codex', 'config.toml'), 'utf-8');
+      // A top-level key only takes effect before the first table header.
+      const topLevel = toml.slice(0, toml.indexOf('\n['));
+      expect(topLevel.includes('web_search = "disabled"')).toBe(expected);
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+
   it('asks for a shared-private network and the standard posture', async () => {
     const spec = await compose();
     expect(spec.network).toBe('shared-private');
