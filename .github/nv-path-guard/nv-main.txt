@@ -65,6 +65,7 @@ container/skills/compliance-check/**
 # coworker runs to dispatch and score tasks. Both score every project's
 # coworkers, so no project overlay owns them:
 container/overlays/eval-sandbox/**
+container/overlays/eval-base-only/**
 container/skills/eval-runner/**
 
 # Agent-runner mcp-tool instruction docs:
