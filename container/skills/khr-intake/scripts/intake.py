@@ -32,7 +32,10 @@ Each poll also watches the jobs it injected (``_watch``, ``watchdog.py``). A
 job with no ``outcome.json`` and no progress for ``stallMinutes`` gets one
 resume line (``/khr-implement job=<id> resume``), at most ``maxResumes`` times;
 after that it is recorded as stalled, and with ``replyGroupDir`` its failure
-reply is queued for khr-publisher (reason ``stalled``).
+reply is queued for khr-publisher (reason ``stalled``). A job whose last turn
+ended on a temporary model failure (a 429 rate limit, an overload, a 5xx) is not
+stalled: it gets resume lines after a backoff (5 minutes doubling to 60), at
+most ``maxModelWaits`` of them, which do not count against ``maxResumes``.
 
 Every request is keyed by ``(project_id, note_id)`` and injected at most once,
 even across crashes. The intent is committed before staging; ``injected`` only
@@ -111,6 +114,9 @@ RUNNING_REASON = "running"
 STALLED_REASON = "stalled"
 DEFAULT_STALL_MINUTES = 20
 DEFAULT_MAX_RESUMES = 2
+# Resumes after a temporary model failure: 5, 10, 20, 40, then 60 minutes
+# apart, about 6 hours in all with the last wait before the job is given up.
+DEFAULT_MAX_MODEL_WAITS = 8
 
 MODEL_OVERRIDE_REPLY = (
     "model overrides are not supported yet; the job runs on the default model "
@@ -145,6 +151,7 @@ _CONFIG_KEYS = {
     "directGitLab",
     "stallMinutes",
     "maxResumes",
+    "maxModelWaits",
 }
 
 
@@ -229,6 +236,8 @@ class Config:
     # The stalled-job watchdog; 0 minutes turns it off.
     stall_minutes: int = DEFAULT_STALL_MINUTES
     max_resumes: int = DEFAULT_MAX_RESUMES
+    # Resumes after a temporary model failure; 0 treats one as a stall.
+    max_model_waits: int = DEFAULT_MAX_MODEL_WAITS
     # Tests only: skip the gateway guard (they read through a fake transport).
     direct_gitlab: bool = False
 
@@ -475,6 +484,7 @@ def load_config(path: Path, root: Path | None) -> Config:
         reply_group_dir=reply_group_dir,
         stall_minutes=_nonneg_int(doc, "stallMinutes", DEFAULT_STALL_MINUTES),
         max_resumes=_nonneg_int(doc, "maxResumes", DEFAULT_MAX_RESUMES),
+        max_model_waits=_nonneg_int(doc, "maxModelWaits", DEFAULT_MAX_MODEL_WAITS),
         direct_gitlab=direct,
     )
 
@@ -1094,18 +1104,42 @@ class Intake:
         act = watchdog.probe_job(cfg.group_dir, cfg.jobs_parts, job, self.uid, now)
         if act.finished or act.missing or act.busy:
             return
+        job_last = act.last  # the job's own files, before the session evidence
         sessions, _ = self.confirmer.route(thread)
         watchdog.probe_sessions(cfg.data_dir, cfg.agent_group_id, sessions, act, now)
         if act.busy:
             return
+        resumed_at = None
         if row["resume_state"] in ("confirmed", "uncertain"):
-            act.saw(_maybe_ts(row["resume_at"]), now)  # a line that may have arrived
-        if act.last is None or now - act.last < timedelta(minutes=cfg.stall_minutes):
-            return  # no usable evidence (every time in the future), or recent
-        idle = int((now - act.last).total_seconds())
-        if row["resume_count"] < cfg.max_resumes:
-            self._resume(row, thread, idle)
+            resumed_at = _maybe_ts(row["resume_at"])
+            act.saw(resumed_at, now)  # a line that may have arrived
+        if act.last is None:
+            return  # no usable evidence (every time in the future)
+        idle = now - act.last
+        # The last turn ended on a temporary model failure, and nothing happened
+        # after it: not the job's own files, not a later resume line.
+        failed = act.model_error
+        model = (
+            cfg.max_model_waits > 0
+            and failed is not None
+            and (job_last is None or job_last <= failed)
+            and (resumed_at is None or resumed_at <= failed)
+        )
+        waits = row["model_waits"]
+        if model and waits < cfg.max_model_waits:
+            if idle >= watchdog.model_wait(waits):
+                self._resume(row, thread, int(idle.total_seconds()), "model")
             return
+        if model:
+            # Every model wait is used: give up after one more backoff.
+            if idle < watchdog.model_wait(waits):
+                return
+        else:
+            if idle < timedelta(minutes=cfg.stall_minutes):
+                return  # recent
+            if row["resume_count"] - waits < cfg.max_resumes:
+                self._resume(row, thread, int(idle.total_seconds()), "stall")
+                return
         if self.store.mark_stalled(
             pid, nid, now_iso(), reply=cfg.reply_group_dir is not None
         ):
@@ -1115,26 +1149,39 @@ class Intake:
                 note=nid,
                 job=job,
                 resumes=row["resume_count"],
-                idleSeconds=idle,
+                modelWaits=waits,
+                modelFailure=bool(model),
+                idleSeconds=int(idle.total_seconds()),
             )
             fresh = self.store.get(pid, nid)
             if fresh is not None and fresh["stall_reply_state"] == "pending":
                 self._queue_stalled(fresh)
 
-    def _resume(self, row: Any, thread: str, idle: int) -> None:
+    def _resume(self, row: Any, thread: str, idle: int, kind: str) -> None:
         cfg = self.config
         pid, nid, job = row["project_id"], row["note_id"], row["job_id"]
         token = secrets.token_hex(16)
         at = self.now()
         if not self.store.reserve_resume(
-            pid, nid, token, at.isoformat(), row["resume_count"]
+            pid, nid, token, at.isoformat(), row["resume_count"], kind
         ):
             return
-        n = row["resume_count"] + 1
+        if kind == "model":
+            n = row["model_waits"] + 1
+            why = (
+                f"The last turn of this job ended on a temporary model failure "
+                f"(rate limit or outage); intake waited and tries again (model wait "
+                f"{n} of {cfg.max_model_waits})."
+            )
+        else:
+            n = row["resume_count"] - row["model_waits"] + 1
+            why = (
+                f"The last turn of this job ended before the job was finished "
+                f"(resume {n} of {cfg.max_resumes})."
+            )
         text = (
             f"/khr-implement job={job} resume\n\n"
-            f"The last turn of this job ended before the job was finished "
-            f"(resume {n} of {cfg.max_resumes}). Continue the job from its current "
+            f"{why} Continue the job from its current "
             f"state, as the workflow says for a resume line.\n"
             f"{token_line(token)}"
         )
@@ -1168,6 +1215,7 @@ class Intake:
             project=pid,
             note=nid,
             job=job,
+            kind=kind,
             resume=n,
             idleSeconds=idle,
         )

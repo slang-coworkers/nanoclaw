@@ -23,8 +23,16 @@ make a job look busy, never make intake send anything else or post anywhere.
   - anything that cannot be read (an unsafe job path, a locked database).
 - **Last progress**: the newest of the job directory's own mtime, its top-level
   entries, ``.khr-validation`` and its ``outputs/`` (``run_check.py`` streams
-  each check's log there), the session's ``.heartbeat`` and its newest claim
-  change. A time in the future (more than ``FUTURE_SKEW``) is ignored.
+  each check's log there), the session's ``.heartbeat``, its newest claim
+  change and its newest ``messages_out`` row. A time in the future (more than
+  ``FUTURE_SKEW``) is ignored.
+- **Model failure**: when the newest ``messages_out`` row of the job's sessions
+  is the runner's failure notice for a temporary model error (a 429 rate limit,
+  an overload, a 5xx, a dropped stream: ``temporary_model_failure``), its time is
+  ``Activity.model_error``. Intake then waits ``model_wait(n)`` instead of
+  ``stallMinutes`` and does not count the resume against ``maxResumes``. The
+  agent can write ``outbound.db``, so a forged notice can only make intake wait
+  longer, within ``maxModelWaits``, never send anything else.
 
 The job directory is opened through ``staging.job_dir`` (host-owned anchor,
 every component ``O_NOFOLLOW`` and host-owned). Below it, the agent's own
@@ -35,7 +43,9 @@ from __future__ import annotations
 
 import errno
 import fcntl
+import json
 import os
+import re
 import sqlite3
 import stat
 from dataclasses import dataclass
@@ -48,6 +58,10 @@ import staging
 CLAIM_GRACE = timedelta(minutes=6)
 HEARTBEAT_GRACE = timedelta(minutes=2)
 FUTURE_SKEW = timedelta(seconds=60)
+#: After a temporary model failure the n-th resume (from 0) waits
+#: MODEL_WAIT_FIRST * 2**n, at most MODEL_WAIT_MAX, after the last progress.
+MODEL_WAIT_FIRST = timedelta(minutes=5)
+MODEL_WAIT_MAX = timedelta(minutes=60)
 MAX_ENTRIES = 4096
 EVIDENCE_DIR = ".khr-validation"
 OUTPUTS_DIR = "outputs"
@@ -57,12 +71,78 @@ _DIR = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0
 _LOCK = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
 
 
+# The model endpoint's status as codex reports it when its own retries ran out
+# ("exceeded retry limit, last status: 429 Too Many Requests") or on a refused
+# request ("unexpected status 503 ..."). Same reading as the agent-runner's
+# retryableCriticError (codex-mcp-bridge.ts).
+_STATUS = re.compile(r"(?:last|unexpected) status:? (\d{3})\b", re.IGNORECASE)
+# The Claude SDK's error text: "API Error: 500 {...}".
+_API_STATUS = re.compile(r"(?:error:\s*)?api error:\s*(\d{3})\b", re.IGNORECASE)
+_RETRYABLE_STATUS = frozenset({429, 500, 502, 503, 504})
+# A failure notice is short; a larger row is not one (and is not decoded).
+_MAX_NOTICE_BYTES = 64 * 1024
+# An unflagged row counts only when it starts with codex's own error shape.
+_CODEX_ERROR = re.compile(
+    r"(?:error:\s*)?(?:exceeded retry limit, last status|unexpected status):? \d{3}\b",
+    re.IGNORECASE,
+)
+_TEMPORARY = re.compile(
+    r"too many requests|rate.?limit|stream disconnected|overloaded|"
+    r"temporarily unavailable|service unavailable|bad gateway|gateway timeout|"
+    r"econnreset|response stopped arriving|stream idle timeout",
+    re.IGNORECASE,
+)
+# A refusal that waiting does not fix (billing, credentials, a used-up budget).
+_PERMANENT = re.compile(
+    r"billing_error|invalid api key|invalid_request_error|permission_error|"
+    r"authentication_error|insufficient_quota|usage_limit_reached|"
+    r"budget has been exceeded|budget_exceeded",
+    re.IGNORECASE,
+)
+
+
+def temporary_model_failure(content: object) -> bool:
+    """True when a ``messages_out`` content is a temporary model failure notice.
+
+    The runner writes a failed turn's error as ``{"text": ..., "failureNotice":
+    true}``. A flagged row counts when its text names a retryable status (429,
+    500, 502, 503, 504; codex's ``last status: N`` or the Claude SDK's ``API
+    Error: N``) or, with no status, a temporary failure. An unflagged row
+    counts only when it starts with codex's error shape. A permanent refusal never
+    counts, and neither does any other message.
+    """
+    if not isinstance(content, str) or len(content) > _MAX_NOTICE_BYTES:
+        return False
+    try:
+        doc = json.loads(content)
+    except (ValueError, RecursionError):
+        return False  # the agent can write this row: never let it stop intake
+    if not isinstance(doc, dict) or not isinstance(doc.get("text"), str):
+        return False
+    head = doc["text"].strip()[:600]
+    if doc.get("failureNotice") is not True and not _CODEX_ERROR.match(head):
+        return False
+    if _PERMANENT.search(head):
+        return False
+    status = _STATUS.search(head) or _API_STATUS.match(head)
+    if status:
+        return int(status.group(1)) in _RETRYABLE_STATUS
+    return bool(_TEMPORARY.search(head))
+
+
+def model_wait(waits: int) -> timedelta:
+    """How long the resume after ``waits`` earlier model waits waits."""
+    return min(MODEL_WAIT_MAX, MODEL_WAIT_FIRST * (2 ** min(max(waits, 0), 16)))
+
+
 @dataclass
 class Activity:
     finished: bool = False  # outcome.json is there
     missing: bool = False  # no job directory (archived, never staged)
     busy: str | None = None  # why no decision can be made now
     last: datetime | None = None  # newest evidence of progress
+    last_message: datetime | None = None  # newest messages_out row of the sessions
+    model_error: datetime | None = None  # that row's time, when it is a model failure
 
     def saw(self, when: datetime | None, now: datetime) -> None:
         if when is None or when > now + FUTURE_SKEW:
@@ -216,3 +296,31 @@ def probe_sessions(
             act.saw(when, now)
             if status == "processing" and when is not None and when > now - CLAIM_GRACE:
                 act.busy = act.busy or "turn (claim)"
+        _newest_message(path, act, now)
+
+
+def _newest_message(path: Path, act: Activity, now: datetime) -> None:
+    """Note the session's newest ``messages_out`` row, and whether it is a model failure.
+
+    No table or an unreadable one is no evidence (the claim read decides busy).
+    """
+    try:
+        db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
+        try:
+            row = db.execute(
+                "SELECT timestamp, content FROM messages_out "
+                "ORDER BY seq DESC, timestamp DESC LIMIT 1"
+            ).fetchone()
+        finally:
+            db.close()
+    except sqlite3.Error:
+        return
+    if row is None:
+        return
+    when = _ts(row[0])
+    if when is None or when > now + FUTURE_SKEW:
+        return
+    act.saw(when, now)
+    if act.last_message is None or when > act.last_message:
+        act.last_message = when
+        act.model_error = when if temporary_model_failure(row[1]) else None
