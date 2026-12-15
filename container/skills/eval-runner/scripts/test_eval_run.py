@@ -11,6 +11,7 @@ Runs under both `python3 -m unittest discover -s container/skills/eval-runner/sc
 (what CI runs) and `python3 -m pytest container/skills/eval-runner/scripts -q`.
 """
 
+import collections
 import datetime as dt
 import importlib.util
 import json
@@ -201,11 +202,34 @@ class BankTest(unittest.TestCase):
         for hidden in ("expected_subsystem", "cuda", '"fix"'):
             self.assertNotIn(hidden, prompt)
         write_task(self.bank, "slang-5", "fixer")
-        fprompt = er.build_prompt(er.load_bank(self.bank, "fixer")[0], 1, "slang-coworkers/slang-eval", "job-1")
-        self.assertIn("DRAFT pull request on slang-coworkers/slang-eval", fprompt)
+        fprompt = er.build_prompt(er.load_bank(self.bank, "fixer")[0], 1, "slang-coworkers/slang-trial-ab12", "job-1")
+        self.assertIn("\nTrial repository: slang-coworkers/slang-trial-ab12\n", fprompt)
+        self.assertIn("DRAFT pull request on slang-coworkers/slang-trial-ab12", fprompt)
+        self.assertIn("its master branch is the commit the task starts from", fprompt)
+        self.assertIn("do not read any other copy of the project's code", fprompt)
         self.assertIn('branch named exactly "eval/job-1/slang-5-r1"', fprompt)
         self.assertIn('"[slang-5#r1]"', fprompt)
         self.assertIn("Never push to or open anything on shader-slang/*", fprompt)
+
+    def test_trial_repos_give_every_planned_trial_its_own_repository(self):
+        write_task(self.bank, "slang-5", "fixer")
+        task = er.load_bank(self.bank, "fixer")[0]
+        path = os.path.join(self.bank, "repos.json")
+
+        def load(doc, plan):
+            with open(path, "w") as fh:
+                json.dump(doc, fh)
+            return er.load_trial_repos(path, plan)
+
+        plan = [(task, 1), (task, 2)]
+        doc = {"slang-5-r1": "o/slang-trial-a", "slang-5-r2": "o/slang-trial-b", "slang-9-r1": "o/slang-trial-c"}
+        self.assertEqual(load(doc, plan), {"slang-5-r1": "o/slang-trial-a", "slang-5-r2": "o/slang-trial-b"})
+        with self.assertRaisesRegex(ValueError, "slang-5-r2"):
+            load({"slang-5-r1": "o/slang-trial-a"}, plan)
+        with self.assertRaisesRegex(ValueError, "slang-5-r1"):
+            load({"slang-5-r1": "not a repo", "slang-5-r2": "o/b"}, plan)
+        with self.assertRaisesRegex(ValueError, "share"):
+            load({"slang-5-r1": "o/slang-trial-a", "slang-5-r2": "o/slang-trial-a"}, plan)
 
     def test_toml_subset_parser_matches_tomllib_shape(self):
         doc = er.parse_toml('version = "1.0"\n[metadata]\nkind = "triage"\ntags = ["a", "b"]\nn = 3\nok = true\n'
@@ -451,7 +475,7 @@ class ScorerTest(unittest.TestCase):
         # upstream job do not decide the verdict, and statuses are ignored.
         runs = [done("Verify PR Labels", "failure"), {"name": "build-windows", "status": "queued"}, done("eval-ci", "success")]
         self.assertEqual(er.ci_verdict(runs, [{"context": "ci/x", "state": "error"}], only="eval-ci")[0], "green")
-        self.assertEqual(er.ci_verdict(runs[:2], [], only="eval-ci"), ("none", 'the fork reported no "eval-ci" check run for the PR head'))
+        self.assertEqual(er.ci_verdict(runs[:2], [], only="eval-ci"), ("none", 'the repository reported no "eval-ci" check run for the PR head'))
         self.assertEqual(er.ci_verdict([done("eval-ci", "failure")], [], only="eval-ci")[0], "red")
         self.assertEqual(er.ci_verdict([{"name": "eval-ci", "status": "in_progress"}], [], only="eval-ci")[0], "pending")
 
@@ -640,8 +664,9 @@ class JobTest(unittest.TestCase):
 
     def cfg(self, kind="triage", **kw):
         base = {"job_id": "job-1", "kind": kind, "group": "eval-slang-triage", "group_dir": self.group_dir, "bank": self.bank,
-                    "variant": "baseline", "fork": "slang-coworkers/slang-eval", "budget_usd": 300.0, "concurrency": 2, "limit": 0,
-                    "repeats": 3, "poll_interval_sec": 10.0, "ci_grace_sec": 60, "reports_dir": self.reports}
+                    "variant": "baseline", "budget_usd": 300.0, "concurrency": 2, "limit": 0,
+                    "repeats": 3, "poll_interval_sec": 10.0, "ci_grace_sec": 60, "reports_dir": self.reports,
+                "trial_repos": collections.defaultdict(lambda: "slang-coworkers/slang-trial-0")}
         base.update(kw)
         return er.JobConfig(**base)
 
@@ -1237,8 +1262,15 @@ class CliTest(unittest.TestCase):
     def test_repeats_default_by_kind_and_no_tasks_is_exit_2(self):
         os.makedirs(self.bank)
         write_manifest(self.bank, [write_task(self.bank, "slang-1", "fixer")])
-        r = subprocess.run([sys.executable, os.path.join(HERE, "eval_run.py"), "--bank", self.bank, "--kind", "fixer",
-                            "--group", "g", "--dry-run", "--reports", self.root], capture_output=True, text=True, check=False)
+        argv = [sys.executable, os.path.join(HERE, "eval_run.py"), "--bank", self.bank, "--kind", "fixer",
+                "--group", "g", "--dry-run", "--reports", self.root]
+        r = subprocess.run(argv, capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 2, "a fixer job never runs without its trial repositories")
+        self.assertIn("--trial-repos", r.stderr)
+        repos = os.path.join(self.root, "repos.json")
+        with open(repos, "w") as fh:
+            json.dump({"slang-1-r1": "o/slang-trial-1", "slang-1-r2": "o/slang-trial-2"}, fh)
+        r = subprocess.run(argv + ["--trial-repos", repos], capture_output=True, text=True, check=False)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("slang-1#r2", r.stderr)
         self.assertNotIn("slang-1#r3", r.stderr)
@@ -1349,7 +1381,7 @@ class PreflightTest(unittest.TestCase):
                        json.dumps({"subsystem": "parser", "severity": "high", "next_step": "x", "labels": []}))
             write_file(os.path.join(self.group, "slang", "CLAUDE.md"), "rules at the merge base")
         cfg = er.JobConfig(job_id="job-g", kind="triage", group=self.GID, group_dir=self.group, bank=bank,
-                           variant="baseline", fork="f", budget_usd=300.0, concurrency=1, limit=0, repeats=3,
+                           variant="baseline", budget_usd=300.0, concurrency=1, limit=0, repeats=3,
                            poll_interval_sec=10.0, ci_grace_sec=60, reports_dir=os.path.join(self.root, "reports"))
         clock = FakeClock()
         job = er.EvalJob(cfg, tasks, FakeDispatcher(on_dispatch), er.Budget(300.0, lambda s: None, 1.5),
@@ -1488,7 +1520,7 @@ class ReviewerAPipelineTest(unittest.TestCase):
             write_file(os.path.join(d, "answer.json"), json.dumps({"summary": "s", "findings": []}))
         dispatcher = FakeDispatcher(on_dispatch)
         cfg = er.JobConfig(job_id="job-ra", kind="review", group="g", group_dir=self.group, bank=self.bank,
-                           variant="old", fork="f", budget_usd=600.0, concurrency=1, limit=0, repeats=1,
+                           variant="old", budget_usd=600.0, concurrency=1, limit=0, repeats=1,
                            poll_interval_sec=10.0, ci_grace_sec=60, reports_dir=self.reports, answer_cap_chars=4000,
                            pipeline="reviewer-a")
         clock = FakeClock()
