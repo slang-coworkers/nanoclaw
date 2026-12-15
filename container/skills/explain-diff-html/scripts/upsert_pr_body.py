@@ -552,8 +552,8 @@ def run(a: argparse.Namespace) -> int:
     notes = []
     if desc_status.startswith("kept:"):
         notes.append(f"NOTE: the old explanation block stays in the description for now ({desc_status[6:]}); "
-                     "this script never empties a description. Write the concise description (Motivation / Approach / "
-                     "Key choices / Evidence, within the limits in SKILL.md § The PR description, plus the Fixes and AI assistance lines and the "
+                     "this script never empties a description. Write the concise description (the parts the repository's "
+                     "CLAUDE.md or AGENTS.md prescribes, within the limits in SKILL.md § The PR description, plus the Fixes and AI assistance lines and the "
                      f"<sub> disclaimer) with `gh pr edit {a.pr} -R {a.repo} --body-file <absolute path>`: that replaces "
                      "the whole description, old block included.")
     elif desc_status.startswith("left:"):

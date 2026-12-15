@@ -8,7 +8,8 @@ clean). With --reset it moves each item into `<root>/eval-quarantine/<folder>-<U
 
   workspace         groups/<folder>/<rel> for every LEFTOVER_GLOBS entry (memory notes,
                     eval answers, trial worktrees, eval task files, the conversations
-                    archive, .claude-trace, quarantine and reports folders); the CMake
+                    archive, .claude-trace, quarantine and reports folders) and, in a
+                    fix-trial group, everything outside BASE_ONLY_SEED; the CMake
                     build trees inside them are deleted, not moved (drop_build_trees)
   Claude state      data/v2-sessions/<group id>/.claude-shared/<rel> for every
                     CLAUDE_STATE_GLOBS entry (session transcripts, task lists, plans,
@@ -288,12 +289,8 @@ def plan(root: str, folder: str, group_id: str) -> dict:
     their extra branches and uncommitted changes."""
     group_dir = os.path.join(root, "groups", folder)
     claude_dir = os.path.join(root, "data", "v2-sessions", group_id, ".claude-shared")
-    paths = []
-    for pattern in er.LEFTOVER_GLOBS:
-        for p in sorted(glob.glob(os.path.join(group_dir, pattern))):
-            rel = os.path.relpath(p, group_dir)
-            if not rel.startswith(er.MEMORY_SEED):
-                paths.append((group_dir, rel))
+    entries = er.leftover_entries(group_dir)
+    paths = [(group_dir, rel) for rel in entries]
     for pattern in er.CLAUDE_STATE_GLOBS:
         paths.extend((claude_dir, os.path.relpath(p, claude_dir)) for p in sorted(glob.glob(os.path.join(claude_dir, pattern))))
     learned = os.path.join(root, "data", "shared", "learnings", group_id)
@@ -302,7 +299,7 @@ def plan(root: str, folder: str, group_id: str) -> dict:
     checkouts = []
     for git_dir in sorted(glob.glob(os.path.join(group_dir, "*", ".git"))):
         checkout = os.path.dirname(git_dir)
-        if not os.path.isdir(git_dir) or os.path.basename(checkout).startswith("wt-"):
+        if not os.path.isdir(git_dir) or os.path.basename(checkout) in entries:
             continue
         branches, changes = er.local_branches(checkout), er.checkout_changes(checkout)
         if branches or changes:
