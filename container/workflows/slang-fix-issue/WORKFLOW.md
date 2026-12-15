@@ -102,10 +102,11 @@ uses:
 
    **Architect the commit series so a reviewer can read the change as steps.** Foundations first: each preparatory refactor, rename, extracted helper or new type is its own commit with no behaviour change, buildable and green on its own. Then the behaviour change, one commit per feature or fix, with the test that proves it (the repro test from step 4 already leads the series). Follow-ups (formatting, docs) last. A commit message is `component: imperative summary` plus one paragraph of why; a reviewer should be able to approve commits one at a time. Never one "fix everything" commit, never a refactor mixed into a behaviour change. When the work landed as a lump, re-split it: `git reset --soft <base>`, then re-commit by slice with `git add <files>` (or `git add -N` + partial commits), and re-verify each slice builds.
 
-   After each edit, rebuild and re-run:
+   After each edit, rebuild and re-run. Run every suite with `SLANG_RUN_SPIRV_VALIDATION=1`, as CI does: without it, invalid SPIR-V passes. Report SPIR-V tests as passing only from such a run.
 
    ```bash
    cmake --build --preset debug >/dev/null 2>&1 || cmake --build --preset debug
+   export SLANG_RUN_SPIRV_VALIDATION=1
    ./build/Debug/bin/slang-test tests/<area>/test-<issue_number>.slang   # repro must PASS now
    ./build/Debug/bin/slang-test tests/<area>/                            # broader regression check
    ./extras/formatting.sh
