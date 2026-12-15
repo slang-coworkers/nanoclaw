@@ -108,8 +108,8 @@ other pull replaces this one, whatever a memory runbook says: a pull with its ow
 outbounds misses a turn that failed after the cache was built, so its scan reads that chain as
 waiting on a human while the gate's scan, correctly, reads it as a failed turn to nudge.
 
-The output `scan-out.json` contains `{rows, summary, state}` — read `rows` for the board, write
-`state` back to `memory/supervisor-state.json`. Keep `payload.json`: Step 3 records declined nudges
+The output `scan-out.json` contains `{rows, postmortems, summary, state}` — read `rows` for the
+board, write `state` back to `memory/supervisor-state.json`. Keep `payload.json`: Step 3 records declined nudges
 in it and scans again. Closed issues appear with minimal data (`issue_open: false`) so scan.py can
 archive them; active issues get full PR/comments/outbound.
 Report **total** (all chains) and **active** (open issues) counts in the board header.
@@ -330,11 +330,11 @@ chain is a full row in `reports/issue-chain-tracker.md`; collapsing happens only
 ### 7. Superseded-PR postmortem
 
 Our work is superseded when a PR that is not ours closes the issue, or when our PR closes unmerged
-while another PR, open or merged, names the issue. Run the postmortem once per chain. Write the
-lesson from the maintainer's own words, send it to each coworker on the chain for its own memory,
-retire a shared learning that misled the chain, and raise a rule that three postmortems share to the
-operator. A superseded PR is never a match or a draw. Steps: reference.md → *Superseded-PR
-postmortem*. Skip our own merged PRs and `not_planned` closes without a PR.
+while another PR, open or merged, names the issue. scan.py lists these chains in `postmortems`; run
+the postmortem once for each. Write the lesson from the maintainer's own words, send it to each
+coworker on the chain for its own memory, retire a shared learning that misled the chain, and raise
+a rule that three postmortems share to the operator. A superseded PR is never a match or a draw.
+Steps: reference.md → *Superseded-PR postmortem*.
 
 ### 8. Worktree GC check
 

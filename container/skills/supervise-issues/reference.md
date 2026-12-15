@@ -238,26 +238,12 @@ via `ask_user_question(timeout: 0)`: post on coworker's behalf / close anyway / 
 
 ## Superseded-PR postmortem (Step 7)
 
-Detect, every tick. Trigger 1: a PR that is not ours closed the issue. Trigger 2: our PR is
-`CLOSED` unmerged (`lastPrState` in scan.py's `state`) while another PR, open or merged, names the
-issue with `Fixes`/`Closes`; the issue can still be open. `closedByPullRequestsReferences` lists the
-open and merged PRs that close the issue, not the closed-unmerged ones (`timelineItems` is NOT a
-valid `gh issue view` field).
-
-```bash
-# Trigger 2 candidates: live chains whose PR closed unmerged, with no postmortem yet.
-jq -r '.state | to_entries[] | select(.key | startswith("gh-issue-"))
-  | select(.value.lastPrState == "CLOSED" and (.value.postmortem.done | not)) | .key' scan-out.json
-gh issue view <num> --repo <owner>/<repo> \
-  --json state,stateReason,closedByPullRequestsReferences \
-  --jq '{state, stateReason, closers: [.closedByPullRequestsReferences[].number]}'
-# closers contains a PR != ours → postmortem. closers == [ours] or empty → no postmortem.
-```
-
-Fires once per chain (gate on `supervisor-state.json` `postmortem.done`). Skip our own merged PRs and
-`not_planned` closes without a PR (maintainer wontfix — note and close normally). The maintainer
-chose the other PR, so the learning, the board and the state never record a superseded PR as a match
-or a draw.
+Detect: run the postmortem for each entry in scan.py's `postmortems` (`scan-out.json`). scan.py
+decides from fresh pull data: a PR that is not ours closed the issue, or our PR closed unmerged
+while another PR, open or merged, names the issue. It skips our merged PRs, chains superseded before
+`POSTMORTEM_SINCE`, and chains with `postmortem.done`. Each entry gives `pr` (ours, or null) and
+`superseded_by`. The hourly gate wakes a tick for a new entry. The maintainer chose the other PR, so
+the learning, the board and the state never record a superseded PR as a match or a draw.
 
 1. **Quote the maintainer and name the rule.** Read the maintainer's reviews and comments on both
    PRs and on the issue (`gh pr view <n> --repo <owner>/<repo> --comments`,
@@ -284,9 +270,10 @@ or a draw.
    `cd /workspace/shared && WIKI_KB_ROOT=/workspace/shared python3 .learnings_wiki.py retire <old-stem> <new-stem> "<reason>"`
 5. **Close our draft with a pointer** if it is still open, linking the learning + superseding PR:
    `gh pr close <ours> --repo <owner>/<repo> --comment "Superseded by #<theirs> … Postmortem captured as <title>."`
-6. **Record** `postmortem = {done, supersededByPr, learningTitle, at}`. A closed issue's chain is
-   dropped. While the issue is open, record the disposition `stood-down: external-PR — superseded by
-   #<theirs>` (SKILL.md Step 3), so the fixer is not nudged to replace a PR that is gone.
+6. **Record** `postmortem = {done, supersededByPr, learningTitle, at}` on the chain's state entry;
+   scan.py keeps it when it archives a closed issue's chain. While the issue is open, record the
+   disposition `stood-down: external-PR — superseded by #<theirs>` (SKILL.md Step 3), so the fixer
+   is not nudged to replace a PR that is gone.
 
 ## Hourly gate (Scheduling)
 
