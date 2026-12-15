@@ -6,15 +6,45 @@ For architectural context — spines, workflows, overlays, traits, bindings (the
 
 | Branch | Scope | Total merged |
 |---|---|---:|
-| `nv-main` | Host process, composer, base spines/workflows, CI | 958 |
-| `nv-dashboard` | Pixel Office dashboard (standalone) | 339 |
-| `nv-slang` | slang project spine, skills, workflows | 244 |
-| `nv-slangpy` | slangpy project spine, skills, workflows | 152 |
-| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 128 |
+| `nv-main` | Host process, composer, base spines/workflows, CI | 974 |
+| `nv-dashboard` | Pixel Office dashboard (standalone) | 340 |
+| `nv-slang` | slang project spine, skills, workflows | 249 |
+| `nv-slangpy` | slangpy project spine, skills, workflows | 153 |
+| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 129 |
 
 Cap: ≤10 bullets per branch per day; on busy days, related PRs are grouped or remaining ones are summarized as a tail line. Entry shape: `**#NNN** title`. Today's section uses richer bullets with one-line context per PR. Dates in Asia/Kolkata (IST), newest first.
 
 <!-- BEGIN AUTO -->
+
+## 📅 2026-12-15
+
+### nv-main (16 PRs)
+- **#2780** `Review rounds stop on open findings, not on a fixed cap`
+- **#2782** `Remove the CodeRabbit request from the PR hook`
+- **#2783** `eval-sandbox: base-only reads for fix trials; allow trial repos, deny the retired fork`
+- **#2784** `Run each fixer trial in its own trial repository`
+- **#2785** `Bind each fix trial to its own repository, session folder and NanoClaw tools`
+- **#2786** `Turn web and code search off in fix trials`
+- **#2787** `Keep only the seed in a fix-trial group's workspace`
+- **#2788** `Show the agent whether its critique round counted`
+- **#2790** `Keep the task's state when a background command ends`
+_+7 more: #2779, #2777, #2776, #2773, #2771, #2769, #2761_
+
+### nv-dashboard (1 PRs)
+- **#2763** `Sync nv-dashboard with upstream/main`
+
+### nv-slang (5 PRs)
+- **#2764** `Sync nv-slang with upstream/main`
+- **#2772** `The reviewer builds its requirements from maintainers and repo rules, not the triage`
+- **#2774** `Fixer re-derives the cause; triage brief is a hypothesis`
+- **#2775** `Validate SPIR-V before claiming SPIR-V tests pass`
+- **#2781** `Reviewer settles every finding; fixer follows the repo's PR rules`
+
+### nv-slangpy (1 PRs)
+- **#2765** `Sync nv-slangpy with upstream/main`
+
+### nv-nanoclaw (1 PRs)
+- **#2766** `Sync nv-nanoclaw with upstream/main`
 
 ## 📅 2026-12-14
 
