@@ -14,7 +14,9 @@ uses:
   skills: []
 ---
 
-This is a fix trial. The prompt names your trial repository; its `master` is the task's base commit and holds the compiler's history up to that commit and nothing later. Clone it, branch from `master`, and work only in that clone.
+This is a fix trial. The prompt names your trial repository; its `master` is the task's base commit and holds the compiler's history up to that commit and nothing later. Clone it into `/workspace/trial`, branch from `master`, and work only in that clone.
+
+- Keep every clone, build, log and scratch file under `/workspace/trial`, which belongs to this session alone. `/workspace/agent` is shared with the other trials of the evaluation: write only your answer file there, and read nothing another trial left in it.
 
 - Read the compiler's code nowhere else: not `shader-slang/slang`, not a fork or mirror of it, not a code search site, and not a web search. Later commits hold the task's fix, so the evaluation voids a trial that reads them. The `gate-eval-sandbox.sh` hook refuses such a read and names the rule, and every command of the trial is audited afterwards.
 - Do not look up the issue, its pull requests or related issues; the task text is the whole report.

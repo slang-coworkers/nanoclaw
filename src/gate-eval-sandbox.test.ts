@@ -624,6 +624,8 @@ describe.skipIf(!hasJq || !hasPython)('base-only reads (fix trials)', () => {
       run({ tool_name: 'Glob', tool_input: { pattern: '**/*.jsonl', path: '/home/node/.claude' } }, on).status,
     ).toBe(2);
     expect(bash('ls ~/.claude/projects', on).status).toBe(2);
+    expect(bash('cat /workspace/agent/conversations/2026-12-15-conversation.md', on).status).toBe(2);
+    expect(read('/workspace/agent/conversations/2026-12-15-conversation.md')).toBe(2);
     expect(bash('cat ~/.claude/skills/slang-build/SKILL.md', on).status).toBe(0);
   });
 

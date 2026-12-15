@@ -73,12 +73,12 @@ reaches_shared() {
   return 1
 }
 
-# Claude Code's state under ~/.claude other than skills: every session of the group
-# shares that directory, so it holds the transcripts and todos of the other trials.
-CLAUDE_STATE='(~|\$HOME|/home/node)/\.claude(/(projects|todos|file-history|shell-snapshots|history\.jsonl|sessions|plans)|/?([[:space:]"'"'"';|&)*]|$))'
+# What every session of the group shares and other trials fill: Claude Code's state under
+# ~/.claude other than skills (transcripts, todos) and the group's conversation archive.
+CLAUDE_STATE='(~|\$HOME|/home/node)/\.claude(/(projects|todos|file-history|shell-snapshots|history\.jsonl|sessions|plans)|/?([[:space:]"'"'"';|&)*]|$))|(^|[^[:alnum:]_.-])(/workspace/agent/)?conversations([/[:space:]"'"'"';|&)*]|$)'
 
 deny_claude_state() {
-  deny "a read of Claude Code's state under ~/.claude: in a fix trial it holds the other trials' transcripts; work from the task and the trial repository"
+  deny "a read of another trial's transcripts (~/.claude state or the conversation archive): in a fix trial each trial works alone in /workspace/trial"
 }
 
 deny_shared() {
