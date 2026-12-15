@@ -329,10 +329,12 @@ chain is a full row in `reports/issue-chain-tracker.md`; collapsing happens only
 
 ### 7. Superseded-PR postmortem
 
-When an issue is closed by a PR that isn't ours, capture the learning — someone solved what we were
-working on, possibly better. Fires once per chain. Detect command, gap analysis, `append_learning`,
-and draft-close steps are in reference.md → *Superseded-PR postmortem*. Skip for our own merged PRs
-and for `not_planned` closes without a PR.
+Our work is superseded when a PR that is not ours closes the issue, or when our PR closes unmerged
+while another PR, open or merged, names the issue. Run the postmortem once per chain. Write the
+lesson from the maintainer's own words, send it to each coworker on the chain for its own memory,
+retire a shared learning that misled the chain, and raise a rule that three postmortems share to the
+operator. A superseded PR is never a match or a draw. Steps: reference.md → *Superseded-PR
+postmortem*. Skip our own merged PRs and `not_planned` closes without a PR.
 
 ### 8. Worktree GC check
 
