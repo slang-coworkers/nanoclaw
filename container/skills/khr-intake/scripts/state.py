@@ -43,7 +43,9 @@ The stalled-job watchdog (``watchdog.py``) keeps its own columns on an
 
 | column | meaning |
 |---|---|
-| ``resume_count`` | resume lines reserved for the job (an uncertain send counts) |
+| ``resume_count`` | resume lines reserved for the job (an uncertain send counts), of both kinds |
+| ``model_waits`` | of those, the ones sent after a turn ended on a temporary model failure (``maxModelWaits``); the rest count against ``maxResumes`` |
+| ``resume_kind`` | the latest resume's kind: ``stall`` or ``model`` |
 | ``resume_token`` | the injection id of the latest resume line |
 | ``resume_at`` | when the latest resume was reserved |
 | ``resume_state`` | ``intent`` (reserved, send not settled), ``confirmed``, ``uncertain`` or ``not-sent`` |
@@ -94,6 +96,8 @@ CREATE TABLE IF NOT EXISTS requests (
   resume_at TEXT,
   resume_state TEXT,
   resume_uncertain INTEGER NOT NULL DEFAULT 0,
+  model_waits INTEGER NOT NULL DEFAULT 0,
+  resume_kind TEXT,
   stalled_at TEXT,
   stall_reply_state TEXT,
   first_seen TEXT NOT NULL,
@@ -229,6 +233,8 @@ class Store:
             ("requests", "resume_at", "TEXT"),
             ("requests", "resume_state", "TEXT"),
             ("requests", "resume_uncertain", "INTEGER NOT NULL DEFAULT 0"),
+            ("requests", "model_waits", "INTEGER NOT NULL DEFAULT 0"),
+            ("requests", "resume_kind", "TEXT"),
             ("requests", "stalled_at", "TEXT"),
             ("requests", "stall_reply_state", "TEXT"),
             ("snapshot_progress", "previous_ids", "TEXT"),
@@ -461,7 +467,7 @@ class Store:
     def has_watch_columns(self) -> bool:
         """False for a read-only open of a state file older than the watchdog."""
         have = {r[1] for r in self.db.execute("PRAGMA table_info(requests)")}
-        return {"stalled_at", "resume_uncertain"} <= have
+        return {"stalled_at", "resume_uncertain", "model_waits"} <= have
 
     def watch_rows(self) -> list[sqlite3.Row]:
         """Injected live jobs the watchdog has not given up on, oldest first."""
@@ -472,21 +478,31 @@ class Store:
         ).fetchall()
 
     def reserve_resume(
-        self, project_id: int, note_id: int, token: str, at: str, expect: int
+        self,
+        project_id: int,
+        note_id: int,
+        token: str,
+        at: str,
+        expect: int,
+        kind: str = "stall",
     ) -> bool:
         """Reserve the next resume (state ``intent``) before anything is sent.
 
         ``expect`` is the ``resume_count`` the caller read: a row that moved on
         since (another resume, a stall) is not touched, and False is returned.
+        ``kind`` is ``stall`` or ``model`` (also counted in ``model_waits``).
         """
+        if kind not in ("stall", "model"):
+            raise ValueError(f"bad resume kind {kind!r}")
         with self.tx():
             cur = self.db.execute(
                 "UPDATE requests SET resume_count = resume_count + 1, "
+                "model_waits = model_waits + ?, resume_kind = ?, "
                 "resume_token = ?, resume_at = ?, resume_state = 'intent' "
                 "WHERE project_id = ? AND note_id = ? AND status = 'injected' "
                 "AND stalled_at IS NULL AND resume_count = ? "
                 "AND (resume_state IS NULL OR resume_state != 'intent')",
-                (token, at, project_id, note_id, expect),
+                (1 if kind == "model" else 0, kind, token, at, project_id, note_id, expect),
             )
             return cur.rowcount == 1
 
@@ -501,9 +517,11 @@ class Store:
             self.db.execute(
                 "UPDATE requests SET resume_state = ?, "
                 "resume_count = resume_count - ?, "
+                "model_waits = model_waits - "
+                "(CASE WHEN resume_kind = 'model' THEN ? ELSE 0 END), "
                 "resume_uncertain = resume_uncertain + ? "
                 "WHERE project_id = ? AND note_id = ? AND resume_state = 'intent'",
-                (state, back, unsure, project_id, note_id),
+                (state, back, back, unsure, project_id, note_id),
             )
 
     def mark_stalled(self, project_id: int, note_id: int, at: str, reply: bool) -> bool:
@@ -537,7 +555,8 @@ class Store:
             return {}
         rows = self.db.execute(
             "SELECT project_id, note_id, job_id, resume_count, resume_uncertain, "
-            "stalled_at, stall_reply_state FROM requests WHERE origin = 'intake' "
+            "model_waits, stalled_at, stall_reply_state FROM requests "
+            "WHERE origin = 'intake' "
             "AND (resume_count > 0 OR stalled_at IS NOT NULL) "
             "ORDER BY project_id, note_id"
         ).fetchall()
@@ -545,6 +564,7 @@ class Store:
             "resumedJobs": sum(1 for r in rows if r["resume_count"] > 0),
             "resumes": sum(r["resume_count"] for r in rows),
             "resumesUncertain": sum(r["resume_uncertain"] for r in rows),
+            "modelWaits": sum(r["model_waits"] for r in rows),
             "stalled": [
                 {
                     "project_id": r["project_id"],
