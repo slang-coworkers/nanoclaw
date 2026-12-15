@@ -11,7 +11,8 @@ One row per situation; the action column is the whole rule. Named formats are in
 | Cannot reproduce | Stop; never guess the fix. | Role report, `Status: blocked — cannot reproduce`. | yes |
 | Review round 1 | Apply the edits, re-verify, re-request review. | `[Fix Review Request]` | yes |
 | Review round 2 | Apply the edits, re-verify, re-request review (last round). | `[Fix Review Request]` | yes |
-| Still `REQUEST_CHANGES` after round 2 | Ship the better diff; list the unresolved findings. | Role report, unresolved findings under `Review`. | no |
+| Still `REQUEST_CHANGES` after round 2, no finding against the approach | Ship the better diff; list the unresolved findings. | Role report, unresolved findings under `Review`. | no |
+| Still `REQUEST_CHANGES` after round 2 with a finding against the approach (the fix sits at the wrong layer; the cause is elsewhere) | Do not ship. Post the finding and the alternative on the PR; ask a maintainer to choose. A follow-up is not an answer. | PR comment; role report, `Status: blocked — approach`. | yes |
 | Peer collision on the same target (`active-work/<target>` sentinel < 30 min old) | Relay the new context to parent and stand down. | `Collision on <target>: active session exists; relaying new context.` | yes |
 | Status-echo inbound (ack, emoji, "ending turn") | Send nothing. | — | yes |
 | Human comment on a closed chain | Re-open per Chain communication: substantive → dispatch on the canonical thread; thanks/ack → positive `[Resolution]`. | GitHub 5-bullet | per that rule |
