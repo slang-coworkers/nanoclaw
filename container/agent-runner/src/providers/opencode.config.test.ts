@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from 'bun:test';
 
-import { buildOpenCodeConfig, resolveOpenCodePromptModel } from './opencode-config.js';
+import { buildOpenCodeConfig, resolveOpenCodeExecutionPolicy, resolveOpenCodePromptModel } from './opencode-config.js';
 
 const ENV_KEYS = [
   'OPENCODE_PROVIDER',
@@ -454,5 +454,16 @@ describe('provider-owned endpoint defaults', () => {
     expect(entry.models).toMatchObject({
       test: { limit: { context: 32768, output: 4096 }, options: { reasoningEffort: 'high' } },
     });
+  });
+});
+
+describe('resolveOpenCodeExecutionPolicy', () => {
+  it('leaves a fix trial without web or code search, and every other session with both', () => {
+    const trial = resolveOpenCodeExecutionPolicy({ EVAL_BASE_ONLY: '1' });
+    expect([trial.websearch, trial.codesearch, trial.webfetch]).toEqual(['deny', 'deny', 'allow']);
+    for (const env of [{}, { EVAL_BASE_ONLY: '0' }]) {
+      const policy = resolveOpenCodeExecutionPolicy(env);
+      expect([policy.websearch, policy.codesearch]).toEqual(['allow', 'allow']);
+    }
   });
 });

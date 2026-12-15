@@ -779,6 +779,30 @@ describe('long public comments need a reviewed body file', () => {
     expect(r.stderr).toContain('cannot be resolved');
   });
 
+  it('the default line is 500 bytes: a 600-byte comment is denied, a one-line ack is not', () => {
+    fs.writeFileSync(stateFile, JSON.stringify({ critique_rounds: 0 }));
+    const note = 'Superseded by the merged PR; closing this one. '.repeat(13); // ~600 bytes
+    expect(run(bash(`gh issue comment 1 --body "${note}"`)).status).toBe(2);
+    expect(run(bash('gh pr comment 5 --body "On it — rebasing onto master now; will push shortly."')).status).toBe(0);
+  });
+
+  it('a status comment with a Verdict field needs the review at any size', () => {
+    // A status comment trimmed under the line keeps its review: the verdict
+    // field, not the byte count, marks it.
+    const status = path.join(tmpRoot, 'status.md');
+    fs.writeFileSync(status, '**Status:** Closed — superseded.\n**Verdict:** Fixed by the other PR.\n');
+    fs.writeFileSync(stateFile, JSON.stringify({ critique_rounds: 0 }));
+    const cmd = `gh api -X PATCH repos/o/r/issues/comments/987 -F body=@${status}`;
+    const denied = run(bash(cmd));
+    expect(denied.status).toBe(2);
+    expect(denied.stderr).toContain('is not among the files an OUTPUT_REVIEW attested');
+    expect(run(bash('gh issue comment 1 --body "**Status:** closed\n- **Verdict:** fixed upstream"')).status).toBe(2);
+    reviewed(status);
+    expect(run(bash(cmd)).status).toBe(0);
+    // A mid-sentence mention is not a verdict field.
+    expect(run(bash('gh issue comment 1 --body "Thanks — the verdict: is yours."')).status).toBe(0);
+  });
+
   it('CRITIQUE_COMMENT_GATE=0 disables the check; CRITIQUE_COMMENT_MIN_CHARS moves the line', () => {
     const cmd = `gh issue comment 1 --body "${LONG}"`;
     expect(run(bash(cmd), { CRITIQUE_COMMENT_GATE: '0' }).status).toBe(0);
@@ -794,7 +818,7 @@ describe('long public comments need a reviewed body file', () => {
     fs.writeFileSync(stateFile, JSON.stringify({ critique_rounds: 0, critique_gate_denials: 3 }));
     const r = run(bash(`gh issue comment 1 --body "${LONG}"`));
     expect(r.status).toBe(2);
-    expect(r.stderr).toContain('does not\ncount toward');
+    expect(r.stderr).toContain('does not count toward');
     expect(readState().critique_gate_denials).toBe(3);
     expect(fs.existsSync(path.join(tmpRoot, 'critique-escalation.json'))).toBe(false);
   });

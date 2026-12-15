@@ -32,7 +32,10 @@ function log(msg: string): void {
  * Run track-critique.sh for one successful codex call, with the payload a
  * Claude Code PostToolUse hook gets: the tool's arguments, and the bridge's
  * structured result (`{threadId, content}`) as a JSON string, which the script
- * parses for the verdict and the thread's stage.
+ * parses for the verdict and the thread's stage. Return the script's message
+ * to the agent ("Critique round N recorded ..." or "Critique round NOT
+ * recorded: <why>"), which as a hook reached the model as additional context;
+ * the bridge appends it to the call's result.
  *
  * The host sets CRITIQUE_GATE_ACTIVE (to 0 or 1) exactly for a group with the
  * critique overlay, where it used to register the hook; without it nothing is
@@ -44,8 +47,8 @@ export async function recordCritiqueRound(
   result: { threadId: string; text: string },
   env: NodeJS.ProcessEnv = process.env,
   callId?: string,
-): Promise<void> {
-  await runRecorder(
+): Promise<string | undefined> {
+  return runRecorder(
     {
       hook_event_name: 'PostToolUse',
       tool_name: `mcp__codex__${tool}`,
@@ -82,12 +85,17 @@ export async function recordCritiqueAttempt(
   );
 }
 
-async function runRecorder(payload: Record<string, unknown>, env: NodeJS.ProcessEnv): Promise<void> {
-  if (env.CRITIQUE_GATE_ACTIVE === undefined) return;
+async function runRecorder(payload: Record<string, unknown>, env: NodeJS.ProcessEnv): Promise<string | undefined> {
+  if (env.CRITIQUE_GATE_ACTIVE === undefined) return undefined;
   const script = path.join(hooksDir(env), RECORD_SCRIPT);
   if (!fs.existsSync(script)) {
     log(`ERROR ${script} is missing; critique ${String(payload.hook_event_name)} not recorded`);
-    return;
+    return undefined;
   }
-  await runHookCommand({ command: `bash ${JSON.stringify(script)}`, timeout: RECORD_TIMEOUT_S }, payload, env);
+  const outcome = await runHookCommand(
+    { command: `bash ${JSON.stringify(script)}`, timeout: RECORD_TIMEOUT_S },
+    payload,
+    env,
+  );
+  return outcome.context;
 }
