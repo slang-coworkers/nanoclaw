@@ -14,6 +14,7 @@ import {
   canonicalToolArgs,
   codexToolFor,
   codexToolResult,
+  unknownToolArgs,
   configToOverrides,
   criticModel,
   CANCELLED,
@@ -116,6 +117,18 @@ describe('canonicalToolArgs', () => {
   it('maps codex-reply arguments too', () => {
     const replyProps = CODEX_REPLY_TOOL.inputSchema.properties as Record<string, unknown>;
     expect(canonicalToolArgs({ threadid: 't', prompt: 'p' }, replyProps)).toEqual({ threadId: 't', prompt: 'p' });
+  });
+});
+
+describe('unknownToolArgs', () => {
+  const props = CODEX_TOOL.inputSchema.properties as Record<string, unknown>;
+  it('names the arguments no schema property matches, after the OpenCode mapping', () => {
+    const args = canonicalToolArgs(
+      { prompt: 'p', developerinstructions: 'd', developer: 'x', approval: 'never' },
+      props,
+    );
+    expect(unknownToolArgs(args, props)).toEqual(['developer', 'approval']);
+    expect(unknownToolArgs(canonicalToolArgs({ prompt: 'p', approvalpolicy: 'never' }, props), props)).toEqual([]);
   });
 });
 
@@ -355,6 +368,19 @@ describe('codex MCP bridge over stdio', () => {
     expect(r.content[0].text).toContain('prompt');
   });
 
+  it('rejects an argument the schema does not name, and lists the ones it does', async () => {
+    const r = (await client.callTool({
+      name: 'codex',
+      arguments: { prompt: 'p', developer: 'You are a reviewer' },
+    })) as {
+      isError?: boolean;
+      content: Array<{ text: string }>;
+    };
+    expect(r.isError).toBe(true);
+    expect(r.content[0].text).toContain('unknown argument developer;');
+    expect(r.content[0].text).toContain('developer-instructions');
+  });
+
   // On prod a critic spawned a sub-agent to recall prior learnings. The
   // sub-agent's turn ended first, on its own thread, and the bridge returned its
   // "Recall complete …" message as the critique verdict, minutes before the
@@ -536,6 +562,11 @@ describe('codexToolResult', () => {
       structuredContent: { threadId: 't-9', content: '### Verdict\napprove' },
     });
     expect(threadIdNote('t-9')).toContain('t-9');
+  });
+  it("adds the critique recorder's answer as a third text item and a structured field", () => {
+    const r = codexToolResult({ threadId: 't-9', text: 'v' }, 'Critique round NOT recorded: no reviewer block');
+    expect(r.content[2]).toEqual({ type: 'text', text: 'Critique round NOT recorded: no reviewer block' });
+    expect(r.structuredContent.critiqueRecord).toBe('Critique round NOT recorded: no reviewer block');
   });
 });
 
