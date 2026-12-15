@@ -146,8 +146,8 @@ describe('composed-document byte parity', () => {
       //
       // Moved a fourteenth time when the Decision table split its post-round-2 row:
       // a finding against the approach does not ship at the round cap.
-      'base-common': '2df8fa8d126cd3c1',
-      'base-common.persona': '6091ca2051504f2f',
+      'base-common': '4a60eabf22f0a597',
+      'base-common.persona': '0d5a8be4460a0f9f',
       // `main`/`main.persona` are absent by design, not omission: their bytes depend
       // on sibling-branch skills under CI's composed-state merge (header). The
       // standalone values the content phase produced — a107cc5eae0f5a3b and
@@ -155,8 +155,8 @@ describe('composed-document byte parity', () => {
       // the emitted `Connecting external accounts` section — are
       // preserved as the goldens on disk and asserted by `anchor-retarget.test.ts`,
       // which compares golden to golden and so holds in both states.
-      default: '8ee227d48d1b7213',
-      'default.persona': 'c7836d386cf8cab7',
+      default: '3abe4e3fe553cc9b',
+      'default.persona': 'f4cd81af96515919',
     };
 
     const actual: Record<string, string> = {};

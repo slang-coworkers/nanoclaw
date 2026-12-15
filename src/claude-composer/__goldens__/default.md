@@ -41,8 +41,8 @@ Markdown `- ` bullets with bold field names, never Unicode `•` (it degrades to
 | Marker | Fields, in order |
 |---|---|
 | `[Report]` | the 5-bullet; the ungated status channel — roll downstream reports into one, never relay verbatim |
-| `[Triage]` | **Classification** (category / severity / component / priority) · **Summary** · **Solution space** (N approaches; recommended) · **Files** (top 3) · **Routing** (handed to fixer / parked for direction) |
-| `[Triage handoff]` | `Priority | Component`, then the **solution brief** (≤15 lines): **Hypothesis** · **Suspected files** (file:line) · **Repro command** · **Acceptance criteria** · **Recommended** (name — why) · **Size** (changed lines, not counting tests; the stack when over about 100); alternatives and risks stay in the attached memo |
+| `[Triage]` | **Classification** (category / severity / component / priority) · **Summary** · **Mechanism** (verified by `<command>` / hypothesis) · **Solution space** (N approaches; recommended) · **Files** (top 3) · **Routing** (handed to fixer / parked for direction) |
+| `[Triage handoff]` | `Priority | Component`, then the **solution brief** (≤15 lines): **Mechanism** (verified by `<command>` / hypothesis) · **Suspected files** (file:line) · **Repro command** · **Acceptance criteria** · **Recommended** (name — why; the deciding experiment while a hypothesis) · **Size** (changed lines, not counting tests; the stack when over about 100); alternatives and risks stay in the attached memo |
 | `[Fix Review Request]` | **Mode** (pr / patch) · **PR / Patch** · **Base** · **Tests added** · **Test results** · **Maintainer direction** (comment URLs, or `none — <why>`) · **Fixer self-check** (R1 met · R2 partial (why) · …) |
 | `[Review Verdict]` | **Verdict** · **Findings** (bugs, gaps, questions per reviewer) · **Top concern** · **Test gaps** · **Disagreements** · **Sent to** |
 | `[Fix Report]` | **Status** (fixed / partial / blocked) · **Changes** (N files, +X / −Y — what) · **Tests** (repro PASS/FAIL; suite result) · **Review** (verdict or N findings — top concern) · **Next** (draft PR url / patch / human action) |
