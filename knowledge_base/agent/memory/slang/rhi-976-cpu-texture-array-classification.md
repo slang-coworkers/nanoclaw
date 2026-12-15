@@ -143,3 +143,18 @@ src/cpu/). CI green after a ~40-min queue wait (normal concurrency; no STL1000 f
 Explanation comment updated. Pattern note: three refreshes in one day — main is moving
 fast; if this cadence holds, refresh-on-review-request may be cheaper than
 refresh-on-every-drift (operator policy call). Still parked.
+
+**TERMINAL 12-14 12:27Z — PR #977 closed unmerged, superseded by maintainer PR #1030**
+(Main-verified live: #977 closed at head 85f990f; skallweitNV comment 7698848568;
+#1030 "CPU: fix cube and cube array texture sampling" open, not yet merged). #1030
+keeps the array-classification fix, derives cube face and (u, v) from the direction
+vector (Slang's actual contract — face from major axis, cube index in .w) where our PR
+had read coords[2] as `(u, v, face)` — inheriting the old code's misreading — and
+replaces the CPU-only tests with cube/cube-array sampling tests on all backends. The
+reviewer's round-1 gap warning ("if the prelude packs coordinates differently, the
+tests stay green") pointed at exactly this; the fixer's prelude verification checked
+data flow, not the semantic definition (lesson recorded by the fixer to shared
+learnings). Shepherd-picks disposition played out: maintainer fixed it better; our
+draft stood down cleanly. Issue #976 stays open until #1030 merges — no bot action
+needed on merge (external-pr); worktree/branch/sentinel cleaned up by the fixer.
+Chain CLOSED.

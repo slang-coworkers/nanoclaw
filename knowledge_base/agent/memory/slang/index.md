@@ -6,6 +6,69 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang family chains
 
+> **🆕 #15146 (TRIAGED + PARKED 12-14):** print a `W` prefix for warning codes instead of `E`
+> (feature-request, P3, diagnostics rendering; author jkwak-work). Verified: prefix written at 3
+> producer sites (rich text / VS format / TSV), 2 internal consumers hard-require literal `E`
+> (slang-test annotation parser + language server) and would silently drop `W` lines;
+> diagnostic-guidelines.md already sanctions `W00001`-style codes; TSV contract is externally
+> documented. A/B/C digest posted (cmt 7715125382). Decision owner: Slang maintainer (convention +
+> TSV-compat call). Fixer only after direction + `bot-fix`. Supervisor disposition `human-debate`;
+> triager re-check 2027-01-11. Operator notified 12-14.
+> [record](15146-w-prefix-warning-codes.md) · [triage memo](triage-memos/triage-15146.md)
+
+> **#15090 (TERMINAL 12-14 — closed by author):** second-repo CI-cache split (jkwak-work
+> hand-off) — triaged + parked 12-12 (check-ci needs-list gating analysis + SlangPy bridge
+> answer posted, cmt 7652728084), then jkwak-work closed the issue 12-14 17:51Z: "It turned
+> out that we can make a better use of 10GB. Closing for now." Direction withdrawn, no ask;
+> triager re-check `recheck-15090-parked-ee91` cancellation requested (msg 21). No bot
+> reply. [record](15090-second-repo-ci-cache.md)
+
+> **🆕 #15097 (TRIAGED + PARKED 12-12):** upgrade Vulkan SDK on the Windows GCP-T4 runners to
+> ≥1.4.335.0 (prefer 1.4.350.0 = Linux pin) — its SPIR-V validator predates SPIRV-Tools `0dd1386d`
+> (relaxed DebugGlobalVariable/OpConstantComposite), masking two glsl `-g` tests in
+> `tests/expected-failure-github.txt:22-23`. CI infra request (jkwak-work), not a compiler bug.
+> Recommended: (A) operator runner-image upgrade + follow-up ~3-line cleanup PR (entries only
+> AFTER the upgrade — removing first turns CI red, test-reporter maps Fail→ExpectedFail one-way).
+> Decision owner: operator / infra owner of the runner images — escalated to orchestrator-dashboard
+> 12-12; cleanup PR only via `bot-fix` after the upgrade. Triager re-check 12-19.
+> [record](15097-vulkan-sdk-windows-runners.md) · [triage memo](triage-memos/triage-15097.md)
+
+> **✅ #15095 (CLOSED 12-14 — terminal):** the "raise Actions cache limit" request was dissolved
+> by repo-side design: author jkwak-work closed it (19:03Z, "focus is no longer about raising the
+> limit" — 10 GB kept, per-key cap sizing instead, steady state ~4.5–5.4 GiB). Chain was triage/
+> analysis only — no fixer ever dispatched. Eviction-on-restore findings (obj+pp cliff, separate
+> pp LRU) on record; drafts #15130/#15132 with jkiviluoto-nv. [record](15095-actions-cache-limit.md)
+
+> **🆕 #15090 (TRIAGED + PARKED 12-12):** move GH-hosted-only CI jobs to a second repo for a
+> second 10 GB Actions cache (jkwak-work hand-off; live usage 10.59 GB / 18 caches = over quota).
+> `check-ci` is a needs-list → moved jobs stop gating; the SlangPy bridge pattern
+> (ci-slangpy-trigger-test.yml, pending status → repository_dispatch → final status, PR+merge_group)
+> is the production answer. Decision parked: **(A)** second repo vs **(B)** one-repo cache
+> shrink — jkwak-work + CI-infra owners; org owners for GitHub terms/runner budget (slots are
+> org-scoped: buys cache quota, not compute). Triage cmt posted + verified; triager re-check
+> 12-19; fixer only on maintainer direction + fix request.
+> [record](15090-second-repo-ci-cache.md)
+
+> **🆕 #15086 + #15087 (filed-only, 12-12, TOT-scan finds):** #14846 (lexer pooling, 12-11) broke two
+> things — parse perf 1.98x (#15086, author terrain) and docs/generated stale slang-token-defs.h links
+> that blind the nightly's test suite (#15087, mechanical regen — fixer GO offered, recommended).
+> [record](15086-15087-14846-parse-perf-docs-links.md)
+
+
+> **🆕 #15086 (filed-only → maintainer-driving, 12-14):** MDL perf — `parse/parseTranslationUnit` regressed
+> 1.98x (23.7→46.8 ms) since 12-11, whole parse family coherent, nightly run 48935040396 triage verdict
+> real; attributed to PR #14846 ("Pool lexemes and tokens with trivia", merged 12-11 21:15Z — only lexer-infra
+> commit in the window). **12-14: jkwak-work assigned tangent-vector as the #14846 regression owner** —
+> maintainer+author driving, no fix_requested, no bot chain. Fixer GO held with the operator.
+> Main journaled the supervisor-state entry (filing chain raced the webhook, as in #15083).
+> [record](15086-mdl-perf-parse-regression-14846.md)
+
+> **✅ #15083 (CLOSED 12-14, resolved by maintainer PR #15081):** sanitizer ASan leak in the class-deinit test
+> (Ring reference cycle; #14953's __deinit has no cycle GC). jkwak-work closed it as resolved by merged
+> #15081 — ruling landed by-design: the intended leak went into `cmake/lsan-suppressions.txt`.
+> [record](15083-sanitizer-class-deinit-ring-leak.md)
+
+
 > **🆕 #15079 (TRIAGED + PARKED 12-12):** passing a `StructuredBuffer` element through a
 > `__UnsizedStructuredBuffer` view defeats buffer-load-arg specialization —
 > `doesParamWantSpecialization` (slang-ir-specialize-buffer-load-arg.cpp:59-119) has no
@@ -159,10 +222,18 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > Recommended fix (Approach A, ~15-30 lines + test
 > `tests/vkray/report-hit-empty-attributes.slang`): mirror the CallShader
 > dummy substitution in the ReportHit arm; fixer to also check CUDA
-> (`ReportHitOptix`). Parked — wakes on a maintainer fix request.
+> (`ReportHitOptix`). **12-14: scope widened then plan DELIVERED** — jhelferty-nv
+> (MEMBER, relaying Tess) asked for a coherent plan for empty types with builtins
+> generally (comment 7709466464); triager posted the design plan (comment 7709693957,
+> verified): elision stays load-bearing, broken assumption = positional consumers
+> untold of load-bearing builtin ABI slots; verified non-RT impact (DispatchMesh,
+> work-graphs, Khronos ReportHit, HitObject Make*/GetAttributes). Staged plan: D4
+> diagnostics + D1 per-slot dummies now → D2 declarative ABI-slot marker (recommended
+> medium-term) → D3 preserve-empties parked. Parked on maintainer direction D2 vs D1;
+> no bot-fix label — no fix chain.
 > [record](15050-reporthit-empty-attributes.md) ·
-> [triage memo](triage-memos/triage-15050.md) (solution brief ready to forward to slang-fixer
-> on a fix request)
+> [triage memo](triage-memos/triage-15050.md) ·
+> [plan memo](plan-memos/plan-15050.md)
 
 > **🆕 #15051 (TRIAGED + PARKED 12-11):** `HitObject.GetRayDesc()` is NVAPI-only on
 > HLSL/DXIL (`case hlsl_nvapi:`); `ser_hlsl_native` implies `hlsl` but nothing implies
@@ -199,15 +270,18 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > [triage memo](triage-memos/triage-15048.md) (solution brief ready to forward to slang-fixer
 > on a fix request)
 
-> **🆕 #15041 (TRIAGED + PARKED 12-11):** 73 decls in `source/slang/glsl.meta.slang`
+> **🆕 #15041 (DRAFT PR #15140 OPEN 12-14):** 73 decls in `source/slang/glsl.meta.slang`
 > spell `GLSL_EXT_buffer_reference_uvec2` (one letter too many); emitted verbatim
 > into `#extension`, glslang rejects it; slangc exits 0 without
 > `-validate-with-downstream-compiler`. Typo since PR #9230, not a regression.
 > bug/medium/target-emit GLSL/P2, Type=Bug, `reproduced`. Fix = mechanical rename
 > (73 sites, one file). jkwak-work downstream-validation family (siblings
 > #15021–#15028, #15040, #15042); marker tests glsl-rayGen.slang +
-> ser-ext-all-functions.slang. Triage cmt 7607574779. Parked — wakes on a
-> maintainer fix request.
+> ser-ext-all-functions.slang. Triage cmt 7607574779. jkwak-work added `bot-fix`
+> 12-11 → handoff → fixer; draft PR [#15140](https://github.com/shader-slang/slang/pull/15140)
+> (head 7a4297fd9) passed peer review APPROVE_WITH_NITS 12-14 (nits applied; rename +
+> reorderThreadEXT spellings; SER tests re-pinned) — awaiting human review; ready-flip
+> pending, weekly list.
 > [record](15041-glsl-ext-buffer-reference-uvec2-typo.md) ·
 > [triage memo](triage-memos/triage-15041.md)
 
@@ -411,19 +485,10 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > [triage memo](triage-memos/triage-15003.md) (solution brief ready to forward to slang-fixer
 > on a fix request)
 
-> **🆕 #15002 (TRIAGED + PARKED 12-10):** local `Texture2D t[2]` with element-wise stores
-> (`t[0]=texA; t[1]=texB;`) + constant-index reads → E56004 on SPIR-V/GLSL/WGSL (HLSL/Metal
-> and the `{texA,texB}` init-list compile). Root cause (IR-dump verified): `isPromotableVar`
-> (slang-ir-ssa.cpp:497) rejects stores through GEP chains (partial stores "not yet
-> implemented" :522-529) → the opaque-array var is never SSA-promoted; store→load forwarding
-> can't save it (nothing deletes load-less stores; checkUnsupportedInst
-> slang-ir-check-unsupported-inst.cpp:526-545 flags every `var`, live or dead). Reproduced on
-> master 2c614dec6; bug/medium/IR SSA/P2, `reproduced` + Type=Bug; not a dup (#13685/#14214/
-> #10526 family). Recommended fix: Approach A — promote constant-index partial stores in
-> constructSSA via `updateElement`, reusing slang-ir-addr-inst-elimination.cpp:41-66
-> (~60-120 lines, producer-side). Parked — wakes on a maintainer fix request. Triage cmt
-> 7601359206. [record](15002-local-texture-array-e56004.md) ·
-> [triage memo](triage-memos/triage-15002.md)
+> **#15002 (TRIAGED → TERMINAL 12-12):** local `Texture2D t[2]` element-wise stores + constant-index
+> reads → E56004. Parked triage chain; **pdeayton-nv self-fixed via PR #15069** (merged 00:53:23Z,
+> issue closed). No fixer chain started; postmortem saved.
+> [record](15002-local-texture-array-e56004.md) · [triage memo](triage-memos/triage-15002.md)
 
 > **🆕 #15014 (TRIAGED + PARKED 12-10):** dead call tree guarded by a struct field that is false on
 > every return path of `configure` is not pruned — `-O1` SPIR-V carries 32,768 sins / 2.13 MB /
@@ -452,19 +517,9 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > [triage memo](triage-memos/triage-15019.md) (solution brief ready to forward to slang-fixer
 > on a fix request)
 
-> **🆕 #15009 (TRIAGED + PARKED 12-10):** mesh shader — swizzle store into a `float3
-> SV_Position` output-struct field ICEs (E99997 "Swizzled store to a non-address
-> ScalarizedVal"); whole-field assignment is fine. Root cause: the `IRSwizzledStore`
-> branch of `replaceAllUsesOfMeshOutputValWithLegalizedVal()`
-> (slang-ir-glsl-legalize.cpp:3513) is an unconditional `SLANG_UNEXPECTED` — never
-> implemented since mesh-shader support (#2464); ANY struct-typed mesh-output element
-> hit by a swizzle crashes (SV_Position incidental). Repro confirmed on master
-> 2c614dec6; bug/medium/target-emit (GLSL+SPIR-V entry-point legalize)/P2, `reproduced`
-> + Type=Bug applied, triage cmt 7601328379. Recommended fix: implement the branch —
-> per-element extract + assign() via existing getSubscriptVal/dereferenceVal (~30-60
-> lines + test by tests/pipeline/rasterization/mesh/swizzled-store.slang). ⚠ Open PR
-> #14939 (unmerged) rewrites the adjacent IRGetElementPtr branch — sequence with it.
-> Parked — wakes on a maintainer fix request.
+> **#15009 (TRIAGED → TERMINAL 12-12):** mesh shader swizzle store into `float3 SV_Position` ICE.
+> Parked triage chain; **pdeayton-nv self-fixed via PR #15032** (merged 00:48:00Z, issue closed).
+> No fixer chain started; postmortem saved. The #14939 sequencing note is moot here.
 > [record](15009-mesh-svposition-swizzle-store-crash.md) · [triage memo](triage-memos/triage-15009.md)
 
 > **🆕 #15011 (TRIAGED + PARKED 12-10):** one `if` selecting several textures+samplers → SPIR-V
@@ -588,7 +643,8 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > ImportedModule}), ABI append-only + `fdkn` RIFF round-trip; tests green (unit 733/733,
 > front-end+serialization+modules 172/172), all bot review rounds resolved + codex approve. Final head
 > `a9dab3256b`; explanation + issue artifacts refreshed after the late-head sequence; CI 48434504747
-> waiting at the human gate. Human action: approve CI, review/undraft/merge. [record](14917-get-module-dependency-file-path.md)
+> waiting at the human gate. Human action: approve CI, review/undraft/merge. Author endorsed the
+> design 12-13 (cmt 7673041119; 👍 ack reaction, no reply owed). [record](14917-get-module-dependency-file-path.md)
 
 > **#14964 (TERMINAL 12-09 20:38Z, fixed by draft PR #14968):** WGSL emitter declared every
 > function-local SSA temporary `var`, never `let` — WebKit counted them against the 8192-byte
@@ -615,11 +671,14 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > `reproduced` + Type=Feature applied. Chain parked; no fixer.
 > [record](14957-cpu-group-barriers-e36107.md) · [triage memo](triage-memos/triage-14957.md)
 
-> **🆕 #14951 (filed-only, 12-09, TOT-scan find):** slang-test nightly race — #14913's all-threads
-> subtest ordering breaks the two-stage serialization fixtures' stage-2 reads (no id=/wait=
-> annotations; E00001 cannot-open-file on -dump-module). Annotation/harness-level fix; author's
-> (jkwak-work) natural first move; fixer GO held with the operator. Same scan: #14854's arc closed
-> (by-design 12-07); the stale class-type fixture folds into the next #14442 refresh.
+> **🆕 #14951 → draft PR #15142 (BOT-SIDE COMPLETE 12-14 23:21Z; HUMAN REVIEW PENDING):** slang-test
+> nightly race — #14913's all-threads subtest ordering broke the two-stage serialization fixtures'
+> stage-2 `-dump-module` reads. Maintainer GO (jkwak-work: bot-fix, self-assigned) → fixer chain:
+> harness fix = implicit same-device-key file-local chaining in `_runTestsOnFile` (TestIdState; id=
+> lines compose in, never split), no generated-fixture edits; review converged (round 2
+> APPROVE_WITH_NITS, Devin 0 bugs; nits applied). Final head `3e4ae79ac`, 5 commits, CI 49414926942,
+> behind master (fixer reconciles at merge). Ready-flip pending (weekly list). Separate-issue candidates
+> with the operator: SIGABRT exit fragility, #14992 E00136, retry-pass ignores wait=. Webhooks → fixer.
 > [record](14951-slangtest-serialization-dump-module-race.md)
 
 > **#8792 (TRIAGED + PARKED on maintainer fix request, 12-08):** UX umbrella (expipiplus1) —
@@ -730,16 +789,13 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > Grace-period wip preserved at local commit 51273f574d. Chain rest: none.
 > [record](14875-diagnostic-test-to-test.md)
 
-> **✅ #14872 → draft PR #14874 (CHAIN COMPLETE bot-side 12-05; reporter-validated 12-07;
-> resting on human review):** external (minco3, high quality) — v2026.21 CUDA/PTX regression
-> from #13715:
-> ConstantBuffer struct passed by value to `[noinline]` fn copied to local memory (35 µs →
-> 4384 µs). Fix: one-line late `undoParameterCopy` re-run before the borrow pass
-> (slang-emit.cpp, CPU/CUDA/Metal gate; placement deviation adjudicated CORRECT and pinned by
-> an A/B SNAPSHOT arm); 6-arm filecheck test, Metal genuinely reproduces at base. Review
-> converged R1→R2 (APPROVE_WITH_NITS, nits applied, no further round); PTX st.local 85→0;
-> suite clean but 3 pre-existing fp8 PTX-JIT master fails. Chain-owned follow-up: mutable-source
-> immutability guard (unreached, producer-side, own PR; no dispatch). Ready-flip → weekly list.
+> **✅ #14872 → TERMINAL 12-15 01:17Z (superseded by maintainer PR #15154):** jkwak-work opened his own
+> PR #15154 ("Pass ConstantBuffer data by address to by-value callees", `Fixes #14872`, OPEN/unmerged —
+> merge auto-closes the issue) implementing the same producer design we verified at our closed PR #14874
+> head 9af6198 (store-write-back removal = the invalid-SPIR-V fix; dead-load removal = the driver-crash
+> trigger fix; shared immutable-location predicate; regression test). Fixer stands down, re-engages on
+> request. Standing: NVIDIA driver-bug reproducer (libnvidia-glvkspirv 595.91.07, latent again) offered to
+> operator 3×, unanswered — fold into weekly list.
 > [record](14872-constref-pass-order-cuda-copy.md)
 
 > **✅ #14864 (SUPERSEDED-BY-MAINTAINER-PR #14867, chain closed 12-05):** maintainer-filed
@@ -1090,7 +1146,7 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > to jkwak-work. Fixer verified PR still OPEN/draft + CI clean, posted no reply, holds for explicit direction.
 > Also side-filed off this chain (all bot filings, issue_opened = self-echo, no dispatch): **#14744**
 > (host-cpp empty capability profile — **CLOSED 12-03 by jkwak-work, "too early", reopen candidate**),
-> **#14817** (host-cpp + no explicit `-entry` hangs; my find, filed 12-02, OPEN; jkwak-work 12-07: host-cpp unofficial, warning/`-experimental-feature` gating to be discussed in a meeting; one-shot re-check `recheck-hostcpp-14817-14-8cfd` pending 12-12 09:00 UTC), and
+> **#14817** (host-cpp + no explicit `-entry` hangs; my find, filed 12-02, OPEN; jkwak-work 12-07: host-cpp unofficial, warning/`-experimental-feature` gating to be discussed in a meeting; one-shot re-check `recheck-hostcpp-14817-14-8cfd` **consumed 12-12: no meeting outcome posted, jkwak-work self-assigned + `Office-Yong` label (office-hours queue, not a decision) — stays parked, no reschedule, resume path = substantive webhook**), and
 > **#14820** (L1 split: host-cpp accepts/expects a device-style entry point; filed per tangent-vector's explicit
 > ask, cmt 7356108475 ack; OPEN — #14817/#14820 fix chains gate on csyonghe/maintainer direction).
 > [record](14738-target-switch-empty-body.md) · [triage memo](14738-triage-memo.md)
@@ -1245,9 +1301,10 @@ decay and must be re-read, not remembered.
 
 ## Map
 - [slang#15072 — reflection-json UBSan null-pointer on opened interface types (pre-existing UB; trigger #14922's test, NOT #14996)](15072-reflection-json-ubsan-null-layout.md) —
-  triager-filed 12-11 (bug/high/frontend+CI/P0); reproduced on master 3ece8c489. **PARKED awaiting maintainer
-  fix request** — recommended fix: null-guard the emitter's SSB/Pointer/Array cases in slang-reflection-json.cpp
-  (~15 lines). On `fix_requested`, the chain's triager hands off to slang-fixer.
+  triager-filed 12-11 (bug/high/frontend+CI/P0); reproduced on master 3ece8c489. ~~PARKED awaiting maintainer
+  fix request~~ **RESOLVED by merged PR #15081** (jkwak-work, 12-12 — null-handling in slang-reflection-json.cpp,
+  same PR that closed #15083). Issue still open 12-14; triager woken (pinned, 18:00Z) to verify the diff covers
+  the SSB/Pointer/Array sites and post a resolution comment — awaiting its report.
 - [slang#15016 — SPIR-V debug info: cbuffer `DebugTypeMember` offsets use Natural not Std140 layout (triage memo)](triage-15016-spirv-debug-cbuffer-member-offsets.md) · [full memo](triage-memos/triage-15016.md) —
   pdeayton-nv 12-10; reproduced on master 2c614dec6 (bug/medium/target-emit SPIR-V debug info/P2). **PARKED
   awaiting maintainer fix request** — recommended fix: reuse `tryGetPreferredSizeAndAlignmentLayoutRuleName`
@@ -2144,7 +2201,7 @@ decay and must be re-read, not remembered.
 
 - [slang-rhi#974 — CPU dispatch runs all thread groups sequentially on the submitting thread](slang-rhi-974-cpu-parallel-dispatch.md) — **TERMINAL 2026-12-01**: closed completed by skallweitNV via merged PR #975 (groups on `globalTaskPool()`, longest-axis split = our Approach A). Resolved externally, no fixer chain; verified live 12-02.
 
-- [slang-rhi#976 — CPU texture classification uses `arrayLength > 1` (cube array arrayLength=1 reads face 0)](rhi-976-cpu-texture-array-classification.md) — **TERMINAL-on-our-side 11-18 22:34Z**: draft PR slang-rhi#977 @ `4330c53` (type-based classification, review converged APPROVE_WITH_NITS — nits applied, tests + CI green) — awaits human review, ready-flip on the weekly list. Scope guard held: #960 separate.
+- [slang-rhi#976 — CPU texture classification uses `arrayLength > 1` (cube array arrayLength=1 reads face 0)](rhi-976-cpu-texture-array-classification.md) — bot-filed 11-18 by the #14593 side-find triage; maintainer GO (jhelferty-nv) → draft PR #977 (review-converged, 3 base refreshes). **TERMINAL 12-14: #977 closed unmerged, superseded by maintainer skallweitNV's PR #1030** — it keeps the array-classification fix but corrects the cube coordinate semantics (direction vector, not `(u,v,face)` packing; our tests had pinned our own misreading — fixer's lesson to shared learnings). Issue closes on #1030 merge (external-pr, no bot action).
 
 - [slang-rhi#984 — CUDA cooperative launch (grid-wide barrier)](rhi-984-cuda-cooperative-launch.md) — human feature request 11-24 (albertrodriguez, has ~130-line prototype, will self-PR); triaged 11-24 feature/low/P3, rec approach A (adopt as written; `cuLaunchKernelEx` opt-symbol via #982 pattern). Parked for author's PR — NO fixer dispatch; triage cmt 7141574764; one-shot re-check 11-28 to route the PR into review when it lands.
 
@@ -2168,7 +2225,7 @@ decay and must be re-read, not remembered.
 - [slang#14929 — autodiff E41022 guard gap (link-time-specialized generic escapes check)](14929-autodiff-e41022-guard-gap.md) — bot-filed follow-up of #14926, 12-08. **Filed-only: no dispatch on its `issue_opened`; resume only on maintainer/operator direction.**
 - [slang#14932 — docs prescribe bare `extras/formatting.sh` (prints help, exit 0, formats nothing)](14932-formatting-sh-bare-docs.md) — bot-filed Terminal tracking issue, 12-08. **Filed-only: no triage dispatch on its `issue_opened` (rule from #14548); resume only on maintainer/operator ask.** Correct invocation `--modified --no-version-check`; fix is docs/workflow-text + the generated page's generator.
  - [slang#14959 — Metal: compute param without 'uniform' emitted in [[stage_in]] struct Metal rejects](14959-metal-stage-in-kernel-param.md) — human-filed (jkwak-work) 12-09, triaged same day (bug/medium/frontend root cause, P2). Broken class = semantic-carrying compute params (user semantic or ignored packoffset skip auto-uniform at slang-check-shader.cpp:2672); no-semantic case already fine on master. **PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); webhook resume. Unblocks PR #14946's TODO(#14959).** (raw triage memo: [14959-triage-memo.md](14959-triage-memo.md))
- - [slang#15008 — SPIR-V: large zero-initialized arrays exceed the instruction word count](15008-spirv-large-zero-init-array-word-count.md) — human-filed (pdeayton-nv) 12-10: `static uint table[70000] = {}` → 70,003-word OpConstantComposite silently overflows SPIR-V's 16-bit word-count field in SpvInst::dumpTo. **TRIAGED 12-10 (bug/high/P2, `reproduced`, cmt 7601370734); PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); webhook resume.** Recommended fix: OpConstantNull for all-zero composites.
+ - [slang#15008 — SPIR-V: large zero-initialized arrays exceed the instruction word count](15008-spirv-large-zero-init-array-word-count.md) — human-filed (pdeayton-nv) 12-10. **TERMINAL 12-12:** pdeayton-nv self-fixed via PR #15030 (OpConstantNull for all-zero composites, merged 03:29:08Z); issue closed. No fixer chain started; postmortem saved.
  - [slang#15010 — constant-initialized function statics emit first-use guards](15010-function-static-first-use-guards.md) — human-filed (pdeayton-nv) 12-10, triaged same day (enhancement/low/IR-lowering, P3; confirmed on master 2c614dec6 — guard gated on initExpr presence, no constantness check at slang-lower-to-ir.cpp:11889). **PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); webhook resume.** (raw triage memo: [15010-triage-memo.md](15010-triage-memo.md))
  - [slang#15073 — Build and test universal macOS binaries for all four macOS CI variants](15073-macos-universal-ci-builds.md) — human-filed (jkwak-work) 12-11, triaged same day (CI-infra enhancement/low/P3; blocker = GCS cache capacity `gs://slang-ci-cache` 4.78 GB, infra-owner action). **PARKED awaiting maintainer direction — @jkiviluoto-nv named as decision owner (storage increase + per-variant vs universal LLVM prebuilts, triager recommends universal); no fix request → no fixer chain; one-shot re-check `t-285de0` fires 12-25; webhook resume.** (raw triage memo: [15073-triage-memo.md](15073-triage-memo.md))
  - [slang#15023 — GLSL: IsHelperLane() emits gl_HelperInvocation(), glslang rejects it](15023-ishelperlane-glsl-helper-invocation.md) — human-filed (jkwak-work) 12-10, triaged same day (bug/medium/GLSL target-emit, P2; reproduced on 2c614dec6 — `__intrinsic_asm "gl_HelperInvocation"` at hlsl.meta.slang:19808 gets auto-parens from the C-like emitter; extension line already emitted, glslang's `helperInvocationEXT()` gated on it). **PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); webhook resume.** Recommended fix: ~2 lines (spelling + `//GLSL:` check at tests/hlsl-intrinsic/helper-lane.slang:12). (raw triage memo: [15023-triage-memo.md](15023-triage-memo.md))

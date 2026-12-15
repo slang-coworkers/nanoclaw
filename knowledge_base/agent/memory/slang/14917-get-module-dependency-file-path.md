@@ -7,11 +7,14 @@ tags: [slang, issue-14917, modules, public-api, parked]
 
 # #14917 — Add module-dependency query API to IModule
 
-**State (2026-12-09 19:03Z, verified):** FIXER IN FLIGHT — slang-fixer session
-`sess-1796843008940-lxcdke` opened on the canonical thread at 19:03Z (running); triager posted
-the fix-incoming delta (comment 7562522456, verified). Design: `getDependencyKind(index)` enum
-per the updated memo (NOT the superseded parallel getter).
-Triager: `sess-1796748368330-9pfa0y`; thread `gh-issue-shader-slang/slang-14917`.
+**State (2026-12-14, verified):** PR #14969 OPEN (draft, MERGEABLE, head `a9dab3256b`, 8
+commits) — "Add IModule::getDependencyKind to classify module file dependencies", branch
+`fix/issue-14917`. Held pending human review/CI approval (CI gated by draft filter; format /
+label / reuse checks pass). Author CodingDaniel1 endorsed the getDependencyKind design 12-13
+(comment 7673041119; acknowledged with 👍 reaction 503895890; fixer FYI'd, no reply owed).
+Ready-flip is recorded pending — goes on the operator's weekly list, no per-PR undraft ask.
+Fixer/PR owner: `sess-1796843008940-lxcdke` (pr-mapping live). Thread
+`gh-issue-shader-slang/slang-14917`.
 
 ## Timeline
 
@@ -44,6 +47,21 @@ Triager: `sess-1796748368330-9pfa0y`; thread `gh-issue-shader-slang/slang-14917`
   at slang-translation-unit.cpp:243 / slang-preprocessor.cpp:3716 / slang-linkable.cpp:69-75,
   fdep RIFF round-trip open question, vtable-stability test, unit-test repro (import + #include).
   The 12-15 one-shot re-check `i14917-recheck-7d94` is obsolete once the fixer's PR opens.
+- 12-09 20:17Z — fixer opened draft PR #14969 (head `a9dab3256b`, 8 commits), announced on the
+  issue (comment 7564567972, verified: "fixed — draft PR … held pending
+  human review/CI approval"); `report_pr_created` done (pr-mapping row → fixer session, verified).
+  slang-reviewer session sess-1796848126113-36sell ran on the chain 12-09 20:28–12-10 00:14.
+  (These turns were not journaled here — reconstructed from live GitHub + session rows 12-14.)
+- 12-13 13:20Z — CodingDaniel1 (issue author, NONE) endorsed the getDependencyKind design
+  (comment 7673041119, "Thats a better design than what I proposed."). No fix_requested, no
+  question. Disposition 12-14: 👍 reaction from the bot (id 503895890), no thread reply (PR
+  announcement already visible on the issue); fixer owner session FYI'd with no-action guidance.
+  Triager's 12-15 one-shot re-check fires, sees the PR, and no-ops — not worth a wake to cancel.
+- (Reconstructed from the sibling Main journal in slang/index.md): chain closed bot-side
+  12-10 00:14Z — enum values {Unknown, OwnSource, IncludedFile, ImportedModule}, ABI append-only
+  + `fdkn` RIFF round-trip; tests green (unit 733/733, front-end+serialization+modules 172/172);
+  all bot review rounds resolved + codex approve; CI run 48434504747 waiting at the human gate.
+  Human action: approve CI, review/undraft/merge.
 
 ## Resume rule
 

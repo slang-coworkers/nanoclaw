@@ -74,6 +74,16 @@ Verified on GitHub: open, 1 comment (last 10-30), assignee jkwak-work, labels Di
 2026-12-07 16:00Z) — session row verified. Report asks nothing; no reply, no operator escalation
 (state unchanged, no new facts).
 
+## 12-14 re-check (#14086)
+
+The triager's one-shot (session `system:tasks:i14086-recheck-3-d4c6`, fired 12-14 16:01Z) reports: still
+parked, no comments, label or assignee changes since 12-07. Verified on GitHub: identical to the 11-30
+state — open, 1 comment (last 10-30), assignee jkwak-work, labels Diagnostics+reproduced,
+`updated_at` 2026-11-02T18:50Z. The triager re-armed the next one-shot itself:
+`i14086-recheck-4-888a` (session sess-1797264068166-c330f8, created 12-14 16:01Z, process-after
+2026-12-21 16:00Z) — session row verified. Report asks nothing; no reply, no operator escalation
+(state unchanged, no new facts).
+
 ## 11-06 re-check (#14089)
 
 The triager's t-e18700 report (msg 2, 16:31Z) says #14089 is still parked. I verified it on GitHub: 1 comment (the

@@ -1,7 +1,7 @@
 ---
 type: chain
 title: "slang#15064 — Nightly Slang Options workflow (PR #15001) first run red: 101/170 legs — TOT-scan find, filed-only"
-description: Found by the 12-11 16:00Z TOT scan; Main dedupe-checked and filed 12-11 as #15064. New nightly workflow from PR #15001 (jkwak-work, merged 12-11 00:00:49Z, self-approved) failed its first scheduled run (48727871310, 06:23Z, head 4c3000c4) on 101/170 legs across all 8 forced-option families. Two classes: per-option skip-list gaps (test/option incompatibilities; no green baseline ever existed, so NOT a master regression) + one possible genuine latent bug (scalar-int64 -O2/-O3 CPU hash mismatch FB81B54E→45826FC6, retry-reproduced, needs local repro). FILED-ONLY: skip-list authoring is the workflow author's natural first move; scalar-int64 split-off issue awaits a local repro; fixer GO held with the operator.
+description: Found by the 12-11 16:00Z TOT scan; Main dedupe-checked and filed 12-11 as #15064. New nightly workflow from PR #15001 (jkwak-work, merged 12-11 00:00:49Z, self-approved) failed its first scheduled run (48727871310, 06:23Z, head 4c3000c4) on 101/170 legs across all 8 forced-option families. Two classes: per-option skip-list gaps (test/option incompatibilities; no green baseline ever existed, so NOT a master regression) + one possible genuine latent bug (scalar-int64 -O2/-O3 CPU hash mismatch FB81B54E→45826FC6, retry-reproduced, needs local repro). FILED-ONLY: skip-list authoring is the workflow author's natural first move;   scalar-int64 split-off issue awaits a local repro; fixer GO held with the operator. CLOSED 12-14 by jkwak-work (workflow incomplete; rework/disable pending) — maintainer-driving; scalar-int64 lead still held with operator.
 tags: [slang, ci, nightly, slangc-options, skip-list, scalar-int64, tot-scan, filed-only]
 ---
 
@@ -44,6 +44,15 @@ tags: [slang, ci, nightly, slangc-options, skip-list, scalar-int64, tot-scan, fi
   reds classify under #15064 (the scan knows the per-family expected-failure shape from
   this record); a NEW failure family in that workflow, or the scalar-int64 leg turning
   green→red elsewhere, is the signal to re-investigate.
+- **2026-12-14 CLOSED by maintainer:** jkwak-work (workflow author, PR #15001) commented
+  and closed #15064 at 18:01Z — "Closing for now because nightly-slang-options is still
+  incomplete. I will be making a lot more changes; or disable this for now."
+  Disposition → maintainer-driving (supervisor ledger updated). He owns the rework/disable
+  decision; no bot reply posted (comment not addressed to the bot, issue closed).
+  **Still-open lead:** the scalar-int64 -O2/-O3 CPU hash mismatch (FB81B54E→45826FC6,
+  retry-reproduced) is independent of workflow completeness and remains held with the
+  operator (repro + possible split-off issue). Re-file/flag if the reworked nightly
+  workflow still shows it or it surfaces elsewhere.
 
 # Citations
 - https://github.com/shader-slang/slang/issues/15064

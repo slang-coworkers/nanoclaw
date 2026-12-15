@@ -55,3 +55,12 @@ unannounced triage/rotation silence since 11-30 is NOT holiday-explained — it'
 Posture: NORMAL escalation discipline through Dec 21 (standing asks — #14427 outage + #14695 audit, rotation, read-gap credential,
 #1280 patch — are live asks to an in-office team, not holiday-shielded); only from Dec 21 to Jan 1 do the no-daily-re-nags +
 sweeps-as-continuity-layer rules apply. The 12-04 operator framing (row 516570 item 3) was corrected on 12-05.
+
+**Read-gap resolution (12-12) — the 27-day "Discord support-channel read gap" was a READ-METHOD ARTIFACT, not a credential
+outage:** #slang-support, #slangpy-support and #slang-support-bot are FORUM channels — `GET /channels/{id}/messages` returns
+empty BY DESIGN; the traffic lives in threads. The maintainer's daily reports drifted into a "server-side credential/config"
+hypothesis and my escalations (rows 513534/513546/514330/514982) inherited it — multiple operator credential-check asks were
+fired at a non-problem. ⇒ **Verify the channel TYPE before diagnosing credential outages: a channel-message read returning 0
+for a forum channel is correct behavior — read forum threads (active + archived) instead.** (The maintainer's own
+discord-monitoring.md had this documented; the drift was in the daily reports.) The operator's standing credential-check item
+for the maintainer container is closed as no-fix-needed.

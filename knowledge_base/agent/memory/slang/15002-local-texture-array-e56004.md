@@ -40,3 +40,8 @@ slang-fixer on a fix request: [triage memo](triage-memos/triage-15002.md).
 **Files:** source/slang/ir-passes/slang-ir-ssa.cpp:497 ·
 source/slang/ir-passes/slang-ir-addr-inst-elimination.cpp:41-66 ·
 source/slang/ir-passes/slang-ir-check-unsupported-inst.cpp:526-545
+
+**TERMINAL 2026-12-12 (Main live-verified; postmortem learning saved).** pdeayton-nv self-fixed it:
+his PR **#15069** ("Split constant-index local resource array accesses before SSA promotion",
+head `5d2ca0f5d`) merged at **2026-12-12T00:53:23Z**; issue #15002 closed COMPLETED at 00:53:24Z.
+The parked triage chain needed no fixer. Nothing bot-actionable remains.

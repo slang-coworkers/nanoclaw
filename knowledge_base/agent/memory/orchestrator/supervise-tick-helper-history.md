@@ -141,3 +141,28 @@ classification flips with no activity change. GC **206 GB (8.3%) — below the 1
 hour (GC-gate escalation 17:07Z → sibling Main decision of record 17:09Z: force-reap of the 10 STALE-OPEN DECLINED);
 remaining lever named on the board: operator-only docker reclaim. rl429 8/8 RECOVERED (7quao6, DEAD at tick 483,
 recovered by 14:32Z); rl5xx 25 RECOVERED; relaycheck 7 LANDED. Tracker append + state save asserted (tick 485).
+
+## tick 492 (12-14 20:00 gate nudge tick — bgall ordering dependency + two transport transients)
+
+**Ordering: `ci.py`/`titles.py` read `payload5.json` + `scan-out3.json`, so those two files must exist BEFORE
+`bgall.sh` launches.** When dispositions are applied by jq-edit + re-scan (Step 3) rather than by
+`apply_disp.py`, payload5/scan-out3 only come into existence after the re-scan — tick 492 launched bgall right
+after scan-out1 and got `ci.done=1`/`titles.done=1` (`FileNotFoundError: payload5.json`); re-running both after
+`cp payload3.json payload5.json` + the jq re-scan recovered them in ~2 min. Rule: do the
+`payload5 = payload3` / `scan-out3 = scan-out1` (or jq-rescanned) copies BEFORE bgall, not after.
+
+**Transient 1:** the tick's first `ncl sessions list --limit 20000 --json` returned a well-formed envelope with
+only **3 rows** (fresh-cron-container warm-up; no error); an immediate retry returned 12,013. The step-1 row-count
+assert (runbook: "assert the row count is below the limit") should also assert it is ABOVE ~10k — a 3-row success
+silently passes a `< 20000` check.
+
+**Transient 2:** shader-slang/slang GraphQL `gh pr list` 502'd ×4 over ~2 min while slangpy GraphQL and all REST
+reads stayed up. REST fallback for the AM sweep: `gh api repos/<o>/<r>/pulls?state=open&per_page=100` works, but
+`--paginate` 401s on page 2 through OneCLI (page-2 path not covered — per the onecli-gateway rule, not an outage,
+no connect link shown). Sweep completed best-effort on page 1 (0 bot-authored PRs in newest 100 open).
+
+Tick itself: 1 gate flag (slang#14984) = maintainer-to-maintainer signal processed by the owning triager within
+1 min of the webhook (same shape as tick 491's three flags) → `advisory:maintainer-driving`, must_nudge 1→0,
+sent 0 == must 0. CI candidates: slangpy#1260 → `advisory:awaiting-pickup` (fixer parked 12-11 by explicit
+decision — do NOT CI-nudge a decision-parked chain); slang#12728 (4-month-old, cooldown) left standing.
+State save + tracker append both asserted (tick 492).

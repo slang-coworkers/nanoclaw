@@ -18,3 +18,14 @@ token in `disp-overrides.json`, re-run apply_disp → scan.
 | The **scheduled one-shot re-check itself expiring the park** (slang#14691, tick 395: the re-check wake + ack are *our activity after the disposition*, so scan expires `awaiting-pickup` — but that means "we acted", not "the operator answered") | check WHAT the post-disposition activity was: a `system:tasks:…` one-shot's [Report] + ack naming "re-check … still blocked" is the re-check lifecycle, not new owed work; GitHub still shows the park comment last | re-stamp the same `awaiting-pickup:` disposition in disp-overrides with the re-check evidence inline, re-run apply_disp → scan. Recurs while the park stands — re-stamp, never switch to `advisory:` (never expires, would hide a real operator answer) |
 
 `watch:` / `handed-off:` are not tokens scan.py recognizes — re-tokenize to `advisory:…` or the row keeps re-flagging.
+
+**Tick 488 (2026-12-12) recurrence — batch of four in one gate window.** The 12-12 morning writers re-introduced
+unrecognized tokens at scale: the 08:10Z TOT filing batch journaled #15086/#15087 with bare `filed-only`, and the
+morning one-shot re-checks rewrote #14817/#14820 to `parked:human-decision` (both chains had recognized
+`advisory:filed-only` / `active:human-debate` at tick 487). All four flagged at the 10:00Z gate (3 nudge + 2
+escalate). Verified each against GitHub (filings carry full verification in-body; #14820 zero comments +
+self-assigned; #14817 jkwak-work 12-07 "discuss in a meeting", no outcome), re-tokenized `advisory:filed-only` ×3
+and `advisory:human-debate` ×1 in `disp-overrides.json`, re-scanned → must_nudge 3→0, escalate 2→0. **Fix
+direction (still unowned): the WRITERS must check the token against scan.py's tuple before saving** — the filing
+policy's "journal with the filed-only disposition" instruction and the one-shot re-check prompt both name the
+substance but not the recognized-token requirement (memory/index.md core bullet now states it).
