@@ -20,3 +20,4 @@ This is a fix trial. The prompt names your trial repository; its `master` is the
 
 - Read the compiler's code nowhere else: not `shader-slang/slang`, not a fork or mirror of it, not a code search site, and not a web search. Later commits hold the task's fix, so the evaluation voids a trial that reads them. The `gate-eval-sandbox.sh` hook refuses such a read and names the rule, and every command of the trial is audited afterwards.
 - Do not look up the issue, its pull requests or related issues; the task text is the whole report.
+- Of the MCP tools only NanoClaw's own and the Codex critic remain; the gate refuses the rest.

@@ -616,6 +616,7 @@ describe.skipIf(!hasJq || !hasPython)('base-only reads (fix trials)', () => {
     expect(mcp('mcp__slang-pr-knowledge__search_prs')).toBe(2);
     expect(mcp('mcp__deepwiki__ask_question')).toBe(2);
     expect(mcp('mcp__nanoclaw__send_message')).toBe(0);
+    expect(mcp('mcp__codex__codex')).toBe(0);
     expect(mcp('mcp__slang-pr-knowledge__search_prs', {})).toBe(0);
     const read = (file_path: string) => run({ tool_name: 'Read', tool_input: { file_path } }, on).status;
     expect(read('/home/node/.claude/projects/-workspace-agent/a.jsonl')).toBe(2);

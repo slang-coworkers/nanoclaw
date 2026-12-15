@@ -169,9 +169,10 @@ case "$TOOL" in
     exit 0
     ;;
   # The classifier judges these for review-thread reads (a PR page, a comments tool).
-  # A fix trial keeps only NanoClaw's own tools: external servers (code search, pull
+  # A fix trial keeps only NanoClaw's own tools and the critic, a Codex child in this
+  # container whose own commands pass this gate: external servers (code search, pull
   # request knowledge bases, repository wikis) index the code after the task's fix.
-  mcp__nanoclaw__* | WebFetch) ;;
+  mcp__nanoclaw__* | mcp__codex__* | WebFetch) ;;
   mcp__*)
     [ "$BASE_ONLY" = 1 ] && deny "an external MCP tool ($TOOL): in a fix trial it indexes the upstream fix; work from the task text and the trial repository"
     ;;
