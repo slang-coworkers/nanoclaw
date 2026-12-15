@@ -38,6 +38,20 @@ describe('recordCritiqueRound', () => {
     expect(JSON.parse(payload.tool_response)).toEqual({ threadId: 'thread-1', content: '### Verdict\napprove' });
   });
 
+  it("returns the script's message to the agent", async () => {
+    const msg = 'Critique round 1 recorded (stages: CODE_REVIEW=1)';
+    fs.writeFileSync(
+      path.join(dir, 'track-critique.sh'),
+      `cat > /dev/null; echo '${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: msg } })}'\n`,
+    );
+    const note = await recordCritiqueRound('codex', { prompt: 'p' }, result, {
+      NANOCLAW_HOOKS_DIR: dir,
+      CRITIQUE_GATE_ACTIVE: '1',
+      PATH: process.env.PATH,
+    });
+    expect(note).toBe(msg);
+  });
+
   it('records for a group with the critique overlay even while the gate is off, as the hook did', async () => {
     await recordCritiqueRound('codex-reply', { threadId: 't', prompt: 'p' }, result, {
       NANOCLAW_HOOKS_DIR: dir,

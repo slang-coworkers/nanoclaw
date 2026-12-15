@@ -95,7 +95,7 @@ Squash merges copy the description into git log, so it is the commit message mai
 
 The limits, stated here once. The PreToolUse gate (`container/hooks/lib/pr_description.py`) refuses a `gh pr create`, `gh pr edit` or `gh api …/pulls` that breaks them with one line naming what is over, and the script above prints a `NOTE:` for a description already over them:
 
-- **3 lines per section.** A section starts at a line with a bold label (`**Motivation.**`) or a `## Heading` and holds at most 3 non-empty lines after the label line; blank lines do not end a section. slang's template names four: Motivation, Approach, Key choices, Evidence.
+- **3 lines per section.** A section starts at a line with a bold label (`**Motivation.**`) or a `## Heading` and holds at most 3 non-empty lines after the label line; blank lines do not end a section. The section names come from the target repository's `CLAUDE.md` or `AGENTS.md`.
 - **1,500 characters in total**, not counting the final `<sub>` disclaimer line, `Fixes|Closes|Resolves #N` lines and the one-line `AI assistance:` disclosure.
 - **No tables.** Tables, per-case details and long risk lists go in the explanation comment.
 - **Open questions are one line:** `Open question (blocks merge): <the question> — details in the explanation comment.`
