@@ -64,7 +64,7 @@ overrides:
         - Risk: ...
       ### Approach B: ...
     ## Recommended path
-      Mechanism: <the step that makes the bad state> (verified by <command> | hypothesis)
+      Mechanism: <the step that makes the bad state> (verified by <command> / hypothesis)
     ## Sources (DeepWiki Q&A summaries, related issues, PRs)
     EOF
     ```
@@ -79,6 +79,6 @@ overrides:
     | Feature request, design question, conflicting maintainer constraints, or no reproducer | Post the brief as the issue 5-bullet (next step) with the decision the maintainer must make, create one `ncl tasks create --process-after` re-check (never a recurrence), and forward to `{{vars.fixer}}` only after a maintainer gives direction and asks for a fix. The chain's `next` names the decision owner while parked. |
 
     ```
-    send_message(to="{{vars.fixer}}", text="[Triage handoff] {{vars.repo}}#<number>: <title>\nPriority: <pri> | Component: <comp>\nRecommended: <name> — <file:line> — <why>; mechanism verified by <command> | hypothesis\nRepro: <command>\nAccept when: <criteria>; alternatives + risks in memo")
+    send_message(to="{{vars.fixer}}", text="[Triage handoff] {{vars.repo}}#<number>: <title>\nPriority: <pri> | Component: <comp>\nRecommended: <name> — <file:line> — <why>; mechanism verified by <command> / hypothesis\nRepro: <command>\nAccept when: <criteria>; alternatives + risks in memo")
     send_file(to="{{vars.fixer}}", path="/workspace/agent/memory/triage-<number>.md")
     ```
