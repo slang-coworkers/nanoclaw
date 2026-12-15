@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-738 learnings. [Catalog](../index.md)
+739 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -736,6 +736,7 @@ type: topic
 - [When you correct a unit, grep every EXECUTABLE use of the old one - prose stating the new unit does not fix the recipes](../learnings/1785960172993-when-you-correct-a-unit-grep-every-executable-use-.md)
 - [When you hand a peer a file:line, verify the CITED function contains the mechanism — not just that the mechanism exists somewhere](../learnings/1785996662914-when-you-hand-a-peer-a-file-line-verify-the-cited-.md)
 - [Windows aarch64 120-min cancellations after a build-llvm.sh change are systemic, not author-owned](../learnings/1791455630767-windows-aarch64-120-min-cancellations-after-a-buil.md)
+- [Windows runner Vulkan SDK version is machine state, not repo-controlled](../learnings/1797103789666-windows-runner-vulkan-sdk-version-is-machine-state.md)
 - [worktree stash-pop applies foreign WIP; --target builds miss ALL-only module targets](../learnings/1796424348661-worktree-stash-pop-applies-foreign-wip-target-buil.md)
 - [Worktree submodule init + SLANG_ENABLE_DXIL=OFF recipe for verify builds](../learnings/1796206879960-worktree-submodule-init-slang-enable-dxil-off-reci.md)
 - [Worktree submodules need protocol.file.allow; rebuild after reverting a patch](../learnings/1793809802346-worktree-submodules-need-protocol-file-allow-rebui.md)

@@ -3,6 +3,7 @@ title: "Worktree GC disk-pressure wakes are usually host-side, not reclaimable i
 type: learning
 topic: verification
 source: learnings/1797044871907-worktree-gc-disk-pressure-wakes-are-usually-host-s.md
+superseded_by: 1797052097893-worktree-gc-disk-pressure-gate-volume-usage-is-hos
 ---
 
 # Worktree GC disk-pressure wakes are usually host-side, not reclaimable in-workspace

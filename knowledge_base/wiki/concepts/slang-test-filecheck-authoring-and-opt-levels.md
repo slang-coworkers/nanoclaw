@@ -3,7 +3,7 @@ title: "Slang Test — FileCheck Authoring and Opt-Levels"
 type: concept
 group: slang-grab-bag
 tags: [slang-test, FileCheck, slang-llvm, libslang-llvm, CHECK-NOT, vacuous-assertion, ordered-match, spirv-asm, opt-level, goldens, OpSource, g2, gitattributes]
-source_count: 43
+source_count: 44
 ---
 
 # Slang Test — FileCheck Authoring and Opt-Levels
@@ -42,6 +42,8 @@ Causes: `-DSLANG_SLANG_LLVM_FLAVOR=DISABLE`, or a lib swap (under `LD_LIBRARY_PA
 Fix: copy a prebuilt `libslang-llvm.so` into the worktree's `build/Debug/lib/` (FileCheck V1 is target-independent, drift is fine); remove it or caveat `tests/llvm/*` failures before quoting full-suite numbers. A Python simulator is not a substitute (a #12170 test it passed, real FileCheck failed; backreference/scan semantics differ). Otherwise match the chain against `<test>.slang.actual.txt`, telling reviewers CI is the first real run. A `pip install filecheck` emulator is only a local harness: validate it both ways (satisfiable input exits 0; the reintroduced defect exits 1, `{{$}}` anchors included), take options from each `//TEST:` line, and report it as emulator-only (**LLVM FileCheck in CI is authoritative**).
 
 Hand-verify with an **ordered matcher** (each CHECK at or after the previous match's end, `{{...}}` regex, literals `re.escape`d) — counting can't express ordered `CHECK` or windowed `CHECK-NOT`; it caught an only-1D-arm assertion over all texture shapes.
+
+A container's build can lack slang-llvm without any of those causes: in the triager container's clone, `build2/Release` slang-test has no `libslang-llvm.so`, so `context.getFileCheck()` is null and every `filecheck-buffer=`/`filecheck=` test silently returns `TestResult::Ignored` **reported as passed** — verified with a deliberately-unmatchable CHECK that "passed" 6/6; the `llvm` COMPARE_COMPUTE target is silently dropped the same way. For local repros of buffer-output bugs, the `.expected.txt` fallback IS enforced: drop `filecheck-buffer` from the TEST line and add `<name>.slang.expected.txt` next to the test (first line `type: uint32_t` for `-output-using-type`). Build-freshness gotcha from the same clone: `build/Release` binaries were ~830 commits stale and that tree's slang-bootstrap segfaults on core-module regeneration — `build2/Release` (Ninja Multi-Config) is the current-HEAD build (`cmake --build build2 --config Release --target slangc slang-test`) ([slang-test filecheck-buffer silently ignored when slang-llvm is absent](../learnings/1796996575126-slang-test-filecheck-buffer-silently-ignored-when-.md)).
 
 ## Harness defaults: `-O0`, debug info, pre-opt validation
 
@@ -121,7 +123,8 @@ For a GLSL/HLSL text-emitter bug, `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK
 
 **`CHECK-COUNT-1:` does not enforce exactly-one** in slang-test's FileCheck (createLLVMFileCheck_V1, tools/slang-test/test-context.cpp) — a COUNT-1 row passed while the output contained two matching lines. For unique-declaration assertions use the repo's bracketing idiom (pattern: tests/glsl/byte-address-buffer-preserve-params-indexed-array.slang): positive `CHECK: } name_0;` wrapped in leading `CHECK-NOT: } name_{{[1-9][0-9]*}};` and trailing `CHECK-NOT: } name_{{[0-9]+}};` guards — order-independent because legalization's replacement param is inserted before the original so it always takes the `_0` suffix and any leftover gets a higher suffix ([COUNT-1 does not enforce exactly-one — use CHECK-NOT bracketing](../learnings/1796241901446-slang-test-count-1-does-not-enforce-exactly-one-us.md)).
 
-**Source learnings (43):**
+**Source learnings (44):**
+- [slang-test filecheck-buffer silently ignored when slang-llvm is absent (local repro gotcha)](../learnings/1796996575126-slang-test-filecheck-buffer-silently-ignored-when-.md) — unmatchable CHECK "passes" 6/6; `.expected.txt` fallback IS enforced; build2/Release is the current-HEAD build
 - [probe filecheck input via broken-check .actual; DXIL disassembly makes DXC's non-uniform flag pinnable; stage via [shader] attribute not -stage](../learnings/1795201830372-slang-test-probe-filecheck-input-via-broken-check-.md) — #12161
 - [argument-order pinning: escaped ERE blocks, distinct literals per call, leftmost-longest spans](../learnings/1795240526184-filecheck-argument-order-pinning-escaped-ere-block.md) — #14671; parens are metachars in {{...}} only
 - [SIMPLE asserts empty stdout/stderr; DIAGNOSTIC_TEST pins binary targets; E00098 is -o-only; DCE strips empty-body params](../learnings/1794997025565-slang-test-directives-simple-asserts-empty-stdout-.md) — `__intrinsic_asm` hard-asserts before the verifier; entry points named `main` emit E40100

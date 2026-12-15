@@ -3,7 +3,7 @@ title: "Slang CI health, heartbeat monitoring, and perf/benchview infrastructure
 type: concept
 group: misc
 tags: [ci-health, heartbeat, test-falcor, flake-vs-real, causation, benchview, compile-perf, perf-alerting, master-branch, nightly]
-source_count: 36
+source_count: 37
 ---
 
 # Slang CI health, heartbeat monitoring, and perf/benchview infrastructure
@@ -54,6 +54,8 @@ The precheck's `workflow_failures.slang` field returns stale data (days-old runs
 
 At master 9a4817c881 (2026-10-27), 16 of 17 scheduled workflows lack an `if: github.repository == 'shader-slang/slang'` guard; only `sccache-populate.yml` has one. `ci-health.yml` runs `*/15 * * * *` and needs the project's GCP Workload Identity, so a fork with Actions enabled fails every 15 minutes. Until 9a4817c881 `CONTRIBUTING.md` told contributors to enable them. Answer a complaint with Settings > Actions > General > Disable actions on the fork; those reds are not upstream CI health ([no fork guards](../learnings/1793089763873-slang-scheduled-ci-workflows-lack-fork-guards-ci-h.md)).
 
+Scheduled-workflow topology also splits the sccache cache-key writers: `sccache-populate.yml`'s check-changes/prune set covers only the 8 `sccache-<os>-<compiler>-<arch>-<config>` build keys + 6 `sccache-static-…` keys; the Linux container key is additionally written by `weekly-slang-options.yml` (cron Sun, ref=master), and the ASan key is written ONLY by `nightly-slang-sanitizer-test.yml` (cron 0 2 * * *) — populate has no sanitizer job. So "one schedule controls the cache" is aspirational; any centralization proposal (#15134 gating, #15136 artifact relay) must decide the ASan key's writer explicitly ([Slang sccache cache keys: populate does not manage the container/ASan keys — writers are split across three scheduled workflows](../learnings/1797251935282-slang-sccache-cache-keys-populate-does-not-manage-.md)).
+
 ### The Saturday CMake Options burst is expected load, and it blinds CI Health
 
 Before flagging a `jobs_queued`/`hosted_runner_usage` Critical, attribute the backlog to its dominant workflow and read its triggers. "CMake Options" runs `schedule: cron "0 8 * * 6"` (Saturday 08:00 UTC) + `workflow_dispatch` only; its OS-matrix fan-out taking up to half the org's hosted budget is accepted (why its `merge_group` trigger was removed). On a Saturday with it dominating, report informational/🟢 ([Saturday is expected](../learnings/1789812585102-slang-ci-saturday-cmake-options-queue-saturation-i.md)). The dispatch need not be human or Saturday: on 2026-10-22 two nv-slang-bot dispatches on #13850's branch pushed `jobs_queued` to 458 and `runs_queued` to 43, so read `queue_by_group` / `hosted_runner_usage.queued.by_workflow` before calling a spike a capacity outage ([bot dispatches](../learnings/1792660471559-ci-sweep-full-ubuntu-latest-log-header-scan-exhaus.md)).
@@ -95,7 +97,9 @@ When `trend.py` lights many workloads/metrics at once, split it. (1) **Check for
 
 **Finishing the bisect locally without perf or valgrind.** The shared coworker box has no perf counters (`perf_event_paranoid=4`, no PMU), no valgrind and no sudo. What works: one build-capable worktree (submodules need `git -c protocol.file.allow=always submodule update --init --recursive`, else "transport 'file' not allowed"); an incremental Release `slangc` build per first-parent commit (~2-5 min), copying `bin/slangc` and `lib/*.so*` to `builds/<sha>`; inputs from `tools/compile-perf/lib/workloads.py` (e.g. `gen_matrix_chain(512)`) with flags from `manifest.py`; then 15-20 rounds, after one warm-up, each running every build × workload once in shuffled order pinned with `taskset`, comparing medians. Tools-only commits (render-test, slang-test, scripts) produce a byte-identical `libslang-compiler.so`, so they are free A/A controls; copied binary dirs give a second A/A (pairs within ~1.2%, spread ≤2.5%). A revert experiment (reverse-apply one PR hunk on head, rebuild, measure) attributes the cost: on 2026-11-06 it pinned the interval above to #13792's 24-line `canInstHaveSideEffectAtAddress` hunk, filed as #14381. Local ratios exceeded the Windows runner's (+16-22% vs +10-13%) with the same shape ([local bisect + A/A](../learnings/1793956764481-local-compile-perf-bisect-without-perf-valgrind-in.md)).
 
-**Source learnings (36):**
+**Source learnings (37):**
+
+- [Slang sccache cache keys: populate does not manage the container/ASan keys — writers are split across three scheduled workflows](../learnings/1797251935282-slang-sccache-cache-keys-populate-does-not-manage-.md) — ASan key written only by the sanitizer nightly; centralization must pick its writer.
 
 - [Maintainer readying a bot draft PR](../learnings/1788380981281-maintainer-readying-a-bot-draft-pr-force-push-dism.md) — check actor; don't re-run ci.yml.
 - [Heartbeat: verify the base](../learnings/1788393885068-heartbeat-verify-the-base-not-just-the-deltas-on-d.md) — re-derive from the anchor.

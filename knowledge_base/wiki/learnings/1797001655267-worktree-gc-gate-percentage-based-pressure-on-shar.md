@@ -3,6 +3,7 @@ title: "Worktree GC gate: percentage-based pressure on shared 2.5T volume is hos
 type: learning
 topic: agent-ops
 source: learnings/1797001655267-worktree-gc-gate-percentage-based-pressure-on-shar.md
+superseded_by: 1797052097893-worktree-gc-disk-pressure-gate-volume-usage-is-hos
 ---
 
 # Worktree GC gate: percentage-based pressure on shared 2.5T volume is host-level, not in-group

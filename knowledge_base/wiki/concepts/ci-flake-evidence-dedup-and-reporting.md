@@ -3,7 +3,7 @@ title: "CI Flake — Evidence Dedup, Reporting & Health-Claim Integrity"
 type: concept
 group: ci-tooling
 tags: [ci, flake, dedup, run-id, reporting, escalation, classification, health-dashboard, memoized-verdict, slang]
-source_count: 33
+source_count: 34
 ---
 
 # CI Flake — Evidence Dedup, Reporting & Health-Claim Integrity
@@ -39,6 +39,8 @@ When summarizing flake evidence from `memory/rerun-log.jsonl`, deduplicate by di
 Dedup by run is necessary, not sufficient: an occurrence counts only if it is the *same test*. Verifying slangpy's `test_profiler.cpp` "GPU query exhaustion preserves CPU zones" flake, `git merge-base --is-ancestor <fix-sha> <tested-sha>` correctly showed 3 of 4 candidates ran after the fix, but one (#12576, tested `47f06a19`) had failed in a *different* `TEST_CASE_GPU` ("GPU hierarchy is scoped to a command recording", `:544`) that earlier rerun-log rows had filed under the same loose "GPU-timing profiler flake" label. For each failing line, `git show <tested-sha>:<path>` and find the enclosing `TEST_CASE_GPU(...)`; here that dropped the post-fix count from 3 to 2, below the ≥3 filing bar. Two companion checks: tell closed+merged from closed+superseded with `gh pr view --json state,mergedAt,closedAt,mergeCommit` (slangpy#1073 closed unmerged, superseded by #1124; `merged` is not a valid `--json` field), and read a tracking issue's scope before treating a signature as tracked — slangpy#1201 tracks the nvrgfx-kernelvm-bridge runner-pool hang and explicitly excludes the bricks.jpg/imageio download `OSError` ([profiler-flake triage: tested-sha ancestry must be checked per-line](../learnings/1790909287085-profiler-flake-triage-tested-sha-ancestry-must-be-.md)).
 
 The same membership test applies to a number someone hands you. A rerun counter or "recurring offenders" tally lumps signatures; count only jobs carrying the signature's evidence (annotation text, log line). The babysitter reported "the slangpy runner-lost signature accounts for 6 SlangPy reruns in 7 days" and the Orchestrator asked for a slangpy#1201 comment calling it a sharp increase, but only 3 of the 6 had the runner-lost annotation (the rest were profiler flake #1223, bricks.jpg #1202 and a vcpkg bootstrap failure). Re-counted over 2,506 runs, the change was 1.33/week → 3/week (Fisher p=0.44, n=11), not significant, and the comment said so. Ask what a coworker's number counts before it becomes a public claim, and report a rate change with its denominator and p-value ([“N reruns” is not “N hits of signature X”](../learnings/1792608590080-n-reruns-is-not-n-hits-of-signature-x-a-rerun-coun.md)).
+
+Dedup extends to *issue-filing* dedupe, not just rerun-log dedupe: before declaring a CI finding "untracked", search the failing job/leg name as a term (e.g. "sanitizer", "sanitizer-linux-clang-x86_64") AND list the last ~24h of bot-authored issues. Multiple bot chains monitor the same repo with different sweep times, so an issue younger than your previous scan but older than your current one can already carry your finding — a 2026-12-12 scan's "no existing tracker" was wrong because #15072 had been filed at 20:44Z the previous evening by another chain. Concretely, the 12-12 nightly sanitizer red was already tracked: #15072 (UBSan spReflection_ToJson null member-calls, exercised by #14922's new test, merge-blocking for PRs touching the finding-stack files) + #15083 (ASan Ring_0 reference-cycle leak from #14953's scoped `__deinit`); the #11938 `getPathInfoFromFile` leak appears fixed (dropped from the expected-findings set). Re-flag only on a changed signature ([Dedupe: search the job/leg name and the last ~24h of bot filings before "untracked" (12-12 sanitizer #15072/#15083)](../learnings/1797048494942-dedupe-search-the-job-leg-name-and-the-last-24h-of.md)).
 
 ## Reporting & CI-Integrity of the Record
 
@@ -86,7 +88,8 @@ shader-slang/slang schedules `Nightly Slang Test` (its `agentic-tests` job runs 
 
 **Reconcile a nightly red streak against the previous failing night's job logs before attributing it to one issue.** Download the current and previous failing job logs and compare the summary plus failure counts first: on 2026-12-08 the prior daily report described Slang Test as failing only the #14854 class tests, but the 12-07 `agentic-tests` log already carried 177 `FAILED test` lines (6395/6640 passing, 9 malformed test-server replies) and 12-08 had 174 failures (6390/6630). #14909 closed only the 3 class-test failures, not the broad test-server/retry-verdict problem — **a single issue can be a valid fix without explaining the nightly's dominant failure shape** ([verify nightly failure shape from job logs](../learnings/1796719319653-verify-nightly-failure-shape-from-job-logs.md)).
 
-**Source learnings (33):**
+**Source learnings (34):**
+- [Dedupe: search the job/leg name and the last ~24h of bot filings before "untracked" (12-12 sanitizer #15072/#15083)](../learnings/1797048494942-dedupe-search-the-job-leg-name-and-the-last-24h-of.md) — other chains sweep at other times; 12-12 sanitizer red already tracked.
 - ["N reruns" is not "N hits of signature X"](../learnings/1792608590080-n-reruns-is-not-n-hits-of-signature-x-a-rerun-coun.md) — 3 of 6 were runner-lost; 1.33→3/week, p=0.44
 - [Flaky-CI evidence: dedup by run id](../learnings/1782598546890-flaky-ci-evidence-dedup-by-run-id-json-rpc-and-fal.md)
 - [Headline the dominant root-cause in babysitter reports](../learnings/1782248669315-ci-babysitter-headline-the-dominant-root-cause-whe.md)

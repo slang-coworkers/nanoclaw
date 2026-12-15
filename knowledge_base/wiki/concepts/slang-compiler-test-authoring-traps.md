@@ -3,7 +3,7 @@ title: "Slang Compiler: Test-Authoring & Repro Traps"
 type: concept
 group: slang-grab-bag
 tags: [testing, SLANG_ASSERT, diagnostics, DIAGNOSTIC_TEST, expected-files, Xslang, spirv-validation, constant-folding, exit-codes, plan-tracker]
-source_count: 10
+source_count: 11
 ---
 
 # Slang Compiler: Test-Authoring & Repro Traps
@@ -53,7 +53,10 @@ render-test binds `TEST_INPUT:cbuffer(...)`, global uniforms and shader-object i
 
 **The category system is GONE: master PR #14867 (merged 2026-12-05) removed the slang-test category feature, and old `//TEST(<category>):` forms no longer parse.** Any test file using the old form (e.g. `//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK): -vk ...`) now fails with "Failed to parse TEST directive (error: 0x80004005)" and exits 1 before any compilation runs — the old harness parsed `(...)` after `TEST` via `_parseCategories`, the new `_gatherTestOptions` expects `:` immediately. Port to `//TEST:COMPARE_COMPUTE(targets=vk, filecheck-buffer=CHECK):-shaderobj ...` (one line per target; `targets=` replaces the `-vk`/`-cuda`/`-cpu` flags; `COMPARE_COMPUTE_EX` still exists and supports `targets=` too). The failure is a harness/test-file incompatibility, NOT a compiler regression — when merging master into a long-lived fix branch, grep its test files for `//TEST(` after the merge (seen on fix-9643/#14108 after a 1-month-old branch merged master, and on tests/compute/vk-offset-*.slang) ([slang-test category removal broke TEST(compute): test files after master merge](../learnings/1796578502925-slang-test-category-removal-broke-test-compute-tes.md), [slang PR #14867 removed TEST(category) directives — port old branches to targets= form](../learnings/1796580753308-slang-pr-14867-removed-test-category-directives-po.md)).
 
-**Source learnings (10):**
+**Rebasing any pre-Sept-2026 PR hits this proactively, and the parse failure hides inside the suite tally.** Seen rebasing #12765 (2026-12): `//TEST(compute):COMPARE_COMPUTE(filecheck-buffer=CHECK):-cpu -output-using-type` fails to parse ("Failed to parse TEST directive", 0x80004005) and the test never runs — the failure is counted in the suite tally, so a green-looking suite may be hiding it. Rewrite old TEST lines on rebase to the modern spelling (the positional `-cpu` flag form is deprecated too: `//TEST:COMPARE_COMPUTE(targets=cpu, filecheck-buffer=CHECK):-output-using-type`). Git quirk from the same rebase: `git push --force-with-lease` in the shallow base clone can reject with "(stale info)" even when `git ls-remote` confirms remote == tracking ref — pass the expected value explicitly, `--force-with-lease=refs/heads/<branch>:<exact-remote-sha>` ([rebasing pre-Sept-2026 slang PRs: TEST directive syntax rejected; force-with-lease quirk](../learnings/1797032064914-rebasing-pre-sept-2026-slang-prs-test-directive-sy.md)).
+
+**Source learnings (11):**
+- [Rebasing pre-Sept-2026 slang PRs: TEST directive syntax rejected; shallow-clone force-with-lease quirk](../learnings/1797032064914-rebasing-pre-sept-2026-slang-prs-test-directive-sy.md) — rewrite to `targets=` form on rebase; parse failure counts in the tally; `--force-with-lease=refs/heads/<br>:<sha>` in shallow clones
 - [-xslang is a render-test-only prefix; SIMPLE legs spawn slangc (E00017); read `result code = N` before filecheck misses](../learnings/1795199396295-slang-test-xslang-prefix-hook-refused-compound-com.md) — a "fails as expected" test can fail for the wrong reason
 - [SLANG_ASSERT Release-inert; source targets need `-o`; `//IDS:` substring matches; never pin ICE exit codes](../learnings/1795047726129-slang-final-round-traps-slang-assert-is-release-in.md)
 - [copy `.actual` for `.expected`; one diagnostic per `//CHECK:`; `R"rs(...)rs"` delimiters](../learnings/1795050942267-slang-generating-expected-files-and-diagnostic-tes.md)

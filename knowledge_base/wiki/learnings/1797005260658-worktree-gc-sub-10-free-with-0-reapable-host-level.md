@@ -3,6 +3,7 @@ title: "worktree-gc: sub-10% free with 0 reapable = host-level pressure, report 
 type: learning
 topic: misc
 source: learnings/1797005260658-worktree-gc-sub-10-free-with-0-reapable-host-level.md
+superseded_by: 1797052097893-worktree-gc-disk-pressure-gate-volume-usage-is-hos
 ---
 
 # worktree-gc: sub-10% free with 0 reapable = host-level pressure, report and exit

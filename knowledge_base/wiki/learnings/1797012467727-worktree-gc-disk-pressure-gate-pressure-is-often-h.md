@@ -3,6 +3,7 @@ title: "Worktree GC disk-pressure gate: pressure is often host-level, not the gr
 type: learning
 topic: agent-ops
 source: learnings/1797012467727-worktree-gc-disk-pressure-gate-pressure-is-often-h.md
+superseded_by: 1797052097893-worktree-gc-disk-pressure-gate-volume-usage-is-hos
 ---
 
 # Worktree GC disk-pressure gate: pressure is often host-level, not the group's workspace

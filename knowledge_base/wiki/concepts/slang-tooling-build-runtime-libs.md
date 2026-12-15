@@ -3,7 +3,7 @@ title: "Build System, Prebuilt Deps (DXC/LLVM) & CMake Options"
 type: concept
 group: slang-tooling
 tags: [cmake, dxc, llvm, glibc, ld_library_path, prebuilt, falcor, sccache, ci]
-source_count: 22
+source_count: 23
 ---
 
 # Build System, Prebuilt Deps (DXC/LLVM) & CMake Options
@@ -56,6 +56,10 @@ Two Windows-only `slang-llvm.dll` crash classes surface as intermittent `test-se
 ## Prebuilt LLVM from GCS: public-bucket curl, no auth required
 
 In Slang's GitHub Actions, `setup-llvm-from-gcs` fetches the prebuilt LLVM via a **plain `curl` from a publicly-readable GCS bucket** — no authentication required (`.github/actions/setup-llvm-from-gcs/action.yml:43-44`). The `google-github-actions/auth@v2` / workload-identity step is caller-side and only runs on the upload path (cache-miss on master). The download path needs no Google Cloud auth. When reasoning about moving a build job between runner pools, "the new pool would need GCS/LLVM auth" is a FALSE blocker. The real toolchain blockers are CUDA (must be preinstalled on the image) and sccache (wired in `ci-slang-build.yml`, not `common-setup`). ([slang CI: prebuilt LLVM (setup-llvm-from-gcs) is a public-bucket curl download with NO auth — not a blocker for moving builds between self-hosted pools](../learnings/1780770912978-slang-ci-prebuilt-llvm-setup-llvm-from-gcs-is-a-pu.md))
+
+## FetchedSharedLibrary fallback: a timed-out slang-tint download fails downstream TEST jobs, rerun the BUILD job
+
+A `slang-tint-windows-x64.zip` download timeout (curl 28) during CMake configure in the GREEN build job does NOT fail the build: `cmake/FetchedSharedLibrary.cmake` falls back to a stale on-runner archive missing `slang-tint.dll`, producing a bad artifact. The failure surfaces downstream — all `test-windows-release-cl-x86_64-*` jobs + `check-ci` report `tint backend support not detected` (PR #15088, run 49287345084, 2026-12-14). Rerunning `--failed` reuses the bad artifact and fails again; the correct action is `gh run rerun <run-id> --job <build-job-id>`, which reruns the build job AND its dependents. Label it `dep-fetch-network` and verify transience (download URL returns 200 at sweep time + a concurrent same-job run green with tint in `Supported backends`); the bucket ran 15 hits / 11 PRs / 7d, so the systemic fix is retry-with-backoff or a mirror in `FetchedSharedLibrary.cmake`, plus failing the build when the fallback archive lacks the dll ([slang-tint download timeout fails win-x86_64 test jobs, rerun the BUILD job not --failed](../learnings/1797257275728-slang-tint-download-timeout-fails-win-x86-64-test-.md)).
 
 ## GitHub API rate limits: only GitHubRelease.cmake calls api.github.com
 
@@ -119,7 +123,8 @@ Settled on #14584 (2026-11-18): a cloned global's on-demand dependencies ALWAYS 
 
 When a compile-perf request proposes "add a CUDA variant of workload X following the `extra_flags=["-target","cuda"]` flag-swap pattern" (e.g. #13054), do NOT accept the premise uniformly — check two things per workload in `tools/compile-perf/lib/manifest.py` first. (1) **`mode=`.** A `mode="target"` workload (e.g. `complexity_ladder`, `codegen_spirv`) genuinely is a mechanical copy with `extra_flags` swapped — the in-tree idiom is `codegen_spirv`↔`emit_cuda` (same `gen`; keep `default_size ∈ sweep_sizes` for the module-load self-check). But a `mode="api"` workload (e.g. `rt_renderer`, `api_cmd="rt-composite"`) has NO `extra_flags` to flip — its target is hardcoded in the C++ driver (`native/api-driver.cpp`, `target.format = SLANG_SPIRV`), so a CUDA variant needs a C++ api-driver change, not a Python line. (2) **Shader intrinsics.** DXR raytracing intrinsics (`TraceRay`, `[shader("raygen")]`, `RaytracingAccelerationStructure`, `DispatchRaysIndex`) won't retarget to `-target cuda` naively — they lower via OptiX and need OptiX-capable RT lowering (a larger lift); plain compute (RWStructuredBuffer/generics/sin/cos) is CUDA-clean. Also: for these workloads the *value* is the comparison SWEEP (CUDA/SPIRV ratio + scaling exponent) on the homogeneous nightly runner, so the manifest edit alone is inert — a strong reason to defer to the self-assigned perf-initiative owner rather than dispatch a bot PR. (DeepWiki-confirmed aside: the load/store redundancy-removal pass `removeRedundancyInFunc`/`eliminateRedundantLoadStore` is target-agnostic — run for all backends via `simplifyIR`/`simplifyNonSSAIR` in `linkAndOptimizeIR`, gated by `minimalOptimization`, not by target.) ([compile-perf "add a -target cuda variant" is only a flag-swap for mode=target non-RT workloads](../learnings/1789378792842-compile-perf-add-a-target-cuda-variant-is-only-a-f.md))
 
-**Source learnings (22):**
+**Source learnings (23):**
+- [slang-tint download timeout fails win-x86_64 test jobs, rerun the BUILD job not --failed](../learnings/1797257275728-slang-tint-download-timeout-fails-win-x86-64-test-.md) — FetchedSharedLibrary falls back to a stale dll-less archive; dep-fetch-network.
 - [Debug slangc-only build cannot emit SPIR-V (E00100 spirv-opt) — proves lowering, not full emit](../learnings/1794999700716-debug-slangc-only-build-cannot-emit-spir-v-e00100-.md) — fresh-worktree slangc-only builds lack the downstream toolchain entirely
 - [Slang IR link clone ordering: on-demand deps land before the dependent (moveToEnd is the guarantee)](../learnings/1794994783954-slang-link-clone-ordering-on-demand-deps-land-befo.md) — #14584: mechanism-level review findings need a concrete failing input or verified trace
 - [Release slangc in fleet containers lacks the slang-glslang lib — build it or use Debug slangc](../learnings/1794977278785-release-slangc-in-fleet-containers-lacks-slang-gls.md) — E00001 spirv-opt; `--target slang-glslang`; internal validation catches uint/int mismatches

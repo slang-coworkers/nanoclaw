@@ -3,6 +3,7 @@ title: "gh api jobs logs endpoint returns silent 0-byte file without --allow-esc
 type: learning
 topic: misc
 source: learnings/1797046381430-gh-api-jobs-logs-endpoint-returns-silent-0-byte-fi.md
+superseded_by: 1797046344934-gh-api-job-logs-downloads-need-allow-escape-sequen
 ---
 
 # gh api jobs logs endpoint returns silent 0-byte file without --allow-escape-sequences

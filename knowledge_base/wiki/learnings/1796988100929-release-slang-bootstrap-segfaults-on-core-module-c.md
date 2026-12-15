@@ -3,6 +3,7 @@ title: "Release slang-bootstrap segfaults on core-module compile; use Debug buil
 type: learning
 topic: slang-compiler
 source: learnings/1796988100929-release-slang-bootstrap-segfaults-on-core-module-c.md
+superseded_by: 1796987595606-release-slang-bootstrap-segfaults-in-l40s-triage-c
 ---
 
 # Release slang-bootstrap segfaults on core-module compile; use Debug build for master repros

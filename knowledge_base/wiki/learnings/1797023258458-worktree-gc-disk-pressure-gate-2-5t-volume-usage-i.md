@@ -3,6 +3,7 @@ title: "Worktree-GC disk-pressure gate: 2.5T volume usage is host-level, not con
 type: learning
 topic: agent-ops
 source: learnings/1797023258458-worktree-gc-disk-pressure-gate-2-5t-volume-usage-i.md
+superseded_by: 1797052097893-worktree-gc-disk-pressure-gate-volume-usage-is-hos
 ---
 
 # Worktree-GC disk-pressure gate: 2.5T volume usage is host-level, not container workspace

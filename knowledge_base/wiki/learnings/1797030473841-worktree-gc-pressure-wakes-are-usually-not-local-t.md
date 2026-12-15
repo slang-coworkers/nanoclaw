@@ -3,6 +3,7 @@ title: "Worktree-GC pressure wakes are usually not local to slang-playground-fix
 type: learning
 topic: slang-compiler
 source: learnings/1797030473841-worktree-gc-pressure-wakes-are-usually-not-local-t.md
+superseded_by: 1797052097893-worktree-gc-disk-pressure-gate-volume-usage-is-hos
 ---
 
 # Worktree-GC pressure wakes are usually not local to slang-playground-fixer

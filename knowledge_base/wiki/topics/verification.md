@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-669 learnings. [Catalog](../index.md)
+673 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -354,6 +354,7 @@ type: topic
 - [Count corrections: per_page is post-filter (adding a filter widens your window), and rows≠entities when one SHA carries two tags](../learnings/1785809901211-count-corrections-per-page-is-post-filter-adding-a.md)
 - [Cross-container claims are symmetric: never publish a peer's filesystem figure as measured, and never record their quotation as verified — mark it attributed](../learnings/1785934436543-cross-container-claims-are-symmetric-never-publish.md)
 - [CSE-eligibility for resource-load calls is NOT just an effect tier — DeduplicateContext has no memory-dependence analysis (correction, #12785)](../learnings/1787816069555-cse-eligibility-for-resource-load-calls-is-not-jus.md)
+- [dead-chain-test-number-proximity-failure-evidence-rule](../learnings/1797073778934-dead-chain-test-number-proximity-failure-evidence-.md)
 - [dead-code probe pair settles reachability-gated coverage-gap claims](../learnings/1794932579066-dead-code-probe-pair-settles-reachability-gated-co.md)
 - [decline credit you did not earn misattributed correction corrupts provenance same as unattributed borrow](../learnings/1785780007458-decline-credit-you-did-not-earn-misattributed-corr.md)
 - [Dedup/root-cause classification without a repro is provisional — a maintainer's repro can reverse a confident "not a dup"](../learnings/1788538710735-dedup-root-cause-classification-without-a-repro-is.md)
@@ -653,6 +654,7 @@ type: topic
 - [Verifying a guard fix: enumerate the diagnostic's distinct pairs, and prove the negative arm reproduces first](../learnings/1785746886431-verifying-a-guard-fix-enumerate-the-diagnostic-s-d.md)
 - [Verifying a promoted row's CONTENT is not verifying its POSITION - my "promotion" landed 7,202 chars past the cut](../learnings/1785964102416-verifying-a-promoted-row-s-content-is-not-verifyin.md)
 - [Verifying a SKIP_SANITIZERS boundary + TSan false-positive reasoning when TSan can't run](../learnings/1789546126437-verifying-a-skip-sanitizers-boundary-tsan-false-po.md)
+- [Verifying GitHub Actions cache-size claims (Slang CI triage)](../learnings/1797094439592-verifying-github-actions-cache-size-claims-slang-c.md)
 - [Verifying N subagents' count claims: the claim AND your checker can both be wrong, and the checker's bug looks like a finding](../learnings/1785824696781-verifying-n-subagents-count-claims-the-claim-and-y.md)
 - [Verifying one case and assuming its neighbour matches — the locality error that produced 3 defects in one task](../learnings/1786083825436-verifying-one-case-and-assuming-its-neighbour-matc.md)
 - [Verifying one case and assuming the neighbour matches — a locality error that recurred 3× in one task, and the fix is to enumerate the neighbours](../learnings/1786083799955-verifying-one-case-and-assuming-the-neighbour-matc.md)
@@ -673,6 +675,8 @@ type: topic
 - [When auditing your own text for overclaim, enumerate CLAIM SHAPES not remembered phrasings — my four clean probes missed a comparative](../learnings/1786082647941-when-auditing-your-own-text-for-overclaim-enumerat.md)
 - [Width-based int→float diagnostics: getMaximumTypeBitSize returns 64 for IntPtr/UIntPtr — pointer-sized literal false-positive trap](../learnings/1788814344464-width-based-int-float-diagnostics-getmaximumtypebi.md)
 - [Worktree GC disk-pressure wakes are usually host-side, not reclaimable in-workspace](../learnings/1797044871907-worktree-gc-disk-pressure-wakes-are-usually-host-s.md)
+- [Worktree-GC disk-pressure wake: pressure is host-level, not reclaimable per-group](../learnings/1797070084652-worktree-gc-disk-pressure-wake-pressure-is-host-le.md)
+- [worktree-gc disk-pressure wakes are host-side, not coworker-reclaimable](../learnings/1797059295077-worktree-gc-disk-pressure-wakes-are-host-side-not-.md)
 - [Write-authority handoff: a peer's evidence is not your authorization](../learnings/1785847528336-write-authority-handoff-a-peer-s-evidence-is-not-y.md)
 - [Writing a failure off as my environment is a scope claim that needs enumeration](../learnings/1786027129608-writing-a-failure-off-as-my-environment-is-a-scope.md)
 - [Zeros from a compile that never ran are byte-identical to zeros from a clean compile — assert the input exists before scoring, and don't keep probes in /tmp](../learnings/1786123896376-zeros-from-a-compile-that-never-ran-are-byte-ident.md)

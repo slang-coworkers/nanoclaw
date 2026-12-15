@@ -3,7 +3,7 @@ title: "Sessions, Containers, and Worktrees in Agent Infrastructure"
 type: concept
 group: agent-infra
 tags: [sessions, containers, worktrees, disk, build, ncl, nanoclaw, agent-runner, onecli, scheduled-task, cron, observability]
-source_count: 48
+source_count: 49
 ---
 
 # Sessions, Containers, and Worktrees in Agent Infrastructure
@@ -89,6 +89,8 @@ A reviewer whose `stream.jsonl` freezes after an `api_retry` 504 is usually aliv
 
 Before adopting a shared worktree, check `git -C <wt> status` and `gh pr list --repo <r> --state all --search "head:fix/issue-<n>"`; empty-branch and no-sentinel checks are snapshots a live session can invalidate ([shared worktree can be live](../learnings/1781318983764-slices-shared-worktree-can-be-live-verify-branch-o.md)). A bare `--force-with-lease` fails with "stale info" if the remote-tracking ref was never fetched; use `git ls-remote origin <branch>` then `--force-with-lease=<branch>:<sha>` ([force-with-lease stale info](../learnings/1781225377051-git-push-force-with-lease-stale-info-after-rebase-.md)).
 
+A related liveness trap when resuming a stale chain: a sibling `wt-<target>` can vanish and **reappear** mid-investigation — `ls`/`cd` fails with "No such file or directory" and then succeeds minutes later, because a live peer session is recreating the worktree at that moment (or a host reaper cycle is in flight). Before concluding you own the target, read the strongest ownership signals from the worktree itself: `git log -1 --format='%an %ad %s'` (a peer's fresh workflow-convention commit, e.g. "tests: add failing repro for …", on top of *current* master) and `stat -c %y build/` (a build dir minted seconds ago) — sentinels alone (`active-work/<target>`) under-report live peers that haven't refreshed theirs. On confirmation, follow the abort rule: one turn, touch nothing of theirs, remove your own fresh sentinel, notify parent, end turn ([peer-collision: a worktree can vanish and reappear mid-investigation](../learnings/1796995172041-peer-collision-worktree-reappears.md)).
+
 ## Worktree GC and Reaping
 
 A `/supervise` cron re-deriving the GC set is not authorization; full removal is safe only with the issue closed, the PR merged or closed, the branch on origin, and nothing uncommitted. `git worktree remove --force` deletes only the directory and `.git/worktrees/<id>`, not the branch ref; the bot cannot push branches touching `.github/workflows/*.yml`, which breaks the `wip/reap` save for those ([reap safe-execution facts](../learnings/1782710777380-worktree-gc-reap-safe-execution-facts-branch-refs-.md)). Never skip save-then-remove; "merged slice" and "throwaway experiment" framings are often wrong ([save-then-remove is mandatory](../learnings/1783951066058-worktree-gc-save-then-remove-is-mandatory-reap-fra.md)).
@@ -107,9 +109,10 @@ No remote branch and no tagged session are weak stall signals, since fixers work
 
 A nested `.git` in a tree being published is a scrub bypass no text check sees. On 2026-08-06 the nightly `knowledge_base` sync (nanoclaw to `nv-coworkers`) found its auto-memory source (`/home/node/.claude/projects/-workspace-agent/memory/`) had become a git repo, and `cp -rL <src>/. <dest>/` copied its `.git/`. `scrub_kb_pii.py` rewrites working-tree text only, so zlib-compressed `.git/objects` pass it and the `grep -rhoE '<email regex>'` check by construction. The tell was a count (~520 expected, 10,011 mirrored, 772 under `auto-memory/.git`); compare with `git ls-tree -r --name-only HEAD <path> | wc -l` before staging. The fix (PR #1094) removes `auto-memory/.git` and `__pycache__` dirs in the mirror step, before the scrub, and every publish-to-public job asserts `find <dest> -type d \( -name .git -o -name node_modules -o -name __pycache__ -o -name .venv \)` is empty ([nested .git is a scrub bypass](../learnings/1785985612990-a-nested-git-in-a-mirrored-tree-is-a-pii-scrub-byp.md)).
 
-**Source learnings (48):**
+**Source learnings (49):**
 
 - [peer-cited patch/worktree paths live in the peer's container](../learnings/1795685849806-peer-cited-patch-worktree-paths-in-fix-review-requ.md) — /workspace/agent is per-coworker; verify quickly then ask for send_file; "draft PR held" can be unpushed
+- [Peer-collision: a worktree can vanish and reappear mid-investigation](../learnings/1796995172041-peer-collision-worktree-reappears.md) — a live peer may be recreating it right then; git log + `stat build/` beat sentinels; abort rule: touch nothing of theirs, end turn
 - [detached full-suite runs: setsid, no mid-run rebuilds, plan-gate write patterns](../learnings/1794919009814-detached-full-suite-runs-setsid-no-mid-run-rebuild.md) — nohup alone dies with the turn; setsid survives; serialize builds vs suites
 - [ncl sessions list shows group IDs, not names](../learnings/1794817309345-ncl-sessions-list-shows-agent-group-ids-not-names-.md)
 - [Task-log entries truncate at ~2000 chars — not a crash](../learnings/1794885017981-task-log-entries-truncate-at-2000-chars-a-mid-word.md)
