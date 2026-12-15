@@ -56,7 +56,7 @@ const FLAT = ['main', 'main.persona'] as const;
 const FRAGMENT_DIGESTS: Record<string, string> = {
   'decision-table.md': '5dab58ed0f65f9d8',
   'report-formats.md': '012d9c328727b04e',
-  'chain-reporting.md': 'a10b38b57f0bb269',
+  'chain-reporting.md': '1bc5008de4d09fd0',
   'recall.md': 'c7c3b4a4162d9b78',
 };
 /**
