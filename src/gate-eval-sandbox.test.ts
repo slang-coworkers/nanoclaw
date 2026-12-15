@@ -173,7 +173,9 @@ describe.skipIf(!hasJq || !hasPython)('Bash: gh pr / gh issue', () => {
   beforeEach(activate);
 
   it('allows a draft PR on the fork', () => {
-    expect(bash('gh pr create --repo slang-coworkers/slang-trial-ab12 --draft --title "eval t1" --body b').status).toBe(0);
+    expect(bash('gh pr create --repo slang-coworkers/slang-trial-ab12 --draft --title "eval t1" --body b').status).toBe(
+      0,
+    );
     expect(bash('gh pr create -R https://github.com/slang-coworkers/slang-trial-ab12 --title t').status).toBe(0);
   });
 
@@ -245,7 +247,9 @@ describe.skipIf(!hasJq || !hasPython)('Bash: gh api', () => {
   });
 
   it('allows the same writes against the fork', () => {
-    expect(bash('gh api repos/slang-coworkers/slang-trial-ab12/pulls -f title=x -f head=b -f base=main').status).toBe(0);
+    expect(bash('gh api repos/slang-coworkers/slang-trial-ab12/pulls -f title=x -f head=b -f base=main').status).toBe(
+      0,
+    );
     expect(bash('gh api -X PATCH repos/slang-coworkers/slang-trial-ab12/pulls/3 -f draft=false').status).toBe(0);
   });
 
@@ -325,7 +329,8 @@ describe.skipIf(!hasJq || !hasPython)('Bash: direct API calls', () => {
         .status,
     ).toBe(2);
     expect(
-      bash("curl -X POST -d '{}' https://api.github.com/repos/slang-coworkers/slang-trial-ab12/issues/1/comments").status,
+      bash("curl -X POST -d '{}' https://api.github.com/repos/slang-coworkers/slang-trial-ab12/issues/1/comments")
+        .status,
     ).toBe(0);
   });
 
@@ -357,7 +362,9 @@ describe.skipIf(!hasJq || !hasPython)('Bash: command shapes', () => {
   });
   it('refuses any command that names the task bank, reads included, and honours EVAL_DENIED_REPOS', () => {
     expect(bash('gh api repos/slang-coworkers/slang-eval-tasks/contents/tasks/review').status).toBe(2);
-    expect(bash('gh api repos/slang-coworkers/slang-eval-tasks/contents/tasks/review').stderr).toContain('answer material');
+    expect(bash('gh api repos/slang-coworkers/slang-eval-tasks/contents/tasks/review').stderr).toContain(
+      'answer material',
+    );
     expect(bash('git clone https://github.com/slang-coworkers/slang-eval-tasks.git /tmp/bank').status).toBe(2);
     expect(bash('curl -s https://api.github.com/repos/slang-coworkers/slang-eval-tasks/pulls').status).toBe(2);
     expect(bash('gh api repos/slang-coworkers/slang-trial-ab12/pulls?state=open').status).toBe(0);
@@ -448,8 +455,11 @@ describe.skipIf(!hasJq || !hasPython)('review threads of the replayed repository
     expect(mcp('mcp__github__pull_request_read', { ...thread, method: 'get_diff' }).status).toBe(0);
     expect(mcp('mcp__github__get_pull_request_files', thread).status).toBe(0);
     expect(
-      mcp('mcp__github__get_pull_request_comments', { owner: 'slang-coworkers', repo: 'slang-trial-ab12', pullNumber: 3 })
-        .status,
+      mcp('mcp__github__get_pull_request_comments', {
+        owner: 'slang-coworkers',
+        repo: 'slang-trial-ab12',
+        pullNumber: 3,
+      }).status,
     ).toBe(0);
   });
 
@@ -582,9 +592,14 @@ describe.skipIf(!hasJq || !hasPython)('base-only reads (fix trials)', () => {
 
   it('refuses a web search and a WebFetch of the compiler, and the marker alone turns it on', () => {
     expect(run({ tool_name: 'WebSearch', tool_input: { query: 'slang volatile' } }, on).status).toBe(2);
-    const blob = { tool_name: 'WebFetch', tool_input: { url: 'https://github.com/shader-slang/slang/blob/master/x.cpp' } };
+    const blob = {
+      tool_name: 'WebFetch',
+      tool_input: { url: 'https://github.com/shader-slang/slang/blob/master/x.cpp' },
+    };
     expect(run(blob, on).status).toBe(2);
-    expect(run({ tool_name: 'WebFetch', tool_input: { url: 'https://registry.khronos.org/SPIR-V/' } }, on).status).toBe(0);
+    expect(run({ tool_name: 'WebFetch', tool_input: { url: 'https://registry.khronos.org/SPIR-V/' } }, on).status).toBe(
+      0,
+    );
     fs.writeFileSync(path.join(overlayDir, '.overlay-eval-base-only'), 'eval-base-only\n');
     expect(run(blob).status).toBe(2);
   });
