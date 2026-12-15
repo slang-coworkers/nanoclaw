@@ -291,8 +291,15 @@ def fixtures():
                     "timelineItems": {"nodes": [{"source": {
                         "number": 201, "state": "OPEN", "isDraft": True,
                         "body": "Fixes #200", "headRefName": "fix/issue-200"}}]}},
-            "300": {"__typename": "Issue", "state": "CLOSED", "comments": {"nodes": []},
-                    "timelineItems": {"nodes": []}},
+            "300": {"__typename": "Issue", "state": "CLOSED", "closedAt": "2026-11-15T05:27:00Z",
+                    "comments": {"nodes": []},
+                    "closedByPullRequestsReferences": {"nodes": [{
+                        "number": 302, "state": "MERGED", "closedAt": "2026-11-15T05:27:00Z",
+                        "headRefName": "maint/fix", "author": {"login": "maintainer"}}]},
+                    "timelineItems": {"nodes": [{"source": {
+                        "number": 301, "state": "CLOSED", "isDraft": False, "body": "Fixes #300",
+                        "headRefName": "fix/issue-300", "closedAt": "2026-11-15T01:16:00Z",
+                        "author": {"login": "nv-slang-bot"}}}]}},
         },
         "prs": {
             "201": {"number": 201, "state": "OPEN", "isDraft": True, "body": "Fixes #200",
@@ -358,6 +365,27 @@ class CachedPullEndToEnd(unittest.TestCase):
         self.assertEqual(len(self.graphql_calls(calls)), 2)  # one issue batch, one PR batch
         self.assertEqual(self.outbound_reads(calls), ["sess-1", "sess-2"])  # the closed chain is skipped
         self.assertEqual(cached[f"gh-issue-{REPO}-200"]["our_last_outbound"], "2026-11-16T10:30:00.000Z")
+
+    def test_closed_chain_carries_the_prs_that_name_it(self):
+        chains, _ = self.pull()
+        closed = chains[f"gh-issue-{REPO}-300"]
+        self.assertFalse(closed["issue_open"])
+        self.assertEqual(closed["issue_closed_at"], "2026-11-15T05:27:00Z")
+        self.assertEqual(closed["linked_prs"], [
+            {"number": 301, "state": "CLOSED", "closedAt": "2026-11-15T01:16:00Z",
+             "closes": True, "ours": True},
+            {"number": 302, "state": "MERGED", "closedAt": "2026-11-15T05:27:00Z",
+             "closes": True, "ours": False}])
+
+    def test_cache_of_an_older_version_refetches_every_chain(self):
+        self.cached_pull()
+        _, calls = self.cached_pull()
+        self.assertEqual(self.graphql_calls(calls), [])  # a current cache refetches nothing
+        path = self.cache / uc.GITHUB_CACHE
+        path.write_text(json.dumps({**json.loads(path.read_text()), "version": 1}))
+        chains, calls = self.cached_pull()
+        self.assertEqual(len(self.graphql_calls(calls)), 2)  # every chain's issue, then the PR
+        self.assertIn("linked_prs", chains[f"gh-issue-{REPO}-300"])
 
     def test_unchanged_universe_rereads_only_the_running_session(self):
         first, _ = self.cached_pull()

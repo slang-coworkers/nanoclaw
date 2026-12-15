@@ -128,6 +128,7 @@ import { stripHarnessTagArtifacts } from './harness-tag-strip.js';
 import { isUploadTraceCommand, uploadTrace } from './upload-trace.js';
 import type { StopHookRunner } from './stop-hooks.js';
 import { checkDeliveryGate } from './delivery-gate.js';
+import { TURN_TIMEOUT_MS as CRITIC_CALL_TIMEOUT_MS } from './codex-mcp-bridge.js';
 import type { AgentProvider, AgentQuery, ProviderEvent, ProviderExchange, TurnModelTokens } from './providers/types.js';
 import type { ProviderRuntimeContract } from './provider-contracts/registry.js';
 
@@ -161,13 +162,27 @@ const BG_TASK_IDLE_END_MS = process.env.NANOCLAW_BG_TASK_IDLE_END_MS
 // Abandoning it returns to the outer loop, which starts a fresh query.
 export const IDLE_END_GRACE_MS = 60_000;
 
-/** The idle-end limit that applies right now: the long one while subagents run. */
+// Idle-end limit while a turn is in flight. A provider sends no SDK events while
+// a tool call runs, and the longest tool call, a codex critique, may run for the
+// critic budget. The provider's own watchdog fails such a call one minute after
+// that budget (opencode.ts), so this limit is one more minute, and a slow
+// critique ends with an error the agent sees instead of a cut turn.
+const IN_TURN_IDLE_END_MS = CRITIC_CALL_TIMEOUT_MS + 2 * 60_000;
+
+/**
+ * Return the idle-end limit that applies right now: the long one while subagents
+ * run, and at least the in-turn limit while a turn is in flight (no `result`
+ * since the last input). For example, with no subagents a quiet query ends after
+ * 20 minutes between turns, but after 32 minutes in the middle of a turn.
+ */
 export function idleEndLimit(
   bgTasks: number,
+  turnInFlight = false,
   base: number = IDLE_END_MS,
   bgLimit: number = BG_TASK_IDLE_END_MS,
 ): number {
-  return bgTasks > 0 ? Math.max(base, bgLimit) : base;
+  const limit = bgTasks > 0 ? Math.max(base, bgLimit) : base;
+  return turnInFlight ? Math.max(limit, IN_TURN_IDLE_END_MS) : limit;
 }
 
 // A scheduled task run whose provider turn dies on a KNOWN transient error
@@ -4440,7 +4455,7 @@ export async function processQuery(
         if (newMessages.length === 0) {
           // End stream when agent is idle: no SDK events and no pending messages.
           // While background subagents run, the longer BG_TASK_IDLE_END_MS applies.
-          const idleLimit = idleEndLimit(bgTasks);
+          const idleLimit = idleEndLimit(bgTasks, !turnComplete);
           if (Date.now() - lastEventTime > idleLimit) {
             log(
               `No SDK events for ${idleLimit / 1000}s${bgTasks > 0 ? ` (${bgTasks} background task(s) still open)` : ''}, ending query`,
@@ -4499,7 +4514,7 @@ export async function processQuery(
               bgTasks === 0 &&
               inputsOutstanding === 0 &&
               (inputsExact || (!answering && queuedTurns.length === 0));
-            if (freshSessionArrivalAction(idleMs, settled, idleEndLimit(bgTasks), 0) === 'end') {
+            if (freshSessionArrivalAction(idleMs, settled, idleEndLimit(bgTasks, !turnComplete), 0) === 'end') {
               log(`${why} — ending the query; ${newMessages.length} follow-up message(s) stay pending for a fresh one`);
               idleEndedAt = Date.now();
               query.end();
@@ -4535,7 +4550,9 @@ export async function processQuery(
         if (freshSessionTasks.length > 0) {
           const idleMs = Date.now() - lastEventTime;
           // A completed turn with subagents still running is NOT a finished turn.
-          if (freshSessionArrivalAction(idleMs, turnComplete && bgTasks === 0, idleEndLimit(bgTasks)) === 'end') {
+          if (
+            freshSessionArrivalAction(idleMs, turnComplete && bgTasks === 0, idleEndLimit(bgTasks, !turnComplete)) === 'end'
+          ) {
             log(
               `fresh-session task arrived (${freshSessionTasks.length} msg) while the query has been idle ` +
                 `${Math.round(idleMs / 1000)}s${turnComplete ? ' after a completed turn' : ''} — ending it to route through fresh-session path`,

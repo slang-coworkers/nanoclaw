@@ -617,6 +617,20 @@ export function canonicalToolArgs(
   return out;
 }
 
+/**
+ * Return the argument names in `args` (already canonicalToolArgs) that name no
+ * property of the tool's schema. The bridge refuses such a call rather than
+ * ignore the argument: an OpenCode agent that sent the reviewer block as
+ * `developer` got a critique without it, which the critique recorder rejects,
+ * and the agent never learned why.
+ */
+export function unknownToolArgs(
+  args: Record<string, unknown>,
+  properties: Readonly<Record<string, unknown>>,
+): string[] {
+  return Object.keys(args).filter((key) => !(key in properties));
+}
+
 // ── MCP server ──────────────────────────────────────────────────────────────────────────────────
 
 /** The text item that names a call's codex thread (see codexToolResult). */
@@ -635,18 +649,29 @@ export function threadIdNote(threadId: string): string {
  * by a blank line, and drops `structuredContent`; without the second item an
  * OpenCode agent never learns the thread id and cannot call `codex-reply`. The
  * message stays a text item of its own, so its sentinel lines remain at the top
- * of what the model reads.
+ * of what the model reads. `critiqueNote`, the critique recorder's answer (for
+ * example "Critique round NOT recorded: ..."), goes in a third text item and in
+ * `structuredContent.critiqueRecord`, so both engines show the agent whether its
+ * round counted.
  */
-export function codexToolResult(r: { threadId: string; text: string }): {
+export function codexToolResult(
+  r: { threadId: string; text: string },
+  critiqueNote?: string,
+): {
   content: Array<{ type: 'text'; text: string }>;
-  structuredContent: { threadId: string; content: string };
+  structuredContent: { threadId: string; content: string; critiqueRecord?: string };
 } {
   return {
     content: [
       { type: 'text', text: r.text },
       { type: 'text', text: threadIdNote(r.threadId) },
+      ...(critiqueNote ? [{ type: 'text' as const, text: critiqueNote }] : []),
     ],
-    structuredContent: { threadId: r.threadId, content: r.text },
+    structuredContent: {
+      threadId: r.threadId,
+      content: r.text,
+      ...(critiqueNote ? { critiqueRecord: critiqueNote } : {}),
+    },
   };
 }
 
@@ -735,10 +760,16 @@ export function createBridgeServer(): Server {
   server.setRequestHandler(CallToolRequestSchema, async (req, extra) => {
     const name = req.params.name;
     const raw = (req.params.arguments ?? {}) as Record<string, unknown>;
-    const args = canonicalToolArgs(
-      raw,
-      (name === 'codex-reply' ? CODEX_REPLY_TOOL : CODEX_TOOL).inputSchema.properties as Record<string, unknown>,
-    );
+    const properties = (name === 'codex-reply' ? CODEX_REPLY_TOOL : CODEX_TOOL).inputSchema.properties as Record<
+      string,
+      unknown
+    >;
+    const args = canonicalToolArgs(raw, properties);
+    const unknown = unknownToolArgs(args, properties);
+    if (unknown.length > 0) {
+      const text = `codex bridge: unknown argument ${unknown.join(', ')}; ${name} takes ${Object.keys(properties).join(', ')}`;
+      return { isError: true, content: [{ type: 'text', text }] };
+    }
     const onActivity = progressReporter(req.params._meta?.progressToken, (n) => extra.sendNotification(n));
     // TURN_TIMEOUT_MS bounds the whole call: every attempt ends by this deadline.
     const deadline = Date.now() + TURN_TIMEOUT_MS;
@@ -773,8 +804,8 @@ export function createBridgeServer(): Server {
       if (extra.signal.aborted) throw new Error(CANCELLED);
       // One critique round per successful call, recorded before the answer so
       // the agent's next delivery sees it (critique-record.ts).
-      await recordCritiqueRound(tool, args, r, process.env, callId);
-      return codexToolResult(r);
+      const note = await recordCritiqueRound(tool, args, r, process.env, callId);
+      return codexToolResult(r, note);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       log(`${name} failed: ${msg}`);

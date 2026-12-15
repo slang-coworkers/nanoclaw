@@ -125,6 +125,37 @@ afterEach(() => {
   closeSessionDb();
 });
 
+describe('idle-end of a query in the middle of a turn', () => {
+  it('waits for the critic budget while a tool call runs, then ends the query', async () => {
+    // A codex critique runs inside one tool call, and the provider sends no event until it returns.
+    const state = { busy: false, endCalls: 0, abortCalls: 0 };
+    async function* events(): AsyncGenerator<ProviderEvent> {
+      yield { type: 'init', continuation: 'sess-critic' };
+      state.busy = true;
+      await new Promise<never>(() => {});
+    }
+    const query: AgentQuery = {
+      events: events(),
+      push: () => {},
+      end: () => {
+        state.endCalls += 1;
+      },
+      abort: () => {
+        state.abortCalls += 1;
+      },
+    };
+    void processQuery(query, ROUTING, ['m1'], 'claude', undefined, 'prompt', undefined, true, undefined, POLL_MS);
+    await waitFor(() => state.busy, 'the turn to start its tool call');
+
+    setSystemTime(new Date(t0 + idleEndLimit(0) + IDLE_END_GRACE_MS + 1_000));
+    await sleep(POLL_MS * 20);
+    expect(state).toMatchObject({ endCalls: 0, abortCalls: 0 });
+
+    setSystemTime(new Date(t0 + idleEndLimit(0, true) + 1_000));
+    await waitFor(() => state.endCalls > 0, 'the idle end after the in-turn limit');
+  });
+});
+
 describe('idle-end of a query whose provider stream never closes', () => {
   it('fires the idle end once, not again on every poll tick', async () => {
     const logs = spyOn(console, 'error');
