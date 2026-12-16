@@ -2,16 +2,16 @@
 name: slang-pr-review
 license: MIT
 type: workflow
-description: 'Run THREE independent Slang PR reviewers in parallel — Reviewer A (claude-code-action@v1 + claude-pr-review.yml correctness pipeline), Reviewer B (Devin Review via agent-browser), and Reviewer C (clarity pipeline from shader-slang/slang#11340) — and merge their output into ONE combined report sent whole to the fixer. Returns the merged review via send_file; if the dispatch carries <github-post-authorized /> (a human tagged @nv-slang-bot), also posts Reviewer A''s correctness review back as a COMMENT-state review with prior bot reviews minimized OUTDATED first. With MODE=github-review (a ready human PR routed by the orchestrator) it reviews the new commits since its last review and posts one COMMENT review instead of starting a fix chain.'
+description: 'Run THREE independent Slang PR reviewers — Reviewer A (claude-code-action@v1 + claude-pr-review.yml correctness pipeline), Reviewer B (Devin Review via agent-browser), and Reviewer C (clarity pipeline from shader-slang/slang#11340) — and merge their output into ONE combined report sent whole to the fixer. Returns the merged review via send_file; if the dispatch carries <github-post-authorized /> (a human tagged @nv-slang-bot), also posts Reviewer A''s correctness review back as a COMMENT-state review with prior bot reviews minimized OUTDATED first. With MODE=github-review (a ready human PR routed by the orchestrator) it reviews the new commits since its last review and posts one COMMENT review instead of starting a fix chain.'
 requires: [code.read, issues.read, repo.write]
 uses:
   skills: [slang-pr-review-runner, slang-clarity-review-runner, agent-browser, slang-code-reader, slang-github]
   workflows: []
 ---
 
-# /slang-pr-review — Run three independent Slang PR reviewers in parallel
+# /slang-pr-review — Run three independent Slang PR reviewers
 
-Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers concurrently** into one combined report. All see the same diff; complementary (Devin surfaces portability / silent-behavior issues, nv-slang-bot is stronger on subagent-domain correctness, clarity catches unclear/unverifiable code the other two pass over):
+Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers** into one combined report: A and C one after the other, B alongside A. All see the same diff; complementary (Devin surfaces portability / silent-behavior issues, nv-slang-bot is stronger on subagent-domain correctness, clarity catches unclear/unverifiable code the other two pass over):
 
 - **Reviewer A — nv-slang-bot (correctness).** claude-code-action@v1 + claude-pr-review.yml pipeline run locally (six `.claude/agents/*` subagents driven by REVIEW.md, deepwiki MCP). High bar: bugs/gaps/questions. Owned by `slang-pr-review-runner`.
 - **Reviewer B — Devin Review.** Browse `https://app.devin.ai/review/<owner>/<repo>/pull/<n>` via `agent-browser`. Needs a GitHub PR URL.
@@ -60,7 +60,15 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
 
 4. **Dispatch the reviewers detached, then wait** {#dispatch}
 
-   A and C each take 60–95 minutes. One Bash tool call cannot last that long, and a job started with `run_in_background=true` is killed with its process group when its call times out, so both run **detached** (`--detach`: own session, output in `<run_dir>/run.log`, `exit-status` written when done) and are awaited with the runner's `wait-run.sh` in calls that each stay well inside the tool limit. Do not use `Agent(run_in_background=true)` or `Bash(run_in_background=true)` for A or C.
+   A takes about 25–50 minutes and C about 15–30. One Bash tool call cannot last that long, and a job started with `run_in_background=true` is killed with its process group when its call times out, so both run **detached** (`--detach`: own session, output in `<run_dir>/run.log`, `exit-status` written when done) and are awaited with the runner's `wait-run.sh` in calls that each stay well inside the tool limit. Do not use `Agent(run_in_background=true)` or `Bash(run_in_background=true)` for A or C.
+
+   **Never run two reviewer runs at once.** A and C both call the NVIDIA inference API, which limits requests per host IP and fails concurrent runs with 429 `CPE_RateLimit_IP`. Before starting A, list A and C runs from the last 2 hours that have no `exit-status` (a sibling session's review) and wait for each with `wait-run.sh`:
+
+   ```bash
+   find /workspace/agent/runs -mindepth 1 -maxdepth 1 -type d \( -name 'A-*' -o -name 'C-*' \) -mmin -120 ! -exec test -e '{}/exit-status' \; -print
+   ```
+
+   Start C only after A's wait returns. Reviewer B uses Devin's own service and runs while A runs.
 
    Each reviewer writes into its own directory under `/workspace/agent/runs/`: `run_dir_A` =
    `runs/A-<n>-r<k>`, `run_dir_B` = `runs/B-<n>-r<k>`, `run_dir_C` = `runs/C-<n>-r<k>`, where `<n>`
@@ -81,7 +89,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
      [--max-budget-usd 30]
    ```
 
-   **Reviewer C** — runs every round, in all three modes; skip it only if **Setup** found the clarity skills absent. Reviewer A's report does not replace it, even when A lists clarity items; a memory note or learning that says otherwise is wrong. Its findings on code the PR changes go to the fixer like A's. Prints `run_dir_C` and returns at once. Produces `<run_dir_C>/clarity-review.md`. Never posts.
+   **Reviewer C** — runs every round, in all three modes; skip it only if **Setup** found the clarity skills absent. Reviewer A's report does not replace it, even when A lists clarity items; a memory note or learning that says otherwise is wrong. Its findings on code the PR changes go to the fixer like A's. Start it after A's wait returns; it prints `run_dir_C` and returns at once. Produces `<run_dir_C>/clarity-review.md`. Never posts.
 
    ```
    CLARITY_RUN_DIR=/workspace/agent/runs/C-<n>-r<k> \
@@ -99,7 +107,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
    slang-pr-review-runner devin-fetch --url <DEVIN_URL> --out /workspace/agent/runs/B-<n>-r<k> --max-minutes 15
    ```
 
-   **Wait for A and C.** `wait-run.sh` blocks until `<run_dir>/exit-status` exists and exits with that code; it exits **124** when `--timeout` passes with the run still going, **125** when the run died without writing a status, and prints the tail of `run.log` on any nonzero code. Call it with `--timeout 1200` (20 minutes) and a Bash tool timeout of 25 minutes, and repeat while it returns 124, up to 6 calls (2 hours) per reviewer. Wait for A first, then C; if a reviewer is still running after the sixth call, treat it as failed (`reviewers_complete=false`) and continue with the other's output.
+   **Wait for A and C.** `wait-run.sh` blocks until `<run_dir>/exit-status` exists and exits with that code; it exits **124** when `--timeout` passes with the run still going, **125** when the run died without writing a status, and prints the tail of `run.log` on any nonzero code. Call it with `--timeout 1200` (20 minutes) and a Bash tool timeout of 25 minutes, and repeat while it returns 124, up to 6 calls (2 hours) per reviewer. Wait for A, then start C and wait for it; if a reviewer is still running after the sixth call, treat it as failed (`reviewers_complete=false`) and continue with the other's output.
 
    ```bash
    SKILL_DIR=/path/to/slang-pr-review-runner   # resolve via skill registry
@@ -107,7 +115,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
    "$SKILL_DIR/scripts/wait-run.sh" "$run_dir_C" --timeout 1200
    ```
 
-   In GitHub-review mode the whole review has a 2-hour budget from dispatch: wait on A, then on C, only with the time left. A reviewer still running at the budget is incomplete; continue with what is ready. Incremental rounds review a small diff and usually finish well inside it.
+   In GitHub-review mode the whole review has a 2-hour budget, counted from the start of this session's Reviewer A (time spent waiting on a sibling session's run does not count): wait on A, then on C, only with the time left. A reviewer still running at the budget is incomplete; continue with what is ready. Incremental rounds review a small diff and usually finish well inside it.
 
    A reviewer whose final `wait-run.sh` exit is nonzero has no usable output — do not read `final-review.md` / `clarity-review.md` from it; record it as failed in the result block. Inbound messages that arrive while you wait: substantive (new patch, abort) → respond; status-only → ignore (chain-reporting quietness rule).
 
