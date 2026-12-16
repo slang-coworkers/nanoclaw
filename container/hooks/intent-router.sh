@@ -41,8 +41,7 @@ UNWRAPPED=$(echo "$PROMPT" | perl -0777 -ne 'print $1 if /<message[^>]*>(.*?)<\/
 WORKFLOWS="${OVERLAY_WORKFLOWS:-}"
 [ -z "$WORKFLOWS" ] && exit 0
 
-# The routing rules, shared by the classification prompt and the shadow
-# decision question below, so both choose by the same rules.
+# The classification prompt's routing rules.
 ROUTING_RULES="- If the user asks to investigate, triage, review a PR, research a topic, write a plan, or just understand something → the /plan workflow (output is text: a report, review, or plan).
 - If the user asks to fix, implement, change code, update docs, or ship a PR → the implement workflow (or its project-specific variant like /slang-implement if available). Output is file changes.
 - If the task requires understanding BEFORE making a change, route to /plan first — the agent will then invoke implement after the plan is approved.
@@ -67,14 +66,22 @@ $PROMPT
 Respond with ONLY the JSON object, no markdown, no explanation."
 
 # The decision question, asked unless decisions are off: the same workflows plus
-# "none", chosen by the same rules.
+# "none". Its instructions name each route by its role, because a typed-choice
+# model reads the rules above literally: it finds no "/plan" among options named
+# slang-plan or nanoclaw-pr-review and answers "none".
+DECISION_INSTRUCTIONS="Pick the workflow that should handle the user's message in the state. Each option's description says what that workflow does; the names differ per project.
+- A request to review a pull request → the PR review workflow if there is one, else the planning workflow.
+- A request to triage an issue → the triage workflow if there is one, else the planning workflow.
+- A request to investigate, research, write a plan, explain why something happens, or understand code → the planning workflow.
+- A request to fix, implement, change code, add tests, update docs, or ship a PR → the implement or fix workflow if there is one; when the task needs understanding first, or there is none, the planning workflow.
+- none only for a greeting, thanks, chat, or a simple question that a line or two answers."
 DECIDE="$(dirname "${BASH_SOURCE[0]}")/lib/decide.sh"
 DECISION_MODE=$(bash "$DECIDE" --mode router 2>/dev/null || echo off)
 DECISION_REQUEST=""
-[ "$DECISION_MODE" = off ] || DECISION_REQUEST=$(printf '%s' "$PROMPT" | jq -Rsc --arg wf "$WORKFLOWS" --arg rules "$ROUTING_RULES" '{
+[ "$DECISION_MODE" = off ] || DECISION_REQUEST=$(printf '%s' "$PROMPT" | jq -Rsc --arg wf "$WORKFLOWS" --arg instructions "$DECISION_INSTRUCTIONS" '{
   state: .[0:4000],
   questions: {route: {type: "choice",
-    instructions: ("Pick the workflow for the user message in the state.\n" + $rules),
+    instructions: $instructions,
     criteria: ({none: "A simple question, chat, or one-liner that needs no structured workflow."}
       + ($wf | split(";") | map(split(":") | select(.[0] != "") | {key: .[0], value: (.[1:] | join(":"))}) | from_entries))}}}')
 
