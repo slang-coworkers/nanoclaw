@@ -194,6 +194,20 @@ describe('intent-router.sh in a Claude group (unchanged)', () => {
     expect(routedWorkflow(r.stdout)).toBe('plan');
     expect(seen.map((s) => s.path)).toEqual(['/v1/messages']);
     expect(seen[0].body).not.toHaveProperty('reasoning_effort');
+    expect(seen[0].body).toMatchObject({ thinking: { type: 'disabled' } });
+  });
+
+  it('reads the answer from the text block when the reply starts with a thinking block', async () => {
+    reply = () => ({
+      status: 200,
+      json: {
+        content: [
+          { type: 'thinking', thinking: '', signature: 'sig' },
+          { type: 'text', text: '{"workflow":"plan","reason":"investigate"}' },
+        ],
+      },
+    });
+    expect(routedWorkflow((await runHook({ AGENT_PROVIDER: 'claude' })).stdout)).toBe('plan');
   });
 });
 
