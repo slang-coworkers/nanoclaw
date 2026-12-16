@@ -33,13 +33,7 @@ This is the SlangPy counterpart to the slang `slang-pr-review` workflow. It is *
 
 3. **Read the diff + investigate** {#review} — Pull the diff (`gh pr diff` / `git diff` / the patch). For each non-trivial hunk, spawn an `Agent` subagent (via `/slangpy-code-reader`) to read the touched layer in the mounted checkout and judge the change — never read large files inline. Layer paths: Python API `slangpy/core/*`, marshalling `slangpy/bindings/*` + `slangpy/builtin/*`, reflection `slangpy/reflection/typeresolution.py`, C++ `src/slangpy_ext/*`, GPU `src/sgl/*`, torch `slangpy/torchintegration/` + `src/slangpy_torch/`. Check: correctness (does it do what it claims, edge cases, cross-backend CUDA/Vulkan/D3D12/Metal), test coverage (is there a test exercising the change?), and clarity (is anything unclear / internally inconsistent / unexplained). Enforce the `code-changes.md` invariant.
 
-4. **Write + report the verdict** {#report} — Compose the review to `/workspace/agent/review-<repo-slug>-<number>.md`: a short summary, then findings grouped **Bugs / Gaps / Questions / Clarity**, each with `file:line` and severity, and **end the file with one machine-readable ` ```json ` result block** so a PR-approver can parse a verdict without re-reading prose:
-
-   ```json
-   {"verdict":"<APPROVE|APPROVE_WITH_NITS|REQUEST_CHANGES>","bugs":<N>,"gaps":<N>,"questions":<N>,"diff_hash":"<sha256 of the reviewed diff/patch>","reviewers_complete":true}
-   ```
-
-   `diff_hash` is the sha256 of the exact diff you reviewed (`gh pr diff` output in `pr` mode, the patch in `patch` mode) — it's how a downstream approver confirms the review matches the commit it pinned. `reviewers_complete` is `false` only if the review couldn't finish (tooling failure / partial). Send the review to the requester (and parent), and send the rolled-up verdict:
+4. **Write + report the verdict** {#report} — Compose the review to `/workspace/agent/review-<repo-slug>-<number>.md`: a short summary, then findings grouped **Bugs / Gaps / Questions / Clarity**, each with `file:line` and severity. Send the review to the requester (and parent), and send the rolled-up verdict:
 
    ```
    send_file(to="parent", path="/workspace/agent/review-<repo-slug>-<number>.md")

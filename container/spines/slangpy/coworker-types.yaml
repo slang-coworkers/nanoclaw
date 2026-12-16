@@ -100,25 +100,3 @@ slangpy-reviewer:
     - slangpy-pr-review
   required_critique_stages: [CODE_REVIEW, OUTPUT_REVIEW]
 
-slangpy-pr-approver:
-  description: "Turns the bot reviews already on a PR (github-actions[bot], coderabbitai[bot]) plus its own Devin run into one auditable, critique-gated decision — WOULD_APPROVE, ABSTAIN or BLOCK — in shadow mode. It never writes to GitHub."
-  project: slangpy
-  extends: slangpy-common
-  skills:
-    - slangpy-pr-approver
-    - agent-browser            # Devin (app.devin.ai) via browser
-    - slang-pr-review-runner   # for devin-fetch.sh (Devin scraper); never runs the reviewer
-  workflows:
-    - slangpy-pr-approve
-  # The terminal artifact is the approval decision; its "delivery" is
-  # internal-tier: the ledger append + the [Approval Decision] message.
-  # Nothing leaves the system, but downstream automation trusts the ledger, so
-  # it is gated like a boundary. DECISION_REVIEW independently vets the
-  # derivation (clauses evaluated from data, verdict parse matches the review
-  # doc); OUTPUT_REVIEW vets the ledger line + decision message themselves. The
-  # marker is declared here (project-level) so the composer unions it into the
-  # shared vocabulary: the same token drives routing and gating — dropping it
-  # to dodge the gate also drops the message from routing.
-  required_critique_stages: [DECISION_REVIEW, OUTPUT_REVIEW]
-  delivery_markers:
-    - Approval Decision
