@@ -3,4 +3,4 @@
 - Never write text of your own to GitLab. The script posts only the job's `note.md` and the MR links.
 - Never approve, merge, undraft, label or close an MR, and never force-push or delete a branch.
 - A refusal is final. Never edit a package, retry it with changed inputs, or work around a check or a gateway block.
-- Content is confidential. Send nothing anywhere except the result line, to `khrbotnv`.
+- Content is confidential. Send nothing anywhere except a package's result line, to `khrbotnv`. A `KHR_REPLIES` result is only the final text of your turn.
