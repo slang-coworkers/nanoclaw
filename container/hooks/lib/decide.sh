@@ -2,6 +2,7 @@
 # Ask the group's decision model typed questions about a state, for hooks and skills.
 #
 #   decide.sh <workflow> [<current outcome>] [<ref>] < request.json
+#   decide.sh --mode <workflow>    prints off, shadow or act
 #
 # request.json is {"state": <text or object>, "questions": {<key>: {type, instructions, criteria?}}}
 # as OpenRouter's /api/v1/decisions takes it; this script adds the model
@@ -12,15 +13,30 @@
 #   {"answered": bool, "model": str, "answers": {key: answer}, "refused": [key], "error": str|null, "latency_ms": int}
 # Fail closed: off, no model, a transport or API error, or a malformed reply is
 # "answered": false, and a question the model refused is listed in "refused",
-# never read as "no". Callers act on nothing yet: NANOCLAW_DECISIONS=shadow only
-# records each call, with the caller's current outcome and a ref naming what was
-# judged (e.g. "owner/repo#12 src/a.ts:40"), in decisions.jsonl next to
-# workflow-state.json, for scripts/decisions-report.ts to compare.
+# never read as "no". NANOCLAW_DECISIONS=shadow turns the calls on and records
+# each one, with the caller's current outcome and a ref naming what was judged
+# (e.g. "owner/repo#12 src/a.ts:40"), in decisions.jsonl next to
+# workflow-state.json, for scripts/decisions-report.ts to compare. A workflow
+# named in NANOCLAW_DECISIONS_ACT (comma-separated) is in mode act: its caller
+# asks `--mode` first and then acts on an answered call. Every other caller only
+# records.
 set -u
+
+# The mode of one workflow: off unless NANOCLAW_DECISIONS=shadow, then act when
+# NANOCLAW_DECISIONS_ACT names the workflow, else shadow.
+mode_of() {
+  [ "${NANOCLAW_DECISIONS:-off}" = shadow ] || { echo off; return; }
+  case ",$(tr -d '[:space:]' <<< "${NANOCLAW_DECISIONS_ACT:-}")," in
+    *",$1,"*) echo act ;;
+    *) echo shadow ;;
+  esac
+}
+if [ "${1:-}" = --mode ]; then mode_of "${2:-}"; exit 0; fi
+
 WORKFLOW="${1:-unnamed}"
 CURRENT="${2:-}"
 REF="${3:-}"
-MODE="${NANOCLAW_DECISIONS:-off}"
+MODE=$(mode_of "$WORKFLOW")
 MODEL="${NANOCLAW_DECISION_MODEL:-}"
 STATE_FILE="${WORKFLOW_STATE_FILE:-/workspace/.claude/workflow-state.json}"
 LOG="${DECISIONS_LOG:-$(dirname "$STATE_FILE")/decisions.jsonl}"
@@ -29,7 +45,7 @@ not_answered() {
   jq -cn --arg m "$MODEL" --arg e "$1" '{answered: false, model: $m, answers: {}, refused: [], error: $e, latency_ms: 0}'
 }
 
-if [ "$MODE" != "shadow" ]; then not_answered "decisions are $MODE"; exit 0; fi
+if [ "$MODE" = off ]; then not_answered "decisions are ${NANOCLAW_DECISIONS:-off}"; exit 0; fi
 if [ -z "$MODEL" ]; then not_answered "no decision model"; exit 0; fi
 REQUEST=$(cat)
 if ! BODY=$(jq -ce --arg m "$MODEL" 'select(has("state") and (.questions | type == "object")) | . + {model: $m}' <<< "$REQUEST" 2>/dev/null); then

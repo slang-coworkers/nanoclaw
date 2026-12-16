@@ -200,3 +200,56 @@ describe.skipIf(!hasPython || !hasJq)('gate-github-comment-body.sh shadow post g
     ]);
   });
 });
+
+// With post-guard in NANOCLAW_DECISIONS_ACT the gate waits for the answers on a body its own
+// rules allow and refuses one the model judges broken or leaking with high probability.
+describe.skipIf(!hasPython || !hasJq)('gate-github-comment-body.sh post guard in mode act', () => {
+  const ACT = { ...SHADOW, NANOCLAW_DECISIONS_ACT: 'post-guard' };
+  const answers = (internal_leak: number, broken_post: number) =>
+    JSON.stringify({
+      answers: {
+        internal_leak: { type: 'noul', noul: internal_leak },
+        broken_post: { type: 'noul', noul: broken_post },
+      },
+    });
+  const post = (env: Record<string, string>) =>
+    bash(`gh pr comment 7 -R example-org/widgets --body-file ${file('c.md', COMMENT)}`, { ...ACT, ...env });
+
+  it.each([
+    ['a likely leak', answers(0.97, 0.01), 'internal host'],
+    ['a likely broken post', answers(0.1, 0.93), 'not a real comment'],
+  ])('refuses %s, and logs the call as act', (_what, reply, why) => {
+    const r = post({ FAKE_REPLY: reply });
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain(why);
+    expect(r.stderr).toContain('Rewrite it');
+    const [line] = fs
+      .readFileSync(log, 'utf-8')
+      .split('\n')
+      .filter(Boolean)
+      .map((l) => JSON.parse(l));
+    expect(line).toMatchObject({ workflow: 'post-guard', mode: 'act', current: 'act' });
+  });
+
+  it.each([
+    ['answers below the bars', { FAKE_REPLY: answers(0.92, 0.5) }],
+    ['an error', { FAKE_REPLY: JSON.stringify({ error: { message: 'Model blocked by guardrail' } }) }],
+    ['a refusal', { FAKE_REPLY: JSON.stringify({ answers: { internal_leak: { type: 'refusal' } } }) }],
+  ])('allows the post on %s', (_what, env) => {
+    expect(post(env)).toMatchObject({ status: 0, stderr: '' });
+  });
+
+  it('allows the post when no answer comes within 4 s, and stops the call', { timeout: 15000 }, () => {
+    const r = post({ FAKE_SLEEP: '8' });
+    expect(r).toMatchObject({ status: 0, stderr: '' });
+    expect(r.ms).toBeLessThan(5000);
+  });
+
+  it('keeps the rules’ own refusal and asks nothing for a body they refuse', () => {
+    const cmd = 'gh api repos/example-org/widgets/issues/7/comments -f body=@/tmp/comment.md';
+    const off = bash(cmd);
+    const on = bash(cmd, { ...ACT, FAKE_REPLY: answers(0.99, 0.99) });
+    expect(on).toMatchObject({ status: 2, stderr: off.stderr });
+    expect(fs.existsSync(sent)).toBe(false);
+  });
+});

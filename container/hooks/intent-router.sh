@@ -66,9 +66,34 @@ $PROMPT
 
 Respond with ONLY the JSON object, no markdown, no explanation."
 
+# The decision question, asked unless decisions are off: the same workflows plus
+# "none", chosen by the same rules.
+DECIDE="$(dirname "${BASH_SOURCE[0]}")/lib/decide.sh"
+DECISION_MODE=$(bash "$DECIDE" --mode router 2>/dev/null || echo off)
+DECISION_REQUEST=""
+[ "$DECISION_MODE" = off ] || DECISION_REQUEST=$(printf '%s' "$PROMPT" | jq -Rsc --arg wf "$WORKFLOWS" --arg rules "$ROUTING_RULES" '{
+  state: .[0:4000],
+  questions: {route: {type: "choice",
+    instructions: ("Pick the workflow for the user message in the state.\n" + $rules),
+    criteria: ({none: "A simple question, chat, or one-liner that needs no structured workflow."}
+      + ($wf | split(";") | map(split(":") | select(.[0] != "") | {key: .[0], value: (.[1:] | join(":"))}) | from_entries))}}}')
+
+# With the router in NANOCLAW_DECISIONS_ACT, the group's decision model picks the
+# route, a typed choice that answers in well under a second, and the
+# classification call below runs only when it gives no answer. Its 2 s limit
+# keeps a slow answer from eating the bridge's 8 s.
+TEXT=""
+if [ "$DECISION_MODE" = act ]; then
+  TEXT=$(NANOCLAW_DECISION_TIMEOUT_S=2 bash "$DECIDE" router act <<< "$DECISION_REQUEST" 2>/dev/null |
+    jq -c 'select(.answered) | .answers.route.choice // empty | strings
+      | {workflow: ., reason: "picked by the decision model"}' 2>/dev/null || true)
+fi
+
 PROVIDER="${AGENT_PROVIDER:-claude}"
 
-if [ "$PROVIDER" = "claude" ]; then
+if [ -n "$TEXT" ]; then
+  : # the decision model routed this message
+elif [ "$PROVIDER" = "claude" ]; then
   # Use Haiku for speed — this should complete in <2s. The 5 s limit stays
   # under the bridge's 8 s (intent-router-bridge.ts) and the hook's 8 s timeout.
   MODEL="${ANTHROPIC_DEFAULT_HAIKU_MODEL:-claude-haiku-5-5}"
@@ -142,22 +167,15 @@ if [ -n "$WORKFLOW" ] && [ "$WORKFLOW" != "none" ]; then
   done <<< "$(printf '%s' "$WORKFLOWS" | tr ';' '\n')"
 fi
 
-# Shadow decision: the group's decision model picks from the same workflows plus
-# "none" by the same rules, and decide.sh records its pick next to the route
-# applied here, for scripts/decisions-report.ts. It runs detached in its own
-# session with all output discarded, so the prompt never waits for it and a hook
-# timeout cannot kill it. decide.sh is a no-op unless NANOCLAW_DECISIONS=shadow.
+# Shadow decision: in mode shadow, decide.sh records the decision model's pick
+# next to the route applied here, for scripts/decisions-report.ts. It runs
+# detached in its own session with all output discarded, so the prompt never
+# waits for it and a hook timeout cannot kill it.
 APPLIED=none
 [ "$KNOWN" = 1 ] && APPLIED="$WORKFLOW"
-{
-  printf '%s' "$PROMPT" | jq -Rsc --arg wf "$WORKFLOWS" --arg rules "$ROUTING_RULES" '{
-    state: .[0:4000],
-    questions: {route: {type: "choice",
-      instructions: ("Pick the workflow for the user message in the state.\n" + $rules),
-      criteria: ({none: "A simple question, chat, or one-liner that needs no structured workflow."}
-        + ($wf | split(";") | map(split(":") | select(.[0] != "") | {key: .[0], value: (.[1:] | join(":"))}) | from_entries))}}}' |
-    setsid bash "$(dirname "${BASH_SOURCE[0]}")/lib/decide.sh" router "$APPLIED"
-} </dev/null >/dev/null 2>&1 &
+if [ "$DECISION_MODE" = shadow ]; then
+  setsid bash "$DECIDE" router "$APPLIED" <<< "$DECISION_REQUEST" >/dev/null 2>&1 &
+fi
 
 [ "$KNOWN" = 1 ] || exit 0
 

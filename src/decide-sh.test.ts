@@ -94,6 +94,30 @@ describe('decide.sh', () => {
     });
   });
 
+  it('puts the workflows named in NANOCLAW_DECISIONS_ACT in mode act, and only when decisions are on', () => {
+    const mode = (env: Record<string, string>, workflow: string) =>
+      spawnSync('bash', [SCRIPT, '--mode', workflow], {
+        env: { PATH: process.env.PATH ?? '', ...env },
+        encoding: 'utf-8',
+      }).stdout;
+    const act = { NANOCLAW_DECISIONS_ACT: ' router, post-guard ' };
+    expect(mode({ ...SHADOW, ...act }, 'router')).toBe('act\n');
+    expect(mode({ ...SHADOW, ...act }, 'post-guard')).toBe('act\n');
+    expect(mode({ ...SHADOW, ...act }, 'review-judge')).toBe('shadow\n');
+    expect(mode({ ...SHADOW, ...act }, 'route')).toBe('shadow\n');
+    expect(mode(act, 'router')).toBe('off\n');
+  });
+
+  it('records an act call with mode act', () => {
+    const reply = { answers: { route: { type: 'choice', choice: 'plan', confidence: 0.9 } } };
+    const r = run({ ...SHADOW, NANOCLAW_DECISIONS_ACT: 'router', FAKE_REPLY: JSON.stringify(reply) }, [
+      'router',
+      'act',
+    ]);
+    expect(r.out).toMatchObject({ answered: true, answers: { route: { choice: 'plan' } } });
+    expect(logLines()).toEqual([expect.objectContaining({ workflow: 'router', mode: 'act', current: 'act' })]);
+  });
+
   it('sends nothing for a request without questions', () => {
     const r = run(SHADOW, ['intake'], { state: 'x' });
     expect(r.out).toMatchObject({ answered: false, error: 'request needs state and questions' });

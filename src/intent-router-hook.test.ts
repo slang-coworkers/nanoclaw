@@ -284,6 +284,49 @@ describe('intent-router.sh shadow decision', () => {
     },
   );
 
+  describe('with the router in NANOCLAW_DECISIONS_ACT', () => {
+    const act = () => ({ ...shadow(), NANOCLAW_DECISIONS_ACT: 'router,post-guard' });
+
+    it('routes by the decision model and makes no classification call', async () => {
+      reply = (p) =>
+        p === DECISION
+          ? { status: 200, json: { answers: { route: { type: 'choice', choice: 'plan', confidence: 0.9 } } } }
+          : openAiReply('{"workflow":"implement","reason":"r"}');
+      const r = await runHook(act());
+      expect(routedWorkflow(r.stdout)).toBe('plan');
+      expect(seen.map((s) => s.path)).toEqual([DECISION]);
+      expect(logLines()).toEqual([expect.objectContaining({ workflow: 'router', mode: 'act', current: 'act' })]);
+    });
+
+    it('routes nowhere when the decision model picks "none" or a workflow the table does not name', async () => {
+      for (const choice of ['none', 'admin-override']) {
+        seen = [];
+        reply = (p) =>
+          p === DECISION
+            ? { status: 200, json: { answers: { route: { type: 'choice', choice } } } }
+            : openAiReply('{"workflow":"implement","reason":"r"}');
+        expect((await runHook(act())).stdout).toBe('');
+        expect(seen.map((s) => s.path)).toEqual([DECISION]);
+      }
+    });
+
+    it.each([
+      ['an error', { status: 200, json: { error: { message: 'Model blocked by guardrail' } } }],
+      ['a refusal', { status: 200, json: { answers: { route: { type: 'refusal' } } } }],
+      [
+        'no answer within 2 s',
+        { status: 200, json: { answers: { route: { type: 'choice', choice: 'plan' } } }, delayMs: 4000 },
+      ],
+    ])('falls back to the classification call on %s', { timeout: 15000 }, async (_what, decision) => {
+      reply = (p) => (p === DECISION ? decision : openAiReply('{"workflow":"implement","reason":"r"}'));
+      const start = Date.now();
+      const r = await runHook(act());
+      expect(Date.now() - start).toBeLessThan(3500);
+      expect(routedWorkflow(r.stdout)).toBe('implement');
+      expect(seen.map((s) => s.path)).toEqual([DECISION, '/v1/chat/completions']);
+    });
+  });
+
   it('makes no decision call with NANOCLAW_DECISIONS unset', async () => {
     reply = () => openAiReply('{"workflow":"implement","reason":"r"}');
     const { NANOCLAW_DECISIONS: _, ...env } = shadow();
