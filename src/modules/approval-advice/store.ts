@@ -1,5 +1,5 @@
 /**
- * approval_recommendations reads and writes (migration 955).
+ * approval_recommendations reads and writes (migration 956).
  *
  * Only this module touches the table, and nothing in the approval flow reads
  * it: the response handler, the reject finalizer and the sweeps decide exactly

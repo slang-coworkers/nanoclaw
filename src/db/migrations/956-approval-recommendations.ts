@@ -20,7 +20,7 @@ import type { Migration } from './index.js';
  * recorded wins.
  */
 export const migration955: Migration = {
-  version: 955,
+  version: 956,
   name: 'approval-recommendations',
   async up(db) {
     await db.exec(`

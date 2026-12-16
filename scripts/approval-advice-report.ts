@@ -25,7 +25,7 @@ if (sinceIndex >= 0 && (!since || Number.isNaN(Date.parse(since)))) {
 const db = await initDb(CENTRAL_DB_PATH, { role: 'tool' });
 try {
   if (!(await db.hasTable('approval_recommendations'))) {
-    console.log('No approval_recommendations table yet: the host has not run migration 955.');
+    console.log('No approval_recommendations table yet: the host has not run migration 956.');
   } else {
     const sinceIso = since ? new Date(since).toISOString() : undefined;
     console.log(formatAdviceReport(await listRecommendations(db, sinceIso)));
