@@ -17,7 +17,7 @@ This is the decision table for every khr job. Follow `/khr-implement`, including
 | A check fails twice | Stop and do not retry this check for the current inputs. Report the recorded result and evidence of the wrapper unchanged. Continue all other unfinished workflow steps: deliverables, independent checks, the final check, commits, report and hand-off. Follow Resume for changed inputs and interrupted checks. Never make a `wip:` commit, and never commit a failure log. | no |
 | A check cannot run for other reasons | Record `infrastructure_error`, `timeout` or `not_run`, with the reason. Continue with the change and the other checks. | no |
 | A reply from `khr-deps` or `khr-publisher` arrives | Continue the job from the step that waited for it. Do not reply to it, and do not use its message id as `in_reply_to`. Progress notes and the final reply go only to the requester's thread. | no |
-| A message only acknowledges: an ack, an emoji or "ending turn" | Send nothing. | yes |
+| A message only acknowledges or reports: an ack, an emoji, "ending turn", a status note, or a `KHR_REPLY=` or other result line that no job step waits for | Send nothing. End the turn with only an internal note as the final text, for example `<internal>No reply needed.</internal>` (Messages between agents). | yes |
 
 A failed or unavailable check alone never blocks the job. Set `blockedReason` only when you could not produce reviewable committed changes (Invariants, completeness rules).
 

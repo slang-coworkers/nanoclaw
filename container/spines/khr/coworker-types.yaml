@@ -21,6 +21,9 @@ khr-base:
   # reports up a chain. The composer appends rules along `extends` and cannot
   # drop them, so khr takes only these pieces of base-common. When base-common
   # gains an invariant or context file that applies to khr workers, add it here.
+  # agent-messages.md is khr's own form of base-common's "No echoes, no
+  # meta-acks" rule (chain-reporting, #404): khr agents trade result lines,
+  # and plain text that ends a turn woken by an agent goes back to that agent.
   invariants:
     - container/spines/base/invariants/principles.md
     - container/spines/base/invariants/safety.md
@@ -30,6 +33,7 @@ khr-base:
     - container/spines/base/invariants/packages.md
     - container/spines/base/invariants/gpu.md
     - container/spines/base/invariants/clock.md
+    - container/spines/khr/invariants/agent-messages.md
   context:
     - container/spines/base/context/workspace.md
     - container/spines/base/context/recall.md
