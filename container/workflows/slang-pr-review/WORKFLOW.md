@@ -29,7 +29,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
 
    **GitHub-review mode.** A tasking message with `MODE=github-review` asks for a review posted on the PR, with no fix chain. Read `REPO` and `PR` from it, then `gh pr view <PR> -R <REPO> --json isDraft,state,labels,author,headRefOid`. Stop without posting, and tell the parent why in one line, if the PR is a draft, is not `OPEN`, has the `no-bot` label, or its author is a bot. Record that `headRefOid` as `START_HEAD`.
 
-   The per-PR state lives in `/workspace/agent/pr-review-state/<owner>-<repo>-<PR>.json` as `{"head": <last posted head>, "round": <k>, "open": [<title + file:line of each finding still open>]}`. It sits outside `runs/` and is not named `wt-*`, so the worktree GC keeps it between rounds. Pick the scope from it:
+   The per-PR state lives in `/workspace/agent/pr-review-state/<owner>-<repo>-<PR>.json` as `{"head": <last posted head>, "round": <k>, "open": [<each finding still open: title, file:line and full text>]}`. It sits outside `runs/` and is not named `wt-*`, so the worktree GC keeps it between rounds. Pick the scope from it:
 
    - no state file, or `gh api repos/<REPO>/compare/<head>...<START_HEAD> --jq .status` is not `ahead` or `identical` (a force-push or rebase): full review, input mode `pr`.
    - `identical`: nothing new; tell the parent and stop.
@@ -174,18 +174,18 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
 6. **Post review back to GitHub (authorized only)** {#post-review-to-github} — only when **the tasking message that started this review** (in your context — do not read any file) carries the `<github-post-authorized />` marker (emitted by the orchestrator's `slang-github-webhook` skill for an `@nv-slang-bot` mention or a reviewable PR); else a no-op. That same message carries the `REPO=<owner>/<name>` and `PR=<number>` lines — read the two values from it. The body file is:
 
    - **Mention:** `<run_dir_A>/final-review.md`, Reviewer A's correctness review only; C's clarity findings reach the fixer through the combined report.
-   - **GitHub-review mode:** `<run_dir_A>/github-review.md`, written for the PR author and kept compact. A heading with the round and scope (full, or `<old>..<new>` short SHAs); Reviewer A's review verbatim; each Devin Bug that A does not already report, with its title, location and text; on a sync round, the earlier findings now closed and those still open; C's items on lines the PR changes, inside one collapsed `<details><summary>Clarity (N)</summary>` block; and a line naming any reviewer that was incomplete or skipped. If no reviewer produced output, post nothing.
+   - **GitHub-review mode:** `<run_dir_A>/github-review.md`, written for the PR author and kept compact. A heading with the round and scope (full, or `<old>..<new>` short SHAs); Reviewer A's review verbatim; each Devin Bug that A does not already report, with its title, location and text; on a sync round, the earlier findings now closed (title only) and each one still open restated in full, because cleanup hides the review that first reported it; C's items on lines the PR changes, inside one collapsed `<details><summary>Clarity (N)</summary>` block; and a line naming any reviewer that was incomplete or skipped. If no reviewer produced output, post nothing.
 
    In GitHub-review mode, read `headRefOid` again right before posting. If it differs from `START_HEAD`, do not post: leave the state file unchanged, so the next round also covers these commits, tell the parent the head moved, and stop. The host sends the newer head once the author stops pushing.
 
-   Substitute `<REPO>`, `<PR>` and `<BODY>` and run this only if the tasking message contained `<github-post-authorized />`:
+   Substitute `<REPO>`, `<PR>` and `<BODY>` and run this only if the tasking message contained `<github-post-authorized />`. In GitHub-review mode, put `--reviews-only` before `<REPO>`, plus `--resolve-thread <id>` for each earlier nv-slang-bot review thread whose finding is closed this round: earlier reviews are marked outdated, while open findings' threads and the bot's other PR comments stay as they are.
 
    ```bash
    SKILL_DIR=/path/to/slang-pr-review-runner   # resolve via skill registry
-   [ -s "<BODY>" ] && "$SKILL_DIR/scripts/post-back.sh" "<REPO>" "<PR>" "<BODY>"
+   [ -s "<BODY>" ] && "$SKILL_DIR/scripts/post-back.sh" [--reviews-only [--resolve-thread <id>]...] "<REPO>" "<PR>" "<BODY>"
    ```
 
-   Report result to parent: exit 0 = posted; exit 3 = no `pull_requests:write` (fall back to `send_file`); any nonzero = failure (final-review.md already sent). `post-back.sh` = `cleanup.sh` (minimize prior bot reviews/comments, resolve threads) + `post-review.sh` (POST event=COMMENT, dismiss any non-COMMENT bot review). Inline per-line comments are optional (`<run_dir_A>/inline-comments.json`, same POST); default posts body only. After a GitHub-review post exits 0, write the state file: `head` = `START_HEAD`, this round, and the findings still open.
+   Report result to parent: exit 0 = posted; exit 3 = no `pull_requests:write` (fall back to `send_file`); any nonzero = failure (final-review.md already sent). `post-back.sh` = `cleanup.sh` (minimize prior bot reviews/comments, resolve threads) + `post-review.sh` (POST event=COMMENT, dismiss any non-COMMENT bot review). Inline per-line comments are optional (`<run_dir_A>/inline-comments.json`, same POST); default posts body only, and GitHub-review mode always does, so it opens no threads of its own. After a GitHub-review post exits 0, write the state file: `head` = `START_HEAD`, this round, and the findings still open.
 
 7. **Cleanup** {#cleanup} — If **Setup** created a draft PR solely for a Devin URL, close it (skip if `--keep-draft-pr`; never close the requester's PR in `pr` mode):
 
@@ -199,7 +199,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
 - **Inner CLI produces, outer workflow posts.** Inner `claude` CLI always writes `final-review.md` and stops; posting is decided by **Post review back to GitHub**'s marker.
 - **Bot reviews are always `event=COMMENT`** — never APPROVE / CHANGES_REQUESTED. `post-review.sh` hardcodes the state and dismisses any non-COMMENT bot review.
 - **Cleanup targets `nv-slang-bot` only** — production `claude` / `github-actions` auto-reviews untouched; we coexist with `claude-pr-review.yml`.
-- **Round-2 hygiene.** Re-running on a PR minimizes the prior bot review OUTDATED and resolves its threads BEFORE posting the new one.
+- **Round-2 hygiene.** Re-running on a PR minimizes the prior bot review OUTDATED and resolves its threads BEFORE posting the new one. GitHub-review mode resolves only the threads of findings closed this round and never hides the bot's other PR comments.
 - **403 = graceful degrade.** No `pull_requests:write` → exit 3, fall back to `send_file`. Affects `slang-coworkers/*`; `shader-slang/*` are write-capable.
 - **Patch mode is sandboxed** — temp branch, reviewed, reset; no leak to `slang/master`. Skips Devin (no PR URL). Reviewer C still runs (sandboxes its own temp branch).
 - **Reviewer C (clarity) runs in every round and mode** — wraps the checkout's `slang-review-clarity-workflow` (shader-slang/slang#11340). The clarity runner NEVER posts: the wrapper forbids `slang-review-post-github` and any GitHub-write tool; output is `clarity-review.md` only, sent to the fixer in the combined report. Only in GitHub-review mode does the workflow fold C's items on changed lines into the one review it posts.
