@@ -312,6 +312,19 @@ class DispatcherTest(unittest.TestCase):
         er.GhGet(run)("repos/slang-coworkers/slang-eval/pulls?state=all")
         self.assertEqual(seen[0][:4], ["gh", "api", "--method", "GET"])
 
+    def test_a_timeout_is_a_failed_read_not_a_crash(self):
+        waits = []
+
+        def stalled(argv, timeout=None, **kw):
+            waits.append(timeout)
+            raise subprocess.TimeoutExpired(argv, timeout)
+        reader = er.NclCostReader(stalled)
+        self.assertIsNone(reader("s-1"))
+        self.assertIsNone(reader("s-2"))
+        self.assertEqual(waits, [90, 90], "a timeout is not a denial; the next read asks again")
+        with self.assertRaisesRegex(RuntimeError, "timed out after 120s"):
+            er.GhGet(stalled)("repos/slang-coworkers/slang-eval/pulls?state=all")
+
 
 GROUP_ROWS = {"ok": True, "data": [{"id": "ag-1", "name": "Eval Slang Triage", "folder": "eval-slang-triage"},
                                    {"id": "ag-2", "name": "Eval Slang Reviewer", "folder": "eval-slang-reviewer"}]}
@@ -1064,6 +1077,30 @@ class JobTest(unittest.TestCase):
         self.assertEqual(trial.status, er.TIMEOUT)
         self.assertIsNone(trial.reward, "a PR whose CI never finished is not a zero")
         self.assertIn("CI verdict", trial.reason)
+
+    def test_fixer_job_survives_stalled_gh_and_ncl_reads(self):
+        # A stalled proxy times out the first PR read and the first check-run read, and
+        # every cost read. Each timed-out read skips one poll; the trial still scores.
+        write_task(self.bank, "slang-1", "fixer", timeout=14400)
+        green = [{"name": "build", "status": "completed", "conclusion": "success"}]
+        fake = FakeGh(pulls=[pr(1, "slang-1", 1, "s1")], checks={"s1": green})
+        stalls = {"/pulls?": 1, "/check-runs": 1}
+
+        def gh_run(argv, timeout=None, **kw):
+            key = next((k for k in stalls if k in argv[-1] and stalls[k]), None)
+            if key:
+                stalls[key] -= 1
+                raise subprocess.TimeoutExpired(argv, timeout)
+            return subprocess.CompletedProcess(argv, 0, json.dumps(fake(argv[-1])), "")
+
+        def ncl_run(argv, timeout=None, **kw):
+            raise subprocess.TimeoutExpired(argv, timeout)
+        job = er.EvalJob(self.cfg(kind="fixer", repeats=1), er.load_bank(self.bank, "fixer"), FakeDispatcher(),
+                         er.Budget(300.0, er.NclCostReader(ncl_run), 20.0), gh=er.GhGet(gh_run),
+                         clock=self.clock, sleep=self.clock.sleep)
+        trial = job.run_all()[0]
+        self.assertEqual(stalls, {"/pulls?": 0, "/check-runs": 0})
+        self.assertEqual((trial.status, trial.reward), (er.SCORED, 1.0))
 
     def fixer_job(self, gh, timeout=14400, **cfg):
         """A one-trial fixer job on slang-1 whose PR is read through `gh`."""
