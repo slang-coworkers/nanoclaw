@@ -1,7 +1,7 @@
 ---
 type: project
 title: "slang#14924 — interface-dispatch capability check misses witness-resolved impl requirements"
-description: "skallweitNV bug: HLSL/SM 6.10 coopVecMatMul with StructuredBuffer through interface dispatch compiles without E36107 and emits DXC-rejected HLSL. FIXED 12-08: draft PR #14930 @ 25a78c10d8 (SpecializedInterfaceDispatchScanner + claim/prepare gate; repro now errors E36107; 16433/16436 with only 3 pre-existing fp8-cuda env failures). Review APPROVE_WITH_NITS after two rounds; codex approve; CI waiting. 12-09: maintainer skiminki-nv unassigned the issue and asked to discuss it in the next triage meeting; triager posted verified delta comment 7556495736 and re-parked the chain awaiting that discussion (one-shot recheck claimed for 12-12 12:00Z). Accepted limitation: matching __target_switch case keeps pre-fix behavior (possible per-case follow-up)."
+description: "skallweitNV bug: HLSL/SM 6.10 coopVecMatMul with StructuredBuffer through interface dispatch compiles without E36107 and emits DXC-rejected HLSL. FIXED 12-08: draft PR #14930 @ 25a78c10d8 (SpecializedInterfaceDispatchScanner + claim/prepare gate; repro now errors E36107; 16433/16436 with only 3 pre-existing fp8-cuda env failures). Review APPROVE_WITH_NITS after two rounds; codex approve; CI waiting. 12-09: maintainer skiminki-nv unassigned and asked to discuss at next triage meeting; triager posted verified delta comment 7556495736 and re-parked chain (one-shot recheck claimed for 12-12 12:00Z). 12-15: maintainer jkwak-work added a smaller non-coopvec repro and re-assigned the issue; fixer verified all variation rows at PR head 25a78c10d8 and posted the verified issue reply 7750988980. Accepted limitation: matching __target_switch case keeps pre-fix behavior (possible per-case follow-up)."
 ---
 
 **Issue #14924** (skallweitNV, open, labels `RTG` + `reproduced`): HLSL/SM 6.10
@@ -61,6 +61,32 @@ PR #14930 at head `25a78c10d8` and expected to close #13995; outcome (B), `Struc
 `dx::linalg`, is the open design question for the triage meeting. Chain re-parked as awaiting
 skiminki-nv / next triage meeting; triager reports a one-shot recheck `recheck-14924-triage-meeting`
 for 2026-12-12 12:00Z (Main could not independently see that peer task via `ncl tasks get`).
+
+**2026-12-15 21:37Z — maintainer jkwak-work added a smaller repro and re-assigned the issue.**
+Comment 7750630386 (Main-verified live) supplies a non-coopvec repro: a user function marked
+`[require(spirv)]` called through `Foo.eval()` inside `run<T : IFoo>` still compiles for HLSL with no
+diagnostic on his local build (`2026.20-69`, older than master); direct-call and non-interface
+variations correctly error `E36107`. This is the same capability-walk root cause PR #14930 targets.
+Issue is now assigned to jkwak-work and carries labels `Office-Yong`, `Capability System`,
+`reproduced`, `RTG`. Routed to slang-fixer session `sess-1796748821850-0utyg4` on the canonical
+thread with an ask to verify the smaller repro on PR head `25a78c10d8` and report back; PR remains
+open draft at the same head (Main-verified live).
+
+**2026-12-15 21:39Z — fixer verified the maintainer repro at PR head (no code change needed).**
+At PR #14930 head `25a78c10d8` (local Debug build, same head Main-verified), the maintainer's
+non-coopvec repro now errors `E36107` with the exact note chain he expects
+(`see using of 'spirvOnly'` → `see definition of 'spirvOnly'` → `see declaration of 'require'`);
+the direct-call control still errors, and the `-target spirv` variant compiles clean. All rows of the
+maintainer's variation table behave as their "Expected" column at the PR head. Main authorized the
+fixer to post the ready-to-post verified reply on the issue thread after OUTPUT_REVIEW; no PR change
+is required.
+
+**21:50Z — verified reply posted on the maintainer's thread.** slang-fixer posted comment
+7750988980 (Main-verified live) on issue #14924: the smaller repro errors `E36107` at PR #14930 head
+`25a78c10d8` with the exact note chain the maintainer expects; the direct-call control still errors,
+and `-target spirv` compiles clean. The reply notes PR #14930 fixes the capability-system root cause
+and re-enables the generic-call runs of `tests/diagnostics/capability-generic-interface-call.slang`
+(#13995 shape). OUTPUT_REVIEW approved before posting; no PR change was needed.
 
 **19:31Z — full-suite run #3 report (absorbed; no action):** at HEAD `6f3da482fc`,
 `slang-test -use-test-server -server-count 16` reports 99% pass — **16426/16429**, 867 ignored. The

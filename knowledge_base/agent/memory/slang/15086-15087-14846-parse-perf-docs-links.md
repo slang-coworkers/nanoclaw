@@ -3,6 +3,15 @@ type: chain
 title: "slang#15086/#15087 — #14846 (lexer pooling) breaks parse perf (1.98x) + docs validation — TOT-scan finds, filed-only"
 description: Found by the 12-12 08:00Z TOT scan; Main-verified (run conclusions, dedupe clean, old file 404s + new file exists + stale refs in docs/generated); filed 12-12 as #15086 (parse perf) and #15087 (docs links), both reproduced + Type Bug. Both trace to #14846 (tangent-vector, merged 12-11 21:15Z). Perf one is author/bisect terrain; the docs one is mechanical (regenerate links) and blocks nightly test monitoring — fixer GO offered to the operator for it.
 tags: [slang, lexer-pooling, parse-perf, docs-validation, regression, tot-scan, filed-only]
+
+## #15087 RESOLVED 12-15
+
+#15153 (jkwak-work, "Regenerate design docs for the lexeme and token rewrite") merged 12-14
+23:59Z (commit 879fc21c5) — restored the docs links; the 12-15 nightly agentic-tests ran its full
+suite again (205-name ledger = the usual stale-fixture churn from the 3 blind nights, all output-shape
+mismatches, zero crashes). Resolution comment posted on the issue (7728052077); close left to
+maintainers. #15086 (parse perf) remains open/tracked — the 12-15 MDL nightly still shows the exact
+1.98x parseTranslationUnit signature.
 ---
 
 # #14846 fallout — two regressions (12-12)

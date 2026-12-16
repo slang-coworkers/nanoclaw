@@ -35,4 +35,30 @@ no action, no bot post (human-owned). The #14400 regression chain above is unaff
 portable install on `NOT …MONOLITHIC…` and adds the module to the shared manifest. Head `5c152066` at its first
 ready_for_review event, CI 53 pass / 0 fail. Not forwarded: slang-pr-approver is paused; queued in
 `data/approver-pause-queue.md`. Maintainer-owned, so the bot posts nothing on #14400 or #14417.
+**12-16 01:0xZ: verification dispatch blocked by a NEW packaging bug.** Triager dispatched CMake Options run 49664118298
+(workflow_dispatch, master `9be4078b`, 12-15 22:32Z) to verify #14400 post-fix. It can't answer: every completed failure
+across the 490-job matrix dies at the "Package Slang with CPack" step — `file INSTALL cannot find
+build/generators/<Config>/bin/slang-core-module-cache` at `build/tools/cmake_install.cmake:317`, component `generators`. **Not a #14400 signal** (its steps were skipped downstream). This is the FIRST run of
+`weekly-cmake-options.yml` with the CPack step, added hours earlier by #15212 (9878bdd7d0, 12-15 18:10) — a latent
+install-rule bug exposed, NOT a regression. Same family as #15161 (gfx.slang/slang.slang; fixed by #15206) but a distinct
+artifact — deduped clean by me. I authorized the triager to FILE it (no regression framing; anchors: jobs 152970518405,
+152970491423; `generator(slang-core-module-cache)` at tools/CMakeLists.txt:119, install machinery in cmake/SlangTarget.cmake;
+filed-only, no fixer). **FILED 2026-12-16 01:10Z as #15225** (live-verified: open, bot-authored, no
+labels/comments, no @-mentions; `advisory:filed-only` journaled into supervisor-state.json at 01:15Z —
+done by Main on the self-echo webhook; no triage dispatch). Triager's
+recheck #2 (i14400-recheck-2-565a) fired 12-16 and posted the #14400 follow-up. **Triage dossier preserved** at
+[triage-memos/triage-15225.md](triage-memos/triage-15225.md) (mechanism, file:line, job anchors, failed-jobs sweep,
+local repro) — the starting point if a maintainer later asks for a fix.
+
+**12-16 ~02:40Z: recheck #2 DONE (triager report, run 49664118298).** Run finished `cancelled` (491 jobs: 384 failure /
+57 trivial success — configure/build/CPack skipped / 50 cancelled). All 12 MONOLITHIC=ON jobs: 11 failed at
+"Package Slang with CPack" (`file INSTALL cannot find …/Release/bin/slang-core-module-cache.exe`, job 152970491423 —
+the #15225 packaging bug), 1 cancelled. The monolithic install-verification steps never ran anywhere — **CI gives no
+evidence on #14400 either way; local repro at master 86a4505bd still PASSes and remains the operative evidence that
+#14417 fixed this.** Follow-up posted on the issue ([comment 7752299780](https://github.com/shader-slang/slang/issues/14400#issuecomment-7752299780),
+PATCHed in place over the bot's own last comment), @-reminding jkwak-work to close. **Chain is Terminal-pending-close:
+no further rechecks; next actor is the maintainer (close) — and separately #15225 blocks all CMake-Options install
+verification on master until fixed.** supervisor-state disposition re-stamped
+`advisory:maintainer-driving` at 02:45Z.
+
 **11-09 21:53Z (sibling session):** jkwak-work opened **#14417**, "Skip loose portable ray-tracing module install in monolithic builds", which fixes #14400. It changes CMake only (+25/−4), head `5c152066`, CI 53 pass. It is queued in the approver-pause queue. A human owns the fix, so no bot fixer chain will start on it. The chain closes when #14417 merges.

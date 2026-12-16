@@ -29,3 +29,9 @@ and `advisory:human-debate` ×1 in `disp-overrides.json`, re-scanned → must_nu
 direction (still unowned): the WRITERS must check the token against scan.py's tuple before saving** — the filing
 policy's "journal with the filed-only disposition" instruction and the one-shot re-check prompt both name the
 substance but not the recognized-token requirement (memory/index.md core bullet now states it).
+
+**2026-12-15 instance (fixed at source, no tick needed):** slang#14364's row carried `requeued-2026-11-17:` —
+the 11-17 requeue stamp itself was an unrecognized prefix (same writer class as tick 488). Found while rolling up
+the triager's final re-check; re-tokenized in place to `advisory:maintainer-driving — …` preserving the text,
+and updated the chain memory page (memory/slang/14364-…md still said "held, nothing dispatched" from 11-05 —
+stale against the triager's posted nudges).

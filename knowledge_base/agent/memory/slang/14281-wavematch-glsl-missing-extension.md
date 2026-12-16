@@ -20,4 +20,10 @@ Evidence: the triager's `/workspace/agent/reports/wavematch-glsl/`.
 Sibling Main session `sess-1793750815017-fkj1ed` (issue_opened) must NOT dispatch.
 Related: [#14270](14270-wavemaskprefixbitand-matrix-spirv-glsl.md), [#14263/#14273](14263-cuda-wavematch-wrong-mask.md).
 
-**Resume on:** the #14273 merge close-out (route with #14264); a human comment on #14281; an operator ask.
+**Resume on:** a maintainer `bot-fix` request (the 12-15 verdict comment offers it); the #14273 merge close-out (route with #14264); an operator ask.
+
+**Re-checked 12-15 (jkwak-work asked "still reproducible?" — comment 7751831126).** Triager re-ran the repro on master `86a4505bd` (rebuilt same day; freshness proven behaviorally — direct `-target spirv` now emits
+`SPV_EXT_shader_subgroup_partitioned`, the #14483 default). **Still reproducible, all 3 arities.** Mechanism refined: jkwak-work's "recent changes" = #14483 (818012112, 11-17), which added
+`__shaderSubgroupPartitionedPreamble` to the *spirv* cases of the WaveMatch overloads — direct SPIR-V path now fixed, but the GLSL route still takes the bare `glsl:` case (hlsl.meta.slang ~19845/19864): preamble never
+runs there and the overloads still lack `WaveMaskMatch`'s `__glsl_extension` attribute. Verdict posted by the bot at comment 7751951685; evidence `reports/wavematch-glsl/recheck-2026-12-15/` (triager's workspace).
+Fix shape unchanged. Issue left open (maintainer-only close). #14273 still open at re-check time.
