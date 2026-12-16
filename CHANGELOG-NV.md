@@ -6,15 +6,49 @@ For architectural context — spines, workflows, overlays, traits, bindings (the
 
 | Branch | Scope | Total merged |
 |---|---|---:|
-| `nv-main` | Host process, composer, base spines/workflows, CI | 974 |
-| `nv-dashboard` | Pixel Office dashboard (standalone) | 340 |
-| `nv-slang` | slang project spine, skills, workflows | 249 |
-| `nv-slangpy` | slangpy project spine, skills, workflows | 153 |
-| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 129 |
+| `nv-main` | Host process, composer, base spines/workflows, CI | 993 |
+| `nv-dashboard` | Pixel Office dashboard (standalone) | 341 |
+| `nv-slang` | slang project spine, skills, workflows | 257 |
+| `nv-slangpy` | slangpy project spine, skills, workflows | 155 |
+| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 130 |
 
 Cap: ≤10 bullets per branch per day; on busy days, related PRs are grouped or remaining ones are summarized as a tail line. Entry shape: `**#NNN** title`. Today's section uses richer bullets with one-line context per PR. Dates in Asia/Kolkata (IST), newest first.
 
 <!-- BEGIN AUTO -->
+
+## 📅 2026-12-16
+
+### nv-main (19 PRs)
+- **#2817** `Ask the decision model about public posts in shadow, beside the comment-body gate`
+- **#2819** `Shadow-check maintainer requirements after each critique round`
+- **#2820** `a2a: run echo-drop on the ancestor-walk delivery path too`
+- **#2822** `Route Claude groups again: turn Haiku thinking off in the intent router`
+- **#2821** `Act on decision answers for the workflows an install lists`
+- **#2825** `Name routes by role in the router's decision question`
+- **#2830** `Keep fetched skill scripts executable`
+- **#2827** `Rename the review park gate and limit it to the reviewed repos`
+- **#2831** `Eval runner: treat ncl/gh timeouts as failed reads`
+_+10 more: #2816, #2815, #2814, #2813, #2810, #2808, #2807, #2806, #2802, #2792_
+
+### nv-dashboard (1 PRs)
+- **#2794** `Sync nv-dashboard with upstream/main`
+
+### nv-slang (8 PRs)
+- **#2795** `Sync nv-slang with upstream/main`
+- **#2803** `Route ready human PRs to the reviewer and post one review`
+- **#2809** `Run reviewer A and C one after the other, never two runs at once`
+- **#2811** `GitHub-review mode: post Reviewer A's review from its Verdict line`
+- **#2818** `GitHub-review mode: short summary, one line comment per finding`
+- **#2823** `Post every review as a summary plus short line comments`
+- **#2826** `Decide each earlier review thread before posting a later round`
+- **#2828** `Remove the retired slang PR approver`
+
+### nv-slangpy (2 PRs)
+- **#2796** `Sync nv-slangpy with upstream/main`
+- **#2829** `Remove the retired SlangPy PR approver`
+
+### nv-nanoclaw (1 PRs)
+- **#2797** `Sync nv-nanoclaw with upstream/main`
 
 ## 📅 2026-12-15
 
