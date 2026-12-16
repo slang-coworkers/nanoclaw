@@ -521,8 +521,13 @@ def default_run(argv: list[str], timeout: int | None = None, **kw) -> subprocess
 
 def ncl_json(run: Runner, argv: list[str], timeout: int = 60) -> dict:
     """Run an `ncl ... --json` command and return its `data`. The bridge answers
-    `{id, ok, data}`; anything else is an error with the CLI's text attached."""
-    r = run(["ncl", *argv, "--json"], timeout=timeout)
+    `{id, ok, data}`; anything else is an error with the CLI's text attached. A timeout is
+    the same error: the host can be slow to pick a request up, and every caller that
+    tolerates a failed command must also survive a slow one."""
+    try:
+        r = run(["ncl", *argv, "--json"], timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"ncl {' '.join(argv[:2])} timed out after {timeout}s") from None
     try:
         payload = json.loads(r.stdout or "{}")
     except ValueError:
@@ -593,7 +598,9 @@ class NclCostReader:
         if not session_id or self.available is False:
             return None
         try:
-            data = ncl_json(self.run, ["cost-cap", "status", "--session", session_id], timeout=30)
+            # The host serves the request from a poll loop whose drains may each wait up
+            # to 60s, so the wait is longer than that.
+            data = ncl_json(self.run, ["cost-cap", "status", "--session", session_id], timeout=90)
         except RuntimeError as exc:
             # A guard denial ("scoped to this agent group", "not permitted") means the
             # command will never work for this caller; stop asking.
@@ -606,13 +613,19 @@ class NclCostReader:
 
 
 class GhGet:
-    """`gh api` GET only. The verb is pinned here so the scorer cannot write by accident."""
+    """`gh api` GET only. The verb is pinned here so the scorer cannot write by accident.
+    A timeout raises RuntimeError like any failed read, so a poll that meets a stalled
+    proxy skips one round instead of ending the job."""
 
-    def __init__(self, run: Runner = default_run):
+    def __init__(self, run: Runner = default_run, timeout: int = 120):
         self.run = run
+        self.timeout = timeout
 
     def __call__(self, path: str):
-        r = self.run(["gh", "api", "--method", "GET", path], timeout=60)
+        try:
+            r = self.run(["gh", "api", "--method", "GET", path], timeout=self.timeout)
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"gh api GET {path} timed out after {self.timeout}s") from None
         if r.returncode != 0:
             raise RuntimeError(f"gh api GET {path} failed: {(r.stderr or r.stdout).strip()[:300]}")
         return json.loads(r.stdout or "null")
