@@ -2,7 +2,7 @@
  * pending_reviewable_prs write/read path — the host-side review gate's park queue.
  *
  * A reviewable PR event is parked here (keyed on repo, pr_number) instead of
- * being delivered immediately, when APPROVER_CI_GATE is on. The host sweep
+ * being delivered immediately, when REVIEW_QUIET_GATE is on. The host sweep
  * releases it once the author has stopped pushing for a quiet period (see
  * quietPeriodMs). Each newer push replaces the parked head and restarts the
  * wait, and the wait doubles with every push in the same burst, so a PR that is

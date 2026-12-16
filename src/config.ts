@@ -34,7 +34,8 @@ const envConfig = readEnvFile([
   'ISSUE_FIX_REQUEST_LABEL',
   'ISSUE_FIX_REQUEST_REPOS',
   'ROUTE_READY_PRS_TO',
-  'APPROVER_CI_GATE',
+  'REVIEW_QUIET_GATE',
+  'REVIEW_REPOS',
   'APPROVAL_LEDGER_WRITERS',
   'DEFAULT_AGENT_PROVIDER',
   'NANOCLAW_DEFAULT_WEIGHTS',
@@ -430,11 +431,10 @@ export const ISSUE_FIX_REQUEST_REPOS = (process.env.ISSUE_FIX_REQUEST_REPOS || e
   .map((s) => s.trim().toLowerCase())
   .filter(Boolean);
 
-// Dev-route PR `ready_for_review` (draft→ready) events to a peer instance,
-// which hands them to a PR-approver coworker. Same trust-channel mechanism as
-// ROUTE_ISSUES_TO: set to a slug that ALSO appears in INSTANCE_FORWARD_TARGETS.
-// Empty/unset = handle locally (deliver to the local slang-pr-approver group,
-// or warn-and-drop if that group is absent).
+// Dev-route reviewable PR events (ready, opened, new push) to a peer instance,
+// whose orchestrator hands them to the reviewer coworker. Same trust-channel
+// mechanism as ROUTE_ISSUES_TO: set to a slug that ALSO appears in
+// INSTANCE_FORWARD_TARGETS. Empty/unset = deliver to the local orchestrator.
 //
 // Example on prod:
 //   INSTANCE_FORWARD_TARGETS=lego=http://127.0.0.1:3843/webhook/github
@@ -443,16 +443,24 @@ export const ISSUE_FIX_REQUEST_REPOS = (process.env.ISSUE_FIX_REQUEST_REPOS || e
 // On lego (the consumer), leave unset so it delivers locally.
 export const ROUTE_READY_PRS_TO = (process.env.ROUTE_READY_PRS_TO || envConfig.ROUTE_READY_PRS_TO || '').trim();
 
-// Host-side review gate for PR-approver delivery. When on, a reviewable PR
+// Host-side quiet-period gate for PR reviews. When on, a reviewable PR
 // (ready_for_review / opened / synchronize) is PARKED (pending_reviewable_prs)
-// instead of immediately minting an approver session; the host sweep releases
+// instead of immediately minting a review session; the host sweep releases
 // it once the PR has had no newer push for a quiet period that doubles with
 // each push in a burst (src/modules/pending-reviewable/store.ts). A burst of
 // pushes therefore gets one review, on the settled head.
 // Default OFF so existing installs are unaffected until explicitly enabled.
-export const APPROVER_CI_GATE = /^(1|true|yes|on)$/i.test(
-  (process.env.APPROVER_CI_GATE || envConfig.APPROVER_CI_GATE || '').trim(),
+export const REVIEW_QUIET_GATE = /^(1|true|yes|on)$/i.test(
+  (process.env.REVIEW_QUIET_GATE || envConfig.REVIEW_QUIET_GATE || '').trim(),
 );
+
+// Repos whose reviewable PRs get a bot review, as comma-separated owner/name;
+// `*` (the default) is every repo. A reviewable PR in any other repo is neither
+// parked nor delivered, so it never takes a review slot.
+export const REVIEW_REPOS = (process.env.REVIEW_REPOS || envConfig.REVIEW_REPOS || '*')
+  .split(',')
+  .map((s) => s.trim().toLowerCase())
+  .filter(Boolean);
 
 /**
  * Cost-cap escalation APPROVAL CARD (NanoClaw #1 cost cap, Option 2) — staged rollout.
