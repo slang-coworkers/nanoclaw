@@ -3,7 +3,7 @@ name: slang-clarity-review-runner
 license: MIT
 description: "Reviewer C — clarity review. Reproduces shader-slang/slang's repo-local clarity-review pipeline (the seven .claude/skills/slang-review-* skills from shader-slang/slang#11340, entry point slang-review-clarity-workflow) locally against a PR, branch, or patch. Same checkout, same skills, same Opus model as Reviewer A's correctness pass — but the CLARITY pipeline, not REVIEW.md. Lower bar than correctness: a candidate flags code that is unclear/internally-inconsistent/insufficiently-explained, not a proven bug. Produces clarity-review.md and stops; it NEVER posts (slang-review-post-github is skipped — the wrapping /slang-pr-review workflow owns posting, COMMENT-state only). Local skill; no upstream sync. Used by the /slang-pr-review workflow as the third reviewer alongside Reviewer A (correctness) and Reviewer B (Devin). In an open-weights group (NANOCLAW_MODEL_WEIGHTS=open) the same prompt runs on OpenCode with the group's model instead of the claude CLI."
 allowed-tools: Bash(slang-clarity-review-runner:*) Read Write Edit Grep Glob mcp__deepwiki__ask_question mcp__nanoclaw__send_message mcp__nanoclaw__send_file
-argument-hint: 'run-clarity --mode pr|branch|patch [--pr N|--branch ref|--patch path] [--repo owner/name] [--max-budget-usd $]'
+argument-hint: 'run-clarity --mode pr|branch|patch [--pr N|--branch ref|--patch path] [--repo owner/name] [--since sha] [--max-budget-usd $]'
 provides:
     - code.review.clarity
 ---
@@ -22,9 +22,9 @@ Reviewer C reuses `slang-pr-review-runner`'s installer (claude CLI + `/workspace
 
 ## Modes
 
-All three modes produce `clarity-review.md` (the canonical clarity candidates, verbatim). Whether anything is posted to GitHub is decided by the wrapping `/slang-pr-review` workflow — and by default it posts only **Reviewer A's** correctness review; clarity (C) is advisory feedback delivered to the requester/fixer.
+All three modes produce `clarity-review.md` (the canonical clarity candidates, verbatim). Whether anything is posted to GitHub is decided by the wrapping `/slang-pr-review` workflow: a mention posts only **Reviewer A's** correctness review, and its GitHub-review mode adds C's items on changed lines in a collapsed section.
 
-- **`--mode pr`** — `gh pr diff <PR> -R <REPO>` is the source. Most common.
+- **`--mode pr`** — `gh pr diff <PR> -R <REPO>` is the source. Most common. With `--since <sha>` (an incremental round) the source is the commits after `<sha>`, staged as `tmp/range-diff.patch`; the full PR diff is context only.
 - **`--mode branch`** — `git diff <base>..<branch>`.
 - **`--mode patch`** — a unified diff applied to a temp branch off `slang/master`; reviewed, then the temp branch is deleted (`slang/master` untouched).
 
@@ -49,6 +49,6 @@ What the wrapper deliberately diverges on:
 - **Open-weights groups run on OpenCode.** When `NANOCLAW_MODEL_WEIGHTS=open`, `run-clarity.sh` hands the same prompt and allowlist to `slang-pr-review-runner/scripts/opencode-review.py`, which runs `opencode run` with the group's model (`OPENCODE_MODEL`) and writes the same `stream.jsonl`, `clarity-review.md` and `tool-uses.jsonl`. `--model` may only name the group's model there (with or without the provider prefix), a missing `opencode` is an error (never a fallback to `claude`), and `--max-budget-usd` has no OpenCode equivalent (logged only). The mapping of models, permissions, instruction files and limits is documented in `slang-pr-review-runner`'s SKILL.md under **Open-weights groups**.
 - **Subagents run in the foreground.** `run-clarity.sh` exports `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`, as Reviewer A's `repro.sh` does, so print mode cannot end the session while a quiet subagent is still working; the byte-floor guard stays as the backstop.
 - **Reads only.** The tool allowlist permits `gh pr diff`/`gh pr view`/`gh api repos/*/pulls/*` for reads but no GitHub-write. `tool-uses.jsonl` is emitted so the workflow can assert no write was attempted.
-- **Clarity is advisory.** Lower bar than correctness — expect more, softer findings. The `/slang-pr-review` workflow folds C into the combined report sent to the fixer, but does not auto-post C to GitHub.
+- **Clarity is advisory.** Lower bar than correctness — expect more, softer findings. The `/slang-pr-review` workflow folds C into the combined report sent to the fixer and posts C only in its GitHub-review mode.
 - **Upstream drift.** If shader-slang/slang renames or restructures the `slang-review-*` skills, update this skill's wrapper prompt (`scripts/run-clarity.sh`) to track the new names. The skill reads them live from the checkout, so a rename breaks the pipeline at the read step.
 - **A/B testing.** Edit the checkout's `.claude/skills/slang-review-*` locally to iterate; revert before the next runtime run. NEVER push from this coworker — surface as a proposal PR to shader-slang/slang.

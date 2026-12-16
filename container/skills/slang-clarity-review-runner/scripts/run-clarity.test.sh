@@ -7,7 +7,7 @@
 # the sibling skill slang-pr-review-runner (fetched from shader-slang/slang-skills,
 # not tracked here). The test finds it beside this skill, or at the path given
 # as the first argument, and copies both skills into a throwaway skills
-# directory. Each case runs run-clarity.sh in patch mode against a throwaway
+# directory. Each case runs run-clarity.sh in patch mode (pr mode for --since) against a throwaway
 # checkout with stub `claude`, `opencode` and `gh` commands, so no model, no
 # network and no GitHub access is involved. Exit 0 = all passed.
 set -u
@@ -146,6 +146,26 @@ if [ -z "$(PATH=/usr/bin:/bin command -v opencode)" ]; then
   check "missing opencode fails" rc_is no-opencode 1
   check "missing opencode: claude is not used instead" absent "$T/no-opencode/claude.args"
 fi
+
+echo "pr mode, --since:"
+mkdir -p "$T/stub-pr"
+cp "$T/stub/claude" "$T/stub-pr/"
+cat > "$T/stub-pr/gh" <<'EOF2'
+#!/usr/bin/env bash
+case "$*" in
+  "pr view"*) echo newhead ;;
+  "pr diff"*) printf 'full pr diff\n' ;;
+  *"compare/oldhead...newhead"*) printf 'range diff\n' ;;
+esac
+EOF2
+chmod +x "$T/stub-pr/gh"
+CASE_PATH="$T/stub-pr:/usr/bin:/bin" run_case since -- --mode pr --pr 7 --repo o/r --since oldhead
+check "exit 0" rc_is since 0
+check "the prompt scopes the review to the commits after --since" has "Review ONLY the commits after oldhead" "$T/since/run/prompt.txt"
+check "the prompt names the staged range diff" has "tmp/range-diff.patch" "$T/since/run/prompt.txt"
+check "without --since the prompt has no range note" bash -c '! grep -q "Review ONLY" "$0"' "$T/closed/run/prompt.txt"
+run_case since-patch -- --since oldhead
+check "--since outside pr mode is refused" rc_is since-patch 1
 
 echo
 echo "run-clarity.test.sh: $PASS passed, $FAIL failed"

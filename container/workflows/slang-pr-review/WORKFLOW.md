@@ -2,7 +2,7 @@
 name: slang-pr-review
 license: MIT
 type: workflow
-description: 'Run THREE independent Slang PR reviewers in parallel — Reviewer A (claude-code-action@v1 + claude-pr-review.yml correctness pipeline), Reviewer B (Devin Review via agent-browser), and Reviewer C (clarity pipeline from shader-slang/slang#11340) — and merge their output into ONE combined report sent whole to the fixer. Returns the merged review via send_file; if the dispatch carries <github-post-authorized /> (a human tagged @nv-slang-bot), also posts Reviewer A''s correctness review back as a COMMENT-state review with prior bot reviews minimized OUTDATED first.'
+description: 'Run THREE independent Slang PR reviewers in parallel — Reviewer A (claude-code-action@v1 + claude-pr-review.yml correctness pipeline), Reviewer B (Devin Review via agent-browser), and Reviewer C (clarity pipeline from shader-slang/slang#11340) — and merge their output into ONE combined report sent whole to the fixer. Returns the merged review via send_file; if the dispatch carries <github-post-authorized /> (a human tagged @nv-slang-bot), also posts Reviewer A''s correctness review back as a COMMENT-state review with prior bot reviews minimized OUTDATED first. With MODE=github-review (a ready human PR routed by the orchestrator) it reviews the new commits since its last review and posts one COMMENT review instead of starting a fix chain.'
 requires: [code.read, issues.read, repo.write]
 uses:
   skills: [slang-pr-review-runner, slang-clarity-review-runner, agent-browser, slang-code-reader, slang-github]
@@ -27,6 +27,16 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
    | `branch` | Branch name (optional repo)            | Diff between branch and its base                  |
    | `patch`  | Patch / diff / `.md` with unified diff | Patch applied to a temp branch off `slang/master` |
 
+   **GitHub-review mode.** A tasking message with `MODE=github-review` asks for a review posted on the PR, with no fix chain. Read `REPO` and `PR` from it, then `gh pr view <PR> -R <REPO> --json isDraft,state,labels,author,headRefOid`. Stop without posting, and tell the parent why in one line, if the PR is a draft, is not `OPEN`, has the `no-bot` label, or its author is a bot. Record that `headRefOid` as `START_HEAD`.
+
+   The per-PR state lives in `/workspace/agent/pr-review-state/<owner>-<repo>-<PR>.json` as `{"head": <last posted head>, "round": <k>, "open": [<title + file:line of each finding still open>]}`. It sits outside `runs/` and is not named `wt-*`, so the worktree GC keeps it between rounds. Pick the scope from it:
+
+   - no state file, or `gh api repos/<REPO>/compare/<head>...<START_HEAD> --jq .status` is not `ahead` or `identical` (a force-push or rebase): full review, input mode `pr`.
+   - `identical`: nothing new; tell the parent and stop.
+   - `ahead`: incremental review, input mode `pr` with `--since <head>` for A and C, so they review only the new commits.
+
+   With a state file the round is `round + 1` and its `open` findings are re-checked; without one it is round 1.
+
 2. **Recall** {#recall} — Subagent for prior reviewer flags / patterns; wiki-first, raw fallback:
 
    ```
@@ -36,7 +46,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
 3. **Setup** {#setup} — Resolve the Devin URL + verify both reviewers' tooling.
 
    **Devin URL:**
-   - `pr` mode → `https://github.com/<owner>/<repo>/pull/<n>`.
+   - `pr` mode and GitHub-review mode → `https://github.com/<owner>/<repo>/pull/<n>`.
    - `branch` mode → reuse open PR if any (`gh pr list --head <branch> --repo <repo>`); else _may_ open a **draft PR** on a fork with bot push rights, title prefixed `[devin-review-only]` (fork from `--devin-fork-repo <owner>/<repo>` or the existing remote at `/workspace/agent/slang`). Mark for cleanup in **Cleanup**.
    - `patch` mode → **never opens a PR**; Reviewer B skipped.
 
@@ -67,6 +77,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
      --mode {pr|branch|patch} \
      --pr <N> | --branch <ref> | --patch <path> \
      --repo <owner/repo>    [for pr/branch] \
+     [--since <sha>]        [incremental GitHub-review round] \
      [--max-budget-usd 30]
    ```
 
@@ -78,6 +89,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
      --mode {pr|branch|patch} \
      --pr <N> | --branch <ref> | --patch <path> \
      --repo <owner/repo>    [for pr/branch] \
+     [--since <sha>]        [incremental GitHub-review round] \
      [--max-budget-usd 30]
    ```
 
@@ -95,11 +107,13 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
    "$SKILL_DIR/scripts/wait-run.sh" "$run_dir_C" --timeout 1200
    ```
 
+   In GitHub-review mode the whole review has a 2-hour budget from dispatch: wait on A, then on C, only with the time left. A reviewer still running at the budget is incomplete; continue with what is ready. Incremental rounds review a small diff and usually finish well inside it.
+
    A reviewer whose final `wait-run.sh` exit is nonzero has no usable output — do not read `final-review.md` / `clarity-review.md` from it; record it as failed in the result block. Inbound messages that arrive while you wait: substantive (new patch, abort) → respond; status-only → ignore (chain-reporting quietness rule).
 
 5. **Merge + report** {#report} — Once `wait-run.sh` has returned 0 for every detached reviewer (or failed as above) and Devin has finished or been skipped, call `slang-pr-review-runner`'s summarizer on `run_dir_A`. It returns severity counts, per-subagent cost, and a drift signal (must be 0 — nonzero = a non-COMMENT bot review was submitted). Reviewer C must also be drift-free: confirm `<run_dir_C>/tool-uses.jsonl` contains no GitHub-write tool call (no `gh api … --method POST/PUT`).
 
-   **Settle findings before the verdict.** A Devin Bug is an open bug until you disprove it with evidence: a test, a repro, or a code citation that shows it cannot happen. If `devin-flags.md` gives a Bug's title and location without its text, run `devin-fetch` once more; if the text is still missing, keep the Bug open under its title and location. Never merge it into another finding by guess. From round 2, mark each finding the previous round left open as closed (with the evidence) or open. Rounds 3 and 4 check only those findings and the diff since the last round.
+   **Settle findings before the verdict.** A Devin Bug is an open bug until you disprove it with evidence: a test, a repro, or a code citation that shows it cannot happen. If `devin-flags.md` gives a Bug's title and location without its text, run `devin-fetch` once more; if the text is still missing, keep the Bug open under its title and location. Never merge it into another finding by guess. From round 2, mark each finding the previous round left open (in GitHub-review mode, the state file's `open` list) as closed (with the evidence) or open. Rounds 3 and 4 check only those findings and the diff since the last round.
 
    **Build one combined report — all three reviews WHOLE, verbatim** — so the fixer gets every finding in a single file, plus a machine-readable result block at the end so the **PR-approver can parse a verdict without re-reading prose**. Concatenate in order, each section the full file contents (or an explicit `_skipped: <reason>_` line if that reviewer didn't run), then append one ` ```json ` result block:
 
@@ -143,30 +157,35 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
 
    - **Fix-chain / mention (live `pr` mode)** — a fixer peer-review handoff or an `@nv-slang-bot` mention. Reply to parent AND forward to the fixer.
    - **patch / branch mode** — no live PR; reply to parent only.
+   - **GitHub-review mode** — no fix chain: send nothing to the fixer, post per **Post review back to GitHub**, then reply to the parent with one line: the PR, the round, the findings counts, and posted, stale or incomplete.
 
    ```
-   # always reply to the requester (parent).
+   # reply to the requester (parent); GitHub-review mode sends its one line instead.
    send_file(to="parent", path="<run_dir_A>/combined-review.md")
    send_message(to="parent", in_reply_to=<id-of-review-request>, text="[Review Verdict] <repo>#<number> (<mode>)\n\n- **Verdict:** <APPROVE / APPROVE_WITH_NITS / REQUEST_CHANGES>\n- **Findings:** <X bugs, Y gaps, Z questions> (A: <counts>; B: <counts or skipped>; C clarity: <counts or skipped>)\n- **Earlier findings:** <N closed, M still open, or 'round 1'>\n- **Top concern:** <one-line of the highest-severity finding, or 'no bugs'>\n- **Test gaps:** <one-line of recommended tests, or 'none'>\n- **Disagreements:** <N A/B/C disagreements — see combined-review.md, or 'none'>\n- **Sent to:** <parent + fixer | parent only>")
 
-   # live pr mode: fix loop.
+   # live pr mode only: fix loop.
    send_file(to="slang-fixer", path="<run_dir_A>/combined-review.md")
    ```
 
    Notes:
    - `combined-review.md` (with its embedded ` ```json ` result) is what the fixer and the parent receive — one artifact, everyone sees the same whole report.
 
-6. **Post review back to GitHub (authorized only)** {#post-review-to-github} — only when **the tasking message that started this review** (in your context — do not read any file) carries the `<github-post-authorized />` marker (emitted by the orchestrator's `slang-github-webhook` skill when a human tagged `@nv-slang-bot`); else a no-op. That same message carries the `REPO=<owner>/<name>` and `PR=<number>` lines — read the two values from it. **Posts Reviewer A's correctness review only** (`<run_dir_A>/final-review.md`) — Reviewer C's clarity findings reach the fixer through the combined report and are not auto-posted (a lower bar; a bot review of them would be noisy).
+6. **Post review back to GitHub (authorized only)** {#post-review-to-github} — only when **the tasking message that started this review** (in your context — do not read any file) carries the `<github-post-authorized />` marker (emitted by the orchestrator's `slang-github-webhook` skill for an `@nv-slang-bot` mention or a reviewable PR); else a no-op. That same message carries the `REPO=<owner>/<name>` and `PR=<number>` lines — read the two values from it. The body file is:
 
-   Substitute `<REPO>` and `<PR>` with the values you read from the tasking message, and run this only if that message contained `<github-post-authorized />`:
+   - **Mention:** `<run_dir_A>/final-review.md`, Reviewer A's correctness review only; C's clarity findings reach the fixer through the combined report.
+   - **GitHub-review mode:** `<run_dir_A>/github-review.md`, written for the PR author and kept compact. A heading with the round and scope (full, or `<old>..<new>` short SHAs); Reviewer A's review verbatim; each Devin Bug that A does not already report, with its title, location and text; on a sync round, the earlier findings now closed and those still open; C's items on lines the PR changes, inside one collapsed `<details><summary>Clarity (N)</summary>` block; and a line naming any reviewer that was incomplete or skipped. If no reviewer produced output, post nothing.
+
+   In GitHub-review mode, read `headRefOid` again right before posting. If it differs from `START_HEAD`, do not post: leave the state file unchanged, so the next round also covers these commits, tell the parent the head moved, and stop. The host sends the newer head once the author stops pushing.
+
+   Substitute `<REPO>`, `<PR>` and `<BODY>` and run this only if the tasking message contained `<github-post-authorized />`:
 
    ```bash
    SKILL_DIR=/path/to/slang-pr-review-runner   # resolve via skill registry
-   [ -s "$run_dir_A/final-review.md" ] && \
-     "$SKILL_DIR/scripts/post-back.sh" "<REPO>" "<PR>" "$run_dir_A/final-review.md"
+   [ -s "<BODY>" ] && "$SKILL_DIR/scripts/post-back.sh" "<REPO>" "<PR>" "<BODY>"
    ```
 
-   Report result to parent: exit 0 = posted; exit 3 = no `pull_requests:write` (fall back to `send_file`); any nonzero = failure (final-review.md already sent). `post-back.sh` = `cleanup.sh` (minimize prior bot reviews/comments, resolve threads) + `post-review.sh` (POST event=COMMENT, dismiss any non-COMMENT bot review). Inline per-line comments are optional (`<run_dir_A>/inline-comments.json`, same POST); default posts body only.
+   Report result to parent: exit 0 = posted; exit 3 = no `pull_requests:write` (fall back to `send_file`); any nonzero = failure (final-review.md already sent). `post-back.sh` = `cleanup.sh` (minimize prior bot reviews/comments, resolve threads) + `post-review.sh` (POST event=COMMENT, dismiss any non-COMMENT bot review). Inline per-line comments are optional (`<run_dir_A>/inline-comments.json`, same POST); default posts body only. After a GitHub-review post exits 0, write the state file: `head` = `START_HEAD`, this round, and the findings still open.
 
 7. **Cleanup** {#cleanup} — If **Setup** created a draft PR solely for a Devin URL, close it (skip if `--keep-draft-pr`; never close the requester's PR in `pr` mode):
 
@@ -183,7 +202,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers co
 - **Round-2 hygiene.** Re-running on a PR minimizes the prior bot review OUTDATED and resolves its threads BEFORE posting the new one.
 - **403 = graceful degrade.** No `pull_requests:write` → exit 3, fall back to `send_file`. Affects `slang-coworkers/*`; `shader-slang/*` are write-capable.
 - **Patch mode is sandboxed** — temp branch, reviewed, reset; no leak to `slang/master`. Skips Devin (no PR URL). Reviewer C still runs (sandboxes its own temp branch).
-- **Reviewer C (clarity) runs in every round and mode** — wraps the checkout's `slang-review-clarity-workflow` (shader-slang/slang#11340). It NEVER posts: the wrapper forbids `slang-review-post-github` and any GitHub-write tool; output is `clarity-review.md` only, sent to the fixer in the combined report.
+- **Reviewer C (clarity) runs in every round and mode** — wraps the checkout's `slang-review-clarity-workflow` (shader-slang/slang#11340). The clarity runner NEVER posts: the wrapper forbids `slang-review-post-github` and any GitHub-write tool; output is `clarity-review.md` only, sent to the fixer in the combined report. Only in GitHub-review mode does the workflow fold C's items on changed lines into the one review it posts.
 - **Name any ad-hoc git worktree `wt-<pr-or-issue-num>-<tag>`** under `/workspace/agent/` (e.g. `wt-11544-verify`, not `slang-11544-verify`). The supervisor's worktree GC (supervise-issues §8) reaps every per-task checkout under that prefix, a linked worktree or a standalone `git clone`, after saving its unsaved work; a checkout under any other name is never discovered. Reviewer C's isolation worktree already follows this (`wt-clarity-*`).
 - **Combined report is whole.** A + B + C are concatenated verbatim into `combined-review.md` and sent to the fixer un-summarized — the fixer sees every finding, not a digest. The `[Review Verdict]` message is the only summarized artifact.
 - **Reviewer C drift watch.** C reads the `slang-review-*` skills live from the checkout. If shader-slang/slang renames/restructures them, C breaks at the read step — update `slang-clarity-review-runner`'s wrapper prompt to track the new skill names.

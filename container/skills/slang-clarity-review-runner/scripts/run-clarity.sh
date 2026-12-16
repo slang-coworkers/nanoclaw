@@ -15,7 +15,7 @@
 # COMMENT-state only.
 #
 # Usage:
-#   run-clarity.sh --mode pr     --pr <N>        --repo <owner/repo> [--max-budget-usd $]
+#   run-clarity.sh --mode pr     --pr <N>        --repo <owner/repo> [--since <sha>] [--max-budget-usd $]
 #   run-clarity.sh --mode branch --branch <ref>  --repo <owner/repo>
 #   run-clarity.sh --mode patch  --patch <path>  [--base <ref>]
 #   run-clarity.sh ... --detach
@@ -54,6 +54,7 @@ PR_NUMBER=""
 BRANCH_REF=""
 BRANCH_BASE="origin/master"
 PATCH_FILE=""
+SINCE=""
 REPO=""
 MAX_BUDGET_USD="${CLARITY_MAX_BUDGET_USD:-30}"
 MAX_TURNS="${CLARITY_MAX_TURNS:-500}"
@@ -68,7 +69,7 @@ while (($#)); do
   case "$1" in
     --detach) DETACH=1; shift; continue ;;
     -h|--help) sed -n '2,41p' "$0"; exit 0 ;;
-    --mode|--pr|--branch|--base|--patch|--repo|--max-budget-usd|--max-turns|--model)
+    --mode|--pr|--branch|--base|--patch|--since|--repo|--max-budget-usd|--max-turns|--model)
       [ $# -ge 2 ] || { echo "error: $1 needs a value" >&2; exit 1; }
       RUN_ARGS+=("$1" "$2") ;;
   esac
@@ -78,6 +79,7 @@ while (($#)); do
     --branch) BRANCH_REF="$2"; shift 2 ;;
     --base) BRANCH_BASE="$2"; shift 2 ;;
     --patch) PATCH_FILE="$2"; shift 2 ;;
+    --since) SINCE="$2"; shift 2 ;;
     --repo) REPO="$2"; shift 2 ;;
     --max-budget-usd) MAX_BUDGET_USD="$2"; shift 2 ;;
     --max-turns) MAX_TURNS="$2"; shift 2 ;;
@@ -89,6 +91,7 @@ done
 # --- Validate inputs -------------------------------------------------------
 
 [ -n "$MODE" ] || { echo "error: --mode pr|branch|patch required" >&2; exit 1; }
+[ -z "$SINCE" ] || [ "$MODE" = pr ] || { echo "error: --since is for pr mode only" >&2; exit 1; }
 
 case "$MODE" in
   pr)
@@ -227,6 +230,17 @@ case "$MODE" in
     # actual changes via `gh pr diff`.
     git fetch --depth 50 origin master >/dev/null 2>&1 || true
     git checkout -q origin/master 2>/dev/null || true
+    # --since <sha>: an incremental round reviews only the commits after the
+    # last reviewed head, so their diff is staged for the model to read.
+    if [ -n "$SINCE" ]; then
+      mkdir -p tmp
+      gh api -H "Accept: application/vnd.github.diff" \
+        "repos/$REPO/compare/$SINCE...$RUN_HEAD" > tmp/range-diff.patch
+      [ -s tmp/range-diff.patch ] || { echo "error: no diff between $SINCE and $RUN_HEAD" >&2; exit 1; }
+      SINCE_NOTE="
+  - Review ONLY the commits after $SINCE: their diff is \`tmp/range-diff.patch\`.
+    Use \`gh pr diff\` only for context; the rest of the PR was reviewed before."
+    fi
     ;;
   branch)
     BRANCH_OWNER="${REPO%%/*}"
@@ -308,7 +322,7 @@ IMPORTANT — posting is owned by the wrapping workflow, NOT you:
     review/comment creation). You may use \`gh pr diff\`, \`gh pr view\`,
     \`gh api repos/*/pulls/*\` for READS only.
   - The PR branch is NOT checked out — read the diff via \`gh pr diff\`. Local
-    files reflect BASE (master), not the PR's changes.
+    files reflect BASE (master), not the PR's changes.${SINCE_NOTE:-}
 
 When the pipeline is complete, output the COMPLETE contents of the canonical
 clarity-workflow candidate file as plain markdown in your final assistant
