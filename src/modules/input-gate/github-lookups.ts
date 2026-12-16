@@ -65,8 +65,7 @@ export function limitConcurrency(
 }
 
 /**
- * GitHub lookups through the `gh` CLI, the same way the CI gate probes check
- * runs (modules/pending-reviewable/ci-check.ts): GH_TOKEN / GITHUB_TOKEN are
+ * GitHub lookups through the `gh` CLI: GH_TOKEN / GITHUB_TOKEN are
  * stripped so `gh` uses its cron-refreshed hosts.yml login rather than the
  * process env token that expires within the hour. GraphQL is used for org
  * membership; it sees private members only when the host login can (an org

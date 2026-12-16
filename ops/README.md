@@ -146,6 +146,11 @@ The dashboard gained a row **"Incident signals"** (last row) and an alert-list p
 | --------------------------------------- | ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `grafana/alerting/nanoclaw-alerts.yaml` | `/etc/grafana/provisioning/alerting/` | 14 rules in folder _NanoClaw_ (host down, crash loop, restarts, sweep slow / stalled, wake failures, quarantine, webhook port, inbox parked, mailbox > 1 GB, codex tool missing, gateway stops, gateway probe misses, collector stale). Every rule notifies the Orchestrator main session through the dashboard chat API (contact point `nanoclaw-orchestrator`, see the file header). Read at Grafana start: `sudo systemctl restart grafana-server`. |
 
+The **PR reviews** row and the rules `nc-review-overdue` (3 h) and `nc-review-overdue-24h` read
+`nanoclaw_review_flow` and `nanoclaw_review_overdue` (one point per PR released for review with no bot
+review since). The 3 h alert's summary tells the Orchestrator to check the reviewer and dispatch the review
+again; the 24 h one tells it to ask the operator.
+
 The Slack destination is the environment variable **`NANOCLAW_ALERT_SLACK_WEBHOOK`** for the
 grafana-server process (`/etc/default/grafana-server`). Until it is set the rules still evaluate
 and show as Firing on the dashboard and under Alerting → Alert rules; nothing is sent.
