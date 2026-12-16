@@ -3818,6 +3818,8 @@ async function forkContainerEnv(input: ComposeSessionSpecInput): Promise<Record<
       if (env.EVAL_BASE_ONLY === '1') env.EVAL_TRIAL_REPO = await trialRepository(agentGroup.id, session.id);
       if (process.env.EVAL_ALLOWED_REPOS?.trim()) env.EVAL_ALLOWED_REPOS = process.env.EVAL_ALLOWED_REPOS.trim();
     }
+    // Decision calls (container/hooks/lib/decide.sh) run only when the install opts in: shadow|off.
+    if (process.env.NANOCLAW_DECISIONS?.trim()) env.NANOCLAW_DECISIONS = process.env.NANOCLAW_DECISIONS.trim();
     if (hasCritique) {
       const gateGroupDir = path.resolve(GROUPS_DIR, agentGroup.folder);
       const active = fs.existsSync(path.join(gateGroupDir, '.overlay-critique-gate'));
