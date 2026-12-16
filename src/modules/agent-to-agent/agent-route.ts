@@ -41,7 +41,7 @@ import type { PendingApproval, Session } from '../../types.js';
 import { readSessionCostCapStatus } from '../../cli/session-cost-cap.js';
 import { notifyAgent, requestApproval } from '../approvals/index.js';
 import { mayDeliverInto, sessionPrivilegeOf } from '../session-privilege/index.js';
-import { evaluateEchoDrop, extractText } from '../runaway/echo-drop.js';
+import { evaluateEchoDrop, extractText, type EchoDropDecision, type EchoDropScope } from '../runaway/echo-drop.js';
 import {
   A2A_MESSAGE_GATE_ACTION,
   ITEM_OWNER_DENY_PREFIX,
@@ -408,6 +408,39 @@ async function resolvePinnedTarget(
 const findAncestorRoute = findAncestorSource;
 
 /**
+ * Echo-drop decision for one a2a delivery, on either path (peer/fresh in
+ * routeAgentMessageOnce, child-to-ancestor in deliverAncestorReply). A message
+ * that carries files is never a no-op: `send_file` writes an empty text body when
+ * the caller passes none, which is exactly echo-drop's no-op pattern (see the note
+ * at the peer call site). Call once per delivered message: the loop detector
+ * records it.
+ */
+function decideEchoDrop(
+  msg: RoutableAgentMessage,
+  targetSessionId: string,
+  sourceSessionId: string,
+  scope: EchoDropScope,
+): EchoDropDecision {
+  const { files } = parseMessageContent(msg.content);
+  return files.length > 0
+    ? { drop: false, reason: '' }
+    : evaluateEchoDrop(targetSessionId, sourceSessionId, extractText(msg.content), Date.now(), scope);
+}
+
+/** Audit a dropped echo (mirrors the no_agent_engaged drop path). */
+async function recordEchoDrop(session: Session, targetAgentGroupId: string, reason: string): Promise<void> {
+  await recordDroppedMessage({
+    channel_type: 'agent',
+    platform_id: session.agent_group_id,
+    user_id: null,
+    sender_name: session.agent_group_id,
+    reason: `echo_drop:${reason}`,
+    messaging_group_id: null,
+    agent_group_id: targetAgentGroupId,
+  });
+}
+
+/**
  * Deliver an a2a outbound as a reply into the ancestor session identified
  * by `route` (a row from `a2a_session_sources`). Mirrors the previous
  * direct-parent reply handler — same stale-source / self-loop guards,
@@ -486,6 +519,13 @@ async function deliverAncestorReply(
     ancestorSession.agent_group_id,
     ancestorSession.id,
   );
+  // Echo-drop on the ancestor walk too. A report that no peer route matched (a
+  // grandchild reporting straight to the root, say) lands here, and before this
+  // every such message woke the ancestor, however empty. The `ancestor` scope
+  // drops only explicit no-response notes and loop repeats: a bare "ok" can be a
+  // real result here, and its loop history is kept apart from the peer path's.
+  // A drop is stored as context (trigger 0) and audited, exactly as on the peer path.
+  const echo = decideEchoDrop(msg, ancestorSession.id, session.id, 'ancestor');
   await writeSessionMessage(ancestorSession.agent_group_id, ancestorSession.id, {
     id: a2aReplyId,
     kind: 'chat',
@@ -495,6 +535,8 @@ async function deliverAncestorReply(
     threadId: route.source_thread_id,
     content: injectA2aSourceThread(forwardedReplyContent, session.thread_id),
     sourceSessionId: session.id,
+    // writeSessionMessage defaults trigger to 1, so this MUST be explicit.
+    trigger: !echo.drop,
   });
   log.info('Agent reply routed back to ancestor session', {
     from: session.agent_group_id,
@@ -504,7 +546,12 @@ async function deliverAncestorReply(
     threadId: route.source_thread_id,
     a2aMsgId: a2aReplyId,
     forwardedFileCount: countForwardedFiles(forwardedReplyContent),
+    echoDropped: echo.drop ? echo.reason : undefined,
   });
+  if (echo.drop) {
+    await recordEchoDrop(session, ancestorSession.agent_group_id, echo.reason);
+    return;
+  }
   const freshAncestor = await getSession(ancestorSession.id);
   if (freshAncestor) await requestWake(freshAncestor, 'inbound-message');
 }
@@ -1005,11 +1052,7 @@ export async function performAgentRoute(
   // gets silently classified as a no-op and never wakes the recipient — the one
   // artifact the target actually needed. A message carrying files is never a
   // no-op regardless of how its text reads.
-  const { files: sourceFiles } = parseMessageContent(msg.content);
-  const echo =
-    sourceFiles.length > 0
-      ? { drop: false, reason: '' }
-      : evaluateEchoDrop(targetSession.id, session.id, extractText(msg.content));
+  const echo = decideEchoDrop(msg, targetSession.id, session.id, 'peer');
 
   await writeSessionMessage(targetAgentGroupId, targetSession.id, {
     id: a2aMsgId,
@@ -1036,16 +1079,8 @@ export async function performAgentRoute(
   });
 
   if (echo.drop) {
-    // Audit the drop (mirrors the no_agent_engaged drop path) and skip the wake.
-    await recordDroppedMessage({
-      channel_type: 'agent',
-      platform_id: session.agent_group_id,
-      user_id: null,
-      sender_name: session.agent_group_id,
-      reason: `echo_drop:${echo.reason}`,
-      messaging_group_id: null,
-      agent_group_id: targetAgentGroupId,
-    });
+    // Audit the drop and skip the wake.
+    await recordEchoDrop(session, targetAgentGroupId, echo.reason);
     return true;
   }
 

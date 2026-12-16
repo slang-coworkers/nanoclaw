@@ -32,17 +32,35 @@ const WINDOW_MS = Math.max(1, parseInt(process.env.ECHO_DROP_WINDOW_S || '120', 
  * hold/echo notes, and the empty string. Keep this list small and exact; the
  * loop detector below catches novel echo shapes that aren't enumerated here.
  */
-const NOOP_PATTERNS: RegExp[] = [
+const NO_RESPONSE_PATTERNS: RegExp[] = [
   /^no response\.?$/,
   /^no response (?:requested|needed|required)\.?$/,
   /^\(?no response\)?\.?$/,
-  /^(?:ack|acknowledged|noted|ok|okay)\.?$/,
   /^\.+$/, // bare "." / "..." holding turns
   /^$/, // empty
 ];
 
-/** Recent (text-hash, timestamp) seen per target session, for loop detection. */
-const recent = new Map<string, { hash: string; at: number }[]>();
+/**
+ * Bare acknowledgements. Between peers these are no-ops (an ack of an ack). On
+ * the ancestor walk a short "ok" can be the whole result of a skip-level report
+ * ("the check passed"), so the `ancestor` scope does not drop them by pattern;
+ * the loop detector still catches a repeating one.
+ */
+const ACK_PATTERNS: RegExp[] = [/^(?:ack|acknowledged|noted|ok|okay)\.?$/];
+
+/**
+ * Which delivery path is asking. `peer` is the peer/fresh route (the original
+ * caller); `ancestor` is the child-to-ancestor walk. Each scope keeps its own
+ * loop history, so ancestor deliveries never count toward a later peer decision
+ * for the same (target, source) pair, and the reverse.
+ */
+export type EchoDropScope = 'peer' | 'ancestor';
+
+/** Recent (text-hash, timestamp) seen per (target, source) pair, per scope, for loop detection. */
+const recent: Record<EchoDropScope, Map<string, { hash: string; at: number }[]>> = {
+  peer: new Map(),
+  ancestor: new Map(),
+};
 
 function normalize(text: string): string {
   return text.trim().toLowerCase().replace(/\s+/g, ' ');
@@ -55,8 +73,9 @@ function hash(s: string): string {
   return String(h >>> 0);
 }
 
-function isNoopPattern(norm: string): boolean {
-  return NOOP_PATTERNS.some((re) => re.test(norm));
+function isNoopPattern(norm: string, scope: EchoDropScope): boolean {
+  if (NO_RESPONSE_PATTERNS.some((re) => re.test(norm))) return true;
+  return scope === 'peer' && ACK_PATTERNS.some((re) => re.test(norm));
 }
 
 /**
@@ -93,6 +112,7 @@ export function evaluateEchoDrop(
   sourceSessionId: string,
   text: string,
   now = Date.now(),
+  scope: EchoDropScope = 'peer',
 ): EchoDropDecision {
   const norm = normalize(text);
   const h = hash(norm);
@@ -105,15 +125,16 @@ export function evaluateEchoDrop(
   // orchestrator was never woken. The (target, source) key is joined with a
   // NUL byte, which a session id can never contain.
   const key = `${targetSessionId}\x00${sourceSessionId}`;
-  const buf = (recent.get(key) ?? []).filter((e) => now - e.at < WINDOW_MS);
+  const history = recent[scope];
+  const buf = (history.get(key) ?? []).filter((e) => now - e.at < WINDOW_MS);
   // Count prior occurrences of this exact normalized text in the window.
   const priorSame = buf.reduce((n, e) => n + (e.hash === h ? 1 : 0), 0);
   buf.push({ hash: h, at: now });
   // Cap retained history so a long-lived pair can't grow this unbounded.
   if (buf.length > 64) buf.splice(0, buf.length - 64);
-  recent.set(key, buf);
+  history.set(key, buf);
 
-  if (isNoopPattern(norm)) return { drop: true, reason: 'noop_pattern' };
+  if (isNoopPattern(norm, scope)) return { drop: true, reason: 'noop_pattern' };
   // priorSame counts occurrences BEFORE this one; this message is the
   // (priorSame+1)-th. Drop once it reaches the repeat threshold.
   if (priorSame + 1 >= REPEAT_N) return { drop: true, reason: 'loop_repeat' };
@@ -122,5 +143,6 @@ export function evaluateEchoDrop(
 
 /** Test/maintenance hook: forget all per-session loop history. */
 export function _resetEchoDropState(): void {
-  recent.clear();
+  recent.peer.clear();
+  recent.ancestor.clear();
 }

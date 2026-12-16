@@ -128,6 +128,40 @@ describe('approval response authorization', () => {
     expect(await getPendingApproval('appr-2')).toBeUndefined();
   });
 
+  // The dashboard sends the canonical decision 'Approve' (dashboard-ingress
+  // canonicalizeDecision), while card buttons send the option value 'approve'.
+  // A case-sensitive check turned every dashboard Approve into a reject.
+  it("approves on the dashboard's canonical 'Approve', not only on 'approve'", async () => {
+    const { registerApprovalHandler } = await import('./primitive.js');
+    const { handleApprovalsResponse } = await import('./response-handler.js');
+    const handler = vi.fn().mockResolvedValue(undefined);
+    registerApprovalHandler('install_packages_dashboard', handler);
+
+    await createPendingApproval({
+      approval_id: 'appr-dash',
+      session_id: 'sess-1',
+      request_id: 'appr-dash',
+      action: 'install_packages_dashboard',
+      payload: JSON.stringify({ packages: ['left-pad'] }),
+      created_at: now(),
+      title: 'Install packages',
+      options_json: JSON.stringify([]),
+    });
+
+    const outcome = await handleApprovalsResponse({
+      questionId: 'appr-dash',
+      value: 'Approve',
+      userId: 'dashboard-admin',
+      channelType: 'dashboard',
+      platformId: 'dashboard',
+      threadId: null,
+    });
+
+    expect(outcome).toBe('accepted');
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(await getPendingApproval('appr-dash')).toBeUndefined();
+  });
+
   it('closes an approval whose session is gone, so its card can say it is no longer available', async () => {
     await upsertUser({ id: 'telegram:owner-gone', kind: 'telegram', display_name: 'Owner', created_at: now() });
     await grantRole({
