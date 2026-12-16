@@ -963,8 +963,8 @@ def _write_index(entries, by_topic, concepts=None):
         idx += [WIKI_DESCRIPTION, ""]
     idx += ["**Navigate:** group → concept (synthesized) → its linked learnings.", "",
             "> Links below are relative to the KB root. In a container that root is `/workspace/shared/`,",
-            "> and your cwd is `/workspace/agent` — so read `](wiki/concepts/x.md)` as",
-            "> `/workspace/shared/wiki/concepts/x.md`. Keyword fallback:",
+            "> and your cwd is `/workspace/agent` — so a link to `wiki/groups/x.md` means",
+            "> `/workspace/shared/wiki/groups/x.md`. Keyword fallback:",
             "> `grep -ril <term> /workspace/shared/sources/learnings/`.", ""]
     # Two levels: the index lists one line per group, and wiki/groups/<group>.md lists that
     # group's concept pages. A one-line-per-concept index outgrew a reader's first 100 lines

@@ -663,7 +663,10 @@ class TestShapeReports(WikiV2):
         self.build()
         self.concept("slang-backends-metal", "slang-backends", OLD)
         self.concept("slang-backends-spirv", "slang-backends", NEW)
-        self.finalize()
+        out = self.finalize()
+        # The index's own path note must not read as a link: finalize counts every
+        # `](wiki/....md)`, and a fold told to reach 0 dangling cannot fix a generated page.
+        self.assertIn("| dangling 0", out)
         self.assertIn("- [Slang backends](wiki/groups/slang-backends.md) (2 pages)", self.index())
         self.assertNotIn("wiki/concepts/", self.index().split("## Concepts", 1)[1])
         page = Path(self.kb, "wiki", "groups", "slang-backends.md").read_text(encoding="utf-8")
