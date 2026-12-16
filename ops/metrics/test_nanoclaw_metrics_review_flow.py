@@ -69,13 +69,13 @@ class ReviewFlow(unittest.TestCase):
 
     def test_a_push_after_the_release_waits_again_and_is_not_overdue(self):
         row = (SLANG, 15145, None, _iso(NOW - 4 * H))
-        flow, overdue = self.run_points([row], [])
+        flow, _ = self.run_points([row], [])
         self.assertEqual((flow["waiting"], flow["overdue"]), ("1i", "0i"))
 
     def test_retired_rows_and_unrouted_repos_are_ignored(self):
         retired = (SLANG, 14928, _iso(NOW - 9 * H), None)
         other = _released(42, 4 * H, repo="shader-slang/slangpy")
-        flow, overdue = self.run_points([retired, other], [])
+        flow, _ = self.run_points([retired, other], [])
         self.assertEqual((flow["overdue"], flow["released_24h"], flow["waiting"]), ("0i", "0i", "0i"))
 
 
