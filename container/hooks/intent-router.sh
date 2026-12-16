@@ -71,6 +71,9 @@ PROVIDER="${AGENT_PROVIDER:-claude}"
 if [ "$PROVIDER" = "claude" ]; then
   # Use Haiku for speed — this should complete in <2s. The 5 s limit stays
   # under the bridge's 8 s (intent-router-bridge.ts) and the hook's 8 s timeout.
+  # Thinking is off, as reasoning is off on the OpenAI path below: a Haiku that
+  # thinks spends its 100 tokens on a thinking block, never writes the answer,
+  # and nothing routes. The answer is the reply's text block, found by type.
   MODEL="${ANTHROPIC_DEFAULT_HAIKU_MODEL:-claude-haiku-5-5}"
   API_URL="${ANTHROPIC_BASE_URL:-https://api.anthropic.com}"
   API_KEY="${ANTHROPIC_API_KEY:-}"
@@ -85,10 +88,10 @@ if [ "$PROVIDER" = "claude" ]; then
     -d "$(jq -n \
       --arg model "$MODEL" \
       --arg prompt "$CLASSIFY_PROMPT" \
-      '{model: $model, max_tokens: 100, messages: [{role: "user", content: $prompt}]}')" \
+      '{model: $model, max_tokens: 100, thinking: {type: "disabled"}, messages: [{role: "user", content: $prompt}]}')" \
     2>/dev/null) || exit 0
 
-  TEXT=$(echo "$RESPONSE" | jq -r '.content[0].text // empty' 2>/dev/null || true)
+  TEXT=$(echo "$RESPONSE" | jq -r '[.content[]? | select(.type == "text") | .text] | first // empty' 2>/dev/null || true)
 else
   # NVIDIA_API_KEY is the gateway sentinel the Codex provider also sends; the
   # OneCLI proxy swaps in the real credential on the wire.
