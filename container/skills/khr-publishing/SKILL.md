@@ -37,6 +37,25 @@ python3 /app/skills/khr-publishing/scripts/reply.py owed --handover /workspace/a
 python3 /app/skills/khr-publishing/scripts/reply.py rejections --queue /workspace/agent/replies [--execute]
 ```
 
+### The scheduled reply task
+
+The group's recurring task sends `KHR_REPLIES rejections` every minute. Its script gate, `scripts/reply_gate.py`, runs first and wakes the agent only when there is work, so a quiet minute costs no model call. It wakes the agent when:
+
+- `publishEnabled` is true in the manifest (when it is false, `reply.py` only verifies), and
+- the reply queue holds a request file, or a status note must move forward (`status_note.due`, the same test that `reply.py` applies).
+
+For the same work it wakes the agent again only after 10 minutes (`--repeat-after`), so a request that GitLab keeps answering with a 429 or a 5xx does not wake the agent every minute. New work wakes it at once. The gate writes only its own state file (`/workspace/agent/reply-gate.json`) and adds no data to the prompt. A manifest that it cannot read is a script failure: the scheduler backs off and, after eight failures, pauses the series.
+
+Create the task once, with the host `ncl` (the group id from `ncl groups list`):
+
+```
+ncl tasks create --group <khr-publisher group id> --name khr-replies \
+  --recurrence '* * * * *' --prompt 'KHR_REPLIES rejections' \
+  --script 'exec python3 /app/skills/khr-publishing/scripts/reply_gate.py'
+```
+
+`ncl tasks pause` stops it (for a rollback) and `ncl tasks resume` starts it again. `ncl tasks get` shows `gated_runs` (quiet minutes) and `woke_runs`.
+
 - `publish.py reply` takes a reply package (`package_job.py --reply`): an outcome of `rejected`, `blocked`, `no-change` or `complete-with-incidents`, its note target and `note.md`, and no bundles. It checks the note as for a publish (finish template, ASD-STE100, private in-scope target), then posts it once with the source bot's marker for the outcome (`<!-- khrbot:<kind>:<source key> -->`, below) and marks the request's to-do done. It prints `KHR_PUBLISH={...}` with `status` `verified`, `replied` or `refused`.
 - `reply.py owed` posts the replies the source bot still owed at cutover: the `pendingReplies` of the validated `khr-handover/1` manifest, for this account only. Each is a fixed ASD-STE100 template chosen by the reply kind. Each reply ends with the source's own marker, so a reply the source did post is never posted again. A reply to an MR discussion goes into that discussion. An owed `ack` is a status edit that the source did not deliver: the publisher takes over that status note (the request's `replyNoteId`) and edits it to the request's state (`done` → `complete`, `failed`, `rejected`; a job still open at cutover stopped, so `failed`). An `ack` for an open request also gets a reply that says the job stopped, with the source's terminal `failed` marker for that job.
 - `reply.py rejections` empties intake's reply queue: each `khr-reply-request/1` file that intake queued, then moves the file to `done/` or `refused/`. A file whose post hit a 429, a 5xx or an unreachable GitLab stays queued (`pending`) for the next run.
