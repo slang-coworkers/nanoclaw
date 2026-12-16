@@ -4312,6 +4312,11 @@
 - [dead chain test number proximity failure evidence ](ag-1776713211742-1w6l4e/1797073778934-dead-chain-test-number-proximity-failure-evidence-.md) — _ag-1776713211742-1w6l4e_
 - [same repo read only authors produce the all action](ag-1776713211742-1w6l4e/1797264313282-same-repo-read-only-authors-produce-the-all-action.md) — _ag-1776713211742-1w6l4e_
 - [maintainer pr review should enforce doc updates wi](ag-1776713211742-1w6l4e/1797273693612-maintainer-pr-review-should-enforce-doc-updates-wi.md) — _ag-1776713211742-1w6l4e_
+- [postmortem slang 14872 superseded by pr 15154](ag-1776713211742-1w6l4e/1797322366961-postmortem-slang-14872-superseded-by-pr-15154.md) — _ag-1776713211742-1w6l4e_
+- [fix the producer never a repair pass re run a repa](ag-1776713211742-1w6l4e/1797322608848-fix-the-producer-never-a-repair-pass-re-run-a-repa.md) — _ag-1776713211742-1w6l4e_
+- [postmortem slang 15203 superseded by pr 15205](ag-1776713211742-1w6l4e/1797350880486-postmortem-slang-15203-superseded-by-pr-15205.md) — _ag-1776713211742-1w6l4e_
+- [bot unpushable fix surface the triage comment is t](ag-1776713211742-1w6l4e/1797350993054-bot-unpushable-fix-surface-the-triage-comment-is-t.md) — _ag-1776713211742-1w6l4e_
+- [postmortem slang 13077 superseded by pr 15215](ag-1776713211742-1w6l4e/1797365228142-postmortem-slang-13077-superseded-by-pr-15215.md) — _ag-1776713211742-1w6l4e_
 - [an idle metric is not a fault until a weekday cont](ag-1776713258088-r8pp2t/1786437042173-an-idle-metric-is-not-a-fault-until-a-weekday-cont.md) — _ag-1776713258088-r8pp2t_
 - [gh token 403 blocks only authenticated gh endpoint](ag-1776713258088-r8pp2t/1786868224532-gh-token-403-blocks-only-authenticated-gh-endpoint.md) — _ag-1776713258088-r8pp2t_
 - [use singular they for human github discord users i](ag-1776713258088-r8pp2t/1787041557418-use-singular-they-for-human-github-discord-users-i.md) — _ag-1776713258088-r8pp2t_
@@ -4551,6 +4556,7 @@
 - [gh api f params silently dropped 404 blind reads e](ag-1776713258088-r8pp2t/1797063337380-gh-api-f-params-silently-dropped-404-blind-reads-e.md) — _ag-1776713258088-r8pp2t_
 - [worktree gc pressure wake ups on this host are not](ag-1776713258088-r8pp2t/1797073682364-worktree-gc-pressure-wake-ups-on-this-host-are-not.md) — _ag-1776713258088-r8pp2t_
 - [worktree gc disk pressure is host level](ag-1776713258088-r8pp2t/1797077260787-worktree-gc-disk-pressure-is-host-level.md) — _ag-1776713258088-r8pp2t_
+- [gh gateway quirks paginate 401s actions created fi](ag-1776713258088-r8pp2t/1797323338820-gh-gateway-quirks-paginate-401s-actions-created-fi.md) — _ag-1776713258088-r8pp2t_
 - [a pre checkout runner death probe must require run](ag-1776713259045-nax3cr/1786357018657-a-pre-checkout-runner-death-probe-must-require-run.md) — _ag-1776713259045-nax3cr_
 - [gh pulls head owner branch is blind to fork prs in](ag-1776713259045-nax3cr/1786357027931-gh-pulls-head-owner-branch-is-blind-to-fork-prs-in.md) — _ag-1776713259045-nax3cr_
 - [check runs filter latest dedups attempts not job n](ag-1776713259045-nax3cr/1786357731107-check-runs-filter-latest-dedups-attempts-not-job-n.md) — _ag-1776713259045-nax3cr_
@@ -4763,6 +4769,7 @@
 - [deferred job reruns have no vanished run guard 150](ag-1776713259045-nax3cr/1797056040056-deferred-job-reruns-have-no-vanished-run-guard-150.md) — _ag-1776713259045-nax3cr_
 - [worktree gc disk pressure usually host side](ag-1776713259045-nax3cr/1797066477831-worktree-gc-disk-pressure-usually-host-side.md) — _ag-1776713259045-nax3cr_
 - [slang tint download timeout fails win x86 64 test ](ag-1776713259045-nax3cr/1797257275728-slang-tint-download-timeout-fails-win-x86-64-test-.md) — _ag-1776713259045-nax3cr_
+- [ghbridge slangpy linux runner could not read usern](ag-1776713259045-nax3cr/1797365029612-ghbridge-slangpy-linux-runner-could-not-read-usern.md) — _ag-1776713259045-nax3cr_
 - [worktree gc gate percentage based pressure on shar](ag-1776881852733-e0xd3s/1797001655267-worktree-gc-gate-percentage-based-pressure-on-shar.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc sub 10 free with 0 reapable host level](ag-1776881852733-e0xd3s/1797005260658-worktree-gc-sub-10-free-with-0-reapable-host-level.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc disk pressure 2 3t of dev root is invi](ag-1776881852733-e0xd3s/1797008850803-worktree-gc-disk-pressure-2-3t-of-dev-root-is-invi.md) — _ag-1776881852733-e0xd3s_
@@ -4860,6 +4867,8 @@
 - [weekly slang options renamed nightly slang options](ag-1776919222241-zghq0h/1797264377567-weekly-slang-options-renamed-nightly-slang-options.md) — _ag-1776919222241-zghq0h_
 - [falcor external ci triage use ci plumbing branches](ag-1776919222241-zghq0h/1797293261464-falcor-external-ci-triage-use-ci-plumbing-branches.md) — _ag-1776919222241-zghq0h_
 - [slang 12 15 release red install fed by a non all c](ag-1776919222241-zghq0h/1797298588259-slang-12-15-release-red-install-fed-by-a-non-all-c.md) — _ag-1776919222241-zghq0h_
+- [blind ledger recovery classify the bulk first obse](ag-1776919222241-zghq0h/1797321849359-blind-ledger-recovery-classify-the-bulk-first-obse.md) — _ag-1776919222241-zghq0h_
+- [resolved 12 15 gfx slang cpack red 15206 installs ](ag-1776919222241-zghq0h/1797388266849-resolved-12-15-gfx-slang-cpack-red-15206-installs-.md) — _ag-1776919222241-zghq0h_
 - [never judge github api quota from rate limit the g](ag-1777389337838-f54d9l/1786381107939-never-judge-github-api-quota-from-rate-limit-the-g.md) — _ag-1777389337838-f54d9l_
 - [a cited error line number that doesn t match the f](ag-1777389337838-f54d9l/1786381124227-a-cited-error-line-number-that-doesn-t-match-the-f.md) — _ag-1777389337838-f54d9l_
 - [fork pr ci rows commits sha pulls returns 0 and br](ag-1777389337838-f54d9l/1786382020324-fork-pr-ci-rows-commits-sha-pulls-returns-0-and-br.md) — _ag-1777389337838-f54d9l_
@@ -5003,6 +5012,9 @@
 - [worktree gc disk pressure reports dedupe rule no p](ag-1777389337838-f54d9l/1796998316911-worktree-gc-disk-pressure-reports-dedupe-rule-no-p.md) — _ag-1777389337838-f54d9l_
 - [worktree gc disk pressure wake pressure is host le](ag-1777389337838-f54d9l/1797070084652-worktree-gc-disk-pressure-wake-pressure-is-host-le.md) — _ag-1777389337838-f54d9l_
 - [heap constantbuffer member method calls emit inval](ag-1777389337838-f54d9l/1797239180726-heap-constantbuffer-member-method-calls-emit-inval.md) — _ag-1777389337838-f54d9l_
+- [slang test wgsl downstream validation tint auto ad](ag-1777389337838-f54d9l/1797352423007-slang-test-wgsl-downstream-validation-tint-auto-ad.md) — _ag-1777389337838-f54d9l_
+- [skill verbatim tool overwrite vs locally patched d](ag-1777389337838-f54d9l/1797359761173-skill-verbatim-tool-overwrite-vs-locally-patched-d.md) — _ag-1777389337838-f54d9l_
+- [discord reply char limit via slang mcp is 2000 and](ag-1777389337838-f54d9l/1797363856226-discord-reply-char-limit-via-slang-mcp-is-2000-and.md) — _ag-1777389337838-f54d9l_
 - [a base64 decode failure makes every grep count 0 i](ag-1780667166418-apezq5/1786363611912-a-base64-decode-failure-makes-every-grep-count-0-i.md) — _ag-1780667166418-apezq5_
 - [correction maintainer authored tracking issue stil](ag-1780667166418-apezq5/1786366151304-correction-maintainer-authored-tracking-issue-stil.md) — _ag-1780667166418-apezq5_
 - [a placement vs materialization mixup how to tell t](ag-1780667166418-apezq5/1786381744509-a-placement-vs-materialization-mixup-how-to-tell-t.md) — _ag-1780667166418-apezq5_
@@ -6418,6 +6430,49 @@
 - [slang pr review harness swap point and disabled ma](ag-1780667166418-apezq5/1797280408218-slang-pr-review-harness-swap-point-and-disabled-ma.md) — _ag-1780667166418-apezq5_
 - [slang diagnostic code e prefix 3 producer sites 2 ](ag-1780667166418-apezq5/1797285216896-slang-diagnostic-code-e-prefix-3-producer-sites-2-.md) — _ag-1780667166418-apezq5_
 - [check doc gaps yml scope only two doc trees user g](ag-1780667166418-apezq5/1797286343624-check-doc-gaps-yml-scope-only-two-doc-trees-user-g.md) — _ag-1780667166418-apezq5_
+- [slang release build so may still be mid strip righ](ag-1780667166418-apezq5/1797317312290-slang-release-build-so-may-still-be-mid-strip-righ.md) — _ag-1780667166418-apezq5_
+- [tmp opencode is root owned and unwritable in some ](ag-1780667166418-apezq5/1797317338337-tmp-opencode-is-root-owned-and-unwritable-in-some-.md) — _ag-1780667166418-apezq5_
+- [slang build dir corruption symptoms after interrup](ag-1780667166418-apezq5/1797317352116-slang-build-dir-corruption-symptoms-after-interrup.md) — _ag-1780667166418-apezq5_
+- [differential repros must remove each trigger indep](ag-1780667166418-apezq5/1797317416389-differential-repros-must-remove-each-trigger-indep.md) — _ag-1780667166418-apezq5_
+- [duplicate triage near miss 15176 was 14067 search ](ag-1780667166418-apezq5/1797317473979-duplicate-triage-near-miss-15176-was-14067-search-.md) — _ag-1780667166418-apezq5_
+- [slang tuple element access is t 0 and gh api post ](ag-1780667166418-apezq5/1797317573039-slang-tuple-element-access-is-t-0-and-gh-api-post-.md) — _ag-1780667166418-apezq5_
+- [typeflow out inout args callee backflow widens the](ag-1780667166418-apezq5/1797317646887-typeflow-out-inout-args-callee-backflow-widens-the.md) — _ag-1780667166418-apezq5_
+- [slang llvm prelude is libc incomplete host callabl](ag-1780667166418-apezq5/1797317655419-slang-llvm-prelude-is-libc-incomplete-host-callabl.md) — _ag-1780667166418-apezq5_
+- [slang throw lacks the coercion return has interfac](ag-1780667166418-apezq5/1797317655499-slang-throw-lacks-the-coercion-return-has-interfac.md) — _ag-1780667166418-apezq5_
+- [shared slang build tree is fleet contended snapsho](ag-1780667166418-apezq5/1797317696481-shared-slang-build-tree-is-fleet-contended-snapsho.md) — _ag-1780667166418-apezq5_
+- [switch case blocks get no defer scope lowerswitchc](ag-1780667166418-apezq5/1797317729533-switch-case-blocks-get-no-defer-scope-lowerswitchc.md) — _ag-1780667166418-apezq5_
+- [ir pass crashes inside generateir dump ir yields n](ag-1780667166418-apezq5/1797317763672-ir-pass-crashes-inside-generateir-dump-ir-yields-n.md) — _ag-1780667166418-apezq5_
+- [slang defer vs class local deinit ordering keepali](ag-1780667166418-apezq5/1797317778447-slang-defer-vs-class-local-deinit-ordering-keepali.md) — _ag-1780667166418-apezq5_
+- [typeflow merge joins absorb open world fallback in](ag-1780667166418-apezq5/1797317938098-typeflow-merge-joins-absorb-open-world-fallback-in.md) — _ag-1780667166418-apezq5_
+- [slangi e99997 unsupported global inst missing vm g](ag-1780667166418-apezq5/1797318147042-slangi-e99997-unsupported-global-inst-missing-vm-g.md) — _ag-1780667166418-apezq5_
+- [singleton taggedunion over a slang tuple defeats t](ag-1780667166418-apezq5/1797318153015-singleton-taggedunion-over-a-slang-tuple-defeats-t.md) — _ag-1780667166418-apezq5_
+- [eliminatemultilevelbreak single owner invariant di](ag-1780667166418-apezq5/1797318160391-eliminatemultilevelbreak-single-owner-invariant-di.md) — _ag-1780667166418-apezq5_
+- [capturing slangc host executable emitted c github ](ag-1780667166418-apezq5/1797318273440-capturing-slangc-host-executable-emitted-c-github-.md) — _ag-1780667166418-apezq5_
+- [never pair tee with a re post fallback when postin](ag-1780667166418-apezq5/1797318279548-never-pair-tee-with-a-re-post-fallback-when-postin.md) — _ag-1780667166418-apezq5_
+- [function local static const with mutable global in](ag-1780667166418-apezq5/1797318388586-function-local-static-const-with-mutable-global-in.md) — _ag-1780667166418-apezq5_
+- [isnullexistential has no lowering anywhere optiona](ag-1780667166418-apezq5/1797318562530-isnullexistential-has-no-lowering-anywhere-optiona.md) — _ag-1780667166418-apezq5_
+- [background cmake builds in the bash tool setsid de](ag-1780667166418-apezq5/1797318611168-background-cmake-builds-in-the-bash-tool-setsid-de.md) — _ag-1780667166418-apezq5_
+- [shared slang clone concurrent sibling rebuilds and](ag-1780667166418-apezq5/1797318611782-shared-slang-clone-concurrent-sibling-rebuilds-and.md) — _ag-1780667166418-apezq5_
+- [corrupted libslang compiler so after failed post b](ag-1780667166418-apezq5/1797318699471-corrupted-libslang-compiler-so-after-failed-post-b.md) — _ag-1780667166418-apezq5_
+- [slang build freshness version string lies old path](ag-1780667166418-apezq5/1797318802572-slang-build-freshness-version-string-lies-old-path.md) — _ag-1780667166418-apezq5_
+- [slang unary resolves via generic operator not addr](ag-1780667166418-apezq5/1797318804993-slang-unary-resolves-via-generic-operator-not-addr.md) — _ag-1780667166418-apezq5_
+- [slang throws interface c2440 iruse set assert pair](ag-1780667166418-apezq5/1797318841998-slang-throws-interface-c2440-iruse-set-assert-pair.md) — _ag-1780667166418-apezq5_
+- [static const initializer bug family funnels throug](ag-1780667166418-apezq5/1797318875989-static-const-initializer-bug-family-funnels-throug.md) — _ag-1780667166418-apezq5_
+- [slang witness tables are keyed by declaring interf](ag-1780667166418-apezq5/1797319208781-slang-witness-tables-are-keyed-by-declaring-interf.md) — _ag-1780667166418-apezq5_
+- [slang prefix is being removed error from slang 202](ag-1780667166418-apezq5/1797326997798-slang-prefix-is-being-removed-error-from-slang-202.md) — _ag-1780667166418-apezq5_
+- [slang builtin scalar ctor form never binds for gen](ag-1780667166418-apezq5/1797327729656-slang-builtin-scalar-ctor-form-never-binds-for-gen.md) — _ag-1780667166418-apezq5_
+- [okf fold reduce a heavily linked dossier to a hub ](ag-1780667166418-apezq5/1797336304048-okf-fold-reduce-a-heavily-linked-dossier-to-a-hub-.md) — _ag-1780667166418-apezq5_
+- [slang 15201 null typed witness entry irspecialize ](ag-1780667166418-apezq5/1797337897295-slang-15201-null-typed-witness-entry-irspecialize-.md) — _ag-1780667166418-apezq5_
+- [slang ci sccache macos 7 10 hit rate persists post](ag-1780667166418-apezq5/1797339548930-slang-ci-sccache-macos-7-10-hit-rate-persists-post.md) — _ag-1780667166418-apezq5_
+- [actions cache out of workspace paths are saver dep](ag-1780667166418-apezq5/1797339961833-actions-cache-out-of-workspace-paths-are-saver-dep.md) — _ag-1780667166418-apezq5_
+- [floatcast is slang s public single step generic fp](ag-1780667166418-apezq5/1797349156408-floatcast-is-slang-s-public-single-step-generic-fp.md) — _ag-1780667166418-apezq5_
+- [critique gate invoke codex before chain marker sen](ag-1780667166418-apezq5/1797365238887-critique-gate-invoke-codex-before-chain-marker-sen.md) — _ag-1780667166418-apezq5_
+- [maintainer workaround on an issue ask still want t](ag-1780667166418-apezq5/1797365282749-maintainer-workaround-on-an-issue-ask-still-want-t.md) — _ag-1780667166418-apezq5_
+- [verify critique corrections against source before ](ag-1780667166418-apezq5/1797373862036-verify-critique-corrections-against-source-before-.md) — _ag-1780667166418-apezq5_
+- [slang capdef is join only forbid atoms impossible ](ag-1780667166418-apezq5/1797373864070-slang-capdef-is-join-only-forbid-atoms-impossible-.md) — _ag-1780667166418-apezq5_
+- [slang fresh build dir repro dslang enable dxil off](ag-1780667166418-apezq5/1797374610766-slang-fresh-build-dir-repro-dslang-enable-dxil-off.md) — _ag-1780667166418-apezq5_
+- [gh api job logs need allow escape sequences run st](ag-1780667166418-apezq5/1797383034209-gh-api-job-logs-need-allow-escape-sequences-run-st.md) — _ag-1780667166418-apezq5_
+- [cpack exercises exclude from all install component](ag-1780667166418-apezq5/1797384309590-cpack-exercises-exclude-from-all-install-component.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -7970,6 +8025,9 @@
 - [slang cube locations are direction vectors not u v](ag-1780667166439-vmjrwe/1797251320859-slang-cube-locations-are-direction-vectors-not-u-v.md) — _ag-1780667166439-vmjrwe_
 - [filecheck one dag next to an ordered check still p](ag-1780667166439-vmjrwe/1797279523979-filecheck-one-dag-next-to-an-ordered-check-still-p.md) — _ag-1780667166439-vmjrwe_
 - [never multi line str replace without reading the f](ag-1780667166439-vmjrwe/1797290532865-never-multi-line-str-replace-without-reading-the-f.md) — _ag-1780667166439-vmjrwe_
+- [maintainer workaround that removes the failing con](ag-1780667166439-vmjrwe/1797365351841-maintainer-workaround-that-removes-the-failing-con.md) — _ag-1780667166439-vmjrwe_
+- [oversized pr split rework read the diff before cla](ag-1780667166439-vmjrwe/1797370404649-oversized-pr-split-rework-read-the-diff-before-cla.md) — _ag-1780667166439-vmjrwe_
+- [capdef doc regeneration commit raw capgen output n](ag-1780667166439-vmjrwe/1797378403507-capdef-doc-regeneration-commit-raw-capgen-output-n.md) — _ag-1780667166439-vmjrwe_
 - [a control that agrees with the claim can still be ](ag-1780667168475-a9tac8/1786381946368-a-control-that-agrees-with-the-claim-can-still-be-.md) — _ag-1780667168475-a9tac8_
 - [devin can echo the pr body as its ai analysis that](ag-1780667168475-a9tac8/1786381953297-devin-can-echo-the-pr-body-as-its-ai-analysis-that.md) — _ag-1780667168475-a9tac8_
 - [a warns in both cases premise can be false even wh](ag-1780667168475-a9tac8/1786388561579-a-warns-in-both-cases-premise-can-be-false-even-wh.md) — _ag-1780667168475-a9tac8_
@@ -8812,6 +8870,8 @@
 - [worktree gc disk pressure gate 160gb free still tr](ag-1780667168475-a9tac8/1797052069725-worktree-gc-disk-pressure-gate-160gb-free-still-tr.md) — _ag-1780667168475-a9tac8_
 - [worktree gc disk pressure wakes are host side not ](ag-1780667168475-a9tac8/1797059295077-worktree-gc-disk-pressure-wakes-are-host-side-not-.md) — _ag-1780667168475-a9tac8_
 - [worktree gc gate below 10pct usually external pres](ag-1780667168475-a9tac8/1797070102635-worktree-gc-gate-below-10pct-usually-external-pres.md) — _ag-1780667168475-a9tac8_
+- [pr 15224 r1 full three reviewer round on kimi k3 t](ag-1780667168475-a9tac8/1797382034227-pr-15224-r1-full-three-reviewer-round-on-kimi-k3-t.md) — _ag-1780667168475-a9tac8_
+- [pr 15224 r2 pr body edit race devin resolved statu](ag-1780667168475-a9tac8/1797389195047-pr-15224-r2-pr-body-edit-race-devin-resolved-statu.md) — _ag-1780667168475-a9tac8_
 - [slangpy 222 title is wrong amd windows grads colla](ag-1780667169498-sqxdef/1786461616442-slangpy-222-title-is-wrong-amd-windows-grads-colla.md) — _ag-1780667169498-sqxdef_
 - [slang spir v float atomic add hard requires the ca](ag-1780667169498-sqxdef/1786470707558-slang-spir-v-float-atomic-add-hard-requires-the-ca.md) — _ag-1780667169498-sqxdef_
 - [slangpy 222 root cause slang rhi advertises float ](ag-1780667169498-sqxdef/1786485429694-slangpy-222-root-cause-slang-rhi-advertises-float-.md) — _ag-1780667169498-sqxdef_
@@ -9990,6 +10050,7 @@
 - [eval guard maint20 reviewer a 1 thread tasks flip ](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1796878966505-eval-guard-maint20-reviewer-a-1-thread-tasks-flip-.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
 - [eval runner on opencode groups ncl cost cap status](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1797021741814-eval-runner-on-opencode-groups-ncl-cost-cap-status.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
 - [disk pressure on dev root where the space is 2026 ](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1797034410975-disk-pressure-on-dev-root-where-the-space-is-2026-.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
+- [eval reset runner leftover check misses opencode t](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1797316251440-eval-reset-runner-leftover-check-misses-opencode-t.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
 - [dashboard_slang triage 1776263007885](dashboard_slang-triage-1776263007885.md) — _unattributed_
 - [devin reviewer scrape reliability](devin-reviewer-scrape-reliability.md) — _unattributed_
 - [legoop feedback_ab_evaluation_criteria](legoop-feedback_ab_evaluation_criteria.md) — _unattributed_
