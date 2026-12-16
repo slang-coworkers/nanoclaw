@@ -105,6 +105,7 @@ import datetime as dt
 import glob
 import hashlib
 import html
+import importlib.util
 import json
 import math
 import os
@@ -1069,6 +1070,65 @@ def verifier_judge_model(verifier_dir: str) -> str | None:
     return judge if isinstance(judge, str) and judge else None
 
 
+# The review verifier's judge matches all of a trial's findings to the human threads in one
+# call. With NANOCLAW_DECISIONS=shadow the runner also asks the group's decision model, through
+# decide.sh (container/hooks/lib), whether each pair the judge ruled on describes the same
+# defect; decide.sh records that answer next to the judge's verdict in decisions.jsonl. No
+# reward reads these answers: they exist to compare the two judges.
+DECIDE_SH = next((p for p in ("/app/hooks/lib/decide.sh", os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "hooks", "lib", "decide.sh")) if os.path.isfile(p)), "")
+SAME_DEFECT = {"type": "noul", "instructions": "The two findings describe the same defect in the same code."}
+# The child reads every request, then forks the calls into a grandchild and exits, so the runner
+# waits only for the hand-off and leaves no unreaped process behind.
+SHADOW_CHILD = ("import json, os, subprocess, sys\n"
+                "pairs = json.load(sys.stdin)\n"
+                "if os.fork() == 0:\n"
+                "    for current, request in pairs:\n"
+                "        subprocess.run(['bash', sys.argv[1], 'review-judge', current], input=json.dumps(request),\n"
+                "                       capture_output=True, text=True, check=False)\n")
+
+
+def review_judge_pairs(threads: list[dict], findings: list[dict], matched: set[tuple[int, int]]) -> list[tuple[str, dict]]:
+    """The decide.sh request, with the judge's verdict, for every (thread, finding) pair the
+    review judge ruled on: each pair it matched and each unmatched pair on the same file. A
+    pair on two different files is left out: the judge's rubric rejects it by file alone, so
+    it would only pad the agreement count."""
+    out = []
+    for t, thread in enumerate(threads):
+        for f, finding in enumerate(findings):
+            if (t, f) not in matched and finding["file"] != thread["path"]:
+                continue
+            state = (f"Human reviewer, {thread['path']}:{thread['line']}:\n{thread['body']}\n\n"
+                     f"Automated reviewer, {finding['file']}:{finding['line']}:\n{finding['comment']}")
+            out.append(("match" if (t, f) in matched else "no-match",
+                        {"state": state, "questions": {"same_defect": SAME_DEFECT}}))
+    return out
+
+
+def shadow_review_judge(task: Task, answer: dict, verifier_dir: str, bank: str) -> int:
+    """Send the pairs of a judged review trial to decide.sh in a detached child and return how
+    many it sent; 0 unless decisions are in shadow mode and the judge ruled. Findings are
+    numbered by the bank's own scorer (adapters/review_scorer.py, which every review test.sh
+    inlines), so an index in the verifier's `matched` names the same finding."""
+    if os.environ.get("NANOCLAW_DECISIONS") != "shadow" or not DECIDE_SH:
+        return 0
+    with open(os.path.join(verifier_dir, "summary.json"), encoding="utf-8") as fh:
+        summary = json.load(fh)
+    if "matched" not in summary:  # no judge verdict: no findings, an unreadable answer, judge unavailable
+        return 0
+    matched = {(m["thread"], m["finding"]) for m in summary["matched"]}
+    spec = importlib.util.spec_from_file_location("bank_review_scorer", os.path.join(bank, "adapters", "review_scorer.py"))
+    scorer = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(scorer)
+    pairs = review_judge_pairs(json.loads(task.metadata["threads_json"]), scorer.normalize_findings(answer), matched)
+    if not pairs:
+        return 0
+    child = subprocess.Popen([sys.executable, "-c", SHADOW_CHILD, DECIDE_SH], stdin=subprocess.PIPE, text=True,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    child.communicate(json.dumps(pairs), timeout=30)
+    return len(pairs)
+
+
 def score_triage(task: Task, answer_file: str, verifier_dir: str, run: Runner = default_run,
                  judge_model: str | None = None) -> tuple[float | None, str]:
     """Run the task's verifier on the answer. The bank's contract: AGENT_OUTPUT is the
@@ -1540,6 +1600,12 @@ class EvalJob:
                 answer_file = os.path.join(answer_dir(self.cfg.group_dir, task.id, trial.repeat), "answer.json")
                 reward, why = score_triage(task, answer_file, verifier_dir, self.run, self.cfg.judge_model)
                 trial.judge_model = verifier_judge_model(verifier_dir)
+                if task.kind == "review":
+                    try:
+                        if sent := shadow_review_judge(task, answer, verifier_dir, self.cfg.bank):
+                            self.log(f"{trial.trial_id}: {sent} judged pairs sent to the shadow decision model")
+                    except Exception as exc:  # noqa: BLE001 - the shadow judge never changes a score
+                        self.log(f"{trial.trial_id}: shadow decision judge skipped: {exc}")
                 if reward is not None and self.cfg.answer_cap_chars and task.kind == "review":
                     # The cap is a gate failure, not a quality judgement: in production the
                     # review-length gate refuses the post, so the review never reaches anyone.
