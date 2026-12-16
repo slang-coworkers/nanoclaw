@@ -113,7 +113,11 @@ class Fixture:
         root = self.jobs / name
         root.mkdir()
         if mode is not None:
-            req = {"mode": "replay-dry-run" if mode == "replay" else "live-watch-only"}
+            req = {
+                "mode": {"replay": "replay-dry-run", "live-publishing": "live"}.get(
+                    mode, "live-watch-only"
+                )
+            }
             (root / "request.json").write_text(json.dumps(req))
         if outcome:
             (root / "outcome.json").write_text(json.dumps({"status": outcome}))
@@ -180,6 +184,17 @@ class NightlyTest(unittest.TestCase):
         )
         self.assertIn("missed by intake: project 1 note 13", r["attention"])
         self.assertFalse(r["allGreen"])
+
+    def test_publishing_install_mode_counts_as_live(self):
+        # khr-intake writes mode "live" when khr-publisher publishes the
+        # install's jobs (replyGroupDir set); it is a live job, not unknown.
+        self.f.job("p1-i1-n10", "live-publishing", "complete")
+        self.f.shadow([pair(1, 10, "match", "p1-i1-n10")])
+        r = self.run_once()
+        self.assertEqual(r["jobs"]["jobs"][0]["mode"], "live")
+        self.assertEqual(
+            (r["bars"]["N2"]["live"], r["bars"]["N2"]["unknownMode"]), (1, 0)
+        )
 
     def test_job_without_request_is_not_live(self):
         self.f.job("p1-i1-n10", None, "complete")
