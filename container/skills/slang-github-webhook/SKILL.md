@@ -12,7 +12,7 @@ Run on a `kind: webhook` message whose `content.event` starts `github.`:
 
 - `github.issue_opened` → a new issue passed the host's label gate. **Route** it to the project's triager at once (the orchestrator's job — see "New issues" in the routing context). Only an explicit stand-down stops the bot: the `no-bot` label, or a person asking the bot to stay off. An assignee, a milestone or the author's role is not one.
 - `github.pr_mention` → **route** to the owning coworker (the orchestrator's job — see below).
-- `github.pr_ready_for_review` → a PR became reviewable (draft→ready, opened non-draft, or a new push). **Route** to the project's `*-pr-approver` coworker (the orchestrator's job — see "Reviewable PR events").
+- `github.pr_ready_for_review` → a ready human PR is quiet after being opened, marked ready or pushed. **Route** to the project's reviewer coworker (the orchestrator's job — see "Reviewable PR events").
 - `github.pr_review` / `github.pr_review_comment` / `github.pr_review_thread` / `github.ci_failed` → **handle on the PR you own** (a coworker's job — see "PR activity events").
 
 A PR routed to **your** session via `pr_session_mappings` is yours: handle the
@@ -136,53 +136,33 @@ A fresh `kind: webhook` inbound = new task = new POST + new TODO list. Overwrite
 
 ## Reviewable PR events (`github.pr_ready_for_review`)
 
-The host delivers `github.pr_ready_for_review` when a PR becomes reviewable —
-its `content.reason` says which trigger:
+The host delivers `github.pr_ready_for_review` for a ready, non-draft PR whose
+author is not a bot, once the author has stopped pushing. `content.reason` says
+what started it: `ready_for_review` (a draft was marked ready), `opened` (opened
+as non-draft) or `synchronize` (new commits).
 
-- `ready_for_review` — a draft was marked ready.
-- `opened` — a PR was opened directly as non-draft.
-- `synchronize` — new commits were pushed to an already-ready PR (re-review; no
-  stale reviews). All sources fire this, including the bot's own pushes.
-
-**This is a routing job — like `pr_mention`, you (the orchestrator) forward it
-to the project's PR-approver coworker; that coworker does the review and owns
-the GitHub side.** There is no triggering comment, so **skip the 👀 step** —
-post nothing yourself.
-
-### Procedure
+**This is a routing job: forward it to the project's reviewer coworker, which
+reviews the PR and posts one COMMENT review.** There is no triggering comment,
+so skip the 👀 step and post nothing yourself.
 
 1. **Parse** `content`: `repo`, `pr_number`, `pr_url`, `title`, `author`, `reason`.
-
-2. **Find the PR-approver coworker in your destinations.** List your
-   destinations (`ncl destinations list`) and pick the coworker whose name is
-   the project's PR-approver — i.e. ends in `-pr-approver` (e.g.
-   `slang-pr-approver` for `shader-slang/slang` and `shader-slang/slang-rhi`;
-   `slangpy-pr-approver` for `shader-slang/slangpy`). Route ONLY to that
-   coworker.
-
-3. **If no `*-pr-approver` coworker for that repo is in your destinations** — do
-   NOT fall back to a reviewer, fixer, or any other coworker, and do NOT
-   silently swallow it. Surface the failure the way you would any unroutable
-   request (report it to the human / it shows on the dashboard) and stop. A
-   reviewable event with no PR-approver is a configuration gap, not work to
-   improvise or reroute.
-
-4. **Dispatch** to the PR-approver via `mcp__nanoclaw__send_message` (never
-   inline `<message to>`). A reviewable event is self-authorizing to post back
-   (the bot owns the review of its own project's PR) — include
-   `<github-post-authorized />`:
+2. **Pick `{reviewer}`**: `slang-reviewer` for `shader-slang/slang` and
+   `shader-slang/slang-rhi`, the repos whose review workflow has a GitHub-review
+   mode. For any other repo, end the turn without routing. If `slang-reviewer`
+   is not in your destinations, report the gap as an unroutable request and
+   stop; never send the event to another coworker.
+3. **Dispatch** via `mcp__nanoclaw__send_message`. The event authorizes the
+   review post:
 
 ```
 mcp__nanoclaw__send_message(
-  to: "{pr-approver}",
-  text: "PR {repo}#{pr_number} is ready for review ({reason}): {title}\n\nReview the PR and post your verdict.\n\nPR: {pr_url}\n\n<github-post-authorized />\nREPO={repo}\nPR={pr_number}\nMODE=pr-approve"
+  to: "{reviewer}",
+  text: "PR {repo}#{pr_number} is ready for review ({reason}): {title}\n\nPR: {pr_url}\n\n<github-post-authorized />\nREPO={repo}\nPR={pr_number}\nMODE=github-review"
 )
 ```
 
 The `REPO=`/`PR=`/`MODE=` lines are parsed by the receiving workflow
-(`grep -oE`) — keep them byte-exact. The PR-approver's own review flow (below)
-takes over from there; a `synchronize` re-review lands in the same PR session,
-so it continues the existing thread rather than starting fresh.
+(`grep -oE`); keep them byte-exact.
 
 ## PR activity events (review verdict, review thread, CI failure)
 
