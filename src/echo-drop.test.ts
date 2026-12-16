@@ -80,3 +80,39 @@ describe('evaluateEchoDrop — loop detection', () => {
     }
   });
 });
+
+describe('evaluateEchoDrop — ancestor scope', () => {
+  it('does not drop a bare acknowledgement: on the ancestor walk "ok" can be a real result', () => {
+    for (const text of ['ok', 'OK.', 'okay', 'ack', 'Acknowledged.', 'noted']) {
+      expect(evaluateEchoDrop('root', `child-${text}`, text, Date.now(), 'ancestor').drop).toBe(false);
+    }
+  });
+  it('still drops explicit no-response notes, dots and empty text', () => {
+    for (const text of ['No response.', 'no response needed', '(no response)', '...', '   ']) {
+      const d = evaluateEchoDrop('root', 'child', text, Date.now(), 'ancestor');
+      expect(d).toEqual({ drop: true, reason: 'noop_pattern' });
+    }
+  });
+  it('still drops the Nth repeat, including a repeating "ok"', () => {
+    const t0 = 2_000_000;
+    expect(evaluateEchoDrop('root', 'child', 'ok', t0, 'ancestor').drop).toBe(false);
+    expect(evaluateEchoDrop('root', 'child', 'ok', t0 + 1000, 'ancestor').drop).toBe(false);
+    expect(evaluateEchoDrop('root', 'child', 'ok', t0 + 2000, 'ancestor')).toEqual({
+      drop: true,
+      reason: 'loop_repeat',
+    });
+  });
+  it('keeps its loop history apart from the peer path for the same pair', () => {
+    const t0 = 3_000_000;
+    // One skip-level "done" via the ancestor walk, then two peer "done" replies:
+    // the second peer reply is only the peer path's 2nd occurrence and must wake.
+    expect(evaluateEchoDrop('A', 'C', 'done', t0, 'ancestor').drop).toBe(false);
+    expect(evaluateEchoDrop('A', 'C', 'done', t0 + 1000, 'peer').drop).toBe(false);
+    expect(evaluateEchoDrop('A', 'C', 'done', t0 + 2000, 'peer').drop).toBe(false);
+    // And the reverse: peer history does not count toward the ancestor scope.
+    expect(evaluateEchoDrop('A', 'C', 'done', t0 + 3000, 'ancestor').drop).toBe(false);
+  });
+  it('defaults to the peer scope, so existing callers keep their behaviour', () => {
+    expect(evaluateEchoDrop('root', 'child', 'ok').drop).toBe(true);
+  });
+});

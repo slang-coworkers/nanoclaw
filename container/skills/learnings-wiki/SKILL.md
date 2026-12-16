@@ -24,8 +24,9 @@ being re-derived per query.
 learnings/            L1 raw atoms — one append_learning file each (immutable; never edit)
 sources/learnings/    L2 cleaned, secret-scrubbed, citeable copies + sources/index.md
 wiki/                 L3 synthesized, navigable
-  index.md            catalog: Concepts (grouped) → Topics. Small by design — O(concepts),
-                      never one line per learning.  (READ FIRST)
+  index.md            catalog: one line per concept group → Topics. Small by design — O(groups),
+                      never one line per concept or learning.  (READ FIRST)
+  groups/<g>.md       one per group: its concept pages (written by finalize)
   glossary.md         concept legend
   concepts/<g>-<x>.md synthesized pages: merge related learnings, flag contradictions, cite + cross-link
   topics/<topic>.md   auto-grouped buckets
@@ -51,7 +52,7 @@ unaffected:
 
 Every key is optional and keeps its default when missing. `topics` bucket `wiki/topics/`, `groups`
 drive the `.ingest/<group>.txt` clusters and the `<group>-` prefix on concept pages, `group_labels`
-name the index headings, `heading` overrides the index H1 (default: the title with a trailing
+name the group lines in the index and the group pages, `heading` overrides the index H1 (default: the title with a trailing
 `- Index` swapped for ` Wiki`); keywords are matched lowercased against each atom's stem + title,
 best match wins. Every `topics`/`groups` key becomes a filename, so it must be a plain page name
 (`[A-Za-z0-9][A-Za-z0-9_-]*`).
@@ -63,8 +64,8 @@ topic page is regenerated. To add one row, copy the existing rows out of the bui
 `DEFAULT_TOPICS` / `DEFAULT_GROUPS` first. A malformed file prints `WIKI-CONFIG-ERROR` and the run
 continues on the defaults (it holds no unique state, unlike `.lineage.json`, so refusing to build
 over a vocabulary typo would cost more than one mis-bucketed run). A group the config does not
-declare still works: its pages get their own index heading, so the fold can add a group and use it
-on the same run.
+declare still gets its own group page, and `finalize` reports each of its pages as
+`GROUP-UNDECLARED`.
 
 ## Query (navigate, don't vector-search)
 
@@ -72,7 +73,8 @@ Your cwd is `/workspace/agent`; the KB root is `/workspace/shared`. Links inside
 relative to that root, so **always prefix `/workspace/shared/`** — a bare `wiki/index.md` or
 `sources/` does not resolve.
 
-1. Read `/workspace/shared/wiki/index.md` → pick the relevant **concept** page.
+1. Read `/workspace/shared/wiki/index.md` → open the relevant **group** page → pick the
+   relevant **concept** page.
 2. Open it (`limit=60` reaches the `## TL;DR`); follow its links — `](wiki/concepts/x.md)` means
    `/workspace/shared/wiki/concepts/x.md`.
 3. No page fits? `Grep` `/workspace/shared/sources/learnings/` for keywords, read the top hits,
@@ -126,7 +128,8 @@ cd /workspace/shared && WIKI_KB_ROOT=/workspace/shared python3 .learnings_wiki.p
 ```
 Normalizes every concept page's `**Source learnings (N):**` footer (N recomputed from the actual
 rows, duplicate rows for one stem dropped — keeping the longest description), rebuilds `index.md`
-(top **Concepts** section) + `glossary.md`, then prints coverage and any
+(top **Concepts** section, one line per group), `wiki/groups/<group>.md` and `glossary.md`, then
+prints coverage and any
 `DANGLING`/`UNCOVERED`/`OVERSIZE`/`NO-TLDR`/`LINEAGE-*`.
 **N is derived, never hand-maintained** — asking synthesis agents to both append a row and bump the
 count produces drift that compounds across folds (measured 2026-08-04: 19 of 47 pages off, including
@@ -145,6 +148,9 @@ fold's job, and none of them change the exit code:
 | `CANDIDATE-CORRECTION <stem>` | an atom that announces itself as a correction | retire what it corrects, not the correction |
 | `VOCAB <stem> <tokens>` | an atom whose **topic** fell through to `misc` | a token set that repeats is the proposal for the next `topics` row in `.wiki-config.json` (mirror it into `groups` only if the theme also deserves its own `.ingest` cluster) |
 | `SHAPE live_atoms=… concept_bytes=… bytes_per_atom=… numbered_pages=… over_cap=…` | the trend (`concept_bytes` is UTF-8 bytes) | `bytes_per_atom` flat or falling is synthesis, climbing is inventorying |
+| `GROUP-UNDECLARED <page> group=<g>` | a concept page whose `group:` is not a configured group or `misc` | set `group:` to the declared group that fits; keep the file name, since a rename dangles its links |
+| `SHARD-SPLIT <page> <page>…` | pages on one subject that differ only by a fold shard's `-a-` or batch's `-f0909b3-` infix | merge them into one page named by meaning |
+| `CONCEPT-OVERLAP <page> ~ <page> (jaccard=…)` | two concept pages whose titles say nearly the same thing | merge them if they cover one subject, else leave both |
 | `CANDIDATE-SUPERSESSION-TRUNCATED` | the pair scan stopped early, so the list above is a partial slice | fold this run's candidates, then re-run `finalize` for the rest |
 
 Each list stops at the first 40 with a `… and N more` tail, so a backlog reports a workable slice
@@ -205,8 +211,9 @@ the routine update is cheap:
    theme the config does not name. `VOCAB` measures an atom's **topic**, so the row goes in
    `"topics"` (key, label, keywords) in `<ROOT>/.wiki-config.json`; mirror it into `"groups"` plus
    its `"group_labels"` entry only if the theme also deserves its own `.ingest` synthesis cluster,
-   and fold those atoms into `<new-group>-<subtopic>.md`. Unknown groups are tolerated and get their
-   own index heading, so a new group works on the same run. One atom is not a theme. Two rules bound
+   and fold those atoms into `<new-group>-<subtopic>.md`. A page under an undeclared group still gets
+   its own group page, and `finalize` reports it as `GROUP-UNDECLARED` until the group is declared or
+   the page is retagged. One atom is not a theme. Two rules bound
    this: a `topics`/`groups` list **replaces** the built-in table (copy the defaults out of the
    builder first, see *Layout*), and on a KB that has **no** `.wiki-config.json` — prod is one —
    creating the first one re-buckets the whole corpus, so that is an operator change to report, not
@@ -943,7 +950,9 @@ def _write_index(entries, by_topic, concepts=None):
     concepts = concepts or []
     by_group = collections.OrderedDict()
     for c in sorted(concepts, key=lambda c: (c["group"], c["title"].lower())):
-        by_group.setdefault(c["group"], []).append(c)
+        # The group becomes a page name (wiki/groups/<group>.md), so one that is not a plain
+        # key is filed under misc; finalize reports it as GROUP-UNDECLARED either way.
+        by_group.setdefault(c["group"] if SAFE_KEY.match(c["group"]) else "misc", []).append(c)
     idx = ["---", f'title: "{yesc(WIKI_TITLE)}"', "type: nav", "---", "",
            f"# {WIKI_HEADING}", "",
            f"Standalone wiki built from **{len(entries)} agent learnings**"
@@ -952,16 +961,29 @@ def _write_index(entries, by_topic, concepts=None):
     # a KB with no .wiki-config.json renders exactly the index it rendered before.
     if WIKI_DESCRIPTION:
         idx += [WIKI_DESCRIPTION, ""]
-    idx += ["**Navigate:** concept (synthesized) → its linked learnings.", "",
+    idx += ["**Navigate:** group → concept (synthesized) → its linked learnings.", "",
             "> Links below are relative to the KB root. In a container that root is `/workspace/shared/`,",
-            "> and your cwd is `/workspace/agent` — so read `](wiki/concepts/x.md)` as",
-            "> `/workspace/shared/wiki/concepts/x.md`. Keyword fallback:",
+            "> and your cwd is `/workspace/agent` — so a link to `wiki/groups/x.md` means",
+            "> `/workspace/shared/wiki/groups/x.md`. Keyword fallback:",
             "> `grep -ril <term> /workspace/shared/sources/learnings/`.", ""]
+    # Two levels: the index lists one line per group, and wiki/groups/<group>.md lists that
+    # group's concept pages. A one-line-per-concept index outgrew a reader's first 100 lines
+    # (561 concepts, 81 KB), so recall saw only the first few groups.
+    gdir = os.path.join(WIKI, "groups")
+    os.makedirs(gdir, exist_ok=True)
+    for f in set(os.listdir(gdir)) - {g + ".md" for g in by_group}:
+        os.remove(os.path.join(gdir, f))
     if concepts:
-        idx += ["## Concepts (synthesized)", ""]
+        idx += ["## Concepts (synthesized)", "",
+                "Each group page lists its concept pages; open the group that fits your task.", ""]
         for g, items in by_group.items():
-            idx.append(f"### {GROUP_LABEL.get(g, g)}")
-            idx += [f"- [{c['title']}]({c['rel']})" for c in items] + [""]
+            label = GROUP_LABEL.get(g, g)
+            _write(os.path.join(gdir, g + ".md"), "\n".join(
+                ["---", f'title: "{yesc(label)}"', "type: nav", "---", "", f"# {label}", "",
+                 "> Links are relative to the KB root (`/workspace/shared/` in a container).", ""]
+                + [f"- [{c['title']}]({c['rel']})" for c in items]) + "\n")
+            idx.append(f"- [{label}](wiki/groups/{g}.md) ({len(items)} pages)")
+        idx.append("")
     idx += ["## Topics", ""]
     for key in _topic_order(by_topic):
         # The page, not just the bucket: build() writes the topic pages before it calls this,
@@ -1053,6 +1075,9 @@ during both any all some more most less least new old first last next prev""".sp
 REPORT_LIMIT = 40
 SUPERSESSION_JACCARD = 0.6
 NUMBER_SUFFIX = re.compile(r"-\d+\Z")
+# A fold shard's `-a-`..`-e-` infix, or a fold batch's hex `-f0909b3-` infix (one digit at least).
+SHARD_INFIX = re.compile(r"-(?:[a-e]|(?=[0-9a-f]*\d)[0-9a-f]{6,})-")
+CONCEPT_OVERLAP_JACCARD = 0.5
 CORRECTION_MARKERS = ("supersedes", "no longer", "was wrong")
 
 def _numbered_family(stems):
@@ -1184,6 +1209,31 @@ def _report_shape(entries, live, numbered, concept_bytes, over_cap):
           f"numbered_pages={len(numbered)} over_cap={over_cap}")
 
 
+def _report_concepts(concepts):
+    """The concept pages to retag or merge. Reports only, like _report_shape.
+
+    GROUP-UNDECLARED  `group:` is neither a configured group nor misc. The page still gets a
+                      group page, but `ci` next to `ci-tooling` splits one theme in two.
+    SHARD-SPLIT       pages on one subject that differ only by a fold shard's or batch's
+                      infix, e.g. `review-a-approver-procedure` and `review-c-approver-procedure`.
+    CONCEPT-OVERLAP   two pages whose titles say nearly the same thing.
+    """
+    declared = {k for k, _ in GROUPS} | {"misc"}
+    _bounded([f"  GROUP-UNDECLARED {c['rel']} group={c['group']} — retag it to a declared group"
+              for c in sorted(concepts, key=lambda c: c["rel"]) if c["group"] not in declared])
+    stems = sorted(os.path.basename(c["rel"])[:-3] for c in concepts)
+    family = collections.defaultdict(list)
+    for s in stems:
+        family[SHARD_INFIX.sub("-", s, count=1)].append(s)
+    _bounded([f"  SHARD-SPLIT {' '.join(f)} — merge into one page named by meaning"
+              for f in family.values() if len(f) > 1])
+    items = [(os.path.basename(c["rel"])[:-3], _title_tokens(c["title"])) for c in concepts]
+    pairs, _ = _supersession_candidates([(s, t) for s, t in items if len(t) >= 2],
+                                        threshold=CONCEPT_OVERLAP_JACCARD)
+    _bounded([f"  CONCEPT-OVERLAP {a} ~ {b} (jaccard={j:.2f}) — merge them if they cover one subject"
+              for j, a, b in pairs])
+
+
 def finalize():
     _apply_config()            # same refresh as build(): the vocabulary can change under us
     _convert_obsidian_links(os.path.join(WIKI, "learnings"))
@@ -1286,6 +1336,7 @@ def finalize():
         if os.path.basename(p)[:-3] in family:
             numbered.append(rel)
     _report_shape(entries, live, numbered, concept_bytes, over_cap)
+    _report_concepts(concepts)
     _report_uncategorised(learn, ltext)
     return lineage_errors
 

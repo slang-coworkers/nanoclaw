@@ -13,8 +13,12 @@
 # parser of lib/pr_description.py); this wrapper only skips tool calls that cannot post a
 # body, so python starts only when it has something to check.
 #
+# With NANOCLAW_DECISIONS=shadow, --post-guard also asks the decision model, in the background,
+# whether the text leaks internal names or is broken; lib/decide.sh logs the answers with this
+# gate's verdict in decisions.jsonl, and they never change the verdict.
+#
 # Stdin: hook JSON with tool_name, tool_input, cwd. Exit 0 = allow, exit 2 = deny with one
-# line on stderr. Writes no state. GITHUB_COMMENT_BODY_GATE=0 disables.
+# line on stderr. Writes no state of its own. GITHUB_COMMENT_BODY_GATE=0 disables.
 set -uo pipefail
 
 [ "${GITHUB_COMMENT_BODY_GATE:-1}" = "0" ] && exit 0
@@ -33,4 +37,4 @@ case "$TOOL" in
 esac
 
 command -v python3 >/dev/null 2>&1 || exit 0
-printf '%s' "$INPUT" | python3 "$(dirname "${BASH_SOURCE[0]}")/lib/github_comment_body.py"
+printf '%s' "$INPUT" | python3 "$(dirname "${BASH_SOURCE[0]}")/lib/github_comment_body.py" --post-guard
