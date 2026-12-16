@@ -185,16 +185,27 @@ describe('quiet-period release', () => {
     expect(await dueAt(10)).toEqual(['head1']);
   });
 
-  it('restarts the count at 1 for a strictly newer push after a release', async () => {
+  it('restarts the count at 1 for a push after the released review has had its window', async () => {
     await push(1);
     await push(2);
     await markParkReleased(getDb(), REPO, PR, 'head2');
     expect(await dueAt(1000)).toEqual([]);
 
-    vi.setSystemTime(T0 + 30 * MIN);
+    vi.setSystemTime(T0 + 121 * MIN);
     expect(await push(3)).toBe('parked');
-    expect(await dueAt(30 + 9.9)).toEqual([]);
-    expect(await dueAt(30 + 10)).toEqual(['head3']);
+    expect(await dueAt(121 + 9.9)).toEqual([]);
+    expect(await dueAt(121 + 10)).toEqual(['head3']);
+  });
+
+  it('doubles the wait for a push that lands while the released review may still run', async () => {
+    await push(1);
+    vi.setSystemTime(T0 + 10 * MIN);
+    await markParkReleased(getDb(), REPO, PR, 'head1');
+
+    vi.setSystemTime(T0 + 25 * MIN);
+    expect(await push(2)).toBe('parked');
+    expect(await dueAt(25 + 19.9)).toEqual([]);
+    expect(await dueAt(25 + 20)).toEqual(['head2']);
   });
 
   it('keeps the newer row and its wait when an older event is redelivered', async () => {

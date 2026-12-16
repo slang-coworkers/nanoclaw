@@ -19,9 +19,12 @@
  * deletes the row (deleteParked), so the table holds at most one row per open
  * PR. Migration 951 has the incident that motivated this.
  *
- * `burst_count` counts the pushes since the last release: a park that replaces
- * an unreleased row at a different head adds one, and a park after a release
- * starts again at one.
+ * `burst_count` counts the pushes in a burst. A park that replaces an
+ * unreleased row at a different head adds one. A park after a release also
+ * adds one while that release's review may still be running (REVIEW_WINDOW_MS),
+ * because the push makes that review stale; after the window it starts again at
+ * one. A PR pushed every 15 minutes therefore waits 10, 20, 40, ... minutes
+ * instead of being reviewed, and the review discarded, on every push.
  *
  * All functions log and return an empty or `failed` result (never throw) on a
  * database error, matching prMappingExists's defensive convention.
@@ -37,6 +40,9 @@ import { log } from '../../log.js';
  */
 const QUIET_BASE_MS = 10 * 60_000;
 const QUIET_CAP_MS = 120 * 60_000;
+
+/** How long a released review may run: the reviewer workflow's budget from dispatch. */
+const REVIEW_WINDOW_MS = 120 * 60_000;
 
 /** Return the quiet period for a burst of `burstCount` pushes: min(10 min × 2^(count−1), 120 min). */
 export function quietPeriodMs(burstCount: number): number {
@@ -97,7 +103,8 @@ export async function parkReviewable(db: DbDriver, p: ParkedReviewable): Promise
          parked_at      = excluded.parked_at,
          pr_updated_at  = excluded.pr_updated_at,
          burst_count    = CASE
-                            WHEN pending_reviewable_prs.released_at IS NOT NULL THEN 1
+                            WHEN pending_reviewable_prs.released_at IS NOT NULL
+                             AND pending_reviewable_prs.released_at <= ? THEN 1
                             WHEN pending_reviewable_prs.head_sha = excluded.head_sha
                               THEN pending_reviewable_prs.burst_count
                             ELSE pending_reviewable_prs.burst_count + 1
@@ -114,6 +121,7 @@ export async function parkReviewable(db: DbDriver, p: ParkedReviewable): Promise
       p.rawEventJson,
       new Date().toISOString(),
       p.prUpdatedAt,
+      new Date(Date.now() - REVIEW_WINDOW_MS).toISOString(),
     );
     if (result.changes === 0) {
       log.info('ci-gate: ignored a reviewable PR event older than the one already held', {
