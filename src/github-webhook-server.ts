@@ -19,6 +19,7 @@ import {
   INTERNAL_REGISTER_SECRET,
   ISSUE_BOT_OK_LABEL,
   ISSUE_FIX_REQUEST_LABEL,
+  REVIEW_REPOS,
   ROUTE_ISSUES_TO,
 } from './config.js';
 import { getDb } from './db/connection.js';
@@ -423,8 +424,15 @@ async function routeGitHubDelivery(input: GitHubDeliveryInput): Promise<WebhookR
         });
         return { status: 200, body: { ok: true, skipped: true, reason: 'bot-authored PR' } };
       }
+      if (!REVIEW_REPOS.includes('*') && !REVIEW_REPOS.includes(repoFullName.toLowerCase())) {
+        log.info('github-webhook: skipped reviewable PR outside REVIEW_REPOS', {
+          repo: repoFullName,
+          pr: reviewablePrNumber,
+        });
+        return { status: 200, body: { ok: true, skipped: true, reason: 'repo not reviewed' } };
+      }
       const reviewableHead = (reviewablePr?.head as Record<string, unknown> | undefined) ?? {};
-      // The PR's updated_at orders this event for the CI-gate park. A
+      // The PR's updated_at orders this event for the quiet-period park. A
       // redelivery keeps the original payload, so this is the event's own time
       // even when it arrives hours late. Normalized so stored keys compare as
       // strings.

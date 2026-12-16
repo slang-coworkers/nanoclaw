@@ -12,6 +12,7 @@ vi.mock('./config.js', () => ({
   INTERNAL_REGISTER_SECRET: 'trust-secret',
   ISSUE_BOT_OK_LABEL: 'bot-ok',
   ISSUE_FIX_REQUEST_LABEL: 'bot-fix',
+  REVIEW_REPOS: ['org/repo'],
 }));
 
 vi.mock('./webhook-github.js', () => ({
@@ -346,6 +347,16 @@ describe('webhook handler: 👀 ack + own-bot gate', () => {
       pull_request: { number: 324, draft: false, head: { sha: 'abc' }, user: { login } },
     });
     expect(json).toMatchObject({ skipped: true, reason: 'bot-authored PR' });
+    expect(readyMock).not.toHaveBeenCalled();
+  });
+
+  it('neither parks nor delivers a PR in a repo outside REVIEW_REPOS', async () => {
+    const json = await postPullRequest({
+      action: 'opened',
+      repository: { full_name: 'org/other' },
+      pull_request: { number: 325, draft: false, head: { sha: 'abc' }, user: { login: 'a-human' } },
+    });
+    expect(json).toMatchObject({ skipped: true, reason: 'repo not reviewed' });
     expect(readyMock).not.toHaveBeenCalled();
   });
 

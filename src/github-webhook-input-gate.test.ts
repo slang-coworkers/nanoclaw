@@ -16,7 +16,7 @@ vi.mock('./config.js', () => ({
   ROUTE_ISSUES_TO: '',
   ROUTE_READY_PRS_TO: '',
   INTERNAL_REGISTER_SECRET: 'trust-secret',
-  APPROVER_CI_GATE: false,
+  REVIEW_QUIET_GATE: false,
   CENTRAL_DB_PATH: ':memory:',
   ISSUE_BOT_OK_LABEL: 'bot-ok',
 }));
