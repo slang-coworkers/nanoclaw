@@ -1292,6 +1292,77 @@ def collect_reply_latency(state, now_s=None):
         emit("nanoclaw_reply_latency", fields, {"metric": metric, "window": wname, "repo": repo})
 
 
+# ---------- PR review flow ----------
+
+# Repos whose released PRs the Orchestrator routes to the reviewer (slang-github-webhook, "Reviewable PR
+# events"). A released PR of another repo is never reviewed, so it is not counted as overdue.
+REVIEW_REPOS = frozenset(x.strip() for x in os.environ.get("NANOCLAW_REVIEW_REPOS",
+                                                           "shader-slang/slang,shader-slang/slang-rhi").split(",")
+                         if x.strip())
+# A review runs for at most 2 h from dispatch, so a release with no bot review after 3 h is overdue.
+REVIEW_OVERDUE_S = 3 * 3600
+# Releases older than this are left out: the bot-review events of the reply-latency state go back 8 days.
+REVIEW_LOOKBACK_S = 7 * 86400
+
+
+def review_flow_points(rows, events, now):
+    """Emit nanoclaw_review_flow and one nanoclaw_review_overdue point per overdue PR.
+
+    `rows` are (repo, pr_number, released_at, last_released_at) from pending_reviewable_prs and `events`
+    the reply-latency events (time, repo, number, kind). A row is waiting while released_at is NULL. Its
+    last release is last_released_at; a retired row has released_at set and no last_released_at, so it
+    never counts as released. A release is reviewed once a bot_review on that PR is at or after it.
+
+    nanoclaw_review_flow carries waiting, released_24h, reviewed_24h, overdue and, over the releases of
+    the last 7 days that were reviewed, p50_s and max_s of the time from release to review. Consider a PR
+    released at 08:25 whose author pushes at 09:00: the row waits again (released_at NULL), so the 08:25
+    release is no longer overdue, because its review is stale and the next release starts a new one.
+    """
+    reviews = {}
+    for t, repo, num, kind in events:
+        if kind == "bot_review":
+            reviews.setdefault((repo, num), []).append(t)
+    waiting = released_24h = reviewed_24h = 0
+    lat, overdue = [], []
+    for repo, num, released_at, last_released_at in rows:
+        if repo not in REVIEW_REPOS:
+            continue
+        if released_at is None:
+            waiting += 1
+        rel = parse_iso(last_released_at)
+        if rel is None or now - rel > REVIEW_LOOKBACK_S:
+            continue
+        first = min((t for t in reviews.get((repo, num), ()) if t >= rel), default=None)
+        if now - rel <= 86400:
+            released_24h += 1
+            reviewed_24h += first is not None
+        if first is not None:
+            lat.append(first - rel)
+        elif released_at is not None and now - rel > REVIEW_OVERDUE_S:
+            overdue.append((repo, num, now - rel))
+    fields = {"waiting": waiting, "released_24h": released_24h, "reviewed_24h": reviewed_24h,
+              "overdue": len(overdue)}
+    if lat:
+        lat.sort()
+        fields.update(p50_s=int(_nearest_rank(lat, 50)), max_s=int(lat[-1]))
+    emit("nanoclaw_review_flow", fields)
+    for repo, num, age in overdue:
+        emit("nanoclaw_review_overdue", {"age_min": int(age // 60)}, {"pr": f"{repo}#{num}"})
+
+
+def collect_review_flow(state, now_s=None):
+    """Read pending_reviewable_prs and the bot reviews collect_reply_latency stored, then emit the review flow."""
+    now = now_s if now_s is not None else time.time()
+    con = connect_ro()
+    try:
+        rows = con.execute("SELECT repo, pr_number, released_at, last_released_at "
+                           "FROM pending_reviewable_prs").fetchall()
+    finally:
+        con.close()
+    events = (state.get("reply_latency") or {}).get("events") or {}
+    review_flow_points(rows, list(events.values()), now)
+
+
 def main():
     t0 = time.time()
     now_ms = int(t0 * 1000)
@@ -1309,7 +1380,9 @@ def main():
                      ("evals", collect_evals),
                      ("turn_failures", collect_turn_failures),
                      ("supervisor", collect_supervisor),
-                     ("reply_latency", lambda: collect_reply_latency(state))):
+                     ("reply_latency", lambda: collect_reply_latency(state)),
+                     # After reply_latency, which stores the bot reviews this one reads.
+                     ("review_flow", lambda: collect_review_flow(state))):
         try:
             fn()
         except Exception as exc:  # noqa: BLE001 - a collector must never crash the metrics pipeline

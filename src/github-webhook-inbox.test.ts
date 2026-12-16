@@ -24,9 +24,7 @@ vi.mock('./config.js', () => ({
   ROUTE_ISSUES_TO: '',
   ROUTE_READY_PRS_TO: '',
   INTERNAL_REGISTER_SECRET: 'trust-secret',
-  APPROVER_CI_GATE: false,
-  CI_GATE_REQUIRED_SUITE: '',
-  CI_GATE_REQUIRED_CHECK_RUN: {},
+  REVIEW_QUIET_GATE: false,
   CENTRAL_DB_PATH: ':memory:',
 }));
 
@@ -35,13 +33,10 @@ vi.mock('./webhook-github.js', () => ({
   deliverGitHubIssueOpened: vi.fn(),
   deliverGitHubPrReviewable: vi.fn(),
   deliverGitHubPrEvent: vi.fn(),
-  releaseParkedReviewable: vi.fn(),
 }));
 
 vi.mock('./modules/pr-mapping/register-endpoint.js', () => ({ handleRegisterPr: vi.fn() }));
 vi.mock('./modules/pr-mapping/store.js', () => ({ prMappingExists: vi.fn(() => false) }));
-vi.mock('./modules/pending-reviewable/ci-check.js', () => ({ requiredCheckRunGreen: vi.fn(() => true) }));
-vi.mock('./modules/pending-reviewable/store.js', () => ({ findParkedByHead: vi.fn(), markParkReleased: vi.fn() }));
 vi.mock('./env.js', () => ({ readEnvFile: () => ({}) }));
 
 import crypto from 'crypto';

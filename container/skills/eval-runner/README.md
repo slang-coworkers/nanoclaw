@@ -84,6 +84,15 @@ want them. A verifier that writes no reward and prints no number leaves the tria
 An answer of the form `{"error": "..."}` is an `error` trial with reward 0 (the eval copy
 could not do the task; it is not a timeout).
 
+## Shadow decision judge (review)
+
+With `NANOCLAW_DECISIONS=shadow` in the runner's container, every judged review trial also goes
+to the group's decision model, pair by pair, through `container/hooks/lib/decide.sh`
+(workflow `review-judge`, question `same_defect`): each (human thread, finding) pair the judge
+matched and each unmatched pair on the same file, with the judge's `match` / `no-match` as the
+current outcome. A detached child makes the calls, so scoring does not wait for them, and no
+reward reads the answers. `scripts/decisions-report.ts` on the host compares the two judges.
+
 ## Report schema
 
 `latest.json` and the head of `job.json` (schema 2):
