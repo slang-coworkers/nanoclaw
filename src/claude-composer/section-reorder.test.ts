@@ -57,7 +57,7 @@ const FRAGMENT_DIGESTS: Record<string, string> = {
   'decision-table.md': '66cff355a204fbec',
   'report-formats.md': '235788d8673547b1',
   'chain-reporting.md': '1bc5008de4d09fd0',
-  'recall.md': 'c7c3b4a4162d9b78',
+  'recall.md': '2b167c13de02a1f2',
 };
 /**
  * The one Skills line the typed pre goldens carry and the shipped goldens do not,

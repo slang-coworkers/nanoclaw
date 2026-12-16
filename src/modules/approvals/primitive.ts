@@ -108,6 +108,8 @@ export interface ApprovalResolvedEvent {
   outcome: 'approve' | 'reject';
   /** Namespaced user ID (`<channel>:<handle>`) of the resolving admin. Empty string if unknown. */
   userId: string;
+  /** The admin's one-line reason, when a reject came through "Reject with reason…" and a reason arrived. */
+  reason?: string;
 }
 
 export type ApprovalResolvedHandler = (event: ApprovalResolvedEvent) => Promise<void> | void;
@@ -131,6 +133,47 @@ export async function notifyApprovalResolved(event: ApprovalResolvedEvent): Prom
         outcome: event.outcome,
         err,
       });
+    }
+  }
+}
+
+// ── Approval-requested callbacks ──
+// Modules that want to observe new approval requests register here at import
+// time (e.g. approval-advice, which logs a shadow recommendation). requestApproval
+// fires them once the pending_approvals row exists and does NOT await them: an
+// observer can never delay, change or block the card, and it gets no handle on
+// the row's resolution. Callback errors are logged and isolated.
+
+export interface ApprovalRequestedEvent {
+  approvalId: string;
+  action: string;
+  /** The payload the registered handler receives on approve — what would actually run. */
+  payload: Record<string, unknown>;
+  title: string;
+  question: string;
+  agentName: string;
+  session: Session;
+  /** The identity the card is routed to; null when the row waits on the dashboard. */
+  approverUserId: string | null;
+  createdAt: string;
+}
+
+export type ApprovalRequestedHandler = (event: ApprovalRequestedEvent) => Promise<void> | void;
+
+const approvalRequestedHandlers: ApprovalRequestedHandler[] = [];
+
+export function registerApprovalRequestedHandler(handler: ApprovalRequestedHandler): void {
+  approvalRequestedHandlers.push(handler);
+}
+
+/** Fire every registered approval-requested callback. Never throws. */
+export async function notifyApprovalRequested(event: ApprovalRequestedEvent): Promise<void> {
+  for (const handler of approvalRequestedHandlers) {
+    try {
+      await handler(event);
+      // eslint-disable-next-line no-catch-all/no-catch-all -- isolation is the contract: an observer must never affect the request or other observers
+    } catch (err) {
+      log.error('Approval-requested handler threw', { approvalId: event.approvalId, action: event.action, err });
     }
   }
 }
@@ -286,13 +329,15 @@ export async function requestApproval(opts: RequestApprovalOptions): Promise<voi
 
   const approvalId = `appr-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const normalizedOptions = normalizeOptions(APPROVAL_OPTIONS);
-  await createPendingApproval({
+  const createdAt = new Date().toISOString();
+  const payloadJson = JSON.stringify(payload);
+  const created = await createPendingApproval({
     approval_id: approvalId,
     session_id: session.id,
     request_id: approvalId,
     action,
-    payload: JSON.stringify(payload),
-    created_at: new Date().toISOString(),
+    payload: payloadJson,
+    created_at: createdAt,
     agent_group_id: session.agent_group_id,
     channel_type: null,
     platform_id: null,
@@ -304,6 +349,25 @@ export async function requestApproval(opts: RequestApprovalOptions): Promise<voi
     // makes resolution exact — only that user may decide the row.
     approver_user_id: approverUserId ?? target?.userId ?? null,
   });
+
+  // Observers see the request once its row exists, with the payload exactly as
+  // stored (what an approve handler will receive). Deferred past this turn and
+  // never awaited: the card below goes out exactly as it would with no
+  // observer registered, and before any observer code runs.
+  if (created) {
+    const event: ApprovalRequestedEvent = {
+      approvalId,
+      action,
+      payload: JSON.parse(payloadJson) as Record<string, unknown>,
+      title,
+      question,
+      agentName,
+      session,
+      approverUserId: approverUserId ?? target?.userId ?? null,
+      createdAt,
+    };
+    setImmediate(() => void notifyApprovalRequested(event));
+  }
 
   if (!target) {
     log.warn('No DM channel for approval delivery — row persisted for dashboard', { action, approvalId });

@@ -41,6 +41,12 @@ UNWRAPPED=$(echo "$PROMPT" | perl -0777 -ne 'print $1 if /<message[^>]*>(.*?)<\/
 WORKFLOWS="${OVERLAY_WORKFLOWS:-}"
 [ -z "$WORKFLOWS" ] && exit 0
 
+# The classification prompt's routing rules.
+ROUTING_RULES="- If the user asks to investigate, triage, review a PR, research a topic, write a plan, or just understand something → the /plan workflow (output is text: a report, review, or plan).
+- If the user asks to fix, implement, change code, update docs, or ship a PR → the implement workflow (or its project-specific variant like /slang-implement if available). Output is file changes.
+- If the task requires understanding BEFORE making a change, route to /plan first — the agent will then invoke implement after the plan is approved.
+- If the user asks a simple question, chats, or requests a one-liner that doesn't warrant a structured workflow → \"none\"."
+
 # Build the classification prompt
 CLASSIFY_PROMPT="You are a workflow router. Given the user's message and the available workflows, output ONLY a JSON object with two fields:
 - \"workflow\": the workflow name to invoke (or \"none\" if it's a simple chat/question)
@@ -52,21 +58,54 @@ $(echo "$WORKFLOWS" | tr ';' '\n' | while IFS=: read -r name desc; do
 done)
 
 Rules:
-- If the user asks to investigate, triage, review a PR, research a topic, write a plan, or just understand something → the /plan workflow (output is text: a report, review, or plan).
-- If the user asks to fix, implement, change code, update docs, or ship a PR → the implement workflow (or its project-specific variant like /slang-implement if available). Output is file changes.
-- If the task requires understanding BEFORE making a change, route to /plan first — the agent will then invoke implement after the plan is approved.
-- If the user asks a simple question, chats, or requests a one-liner that doesn't warrant a structured workflow → \"none\".
+$ROUTING_RULES
 
 User message:
 $PROMPT
 
 Respond with ONLY the JSON object, no markdown, no explanation."
 
+# The decision question, asked unless decisions are off: the same workflows plus
+# "none". Its instructions name each route by its role, because a typed-choice
+# model reads the rules above literally: it finds no "/plan" among options named
+# slang-plan or nanoclaw-pr-review and answers "none".
+DECISION_INSTRUCTIONS="Pick the workflow that should handle the user's message in the state. Each option's description says what that workflow does; the names differ per project.
+- A request to review a pull request → the PR review workflow if there is one, else the planning workflow.
+- A request to triage an issue → the triage workflow if there is one, else the planning workflow.
+- A request to investigate, research, write a plan, explain why something happens, or understand code → the planning workflow.
+- A request to fix, implement, change code, add tests, update docs, or ship a PR → the implement or fix workflow if there is one; when the task needs understanding first, or there is none, the planning workflow.
+- none only for a greeting, thanks, chat, or a simple question that a line or two answers."
+DECIDE="$(dirname "${BASH_SOURCE[0]}")/lib/decide.sh"
+DECISION_MODE=$(bash "$DECIDE" --mode router 2>/dev/null || echo off)
+DECISION_REQUEST=""
+[ "$DECISION_MODE" = off ] || DECISION_REQUEST=$(printf '%s' "$PROMPT" | jq -Rsc --arg wf "$WORKFLOWS" --arg instructions "$DECISION_INSTRUCTIONS" '{
+  state: .[0:4000],
+  questions: {route: {type: "choice",
+    instructions: $instructions,
+    criteria: ({none: "A simple question, chat, or one-liner that needs no structured workflow."}
+      + ($wf | split(";") | map(split(":") | select(.[0] != "") | {key: .[0], value: (.[1:] | join(":"))}) | from_entries))}}}')
+
+# With the router in NANOCLAW_DECISIONS_ACT, the group's decision model picks the
+# route, a typed choice that answers in well under a second, and the
+# classification call below runs only when it gives no answer. Its 2 s limit
+# keeps a slow answer from eating the bridge's 8 s.
+TEXT=""
+if [ "$DECISION_MODE" = act ]; then
+  TEXT=$(NANOCLAW_DECISION_TIMEOUT_S=2 bash "$DECIDE" router act <<< "$DECISION_REQUEST" 2>/dev/null |
+    jq -c 'select(.answered) | .answers.route.choice // empty | strings
+      | {workflow: ., reason: "picked by the decision model"}' 2>/dev/null || true)
+fi
+
 PROVIDER="${AGENT_PROVIDER:-claude}"
 
-if [ "$PROVIDER" = "claude" ]; then
+if [ -n "$TEXT" ]; then
+  : # the decision model routed this message
+elif [ "$PROVIDER" = "claude" ]; then
   # Use Haiku for speed — this should complete in <2s. The 5 s limit stays
   # under the bridge's 8 s (intent-router-bridge.ts) and the hook's 8 s timeout.
+  # Thinking is off, as reasoning is off on the OpenAI path below: a Haiku that
+  # thinks spends its 100 tokens on a thinking block, never writes the answer,
+  # and nothing routes. The answer is the reply's text block, found by type.
   MODEL="${ANTHROPIC_DEFAULT_HAIKU_MODEL:-claude-haiku-5-5}"
   API_URL="${ANTHROPIC_BASE_URL:-https://api.anthropic.com}"
   API_KEY="${ANTHROPIC_API_KEY:-}"
@@ -81,10 +120,10 @@ if [ "$PROVIDER" = "claude" ]; then
     -d "$(jq -n \
       --arg model "$MODEL" \
       --arg prompt "$CLASSIFY_PROMPT" \
-      '{model: $model, max_tokens: 100, messages: [{role: "user", content: $prompt}]}')" \
+      '{model: $model, max_tokens: 100, thinking: {type: "disabled"}, messages: [{role: "user", content: $prompt}]}')" \
     2>/dev/null) || exit 0
 
-  TEXT=$(echo "$RESPONSE" | jq -r '.content[0].text // empty' 2>/dev/null || true)
+  TEXT=$(echo "$RESPONSE" | jq -r '[.content[]? | select(.type == "text") | .text] | first // empty' 2>/dev/null || true)
 else
   # NVIDIA_API_KEY is the gateway sentinel the Codex provider also sends; the
   # OneCLI proxy swaps in the real credential on the wire.
@@ -126,17 +165,28 @@ REASON=$(echo "$TEXT" | jq -r '.reason // empty' 2>/dev/null || true)
 # so the AUTO-ROUTE template doesn't end up with `Start with //plan`.
 WORKFLOW="${WORKFLOW#/}"
 
-[ "$WORKFLOW" = "none" ] && exit 0
-[ -z "$WORKFLOW" ] && exit 0
-
 # The answer comes from a model that has read the user's message, so it is
 # untrusted. Only a workflow that the table names may route, and the reason goes
 # in below as one short line, so a message cannot make the model write a
-# directive of its own into the agent's context.
+# directive of its own into the agent's context. "none", an empty answer and an
+# unknown name all route nowhere.
 KNOWN=0
-while IFS=: read -r name _; do
-  [ "$name" = "$WORKFLOW" ] && KNOWN=1
-done <<< "$(printf '%s' "$WORKFLOWS" | tr ';' '\n')"
+if [ -n "$WORKFLOW" ] && [ "$WORKFLOW" != "none" ]; then
+  while IFS=: read -r name _; do
+    [ "$name" = "$WORKFLOW" ] && KNOWN=1
+  done <<< "$(printf '%s' "$WORKFLOWS" | tr ';' '\n')"
+fi
+
+# Shadow decision: in mode shadow, decide.sh records the decision model's pick
+# next to the route applied here, for scripts/decisions-report.ts. It runs
+# detached in its own session with all output discarded, so the prompt never
+# waits for it and a hook timeout cannot kill it.
+APPLIED=none
+[ "$KNOWN" = 1 ] && APPLIED="$WORKFLOW"
+if [ "$DECISION_MODE" = shadow ]; then
+  setsid bash "$DECIDE" router "$APPLIED" <<< "$DECISION_REQUEST" >/dev/null 2>&1 &
+fi
+
 [ "$KNOWN" = 1 ] || exit 0
 
 # Output the routing recommendation as additionalContext
