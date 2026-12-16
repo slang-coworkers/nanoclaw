@@ -26,12 +26,19 @@ import { handleApprovalsResponse } from './response-handler.js';
 export {
   requestApproval,
   registerApprovalHandler,
+  registerApprovalRequestedHandler,
   registerApprovalResolvedHandler,
   notifyAgent,
   notifyAgentWithId,
   systemMessageId,
 } from './primitive.js';
-export type { ApprovalHandler, ApprovalHandlerContext, RequestApprovalOptions } from './primitive.js';
+export type {
+  ApprovalHandler,
+  ApprovalHandlerContext,
+  ApprovalRequestedEvent,
+  ApprovalResolvedEvent,
+  RequestApprovalOptions,
+} from './primitive.js';
 // Host-sweep hook for ghosted "Reject with reason…" holds. The re-export also
 // loads reason-capture.js, registering its message-interceptor on import.
 export { sweepAwaitingReasonRejects } from './reason-capture.js';

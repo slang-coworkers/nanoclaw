@@ -302,6 +302,13 @@ fi
 jq -cn --arg at "$NOW" --arg s "${STAGE:-$REPLY_STAGE}" --arg v "$VERDICT" --arg c "$CALL" \
   '{at: $at, event: "round", stage: $s, verdict: $v, call: $c}' >> "$ATTEMPTS" 2>/dev/null || true
 
+# In shadow mode, a detached job asks the decision model whether the new code addresses each
+# requirement this round graded (lib/requirement-followup.sh). It writes only its own files, so the
+# round, this hook's output and its run time are the same with the flag off.
+if [ "${NANOCLAW_DECISIONS:-off}" = "shadow" ]; then
+  nohup bash "$(dirname "${BASH_SOURCE[0]}")/lib/requirement-followup.sh" "$TID" <<< "$INPUT" > /dev/null 2>&1 &
+fi
+
 # Surface a context reminder so the agent knows the round was recorded.
 ROUNDS=$(jq -r '.critique_rounds' "$STATE")
 STAGE_DONE=$(jq -r '(.critique_stages // {}) | to_entries | map("\(.key)=\(.value)") | join(", ") | if . == "" then "none" else . end' "$STATE" 2>/dev/null || echo "none")

@@ -32,7 +32,7 @@ templates:
       [Grafana alert] {{ .Status | toUpper }}
       {{ range .Alerts }}- {{ .Labels.alertname }} ({{ .Labels.severity }}, {{ .Status }}): {{ .Annotations.summary }}
       {{ end -}}
-      This is an automated alert from the NanoClaw Grafana dashboard. Record it on your board. If it says the issue supervisor has not completed a tick, run /supervise-issues now. Otherwise check the cause; if you cannot fix it, tell the operator with ask_user_question.
+      This is an automated alert from the NanoClaw Grafana dashboard. Record it on your board. If an alert names an Action, do it. If it says the issue supervisor has not completed a tick, run /supervise-issues now. Otherwise check the cause; if you cannot fix it, tell the operator with ask_user_question.
       {{- end }}
       {{ define "nanoclaw.chat.payload" -}}
       {{ coll.Dict "group" "main" "content" (tmpl.Exec "nanoclaw.chat.text" .) | data.ToJSON }}
@@ -431,3 +431,53 @@ groups:
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: B, conditions: [ { evaluator: { type: gt, params: [14400] } } ] }
+      # A released PR review that never posts fails silently: the host, the sweep and the reviewer session
+      # all stay healthy. nanoclaw_review_overdue has one point per PR released for review more than 3 h ago
+      # with no bot review since, tagged pr=<owner/repo>#<n>, so each PR is its own alert instance and the
+      # Orchestrator receives the PR in the summary. No overdue PR means no series, which is the OK state.
+      - uid: nc-review-overdue
+        title: NanoClaw PR review overdue
+        condition: C
+        for: 0m
+        noDataState: OK
+        labels: { team: nanoclaw, severity: warning }
+        annotations:
+          summary: >-
+            {{ $labels.pr }} was released for review {{ $values.B }} min ago and nv-slang-bot has posted no review.
+            Action: ask slang-reviewer whether its review of {{ $labels.pr }} is running. If it is not running and the PR is
+            still open, non-draft and without the no-bot label, dispatch it again with the "Reviewable PR events" message
+            (reason: overdue); the reviewer resumes from its state file.
+          runbook: 'The release time is pending_reviewable_prs.last_released_at on the host; the reviewer runs live under groups/<slang-reviewer folder>/runs/.'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: PF3A0F3054C0DA367
+            model: { refId: A, rawQuery: true, resultFormat: time_series, query: 'SELECT last("age_min") FROM "nanoclaw_review_overdue" WHERE $timeFilter GROUP BY "pr"' }
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, settings: { mode: dropNN } }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: B, conditions: [ { evaluator: { type: gt, params: [180] } } ] }
+      - uid: nc-review-overdue-24h
+        title: NanoClaw PR review overdue for a day
+        condition: C
+        for: 0m
+        noDataState: OK
+        labels: { team: nanoclaw, severity: critical }
+        annotations:
+          summary: >-
+            {{ $labels.pr }} has waited {{ $values.B }} min for its review after release; re-dispatching has not helped.
+            Action: tell the operator with ask_user_question, naming the PR and what the reviewer reported.
+          runbook: 'Same data as nc-review-overdue; this rule fires after 24 h.'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: PF3A0F3054C0DA367
+            model: { refId: A, rawQuery: true, resultFormat: time_series, query: 'SELECT last("age_min") FROM "nanoclaw_review_overdue" WHERE $timeFilter GROUP BY "pr"' }
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, settings: { mode: dropNN } }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: B, conditions: [ { evaluator: { type: gt, params: [1440] } } ] }
