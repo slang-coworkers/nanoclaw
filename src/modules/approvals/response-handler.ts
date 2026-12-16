@@ -97,7 +97,9 @@ async function handleRegisteredApproval(
 
   // Plain Reject (or any other non-approve value) — instant fast path. Only from
   // 'pending': a card click must not cut short a reason the admin is typing.
-  if (selectedOption !== 'approve') {
+  // Case-insensitive, as in the permissions module: card buttons send the option
+  // value 'approve', the dashboard sends its canonical decision 'Approve'.
+  if (selectedOption.toLowerCase() !== 'approve') {
     return (await finalizeReject(approval, session, userId, { from: 'pending', accepted })) ? 'accepted' : 'ignored';
   }
 

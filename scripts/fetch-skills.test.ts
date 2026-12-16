@@ -159,3 +159,33 @@ describe('fetch-skills.sh replaces a fetched skill without rewriting the live co
     expect(fs.readFileSync(path.join(root, 'container/skills', SKILL, 'scripts/run.sh'), 'utf-8')).toBe(NEW_SCRIPT);
   });
 });
+
+describe('fetch-skills.sh leaves skill scripts executable', () => {
+  const isExecutable = (f: string) => (fs.statSync(f).mode & 0o100) !== 0;
+
+  it('marks the scripts of a fetched skill executable, and no other file', () => {
+    const { root, stub } = project();
+    const fetch = spawnSync('bash', [path.join(root, 'scripts/fetch-skills.sh')], {
+      env: env(stub),
+      encoding: 'utf-8',
+    });
+    expect(fetch.status, fetch.stdout + fetch.stderr).toBe(0);
+    const skillDir = path.join(root, 'container/skills', SKILL);
+    expect(isExecutable(path.join(skillDir, 'scripts/run.sh'))).toBe(true);
+    expect(isExecutable(path.join(skillDir, 'SKILL.md'))).toBe(false);
+  });
+
+  it('repairs a skill that is already current', () => {
+    const { root, stub } = project();
+    const skillDir = path.join(root, 'container/skills', SKILL);
+    fs.writeFileSync(path.join(skillDir, 'SKILL.md'), skillMd(NEW_SHA));
+    fs.chmodSync(path.join(skillDir, 'scripts/run.sh'), 0o644);
+    const fetch = spawnSync('bash', [path.join(root, 'scripts/fetch-skills.sh')], {
+      env: env(stub),
+      encoding: 'utf-8',
+    });
+    expect(fetch.status, fetch.stdout + fetch.stderr).toBe(0);
+    expect(fetch.stdout).toContain('Done: 0 fetched, 1 cached, 0 failed.');
+    expect(isExecutable(path.join(skillDir, 'scripts/run.sh'))).toBe(true);
+  });
+});

@@ -143,15 +143,14 @@ reassignment goes through `ncl pr-mappings remap`. Details and the reasoning:
 
 The peer's local table is a **read-side cache**, kept consistent because `report_pr_created` is the only writer (no out-of-band mutations). It's not authoritative; if it falls out of sync, prod's table is the truth.
 
-## Round-2 hygiene
+## Later review rounds
 
-When a coworker re-reviews the same PR (e.g. the human re-tags `@nv-slang-bot review` after a force-push), the workflow is responsible for collapsing prior bot output before posting a new review:
+When a coworker reviews a PR it reviewed before (a new push, or a human re-tags `@nv-slang-bot review`), the workflow settles its earlier threads before posting the new review. The scripts live in the `slang-pr-review-runner` skill:
 
-1. `cleanup.sh` (in `slang-pr-review-runner` skill) — minimizes prior bot review bodies as `OUTDATED`, resolves prior bot review threads, minimizes prior tracking comments. Targets the bot identity only (`nv-slang-bot`).
-2. `post-review.sh` — POSTs the new review with `event=COMMENT` (never `APPROVE`/`CHANGES_REQUESTED`), then runs a safety-net pass that dismisses any non-COMMENT bot reviews accidentally submitted.
-3. `post-back.sh` — wraps the two for the workflow's Step 6 entry point.
+1. `thread-decisions.py list` — the bot's unresolved threads with their replies. The reviewer decides each one: fixed, no longer applies, or still applies.
+2. `post-back.sh --decisions` — runs `cleanup.sh`, which replies to and resolves only the settled threads and minimizes an earlier bot review only once none of its threads is open. It then runs `post-review.sh`, which POSTs the new review with `event=COMMENT` (never `APPROVE`/`CHANGES_REQUESTED`) and dismisses any non-COMMENT bot review.
 
-This mirrors the production `claude-pr-review.yml` workflow's "Clean up previous Claude reviews" + "Dismiss unauthorized bot approvals" pattern. The user always sees one current bot review with prior reviews collapsed.
+A finding that still applies keeps its thread, so the author sees one open thread per open finding, and the bot's other PR comments stay as they are.
 
 ## When the bot is allowed to post
 
