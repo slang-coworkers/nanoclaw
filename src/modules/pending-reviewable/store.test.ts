@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeDb, getDb, initTestDb } from '../../db/connection.js';
 import { runMigrations } from '../../db/migrations/index.js';
-import { deleteParked, findQuietParked, markParkReleased, parkReviewable } from './store.js';
+import { deleteParked, findNextRelease, markParkReleased, parkReviewable } from './store.js';
 
 const REPO = 'shader-slang/slang';
 const PR = 14495;
@@ -144,9 +144,10 @@ describe('quiet-period release', () => {
     );
   }
 
-  /** Return the heads findQuietParked releases `minutes` after T0. */
+  /** Return the head findNextRelease picks `minutes` after T0, as a list of zero or one. */
   async function dueAt(minutes: number) {
-    return (await findQuietParked(getDb(), T0 + minutes * MIN)).map((r) => r.headSha);
+    const next = await findNextRelease(getDb(), T0 + minutes * MIN);
+    return next ? [next.headSha] : [];
   }
 
   beforeEach(() => {
@@ -204,8 +205,29 @@ describe('quiet-period release', () => {
 
     vi.setSystemTime(T0 + 25 * MIN);
     expect(await push(2)).toBe('parked');
-    expect(await dueAt(25 + 19.9)).toEqual([]);
-    expect(await dueAt(25 + 20)).toEqual(['head2']);
+    // Its quiet period ends at 45 minutes, but the release spacing holds it until 70.
+    expect(await dueAt(25 + 20)).toEqual([]);
+    expect(await dueAt(10 + 59.9)).toEqual([]);
+    expect(await dueAt(10 + 60)).toEqual(['head2']);
+    expect(await row()).toMatchObject({ released_at: null });
+  });
+
+  it('releases one PR at a time, an hour apart, the one whose quiet period ended first', async () => {
+    await push(1, 101);
+    vi.setSystemTime(T0 + 2 * MIN);
+    await push(2, 102);
+    await push(3, 102); // a burst of two: due 20 minutes after this push
+    vi.setSystemTime(T0 + 3 * MIN);
+    await push(4, 103);
+
+    expect(await dueAt(13)).toEqual(['head1']);
+    vi.setSystemTime(T0 + 13 * MIN);
+    await markParkReleased(getDb(), REPO, 101, 'head1');
+    expect(await dueAt(13 + 59.9)).toEqual([]);
+    expect(await dueAt(13 + 60)).toEqual(['head4']);
+    vi.setSystemTime(T0 + 73 * MIN);
+    await markParkReleased(getDb(), REPO, 103, 'head4');
+    expect(await dueAt(73 + 60)).toEqual(['head3']);
   });
 
   it('keeps the newer row and its wait when an older event is redelivered', async () => {

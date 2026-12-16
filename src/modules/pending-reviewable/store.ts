@@ -9,6 +9,10 @@
  * still being iterated on is reviewed once, on its settled head. CI status is
  * not consulted: a PR whose CI fails still needs a review.
  *
+ * Releases are also spaced RELEASE_SPACING_MS apart, oldest due first, because
+ * the reviewer runs one review at a time. A burst of ready PRs then waits here,
+ * where a newer push still replaces its head, instead of in reviewer sessions.
+ *
  * "Newer" is decided by the event's `pull_request.updated_at`, not by arrival
  * order. GitHub can deliver events out of order, and a redelivery from the
  * App's delivery log arrives late with its original payload, so the latest
@@ -43,6 +47,13 @@ const QUIET_CAP_MS = 120 * 60_000;
 
 /** How long a released review may run: the reviewer workflow's budget from dispatch. */
 const REVIEW_WINDOW_MS = 120 * 60_000;
+
+/**
+ * Minimum time between two releases, across all repos. A review runs its reviewers one
+ * after another for about an hour, and two reviews at once trip the inference API's
+ * per-IP rate limit, so a faster release rate only queues work in reviewer sessions.
+ */
+const RELEASE_SPACING_MS = 60 * 60_000;
 
 /** Return the quiet period for a burst of `burstCount` pushes: min(10 min × 2^(count−1), 120 min). */
 export function quietPeriodMs(burstCount: number): number {
@@ -148,15 +159,16 @@ export async function parkReviewable(db: DbDriver, p: ParkedReviewable): Promise
 }
 
 /**
- * Return the unreleased rows whose last park is at least their quiet period
- * old at `nowMs`. The table holds at most one row per open PR, so the filter
- * runs here rather than in SQL, where the doubling would need engine-specific
+ * Return the parked PR to release at `nowMs`, or null. Nothing is released within
+ * RELEASE_SPACING_MS of the previous release; otherwise the result is the unreleased row
+ * whose quiet period ended first. The table holds at most one row per open PR, so the
+ * selection runs here rather than in SQL, where the doubling would need engine-specific
  * date arithmetic.
  */
-export async function findQuietParked(
+export async function findNextRelease(
   db: DbDriver,
   nowMs: number,
-): Promise<Array<Pick<ParkedReviewable, 'repo' | 'prNumber' | 'headSha' | 'rawEventJson'>>> {
+): Promise<Pick<ParkedReviewable, 'repo' | 'prNumber' | 'headSha' | 'rawEventJson'> | null> {
   try {
     const rows = await db.all<{
       repo: string;
@@ -165,16 +177,22 @@ export async function findQuietParked(
       raw_event_json: string;
       parked_at: string;
       burst_count: number;
+      released_at: string | null;
+      last_released_at: string | null;
     }>(
-      `SELECT repo, pr_number, head_sha, raw_event_json, parked_at, burst_count
-         FROM pending_reviewable_prs WHERE released_at IS NULL`,
+      `SELECT repo, pr_number, head_sha, raw_event_json, parked_at, burst_count, released_at, last_released_at
+         FROM pending_reviewable_prs`,
     );
-    return rows
-      .filter((r) => Date.parse(r.parked_at) + quietPeriodMs(r.burst_count) <= nowMs)
-      .map((r) => ({ repo: r.repo, prNumber: r.pr_number, headSha: r.head_sha, rawEventJson: r.raw_event_json }));
+    const lastRelease = Math.max(0, ...rows.map((r) => (r.last_released_at ? Date.parse(r.last_released_at) : 0)));
+    if (nowMs - lastRelease < RELEASE_SPACING_MS) return null;
+    const dueAt = (r: (typeof rows)[number]) => Date.parse(r.parked_at) + quietPeriodMs(r.burst_count);
+    const next = rows.filter((r) => r.released_at === null && dueAt(r) <= nowMs).sort((a, b) => dueAt(a) - dueAt(b))[0];
+    return next
+      ? { repo: next.repo, prNumber: next.pr_number, headSha: next.head_sha, rawEventJson: next.raw_event_json }
+      : null;
   } catch (e) {
     log.warn('ci-gate: failed to read parked PRs', { err: String(e).slice(0, 200) });
-    return [];
+    return null;
   }
 }
 
@@ -187,10 +205,12 @@ export async function findQuietParked(
  */
 export async function markParkReleased(db: DbDriver, repo: string, prNumber: number, headSha: string): Promise<void> {
   try {
+    const now = new Date().toISOString();
     await db.run(
-      `UPDATE pending_reviewable_prs SET released_at = ?
+      `UPDATE pending_reviewable_prs SET released_at = ?, last_released_at = ?
         WHERE repo = ? AND pr_number = ? AND head_sha = ? AND released_at IS NULL`,
-      new Date().toISOString(),
+      now,
+      now,
       repo,
       prNumber,
       headSha,

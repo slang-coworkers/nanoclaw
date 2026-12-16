@@ -55,7 +55,7 @@ import { log } from './log.js';
 import { getDecisionSessionsForPr, recordHumanVerdict } from './modules/approval-ledger/store.js';
 import { forwardWebhookToPeer } from './modules/pr-mapping/forward.js';
 import { prMappingExists } from './modules/pr-mapping/store.js';
-import { deleteParked, findQuietParked, markParkReleased, parkReviewable } from './modules/pending-reviewable/store.js';
+import { deleteParked, findNextRelease, markParkReleased, parkReviewable } from './modules/pending-reviewable/store.js';
 import { getAgentGroup } from './db/agent-groups.js';
 import { inboundDbPath } from './mailbox/sqlite/paths.js';
 import type { SessionPrivilege } from './modules/session-privilege/index.js';
@@ -977,15 +977,16 @@ export async function releaseParkedReviewable(rawEventJson: string): Promise<Del
 }
 
 /**
- * Release every parked PR whose quiet period has elapsed at `nowMs`. The host
- * sweep calls this once per tick. A row is marked released only at the head
- * that was delivered, so a push that lands during the release keeps waiting.
+ * Release the parked PR that findNextRelease picks at `nowMs`, if any: at most
+ * one per tick, and none within the release spacing. The host sweep calls this
+ * once per tick. A row is marked released only at the head that was delivered,
+ * so a push that lands during the release keeps waiting.
  */
 export async function releaseQuietReviewables(nowMs = Date.now()): Promise<void> {
-  for (const parked of await findQuietParked(getDb(), nowMs)) {
-    await releaseParkedReviewable(parked.rawEventJson);
-    await markParkReleased(getDb(), parked.repo, parked.prNumber, parked.headSha);
-  }
+  const next = await findNextRelease(getDb(), nowMs);
+  if (!next) return;
+  await releaseParkedReviewable(next.rawEventJson);
+  await markParkReleased(getDb(), next.repo, next.prNumber, next.headSha);
 }
 
 /**
