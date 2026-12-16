@@ -44,7 +44,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "khr-job-prep" / "scripts"))
+sys.path.insert(
+    0, str(Path(__file__).resolve().parents[2] / "khr-job-prep" / "scripts")
+)
 
 from khrjob import JobError, deployment_id
 from khrjob import short_id as _job_short_id
@@ -291,6 +293,26 @@ def edit(root: Path, api: Api, entry: dict[str, Any], state: str) -> dict[str, A
     return {"statusNote": sid, "edited": new != body}
 
 
+def due(
+    log: list[dict[str, Any]],
+) -> list[tuple[tuple[int, int], dict[str, Any]]]:
+    """The requests whose status note must move forward, in (project, note) order.
+
+    A request is due when its status note is known, a state is wanted, and that
+    state is ahead of the one the note shows. ``sync`` edits these; the reply
+    gate (``reply_gate.py``) wakes the publisher while any is left.
+    """
+    out = []
+    for key, row in sorted(ledger(log).items()):
+        wanted, shown = row["want"], row["shown"]
+        if row["note"] is None or wanted is None or wanted == shown:
+            continue
+        if shown is not None and RANK[wanted] <= RANK[shown]:
+            continue
+        out.append((key, row))
+    return out
+
+
 def sync(root: Path, api: Api, execute: bool) -> list[dict[str, Any]]:
     """Move every status note to the state its request wants, if that is a step forward.
 
@@ -300,12 +322,8 @@ def sync(root: Path, api: Api, execute: bool) -> list[dict[str, Any]]:
     edited in one run; the rest wait for the next.
     """
     out: list[dict[str, Any]] = []
-    for (pid, nid), row in sorted(ledger(read_log(root)).items()):
-        entry, wanted, shown = row["note"], row["want"], row["shown"]
-        if entry is None or wanted is None or wanted == shown:
-            continue
-        if shown is not None and RANK[wanted] <= RANK[shown]:
-            continue
+    for (pid, nid), row in due(read_log(root)):
+        entry, wanted = row["note"], row["want"]
         if len(out) >= MAX_WRITES_PER_RUN:
             break
         item = {"projectId": pid, "noteId": nid, "state": wanted}
