@@ -55,7 +55,7 @@ import { log } from './log.js';
 import { getDecisionSessionsForPr, recordHumanVerdict } from './modules/approval-ledger/store.js';
 import { forwardWebhookToPeer } from './modules/pr-mapping/forward.js';
 import { prMappingExists } from './modules/pr-mapping/store.js';
-import { deleteParked, parkReviewable } from './modules/pending-reviewable/store.js';
+import { deleteParked, findQuietParked, markParkReleased, parkReviewable } from './modules/pending-reviewable/store.js';
 import { getAgentGroup } from './db/agent-groups.js';
 import { inboundDbPath } from './mailbox/sqlite/paths.js';
 import type { SessionPrivilege } from './modules/session-privilege/index.js';
@@ -875,18 +875,18 @@ export async function deliverGitHubPrReviewable(event: GitHubPrReviewableEvent):
     return 'dropped';
   }
 
-  // CI gate: park instead of deliver. A reviewable event does not mint an
-  // approver session until a required CI check_suite reports success for this
-  // head (see the check_suite success handler → releaseParkedReviewable). The
-  // parked row is keyed on (repo, pr) and the newest event by updated_at wins,
-  // so a burst of synchronize pushes collapses to one decision on the
-  // settled+green head — this is the debounce that replaces the per-push
-  // re-fire (delivery-id rowId) — and a late or redelivered older event cannot
-  // move the park back to an older head (parkReviewable).
-  // Requires a head sha to know which CI to wait on, and the PR's updated_at to
-  // order the event; GitHub sends both on every pull_request event. Without
-  // either we fall through to immediate delivery rather than park a PR we
-  // could never release or could not order.
+  // Review gate: park instead of deliver. A reviewable event does not mint an
+  // approver session at once; the host sweep releases it once the PR has had no
+  // newer push for its quiet period (releaseQuietReviewables). The parked row is
+  // keyed on (repo, pr) and the newest event by updated_at wins, so a burst of
+  // synchronize pushes collapses to one review of the settled head, and a late
+  // or redelivered older event cannot move the park back to an older head
+  // (parkReviewable). CI status is not a condition: a PR whose CI fails still
+  // needs a review.
+  // The head sha identifies the parked push and the PR's updated_at orders the
+  // event; GitHub sends both on every pull_request event. Without either we
+  // fall through to immediate delivery rather than park a PR we could not
+  // order.
   if (APPROVER_CI_GATE && event.headSha && event.prUpdatedAt) {
     const parked = await parkReviewable(getDb(), {
       repo: event.repo,
@@ -941,12 +941,11 @@ export async function deliverGitHubPrReviewable(event: GitHubPrReviewableEvent):
 }
 
 /**
- * Release a PR parked by the CI gate: reconstruct the reviewable event from the
- * stored JSON and deliver it now (CI has gone green for its head). Called from
- * the check_suite success handler with the parked row. The reconstructed event
- * carries no headSha, so re-entering deliverGitHubPrReviewable does NOT re-park
- * — it flows straight to the orchestrator delivery, minting the one fresh
- * approver session for this settled+green head.
+ * Release a parked PR: reconstruct the reviewable event from the stored JSON
+ * and deliver it now. The reconstructed event carries no headSha, so
+ * re-entering deliverGitHubPrReviewable does not park it again; it flows
+ * straight to the orchestrator delivery, minting one approver session for the
+ * settled head.
  */
 export async function releaseParkedReviewable(rawEventJson: string): Promise<DeliveryOutcome> {
   let saved: Record<string, unknown>;
@@ -969,12 +968,24 @@ export async function releaseParkedReviewable(rawEventJson: string): Promise<Del
     eventType: typeof saved.eventType === 'string' ? saved.eventType : undefined,
     deliveryId: typeof saved.deliveryId === 'string' ? saved.deliveryId : undefined,
   });
-  log.info('ci-gate: released parked reviewable PR after CI green', {
+  log.info('ci-gate: released parked reviewable PR after its quiet period', {
     repo: String(saved.repo ?? ''),
     pr: Number(saved.prNumber ?? 0),
     outcome,
   });
   return outcome === 'local' ? 'released' : outcome;
+}
+
+/**
+ * Release every parked PR whose quiet period has elapsed at `nowMs`. The host
+ * sweep calls this once per tick. A row is marked released only at the head
+ * that was delivered, so a push that lands during the release keeps waiting.
+ */
+export async function releaseQuietReviewables(nowMs = Date.now()): Promise<void> {
+  for (const parked of await findQuietParked(getDb(), nowMs)) {
+    await releaseParkedReviewable(parked.rawEventJson);
+    await markParkReleased(getDb(), parked.repo, parked.prNumber, parked.headSha);
+  }
 }
 
 /**

@@ -17,8 +17,6 @@ vi.mock('./config.js', () => ({
   ROUTE_READY_PRS_TO: '',
   INTERNAL_REGISTER_SECRET: 'trust-secret',
   APPROVER_CI_GATE: false,
-  CI_GATE_REQUIRED_SUITE: '',
-  CI_GATE_REQUIRED_CHECK_RUN: {},
   CENTRAL_DB_PATH: ':memory:',
   ISSUE_BOT_OK_LABEL: 'bot-ok',
 }));
@@ -28,13 +26,10 @@ vi.mock('./webhook-github.js', () => ({
   deliverGitHubIssueOpened: vi.fn(async () => 'local'),
   deliverGitHubPrReviewable: vi.fn(async () => 'local'),
   deliverGitHubPrEvent: vi.fn(async () => 'local'),
-  releaseParkedReviewable: vi.fn(),
 }));
 
 vi.mock('./modules/pr-mapping/register-endpoint.js', () => ({ handleRegisterPr: vi.fn() }));
 vi.mock('./modules/pr-mapping/store.js', () => ({ prMappingExists: vi.fn(() => false) }));
-vi.mock('./modules/pending-reviewable/ci-check.js', () => ({ requiredCheckRunGreen: vi.fn(() => true) }));
-vi.mock('./modules/pending-reviewable/store.js', () => ({ findParkedByHead: vi.fn(), markParkReleased: vi.fn() }));
 vi.mock('./env.js', () => ({ readEnvFile: () => ({}) }));
 
 import { closeDb, initTestDb } from './db/connection.js';

@@ -1,11 +1,13 @@
 /**
- * pending_reviewable_prs write/read path — the host-side CI gate's park queue.
+ * pending_reviewable_prs write/read path — the host-side review gate's park queue.
  *
  * A reviewable PR event is parked here (keyed on repo, pr_number) instead of
- * being delivered immediately, when APPROVER_CI_GATE is on. It is released when
- * a required CI check_suite reports success for the parked head_sha. A newer
- * push on the same PR replaces the parked head (the debounce: only the settled
- * head survives to be reviewed).
+ * being delivered immediately, when APPROVER_CI_GATE is on. The host sweep
+ * releases it once the author has stopped pushing for a quiet period (see
+ * quietPeriodMs). Each newer push replaces the parked head and restarts the
+ * wait, and the wait doubles with every push in the same burst, so a PR that is
+ * still being iterated on is reviewed once, on its settled head. CI status is
+ * not consulted: a PR whose CI fails still needs a review.
  *
  * "Newer" is decided by the event's `pull_request.updated_at`, not by arrival
  * order. GitHub can deliver events out of order, and a redelivery from the
@@ -17,11 +19,29 @@
  * deletes the row (deleteParked), so the table holds at most one row per open
  * PR. Migration 951 has the incident that motivated this.
  *
+ * `burst_count` counts the pushes since the last release: a park that replaces
+ * an unreleased row at a different head adds one, and a park after a release
+ * starts again at one.
+ *
  * All functions log and return an empty or `failed` result (never throw) on a
  * database error, matching prMappingExists's defensive convention.
  */
 import type { DbDriver } from '../../db/driver.js';
 import { log } from '../../log.js';
+
+/**
+ * Quiet period before a parked PR is released for review: 10 minutes for a
+ * single push, doubling with each further push in the burst, capped at 2
+ * hours. A PR pushed once is reviewed soon; a PR its author is still pushing
+ * to is not reviewed on every intermediate head.
+ */
+const QUIET_BASE_MS = 10 * 60_000;
+const QUIET_CAP_MS = 120 * 60_000;
+
+/** Return the quiet period for a burst of `burstCount` pushes: min(10 min × 2^(count−1), 120 min). */
+export function quietPeriodMs(burstCount: number): number {
+  return Math.min(QUIET_BASE_MS * 2 ** (burstCount - 1), QUIET_CAP_MS);
+}
 
 export interface ParkedReviewable {
   repo: string;
@@ -50,7 +70,7 @@ export type ParkResult = 'parked' | 'superseded' | 'failed';
  *
  * The conditional upsert replaces the existing row when:
  *  - the incoming event is strictly newer (`pr_updated_at` greater), or
- *  - it is exactly as new and the row is still waiting for CI. This keeps a
+ *  - it is exactly as new and the row is still waiting for release. This keeps a
  *    same-delivery retry idempotent, and two pushes within the same second
  *    keep arrival order, as before, because the payload cannot order them, or
  *  - the row has no `pr_updated_at` (parked before migration 951 from a body
@@ -76,6 +96,12 @@ export async function parkReviewable(db: DbDriver, p: ParkedReviewable): Promise
          raw_event_json = excluded.raw_event_json,
          parked_at      = excluded.parked_at,
          pr_updated_at  = excluded.pr_updated_at,
+         burst_count    = CASE
+                            WHEN pending_reviewable_prs.released_at IS NOT NULL THEN 1
+                            WHEN pending_reviewable_prs.head_sha = excluded.head_sha
+                              THEN pending_reviewable_prs.burst_count
+                            ELSE pending_reviewable_prs.burst_count + 1
+                          END,
          released_at    = NULL
        WHERE pending_reviewable_prs.pr_updated_at IS NULL
           OR excluded.pr_updated_at > pending_reviewable_prs.pr_updated_at
@@ -99,7 +125,7 @@ export async function parkReviewable(db: DbDriver, p: ParkedReviewable): Promise
       });
       return 'superseded';
     }
-    log.info('ci-gate: parked reviewable PR pending CI', {
+    log.info('ci-gate: parked reviewable PR until its pushes go quiet', {
       repo: p.repo,
       pr: p.prNumber,
       head: p.headSha.slice(0, 12),
@@ -114,43 +140,33 @@ export async function parkReviewable(db: DbDriver, p: ParkedReviewable): Promise
 }
 
 /**
- * Look up a PR that is waiting for CI at the head_sha that just went green.
- * Returns the row only when the parked head matches and the row has not been
- * released yet. A check_suite for a superseded head does NOT release (the newer
- * push replaced the row with its own head), and a second green suite for an
- * already released head does not release it again.
+ * Return the unreleased rows whose last park is at least their quiet period
+ * old at `nowMs`. The table holds at most one row per open PR, so the filter
+ * runs here rather than in SQL, where the doubling would need engine-specific
+ * date arithmetic.
  */
-export async function findParkedByHead(
+export async function findQuietParked(
   db: DbDriver,
-  repo: string,
-  headSha: string,
-): Promise<(Omit<ParkedReviewable, 'prUpdatedAt'> & { parkedAt: string }) | null> {
+  nowMs: number,
+): Promise<Array<Pick<ParkedReviewable, 'repo' | 'prNumber' | 'headSha' | 'rawEventJson'>>> {
   try {
-    const row = await db.get<{
+    const rows = await db.all<{
       repo: string;
       pr_number: number;
       head_sha: string;
-      reason: string;
       raw_event_json: string;
       parked_at: string;
+      burst_count: number;
     }>(
-      `SELECT repo, pr_number, head_sha, reason, raw_event_json, parked_at
-         FROM pending_reviewable_prs
-        WHERE repo = ? AND head_sha = ? AND released_at IS NULL`,
-      repo,
-      headSha,
+      `SELECT repo, pr_number, head_sha, raw_event_json, parked_at, burst_count
+         FROM pending_reviewable_prs WHERE released_at IS NULL`,
     );
-    if (!row) return null;
-    return {
-      repo: row.repo,
-      prNumber: row.pr_number,
-      headSha: row.head_sha,
-      reason: row.reason,
-      rawEventJson: row.raw_event_json,
-      parkedAt: row.parked_at,
-    };
-  } catch {
-    return null;
+    return rows
+      .filter((r) => Date.parse(r.parked_at) + quietPeriodMs(r.burst_count) <= nowMs)
+      .map((r) => ({ repo: r.repo, prNumber: r.pr_number, headSha: r.head_sha, rawEventJson: r.raw_event_json }));
+  } catch (e) {
+    log.warn('ci-gate: failed to read parked PRs', { err: String(e).slice(0, 200) });
+    return [];
   }
 }
 
@@ -159,7 +175,7 @@ export async function findParkedByHead(
  * that parkReviewable can still tell an old replayed event from a new push.
  * The update matches only the head that was released: if a newer push replaced
  * the row while the release was being delivered, that newer park stays
- * waiting for its own CI.
+ * waiting for its own quiet period.
  */
 export async function markParkReleased(db: DbDriver, repo: string, prNumber: number, headSha: string): Promise<void> {
   try {

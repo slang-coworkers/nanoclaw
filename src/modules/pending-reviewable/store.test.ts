@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { closeDb, getDb, initTestDb } from '../../db/connection.js';
 import { runMigrations } from '../../db/migrations/index.js';
-import { deleteParked, findParkedByHead, markParkReleased, parkReviewable } from './store.js';
+import { deleteParked, findQuietParked, markParkReleased, parkReviewable } from './store.js';
 
 const REPO = 'shader-slang/slang';
 const PR = 14495;
@@ -53,10 +53,6 @@ describe('parkReviewable ordering', () => {
     expect(await park(SYNC_573)).toBe('superseded');
 
     expect(await row()).toMatchObject({ head_sha: SYNC_888.headSha, reason: 'synchronize', released_at: null });
-    // CI for 573bd28e4 already finished; its check_suite must find nothing.
-    expect(await findParkedByHead(getDb(), REPO, SYNC_573.headSha)).toBeNull();
-    // The current head still releases normally.
-    expect(await findParkedByHead(getDb(), REPO, SYNC_888.headSha)).toMatchObject({ prNumber: PR });
   });
 
   it('settles on the newest event whatever order an out-of-order pair arrives in', async () => {
@@ -73,7 +69,6 @@ describe('parkReviewable ordering', () => {
     expect(await park(OPENED_725)).toBe('parked');
     expect(await park(SYNC_573)).toBe('parked');
     expect(await row()).toMatchObject({ head_sha: SYNC_573.headSha, pr_updated_at: SYNC_573.prUpdatedAt });
-    expect(await findParkedByHead(getDb(), REPO, OPENED_725.headSha)).toBeNull();
   });
 
   it('treats a retry of the waiting event as the same park', async () => {
@@ -92,9 +87,8 @@ describe('release keeps the PR ordered', () => {
     // The reviewed event itself, redelivered, does not park the PR again.
     expect(await park(SYNC_573)).toBe('superseded');
 
+    expect(await row()).toMatchObject({ head_sha: SYNC_573.headSha });
     expect((await row())?.released_at).not.toBeNull();
-    expect(await findParkedByHead(getDb(), REPO, OPENED_725.headSha)).toBeNull();
-    expect(await findParkedByHead(getDb(), REPO, SYNC_573.headSha)).toBeNull();
   });
 
   it('parks a genuinely newer push after the release', async () => {
@@ -103,7 +97,6 @@ describe('release keeps the PR ordered', () => {
 
     expect(await park(SYNC_888)).toBe('parked');
     expect(await row()).toMatchObject({ head_sha: SYNC_888.headSha, released_at: null });
-    expect(await findParkedByHead(getDb(), REPO, SYNC_888.headSha)).toMatchObject({ prNumber: PR });
   });
 
   it('marks only the released head, so a push that landed during the release keeps waiting', async () => {
@@ -136,5 +129,79 @@ describe('rows without an ordering key', () => {
     );
     expect(await park(OPENED_725)).toBe('parked');
     expect(await row()).toMatchObject({ head_sha: OPENED_725.headSha, pr_updated_at: OPENED_725.prUpdatedAt });
+  });
+});
+
+describe('quiet-period release', () => {
+  const MIN = 60_000;
+  const T0 = Date.parse('2026-12-16T04:55:00.000Z');
+
+  /** Park a push with head `n` whose updated_at is `n` seconds after T0, at the current fake time. */
+  function push(n: number, prNumber = PR) {
+    return park(
+      { reason: 'synchronize', headSha: `head${n}`, prUpdatedAt: new Date(T0 + n * 1000).toISOString() },
+      prNumber,
+    );
+  }
+
+  /** Return the heads findQuietParked releases `minutes` after T0. */
+  async function dueAt(minutes: number) {
+    return (await findQuietParked(getDb(), T0 + minutes * MIN)).map((r) => r.headSha);
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(T0);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('releases a single push after 10 minutes and not before', async () => {
+    await push(1);
+    expect(await dueAt(9.9)).toEqual([]);
+    expect(await dueAt(10)).toEqual(['head1']);
+  });
+
+  it('waits 40 minutes after the last push of a burst of three', async () => {
+    await push(1);
+    vi.setSystemTime(T0 + 5 * MIN);
+    await push(2);
+    vi.setSystemTime(T0 + 8 * MIN);
+    await push(3);
+    expect(await dueAt(8 + 39.9)).toEqual([]);
+    expect(await dueAt(8 + 40)).toEqual(['head3']);
+  });
+
+  it('caps the wait at 120 minutes', async () => {
+    for (let n = 1; n <= 6; n++) await push(n); // uncapped this would be 320 minutes
+    expect(await dueAt(119.9)).toEqual([]);
+    expect(await dueAt(120)).toEqual(['head6']);
+  });
+
+  it('does not count a retry of the parked event as another push', async () => {
+    await push(1);
+    await push(1);
+    expect(await dueAt(10)).toEqual(['head1']);
+  });
+
+  it('restarts the count at 1 for a strictly newer push after a release', async () => {
+    await push(1);
+    await push(2);
+    await markParkReleased(getDb(), REPO, PR, 'head2');
+    expect(await dueAt(1000)).toEqual([]);
+
+    vi.setSystemTime(T0 + 30 * MIN);
+    expect(await push(3)).toBe('parked');
+    expect(await dueAt(30 + 9.9)).toEqual([]);
+    expect(await dueAt(30 + 10)).toEqual(['head3']);
+  });
+
+  it('keeps the newer row and its wait when an older event is redelivered', async () => {
+    await push(2);
+    vi.setSystemTime(T0 + 9 * MIN);
+    expect(await push(1)).toBe('superseded');
+    expect(await row()).toMatchObject({ head_sha: 'head2' });
+    expect(await dueAt(10)).toEqual(['head2']);
   });
 });

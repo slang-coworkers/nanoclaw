@@ -36,8 +36,6 @@ const envConfig = readEnvFile([
   'ROUTE_READY_PRS_TO',
   'APPROVER_CI_GATE',
   'APPROVAL_LEDGER_WRITERS',
-  'CI_GATE_REQUIRED_SUITE',
-  'CI_GATE_REQUIRED_CHECK_RUN',
   'DEFAULT_AGENT_PROVIDER',
   'NANOCLAW_DEFAULT_WEIGHTS',
   'NANOCLAW_DEFAULT_MODEL',
@@ -445,13 +443,12 @@ export const ISSUE_FIX_REQUEST_REPOS = (process.env.ISSUE_FIX_REQUEST_REPOS || e
 // On lego (the consumer), leave unset so it delivers locally.
 export const ROUTE_READY_PRS_TO = (process.env.ROUTE_READY_PRS_TO || envConfig.ROUTE_READY_PRS_TO || '').trim();
 
-// Host-side CI gate for PR-approver delivery. When on, a reviewable PR
+// Host-side review gate for PR-approver delivery. When on, a reviewable PR
 // (ready_for_review / opened / synchronize) is PARKED (pending_reviewable_prs)
-// instead of immediately minting an approver session; it is released only when
-// a required CI check_suite reports success for the parked head. This both
-// debounces synchronize bursts (one decision on the settled head) and defers
-// the (expensive) approver run until CI is actually green — replacing the
-// in-session `ci_green_on_sha` self-check that was blind to Actions check-runs.
+// instead of immediately minting an approver session; the host sweep releases
+// it once the PR has had no newer push for a quiet period that doubles with
+// each push in a burst (src/modules/pending-reviewable/store.ts). A burst of
+// pushes therefore gets one review, on the settled head.
 // Default OFF so existing installs are unaffected until explicitly enabled.
 export const APPROVER_CI_GATE = /^(1|true|yes|on)$/i.test(
   (process.env.APPROVER_CI_GATE || envConfig.APPROVER_CI_GATE || '').trim(),
@@ -499,43 +496,6 @@ export function approvalLedgerWriters(): string[] {
     .map((s) => s.trim())
     .filter(Boolean);
 }
-
-// Which check_suite must be green to RELEASE a parked PR. Matches the suite's
-// GitHub App slug (check_suite.app.slug) or, as a fallback, a substring of the
-// app name — case-insensitive. This guards against the documented false-safe
-// where a trivial suite (CLA/lint/CodeRabbit) goes green while the real build
-// never dispatched: only the named build suite counts as "CI passed". When
-// unset, ANY successful check_suite releases (loosest; not recommended for a
-// repo with multiple suites). Example: CI_GATE_REQUIRED_SUITE=github-actions
-export const CI_GATE_REQUIRED_SUITE = (process.env.CI_GATE_REQUIRED_SUITE || envConfig.CI_GATE_REQUIRED_SUITE || '')
-  .trim()
-  .toLowerCase();
-
-// Optional precise gate: a PER-REPO check-RUN name that must be green before a
-// parked PR for that repo releases (e.g. slang's `check-ci` aggregate build/test
-// roll-up). The check_suite=success webhook wakes the host, but on repos where
-// every Actions workflow shares one app slug, the suite alone can't distinguish
-// the real build from a trivial green; check_run events aren't delivered (only
-// check_suite is). So for a listed repo the host queries `gh` for the named
-// check-run's conclusion at the head and releases only if it's green.
-//
-// Format: comma-separated `owner/repo=check-name` pairs (check names are
-// case-exact and repo-specific — slang uses `check-ci`, nanoclaw uses `ci`).
-// A repo NOT listed here falls back to the suite-slug gate (CI_GATE_REQUIRED_SUITE)
-// — so leaving a repo out never wedges its PRs. Requires the host's `gh` CLI to
-// be authenticated (read-only). Unset = suite-slug gate for all repos.
-// Example: CI_GATE_REQUIRED_CHECK_RUN=shader-slang/slang=check-ci
-export const CI_GATE_REQUIRED_CHECK_RUN: Record<string, string> = Object.fromEntries(
-  (process.env.CI_GATE_REQUIRED_CHECK_RUN || envConfig.CI_GATE_REQUIRED_CHECK_RUN || '')
-    .split(',')
-    .map((pair) => pair.trim())
-    .filter(Boolean)
-    .map((pair) => {
-      const i = pair.indexOf('=');
-      return i > 0 ? [pair.slice(0, i).trim(), pair.slice(i + 1).trim()] : ['', ''];
-    })
-    .filter(([repo, name]) => repo && name),
-);
 
 // Global overrides for the host sweep's two stuck-container timers (see
 // src/reconcile-session.ts). Raw strings: parsed and range-checked where they
