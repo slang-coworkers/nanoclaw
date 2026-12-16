@@ -24,6 +24,7 @@ const noopSingletons: Record<SingletonKey, () => Promise<void>> = {
   'singleton:cost-drift-check': async () => {},
   'singleton:closed-session-mail': async () => {},
   'singleton:worktree-gc-coverage': async () => {},
+  'singleton:quiet-reviewables': async () => {},
 };
 
 beforeEach(() => {
@@ -202,6 +203,7 @@ describe('reconcile queue', () => {
         'singleton:cost-drift-check': async () => {},
         'singleton:closed-session-mail': async () => {},
         'singleton:worktree-gc-coverage': async () => {},
+        'singleton:quiet-reviewables': async () => {},
       },
     });
 

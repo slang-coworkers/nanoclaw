@@ -12,6 +12,7 @@ vi.mock('./config.js', () => ({
   INTERNAL_REGISTER_SECRET: 'trust-secret',
   ISSUE_BOT_OK_LABEL: 'bot-ok',
   ISSUE_FIX_REQUEST_LABEL: 'bot-fix',
+  REVIEW_REPOS: ['org/repo'],
 }));
 
 vi.mock('./webhook-github.js', () => ({
@@ -327,16 +328,36 @@ describe('webhook handler: 👀 ack + own-bot gate', () => {
     expect(readyMock.mock.calls[0][0]).toMatchObject({ prNumber: 322, reason: 'opened' });
   });
 
-  it('routes synchronize on a non-draft PR as reviewable (all sources, no bot filter)', async () => {
+  it('routes synchronize on a non-draft PR as reviewable', async () => {
     const json = await postPullRequest({
       action: 'synchronize',
       repository: { full_name: 'org/repo' },
-      pull_request: { number: 323, draft: false, user: { login: 'nv-slang-bot[bot]' } },
+      pull_request: { number: 323, draft: false, user: { login: 'a-human' } },
       sender: { login: 'nv-slang-bot[bot]' },
     });
     expect(json).toMatchObject({ outcome: 'forwarded' });
     expect(readyMock).toHaveBeenCalledTimes(1);
     expect(readyMock.mock.calls[0][0]).toMatchObject({ prNumber: 323, reason: 'synchronize' });
+  });
+
+  it.each(['nv-slang-bot[bot]', 'nv-slang-bot'])('neither parks nor delivers a PR authored by %s', async (login) => {
+    const json = await postPullRequest({
+      action: 'synchronize',
+      repository: { full_name: 'org/repo' },
+      pull_request: { number: 324, draft: false, head: { sha: 'abc' }, user: { login } },
+    });
+    expect(json).toMatchObject({ skipped: true, reason: 'bot-authored PR' });
+    expect(readyMock).not.toHaveBeenCalled();
+  });
+
+  it('neither parks nor delivers a PR in a repo outside REVIEW_REPOS', async () => {
+    const json = await postPullRequest({
+      action: 'opened',
+      repository: { full_name: 'org/other' },
+      pull_request: { number: 325, draft: false, head: { sha: 'abc' }, user: { login: 'a-human' } },
+    });
+    expect(json).toMatchObject({ skipped: true, reason: 'repo not reviewed' });
+    expect(readyMock).not.toHaveBeenCalled();
   });
 
   it("passes the head sha and the PR's updated_at, normalized, for the CI-gate park", async () => {

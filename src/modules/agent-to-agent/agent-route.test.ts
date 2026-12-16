@@ -37,6 +37,8 @@ import {
   routeAgentMessage,
   forwardAttachedFiles,
 } from './agent-route.js';
+import { wakeContainer } from '../../container-runner.js';
+import { _resetEchoDropState } from '../runaway/echo-drop.js';
 import { initTestDb, closeDb, getDb } from '../../db/connection.js';
 import type { DbDriver } from '../../db/driver.js';
 import { sqliteRaw } from '../../db/drivers/sqlite.js';
@@ -2947,5 +2949,143 @@ describe('routeAgentMessage — session privilege', () => {
     );
     expect(recipients.map((r) => r.privilege)).toEqual(['closed', 'open']);
     expect(new Set(recipients.map((r) => r.thread_id))).toEqual(new Set(['work']));
+  });
+});
+
+describe('routeAgentMessage — echo-drop on the ancestor walk (Layer 2)', () => {
+  // Layer 2 runs when Layer 1 (in_reply_to / peer-affinity) finds nothing: in
+  // practice an explicit report that skips a level, e.g. grandchild C → root A
+  // (fixer → orchestrator). C has never had an inbound from A, so Layer 1
+  // misses and deliverAncestorReply delivers into A's session.
+  let tempDir: string;
+  beforeEach(async () => {
+    tempDir = await setupTempDb();
+    _resetEchoDropState();
+  });
+  afterEach(async () => {
+    await closeDb();
+    process.chdir(realCwd);
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  /** A delegates T1 to B, B delegates T1 to C; returns C's session. */
+  async function chain(): Promise<Session> {
+    const { senderSession } = await seedPair();
+    await createAgentGroup({
+      id: 'ag-child',
+      name: 'Child',
+      folder: 'child',
+      is_admin: 0,
+      agent_provider: null,
+      container_config: null,
+      coworker_type: null,
+      allowed_mcp_tools: null,
+      created_at: now(),
+    });
+    await createDestination({
+      agent_group_id: 'ag-recipient',
+      local_name: 'child',
+      target_type: 'agent',
+      target_id: 'ag-child',
+      created_at: now(),
+    });
+    await routeAgentMessage(
+      { id: 'out-A-to-B', platform_id: 'ag-recipient', thread_id: 'T1', content: JSON.stringify({ text: 'triage' }) },
+      senderSession,
+    );
+    const [b] = await getDb().all<{ id: string }>('SELECT id FROM sessions WHERE agent_group_id = ?', 'ag-recipient');
+    await routeAgentMessage(
+      { id: 'out-B-to-C', platform_id: 'ag-child', thread_id: 'T1', content: JSON.stringify({ text: 'fix' }) },
+      (await getSession(b.id))!,
+    );
+    const [c] = await getDb().all<{ id: string }>('SELECT id FROM sessions WHERE agent_group_id = ?', 'ag-child');
+    return (await getSession(c.id))!;
+  }
+
+  /** C reports straight to root A. */
+  async function report(child: Session, id: string, content: Record<string, unknown>): Promise<void> {
+    await routeAgentMessage({ id, platform_id: 'ag-sender', thread_id: 'T1', content: JSON.stringify(content) }, child);
+  }
+
+  async function rootRows(fromSessionId: string): Promise<Array<{ trigger: number; text: string }>> {
+    const { openInboundDb } = await import('../../session-manager.js');
+    const db = openInboundDb('ag-sender', 'sess-sender');
+    const rows = db
+      .prepare(
+        "SELECT trigger, content FROM messages_in WHERE channel_type = 'agent' AND source_session_id = ? ORDER BY seq",
+      )
+      .all(fromSessionId) as Array<{ trigger: number; content: string }>;
+    db.close();
+    return rows.map((r) => ({ trigger: r.trigger, text: JSON.parse(r.content).text }));
+  }
+
+  function rootWakes(): number {
+    return vi.mocked(wakeContainer).mock.calls.filter(([s]) => (s as Session).id === 'sess-sender').length;
+  }
+
+  async function echoDropAudits(): Promise<Array<{ reason: string; message_count: number }>> {
+    return getDb().all<{ reason: string; message_count: number }>(
+      "SELECT reason, message_count FROM unregistered_senders WHERE reason LIKE 'echo_drop:%' AND agent_group_id = ?",
+      'ag-sender',
+    );
+  }
+
+  it('a bare "No response." is stored as context (trigger 0), does not wake the ancestor, and is audited', async () => {
+    const child = await chain();
+    vi.mocked(wakeContainer).mockClear();
+
+    await report(child, 'out-noresp', { text: 'No response.' });
+
+    expect(await rootRows(child.id)).toEqual([{ trigger: 0, text: 'No response.' }]);
+    expect(rootWakes()).toBe(0);
+    expect(await echoDropAudits()).toEqual([{ reason: 'echo_drop:noop_pattern', message_count: 1 }]);
+  });
+
+  it('a bare "ok" still wakes the ancestor: on this path it can be the whole result', async () => {
+    const child = await chain();
+    vi.mocked(wakeContainer).mockClear();
+
+    await report(child, 'out-ok', { text: 'ok' });
+
+    expect(await rootRows(child.id)).toEqual([{ trigger: 1, text: 'ok' }]);
+    expect(rootWakes()).toBe(1);
+    expect(await echoDropAudits()).toEqual([]);
+  });
+
+  it('a substantive report still wakes the ancestor', async () => {
+    const child = await chain();
+    vi.mocked(wakeContainer).mockClear();
+
+    await report(child, 'out-done', { text: 'Fix pushed: PR 12 is ready for review.' });
+
+    expect(await rootRows(child.id)).toEqual([{ trigger: 1, text: 'Fix pushed: PR 12 is ready for review.' }]);
+    expect(rootWakes()).toBe(1);
+    expect(await echoDropAudits()).toEqual([]);
+  });
+
+  it('a report that carries files is never dropped, even with an empty text', async () => {
+    const child = await chain();
+    vi.mocked(wakeContainer).mockClear();
+
+    await report(child, 'out-file', { text: '', files: ['review.md'] });
+
+    const rows = await rootRows(child.id);
+    expect(rows).toHaveLength(1);
+    expect(rows[0].trigger).toBe(1);
+    expect(rootWakes()).toBe(1);
+    expect(await echoDropAudits()).toEqual([]);
+  });
+
+  it('the same text a third time within the window is dropped as a loop', async () => {
+    const child = await chain();
+    vi.mocked(wakeContainer).mockClear();
+
+    for (const id of ['out-r1', 'out-r2', 'out-r3']) {
+      await report(child, id, { text: 'Still waiting on the build.' });
+    }
+
+    expect((await rootRows(child.id)).map((r) => r.trigger)).toEqual([1, 1, 0]);
+    expect(rootWakes()).toBe(2);
+    expect(await echoDropAudits()).toEqual([{ reason: 'echo_drop:loop_repeat', message_count: 1 }]);
   });
 });
