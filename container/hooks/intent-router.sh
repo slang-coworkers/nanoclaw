@@ -41,6 +41,13 @@ UNWRAPPED=$(echo "$PROMPT" | perl -0777 -ne 'print $1 if /<message[^>]*>(.*?)<\/
 WORKFLOWS="${OVERLAY_WORKFLOWS:-}"
 [ -z "$WORKFLOWS" ] && exit 0
 
+# The routing rules, shared by the classification prompt and the shadow
+# decision question below, so both choose by the same rules.
+ROUTING_RULES="- If the user asks to investigate, triage, review a PR, research a topic, write a plan, or just understand something → the /plan workflow (output is text: a report, review, or plan).
+- If the user asks to fix, implement, change code, update docs, or ship a PR → the implement workflow (or its project-specific variant like /slang-implement if available). Output is file changes.
+- If the task requires understanding BEFORE making a change, route to /plan first — the agent will then invoke implement after the plan is approved.
+- If the user asks a simple question, chats, or requests a one-liner that doesn't warrant a structured workflow → \"none\"."
+
 # Build the classification prompt
 CLASSIFY_PROMPT="You are a workflow router. Given the user's message and the available workflows, output ONLY a JSON object with two fields:
 - \"workflow\": the workflow name to invoke (or \"none\" if it's a simple chat/question)
@@ -52,10 +59,7 @@ $(echo "$WORKFLOWS" | tr ';' '\n' | while IFS=: read -r name desc; do
 done)
 
 Rules:
-- If the user asks to investigate, triage, review a PR, research a topic, write a plan, or just understand something → the /plan workflow (output is text: a report, review, or plan).
-- If the user asks to fix, implement, change code, update docs, or ship a PR → the implement workflow (or its project-specific variant like /slang-implement if available). Output is file changes.
-- If the task requires understanding BEFORE making a change, route to /plan first — the agent will then invoke implement after the plan is approved.
-- If the user asks a simple question, chats, or requests a one-liner that doesn't warrant a structured workflow → \"none\".
+$ROUTING_RULES
 
 User message:
 $PROMPT
@@ -126,17 +130,35 @@ REASON=$(echo "$TEXT" | jq -r '.reason // empty' 2>/dev/null || true)
 # so the AUTO-ROUTE template doesn't end up with `Start with //plan`.
 WORKFLOW="${WORKFLOW#/}"
 
-[ "$WORKFLOW" = "none" ] && exit 0
-[ -z "$WORKFLOW" ] && exit 0
-
 # The answer comes from a model that has read the user's message, so it is
 # untrusted. Only a workflow that the table names may route, and the reason goes
 # in below as one short line, so a message cannot make the model write a
-# directive of its own into the agent's context.
+# directive of its own into the agent's context. "none", an empty answer and an
+# unknown name all route nowhere.
 KNOWN=0
-while IFS=: read -r name _; do
-  [ "$name" = "$WORKFLOW" ] && KNOWN=1
-done <<< "$(printf '%s' "$WORKFLOWS" | tr ';' '\n')"
+if [ -n "$WORKFLOW" ] && [ "$WORKFLOW" != "none" ]; then
+  while IFS=: read -r name _; do
+    [ "$name" = "$WORKFLOW" ] && KNOWN=1
+  done <<< "$(printf '%s' "$WORKFLOWS" | tr ';' '\n')"
+fi
+
+# Shadow decision: the group's decision model picks from the same workflows plus
+# "none" by the same rules, and decide.sh records its pick next to the route
+# applied here, for scripts/decisions-report.ts. It runs detached in its own
+# session with all output discarded, so the prompt never waits for it and a hook
+# timeout cannot kill it. decide.sh is a no-op unless NANOCLAW_DECISIONS=shadow.
+APPLIED=none
+[ "$KNOWN" = 1 ] && APPLIED="$WORKFLOW"
+{
+  printf '%s' "$PROMPT" | jq -Rsc --arg wf "$WORKFLOWS" --arg rules "$ROUTING_RULES" '{
+    state: .[0:4000],
+    questions: {route: {type: "choice",
+      instructions: ("Pick the workflow for the user message in the state.\n" + $rules),
+      criteria: ({none: "A simple question, chat, or one-liner that needs no structured workflow."}
+        + ($wf | split(";") | map(split(":") | select(.[0] != "") | {key: .[0], value: (.[1:] | join(":"))}) | from_entries))}}}' |
+    setsid bash "$(dirname "${BASH_SOURCE[0]}")/lib/decide.sh" router "$APPLIED"
+} </dev/null >/dev/null 2>&1 &
+
 [ "$KNOWN" = 1 ] || exit 0
 
 # Output the routing recommendation as additionalContext

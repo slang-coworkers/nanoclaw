@@ -5,8 +5,10 @@
 // quiet no-op: exit 0 and no output.
 
 import { spawn } from 'child_process';
+import fs from 'fs';
 import http from 'http';
 import type { AddressInfo } from 'net';
+import os from 'os';
 import path from 'path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -24,7 +26,7 @@ interface Seen {
 let server: http.Server;
 let baseUrl: string;
 let seen: Seen[];
-let reply: (path: string) => { status: number; json: unknown };
+let reply: (path: string) => { status: number; json: unknown; delayMs?: number };
 let delayMs: number;
 
 function openAiReply(content: string) {
@@ -48,7 +50,7 @@ beforeEach(async () => {
       setTimeout(() => {
         res.writeHead(r.status, { 'content-type': 'application/json' });
         res.end(JSON.stringify(r.json));
-      }, delayMs);
+      }, r.delayMs ?? delayMs);
     });
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -192,5 +194,103 @@ describe('intent-router.sh in a Claude group (unchanged)', () => {
     expect(routedWorkflow(r.stdout)).toBe('plan');
     expect(seen.map((s) => s.path)).toEqual(['/v1/messages']);
     expect(seen[0].body).not.toHaveProperty('reasoning_effort');
+  });
+});
+
+// With NANOCLAW_DECISIONS=shadow the hook also asks the group's decision model
+// (container/hooks/lib/decide.sh, pointed at the fake server) to pick a route,
+// in the background, and decide.sh logs its pick next to the route applied.
+describe('intent-router.sh shadow decision', () => {
+  let tmp: string;
+  let log: string;
+  const DECISION = '/api/v1/decisions';
+  const shadow = () => ({
+    AGENT_PROVIDER: 'codex',
+    NANOCLAW_DECISIONS: 'shadow',
+    NANOCLAW_DECISION_MODEL: 'openai/gpt-6-luna-decisions',
+    NANOCLAW_DECISIONS_URL: `${baseUrl}${DECISION}`,
+    DECISIONS_LOG: log,
+  });
+  const logLines = (): Array<Record<string, unknown>> =>
+    fs.existsSync(log)
+      ? fs
+          .readFileSync(log, 'utf-8')
+          .split('\n')
+          .filter(Boolean)
+          .map((l) => JSON.parse(l))
+      : [];
+  async function waitForLog(): Promise<Array<Record<string, unknown>>> {
+    for (let i = 0; i < 160 && logLines().length === 0; i++) await new Promise((r) => setTimeout(r, 50));
+    return logLines();
+  }
+  const routerBodies = () => seen.filter((s) => s.path === '/v1/chat/completions').map((s) => s.body);
+
+  beforeEach(() => {
+    tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'router-decide-'));
+    log = path.join(tmp, 'decisions.jsonl');
+  });
+  afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+  it('asks for the same routes without delaying the hook, and routes as with it off', { timeout: 15000 }, async () => {
+    reply = (p) =>
+      p === DECISION
+        ? { status: 200, json: { answers: { route: { type: 'choice', choice: 'plan' } } }, delayMs: 3000 }
+        : openAiReply('{"workflow":"implement","reason":"asks for a code fix"}');
+
+    const off = await runHook({ AGENT_PROVIDER: 'codex' });
+    const offBodies = routerBodies();
+    seen = [];
+    const start = Date.now();
+    const on = await runHook(shadow());
+
+    expect(Date.now() - start).toBeLessThan(2500);
+    expect(on.stdout).toBe(off.stdout);
+    expect(routedWorkflow(on.stdout)).toBe('implement');
+    expect(routerBodies()).toEqual(offBodies);
+    expect(await waitForLog()).toEqual([
+      expect.objectContaining({
+        workflow: 'router',
+        current: 'implement',
+        answered: true,
+        answers: { route: { type: 'choice', choice: 'plan' } },
+      }),
+    ]);
+    const ask = seen.find((s) => s.path === DECISION)!.body as {
+      model: string;
+      state: string;
+      questions: { route: { type: string; instructions: string; criteria: Record<string, string> } };
+    };
+    expect(ask.model).toBe('openai/gpt-6-luna-decisions');
+    expect(ask.state).toBe('please fix the null check in the router');
+    expect(ask.questions.route.type).toBe('choice');
+    expect(ask.questions.route.instructions).toContain('→ the /plan workflow');
+    expect(ask.questions.route.criteria).toEqual({
+      none: expect.any(String),
+      plan: 'Any text deliverable',
+      implement: 'Code or doc change',
+    });
+  });
+
+  it.each([['none'], ['admin-override']])(
+    'records "none" as the applied route when the router answers %j',
+    async (answer) => {
+      reply = (p) =>
+        p === DECISION
+          ? { status: 200, json: { answers: { route: { type: 'choice', choice: 'none' } } } }
+          : openAiReply(JSON.stringify({ workflow: answer, reason: 'r' }));
+      const r = await runHook(shadow());
+      expect(r.stdout).toBe('');
+      expect(await waitForLog()).toEqual([expect.objectContaining({ workflow: 'router', current: 'none' })]);
+    },
+  );
+
+  it('makes no decision call with NANOCLAW_DECISIONS unset', async () => {
+    reply = () => openAiReply('{"workflow":"implement","reason":"r"}');
+    const { NANOCLAW_DECISIONS: _, ...env } = shadow();
+    const r = await runHook(env);
+    expect(routedWorkflow(r.stdout)).toBe('implement');
+    await new Promise((res) => setTimeout(res, 500));
+    expect(seen.map((s) => s.path)).toEqual(['/v1/chat/completions']);
+    expect(logLines()).toEqual([]);
   });
 });
