@@ -274,8 +274,8 @@ async function deliverToOrchestrator(args: {
 
 /**
  * Write an event payload into a specific agent group's inbound.db. Shared by
- * deliverToOrchestrator (admin group) and deliverGitHubPrReadyForReview (the
- * named slang-pr-approver group). Session selection and the idempotency guard
+ * deliverToOrchestrator (admin group) and any caller that targets a named
+ * group. Session selection and the idempotency guard
  * are identical to the orchestrator path — see deliverToOrchestrator's doc
  * comment for the mint-per-thread / display-title rationale.
  */
@@ -921,7 +921,7 @@ export async function deliverGitHubPrReviewable(event: GitHubPrReviewableEvent):
     pr_url: event.prUrl,
     title: event.title,
     author: event.author,
-    task: `PR ${event.repo}#${event.prNumber} is ready for review (${event.reason}). Route it to the project's *-pr-approver coworker (never a reviewer/fixer).`,
+    task: `PR ${event.repo}#${event.prNumber} is ready for review (${event.reason}). Route it as the slang-github-webhook skill's Reviewable PR events section says.`,
   });
 
   // Always to the orchestrator on the PR's canonical thread. Delivery id in the
