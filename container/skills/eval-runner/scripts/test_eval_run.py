@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -901,6 +902,67 @@ class JobTest(unittest.TestCase):
         self.assertFalse(unknown["judge_mismatch"])  # an older baseline that never recorded its judge
         summary = er.write_job(self.cfg(kind="review", repeats=2, judge_model="judge-pinned-1"), job)
         self.assertEqual(summary["status"], "complete")
+
+    def write_judged_review_task(self, task_id, summary):
+        """A review task whose verifier writes `summary` the way the bank's review scorer does,
+        with two human threads in its metadata and the bank's scorer module beside it."""
+        judge_sh = (f'#!/usr/bin/env bash\nmkdir -p "$REWARD_DIR"\necho {json.dumps(json.dumps(summary))} '
+                    '> "$REWARD_DIR/summary.json"\necho 0.65 > "$REWARD_DIR/reward.txt"\n')
+        write_task(self.bank, task_id, "review", timeout=100, test_sh=judge_sh)
+        threads = [{"path": "a.cpp", "line": 3, "body": "Check the index."}, {"path": "b.cpp", "line": 9, "body": "Leak."}]
+        with open(os.path.join(self.bank, "tasks", "review", task_id, "task.toml"), "a") as fh:
+            fh.write(f"threads_json = {json.dumps(json.dumps(threads))}\n")
+        # The bank scorer drops a finding without a comment before the judge numbers them.
+        write_file(os.path.join(self.bank, "adapters", "review_scorer.py"),
+                   "def normalize_findings(doc):\n    return [f for f in doc['findings'] if f['comment']]\n")
+        return er.load_bank(self.bank, "review")
+
+    def run_review(self, tasks, mode, decide_sh, job_id):
+        findings = [{"file": "a.cpp", "line": 2, "comment": ""}, {"file": "a.cpp", "line": 4, "comment": "Unchecked index."},
+                    {"file": "a.cpp", "line": 8, "comment": "Rename x."}, {"file": "c.cpp", "line": 1, "comment": "Typo."}]
+        dispatcher = FakeDispatcher(lambda task, repeat: self.write_answer(task.id, repeat, {"summary": "s", "findings": findings}))
+        logs = []
+        with mock.patch.dict(os.environ, {"NANOCLAW_DECISIONS": mode}), mock.patch.object(er, "DECIDE_SH", decide_sh):
+            job = er.EvalJob(self.cfg(kind="review", repeats=1, job_id=job_id), tasks, dispatcher,
+                             er.Budget(300.0, lambda s: 0.5, 3.0), clock=self.clock, sleep=self.clock.sleep, log=logs.append)
+            trial = job.run_all()[0]
+        self.clock.sleep(1)
+        return trial, logs
+
+    def test_the_shadow_decision_judge_gets_every_pair_the_judge_ruled_on_and_scores_stay(self):
+        tasks = self.write_judged_review_task("slang-pr-9-abcdef0", {"judge": "j", "matched": [{"thread": 0, "finding": 0}]})
+        calls = os.path.join(self.root, "decide-calls.jsonl")
+        fake = os.path.join(self.root, "decide.sh")
+        write_file(fake, "python3 -c 'import json, sys; print(json.dumps([sys.argv[1:], json.load(sys.stdin)]))' "
+                         f'"$@" >> {calls}\n')
+        off, off_logs = self.run_review(tasks, "off", fake, "job-off")
+        shadow, shadow_logs = self.run_review(tasks, "shadow", fake, "job-shadow")
+        self.assertEqual([(t.status, t.reward) for t in (off, shadow)], [(er.SCORED, 0.65)] * 2)
+        self.assertFalse(any("shadow" in line for line in off_logs))
+        self.assertIn("2 judged pairs sent to the shadow decision model", "\n".join(shadow_logs))
+        deadline = time.time() + 20
+        while time.time() < deadline and len(read_text(calls).splitlines() if os.path.exists(calls) else []) < 2:
+            time.sleep(0.05)
+        sent = [json.loads(line) for line in read_text(calls).splitlines()]
+        # The judge's match, and the unmatched finding on the same file; nothing for b.cpp or c.cpp.
+        self.assertEqual([args for args, _ in sent], [["review-judge", "match"], ["review-judge", "no-match"]])
+        self.assertEqual([r["questions"] for _, r in sent], [{"same_defect": er.SAME_DEFECT}] * 2)
+        self.assertEqual(sent[0][1]["state"], "Human reviewer, a.cpp:3:\nCheck the index.\n\n"
+                                              "Automated reviewer, a.cpp:4:\nUnchecked index.")
+        self.assertIn("Automated reviewer, a.cpp:8:\nRename x.", sent[1][1]["state"])
+
+    def test_the_shadow_decision_judge_sends_nothing_without_a_verdict_and_never_changes_a_score(self):
+        tasks = self.write_judged_review_task("slang-pr-9-abcdef0", {"judge": "j", "matched": [{"thread": 0, "finding": 0}]})
+        verifier = os.path.join(self.root, "verifier")
+        write_file(os.path.join(verifier, "summary.json"), '{"judge": "j", "reason": "judge unavailable"}')
+        with mock.patch.dict(os.environ, {"NANOCLAW_DECISIONS": "shadow"}), mock.patch.object(er, "DECIDE_SH", "/bin/true"), \
+                mock.patch.object(er.subprocess, "Popen", side_effect=AssertionError("decide.sh called")):
+            self.assertEqual(er.shadow_review_judge(tasks[0], {"findings": []}, verifier, self.bank), 0)
+        # A shadow failure (here a bank without its scorer module) is logged; the score stands.
+        os.remove(os.path.join(self.bank, "adapters", "review_scorer.py"))
+        trial, logs = self.run_review(tasks, "shadow", "/bin/true", "job-no-scorer")
+        self.assertEqual((trial.status, trial.reward), (er.SCORED, 0.65))
+        self.assertIn("shadow decision judge skipped", "\n".join(logs))
 
     def test_timeout_and_dispatch_failure_are_trial_states_not_crashes(self):
         write_task(self.bank, "slang-1", "triage", timeout=50)
