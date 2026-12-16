@@ -3,3 +3,4 @@
 container/skills/slangpy-*/**
 container/spines/slangpy/**
 container/workflows/slangpy-*/**
+coworkers/slangpy-*.yaml

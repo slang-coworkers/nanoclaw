@@ -153,8 +153,11 @@ describe('composed-document byte parity', () => {
       // Moved a sixteenth time when the review rounds became four with an early stop
       // (an open bug or gap at the cap goes to a maintainer), the Verdict vocabulary
       // defined each verdict, and the PR description deferred to the repository's rules.
-      'base-common': '2a58d3b3bf61d13e',
-      'base-common.persona': 'bd1aa82a6f1b896e',
+      //
+      // Moved a seventeenth time when the Recall rule read the wiki index as a catalog
+      // of concept groups.
+      'base-common': '34a53d4b48433c14',
+      'base-common.persona': 'fa74119cd07b7e52',
       // `main`/`main.persona` are absent by design, not omission: their bytes depend
       // on sibling-branch skills under CI's composed-state merge (header). The
       // standalone values the content phase produced — a107cc5eae0f5a3b and
@@ -162,8 +165,8 @@ describe('composed-document byte parity', () => {
       // the emitted `Connecting external accounts` section — are
       // preserved as the goldens on disk and asserted by `anchor-retarget.test.ts`,
       // which compares golden to golden and so holds in both states.
-      default: 'a3a275412f8f2852',
-      'default.persona': 'b95dcc77ef44cb33',
+      default: 'd6099d49482f6197',
+      'default.persona': 'a1f482fec537f1dc',
     };
 
     const actual: Record<string, string> = {};

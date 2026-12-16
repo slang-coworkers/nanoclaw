@@ -30,7 +30,7 @@
  * injected via OneCLI.
  */
 import {
-  APPROVER_CI_GATE,
+  REVIEW_QUIET_GATE,
   INSTANCE_FORWARD_TARGETS,
   INSTANCE_SLUG,
   INTERNAL_REGISTER_SECRET,
@@ -55,7 +55,7 @@ import { log } from './log.js';
 import { getDecisionSessionsForPr, recordHumanVerdict } from './modules/approval-ledger/store.js';
 import { forwardWebhookToPeer } from './modules/pr-mapping/forward.js';
 import { prMappingExists } from './modules/pr-mapping/store.js';
-import { deleteParked, parkReviewable } from './modules/pending-reviewable/store.js';
+import { deleteParked, findNextRelease, markParkReleased, parkReviewable } from './modules/pending-reviewable/store.js';
 import { getAgentGroup } from './db/agent-groups.js';
 import { inboundDbPath } from './mailbox/sqlite/paths.js';
 import type { SessionPrivilege } from './modules/session-privilege/index.js';
@@ -195,8 +195,8 @@ export interface GitHubPrReviewableEvent {
   /** GitHub delivery id — propagated on forward AND used in the rowId so each
    * reviewable event (flip / push) re-fires while same-delivery retries dedup. */
   deliveryId?: string;
-  /** PR head sha. Required to park under the CI gate (the head CI must pass on)
-   * and to key the parked row's debounce. Empty when unknown (gate skipped). */
+  /** PR head sha. Required to park under the quiet-period gate, where it names
+   * the parked head. Empty when unknown (gate skipped). */
   headSha?: string;
   /** `pull_request.updated_at` as `Date#toISOString()`. Required to park: it
    * orders this event against the one already parked for the PR, so a late or
@@ -274,8 +274,8 @@ async function deliverToOrchestrator(args: {
 
 /**
  * Write an event payload into a specific agent group's inbound.db. Shared by
- * deliverToOrchestrator (admin group) and deliverGitHubPrReadyForReview (the
- * named slang-pr-approver group). Session selection and the idempotency guard
+ * deliverToOrchestrator (admin group) and any caller that targets a named
+ * group. Session selection and the idempotency guard
  * are identical to the orchestrator path — see deliverToOrchestrator's doc
  * comment for the mint-per-thread / display-title rationale.
  */
@@ -875,19 +875,19 @@ export async function deliverGitHubPrReviewable(event: GitHubPrReviewableEvent):
     return 'dropped';
   }
 
-  // CI gate: park instead of deliver. A reviewable event does not mint an
-  // approver session until a required CI check_suite reports success for this
-  // head (see the check_suite success handler → releaseParkedReviewable). The
-  // parked row is keyed on (repo, pr) and the newest event by updated_at wins,
-  // so a burst of synchronize pushes collapses to one decision on the
-  // settled+green head — this is the debounce that replaces the per-push
-  // re-fire (delivery-id rowId) — and a late or redelivered older event cannot
-  // move the park back to an older head (parkReviewable).
-  // Requires a head sha to know which CI to wait on, and the PR's updated_at to
-  // order the event; GitHub sends both on every pull_request event. Without
-  // either we fall through to immediate delivery rather than park a PR we
-  // could never release or could not order.
-  if (APPROVER_CI_GATE && event.headSha && event.prUpdatedAt) {
+  // Review gate: park instead of deliver. A reviewable event does not mint a
+  // review session at once; the host sweep releases it once the PR has had no
+  // newer push for its quiet period (releaseQuietReviewables). The parked row is
+  // keyed on (repo, pr) and the newest event by updated_at wins, so a burst of
+  // synchronize pushes collapses to one review of the settled head, and a late
+  // or redelivered older event cannot move the park back to an older head
+  // (parkReviewable). CI status is not a condition: a PR whose CI fails still
+  // needs a review.
+  // The head sha identifies the parked push and the PR's updated_at orders the
+  // event; GitHub sends both on every pull_request event. Without either we
+  // fall through to immediate delivery rather than park a PR we could not
+  // order.
+  if (REVIEW_QUIET_GATE && event.headSha && event.prUpdatedAt) {
     const parked = await parkReviewable(getDb(), {
       repo: event.repo,
       prNumber: event.prNumber,
@@ -921,7 +921,7 @@ export async function deliverGitHubPrReviewable(event: GitHubPrReviewableEvent):
     pr_url: event.prUrl,
     title: event.title,
     author: event.author,
-    task: `PR ${event.repo}#${event.prNumber} is ready for review (${event.reason}). Route it to the project's *-pr-approver coworker (never a reviewer/fixer).`,
+    task: `PR ${event.repo}#${event.prNumber} is ready for review (${event.reason}). Route it as the slang-github-webhook skill's Reviewable PR events section says.`,
   });
 
   // Always to the orchestrator on the PR's canonical thread. Delivery id in the
@@ -941,12 +941,11 @@ export async function deliverGitHubPrReviewable(event: GitHubPrReviewableEvent):
 }
 
 /**
- * Release a PR parked by the CI gate: reconstruct the reviewable event from the
- * stored JSON and deliver it now (CI has gone green for its head). Called from
- * the check_suite success handler with the parked row. The reconstructed event
- * carries no headSha, so re-entering deliverGitHubPrReviewable does NOT re-park
- * — it flows straight to the orchestrator delivery, minting the one fresh
- * approver session for this settled+green head.
+ * Release a parked PR: reconstruct the reviewable event from the stored JSON
+ * and deliver it now. The reconstructed event carries no headSha, so
+ * re-entering deliverGitHubPrReviewable does not park it again; it flows
+ * straight to the orchestrator delivery, minting one approver session for the
+ * settled head.
  */
 export async function releaseParkedReviewable(rawEventJson: string): Promise<DeliveryOutcome> {
   let saved: Record<string, unknown>;
@@ -969,12 +968,25 @@ export async function releaseParkedReviewable(rawEventJson: string): Promise<Del
     eventType: typeof saved.eventType === 'string' ? saved.eventType : undefined,
     deliveryId: typeof saved.deliveryId === 'string' ? saved.deliveryId : undefined,
   });
-  log.info('ci-gate: released parked reviewable PR after CI green', {
+  log.info('ci-gate: released parked reviewable PR after its quiet period', {
     repo: String(saved.repo ?? ''),
     pr: Number(saved.prNumber ?? 0),
     outcome,
   });
   return outcome === 'local' ? 'released' : outcome;
+}
+
+/**
+ * Release the parked PR that findNextRelease picks at `nowMs`, if any: at most
+ * one per tick, and none within the release spacing. The host sweep calls this
+ * once per tick. A row is marked released only at the head that was delivered,
+ * so a push that lands during the release keeps waiting.
+ */
+export async function releaseQuietReviewables(nowMs = Date.now()): Promise<void> {
+  const next = await findNextRelease(getDb(), nowMs);
+  if (!next) return;
+  await releaseParkedReviewable(next.rawEventJson);
+  await markParkReleased(getDb(), next.repo, next.prNumber, next.headSha);
 }
 
 /**
@@ -1125,11 +1137,8 @@ export async function deliverGitHubPrEvent(event: GitHubPrEvent): Promise<Delive
   // addition to the fixer routing below. Independent side-channel.
   if (event.event === 'github.pr_merged' || event.event === 'github.pr_closed') {
     await notifyApproverOfTerminalPr(event, eventContent);
-    // GC the CI-gate park slot. A parked reviewable row is released only by a
-    // later check_suite=success for its head — which a finished PR will never
-    // emit — so without this the row is immortal. Prod 2026-08-05 had 112 parked
-    // rows of which 74 (71 merged, 3 closed) could never fire again; the table
-    // only ever grew. Terminal is the one moment we know the wait is pointless.
+    // GC the park slot: a finished PR needs no review, and its parked row would
+    // otherwise still take a release slot.
     try {
       await deleteParked(getDb(), event.repo, event.prNumber);
     } catch (err) {

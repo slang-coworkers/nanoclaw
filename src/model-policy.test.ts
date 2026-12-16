@@ -12,6 +12,7 @@ import {
   isOpenWeightsModel,
   openWeightsModelGlobs,
   isOpenWeightsRole,
+  decisionModel,
   modelPolicyEnv,
   modelPolicyViolations,
   parseModelWeights,
@@ -207,6 +208,7 @@ describe('container env', () => {
   it('writes the variables each provider reads', () => {
     expect(modelPolicyEnv(resolveGroupModels('opencode', { weights: 'open' }, ENV), ENV)).toEqual({
       NANOCLAW_MODEL_WEIGHTS: 'open',
+      NANOCLAW_DECISION_MODEL: 'nvidia/nemotron-3.5-decision-8b',
       NANOCLAW_CRITIC_MODEL: 'nvidia/moonshotai/kimi-k3',
       INTENT_ROUTER_OPENAI_MODEL: 'nvidia/zai-org/glm-5.3-flash',
       OPENCODE_MODEL: 'openai/nvidia/zai-org/glm-5.3',
@@ -224,15 +226,24 @@ describe('container env', () => {
     });
     expect(modelPolicyEnv(resolveGroupModels('codex', { ...ANY, model: 'nvidia/moonshotai/kimi-k3' }, ENV))).toEqual({
       NANOCLAW_MODEL_WEIGHTS: 'any',
+      NANOCLAW_DECISION_MODEL: 'openai/gpt-6-luna-decisions',
       NANOCLAW_CRITIC_MODEL: ENV.CODEX_MODEL,
       INTENT_ROUTER_OPENAI_MODEL: 'openai/openai/gpt-6-luna',
       CODEX_MODEL: 'nvidia/moonshotai/kimi-k3',
     });
     expect(modelPolicyEnv(resolveGroupModels('claude', { ...ANY, small_model: 'aws/anthropic/x' }, ENV))).toEqual({
       NANOCLAW_MODEL_WEIGHTS: 'any',
+      NANOCLAW_DECISION_MODEL: 'openai/gpt-6-luna-decisions',
       NANOCLAW_CRITIC_MODEL: ENV.CODEX_MODEL,
       ANTHROPIC_DEFAULT_HAIKU_MODEL: 'aws/anthropic/x',
     });
+  });
+
+  it('gives an open-weights group an open-weights decision model, and lets the install replace each default', () => {
+    expect(decisionModel('open', {})).toBe('nvidia/nemotron-3.5-decision-8b');
+    expect(decisionModel('any', {})).toBe('openai/gpt-6-luna-decisions');
+    expect(decisionModel('open', { NANOCLAW_OPEN_DECISION_MODEL: 'cloudflare/clef' })).toBe('cloudflare/clef');
+    expect(decisionModel('any', { NANOCLAW_CLOSED_DECISION_MODEL: ' x/y ' })).toBe('x/y');
   });
 
   it('points every Claude Code model variable of an open-weights group at its open models', () => {

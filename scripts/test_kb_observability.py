@@ -54,6 +54,13 @@ def ms_days_ago(n):
 # ── kb-health ────────────────────────────────────────────────────────────────
 
 
+class TestLayerOf(unittest.TestCase):
+    def test_group_pages_are_navigation_like_the_index(self):
+        self.assertEqual(health.layer_of("/workspace/shared/wiki/index.md"), "index")
+        self.assertEqual(health.layer_of("/workspace/shared/wiki/groups/ci-tooling.md"), "index")
+        self.assertEqual(health.layer_of("/workspace/shared/wiki/concepts/ci-tooling-x.md"), "concept")
+
+
 class TestCitationFilter(unittest.TestCase):
     """The cheap pre-filter must never reject a line the parser could match."""
 
