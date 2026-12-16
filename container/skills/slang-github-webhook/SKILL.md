@@ -146,10 +146,11 @@ reviews the PR and posts one COMMENT review.** There is no triggering comment,
 so skip the 👀 step and post nothing yourself.
 
 1. **Parse** `content`: `repo`, `pr_number`, `pr_url`, `title`, `author`, `reason`.
-2. **Pick `{reviewer}`** by repo (`routing.md`): `slang-reviewer` for
-   `shader-slang/slang` and `shader-slang/slang-rhi`, `slangpy-reviewer` for
-   `shader-slang/slangpy`. If it is not in your destinations, report the gap
-   as an unroutable request and stop; never send the event to another coworker.
+2. **Pick `{reviewer}`**: `slang-reviewer` for `shader-slang/slang` and
+   `shader-slang/slang-rhi`, the repos whose review workflow has a GitHub-review
+   mode. For any other repo, end the turn without routing. If `slang-reviewer`
+   is not in your destinations, report the gap as an unroutable request and
+   stop; never send the event to another coworker.
 3. **Dispatch** via `mcp__nanoclaw__send_message`. The event authorizes the
    review post:
 
