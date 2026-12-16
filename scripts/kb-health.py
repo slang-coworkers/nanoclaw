@@ -60,7 +60,7 @@ def transcripts(sessions_dir, cutoff):
 
 
 def layer_of(path):
-    if "/wiki/index.md" in path:
+    if "/wiki/index.md" in path or "/wiki/groups/" in path:   # the two navigation levels
         return "index"
     if "/wiki/concepts/" in path:
         return "concept"

@@ -69,10 +69,12 @@ export const MODEL_POLICY_ENV_KEYS = [
   'ANTHROPIC_MODEL',
   'CODEX_MODEL',
   'DEFAULT_AGENT_PROVIDER',
+  'NANOCLAW_CLOSED_DECISION_MODEL',
   'INTENT_ROUTER_OPENAI_MODEL',
   'NANOCLAW_DEFAULT_MODEL',
   'NANOCLAW_DEFAULT_WEIGHTS',
   'NANOCLAW_OPEN_CRITIC_MODEL',
+  'NANOCLAW_OPEN_DECISION_MODEL',
   'NANOCLAW_OPEN_MODEL',
   'NANOCLAW_OPEN_ROUTER_MODEL',
   'NANOCLAW_OPEN_SMALL_MODEL',
@@ -345,12 +347,30 @@ function openWeightsClaudeCodeEnv(resolved: ResolvedModels, env: Env): Record<st
   };
 }
 
+// Decision models answer typed questions (yes/no, one of N, a score) through
+// OpenRouter's /api/v1/decisions, instead of a chat model writing prose. They
+// follow the group's weights like every other role: an open-weights group gets
+// an open-weights decision model.
+const DECISION_MODELS: Record<'open' | 'closed', { env: string; id: string }> = {
+  open: { env: 'NANOCLAW_OPEN_DECISION_MODEL', id: 'nvidia/nemotron-3.5-decision-8b' },
+  closed: { env: 'NANOCLAW_CLOSED_DECISION_MODEL', id: 'openai/gpt-6-luna-decisions' },
+};
+
+/** The decision model for a group of these weights; the install's .env may replace each default. */
+export function decisionModel(weights: ModelWeights, env: Env = process.env): string {
+  const pick = DECISION_MODELS[weights === 'open' ? 'open' : 'closed'];
+  return env[pick.env]?.trim() || pick.id;
+}
+
 /**
  * The env one container needs so each role uses its resolved model. `env` is
  * the install's settings, read for OpenCode's provider prefix.
  */
 export function modelPolicyEnv(resolved: ResolvedModels, env: Env = process.env): Record<string, string> {
-  const out: Record<string, string> = { NANOCLAW_MODEL_WEIGHTS: resolved.weights };
+  const out: Record<string, string> = {
+    NANOCLAW_MODEL_WEIGHTS: resolved.weights,
+    NANOCLAW_DECISION_MODEL: decisionModel(resolved.weights, env),
+  };
   const { provider, weights, main, small, router, critic } = resolved;
   if (critic) out.NANOCLAW_CRITIC_MODEL = critic;
   // The Codex tool inside a container starts every turn on CODEX_MODEL unless the caller names a
