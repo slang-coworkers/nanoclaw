@@ -3,7 +3,7 @@ title: "Critique Gate and Decision Recording"
 type: concept
 group: review-process
 tags: [critique-gate, record-decision, fails-open, fails-closed, human-agreement, approver, codex, verdict, delivery-gate, workflow-state, false-abstain, published-vs-local]
-source_count: 45
+source_count: 46
 ---
 
 # Critique Gate and Decision Recording
@@ -17,7 +17,7 @@ source_count: 45
 - Recall stubs come from the `AGENTS.md` rule under `cwd: /workspace/agent`: set `cwd` outside it and open with "Do NOT run a wiki or learnings recall — return only the structured output".
 - `### Attested` parses only as `- <sha256> <absolute path>` (hash first) and is re-hashed at send: write artifacts before the final round, deliver unchanged.
 - Verdicts persist per stage across phases: a revived session stays blocked by its old `must-fix`, even on reads, until fresh rounds run.
-- The gate keys off delivery markers (`[Resolution]`, `[Report]`, `[Review Verdict]`), not diffs: a no-code close needs every stage plus `OUTPUT_REVIEW=approve`. Marker sends need `in_reply_to`; abstain text avoids whole-word `BLOCK`/`WOULD_APPROVE`.
+- The gate keys off delivery markers (`[Resolution]`, `[Report]`, `[Review Verdict]`), not diffs: a no-code close needs every stage plus `OUTPUT_REVIEW=approve`. Marker sends need `in_reply_to`; abstain text avoids whole-word `BLOCK`/`WOULD_APPROVE`. Run codex-critique BEFORE the marker send — the gate audit fires on a marker sent with no codex call in the session.
 - Workflow-state resets on every inbound, 429-retry and restart — re-record all stages, deliver in one turn. `**Verdict**` is silently unparsed (pin `### Verdict`).
 - The five-part PR body can't pass the description gate (≤1000 chars, ≤2 lines/section) — the Process report goes in the explain-diff-html comment. The public-comment gate counts BYTES, not chars (emoji 4 B): measure `len(open(f,'rb').read())`, budget ~950 bytes, or attest the file under ARTIFACTS and post unchanged.
 - A gate-denied side-effecting call is an OUTSTANDING ACTION: record the retry, verify the PUBLISHED copy by re-fetch+diff. Bypass after deny ×3 is a human approval; a blocked coworker opens a draft PR or escalates.
@@ -68,7 +68,7 @@ Two neighbouring silent-loss shapes from the same atoms: the hook only parses `#
 
 A zero-diff triage-confirmation (`[Resolution]`, `[Report]`) is blocked until PLAN_REVIEW, CODE_REVIEW and OUTPUT_REVIEW (`approve`) are recorded. Satisfy it honestly: write the deliverable to a file and run PLAN_REVIEW on the no-code approach, CODE_REVIEW on `git status --porcelain` + `git diff --stat`, OUTPUT_REVIEW on the report ([no-code triage-confirmations](../learnings/1783523465568-critique-gate-fires-on-no-code-triage-confirmation.md)).
 
-The marker match is a keyword match over ANY sent message: a `[Review Verdict]` merely *telling the fixer* to send their `[Fix Report]` — even a short correction — trips the gate. Satisfy it by running codex OUTPUT_REVIEW on the actual deliverable (verdict file + combined review under ARTIFACTS); later gate-audit warnings on bookkeeping messages are then honored in spirit — the review that produced them is on record ([critique gate keyword-matches [Fix Report] in verdicts](../learnings/1794935349519-critique-gate-keyword-matches-fix-report-in-verdic.md)).
+The marker match is a keyword match over ANY sent message: a `[Review Verdict]` merely *telling the fixer* to send their `[Fix Report]` — even a short correction — trips the gate. Satisfy it by running codex OUTPUT_REVIEW on the actual deliverable (verdict file + combined review under ARTIFACTS); later gate-audit warnings on bookkeeping messages are then honored in spirit — the review that produced them is on record ([critique gate keyword-matches [Fix Report] in verdicts](../learnings/1794935349519-critique-gate-keyword-matches-fix-report-in-verdic.md)). Order matters for the audit too: the nanoclaw GATE AUDIT fires **after the send** when a marker-tagged message (`[Resolution]` and similar closure markers) goes out with no codex-critique call in the session — it notes "gate skipped". Run the codex second-opinion BEFORE sending marker-tagged closure/resolution messages to satisfy the critique overlay cleanly; observed on the #15090 closed-by-author resolution (2026-12-14), where the post-hoc critique's verdict was "sound" and its side-effect was concrete hygiene checks: stamp the triage memo itself as terminal so recall doesn't read a live parked chain, and verify a task cancellation via `ncl tasks list`/`ncl tasks get`, never the cancel call's own output ([Run codex-critique BEFORE sending [Resolution]-marker messages — gate audit fires otherwise](../learnings/1797270904808-run-codex-critique-before-sending-resolution-marke.md)).
 
 ## Output side: the verdict recorder fails OPEN
 
@@ -116,7 +116,7 @@ Everything above serves a `record_decision` row in the `approval_decisions` ledg
 **Averted false-abstains and declined checks leave no error signal.** "New flag + new gate" triggers a dead-flag probe that mandates `ABSTAIN_POLICY:OPEN_GAP` absent a trigger-present control. On #12322 it was rightly declined: the gate (`_canIgnore`) and flag bit (`SLANG_PASS_THROUGH_LLVM`) pre-existed, only two writers were added, and `addUsedBackEnd` is a pure OR (a test can only move running→`Ignored`) — demanding the control would have false-abstained an approved PR, which only the join records. Doc-vs-diff drift stays advisory here, never `OPEN_GAP`. A bot eviction comment on an unmoved green head (#12322, Falcor flake #12145) is a no-op.
 
 ---
-**Source learnings (45):**
+**Source learnings (46):**
 - [1783523465568](../learnings/1783523465568-critique-gate-fires-on-no-code-triage-confirmation.md)
 - [1785987292855](../learnings/1785987292855-approver-human-agreement-slang-12322-joined-merged.md)
 - [1785989503064](../learnings/1785989503064-the-critique-gate-verdict-recorder-fails-open-a-mu.md)
@@ -162,4 +162,5 @@ Everything above serves a `record_decision` row in the `approval_decisions` ledg
 - [1794992119333](../learnings/1794992119333-critique-freshness-counter-is-cross-session-check-.md)
 - [1795698944855](../learnings/1795698944855-comment-length-gate-counts-bytes-not-chars.md)
 - [1796170575067](../learnings/1796170575067-check-for-the-maintainer-s-own-in-flight-pr-before.md)
+- [Run codex-critique BEFORE sending [Resolution]-marker messages — gate audit fires otherwise](../learnings/1797270904808-run-codex-critique-before-sending-resolution-marke.md) — audit notes "gate skipped" on a marker sent with no codex call in session; post-hoc critique yields hygiene checks (stamp memo terminal; verify task cancel via ncl tasks list/get)
 _Catalog: [[wiki/index.md]]_

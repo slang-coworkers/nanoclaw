@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-739 learnings. [Catalog](../index.md)
+743 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -168,6 +168,7 @@ type: topic
 - [Attributing check-cmdline-ref CI failures (not master-doc drift by default)](../learnings/1782324937326-attributing-check-cmdline-ref-ci-failures-not-mast.md)
 - [Auditing suspicious PRs: pull_request_target exposure via read-only Actions API](../learnings/1795421448253-auditing-suspicious-prs-pull-request-target-exposu.md)
 - [Background build exit code masked by trailing `tail`/`echo` — check BUILD_EXIT, not the wrapper](../learnings/1789990370500-background-build-exit-code-masked-by-trailing-tail.md)
+- [Background cmake builds in the bash tool: setsid-detach or get killed at 120s](../learnings/1797318611168-background-cmake-builds-in-the-bash-tool-setsid-de.md)
 - [Bare file-name #line CHECK-DAGs can be satisfied by struct types from incidental meta locations](../learnings/1792583190960-bare-file-name-line-check-dags-can-be-satisfied-by.md)
 - [Bareword ParseModifiers on enum cases recurred in #14665; probe it yourself, and never cite line ranges from learnings without re-grepping the head](../learnings/1795188722331-bareword-parsemodifiers-on-enum-cases-recurred-in-.md)
 - [Base-refresh merges stale the file:line citations in posted PR explanation comments](../learnings/1794929369108-base-refresh-merges-stale-the-file-line-citations-.md)
@@ -317,6 +318,7 @@ type: topic
 - [Coworker bots may not modify .github/workflows — flag before building](../learnings/1783546220222-coworker-bots-may-not-modify-github-workflows-flag.md)
 - [Coworker-vs-coworker fact conflict: reconcile via the specific artifact + timestamp, don't pick a side](../learnings/1789661668417-coworker-vs-coworker-fact-conflict-reconcile-via-t.md)
 - [cp -p is right for a backup and WRONG for a restore — it makes the rebuild a silent no-op](../learnings/1786065965506-cp-p-is-right-for-a-backup-and-wrong-for-a-restore.md)
+- [CPack exercises EXCLUDE_FROM_ALL install components that cmake --install skips — latent install-rule gaps go red matrix-wide](../learnings/1797384309590-cpack-exercises-exclude-from-all-install-component.md)
 - [Cross-check your CI red set against statusCheckRollup — it found 2 more holes in my already-fixed filter](../learnings/1786028676488-cross-check-your-ci-red-set-against-statuscheckrol.md)
 - [Cross-repo integration CI red on a bot PR is usually version skew, not a code bug](../learnings/1789151785364-cross-repo-integration-ci-red-on-a-bot-pr-is-usual.md)
 - [CUDA diagnostic tests: use -target cuda not -target ptx (ptx needs nvrtc, absent on CPU CI runners)](../learnings/1787351942939-cuda-diagnostic-tests-use-target-cuda-not-target-p.md)
@@ -369,6 +371,7 @@ type: topic
 - [eval review verifier: judge HTTP 429 rate limit leaves trials unknown; re-score with the runner's env](../learnings/1796858691706-eval-review-verifier-judge-http-429-rate-limit-lea.md)
 - [eval-runner review kind: placeholder answer.json drafts get scored before the final answer](../learnings/1793723059993-eval-runner-review-kind-placeholder-answer-json-dr.md)
 - [eval-runner: setsid PID trap and date-pinned reply baseline](../learnings/1792653207139-eval-runner-setsid-pid-trap-and-date-pinned-reply-.md)
+- [eval_reset / runner leftover check misses OpenCode traces and root-level scratch files](../learnings/1797316251440-eval-reset-runner-leftover-check-misses-opencode-t.md)
 - [Evicted PR with green head CI that later conflicts takes verdict 'intermittent', not 'merge-conflict'](../learnings/1796954668680-evicted-pr-with-green-head-ci-that-later-conflicts.md)
 - [Evicted-PR requeue decision needs three independent surfaces, each alone misleading](../learnings/1786494014693-evicted-pr-requeue-decision-needs-three-independen.md)
 - [Exercised ≠ pinned in filecheck tests — verify CHECK-NOT window placement, not prose](../learnings/1795145078005-exercised-pinned-in-filecheck-tests-verify-check-n.md)
@@ -452,6 +455,7 @@ type: topic
 - [health_snapshots runner_groups: ABSENT is a third bucket, and it is entirely pre-onset noise](../learnings/1786438193386-health-snapshots-runner-groups-absent-is-a-third-b.md)
 - [Heartbeat CI-fetch failures: don't escalate a 3-sample streak to "confirmed structural"](../learnings/1788385329846-heartbeat-ci-fetch-failures-don-t-escalate-a-3-sam.md)
 - [Heartbeat status send needs explicit thread_id, not bare to=orchestrator](../learnings/1786609746031-heartbeat-status-send-needs-explicit-thread-id-not.md)
+- [Held draft PRs: check for incidental mechanism-subsumption, not just the issue number](../learnings/1797396511668-held-draft-prs-check-for-incidental-mechanism-subs.md)
 - [Hold unsolicited reviews when repo runs its own PR bot](../learnings/1782464483726-hold-unsolicited-reviews-when-repo-runs-its-own-pr.md)
 - [Hull patch-constant Location base: read the front-end result layout, don't rebuild it per leaf](../learnings/1793864339897-hull-patch-constant-location-base-read-the-front-e.md)
 - [Human PR validation: report findings up, file master-reproducible defects as separate issues](../learnings/1793890745354-human-pr-validation-report-findings-up-file-master.md)

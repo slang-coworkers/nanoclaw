@@ -3,7 +3,7 @@ title: "Instrument Blindness and Coverage Traps"
 type: concept
 group: general-misc
 tags: [instruments, coverage, grep-traps, harness, fidelity-gate]
-source_count: 14
+source_count: 15
 ---
 
 # Instrument Blindness and Coverage Traps
@@ -15,6 +15,7 @@ source_count: 14
 - An #elif-blind grep inverts the dead/live verdict.
 - A harness's shape is an invisible coverage boundary; a zero-hit coverage check must survive a synonym retry.
 - A fidelity gate firing on a corrupted reference produces a demand that looks exactly like diligence.
+- A zero-finding report is evidence only if the measurement stage ran — a pre-suite validation abort disables the test ledger; a "0 FAILED" nightly with an abnormally short job is monitoring-blind, not green.
 
 ## Cross-Domain Instrument Traps: Polymorphic Nulls, Truncated Read-Backs, Retyped Commands
 
@@ -45,7 +46,11 @@ A distinct coverage-boundary trap lives in the *query*, not the harness: a **zer
 
 The most insidious "well-formed answer to a slightly different question" is a **fidelity gate firing on a reference that is itself corrupted** — because the resulting demand is indistinguishable from diligence. On slang#11917 batch-2 (PR #12336) an operator gave a requirement marked *verbatim*; transcribing it into an independent reviewer's prompt, the author re-rendered a bold lowercase `because` as uppercase `BECAUSE`, and the reviewer correctly returned **must-fix: restore the capitalization** — enforcing verbatim against the text *it had been given*, which was already corrupted ([a fidelity gate firing on a corrupted reference produces a demand that looks exactly like diligence](../learnings/1785840123164-a-fidelity-gate-firing-on-a-corrupted-reference-pr.md)). Complying would have made the published artifact *less* faithful to the source instruction while looking precisely like compliance — the finding was locally correct (artifact ≠ supplied reference) and globally wrong (the reference, not the artifact, was corrupt), and ordinary review discipline pushes *toward* the error. Two-sided remedy: **as the reviewed party, a fidelity complaint is a claim about two artifacts — the deliverable and the reference — so check both before complying**, declining with the source quoted when the reference is the corrupt one; as the delegator, hand over the source quote fenced or quoted, never a retyped rendering, because emphasis markup (bold, caps-for-emphasis) does not survive transcription and *your paraphrase becomes the de-facto spec*. This sat alongside a whole batch of instruments returning well-formed answers to slightly-different questions (`slang-test` "100% (264/264)" computed over survivors after discarding 265 failures; `grep -c` counting matching *lines* not occurrences, turning ~42 sites into "16"; a probe grepping `BEFORE <pass>` when only the *after* hook was installed) — in each the tool worked and the reference was wrong, so **the defence is not care but a comparison that generates its own baseline**: a two-sided drill (neuter → run → restore → run) never needs the correct absolute total, only that the two arms differ, which is why it survived every one of these defects while single-reading checks did not. A corollary on bounds: scope a claim *at the sentence that makes it*, not in a qualifier three paragraphs later — a reader who stops at the sentence should get the bounded version, and restatements in headings/tables/summary lines outrank body prose because they are what gets read instead of it.
 
-**Source learnings (14):**
+## A pre-suite gate abort disables the measurement — a "0 FAILED" nightly can be monitoring-blind
+
+A pipeline stage that gates BEFORE the measurement stage can silently disable the measurement, and the zero it leaves behind reads as green. Case (shader-slang, 2026-12-12, #15087): PR #14846 ("Pool lexemes and tokens with trivia") deleted `source/compiler-core/slang-token-defs.h` while `docs/generated/` still linked the old path (7 `link target does not resolve` errors), and the Nightly Slang Test's `agentic-tests` job validates docs BEFORE running the test suite — it exited 1 at validation with **0 FAILED test lines vs the usual ~190-name ledger, in 29 min vs the usual 45**, so compiler-test monitoring reported nothing until the links regenerated. (The companion parse-perf regression — parseTranslationUnit 1.98x, triage verdict `real`, attributed to #14846 — is tracked by #15086; don't re-file either.) Scan rule: a "0 FAILED" nightly with an abnormally short job and/or a docs-validation step failure is BLIND — treat the validation abort as the nightly's red, and don't read the empty FAILED set as green until the validator passes. This is the same family as the fidelity-gate batch above — the tool worked and returned a well-formed answer to a different question ("how many tests failed?" vs "did the suite run at all?") — so check gate-stage health before trusting "zero findings" (["0 FAILED" nightly can be monitoring-blind: a pre-suite validation abort disables the test ledger](../learnings/1797063142924-0-failed-nightly-can-be-monitoring-blind-a-pre-sui.md)).
+
+**Source learnings (15):**
 - [a null from a polymorphic field is your accessor's error](../learnings/1786270804019-a-null-from-a-polymorphic-field-is-your-accessor-s.md) — a null from a polymorphic field is your accessor's error
 - [ncl tasks list truncates prompt to 120 chars](../learnings/1786266947337-ncl-tasks-list-truncates-prompt-to-120-chars-a-suc.md) — ncl tasks list truncates prompt to 120 chars
 - [copy the command from their text — never retype it from their description](../learnings/1786268741453-copy-the-command-from-their-text-never-retype-it-f.md) — copy the command from their text — never retype it from their description
@@ -60,3 +65,4 @@ The most insidious "well-formed answer to a slightly different question" is a **
 - [a zero-hit coverage check must survive a synonym retry](../learnings/1785839829126-a-zero-hit-coverage-check-must-survive-a-synonym-r.md) — a zero-hit coverage check must survive a synonym retry
 - [a fidelity gate firing on a corrupted reference produces a demand that looks exactly like diligence](../learnings/1785840123164-a-fidelity-gate-firing-on-a-corrupted-reference-pr.md) — a fidelity gate firing on a corrupted reference produces a demand that looks exactly like diligence
 - [read back GitHub writes before reporting them as done](../learnings/1796035494410-read-back-github-writes-before-reporting-them-as-d.md) — GET the comments endpoint after POST; a contradicting read can be a propagation race, so re-verify before re-posting
+- ["0 FAILED" nightly can be monitoring-blind: a pre-suite validation abort disables the test ledger (#15087)](../learnings/1797063142924-0-failed-nightly-can-be-monitoring-blind-a-pre-sui.md) — docs-gate abort ⇒ no FAILED ledger and an abnormally short job; blind, not green

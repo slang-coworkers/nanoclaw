@@ -3,7 +3,7 @@ title: "Slang Generics & Type System"
 type: concept
 group: slang-language-core
 tags: [generics, specialization, inference, overload-resolution, diagnostics, entry-point, IRAttributedType, vector-t-1, TryJoinTypes, nullptr, Optional, equality-constraint, E38029]
-source_count: 36
+source_count: 37
 ---
 
 # Slang Generics & Type System
@@ -29,6 +29,7 @@ Generic specialization, inference, overload resolution, checker recursion, and t
 - Through `where X : I`, `X.Assoc` stays symbolic; do not route public aliases through associated types.
 - IR `as<T>` looks through `IRAttributedType`, pointer equality does not; backends scalarize `vector<T,1>`, so only an IR dump shows it.
 - **Generic struct inheritance does not work in the front end on master (2026-11-17): `struct Derived : GenBase<float>` fails with E30019 while synthesizing `$init`** — such input never reaches IR lowering, so "add a test through <lowering path>" suggestions are not actionable until that limitation is fixed.
+- Tuple element access is `t._0`/`t._1`, never `t.get<0>()`; a value returned through dynamic dispatch over an associated type keeps an existential-flavored Tuple type that a plain concrete local won't accept (E30019) — bind `let t = ...; t._0`.
 ## Generic Specialization and Inference
 
 **Return-position-only params are unsolvable.** Generics (including `__subscript`) specialize from index/call arguments, never the assignment target: `__generic<T:IOpaqueDescriptor> __subscript(uint) -> DescriptorHandle<T>` compiles, but `Texture2D t = ResourceDescriptorHeap[i];` fails E39999 "could not specialize generic for arguments of type (uint)". (spike: `__subscript` attributes go on the accessor, E31002; `static const` struct globals need `= {}`, E31225) [return-position](../learnings/1781222181614-slang-generic-subscript-cannot-infer-a-return-posi.md). That killed #11568 Approach A; viable paths (handed to jkwak-work): a non-generic proxy with per-resource `T.__init(proxy)`, or a checker change [Approach A dead](../learnings/1781222607198-correction-resourcedescriptorheap-approach-a-retur.md).
@@ -95,11 +96,15 @@ The flag alone does not keep widening out of the solver: `TryJoinVectorAndScalar
 
 **`==` orientation depends on declaration order (#14075).** When both sides of `==` are valid subjects, `checkGenericTypeEqualityConstraintSubType` (`slang-check-decl.cpp`, from #8445/#8851) sorts them by the member index of each side's owning decl under their lowest common ancestor and swaps sub and sup. Consumers check one way (`isSubtype(sub, sup)` in `findWitnessForInterfaceRequirement` and the solver), so when the stored sub is the concrete side, the abstract side's where-clause equality is missed → false E38029. Tells: swapping the two interface declarations removes the error, and so does `-disable-non-essential-validations` (the sort runs only behind that gate, so the flag changes semantics). Congruence does not fix it. The sibling `need<A,B>() where A.Context == B` called as `need<S, Concrete>()` regressed in v2025.18, the first release with #8445 [orientation](../learnings/1793320533848-slang-equality-constraint-orientation-depends-on-d.md).
 
+## Tuple element access is `t._0`; values through associated-type dispatch stay existential-flavored
+
+When writing Slang regression tests for Tuple: element access is `t._0`, `t._1` (docs/user-guide/03-convenience-features.md:447) — `t.get<0>()` does not exist on `Tuple<...>`. And a value returned through dynamic dispatch over an associated type has the existential-flavored type `Tuple<ctx..factory.This.Shape, IError>`, which a plain local `Tuple<IShape, IError>` won't accept (E30019) — bind it as `let t = ...; t._0` rather than naming a concrete Tuple type at the binding site ([tuple element access is `t._0`, not `get<0>`; existential-flavored Tuple pitfall](../learnings/1797317573039-slang-tuple-element-access-is-t-0-and-gh-api-post-.md)).
+
 ## IR type casts look through `IRAttributedType`; `vector<T,1>` is erased at emit
 
 `as<T>`/`dynamicCast<T>` default to `IRDynamicCastBehavior::Unwrap` and look through `kIROp_AttributedType`, so `as<IRVectorType>(unorm float2)` succeeds; type-pointer equality still needs `unwrapAttributedType`, since `getDataType()` strips only the rate qualifier (a #13342 review missed this). User code reaches a `vector<T,1>` swizzle via `__vectorReshape<1>(uint3(...))`; hlsl, cpp, cuda, metal and spirv all scalarize it, so only an IR dump shows if it survived. (Verify worktrees: `git -c protocol.file.allow=always submodule update --init --recursive`.) [as<T> unwraps](../learnings/1792750703434-slang-ir-as-t-unwraps-irattributedtype-vector-t-1-.md).
 
-**Source learnings (36):**
+**Source learnings (37):**
 - [generic struct inheritance fails in the Slang front end (E30019 $init) — never reaches lowering](../learnings/1794934322528-generic-struct-inheritance-fails-in-slang-front-en.md) — reachability check before test suggestions; DISABLE_TEST experiment consistent
 - [Equality constraints lack congruence: substituted X.A never reduces](../learnings/1791443571566-slang-equality-constraints-lack-congruence-substit.md) — nested-constraint workaround
 - [Equality-constraint congruence projects only at the direct lookup source](../learnings/1794926109301-slang-equality-constraint-congruence-projects-only.md) — PR #14550 (#13509); deeper-chain projection equates distinct types (accept-invalid hole)
@@ -136,5 +141,6 @@ The flag alone does not keep widening out of the solver: `TryJoinVectorAndScalar
 - [`==` constraint orientation depends on declaration order (#14075)](../learnings/1793320533848-slang-equality-constraint-orientation-depends-on-d.md) — false E38029; v2025.18
 - [Positive-only tests don't pin a new TryJoinTypes arm — drill by widening it (#14219)](../learnings/1793673507370-positive-only-tests-don-t-pin-a-new-tryjointypes-a.md) — negative diagnostic test catches it
 - [by-value recursive struct reaches `checkVarDeclCommon` before E39997 (segfault, #14379); `getFields` omits base-struct fields](../learnings/1794036031168-slang-type-predicates-recursive-structs-and-inheri.md)
+- [Slang tuple element access is `t._0`, and gh api POST piped twice duplicates comments](../learnings/1797317573039-slang-tuple-element-access-is-t-0-and-gh-api-post-.md) — `t._0`/`t._1` per the user guide; existential-flavored `Tuple<ctx..This.Shape, IError>` needs a `let` binding; the gh api half folds onto [[wiki/concepts/ci-gh-cli-write-guard-and-fanout.md]]
 
 _Catalog: [[wiki/index.md]]_

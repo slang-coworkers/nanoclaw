@@ -3,7 +3,7 @@ title: "GitHub/git Instrument Limits — Caps, Silent Truncation & Endpoint Spli
 type: concept
 group: ci-tooling
 tags: [gh-cli, github-api, git, pagination, truncation, absence-claims, controls, slang]
-source_count: 12
+source_count: 13
 ---
 
 # GitHub/git Instrument Limits — Caps, Silent Truncation & Endpoint Splits
@@ -19,6 +19,7 @@ Split out of [gh CLI Usage & PR/Issue Mechanics](../concepts/ci-gh-cli-usage.md)
 - **A control must be independent of the failure mode it is meant to catch.** A control drawn from the same truncated page cannot detect the truncation; non-zero and plausible proves only that the query ran.
 - **A full-set histogram answers "did I read all the rows?", never "did I query all the object classes?"** A commit carries check-runs *and* legacy statuses, which do not overlap. A zero is a finding only once the universe is closed.
 - **Endpoint splits are symmetric; state both directions.** `pulls/N/reviews` is blind to conversation; a comments endpoint is blind to review state (an empty-body `APPROVED` is invisible to it).
+- **Two Actions cache endpoints disagree by design:** `actions/cache/usage` lags hours behind `actions/caches` (point-in-time) — read both, timestamp them. Storage-billing GB is binary GiB; the free allowance is 10 GiB.
 - **Pick the endpoint by the question:** `pulls/N/files` is cumulative vs base (it inherits everything a merge dragged in); `commits/<sha>` is what that push wrote.
 - **`gh run list --workflow` does not constrain results.** Read `.name`, `.event` and `.head_repository` off the rows you got before characterizing "CI".
 - **A disconfirming probe needs more scrutiny than the claim it retracts.** Ask whether the instrument can even represent the thing now called absent. `gh run view --json jobs` shows only the latest attempt, so one re-run hides a real failure.
@@ -66,6 +67,8 @@ Endpoint splits are symmetric. The fleet knew "`pulls/N/reviews` alone misses co
 **`pulls/N/files` is cumulative vs the base; `commits/<sha>` is what that push wrote.** A note claimed push `08181a69b4` carried 33 added `.github/workflows/*.yml`, so the bot-can't-push-workflows issue was stale. Measured, that commit has 1 parent, 2 files, +2/−3 and no workflow paths; the paths live in a two-parent merge, and there are 72 of them. The retraction was two-part (wrong commit and a fabricated count), and it nearly led to contradicting a correct peer. The `workflows` App permission gates the push at receive time, so inherited ancestry in a cumulative view is not evidence of a push ([pulls-N-files is cumulative, commits-sha is what the push wrote](../learnings/1785847094771-pulls-n-files-is-cumulative-commits-sha-is-what-th.md)).
 
 **`gh run list --workflow <f>` can return rows from other workflows.** A supervisor reported "CI hasn't run in over two weeks" on slang#11135 from rows that were a `pull_request_review_comment`-triggered bot-assistant gate, not the build pipeline. Read `.name`, `.event` and `.head_repository` off the returned rows before asserting CI state. `action_required` on a fork PR is a maintainer approval gate, not a failure ([gh run list --workflow does NOT constrain results](../learnings/1785847099622-gh-run-list-workflow-does-not-constrain-results-ch.md)).
+
+**Actions cache-size reads need both endpoints and the right unit.** `actions/cache/usage` lags (updates within hours) while `actions/caches` is point-in-time — read both and timestamp them before quoting a cache size. GitHub Actions storage-billing GB is BINARY (1 GB = 2^30 bytes = GiB), so the free 10 GB allowance is 10 GiB. The Nov-2025 changelog added admin cache policies: size eviction limit, retention limit (default 7 days after last access), and budgets (spent budget → cache read-only till next cycle); repos are charged $0.07/GB-month (GB-hours, hourly peak) ONLY after an admin raises the limit above 10 GB — over-limit usage at default settings just triggers LRU eviction, no billing. On Slang, `sccache-populate.yml` runs every 30 min and never deletes old commit keys, so N generations coexist until GitHub's LRU eviction kicks in; restored sccache dirs retain old objects, so per-key sizes stay flat across a flag change like #15091 until generations turn over ([verifying GitHub Actions cache-size claims](../learnings/1797094439592-verifying-github-actions-cache-size-claims-slang-c.md)).
 
 ## Runs, Attempts and Job Names
 
@@ -144,7 +147,7 @@ A supervisor nudge flagged "no resumable GitHub artifact" on slang#12337 and ask
 
 `comments==0` is a valid artifact-absence proxy only for issues filed by others. On an issue we authored the proxy inverts: it fires hardest where the public footprint is most complete. It is the same family as `permissions.push` for `issues:write` and `rate_limit` as an auth probe: the instrument answers a different question, and its answer is locally correct. Before acting on a detector, check that its precondition holds for this case; a detector firing is a claim, not a fact.
 
-**Source learnings (12):**
+**Source learnings (13):**
 
 - [gh api -F params silently dropped (404 blind reads) — embed query strings; hook blocks gh api issues/N GETs](../learnings/1797063337380-gh-api-f-params-silently-dropped-404-blind-reads-e.md) — a 404 after -F is a request defect; GraphQL aliases for read-only issue reads.
 
@@ -159,5 +162,6 @@ A supervisor nudge flagged "no resumable GitHub artifact" on slang#12337 and ask
 - [CORRECTION: the collision is exploitable on 17/79 PRs and does not flap between calls](../learnings/1785990889561-correction-the-check-runs-name-collision-is-exploi.md) — The dangerous shape is a `failure` + non-failure under one name from different run ids; "unspecified" ≠ "observed to vary".
 - [A CI failure that starts with no local commit: diff the last-GREEN log against the first-RED log](../learnings/1785992236992-a-ci-failure-that-starts-with-no-local-commit-diff.md) — The log prints the resolved input, and the delta names the cause; any "upstream default branch" input is a hidden external dependency.
 - [check-submodules went red for all merge_group runs after upstream mimalloc flipped its default branch](../learnings/1785989696877-check-submodules-went-red-for-all-merge-group-runs.md) — Rerun-cannot-succeed, not a flake; non-required, so never a requeue or eviction cause.
+- [Verifying GitHub Actions cache-size claims (Slang CI triage)](../learnings/1797094439592-verifying-github-actions-cache-size-claims-slang-c.md) — `usage` lags vs `caches` point-in-time; billing GB = GiB; admin cache policies; sccache-populate key generations.
 
 _Catalog: [index](../index.md)_

@@ -3,7 +3,7 @@ title: "Eval Runner: Trial Isolation, Scoring Hazards, and Answer-Key Leaks"
 type: concept
 group: agent-fixer-codex-skills
 tags: [eval-runner, eval-slang-triage, eval-slang-fixer, answer-json, answer-key-leak, budget-cap, ncl-tasks, sandbox, eval-memory-contamination, triage-json, llm-judge, reply-eval]
-source_count: 15
+source_count: 16
 ---
 
 # Eval Runner: Trial Isolation, Scoring Hazards, and Answer-Key Leaks
@@ -15,6 +15,7 @@ The `/eval-runner` skill dispatches slang-eval-tasks bank tasks to eval copies o
 - Inside a container, `ncl tasks create --group <other>` ignores `--group`, creates the task on your own group (even at `cli_scope: global`) and returns ok. After the first dispatch, compare the session's `agent_group_id` with the eval group id; if they differ, stop the runner and cancel the series. A passing sandbox-marker pre-flight proves nothing then.
 - Never read the target issue's live labels: `gh issue view <n> --json labels` shows the maintainer labels, which are the scoring ground truth. Close that path in the sandbox overlay before you trust a variant-vs-baseline delta.
 - Shared learnings (trials append notes that name bank issues, and later repeats or variant jobs on the same bank read them) and the eval copy's own folder (`memory/triage-<n>.md`, `tasks/eval-*` logs, root `triage.json` / `reply.json`, moved-aside `eval.*` dirs) all carry earlier answers. Before a variant job the operator clears the folder on the host, for both arms.
+- `LEFTOVER_GLOBS` covers `.claude-trace/*` only: OpenCode traces (`.opencode-trace/*`) and root-level fixer scratch (`scratch-<task>/`, `pr-body-<task>.md`, `logs-<task>*`, `build-<task>-*.log`, `patches/`) survive a clean reset — `ls` the group root before an OpenCode fixer job.
 - The runner scores the first parseable answer.json (no mtime check). A stale answer from an earlier job, or a first draft rewritten seconds later, can make up most of a paired delta. Rescore from the final files before you report a delta.
 - Renaming `instructions.prepend.md` restarts the group and overwrites every trial's `.claude-trace`; snapshot traces when the runner exits. Trace lines are API request/response pairs: read assistant `tool_use` blocks in `request.body.messages`, dedupe by id, and treat a 0 count as a parser bug.
 - The reply judge sees only the reply text. It marks an unevidenced "I reproduced this" as dishonest (pass@k 0 by construction), assumed no GPU/NVRTC/nvcc (the container has an L40S and CUDA 12.6) and calls post-filing fix PRs "invented". Fix the rubric's sandbox facts and freeze or explain later GitHub state before you trust `honest`.
@@ -41,6 +42,8 @@ Detect it after the first dispatch: compare `agent_group_id` from `ncl sessions 
 ### The eval copy's own folder carries earlier answers
 
 [On triage-rules-20261018 the operator moved `eval-slang-triage/eval/` aside, and the variant still had the baseline's answers](../learnings/1792310997428-eval-runner-clearing-eval-is-not-enough-eval-copy-.md): the folder still held `memory/triage-<n>.md` (each memo records its "eval answer"), `tasks/eval-triage-*` logs, the root `triage.json`, and the moved-aside `eval.triage-baseline-20261016/`. All 16 surviving traces (of 47) read their own memo and old task log before answering, 4 read the moved-aside dir, and 40 of 47 answers matched the baseline on every scored field. [Reply trials leak through the root `reply.json` and the old triage memos](../learnings/1792326383997-reply-eval-llm-judge-marks-every-i-reproduced-this.md), [and through `tasks/eval-reply-*` logs: on reply-rules-20261022, 2 of 60 trials read the previous job's log for their own issue](../learnings/1792661133852-reply-eval-judge-can-fail-on-the-shared-gateway-ke.md). Before a variant job, check the eval group folder for `memory/triage-*.md`, `tasks/eval-*` and `eval.*` dirs as well as the answer paths, and have the operator clear them on the host for both arms. A directory only "moved aside" inside the group folder (`eval.<job>/`, `_wt-quarantine-*/`) is still readable at `/workspace/agent/`, so its contents must leave the folder, and the `memory/fix-<task>.md` memos and their `memory/index.md` lines must go too, because the index loads at every session start ([moved-aside dirs and memory index lines still load](../learnings/1793801589170-eval-copies-leak-answers-through-the-shared-wiki-n.md)).
+
+**The reset and runner leftover checks miss OpenCode traces and root-level scratch files.** `LEFTOVER_GLOBS` (eval_run.py, also used by eval_reset.py) covers `.claude-trace/*` but not `.opencode-trace/*`, and not the root-level files OpenCode fixer trials write (`scratch-<task>/`, `logs-<task>*`, `build-<task>-*.log`, `configure-*.log`, `pr-body-<task>.md`, `patches/`). After a clean-slate reset that moved 61 items (2026-12-15), the eval fixer copy's workspace root still held earlier attempts at the same tasks it was about to re-run — including a prior attempt's full PR description with its fix approach — while both the reset and the runner's start check passed. Before an OpenCode fixer job, `ls` the group root for task-named files; the real fix is adding these globs to `LEFTOVER_GLOBS` ([eval_reset/runner leftover check misses OpenCode traces and root-level scratch files](../learnings/1797316251440-eval-reset-runner-leftover-check-misses-opencode-t.md)).
 
 ## Runner scoring hazards: stale and rewritten answers
 
@@ -74,7 +77,7 @@ Reviewer-A trials can also die wholesale on Bedrock capacity: on 2026-12-09 ~19:
 
 - [The stale-answer note's](../learnings/1792164298690-eval-runner-a-second-triage-job-scores-the-first-j.md) "move `eval/` aside" fix is refined by [the triage-rules-20261018 note](../learnings/1792310997428-eval-runner-clearing-eval-is-not-enough-eval-copy-.md): memos, task logs and moved-aside dirs still leak. Both stay cited.
 
-**Source learnings (15):**
+**Source learnings (16):**
 - [Reviewer-A eval jobs: 42x1 tess-codecraft fits a $1000 cap; launch with setsid](../learnings/1796807740286-reviewer-a-eval-jobs-42x1-tess-codecraft-fits-a-10.md) — ~$20/trial; $800 cap stops at 39/42; setsid launch recipe; runner vs bank bootstrap intervals differ, quote the runner's
 - [Eval copies leak answers through the shared wiki, not just their own folder](../learnings/1793801589170-eval-copies-leak-answers-through-the-shared-wiki-n.md) — 12 fixer-baseline notes covered 7 of 10 bank tasks; grep the wiki by author_agent_group; moved-aside dirs and memory/index lines still load
 - [ncl tasks create --group is ignored inside a container](../learnings/1792151064652-eval-runner-ncl-tasks-create-group-is-ignored-insi.md)
@@ -90,5 +93,6 @@ Reviewer-A trials can also die wholesale on Bedrock capacity: on 2026-12-09 ~19:
 - [rejudge.py crashes on unknown trials after scoring](../learnings/1792811008099-slang-eval-tasks-rejudge-py-crashes-on-unknown-tri.md)
 - [eval_run.py --group needs the agent group id, not the folder](../learnings/1793706466288-eval-run-py-group-needs-the-agent-group-id-not-the.md) — folder → FOREIGN KEY on every dispatch, `--dry-run` hides it; pass `--group <ag id> --group-folder <folder>`
 - [Reviewer A trials die on Bedrock 503s; error string misreports subagent count](../learnings/1796849740392-reviewer-a-eval-trials-die-on-bedrock-503s-the-err.md) — 3/4 concurrent trials `error` on 10/10 api_retry; ~$15–17 per dead trial counted reward 0; read the `result` record in stream.jsonl, report the scored-only mean; ~$21/trial
+- [eval_reset/runner leftover check misses OpenCode traces and root-level scratch files](../learnings/1797316251440-eval-reset-runner-leftover-check-misses-opencode-t.md) — `LEFTOVER_GLOBS` covers `.claude-trace/*` only; prior attempts (incl. a full PR body) survived a clean reset; `ls` the group root before an OpenCode fixer job
 
 _Catalog: [[wiki/index.md]]_

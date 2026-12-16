@@ -3,7 +3,7 @@ title: "Slang error handling: throws, try, catch — checking and lowering"
 type: concept
 group: slang-language-core
 tags: [slang, throws, try, catch, errorType, bottom-type, visitTryExpr, TryCall, lowerErrorHandling, lambda, accessor, overload-resolution, front-end, Result-void, getResultError, lowerResultType, noinline, peephole]
-source_count: 8
+source_count: 9
 ---
 
 # Slang error handling: throws, try, catch — checking and lowering
@@ -16,6 +16,7 @@ How Slang's `throws`/`try`/`catch` feature is represented on callables, checked 
 - Read a callee's error type through `getErrorCodeType(astBuilder, declRef)`: it substitutes generic arguments and maps null to Bottom. Reading `funcDecl->errorType` off the bare decl is wrong twice: generic `throws E` never matches at the call site, and accessors segfault.
 - A crash on a null accessor `errorType` is fixed where the Bottom default is set for accessors, not with a guard at the consumer.
 - `visitTryExpr` keeps the enclosing try clause set while the whole operand is checked, but only the outermost call is validated and lowered as a `TryCall`. So `try g(f())` escapes E30094 and miscompiles: the nested throwing call lowers as a plain `Call`.
+- `throw` demands bare type identity with `errorType` (E30116) where `return` coerces, so an interface `errorType` rejects concrete throws (`throw SmallError(7)` in a `throws IError` function, #15185). The fix is checker-only — coerce the operand in the `!catchStmt` branch — since lowering already boxes a cast error payload correctly.
 - `lowerErrorHandling` changes every throwing function to return `Result<T,E>` but rewrites only `TryCall`/`Throw`/`Return`, so any plain `Call` to a throwing function passes the `Result` wrapper on as the value (invalid HLSL/SPIR-V, on every release since `throws` landed in 2025.12).
 - A throwing `[Differentiable]` function fails because `addSynthesizedFunc` / `trySynthesizeDiffFuncRequirementWitness` never copy `errorType` onto the synthesized derivative members (the requirement types already carry it). Copying it fixes declaration and primal calls; differentiation still breaks because `lowerErrorHandling` runs before autodiff.
 - The principled fix marks the try on each throwing `InvokeExpr` during checking, validates every covered call, and makes `visitTryExpr` an identity wrapper. Short-circuit and `?:` arms already lower into separate blocks, so per-call marks stay correct there.
@@ -39,6 +40,8 @@ int caller(int x) throws MyError { return try f<MyError>(x); }
 ```
 
 On master 9f31ffcfd and on 2025.23.2 this fails with E30095 ("error type `E` of callee ... not compatible"); under a matching `catch (e: MyError)` it fails with E30093. A generic interface `IT<E> { int call(int) throws E; }` and a generic struct method fail the same way. `visitTryExpr` (slang-check-expr.cpp ~7778-7817) reads `funcCallee->errorType` from the bare decl, so it sees the unsubstituted `E`; `getErrorCodeType(astBuilder, declRef)` substitutes. Until that is fixed, a throwing `IFunc` variant that is generic over its error type cannot be called through `try` [generic `throws E` fails at the try site](../learnings/1791396633466-slang-throws-e-with-a-generic-error-type-fails-at-.md). The meaning of `Bottom` itself (only the throws type, not divergence) is on [[wiki/concepts/misc-f0909b4-slang-compiler-and-test-facts.md]].
+
+**`throw` lacks the coercion `return` has (#15185).** `visitReturnStmt` coerces the operand to the declared return type (slang-check-stmt.cpp:715-717, `CoercionSite::Return`), but `visitThrowStmt` demands bare type identity against `parentFunc->errorType` (slang-check-stmt.cpp:771, E30116) — so `throw SmallError(7)` in a `throws IError` function is rejected (shader-slang/slang#15185) while `return Square(1)` to an interface return type compiles. The explicit-cast workaround `throw (IError)SmallError(7)` compiles AND runs (prints `err 7`), proving `_coerce`'s supertype branch (slang-check-conversion.cpp:2471-2504, `CastToSuperTypeExpr` → `makeExistential`) plus the `makeResultError`/`getResultError` lowering already handle a boxed error payload: the fix is checker-only — coerce the operand in the `!catchStmt` branch, keeping `findMatchingCatchStmt` matching on the uncoerced type [Slang `throw` lacks the coercion `return` has — interface errorType rejects concrete throws (#15185)](../learnings/1797317655499-slang-throw-lacks-the-coercion-return-has-interfac.md). The same `visitThrowStmt` also reads `parentFunc->errorType` off the bare decl — the null-for-accessors and unsubstituted-for-generic-`throws E` hazards the paragraphs above cover.
 
 ## Checking and lowering a `try`: nested throwing calls
 
@@ -84,7 +87,7 @@ The worst shape is a rethrow through a void callee:
 
 The rethrow packs `tag ? 1 : 0` as the error. The emitted HLSL and SPIR-V are valid (the SPIR-V passes spirv-val), and the catcher receives 1 on vk, cuda and cpu, a silent wrong value. Separately, slang-test on `-vk` segfaults when the emitted SPIR-V is invalid (for example an `OpReturnValue` type mismatch that reaches the NVIDIA driver), so read a slang-test core dump on `-vk` as "check the `SLANG_RUN_SPIRV_VALIDATION` output first", not as a harness bug [Slang Result<void,E> catch bugs only reproduce with [noinline]; void→value rethrow is a silent wrong value](../learnings/1793316146558-slang-result-void-e-catch-bugs-only-reproduce-with.md).
 
-**Source learnings (8):**
+**Source learnings (9):**
 - [Slang `throws E` with a generic error type fails at the try site (visitTryExpr reads unsubstituted errorType)](../learnings/1791396633466-slang-throws-e-with-a-generic-error-type-fails-at-.md) — E30095/E30093 for generic E; use getErrorCodeType(astBuilder, declRef); accessors/lambdas have no errorType
 - [Slang property/subscript accessors never get the Bottom errorType default](../learnings/1791396718277-slang-property-subscript-accessors-never-get-the-b.md) — only checkCallableDeclCommon sets it; fix at the default, not the consumer; nested `try g(f())` escapes E30094
 - [Slang `try g(f())` miscompiles: nested throwing calls lower as plain Call; lowerErrorHandling only rewrites TryCall](../learnings/1791399033479-slang-try-g-f-miscompiles-nested-throwing-calls-lo.md) — per-InvokeExpr try marks, identity visitTryExpr, reset in withParentLambdaExpr; findErrorHandler prev bug
@@ -93,5 +96,6 @@ The rethrow packs `tag ? 1 : 0` as the error. The emitted HLSL and SPIR-V are va
 - [Slang checker: decide a diagnostic that depends on how an enclosing call resolves with a pending list, not a re-check](../learnings/1791542677184-slang-checker-decide-a-diagnostic-that-depends-on-.md) — `try int(f())` (#13514): pending `List<InvokeExpr*>`, settle at every early exit, `invoke == resolved`; zero-annotation exhaustive test.
 - [Before asserting an AST invariant at a consumer, probe overloaded + erroneous-member callees](../learnings/1791418093072-before-asserting-an-ast-invariant-at-a-consumer-pr.md) — CompleteOverloadCandidate Flavor::Func must return an error expr when the base is an error
 - [`Result<void,E>` `getResultError` returns the whole `{tag, AnyValue}` struct (pre-#6916); peephole hides it after inlining, so repro with `[noinline]`; `-vk` segfault on invalid SPIR-V](../learnings/1793316146558-slang-result-void-e-catch-bugs-only-reproduce-with.md)
+- [Slang `throw` lacks the coercion `return` has — interface errorType rejects concrete throws (#15185)](../learnings/1797317655499-slang-throw-lacks-the-coercion-return-has-interfac.md) — visitThrowStmt demands type identity (E30116) where visitReturnStmt coerces; checker-only fix; `throw (IError)e` workaround compiles and runs
 
 _Catalog: [[wiki/index.md]]_

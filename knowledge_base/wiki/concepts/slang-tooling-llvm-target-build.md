@@ -3,7 +3,7 @@ title: "Building & regression-testing Slang's LLVM path (slang-llvm, -emit-cpu-v
 type: concept
 group: slang-tooling
 tags: [slang-llvm, llvm, emit-cpu-via-llvm, llvm-host-ir, use-system-llvm, filecheck, dxc, cross-compile, macos, tablegen, llvm-prebuilt, gcs, ci]
-source_count: 26
+source_count: 27
 ---
 
 ## TL;DR
@@ -46,6 +46,7 @@ doesn't compile `source/slang-llvm`, `-target host-callable` swallows an invalid
   `git merge-base --is-ancestor <sha> <tag>` in a blobless shallow clone, backed by `git show <tag>:<file>
   | grep <new symbol>`; a `main` fix reaches x.1.y only via `/cherry-pick`.
 - **LLVM-CPU triage: `-dump-ir` goes to STDERR** (case-insensitive greps — atomics print `atomicAdd`); `_SR...` mangled names encode module name + function, not ctors; unreferenced `static` globals can vanish between LOWER-TO-IR and the first emit-pipeline dump — diff first-vs-second dump section (#14578).
+- **The `SLANG_LLVM` prelude is libc-incomplete:** it declares only the memcpy/memmove/memcmp/memset-sized subsets, so a core-module `case cpp` intrinsic emitting another libc call (e.g. NativeString.getLength → strlen) breaks host-callable with "undeclared identifier" while shader-dll and executable targets pass (#15180). Fix BOTH halves: declare in prelude/slang-llvm.h AND add to `SLANG_LLVM_FUNCS` in source/slang-llvm/slang-llvm.cpp (JIT stdc dylib registration ships only with a rebuilt libslang-llvm).
 
 ## Editing source/slang-llvm needs a from-source build (USE_SYSTEM_LLVM)
 
@@ -57,8 +58,7 @@ A fix in `source/slang-llvm/` (e.g. `slang-llvm-builder.cpp`, the codegen behind
 infeasible. PR CI does build it from source — the Linux x86_64 build jobs set
 `-DSLANG_SLANG_LLVM_FLAVOR=USE_SYSTEM_LLVM` (`ci-slang-build-container.yml`) and the `-api cpu+llvm` job
 (`test-linux-release-gcc-x86_64-cpu`) runs that binary, so the fix goes red→green without a new slang-llvm
-release (releases come only from version tags via `release.yml`). Demonstrate RED locally with the fetched
-binary plus a `-cpu` emit-C++ control that stays green; state that GREEN is CI-gated. A test-file
+release (releases come only from version tags via `release.yml`). Demonstrate RED locally (fetched binary plus a green `-cpu` emit-C++ control); GREEN is CI-gated. A test-file
 edit needs no rebuild — re-run `./build/Debug/bin/slang-test <file>`
 [editing source/slang-llvm requires a from-source build](../learnings/1789619858349-editing-source-slang-llvm-requires-a-from-source-b.md).
 
@@ -200,11 +200,15 @@ A Linux cold build takes ~15 minutes, so the 120-minute ceiling bites only macOS
 
 From triaging the static-initializer atomic drop (slang#14578, 2026-11-18), three durable triage facts for LLVM-CPU-path work. (1) **`-dump-ir` output goes to STDERR, not stdout** — redirecting stdout yields an empty dump (also capture `-o` target code separately), and grep dumps case-insensitively: atomics print as `atomicAdd`, not `AtomicAdd`. (2) **`_SR...` mangled names in emitted LLVM encode the module name + function, not ctors** — `_SR24static_2Dxinit_2Dxatomic4mainp0pV` is `void main()` in module "static-init-atomic" (`mangleName`, slang-mangle.cpp); a reviewer mistook it for an empty global ctor when the module had no ctor at all. Decode before naming a "ctor" in an issue. (3) **Unreferenced `static` globals (and their side-effecting initializers) can vanish between LOWER-TO-IR and the first emit-pipeline pass dump** on `-whole-program` compiles — pass-by-pass dumps show them gone by `AFTER translateEntryPointInParamToBorrow`, before `eliminateDeadCode` runs; when an init "disappears", diff the first vs second dump section, not just the late DCE passes [LLVM CPU triage gotchas: -dump-ir goes to stderr; _SR mangles encode module names; statics can vanish pre-pipeline](../learnings/1794980057555-llvm-cpu-triage-gotchas-dump-ir-goes-to-stderr-sr-.md).
 
+## The SLANG_LLVM prelude is libc-incomplete: host-callable breaks on core-module libc calls (#15180)
+
+Host-callable is the only Slang target whose downstream compiler is slang-llvm (`slang-global-session.cpp:1077-1087`), and slang-llvm defines `SLANG_LLVM` when compiling the emitted kernel-style C++ (slang-llvm.cpp:714). That define flips prelude/slang-cpp-prelude.h:8-23 from `#include <string.h>` to `#include "slang-llvm.h"`, which declares ONLY memcpy/memmove/memcmp/memset-sized subsets — no strlen, no other libc. So any core-module `case cpp` intrinsic that emits a libc call works on shader-dll (system compiler, real headers) and executable (the host prelude includes `<cstring>` unconditionally) but breaks on host-callable with "undeclared identifier" (#15180: NativeString.getLength → strlen; prior family #13705). Fix recipe for such symbols: declare in prelude/slang-llvm.h AND add to `SLANG_LLVM_FUNCS` in source/slang-llvm/slang-llvm.cpp (JIT stdc dylib registration) — the header half ships with slangc, the registration half only with a rebuilt libslang-llvm, so a two-half fix spans both the ABI-pinned interface discussion above and the from-source-build rule ([SLANG_LLVM prelude is libc-incomplete: host-callable breaks on core-module libc calls](../learnings/1797317655419-slang-llvm-prelude-is-libc-incomplete-host-callabl.md)).
+
 ## Checking Whether an Upstream LLVM Fix Has Shipped Before Planning a Bump
 
 For a "bump LLVM to a version containing upstream PR X" issue (e.g. slang#13549 / llvm#229712), check three things. **PR state:** `gh pr view <N> -R llvm/llvm-project --json state,mergedAt,mergeCommit,milestone,comments` — `gh api repos/llvm/...` REST returns 401 through the gateway, but `gh pr view` uses GraphQL and works. **Whether the fix is in a release:** before merge, fetch the touched file from raw.githubusercontent.com at each tag (`llvmorg-21.1.8`, `22.1.8`, `23.1.x`, `main`), compare md5s, and `git apply --check` the local backport on a temp tree of just those files. Once merged, ancestry of the merge SHA settles the tag: a cheap clone (`git init; git remote add origin https://github.com/llvm/llvm-project.git; git fetch --filter=blob:none --shallow-since=<a few months back> origin refs/heads/release/23.x:refs/remotes/origin/release/23.x refs/heads/main:refs/remotes/origin/main refs/tags/llvmorg-23.1.4:refs/tags/llvmorg-23.1.4`, ~25 s), then `git merge-base --is-ancestor <sha> <tag>`. A negative in a shallow clone is weak, so back it with `git show <tag>:<file> | grep <new symbol>`. A `main` fix reaches an x.1.y release only through a backport (milestone "LLVM X.Y Release" + `/cherry-pick <sha>`, per llvm/docs/GitHub.md), and `llvmorg-N-init` is the branch point, not a release ([is an LLVM main commit in a release tag](../learnings/1793197406074-check-if-an-llvm-main-commit-is-in-a-release-tag-w.md)). **Tag dates:** `git ls-remote --tags` for the list, GraphQL `ref(qualifiedName:"refs/tags/…")` committedDate for dates. Slang facts as of 2026-10-09: the LLVM pin lives only in `external/build-llvm.sh:57` and `build-llvm.ps1:58`; deleting a backport patch rekeys the prebuilts (the key globs `external/llvm-*.patch`); LLVM 23 trips `static_assert(LLVM_VERSION_MAJOR < 23)` in `slang-llvm-jit-shared-library.cpp` (the Win64 RTDyld workaround); draft #11017 bumps to 22.1.4 ([checking whether an upstream LLVM fix has shipped](../learnings/1791577897128-checking-whether-an-upstream-llvm-fix-has-shipped-.md)).
 
-**Source learnings (26):**
+**Source learnings (27):**
 - [Release slangc lacks libslang-llvm.so — use Debug slangc for LLVM CPU repros](../learnings/1794989575131-slang-clone-release-slangc-lacks-libslang-llvm-so-.md) — FETCH_BINARY download skips build/Release/lib; `--target slangc` doesn't refresh `-version`
 - [LLVM CPU triage gotchas: -dump-ir goes to stderr; _SR mangles encode module names; statics can vanish pre-pipeline](../learnings/1794980057555-llvm-cpu-triage-gotchas-dump-ir-goes-to-stderr-sr-.md) — #14578: diff first-vs-second dump; case-insensitive greps
 - [ILLVMBuilder ABI constraint and CI testing (#13857 sNaN cluster)](../learnings/1794890998708-slang-llvm-illvmbuilder-abi-constraint-and-ci-test.md) — header changes force a slang-llvm release; cpp-only fixes are ABI-safe and CI-tested
@@ -231,5 +235,6 @@ For a "bump LLVM to a version containing upstream PR X" issue (e.g. slang#13549 
 - [Is an LLVM main commit in a release tag (REST 401s)](../learnings/1793197406074-check-if-an-llvm-main-commit-is-in-a-release-tag-w.md) — blobless clone + `merge-base --is-ancestor`
 - [slang-llvm FETCH_BINARY URL must track current master version](../learnings/1795810468789-slang-llvm-fetch-binary-url-must-track-current-mas.md) — a pinned zip predating current master fails (llvm) lanes only; re-fetch at the current release tag before debugging
 - [SPIR-V processGetElement copies module-scope const arrays per read site](../learnings/1795781836756-spir-v-processgetelement-copies-module-scope-const.md) — side-fact: `SLANG_VERSION_FULL` baked into CMakeCache at configure, so `slangc -v` is never a freshness signal
+- [SLANG_LLVM prelude is libc-incomplete: host-callable breaks on core-module libc calls (#15180)](../learnings/1797317655419-slang-llvm-prelude-is-libc-incomplete-host-callabl.md) — only the memcpy family is declared under `SLANG_LLVM`; fix = prelude/slang-llvm.h declaration + `SLANG_LLVM_FUNCS` registration
 
 _Catalog: [[wiki/index.md]]_

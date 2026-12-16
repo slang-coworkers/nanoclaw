@@ -3,7 +3,7 @@ title: "Triage Decisions: Artifact Policy, Root-Cause Discipline & Routing"
 type: concept
 group: agent-fixer-codex-skills
 tags: [triage, github, artifact-policy, root-cause, severity, cross-ref, dependency-graph, release-gap, version-check, watch-only, tracking-placeholder, slang]
-source_count: 38
+source_count: 39
 ---
 
 # Triage Decisions: Artifact Policy, Root-Cause Discipline & Routing
@@ -23,7 +23,7 @@ How the `nv-slang-bot[bot]` triage coworker classifies, routes, and posts on `sh
 - **Any prior triage verdict (including your bot's) is a dated hypothesis to re-verify at HEAD**; when a premise is falsified, correct every sibling issue resting on it.
 - **A "bug" on a deprecated feature is often working-as-specified** — read the spec proposal and grep `tests/` for a locking `//DIAGNOSTIC_TEST` first.
 - **Pointer-formation UB** (a `cur+N` pointer only *compared*, derefs short-circuit-guarded) is a **P2** UBSan finding, not a P1 crash.
-- **Re-triage via the cross-ref timeline + per-PR `files`**, and `gh pr list --search` for an existing `Fixes #N` PR. An in-flight human PR or a contributor **assignee** → routing decision to parent, never auto-dispatch.
+- **Re-triage via the cross-ref timeline + per-PR `files`**, and `gh pr list --search` for an existing `Fixes #N` PR; before a fresh crash/validate-ir triage, also `gh search issues` the exact error string repo-wide — the report may be a duplicate of one the bot itself triaged weeks earlier. An in-flight human PR or a contributor **assignee** → routing decision to parent, never auto-dispatch.
 - **A recommended path must name the coverage it REMOVES** — reflection is the frontend's *prediction*, not proof that lowering honored it.
 - **Verify functional independence** before declaring a fix "stacks on" an unmerged PR; a dependency-bump regression is proven by **cross-platform comparison**.
 
@@ -84,6 +84,8 @@ On slang#12797 two descriptor-handle tests read an *unbound* bindless handle and
 
 A **duplicate re-report of an issue the fleet already has an active chain on** gets a stand-down disposition, not a second chain (#14758 duplicating #14014 with draft PR #14024 in flight): (1) reproduce on the new report anyway — it confirms the bug is still live on current master and dates the confirmation; (2) set `reproduced`/Type on the new issue; (3) do NOT dispatch a second fixer chain — the existing PR owns the fix; (4) post the 5-bullet on the NEW issue marking it duplicate-of with the PR link; (5) cross-link on the OLD issue with a fresh short delta comment rather than PATCHing a comment that belongs to a sibling session's chain (edit-if-self is for your own chain's artifacts); (6) ONE gated one-shot re-check whose gate watches BOTH issues + the PR state in a single script, so duplicate reports don't spawn duplicate polling. Also: a GraphQL `updateIssue` mutation needs the issue's real node ID first — never guess an `I_kwDO...` id (it fails NOT_FOUND); fetch it via `repository(owner:..,name:..){issue(number:..){id}}` or the REST issue JSON's `.node_id` (re-confirmed 2026-11-30 on the #14781 triage) ([duplicate re-report triage: stand down, cross-link, one combined re-check](../learnings/1795936393378-duplicate-re-report-triage-stand-down-cross-link-o.md), [Temp dir and GitHub node-ID gotchas in this container](../learnings/1796069700730-temp-dir-and-github-node-id-gotchas-in-this-contai.md)).
 
+**Before a fresh crash/validate-ir triage, search the exact error string repo-wide** (`gh search issues "unhandled terminator"` or whatever the message says): the new report may be a duplicate of one the bot itself triaged weeks earlier. Near-miss #15176 (csyonghe, 2026-12-15) was an exact duplicate of #14067 (kaizhangNV, 2026-10-29) — same `-validate-ir` "unhandled terminator" crash on IRThrow, triaged by this bot ~7 weeks apart with the identical one-line fix (`case kIROp_Throw:` added to `getSuccessors`' zero-successor group, slang-ir.cpp:576) that never landed in between; the seconds-cost search would have found our own prior triage comment and saved a full re-research cycle. A duplicate filed by a core-team member can also **re-energize a parked chain** — cross-link both chain-state pages (14067.md ↔ 15176.md) and treat a fix request on EITHER issue as the resume trigger ([duplicate-triage near-miss: #15176 was #14067 — search exact error strings before re-triaging](../learnings/1797317473979-duplicate-triage-near-miss-15176-was-14067-search-.md)).
+
 **A follow-up editing a file that only an open, unmerged PR introduces folds into that PR** with `Closes #<followup>` (verify with `git show origin/master:<path>`), not a rival PR off master; re-check the PR's draft/ready state at triage, as it changes the auto-close analysis ([fold a follow-up into the open PR that introduces its file](../learnings/1784758259762-a-follow-up-issue-editing-a-file-only-introduced-b.md)).
 
 **"Onboard repo to PR dashboard" issues are ops/infra, not code triage**: classify infra/ops, post a brief note, escalate to the orchestrator. On slangpy#1074 slangpy was likely already onboarded under both meanings ((a) `slang-pr-report` with `DEFAULT_REPOS=""` covers every non-archived shader-slang repo; (b) slangpy PRs already flow through the triage/fixer/reviewer/pr-approver pipeline), so ask the maintainer to pick (a), (b) or (c) a new dashboard ([Onboard-repo-to-dashboard issues are ops/infra, not code triage](../learnings/1784913528281-onboard-repo-to-dashboard-issues-are-ops-infra-not.md)).
@@ -95,7 +97,8 @@ A **duplicate re-report of an issue the fleet already has an active chain on** g
 - **R6 4-day issue-wait**: SUPERSEDED by the merged label-only R6.
 - **"A named dedup candidate is the likely disposition"**: RETIRED for version-bearing reports (run `git tag --contains` first); #12096's "no slang-core change is warranted" is SUPERSEDED by #12009.
 
-**Source learnings (38):**
+**Source learnings (39):**
+- [duplicate-triage near-miss: #15176 was #14067 — search exact error strings before re-triaging](../learnings/1797317473979-duplicate-triage-near-miss-15176-was-14067-search-.md) — `gh search issues` the exact error string repo-wide before a fresh crash triage; a core-team duplicate re-energizes a parked chain, and a fix request on either issue is the resume trigger
 - [duplicate re-report triage: stand down, cross-link, one combined re-check](../learnings/1795936393378-duplicate-re-report-triage-stand-down-cross-link-o.md) — reproduce+label the new report, no second chain, duplicate-of verdict with PR link, fresh delta comment on the old issue, one combined gated re-check; updateIssue needs the real `.node_id`
 - [side-finds: also dedup against OPEN unmerged PRs](../learnings/1795944545973-side-finds-also-dedup-against-open-unmerged-prs-op.md) — `gh pr list` + diff open PRs in the area before filing; #14754's fix sat in open PR #14285; also distinguishes operand-rate vs inst-rate guard layers
 - [triage dup-checks: search the reporter's own issues; gh search OR must be a separate arg](../learnings/1796062323236-triage-dup-checks-search-the-reporter-s-own-issues.md) — `gh search issues --author <reporter>` across the org before "no duplicate"; quoted-string OR searches literal tokens

@@ -3,7 +3,7 @@ title: "slang-rhi backend runtime internals: Vulkan buffer/queue lifetime, CUDA 
 type: concept
 group: slang-backends
 tags: [slang-rhi, abi, api-compatibility, vulkan, cuda, cuda-heap, memory-leak, buffer, vkqueue, staging-heap, readback, lifetime, pooling, entry-point-rename, E40100, submodule, lavapipe, non_semantic_info, render-test, device-creation, push-constant, slangpy, metal, mtlfence, memory-barrier, encoder, timestamp-query, counter-sampling, thread-group-size, atomic-half, fp16-atomics]
-source_count: 26
+source_count: 27
 ---
 
 # slang-rhi backend runtime internals
@@ -21,6 +21,7 @@ source_count: 26
 - **Before PR #929, ReadBack staging pages are `HOST_VISIBLE | HOST_COHERENT`, not `HOST_CACHED`** (~0.15 vs 4.7 GB/s on the L40S); #869's pooled `readBuffer` inherits #929's type (runtime-verified). Prove pooling on a `DontCacheDevice` (`0→1` pages).
 - **Tie pooled staging lifetime to GPU completion** via `retainResource` + `RefPtr<StagingHeap::Handle>`; never bare alloc/free. Range-check `offset > size`, then `len > size - offset`.
 - **Don't route WebGPU `readBuffer` through the shared `StagingHeap`** (redundant queue-wide wait, whole 16 MiB page mapped); use a small dedicated buffer.
+- **The pinned Dawn version gates WebGPU spec features**: a feature newer than the pin (e.g. `texture-formats-tier2`, rhi#1028) exists in neither the vendored header nor the runtime, and there may be no newer `webgpu-dawn-binaries` release to bump to — check the releases API before estimating "just add the feature" as a small change ([Dawn pin gates WebGPU features](../learnings/1797239287622-dawn-pin-gates-webgpu-features-in-slang-rhi.md)).
 - **Vulkan VUID fixes in Slang examples are not CI-gated**; say "verified by construction".
 - **D3D11/D3D12 `clearTextureUint`/`Sint` silently do nothing on a RenderTarget-only texture.**
 - **App-provided Metal objects wrap as `NS::RetainPtr`/`SharedPtr`, never `NS::TransferPtr`** — `existingDeviceHandles` transfers no ref, so TransferPtr over-releases at queue shutdown and crashes the app; slot conventions live at include/slang-rhi.h:3667-3671.
@@ -66,6 +67,10 @@ For Vulkan `readBuffer` via the pooled `m_readbackHeap` (slang-rhi#862): **ReadB
 
 **The shared heap is wrong for WebGPU readback (slang-rhi#953, #956).** `Device::readTexture`'s path (`src/device.cpp:887`) submits, `waitOnHost`s (a queue-wide `wgpuQueueOnSubmittedWorkDone`, `wgpu-command.cpp:1221`, the round trip #953 removes since `mapAsync` waits), then maps; and `m_keepPagesMapped=false` on WGPU/Metal (`staging-heap.cpp:20`) makes each map call `mapBuffer` on the WHOLE buffer (`wgpu-buffer.cpp:168`), a 16 MiB page for a 4-byte read. #956's dedicated small reused buffer avoids both. Check a sibling PR's diff before saying "same design" (#869 uses the shared heap, not a bounded slot + mutex) ([WebGPU double-wait](../learnings/1793260323330-slang-rhi-webgpu-shared-stagingheap-readback-path-.md)).
 
+## WebGPU: the pinned Dawn version gates spec features (rhi#1028)
+
+slang-rhi does not build Dawn; it pins prebuilt binaries (`DAWN_VERSION`, CMakeLists.txt:278) fetched from the github.com/shader-slang/webgpu-dawn-binaries releases (latest v138.0.7204.168 as of 2026-12-14). A WebGPU spec feature newer than that pin (e.g. `texture-formats-tier2` / `WGPUFeatureName_TextureFormatsTier2`, slang-rhi#1028) exists in neither the vendored header nor the runtime, and when no newer binaries release has been published there is nothing to bump to — the fix chain starts with getting a new release published, so check the releases API (not just the vendored header) before estimating "just add the feature" as a small change ([Dawn pin gates WebGPU features](../learnings/1797239287622-dawn-pin-gates-webgpu-features-in-slang-rhi.md)). Two facts keep the actual patch small once the pin allows it: the `-render-feature` string contract comes from `SLANG_RHI_FEATURES` in include/slang-rhi.h (single source of truth; render-test validates against the same macro), and wgpu device creation already requests every adapter feature (wgpu-device.cpp:83-114), so a new feature needs only the addFeature gate plus format-table widening.
+
 ## Vulkan VUIDs in Slang examples are not CI-gated
 
 A Slang examples fix for a format-mismatch VUID (PR #13127) is checked by no CI gate: slang-rhi surface/swapchain tests skip headless at `hasMonitor()`, the examples' test path disables validation (`enableValidation = !isTestMode()`), and examples skip on Vulkan platforms. State "verified by construction plus compile/link"; for format bugs follow the value to the real `VkImageCreateInfo`/`VkSwapchainCreateInfoKHR`/`ColorTargetDesc.format` field ([validation off in CI](../learnings/1789564810840-vulkan-vuid-in-slang-examples-left-to-ci-is-not-a-.md)).
@@ -108,7 +113,7 @@ Metal timestamps have been disabled since rhi#307, so `Feature::TimestampQuery` 
 
 **Wrapping app-provided Metal objects via `DeviceDesc::existingDeviceHandles` must use `NS::RetainPtr`/`NS::SharedPtr`, never `NS::TransferPtr`** (rhi#985). `TransferPtr` adopts a ref the API contract never transferred, so slang-rhi over-releases at `CommandQueueImpl::shutdown` (`m_commandQueue.reset()`) and crashes the app; a balanced retain/release leaves the app's `MTLDevice`/`MTLCommandQueue` alive — `CommandQueueImpl::init` (metal-command.cpp:1218) already takes the queue as `SharedPtr` by value. The `existingDeviceHandles` slot conventions (D3D12 slot0=device AddRef; Vulkan 0/1/2 borrow with shutdown guards; CUDA type-tag scan + `m_ownsContext`) are documented at include/slang-rhi.h:3667-3671 — a new backend adds its slot sentence there, and Metal's `NativeHandleType` tags for MTLDevice/MTLCommandQueue already exist (slang-rhi.h:642-643, no enum change). Maintainer skallweitNV prefers explicit own/borrow fields over a pointer that doubles as an ownership flag ([slang-rhi Metal existingDeviceHandles: RetainPtr not TransferPtr; no slang-rhi labeling policy](../learnings/1795547203828-slang-rhi-metal-existingdevicehandles-retainptr-no.md)).
 
-**Source learnings (26):**
+**Source learnings (27):**
 - [Metal GPU timestamps: stage-boundary only; Dawn empty-blit trick (rhi#962)](../learnings/1793565036279-metal-gpu-timestamps-apple-silicon-samples-only-at.md) — `sampleBufferAttachments`; GPU ticks
 - [Apple Metal docs via DocC JSON; Metal barrier/encoder facts (rhi#964)](../learnings/1793570718425-apple-metal-docs-are-readable-via-the-docc-json-en.md) — one queue `MTLFence`
 - [CUDA `main` renamed `main_0` (E40100) breaks `cuModuleGetFunction`](../learnings/1790685200036-cuda-entry-point-named-main-is-renamed-to-main-0-e.md) — re-pin squash-merged submodules
@@ -135,3 +140,4 @@ Metal timestamps have been disabled since rhi#307, so `Feature::TimestampQuery` 
 - [slang-rhi no longer guarantees ABI (README policy since #895)](../learnings/1793622511423-slang-rhi-no-longer-guarantees-abi-readme-policy-s.md) — pre-Oct objections stale; keep wrappers
 - [Metal timestamp queries: stage-boundary impl rejected by slang-rhi maintainer](../learnings/1793909749042-metal-timestamp-queries-stage-boundary-impl-reject.md) — PR #963; MTL4-only preferred
 - [slang-rhi Metal existingDeviceHandles: RetainPtr not TransferPtr; no slang-rhi labeling policy](../learnings/1795547203828-slang-rhi-metal-existingdevicehandles-retainptr-no.md) — balanced retain/release; slot conventions at slang-rhi.h:3667-3671
+- [Dawn pin gates WebGPU features in slang-rhi](../learnings/1797239287622-dawn-pin-gates-webgpu-features-in-slang-rhi.md) — prebuilt Dawn pin (v138.0.7204.168) blocks newer spec features; check webgpu-dawn-binaries releases first; `-render-feature` from `SLANG_RHI_FEATURES`

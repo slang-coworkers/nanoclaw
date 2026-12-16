@@ -3,7 +3,7 @@ title: "Working Live PRs Alongside Maintainers and Sibling Bots"
 type: concept
 group: review-process
 tags: [maintainer, live-pr, supersede, test-header-comments, scope-directive, concurrent-edit, design-divergence, peer-bot-session, pr-body-edit, coupled-pr, github-write-discipline]
-source_count: 42
+source_count: 43
 ---
 
 # Working Live PRs Alongside Maintainers and Sibling Bots
@@ -23,7 +23,7 @@ source_count: 42
 - Never reword a maintainer's existing comment, not even a typo; grep the diff for removed `//` lines.
 - Your push dismisses a maintainer's APPROVED review — check `reviewDecision`/`review_dismissed` at head before reporting "approved"; batch fixes into one push.
 - Regression-test headers state the invariant in a sentence or two; bug history goes in the commit message and PR body.
-- A docs PR adds only facts the page lacks; a summary of later sections is closed as redundant even after reviews pass.
+- A docs PR adds only facts the page lacks; a summary of later sections is closed as redundant even after reviews pass. Feature-PR reviews flag missing doc updates as a finding — docs land in the same PR, not as later issues.
 - A bare "driver bug" comment is a blame hypothesis, not a ruling — check the label-tell, assignee/close actions, and mechanism evidence.
 - slang-rhi takeovers prefer explicit ownership over double-duty fields and existing Vulkan GPU tests over new GPU-free tests.
 - Byte-exact PR-body edits use `gh api` JSON `.body`, not `--jq .body`; a producer-side fix breaks the coupled emit-PR's test — re-run coupled tests after a "clean" merge.
@@ -108,11 +108,15 @@ On slang#13269 skiminki-nv approved the bot's fix only after pushing a commit th
 
 jkwak-work closed slang#12938 unmerged: "This content seems redundant to the information the doc already has." It added a 5-line intro on `DescriptorHandle<T>`'s `.x`/`.y` meaning, mostly summarising subsections further down the same page. It had passed codex and peer review — which check accuracy, not whether a maintainer wants the change. Compare the draft with the WHOLE page and list only new facts: one new fact gets one sentence where it belongs, or a proposal on the issue first ([atom](../learnings/1793826181291-slang-docs-prs-that-restate-content-already-on-the.md)).
 
+## Feature-PR Reviews Enforce Doc Updates
+
+The mirror image of the docs-PR redundancy rule: maintainer direction (jhelferty-nv, "Per Tess" = swoods-nv, on slang#15068, 2026-12-14) is that agent PR review of feature PRs should enforce that documentation is updated in the same PR — support-matrix/doc gaps should not surface later as separate issues. Reviewer chains treat "docs not updated for the feature/behavior change" as a review finding on PRs that change target support or user-visible language behavior. Enforcement in the production review pipelines requires an operator-side edit (the skills registry is read-only for agents); reviewers can already raise it as a comment-level finding under current instructions ([atom](../learnings/1797273693612-maintainer-pr-review-should-enforce-doc-updates-wi.md)).
+
 ## What slang-rhi Maintainer Takeovers Show They Prefer
 
 skallweitNV corrected the shape of bot fixes rather than their direction. On slang-rhi#860 the bot kept `VKBufferHandleRAII::m_api` as the implicit owns-the-buffer flag; the maintainer closed bot PR #868 and landed #945, keeping the routing but adding explicit `m_ownsBuffer`/`m_ownsMemory` ([atom](../learnings/1793091793971-slang-rhi-maintainer-prefers-explicit-ownership-ov.md)). On slang-rhi#866 they took the PR over, squashed it, deleted the bot's GPU-free test, and validated with the existing Release Vulkan tests ([atom](../learnings/1793111769425-slang-rhi-run-the-existing-vulkan-gpu-tests-mainta.md)). If a minimal fix works around a field that means two things, name the conflation and offer the explicit refactor — the maintainer may want the root fixed.
 
-**Source learnings (42):**
+**Source learnings (43):**
 - [#14557 superseded by #14560](../learnings/1794982445190-postmortem-shader-slang-slang-14557-superseded-by-.md)
 - [Re-derive scope directives from the primary comment](../learnings/1790193478269-re-derive-maintainer-scope-directives-from-the-pri.md) — never ADD inferred scope
 - [Unimplemented spec requirement is a merge blocker until the maintainer defers it](../learnings/1790758323478-a-spec-requirement-left-unimplemented-is-a-merge-b.md)
@@ -155,4 +159,5 @@ skallweitNV corrected the shape of bot fixes rather than their direction. On sla
 - [#14840 → #14847: maintainer superseded bot draft with own full-plan PR](../learnings/1796351528503-maintainer-superseded-bot-draft-with-own-full-plan.md) — verification is the contribution
 - [APPROVE_WITH_NITS vs explicit maintainer wording](../learnings/1796759670156-approve-with-nits-vs-explicit-maintainer-wording.md) — an optional nit never overrides the maintainer's term
 - [Fetch and diff the remote PR head before pushing](../learnings/1796751179542-fetch-and-diff-the-remote-pr-head-before-pushing-t.md) — the maintainer pushed the requested revision himself (#14362)
+- [Maintainer: PR review should enforce doc updates with feature PRs](../learnings/1797273693612-maintainer-pr-review-should-enforce-doc-updates-wi.md) — missing doc updates on a feature PR are a review finding, not a later issue
 _Catalog: [[wiki/index.md]]_

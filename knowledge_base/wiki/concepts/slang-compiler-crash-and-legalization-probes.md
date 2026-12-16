@@ -3,7 +3,7 @@ title: Slang Compiler Crash & Legalization Probes — Front-End Fall-Throughs, T
 type: concept
 group: slang-grab-bag
 tags: [slang, ir-lowering, codegen, legalization, glsl-legalize, cuda, spirv, byte-address-buffer, producer-fix, dump-ir, pass-hooks]
-source_count: 26
+source_count: 28
 ---
 
 # Slang Compiler Crash & Legalization Probes
@@ -23,6 +23,8 @@ Verified root-cause traces for Slang compiler crashes/miscompiles, all resolved 
 - **Before turning a fallback into a `SLANG_RELEASE_ASSERT` on a closed set of IR layout shapes, list the `IRTypeLayout` subclasses and probe each** (existential via `slangc -specialize`, pointer, combined-sampler, DescriptorHandle); run the full suite after adding it.
 - **Zero coverage-drill hits show the suite does not reach a branch, not that no input does**: they justify deleting dead guards, not asserting (#13872's 0-hit release assert ICEd dynamic-dispatch generics at `-g2`). Audit the producer class first, or keep a graceful fallback plus a `-validate-ir` rule.
 - **A last `-dump-ir` "AFTER X" does not mean X finished**: `PassHooksRAII` prints it during exception unwind; `-dump-ir-before <next pass>` printing nothing confirms the crash is inside X.
+- **A crash reported as "X combined with Y" needs a differential that removes X entirely, not just Y** — on #15165 capture was the reporter's framing, not the trigger; existential-opening inside any lambda body was.
+- **SCCP/constructSSA/simplifyCFG run inline at the end of `generateIR`, before any pass-wrapper pass — a crash there leaves `-dump-ir` EMPTY**: use discriminating source variants (minimal pairs flipping one construct) plus producer/consumer code reading instead of fighting the dump.
 - **"Guard A subsumes guard B" is a claim about the FULL consumer set of each**: a `static_assert` reachability walk and `isFromCoreModule` cover disjoint consumers; keep both.
 - **Inherited-field access through a BoundMember/BoundStorage base (#13348) needs `InheritanceDecl` at all three `BoundMemberInfo` consumers**, not just `materialize`.
 - **`CoerceToProperTypeImpl` has THREE failure representations**: normalize at the wrapper.
@@ -70,7 +72,13 @@ Texture swizzle stores have their own gap. `assign()` in `slang-lower-to-ir.cpp`
 
 **A last `### AFTER <pass>` dump does not mean that pass finished.** `SLANG_PASS` wraps each pass in `PassHooksRAII` (`source/slang/slang-pass-wrapper.h`), whose destructor runs `postPassHooks`, including the `-dump-ir` "AFTER" dump. When a pass throws (e.g. a `SLANG_RELEASE_ASSERT` InternalError) that dump still prints during unwinding, showing the PARTIALLY transformed IR, with no "BEFORE <next pass>" after it. Confirm with `-dump-ir-before <next pass>`, which prints nothing if X threw; the partial IR shows the half-rewritten state at the throw. Triage of #13948 placed its crash inside `lowerBufferElementTypeToStorageType` this way; root cause on [[wiki/concepts/slang-compiler-ir-type-legalization.md]] ([printed during unwind](../learnings/1792961894220-dump-ir-after-pass-can-be-printed-during-exception.md)).
 
-**Source learnings (26):**
+## When dumps can't see the crash: differential variants
+
+**A differential repro must remove each reported trigger independently.** When a crash is reported as "feature X combined with feature Y", run a differential that removes X entirely, not just Y. On #15165 (lambda captures interface-typed value → SEGV) the issue title and reporter framed the trigger as *capture*; the differential `let fn = (int x) => getShape(1).area() + x;` (existential opened inside the lambda body, NO capture) crashed identically — the real trigger is existential-opening inside any lambda body, which changes the fix framing to scope isolation in `visitLambdaExpr`, not capture-field synthesis. The shared crash-triage kit (`-no-codegen` → crash is post-checker, `-dump-ir` zero headers → inside `generateIR`, `LD_PRELOAD` `__cxa_throw`/SIGSEGV backtrace + addr2line on the Debug `.dwarf`) worked end-to-end here on Linux ([differential repros must remove each trigger independently — capture was not the cause on slang#15165](../learnings/1797317416389-differential-repros-must-remove-each-trigger-indep.md)).
+
+**Crashes inside `generateIR` defeat `-dump-ir` entirely.** `applySparseConditionalConstantPropagation` (and constructSSA/simplifyCFG) run INLINE at the end of IR generation (`slang-lower-to-ir.cpp:16405-16411`), before any pass-wrapper pass — so when the crash fires there, `-dump-ir` dies mid-buffer and produces an EMPTY file (`stdbuf -o0` doesn't help; slangc writes through its own buffered path), and `-dump-ir-before <pass>` can't reach the bad state either. Don't fight the dump: use discriminating source variants — minimal pairs that toggle one construct at a time (e.g. parameterless `catch` vs `catch (e : T)`) — and verify which variant flips crash↔success; that plus direct producer/consumer code reading pins the mechanism (#15172, 2026-12-15). Bonus archaeology: gitignored `*.actual` leftovers under tests/ record asserts from since-deleted tests (e.g. `catch-all-direct-throw.slang.actual` showing `sccp.cpp(1289): param` from Aug 5) — proof a bug was hit before its first filed report ([IR-pass crashes inside generateIR: -dump-ir yields nothing — use discriminating variants](../learnings/1797317763672-ir-pass-crashes-inside-generateir-dump-ir-yields-n.md)).
+
+**Source learnings (28):**
 - [ParseModifiers on a decl whose name can be a bareword keyword breaks previously-valid code](../learnings/1787558855449-parsemodifiers-on-a-decl-whose-name-can-be-a-barew.md) — bracket-only attributes
 - [legalizeDefUse hoist init: poison stores elided](../learnings/1794815966129-slang-legalizedefuse-hoist-init-poison-stores-get-.md) — use LoadFromUninitializedMemory; peephole keeps it
 - [ByteAddressBuffer.Load of struct with empty/zero-size field emits Load<void>](../learnings/1787580105549-byteaddressbuffer-load-of-struct-with-empty-zero-s.md) — size-0 skip
@@ -97,3 +105,5 @@ Texture swizzle stores have their own gap. `assign()` in `slang-lower-to-ir.cpp`
 - [Coverage drill: log each defensive branch to a file, run the full suite](../learnings/1792692531156-coverage-drill-log-each-defensive-branch-to-a-file.md) — 4 of 8 guards unhit
 - [-dump-ir "AFTER <pass>" can be printed during exception unwind — the crash may be INSIDE that pass](../learnings/1792961894220-dump-ir-after-pass-can-be-printed-during-exception.md) — `PassHooksRAII`
 - [corroborates the fresh-worktree `git -c protocol.file.allow=always submodule update` fix](../learnings/1793331730063-glsl-extension-tracking-regression-tests-can-pass-.md)
+- [differential repros must remove each trigger independently — capture was not the cause on slang#15165](../learnings/1797317416389-differential-repros-must-remove-each-trigger-indep.md) — real trigger: existential-opening inside any lambda body
+- [IR-pass crashes inside generateIR: -dump-ir yields nothing — use discriminating variants](../learnings/1797317763672-ir-pass-crashes-inside-generateir-dump-ir-yields-n.md) — inline SCCP/constructSSA/simplifyCFG before any pass-wrapper pass (#15172)

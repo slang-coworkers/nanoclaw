@@ -3,7 +3,7 @@ title: "Slang Compiler: C/COM API Ownership & Front-End Guard/Cast Bugs"
 type: concept
 group: slang-grab-bag
 tags: [com-api, loadmodule, ownership, ffi, borrowed-pointer, slang_shutdown, host-vm, PathInfo, uninitialized, interpret, autodiff, aarch64, front-end, DeclRef, CallableDecl, PropertyDecl, lexer, utf8, preprocessor, immutable-location, opaque-type, MakeVectorFromScalar, positional-accessor, defer, parser-scope, thread_local, AppendBufferWriter, exit-time-destructors]
-source_count: 22
+source_count: 23
 ---
 
 # Slang Compiler: C/COM API Ownership & Front-End Guard/Cast Bugs
@@ -24,6 +24,7 @@ This page covers the C/COM API's ownership conventions and threading contract, a
 - Adding/splitting a `ParamPassingMode`: grep every raw `hasModifier<Out|InOut|Ref|Const>` read and route it through `getParamPassingMode` (mesh outputs excepted).
 - Verify how the builder emits an IR op before trusting a FIDDLE positional accessor (`MakeVectorFromScalar`: the scalar is `getOperand(0)`).
 - `defer <bare-decl>;` leaks scope because the parser opens none; fix it in the parser.
+- `keepAliveUntilHere` markers are positional death points, but `computeDeathPoints` treats them as plain liveness-extending uses (#15174): with `eliminateMultiLevelBreak`'s shared dispatch edges, a class local with a second marker downstream has its `__deinit` release migrate past defer-body copies. The bug layer is death-point computation, not defer lowering.
 
 ## Slang C/COM API Has TWO Ownership Conventions — `loadModule` Returns a BORROWED Pointer
 
@@ -83,7 +84,11 @@ When a `ParamPassingMode` is added or split (e.g. `RefWriteOnly` for `__ref_writ
 
 `Parser::ParseDeferStatement()` calls `ParseStatement()` without `pushScopeAndSetParent()`, so `defer uint i = 1;` leaks `i` into the enclosing scope (lookup resolves it, suppressing E30015); IR lowering puts the `IRVar` in the defer block, which `lowerDefer` relocates to scope-exit, so an earlier reference derefs a stale value → segfault. `if(c) uint i=1;`/`while` bodies leak identically but only `defer` crashes (the relocation). Fix: open a nested scope in the parser (mirror `parseBlockStatement`); the working block form `defer { uint i=1; }` is the proof ([defer bare decl leaks scope](../learnings/1785345383314-slang-defer-bare-non-block-decl-leaks-scope-ir-low.md)).
 
-**Source learnings (22):**
+## defer vs class-local deinit ordering: keepAliveUntilHere is positional, but the ownership pass treats it as a plain use (#15174)
+
+A class local's `__deinit` release point is emitted as a SYNTHETIC defer body (`keepLocalVarAliveUntilScopeEnd`, slang-lower-to-ir.cpp:3651), so it unwinds LIFO with user defers; `lowerDefer` places the `keepAliveUntilHere` markers correctly. The bug layer is `insertExplicitOwnership`'s `computeDeathPoints` (slang-ir-explicit-ownership.cpp:761): it treats the marker as a plain liveness-extending use (:1031), not a positional death point. `eliminateMultiLevelBreak` (slang-emit.cpp:2920) runs BEFORE ownership (:2965) and routes labeled multi-loop breaks through dispatch blocks shared with the normal-exit path, so a local with a second marker downstream stays "live" and its release migrates to a dead dispatch edge — landing after defer-body copies. The diagnostic asymmetry that isolates the fault to death-point computation rather than defer lowering: a local whose ONLY marker is on that path (the inner loop's variable) is released in-block correctly, while the outer local with two markers is not. The decisive experiment is IR dumps with `-dump-ir-after lowerDefer / eliminateMultiLevelBreak / insertExplicitOwnership` ([defer vs class-local deinit ordering: keepAliveUntilHere markers positional but treated as plain uses](../learnings/1797317778447-slang-defer-vs-class-local-deinit-ordering-keepali.md)).
+
+**Source learnings (23):**
 - [ComponentType::specialize code needs its own SLANG_AST_BUILDER_RAII](../learnings/1792060186315-slang-new-front-end-code-reached-from-componenttyp.md) — null thread_local builder; `std::thread` unit test
 - [Null-AST-builder repros need a GENERIC struct](../learnings/1792061760327-null-ast-builder-repros-need-a-generic-struct-non-.md) — non-generic DirectDeclRef is a false negative
 - [Thread-local append buffer must be keyed by writer](../learnings/1792583953497-thread-local-append-buffer-must-be-keyed-by-writer.md) — nested begin/end legal; Release SLANG_ASSERT is UB
@@ -106,3 +111,4 @@ When a `ParamPassingMode` is added or split (e.g. `RefWriteOnly` for `__ref_writ
 - [MakeVectorFromScalar scalar is getOperand(0)](../learnings/1785335653192-makevectorfromscalar-scalar-is-getoperand-0-not-ge.md) — verify the builder; splat repro
 - [ParamPassingMode change: grep every Out/InOut/Ref read](../learnings/1791611645970-changing-a-parampassingmode-grep-every-direct-out-.md) — validateEntryPoint 4 sites; mesh → `In`
 - [#12266 `defer <bare-decl>;` leaks scope](../learnings/1785345383314-slang-defer-bare-non-block-decl-leaks-scope-ir-low.md) — parser opens no scope; only defer crashes
+- [defer vs class-local deinit ordering: keepAliveUntilHere markers are positional but treated as plain uses by computeDeathPoints (#15174)](../learnings/1797317778447-slang-defer-vs-class-local-deinit-ordering-keepali.md) — release migrates to a dead dispatch edge past defer bodies; one-marker vs two-marker asymmetry diagnoses it

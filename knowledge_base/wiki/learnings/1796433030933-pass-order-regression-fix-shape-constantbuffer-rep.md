@@ -3,6 +3,7 @@ title: "Pass-order regression fix shape + ConstantBuffer repro test trap (#14872
 type: learning
 topic: verification
 source: learnings/1796433030933-pass-order-regression-fix-shape-constantbuffer-rep.md
+superseded_by: 1797322366961-postmortem-slang-14872-superseded-by-pr-15154
 ---
 
 # Pass-order regression fix shape + ConstantBuffer repro test trap (#14872)

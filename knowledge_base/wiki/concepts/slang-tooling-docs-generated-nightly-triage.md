@@ -3,7 +3,7 @@ title: "docs/generated nightly agentic suite: harness-rule fallout, building the
 type: concept
 group: slang-tooling
 tags: [slang-test, docs-generated, nightly, agentic-tests, exit-code, filecheck, triage, spirv-validation]
-source_count: 21
+source_count: 22
 ---
 
 ## TL;DR
@@ -46,6 +46,7 @@ source_count: 21
 - **A fixture sweep must also fix the generator prompts**, or regeneration brings the failures
   back (see the generated-docs page).
 - **A Nightly Coverage red can be the sibling Pages size budget**, not code.
+- **check-doc-gaps.yml covers only TWO doc trees** — `docs/generated/design/` and `docs/language-reference/` (`_GAP_TREES`) — so `docs/user-guide/`, `target-compatibility.md` and `wave-intrinsics.md` go stale with no checker. Gap reports are advisory by design, and PR path filters mean compiler-only PRs never run the workflow.
 - **Generated-doc regeneration must be the PR's LAST commit** — run the anchor/freshness
   regeneration AFTER the final source edit and record `mark-fresh` against that exact commit;
   the `_meta` freshness lint cannot catch intermediate-commit staleness, so only ordering
@@ -293,7 +294,11 @@ on its comment step ("at least one email address must be verified"). Stale
 `gh-readonly-queue/master` refs from months past (pr-10303, pr-10321, pr-12968) linger with old
 failing checks — only treat refs with recent check-run timestamps as live.
 
-**Source learnings (21):**
+## check-doc-gaps.yml Scope: Only Two Doc Trees
+
+Answering "why didn't check-doc-gaps catch this doc gap?": the gap machinery covers exactly TWO doc trees — `docs/generated/design/` and `docs/language-reference/` — hardcoded in `_GAP_TREES` (`docs/generated/tests/_meta/regenerate.py:4946-4959`, asserted by the driver selftest). `docs/user-guide/`, `docs/target-compatibility.md`, and `docs/wave-intrinsics.md` are entirely uncovered, so feature-support claims there go stale with no checker (live case: #15068, four stale wave-intrinsic/SV_ClipDistance rows, Dec 2026). The hard gate is structural lint only — gap reports are advisory by design (blocking would pressure authors into hand-editing generated docs) — and the PR path filters (`check-doc-gaps.yml:38-41`) mean compiler-only PRs never run the workflow at all; gap data comes from the agentic-tests nightly. Expansion sketch given on-issue (#15068): a third `_GAP_TREES` entry + test-bundle doc_ref anchors + a report step — an advisory human-triage queue, not a PR gate. The language-reference tree resolves against the shader-slang/spec checkout (`LANG_REF_PREFIX`, `regenerate.py:112`) ([check-doc-gaps.yml scope: only two doc trees](../learnings/1797286343624-check-doc-gaps-yml-scope-only-two-doc-trees-user-g.md)).
+
+**Source learnings (22):**
 - [#14846 (12-11/12-12) breaks docs link-validation before Nightly Slang Test suite runs; also MDL parse 1.98x](../learnings/1797062862510-14846-12-11-12-12-breaks-docs-link-validation-befo.md) — exit-1 at the link-validation step means 0 FAILED lines ≠ fixed; MDL regression real (1.98x); job-logs API needs --allow-escape-sequences.
 - [slang-test exit-code rule (#14269) staled 80 nightly-only docs/generated fixtures](../learnings/1793866079028-slang-test-exit-code-rule-14269-staled-80-nightly-.md) — PR sweep covered `tests/` only; triage by FAILED set vs previous green nightly; Nightly Coverage Pages budget red
 - [Release-regression fixture lists for docs/generated nightlies include expected-failure rows — diff against FAILED lines](../learnings/1793866800949-release-regression-fixture-lists-for-docs-generate.md) — 89 messages vs 80 FAILED; `gh pr view --json files` caps at 100
@@ -315,3 +320,4 @@ failing checks — only treat refs with recent check-run timestamps as live.
 - [docs/generated/tests is a second slang-test gather root — nightly breaks on tests/-scope rule flips (#14853)](../learnings/1796366212206-docs-generated-tests-is-a-second-slang-test-gather.md) — 151 gathered files with old-format lines; gather suffix list trims scan hits; colon-attached args (`:-cpu`) need `[:space:]:`-admitting patterns; fix `_meta` prompts too
 - [A clean regular-suite run proves nothing about other gather roots — enumerate every workflow that invokes the tool](../learnings/1796374686335-a-clean-regular-suite-run-proves-nothing-about-oth.md) — `grep -rn <tool> .github/workflows/`; green suite A ≠ suite B's gather root; never judge a "Bug" finding from a truncated attachment
 - [Nightly fixture failures: "result code = N" alone in actual-output = compile failure, not stale fixture](../learnings/1796372384930-nightly-fixture-failures-result-code-n-alone-in-ac.md) — #14809 broke GLSL/SPIR-V with green CPU-only PR CI; shape drift shows emitted code; job-logs API fails on agentic-tests logs, use `--log-failed`
+- [check-doc-gaps.yml scope: only two doc trees; user-guide and target docs uncovered](../learnings/1797286343624-check-doc-gaps-yml-scope-only-two-doc-trees-user-g.md) — `_GAP_TREES` covers design/ + language-reference/ only; reports advisory by design; #15068 expansion sketch
