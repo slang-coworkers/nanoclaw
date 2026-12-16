@@ -60,7 +60,7 @@ describe('decide.sh', () => {
       answers: { stand_down: { type: 'noul', noul: 0.96 }, route: { type: 'refusal' } },
       usage: { cost: 0 },
     };
-    const r = run({ ...SHADOW, FAKE_REPLY: JSON.stringify(reply) }, ['intake', 'dispatched']);
+    const r = run({ ...SHADOW, FAKE_REPLY: JSON.stringify(reply) }, ['intake', 'dispatched', 'owner/repo#12']);
     expect(JSON.parse(fs.readFileSync(sent, 'utf-8'))).toEqual({ ...REQUEST, model: 'openai/gpt-6-luna-decisions' });
     expect(r.out).toMatchObject({
       answered: true,
@@ -70,7 +70,13 @@ describe('decide.sh', () => {
       error: null,
     });
     expect(logLines()).toEqual([
-      expect.objectContaining({ workflow: 'intake', mode: 'shadow', answered: true, current: 'dispatched' }),
+      expect.objectContaining({
+        workflow: 'intake',
+        mode: 'shadow',
+        answered: true,
+        current: 'dispatched',
+        ref: 'owner/repo#12',
+      }),
     ]);
   });
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Ask the group's decision model typed questions about a state, for hooks and skills.
 #
-#   decide.sh <workflow> [<current outcome>] < request.json
+#   decide.sh <workflow> [<current outcome>] [<ref>] < request.json
 #
 # request.json is {"state": <text or object>, "questions": {<key>: {type, instructions, criteria?}}}
 # as OpenRouter's /api/v1/decisions takes it; this script adds the model
@@ -13,11 +13,13 @@
 # Fail closed: off, no model, a transport or API error, or a malformed reply is
 # "answered": false, and a question the model refused is listed in "refused",
 # never read as "no". Callers act on nothing yet: NANOCLAW_DECISIONS=shadow only
-# records each call, with the caller's current outcome, in decisions.jsonl next
-# to workflow-state.json, for scripts/decisions-report.ts to compare.
+# records each call, with the caller's current outcome and a ref naming what was
+# judged (e.g. "owner/repo#12 src/a.ts:40"), in decisions.jsonl next to
+# workflow-state.json, for scripts/decisions-report.ts to compare.
 set -u
 WORKFLOW="${1:-unnamed}"
 CURRENT="${2:-}"
+REF="${3:-}"
 MODE="${NANOCLAW_DECISIONS:-off}"
 MODEL="${NANOCLAW_DECISION_MODEL:-}"
 STATE_FILE="${WORKFLOW_STATE_FILE:-/workspace/.claude/workflow-state.json}"
@@ -53,6 +55,7 @@ OUT=$(jq -c --arg m "$MODEL" --argjson ms "$LATENCY" '
   '{answered: false, model: $m, answers: {}, refused: [], error: "reply is not JSON", latency_ms: $ms}')
 
 mkdir -p "$(dirname "$LOG")" 2>/dev/null
-jq -c --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg w "$WORKFLOW" --arg c "$CURRENT" --arg mode "$MODE" \
-  '{at: $at, workflow: $w, mode: $mode} + . + (if $c == "" then {} else {current: $c} end)' <<< "$OUT" >> "$LOG" 2>/dev/null || true
+jq -c --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg w "$WORKFLOW" --arg c "$CURRENT" --arg r "$REF" --arg mode "$MODE" \
+  '{at: $at, workflow: $w, mode: $mode} + . + (if $c == "" then {} else {current: $c} end) + (if $r == "" then {} else {ref: $r} end)' \
+  <<< "$OUT" >> "$LOG" 2>/dev/null || true
 echo "$OUT"
