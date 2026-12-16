@@ -99,4 +99,3 @@ slangpy-reviewer:
   workflows:
     - slangpy-pr-review
   required_critique_stages: [CODE_REVIEW, OUTPUT_REVIEW]
-
