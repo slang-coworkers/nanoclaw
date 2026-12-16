@@ -117,13 +117,13 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers** 
 
    In GitHub-review mode the whole review has a 2-hour budget, counted from the start of this session's Reviewer A (time spent waiting on a sibling session's run does not count): wait on A, then on C, only with the time left. A reviewer still running at the budget is incomplete; continue with what is ready. Incremental rounds review a small diff and usually finish well inside it.
 
-   A reviewer whose final `wait-run.sh` exit is nonzero has no usable output — do not read `final-review.md` / `clarity-review.md` from it; record it as failed in the result block. Inbound messages that arrive while you wait: substantive (new patch, abort) → respond; status-only → ignore (chain-reporting quietness rule).
+   A reviewer whose final `wait-run.sh` exit is nonzero has no usable output — do not read `final-review.md` / `clarity-review.md` from it; record it as failed in the report. Inbound messages that arrive while you wait: substantive (new patch, abort) → respond; status-only → ignore (chain-reporting quietness rule).
 
 5. **Merge + report** {#report} — Once `wait-run.sh` has returned 0 for every detached reviewer (or failed as above) and Devin has finished or been skipped, call `slang-pr-review-runner`'s summarizer on `run_dir_A`. It returns severity counts, per-subagent cost, and a drift signal (must be 0 — nonzero = a non-COMMENT bot review was submitted). Reviewer C must also be drift-free: confirm `<run_dir_C>/tool-uses.jsonl` contains no GitHub-write tool call (no `gh api … --method POST/PUT`).
 
    **Settle findings before the verdict.** A Devin Bug is an open bug until you disprove it with evidence: a test, a repro, or a code citation that shows it cannot happen. If `devin-flags.md` gives a Bug's title and location without its text, run `devin-fetch` once more; if the text is still missing, keep the Bug open under its title and location. Never merge it into another finding by guess. From round 2, mark each finding the previous round left open (in GitHub-review mode, the state file's `open` list) as closed (with the evidence) or open. Rounds 3 and 4 check only those findings and the diff since the last round.
 
-   **Build one combined report — all three reviews WHOLE, verbatim** — so the fixer gets every finding in a single file, plus a machine-readable result block at the end so the **PR-approver can parse a verdict without re-reading prose**. Concatenate in order, each section the full file contents (or an explicit `_skipped: <reason>_` line if that reviewer didn't run), then append one ` ```json ` result block:
+   **Build one combined report — all three reviews WHOLE, verbatim** — so the fixer gets every finding in a single file. Concatenate in order, each section the full file contents (or an explicit `_skipped: <reason>_` line if that reviewer didn't run):
 
    ```bash
    COMBINED="<run_dir_A>/combined-review.md"
@@ -141,25 +141,10 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers** 
      echo "## Reviewer C — Clarity"
      echo
      cat "<run_dir_C>/clarity-review.md" 2>/dev/null || echo "_skipped: clarity skills absent in checkout_"
-     echo
-     echo "## Result (machine-readable)"
-     echo
-     echo '```json'
-     echo "$RESULT_JSON"
-     echo '```'
    } > "$COMBINED"
    ```
 
-   `$RESULT_JSON` is a single object the PR-approver consumes (its `commit_match` clause + verdict parse key on it). Build it from the summarizer + the runner's diff-integrity marker — never hand-guess the fields:
-
-   ```json
-   {"verdict":"<APPROVE|APPROVE_WITH_NITS|REQUEST_CHANGES>","bugs":<N>,"gaps":<N>,"questions":<N>,"diff_hash":"<run_dir_A integrity marker: the reviewed diff/patch hash>","reviewers_complete":<true|false>}
-   ```
-
-   - `verdict` — the same verdict as the `[Review Verdict]` message below. Report formats → **Verdict vocabulary** and the rule *Review against the maintainers' ask and the repository's rules* set it from the bugs and gaps of A, B, C and every subagent, never from the round number.
-   - `bugs`/`gaps`/`questions` — Reviewer A's severity counts from the summarizer (🔴 bugs, 🟡 gaps, questions).
-   - `diff_hash` — the diff-integrity marker the runner recorded for what it actually reviewed (`pr` mode: the head diff hash; `patch` mode: the patch hash).
-   - `reviewers_complete` — `true` only if every dispatched reviewer finished (`wait-run.sh` exit 0) and drift==0; `false` if any errored, timed out, died (`wait-run.sh` 124 after the last call, or 125), or drift was nonzero.
+   The verdict in the `[Review Verdict]` message below follows Report formats → **Verdict vocabulary** and the rule *Review against the maintainers' ask and the repository's rules*: it comes from the bugs and gaps of A, B, C and every subagent, never from the round number.
 
    **Route the combined report by the request mode**, read from **the tasking message that started this review** (it arrived via `send_message` and is in your context — do not read any file). One live shape plus patch/branch:
 
@@ -177,7 +162,7 @@ Use when asked to review a Slang PR, branch, or patch. Runs **three reviewers** 
    ```
 
    Notes:
-   - `combined-review.md` (with its embedded ` ```json ` result) is what the fixer and the parent receive — one artifact, everyone sees the same whole report.
+   - `combined-review.md` is what the fixer and the parent receive — one artifact, everyone sees the same whole report.
 
 6. **Post review back to GitHub (authorized only)** {#post-review-to-github} — only when **the tasking message that started this review** (in your context — do not read any file) carries the `<github-post-authorized />` marker (emitted by the orchestrator's `slang-github-webhook` skill for an `@nv-slang-bot` mention or a reviewable PR); else a no-op. That same message carries the `REPO=<owner>/<name>` and `PR=<number>` lines — read the two values from it.
 
