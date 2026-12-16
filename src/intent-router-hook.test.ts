@@ -277,7 +277,9 @@ describe('intent-router.sh shadow decision', () => {
     expect(ask.model).toBe('openai/gpt-6-luna-decisions');
     expect(ask.state).toBe('please fix the null check in the router');
     expect(ask.questions.route.type).toBe('choice');
-    expect(ask.questions.route.instructions).toContain('→ the /plan workflow');
+    // Routes are named by role: a typed-choice model reads "/plan" literally and finds no such option.
+    expect(ask.questions.route.instructions).toContain('the PR review workflow if there is one');
+    expect(ask.questions.route.instructions).not.toContain('/plan');
     expect(ask.questions.route.criteria).toEqual({
       none: expect.any(String),
       plan: 'Any text deliverable',
