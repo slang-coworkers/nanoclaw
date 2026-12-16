@@ -1,7 +1,7 @@
 import type { Migration } from './index.js';
 
 /**
- * Parked reviewable PRs for the host-side CI gate (APPROVER_CI_GATE).
+ * Parked reviewable PRs for the host-side CI gate (REVIEW_QUIET_GATE).
  *
  * When the gate is on, a reviewable `pull_request` event (ready_for_review /
  * opened / synchronize, non-draft) does NOT immediately mint an approver

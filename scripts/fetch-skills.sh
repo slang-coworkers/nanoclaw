@@ -50,6 +50,19 @@ replace_skill_dir() {
   rm -rf "$old"
 }
 
+# Mark every file under $1 that starts with a shebang executable. `gh skill
+# install` writes each file without the exec bit, so a skill script that runs a
+# sibling directly ("$SCRIPT_DIR/cleanup.sh") fails with Permission denied, and
+# the agent works around it by hand. A skill that is already current gets the
+# same repair, which changes only modes, never bytes a running script reads.
+mark_scripts_executable() {
+  local f
+  while IFS= read -r -d '' f; do
+    [ "$(head -c 2 "$f")" = '#!' ] && chmod +x "$f"
+  done < <(find "$1" -type f ! -perm -u+x -print0)
+  return 0
+}
+
 fail_skill() {
   echo "  ✗ $1"
   FAILED=$((FAILED + 1))
@@ -224,6 +237,7 @@ for skill in $(jq -r 'keys[]' "$MANIFEST"); do
     upstream_sha="$api_out"
     if [ -n "$upstream_sha" ] && [ "$cached_sha" = "$upstream_sha" ]; then
       echo "  skip $skill (already at $ref @ ${upstream_sha:0:8})"
+      mark_scripts_executable "$SKILLS_DIR/$skill"
       SKIPPED=$((SKIPPED + 1))
       continue
     elif [ -z "$upstream_sha" ]; then
@@ -272,6 +286,7 @@ for skill in $(jq -r 'keys[]' "$MANIFEST"); do
     fail_skill "$skill: gh reported the install but wrote no $skill/SKILL.md"
     printf '%s\n' "$output" | sed 's/^/    | /'
   elif [ $installed -eq 1 ]; then
+    mark_scripts_executable "$stage/$skill"
     replace_skill_dir "$stage/$skill" "$SKILLS_DIR/$skill"
     FETCHED=$((FETCHED + 1))
   else
