@@ -159,4 +159,3 @@ slang-discord:
   # factual accuracy, citations, continuation hygiene from the artifacts
   # themselves. OUTPUT_REVIEW subsumes the legacy ANSWER_REVIEW stage.
   required_critique_stages: [OUTPUT_REVIEW]
-
