@@ -176,6 +176,58 @@ class DiscoveryTests(Base):
         )
         self.assertIn("never publish", text)
 
+    def test_watch_only_wording_follows_reply_group_dir(self) -> None:
+        # No replyGroupDir: a watch-only install (stage A shadow). The line
+        # says never publish and the request is live-watch-only.
+        set_todos(self.env.routes, [todo(1, 11)])
+        self.intake().poll_once()
+        text, _ = self.env.sent[0]
+        self.assertIn("Live request (watch-only: never publish) from", text)
+        req = json.loads((self.env.jobs_dir / "p7-i5-n11" / "request.json").read_text())
+        self.assertEqual(req["mode"], "live-watch-only")
+
+    def test_watch_only_message_is_unchanged(self) -> None:
+        # Stage A shadow (no replyGroupDir): the whole injected line, for an
+        # issue and an MR request, is exactly what intake sent before the
+        # publishing wording existed. Only the injection token varies.
+        set_todos(
+            self.env.routes, [todo(1, 11), todo(2, 30, kind="MergeRequest", iid=8)]
+        )
+        self.intake().poll_once()
+        texts = sorted(text for text, _ in self.env.sent)
+        expected = {
+            "p7-i5-n11": "issue #5",
+            "p7-m8-n30": "merge request !8",
+        }
+        self.assertEqual(len(texts), 2)
+        for text in texts:
+            head, _, token = text.rpartition("\n")
+            self.assertRegex(token, r"^khr-injection: [0-9a-f]{32}$")
+            job = head.split("\n", 1)[0].removeprefix("/khr-implement job=")
+            self.assertIn(job, expected)
+            self.assertEqual(
+                head,
+                f"/khr-implement job={job}\n\n"
+                f"Live request (watch-only: never publish) from @alice on project 7 "
+                f"{expected[job]}.\n"
+                f"The request is in /workspace/agent/jobs/{job}/request.json.",
+            )
+
+    def test_publishing_install_does_not_say_watch_only(self) -> None:
+        # replyGroupDir set: khr-publisher publishes this install's jobs, so
+        # the worker must hand its package off (khr-implement step 9).
+        publisher = self.env.dir / "publisher"
+        publisher.mkdir()
+        self.env.config_doc["replyGroupDir"] = str(publisher)
+        set_todos(self.env.routes, [todo(1, 11)])
+        self.intake().poll_once()
+        text, _ = self.env.sent[0]
+        self.assertIn("Live request from", text)
+        self.assertNotIn("watch-only", text)
+        self.assertNotIn("never publish", text)
+        req = json.loads((self.env.jobs_dir / "p7-i5-n11" / "request.json").read_text())
+        self.assertEqual(req["mode"], "live")
+
     def test_only_get_requests_and_no_todo_writes(self) -> None:
         set_todos(self.env.routes, self.todos())
         self.intake().poll_once()

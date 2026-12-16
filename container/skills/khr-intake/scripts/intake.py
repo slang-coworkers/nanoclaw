@@ -542,6 +542,14 @@ def socket_sender(sock_path: Path) -> Sender:
     return send
 
 
+# request.json "mode". A watch-only install (no replyGroupDir, stage A shadow)
+# tells the worker never to publish. An install with khr-publisher
+# (replyGroupDir set) must not: the worker hands the package off (khr-implement
+# step 9), and the publisher's own checks and the gateway decide what is written.
+WATCH_ONLY_MODE = "live-watch-only"
+LIVE_MODE = "live"
+
+
 @dataclass
 class Request:
     """A request that passed every rule, ready to stage."""
@@ -561,6 +569,10 @@ class Request:
     job: str = ""
     thread: str = ""
     injection_id: str = ""
+    # True when khr-publisher publishes this install's jobs (``replyGroupDir``
+    # is set). Only then may the job hand off a package; without it the
+    # request is watch-only, as in stage A shadow.
+    publishing: bool = False
     files: dict[str, str] = field(default_factory=dict)
 
     def finish(self) -> None:
@@ -589,7 +601,7 @@ class Request:
             "command": self.command,
             "model": None,
             "preceding_text": self.preceding_text,
-            "mode": "live-watch-only",
+            "mode": LIVE_MODE if self.publishing else WATCH_ONLY_MODE,
             # What verify_source.py re-checks at execution time.
             "fingerprint": {
                 "gitlab_url": self.gitlab_url,
@@ -616,9 +628,14 @@ class Request:
             if self.kind == "issue"
             else f"merge request !{self.cand.noteable_iid}"
         )
+        label = (
+            "Live request"
+            if self.publishing
+            else "Live request (watch-only: never publish)"
+        )
         return (
             f"/khr-implement job={self.job}\n\n"
-            f"Live request (watch-only: never publish) from "
+            f"{label} from "
             f"@{self.note['author'].get('username')} on project {self.cand.project_id} "
             f"{where}.\n"
             f"The request is in /workspace/agent/jobs/{self.job}/request.json.\n"
@@ -1548,6 +1565,7 @@ class Intake:
             body_sha256=hashlib.sha256(body.encode("utf-8")).hexdigest(),
             gitlab_url=self.config.gitlab_url,
             account=self.config.account,
+            publishing=self.config.reply_group_dir is not None,
         )
 
     # -- stage + inject + confirm --
