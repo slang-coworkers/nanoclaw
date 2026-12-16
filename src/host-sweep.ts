@@ -194,6 +194,16 @@ export function startHostSweep(): void {
           log.error('Worktree GC coverage pass failed', { err });
         }
       },
+      // Release parked reviewable PRs whose quiet period has elapsed (see
+      // src/modules/pending-reviewable/store.ts). Central scan, once per tick.
+      'singleton:quiet-reviewables': async () => {
+        try {
+          const { releaseQuietReviewables } = await import('./webhook-github.js');
+          await releaseQuietReviewables();
+        } catch (err) {
+          log.error('Quiet reviewable release failed', { err });
+        }
+      },
       // Daily cost-ledger vs gateway drift check (opt-in, NANOCLAW_COST_DRIFT_CHECK).
       // Only decides whether a run is due; the run is detached and single-flight,
       // so it never holds a tick open. Read-only against every DB.
@@ -265,6 +275,7 @@ async function sweep(): Promise<void> {
   tickQueue.add('singleton:cost-drift-check');
   tickQueue.add('singleton:closed-session-mail');
   tickQueue.add('singleton:worktree-gc-coverage');
+  tickQueue.add('singleton:quiet-reviewables');
   tickQueue.add('singleton:orphan-containers');
 
   // The tick ends — and the next one is armed — only after everything this

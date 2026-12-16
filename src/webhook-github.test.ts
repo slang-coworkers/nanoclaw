@@ -65,7 +65,6 @@ describe('deliverGitHubMention — owner_instance routing', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({
       getDb: () => ({
@@ -128,7 +127,6 @@ describe('deliverGitHubMention — owner_instance routing', () => {
       INSTANCE_SLUG: 'prod',
       INTERNAL_REGISTER_SECRET: SECRET,
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({
       getDb: () => ({
@@ -191,7 +189,6 @@ describe('deliverGitHubMention — owner_instance routing', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({
       getDb: () => ({
@@ -262,7 +259,6 @@ describe('deliverGitHubMention — owner_instance routing', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({
       getDb: () => ({ get: async () => undefined }), // no mapping row
@@ -334,7 +330,6 @@ describe('deliverGitHubMention — owner_instance routing', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({
       getDb: () => ({ get: async () => undefined }), // no mapping row
@@ -399,7 +394,6 @@ describe('deliverGitHubMention — owner_instance routing', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({
       getDb: () => ({ get: async () => undefined }),
@@ -458,7 +452,6 @@ describe('deliverGitHubMention — owner_instance routing', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({
       getDb: () => ({ get: async () => undefined }),
@@ -517,7 +510,6 @@ describe('deliverGitHubPrEvent — review/CI routing (no orchestrator fallback)'
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({
       getDb: () => ({
@@ -577,10 +569,9 @@ describe('deliverGitHubPrEvent — review/CI routing (no orchestrator fallback)'
   });
 
   it('GCs the CI-gate park slot when the PR reaches a terminal state', async () => {
-    // A parked reviewable row is released only by a later check_suite=success
-    // for its head — which a merged/closed PR never emits — so without this GC
-    // the row is immortal. Prod 2026-08-05: 112 parked, 74 of them for PRs that
-    // had already finished. The table only ever grew.
+    // A merged or closed PR needs no review, and a released row is kept to
+    // order later events, so without this GC the table only grows. Prod
+    // 2026-08-05: 112 parked, 74 of them for PRs that had already finished.
     const deleted: Array<{ repo: string; pr: number }> = [];
     vi.doMock('./config.js', () => ({
       INSTANCE_FORWARD_TARGETS: {},
@@ -590,7 +581,6 @@ describe('deliverGitHubPrEvent — review/CI routing (no orchestrator fallback)'
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: true,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./modules/pending-reviewable/store.js', () => ({
       parkReviewable: async () => undefined,
@@ -654,7 +644,6 @@ describe('deliverGitHubPrEvent — review/CI routing (no orchestrator fallback)'
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: true,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./modules/pending-reviewable/store.js', () => ({
       parkReviewable: async () => undefined,
@@ -721,7 +710,6 @@ describe('deliverGitHubPrEvent — review/CI routing (no orchestrator fallback)'
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./modules/approval-ledger/store.js', () => ({
       getDecisionSessionsForPr: async () => [
@@ -791,7 +779,6 @@ describe('deliverGitHubPrEvent — review/CI routing (no orchestrator fallback)'
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./modules/approval-ledger/store.js', () => ({
       getDecisionSessionsForPr: () => [
@@ -856,7 +843,6 @@ describe('deliverGitHubPrEvent — review/CI routing (no orchestrator fallback)'
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({
       getDb: () => ({
@@ -921,7 +907,6 @@ describe('deliverGitHubPrEvent — review/CI routing (no orchestrator fallback)'
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({
       getDb: () => ({ get: async () => undefined }), // no mapping row
@@ -980,7 +965,6 @@ describe('deliverGitHubIssueOpened', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({
       getDb: () => ({ get: async () => undefined }),
@@ -1042,7 +1026,6 @@ describe('deliverGitHubIssueOpened', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     // No existing session on this thread → deliverToAgentGroup takes the
     // mint branch (mintOrchestratorSession), which is the one place origin
@@ -1119,7 +1102,6 @@ describe('deliverGitHubIssueOpened', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({
       getDb: () => ({
@@ -1180,7 +1162,6 @@ describe('deliverGitHubIssueOpened', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({ getDb: () => ({}) }));
     vi.doMock('./db/sessions.js', () => ({
@@ -1240,7 +1221,6 @@ describe('deliverGitHubIssueOpened', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({ getDb: () => ({}) }));
     vi.doMock('./db/sessions.js', () => ({
@@ -1295,7 +1275,6 @@ describe('deliverGitHubIssueOpened', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({ getDb: () => ({}) }));
     vi.doMock('./db/sessions.js', () => ({
@@ -1354,7 +1333,6 @@ describe('deliverGitHubPrReviewable', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: true,
-      CI_GATE_REQUIRED_SUITE: '',
       ROUTE_READY_PRS_TO: '',
     }));
     vi.doMock('./db/connection.js', () => ({ getDb: () => ({}) }));
@@ -1397,7 +1375,6 @@ describe('deliverGitHubPrReviewable', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
       ROUTE_READY_PRS_TO: 'lego',
     }));
     vi.doMock('./db/connection.js', () => ({ getDb: () => ({}) }));
@@ -1449,7 +1426,6 @@ describe('deliverGitHubPrReviewable', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
       ROUTE_READY_PRS_TO: 'lego',
     }));
     vi.doMock('./db/connection.js', () => ({ getDb: () => ({}) }));
@@ -1500,7 +1476,6 @@ describe('deliverGitHubPrReviewable', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
       ROUTE_READY_PRS_TO: '', // consumer: handle locally
     }));
     vi.doMock('./db/connection.js', () => ({ getDb: () => ({}) }));
@@ -1565,7 +1540,6 @@ describe('deliverGitHubPrReviewable', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
       ROUTE_READY_PRS_TO: '', // consumer: handle locally
     }));
     vi.doMock('./db/connection.js', () => ({
@@ -1644,7 +1618,6 @@ describe('deliverGitHubPrReviewable', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
       ROUTE_READY_PRS_TO: '',
     }));
     vi.doMock('./db/connection.js', () => ({ getDb: () => ({}) }));
@@ -1728,7 +1701,6 @@ describe('deliverGitHubIssueOpened — the bot leaves room for people (R6)', () 
       ISSUE_NEWCOMER_LABELS: ['goodfirstbug', 'helpwanted', 'no-bot'],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/connection.js', () => ({
       getDb: () => ({ get: async () => undefined }),
@@ -1801,7 +1773,6 @@ describe('fix requests — recorded before the orchestrator sees them', () => {
       ISSUE_NEWCOMER_LABELS: [],
       ISSUE_BOT_OK_LABEL: 'bot-ok',
       APPROVER_CI_GATE: false,
-      CI_GATE_REQUIRED_SUITE: '',
     }));
     vi.doMock('./db/fix-requests.js', () => ({
       recordFixRequest: async (req: Record<string, unknown>) => {

@@ -115,7 +115,6 @@ async function startServer(
     INTERNAL_REGISTER_SECRET: '',
     ROUTE_ISSUES_TO: '',
     APPROVER_CI_GATE: false,
-    CI_GATE_REQUIRED_SUITE: '',
     ...config,
   }));
   const deliverGitHubMention = vi.fn(() => 'forwarded');
