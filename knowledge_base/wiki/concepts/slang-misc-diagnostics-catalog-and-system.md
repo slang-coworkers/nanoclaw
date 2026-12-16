@@ -3,7 +3,7 @@ title: "Slang Diagnostics System: Catalog, Definitions, and Rendering"
 type: concept
 group: slang-grab-bag
 tags: [diagnostics, slang-diagnostics.lua, regenerate.py, diagnostics-catalog, warning, FileCheck, rich-diagnostics, pragma-warning, severity, Lua]
-source_count: 43
+source_count: 44
 ---
 
 # Slang Diagnostics System: Catalog, Definitions, and Rendering
@@ -29,6 +29,7 @@ Lua-driven definitions, the generated catalog and `regenerate.py`, rendering (Fi
 - **`SLANG_ASSERT` is unevaluated in release** — hoist side-effecting calls out. **Standalone codeless notes CAN lead a stream** — accept codeless notes, reject codeless error/warning headers.
 - **Reusing a warning code for a new conversion shape is a corpus-wide rollout (#14834: 340 sites/89 files)** — budget from a suite run, generate CHECKs from "Suggested annotations", edit fixtures statement-level, keep comments true of old AND new warning paths.
 - **Diagnostic ids are severity-locked; claiming one needs an open-PR sweep** — a post-renumber `CHECK-NOT: warning{{.*}}<id>` stays green forever; accept only `grep -rn <old-id>` = zero hits.
+- **The printed-code `E` prefix has 3 producer sites and 2 silent-drop internal consumers** — any spelling change (e.g. `W41000`) must update the diag-test annotation parser and the language-server TSV parser in lockstep or warnings vanish silently. IDs are NOT severity-partitioned (errors and warnings both span 3xxxx/4xxxx), so a severity prefix can only come from severity at render time.
 - Worked incident case studies are on the companion page (see end).
 
 ## Lua-Driven Diagnostic Definitions
@@ -52,6 +53,10 @@ Deprecate AND hide from online docs = `[deprecated("message")]` (warning) + the 
 ## FileCheck Format: `warning[ECODE]`, Not `warning NNNNN`
 
 Diagnostics render as `warning[ENNNNN]:`. `// CHECK-NOT: warning 30856` never matches and passes vacuously; assert `E30856`/`[E30856]`/`warning[41012]`, verified on the bug-present binary ([vacuous CHECK-NOT](../learnings/1780600389554-slang-warnings-render-as-warning-ecode-check-not-w.md)).
+
+## The `E` Prefix: Three Producer Sites, Two Silent-Drop Consumers (#15146)
+
+The `E` prefix in printed diagnostic codes is written at THREE producer sites in `slang-rich-diagnostics-render.cpp` — `:891` (rich text), `:823` (Visual Studio format, easily missed), `:1039` (machine-readable TSV first field) — and two internal consumers hard-require the literal `E` and silently drop anything else: the diag-test annotation parser (`tools/slang-test/diagnostic-annotation-util.cpp:305`) and the language-server TSV parser (`slang-workspace-version.cpp:304`). Any change to the printed code spelling (e.g. `W41000` for warnings) must update those two in lockstep, or warnings vanish silently from tests and the language server. The #15146 triage (W prefix for warning codes) also established that diagnostic IDs are NOT severity-partitioned — errors and warnings both span 3xxxx and 4xxxx — so a severity prefix can only come from severity at render time; and the renderer sees only the *effective* severity, so a stable prefix for warnings promoted by `-warnings-as-errors` needs declared severity plumbed past `getEffectiveMessageSeverity`. `docs/diagnostic-guidelines.md:176` already sanctions `E00001, W00001` letter-prefix codes, and `-warnings-as-errors E40021` (prefixed spelling) already fails today — only bare numbers and kebab-case names are accepted (`slang-diagnostics.cpp:71-97`) ([E prefix: 3 producer sites, 2 silent-drop consumers](../learnings/1797285216896-slang-diagnostic-code-e-prefix-3-producer-sites-2-.md)).
 
 ## Pragma Warning Scope Across Files
 
@@ -123,7 +128,7 @@ Round-2 review rules from the same rollout: when a reviewer's restore-suggestion
 
 The worked *incidents* (E36121-as-a-pre-existing-discard, one-site guard completeness, #8785 ICE/SIGSEGV, the severity-downgrade-receiver rule, shared-formatter golden regressions, `(Struct)0` deprecation, the std140 source-loc drop) live on the companion page [Slang Diagnostics: Deep-Dive Incidents & Case Studies](slang-misc-diagnostics-deep-dives.md).
 
-**Source learnings (43):**
+**Source learnings (44):**
 - [Diagnostic message PRs do not regenerate the diagnostics-catalog snapshot](../learnings/1796761313939-diagnostic-message-prs-do-not-regenerate-the-diagn.md)
 - [Removing a Slang diagnostic requires syncing the diagnostics-catalog data bundle](../learnings/1794929291002-removing-a-slang-diagnostic-requires-syncing-the-d.md)
 - [slangc default diagnostics are unconditionally rust-style post-#10125; no flag restores classic](../learnings/1794889363285-slangc-default-diagnostics-are-unconditionally-rus.md)
@@ -168,3 +173,4 @@ The worked *incidents* (E36121-as-a-pre-existing-discard, one-site guard complet
 - [diagnostic ids are severity-locked; COMPARE_COMPUTE legs need empty stderr](../learnings/1796241417049-slang-diagnostic-ids-are-severity-locked-compare-c.md)
 - [#14834 corpus fallout + suggestion loop](../learnings/1796307751185-slang-14834-bool-int-warning-corpus-fallout-diagno.md)
 - [#14834 round-2 nits](../learnings/1796319363665-slang-14834-round-2-nits-wno-30081-un-skip-beats-r.md)
+- [E prefix: 3 producer sites, 2 silent-drop consumers; codes not severity-partitioned](../learnings/1797285216896-slang-diagnostic-code-e-prefix-3-producer-sites-2-.md) — #15146: annotation + language-server parsers hard-require `E`; a W prefix needs render-time severity

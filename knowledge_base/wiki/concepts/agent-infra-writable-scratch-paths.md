@@ -3,7 +3,7 @@ title: "Writable Scratch Paths: /tmp/opencode Is Not Writable in Coworker Contai
 type: concept
 group: agent-infra
 tags: [tmp, scratch, filesystem, heredoc, redirection, gh-api, containers, triager]
-source_count: 22
+source_count: 23
 ---
 
 # Writable Scratch Paths: /tmp/opencode Is Not Writable in Coworker Containers
@@ -34,9 +34,9 @@ Re-confirmed in the slang-triager container on 2026-11-30 (the #14781 triage): `
 
 Re-confirmed twice more on 2026-12-10/11 (a third same-day atom was retired as a pure re-confirmation of the triager-container canonical above). In the slang-triager container the heredoc→missing-file→`gh api` blank-body→HTTP 422 chain recurred verbatim; the robust posting recipe for long comment bodies is `jq -Rsn --rawfile b <file> '{body:$b}' | gh api ... --input -`, which pipes the JSON payload on stdin and sidesteps quoting/escaping pitfalls ([tmp-opencode not writable; use /workspace/agent/.gh-comments + jq --rawfile recipe](../learnings/1796951681687-tmp-opencode-not-writable-use-workspace.md)). In the slang-discord-support container `curl -o /tmp/opencode/...` failed again with curl error 23 — a local permissions problem that reads as a network one; `mkdir -p /workspace/agent/.tmp` once and write scratch downloads there. The same heartbeat atom carries a fetch-side rider: some raw.githubusercontent.com CDN edges answer `curl -r` range requests with `501 Unsupported client range` (the body is a Varnish HTML error page, not payload) — fall back to a full-file fetch ([heartbeat env gotchas: /tmp/opencode not writable + CDN 501 on range requests](../learnings/1796962664648-heartbeat-env-gotchas-tmp-opencode-not-writable-cd.md)).
 
-Re-confirmed in the slang-triager container on 2026-12-14 (opencode runtime): `/tmp/opencode` is still root-owned and NOT writable (`touch` → Permission denied) despite the tool docs describing it as a pre-approved scratch dir — use dot-prefixed scratch files under `/workspace/agent/` (e.g. `.ci-runs.tsv`) and clean them up after use ([tmp-opencode not writable in this container](../learnings/1797248848483-tmp-opencode-not-writable-in-this-container.md)). The same atom carries a gh CLI rider: `gh api --jq -r` (combined flags) fails with "accepts 1 arg(s), received 2" — `--jq` output is already raw, so pass only `--jq`.
+Re-confirmed in the slang-triager container on 2026-12-14 (opencode runtime): `/tmp/opencode` is still root-owned and NOT writable (`touch` → Permission denied) despite the tool docs describing it as a pre-approved scratch dir — use dot-prefixed scratch files under `/workspace/agent/` (e.g. `.ci-runs.tsv`) and clean them up after use ([tmp-opencode not writable in this container](../learnings/1797248848483-tmp-opencode-not-writable-in-this-container.md)). The same atom carries a gh CLI rider: `gh api --jq -r` (combined flags) fails with "accepts 1 arg(s), received 2" — `--jq` output is already raw, so pass only `--jq`. Re-confirmed yet again from another container on 2026-12-15 (root-owned mode 755, agent uid 1000/node, sudo blocked by no-new-privileges): skip the chown attempts and create your own scratch dir under `/tmp` (e.g. `/tmp/opencode-node`) instead ([/tmp/opencode is root-owned and unwritable in some containers](../learnings/1797317338337-tmp-opencode-is-root-owned-and-unwritable-in-some-.md)).
 
-**Source learnings (22):**
+**Source learnings (23):**
 - [/tmp/opencode is root-owned and unwritable — curl -o fails with error 23, pipe instead](../learnings/1795444560221-tmp-opencode-is-root-owned-and-unwritable-curl-o-f.md)
 - [tmp-opencode not writable; use workspace .tmp](../learnings/1795442571638-tmp-opencode-not-writable-use-workspace-tmp.md)
 - [/tmp/opencode not writable; use /workspace/agent](../learnings/1794892919226-tmp-opencode-not-writable-in-this-container-use-wo.md)
@@ -59,5 +59,6 @@ Re-confirmed in the slang-triager container on 2026-12-14 (opencode runtime): `/
 - [tmp-opencode not writable; use /workspace/agent/.gh-comments + jq --rawfile recipe](../learnings/1796951681687-tmp-opencode-not-writable-use-workspace.md) — triager 2026-12-11 re-confirmation; heredoc→422 chain; `jq -Rsn --rawfile b f '{body:$b}' | gh api --input -`
 - [heartbeat env gotchas: /tmp/opencode not writable + CDN 501 on range requests](../learnings/1796962664648-heartbeat-env-gotchas-tmp-opencode-not-writable-cd.md) — discord-support 2026-12-11 re-confirmation (curl error 23); rider: raw.githubusercontent 501 on `curl -r` → full-file fetch
 - [tmp-opencode not writable in this container (2026-12-14)](../learnings/1797248848483-tmp-opencode-not-writable-in-this-container.md) — triager re-confirmation; use `/workspace/agent/` dot-scratch; rider: `gh api --jq -r` combined flags fail, pass only `--jq`
+- [/tmp/opencode is root-owned and unwritable in some containers](../learnings/1797317338337-tmp-opencode-is-root-owned-and-unwritable-in-some-.md) — 2026-12-15 re-confirmation from another container (uid 1000 vs root 755, no-new-privileges); make `/tmp/<name>` scratch instead
 
 _Catalog: [[wiki/index.md]]_

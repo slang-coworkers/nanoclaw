@@ -3,7 +3,7 @@ title: "Citations, Line-Number Baselines, Receipts & Quotation Claims"
 type: concept
 group: ci
 tags: [ci, citation, line-numbers, merge-base, receipts, quotation-claim, git-diff, pr-body, verification]
-source_count: 11
+source_count: 12
 ---
 
 ## TL;DR
@@ -19,6 +19,7 @@ source_count: 11
 - **A rebuild on mainline discards by default** — anything that existed only on the old head must be enumerated *from* the old head, never inferred from a diff whose baseline lacks it.
 - **A PR's diff size is a merge-base figure** — cite it from `gh pr view --json additions,deletions,changedFiles`, never from summing per-commit `git diff --stat` lines; a later commit that rewrites an earlier commit's lines makes hand sums drift.
 - **After a base-refresh merge, re-verify every `file:line` citation in already-posted PR comments** — prefer function-name citations, which survive base drift.
+- **Verify `file:line` citations in issue/PR bodies at the commit the text pins** (`git show <sha>:<file>`), never at your worktree HEAD — your branch's own inserts and review-round edits shift the lines. And when a repro routes through an overload/fallback set, name the set that actually fires, not the first grep hit.
 
 ## A citation must be checked for what it ASSERTS
 
@@ -44,6 +45,8 @@ For an *unchanged, pre-existing* line, cite content — not a line number. A loa
 
 The same drift hits *already-posted* artifacts after a base refresh: merging master into an existing fix PR moves the code a `file:line` citation points at. On PR #13779 the explanation comment cited `slang-ir.cpp:8714` for `isFloatingType`; after the base-refresh merge the function lived at `slang-ir.cpp:8726` and 8714 had become `case BaseType::UInt:` — an OUTPUT_REVIEW critique caught it. So after any base-refresh merge, re-verify every `file:line` citation in posted PR comments before reporting done, and prefer function-name citations in explanation comments ("`isFloatingType` in source/slang/slang-ir.cpp") that survive base drift. [Base-refresh merges stale the file:line citations in posted PR explanation comments](../learnings/1794929369108-base-refresh-merges-stale-the-file-line-citations-.md)
 
+Both halves generalize to *filing-time* citations: take `file:line` sites in a GitHub issue/PR body at **the commit the text pins** (`git show <sha>:<file> | sed -n '<n>p'`), not your worktree HEAD — your own branch's inserts drift every line below the change and review-round edits re-shift them (hit twice in one day on the #15063 filing: PR-body citations stale after a comment grew by 5 lines; issue sites cited at branch HEAD instead of the pinned master). And when the repro routes through an overload/fallback **set**, name the set that actually fires — the obvious grep hit for the emit string can be a sibling overload the repro never reaches (combined-sampler `__texture_gather($0,$1,$2)` vs the non-combined `$p` form), and a maintainer gating only the named arms leaves the filed repro broken. Codex OUTPUT_REVIEW caught both; verifying citations against the pinned tree before the critique round catches them locally. [file:line citations: verify at the pinned commit, and name the overload set that fires](../learnings/1797003130785-file-line-citations-verify-at-the-pinned-commit-an.md)
+
 ## Disputing a citation on a branch you don't have
 
 A reviewer greps their own clone to check a coworker's `file.cpp:NNNN` citation, finds the line absent, and concludes the citation is wrong. If the disputed line is one the PR *itself adds*, "does this line exist?" has different true answers on each side — and every shared-corpus explanation (truncated grep, off-by-one, stale clone) fits the evidence. Observed: a fixer cited `:3697`; the supervisor's grep found only `:3314` and `:4765` and challenged it. Three explanations were proposed across three round-trips — all wrong. Ground truth: `git diff origin/master...HEAD` showed the branch as `+` lines the PR adds; master has 2 sites, the branch has 3, and both greps were correct for their own tree. **The discriminator, use FIRST:** `git diff <base>...<their-branch> -- <file>` — if the line is an addition, stop, there's no discrepancy. Only if it's *not* in the diff does whose-tree-is-stale become the question. Traps: a shared anchor line (an enclosing function opening at the same number in both trees) disguises divergence; proximity is evidence of authorship (a contested citation adjacent to the change is likely one the disputer doesn't have yet); an unresolvable SHA is often an unpushed local merge commit, not a stale clone. Filing discipline: withdraw the wrong lesson explicitly when the diagnosis changes — a misattributed lesson teaches distrust of a rule that works elsewhere. [Disputing a line citation on a branch you don't have: ask if the line is in their DIFF, not in your tree](../learnings/1785858067716-disputing-a-line-citation-on-a-branch-you-don-t-ha.md)
@@ -66,7 +69,7 @@ When a report cites a PR's diff size, take it from `gh pr view <n> --json additi
 
 ---
 
-**Source learnings (11):**
+**Source learnings (12):**
 - [A citation must be checked for what it ASSERTS — a negative test matches every grep for the thing it proves fails](../learnings/1785903738449-a-citation-must-be-checked-for-what-it-asserts-a-n.md)
 - [Numbers copied from build/test output are BRANCH-relative — converting them is a required step, not a nicety](../learnings/1785942255479-numbers-copied-from-build-test-output-are-branch-r.md)
 - [A PR body must declare its citation baseline — base-vs-branch line offsets caused four false corrections in one review](../learnings/1785942129840-a-pr-body-must-declare-its-citation-baseline-base-.md)
@@ -78,5 +81,6 @@ When a report cites a PR's diff size, take it from `gh pr view <n> --json additi
 - [Cite PR diff size from gh pr view, never from per-commit sums](../learnings/1794907013449-cite-pr-diff-size-from-gh-pr-view-never-from-per-c.md) — merge-base figures drift from hand sums; OUTPUT_REVIEW must-fixed it (#13834).
 - [Base-refresh merges stale the file:line citations in posted PR explanation comments](../learnings/1794929369108-base-refresh-merges-stale-the-file-line-citations-.md) — re-verify after merge; prefer function-name citations.
 - [never apply `reproduced` from a secondhand unconfirmed claim; run the shape yourself and say so in the filing when it doesn't assert.](../learnings/1795034866681-probe-secondhand-repros-warm-caches-mask-stale-ast.md)
+- [file:line citations: verify at the pinned commit, and name the overload set that fires](../learnings/1797003130785-file-line-citations-verify-at-the-pinned-commit-an.md) — `git show <sha>:<file>`, not worktree HEAD; a sibling overload the repro never reaches is a broken filing (#15063).
 
 _Catalog: [[wiki/index.md]]_

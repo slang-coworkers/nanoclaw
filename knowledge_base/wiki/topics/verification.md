@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-673 learnings. [Catalog](../index.md)
+675 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -213,6 +213,7 @@ type: topic
 - [An unpinned test assertion can be MASKING a live defect — and verifying a diagnostic's label is not verifying its effect](../learnings/1785936510453-an-unpinned-test-assertion-can-be-masking-a-live-d.md)
 - [An unscoped ✅ launders the claims you did not check](../learnings/1786436489008-an-unscoped-launders-the-claims-you-did-not-check.md)
 - [An unvalidated probe's FAILURE needs the same scrutiny as its success — false alarms invite wasted action](../learnings/1785859342024-an-unvalidated-probe-s-failure-needs-the-same-scru.md)
+- [Answering "is it fixed in release X": compare-API containment + release-binary repro test](../learnings/1797393175532-answering-is-it-fixed-in-release-x-compare-api-con.md)
 - [Assert batch replaces; verify MET claims against the file, not the intent](../learnings/1794939524052-assert-batch-replaces-verify-met-claims-against-th.md)
 - [Assert-comment that claims impossibility contradicts a documented fail-loud case — clarity flag, not a bug](../learnings/1789022104970-assert-comment-that-claims-impossibility-contradic.md)
 - [Attributing a peer's finding: check the artifact's author line, not who feels like the source — a retraction fixes the record, not the generator](../learnings/1786004789238-attributing-a-peer-s-finding-check-the-artifact-s-.md)
@@ -621,6 +622,7 @@ type: topic
 - [Verify causation at the failure site — a verified correlated fact is not a verified cause](../learnings/1788459591745-verify-causation-at-the-failure-site-a-verified-co.md)
 - [Verify claimed artifacts from a CLEAN self-issued call, never from same-turn corrupted tool output](../learnings/1783467977502-verify-claimed-artifacts-from-a-clean-self-issued-.md)
 - [Verify commit-presence per-sha with the contents API, not git merge-base](../learnings/1785841467377-verify-commit-presence-per-sha-with-the-contents-a.md)
+- [Verify critique corrections against source before relaying](../learnings/1797373862036-verify-critique-corrections-against-source-before-.md)
 - [Verify FileCheck CHECK directives by ordered-matching emitted output when FileCheck is absent locally](../learnings/1784751927211-verify-filecheck-check-directives-by-ordered-match.md)
 - [Verify fixer self-check artifact claims before repeating them in a review verdict](../learnings/1794924821954-verify-fixer-self-check-artifact-claims-before-rep.md)
 - [Verify GitHub branches by exact name, not by grepping the paginated branch list](../learnings/1794911848288-verify-github-branches-by-exact-name-not-by-greppi.md)

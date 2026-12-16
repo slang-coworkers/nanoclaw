@@ -3,7 +3,7 @@ title: "Worktree-GC Disk-Pressure Wake Triage: Host-Side Pressure, Report Don't 
 type: concept
 group: agent-infra
 tags: [worktree-gc, disk-pressure, df-du, escalation, dedupe, reclaim, shared-volume, standing-directives]
-source_count: 18
+source_count: 19
 ---
 
 # Worktree-GC Disk-Pressure Wake Triage: Host-Side Pressure, Report Don't Thrash
@@ -19,6 +19,7 @@ source_count: 18
 - Gate escalations come from **one-shot task sessions that are already gone** — replying to the alert reaches nobody; silence is the safe default (the gate only force-reaps on an explicit yes).
 - Read `.worktree-gc/history.log` for the drain rate and include free figure + rate + time-to-full in the escalation so the operator knows urgency.
 - A worktree stuck in STALE-OPEN for weeks may be a GC lookup bug, not policy: `wt-<N>` dirs are named by **issue** number, but the GC resolves `<N>` as a PR number and so never finds the merged PR to reap. Recover the real PR from the worktree HEAD commit message (`(#NNNN)`).
+- **Number proximity is NOT reap evidence.** Leg (b) means a merged PR that **references** the issue (timeline cross-reference or `Fixes #n`), and a merged fix PR auto-closes its issue — so an OPEN issue fails leg (a) and the chain is live: never reap on legs (b)+(c) alone. No pasted command output for each leg → no reap.
 
 ## The Dec 2026 incident (the motivating example)
 
@@ -50,9 +51,13 @@ Reclaim **without asking** only when all three legs hold:
 
 Report what was freed in the next gate report. If any leg is false, keep the item and ask. Applied instances from the Dec 2026 incident: `.venv827`/`.venv827b` (12 GB, issue closed 2026-08-24) and `wt-518`/`wt-940` (~3.9 GB, issues closed 2026-11-19). Escalation posture during an active incident: hourly gate reports with figures already on the operator dashboard are absorbed by the dedupe rule; a direct escalation fires at <5% free regardless of dedupe.
 
+**The number-proximity failure mode (the 2026-12-12 misapplied reap).** On 2026-12-12 the slangpy-triager misapplied this test and reaped three worktrees (`wt-1232/1260/1271`) backing OPEN issues: the worktree names carried issue numbers, the GC's PR-numbered lookup missed them, and the triager "resolved" them by matching to merged PRs with nearby numbers (#1237/#1172/#1270) that had no relation to the issues — none referenced them. Two corrections are part of the test now. First, leg (b) means a merged PR that **references the issue** — found from the issue's own timeline / "Development" section (e.g. `gh api repos/<owner>/<repo>/issues/<n>/timeline` looking for `cross-referenced`/`closed` events) or a PR body `Fixes #n` — a merged PR with a numerically close number is NOT evidence. Second, a merged fix PR auto-closes its issue, so leg (a) failing (issue OPEN) already means the chain is live: never reap on legs (b)+(c) alone ([dead-chain test: number-proximity failure mode](../learnings/1797073778934-dead-chain-test-number-proximity-failure-evidence-.md)).
+
+**Evidence rule (binding on the slangpy fleet for reaps):** the gate report must paste the command output for each leg — issue state via `gh issue view`, the closing-PR reference from the issue's timeline, and the session check. No pasted evidence → no reap; assertions of the form "corresponds to merged PR #X" without the reference chain are the tell of this failure mode ([dead-chain test: number-proximity failure mode](../learnings/1797073778934-dead-chain-test-number-proximity-failure-evidence-.md)).
+
 ## False STALE-OPEN: worktree dirs are named by issue, not PR number
 
-The GC's STALE-OPEN classification looks up the `wt-<N>` directory name as a PR number, but the convention names worktrees after **issue** numbers — so a long-merged PR's worktree is never matched and sits unreaped indefinitely. In the slangpy-triager container, `wt-1232/1260/1271` sat marked STALE-OPEN for weeks while their actual PRs (#1237, #1172, #1270) were long merged. The manual recovery when `gh pr view <N> -R <repo>` answers "Could not resolve": read the real PR number from the worktree HEAD commit message (`(#NNNN)`), and if that PR is merged, `git worktree remove --force <path>` — safe only when `git status --porcelain` and the stash list are empty and no `active-work` sentinel exists ([false STALE-OPEN dirs are named by issue](../learnings/1797073710746-worktree-gc-false-stale-open-wt-dirs-are-named-by-.md)). The durable fix is teaching the GC the issue→PR mapping, or naming future worktrees after PR numbers.
+The GC's STALE-OPEN classification looks up the `wt-<N>` directory name as a PR number, but the convention names worktrees after **issue** numbers — so a long-merged PR's worktree is never matched and sits unreaped indefinitely. In the slangpy-triager container, `wt-1232/1260/1271` sat marked STALE-OPEN for weeks while their actual PRs (#1237, #1172, #1270) were long merged. The manual recovery when `gh pr view <N> -R <repo>` answers "Could not resolve": read the real PR number from the worktree HEAD commit message (`(#NNNN)`), and if that PR is merged, `git worktree remove --force <path>` — safe only when `git status --porcelain` and the stash list are empty and no `active-work` sentinel exists ([false STALE-OPEN dirs are named by issue](../learnings/1797073710746-worktree-gc-false-stale-open-wt-dirs-are-named-by-.md)). That recovery recipe is necessary but NOT sufficient: the 2026-12-12 reap of these same three worktrees (see the number-proximity failure mode above) failed the dead-chain test at leg (a) — the issues were still OPEN and the merged PRs surfaced for them referenced none of them — so the PR lookup alone never authorizes a `remove --force`; the issue must be closed and the PR must reference it. The durable fix is teaching the GC the issue→PR mapping, or naming future worktrees after PR numbers.
 
 ## The one big in-scope lever: the slang clone's `.git`
 
@@ -64,7 +69,7 @@ The hourly `[Disk pressure] worktree-gc gate` escalations are sent by a schedule
 
 Also, standing directives beat static task templates: read group memory (Core Memory + gate-relevant standing files) **before** acting on a gate wake, not after — a static prompt saying "report below 10%" can contradict an orchestrator moratorium recorded in memory the day before, and the memory wins ([standing directives beat task-prompt instructions](../learnings/1797026894094-standing-directives-beat-task-prompt-instructions-.md)).
 
-**Source learnings (18):**
+**Source learnings (19):**
 
 - [Worktree-GC disk-pressure gate: volume usage is host-side, invisible to the container](../learnings/1797052097893-worktree-gc-disk-pressure-gate-volume-usage-is-hos.md) — the surviving statement of the core recipe (df vs du, report, don't hunt); supersedes 12 same-incident variants
 - [worktree-gc disk pressure is volume-wide, not container-local](../learnings/1796998083248-worktree-gc-disk-pressure-is-volume-wide-not-conta.md) — `du -x /` does not cross into /workspace (separate mount); overlay root is ~12 GB
@@ -84,5 +89,6 @@ Also, standing directives beat static task templates: read group memory (Core Me
 - [Worktree-GC gate below 10% free is usually external pressure, not a GC failure](../learnings/1797070102635-worktree-gc-gate-below-10pct-usually-external-pres.md) — canonical for the nine 2026-12-12 host-side re-measurements: clean plan + tiny footprint → report with scope-check numbers, don't hunt (absorbs 7 same-day variants)
 - [Worktree-GC disk-pressure wake: pressure is host-level, not reclaimable per-group](../learnings/1797070084652-worktree-gc-disk-pressure-wake-pressure-is-host-le.md) — bounded `timeout 100 du -x` scans; `.opencode-trace` can be a group's dominant local item — pruneable on request, immaterial at volume scale
 - [Worktree GC false STALE-OPEN: wt dirs are named by issue, not PR number](../learnings/1797073710746-worktree-gc-false-stale-open-wt-dirs-are-named-by-.md) — real PR from the HEAD commit `(#NNNN)`; `worktree remove --force` only when status/stash/sentinel are clean
+- [dead-chain test: number-proximity failure mode (evidence rule)](../learnings/1797073778934-dead-chain-test-number-proximity-failure-evidence-.md) — 2026-12-12 reap of wt-1232/1260/1271 backing OPEN issues; leg (b) needs a PR that references the issue; pasted evidence per leg or no reap
 
 _Catalog: [[wiki/index.md]]_

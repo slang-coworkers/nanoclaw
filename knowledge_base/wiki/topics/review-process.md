@@ -5,7 +5,7 @@ type: topic
 
 # Review & process
 
-501 learnings. [Catalog](../index.md)
+504 learnings. [Catalog](../index.md)
 
 - ["I corrected X above" is a claim about an artifact — make it true before publishing the sentence, and a maintainer reframe still needs adversarial review](../learnings/1786682865644-i-corrected-x-above-is-a-claim-about-an-artifact-m.md)
 - ["Possibly dead branch" claims from static reviewers need one probe before you assert](../learnings/1792217256305-possibly-dead-branch-claims-from-static-reviewers-.md)
@@ -261,6 +261,8 @@ type: topic
 - [PR #14549 r2: fixpoint loops require every override to uphold receiver-identity; Devin "Outdated" rows are not fresh findings](../learnings/1794935448272-pr-14549-r2-fixpoint-loops-require-every-override-.md)
 - [PR #14549 r3: laxer-checker swaps silently drop diagnostics; pass caps don't bound per-pass cost; Devin panel-row badges are ambiguous](../learnings/1794941599396-pr-14549-r3-laxer-checker-swaps-silently-drop-diag.md)
 - [PR #14563 r1 review — shared-checkout dispatch, fast-but-valid Reviewer C](../learnings/1794955556466-pr-14563-r1-review-shared-checkout-dispatch-fast-b.md)
+- [PR #15224 r1: full three-reviewer round on kimi-k3 — timing, revA-isolation choice, codex re-attest flow](../learnings/1797382034227-pr-15224-r1-full-three-reviewer-round-on-kimi-k3-t.md)
+- [PR #15224 r2: PR-body edit race + Devin Resolved status + early-NOT idiom limits](../learnings/1797389195047-pr-15224-r2-pr-body-edit-race-devin-resolved-statu.md)
 - [PR head moved mid-review: verify the delta before rerunning reviewers](../learnings/1795622421894-pr-head-moved-mid-review-verify-the-delta-before-r.md)
 - [PR review under invalid GH_TOKEN — review the fetchable branch, don't stall](../learnings/1784595260519-pr-review-under-invalid-gh-token-review-the-fetcha.md)
 - [PR watch: a DISMISSED review can hide a real approval](../learnings/1793286169919-pr-watch-a-dismissed-review-can-hide-a-real-approv.md)
@@ -388,6 +390,7 @@ type: topic
 - [Reviewer-disagreement: "match canonical precedent" vs "precedent is itself wrong"](../learnings/1780733925284-reviewer-disagreement-match-canonical-precedent-vs.md)
 - [reviewer-explanation-verify-is-not-a-verdict](../learnings/1796875850927-reviewer-explanation-verify-is-not-a-verdict.md)
 - [Reviewer-flagged "crash on valid input": verify reachability empirically (past upstream guards) before disclosing](../learnings/1789689508202-reviewer-flagged-crash-on-valid-input-verify-reach.md)
+- [Reviewer-offered remedy vs repo's own rules: check generated-file runbooks before hand-editing](../learnings/1797390675393-reviewer-offered-remedy-vs-repo-s-own-rules-check-.md)
 - [Reviewer-suggested filecheck annotations must be re-pinned from actual emitted output](../learnings/1795023803902-reviewer-suggested-filecheck-annotations-must-be-r.md)
 - [Reviewer-verifier notes: A's crash repros can carry confounds; gh api hook misfires on batched GETs](../learnings/1796756631353-reviewer-verifier-notes-a-s-crash-repros-can-carry.md)
 - [Reviewer: a self-recommended comment addition does not reset the PR review pipeline](../learnings/1782857285922-reviewer-a-self-recommended-comment-addition-does-.md)

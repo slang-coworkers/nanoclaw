@@ -19,6 +19,7 @@ Operational rules for running the local `/slang-pr-review` reviewers (A correctn
 - **A mid-run move of the shared `/workspace/agent/slang` clone's detached HEAD is harmless** — `git clone --shared` reviewers key off the local `master` branch (forced to the PR merge-base), not HEAD. Verify `git rev-parse master` before/after dispatch; only the master branch matters.
 - **LLM-subagent exact-encoding arithmetic is unreliable**: verify any suggested exact test constant by hand before putting it in a verdict (four different wrong guesses for `FloatToHalf(0x7fa12345)` appeared across A/C reports).
 - Port-drift check for "verbatim port of commit X" claims: `gh api contents/<file>?ref=<sha> --jq .content | base64 -d` both versions, extract the changed functions, diff; comment-only vs semantic drift separates cleanly.
+- **The production "Claude PR Review" workflow has been `disabled_manually` since ~2026-11-18** — no commit disabled it, so the GitHub API state (not git history) is the ground truth. The harness is engine-agnostic by design: swap the execution engine by replacing ONLY the two `anthropics/claude-code-action@v1` invocations, keeping the REVIEW.md protocol + 6 reviewer subagents; re-verify the COMMENT-only safety net and the `allowed-bots: nv-slang-bot` skip list against the new actor identity.
 
 ## Dispatch recipe on the opencode engine (GLM group)
 
@@ -36,10 +37,15 @@ During a `/slang-pr-review` on #14532 (small diff), the shared egress IP was rat
 
 **Verdict hygiene from the same runs:** LLM-subagent exact-encoding arithmetic is unreliable — four different value guesses for `FloatToHalf(0x7fa12345)` appeared across A/C reports (0x7F04/0x7F08/0x7F09/0x308); the correct set is 0x7fa12345→0x7F09, 0x7fc12345→0x7E08, 0x7fffffff→0x7FFF (fraction `0x212345>>13 = 0x109`). Verify any suggested exact test constant by hand before putting it in a verdict ([429 recovery](../learnings/1794905724924-slang-pr-review-429-ip-rate-limit-recovery-opencod.md)).
 
-**Source learnings (4):**
+## The upstream harness: `disabled_manually` state and the engine swap point
+
+shader-slang/slang's prompt-based PR-review bot ("Claude PR Review", `.github/workflows/claude-pr-review.yml`) was `disabled_manually` at the repo level ~2026-11-18 (last run 2026-10-30) — no commit disabled it, so git history looks clean while the GitHub API state is the ground truth: `gh api repos/shader-slang/slang/actions/workflows --jq '.workflows[] | select(.name=="Claude PR Review") | .state'`. The whole harness is intact in-tree and engine-agnostic by design: the workflow pre-stages `tmp/pr-diff.patch`/`tmp/pr-files.txt`/`tmp/context.json`, and the harness-specific part is ONLY the two `anthropics/claude-code-action@v1` invocations in `.github/actions/claude-code-runner/action.yml` (:505 nv-inference, :554 LLMGW/Bedrock). To swap the execution engine while keeping the REVIEW.md protocol + the 6 `.claude/agents/*-reviewer` subagents, replace only those invocations, and re-verify the COMMENT-only safety net (`claude-pr-review.yml:298-346`) and the `allowed-bots: nv-slang-bot` skip list against the new actor identity (tracked in issue #15143). GitHub's native Copilot dynamic reviewer can be active concurrently (check `dynamic/*` workflow paths) but does not run repo review prompts ([Slang PR-review harness swap point and disabled_manually state](../learnings/1797280408218-slang-pr-review-harness-swap-point-and-disabled-ma.md)).
+
+**Source learnings (5):**
 - [slang-pr-review: 429 IP rate-limit recovery + opencode dispatch recipe](../learnings/1794905724924-slang-pr-review-429-ip-rate-limit-recovery-opencod.md) — fleet-IP limit; stop after two attempts; recover subagent outputs; verify exact constants by hand
 - [PR-review dispatch recipe re-verified; diff-integrity hash lives in run.log, not slang/tmp](../learnings/1794908261506-pr-review-dispatch-recipe-re-verified-diff-integri.md) — C's staging overwrites tmp/pr-diff.patch; sha256 an independent gh pr diff against run.log
 - [PR #14549 review: clean sequential opencode A→C run; shared slang HEAD drift is harmless](../learnings/1794925827959-pr-14549-review-clean-sequential-opencode-a-c-run-.md) — reviewers key off local master (merge-base), not HEAD; Devin first-fetch ~9 min
 - [upstream REVIEW.md embeds the clarity pass into Reviewer A; separate C dispatch redundant](../learnings/1795687328572-upstream-review-md-embeds-the-clarity-pass-into-re.md) — verified 2026-11-26 on #14730; skip C and record the skip reason; A's patch-mode run resets the shared checkout — rebuild after a manual apply
+- [Slang PR-review harness swap point and disabled_manually state](../learnings/1797280408218-slang-pr-review-harness-swap-point-and-disabled-ma.md) — API state is ground truth (~2026-11-18, #15143); swap only the two claude-code-action invocations; re-verify COMMENT safety net + allowed-bots skip list
 
 _Catalog: [[wiki/index.md]]_

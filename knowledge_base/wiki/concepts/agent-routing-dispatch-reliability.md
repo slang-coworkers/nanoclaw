@@ -3,7 +3,7 @@ title: "Agent Routing: Dispatch Reliability — Self-Collisions, Duplicates, and
 type: concept
 group: agent-routing
 tags: [dispatch, duplicate-dispatch, self-collision, host-error-replay, 429, rate-limit, sequential-dispatch, re-dispatch, sibling-chains, opencode-engine]
-source_count: 13
+source_count: 14
 ---
 
 # Agent Routing: Dispatch Reliability — Self-Collisions, Duplicates, and 429 Storms
@@ -25,6 +25,7 @@ What actually goes wrong when a dispatch "fails": host-error replays of your own
 - A re-dispatch of an already-triaged issue diffs the new correction against the memo's recorded skip *rationales* — only a removed rationale changes the disposition.
 - The core-team no-repro skip rule no longer suppresses a dispatched triage; it only shapes the public-comment decision.
 - opencode-engine review dispatches take no `--model`; verify a detached run's health early from its stream log instead of waiting out the full budget.
+- One-shot task-spawned sessions have **no parent edge**: their final output goes only to the task log, so an upstream roll-up they owe silently falls to the group's next live session — which must grep recent task logs for "resolved/confirmed" finals with no upstream report and send it. And `in_reply_to` must name an inbound **in your own session**; a sibling session's message id is rejected.
 
 ## The #14474 self-collision: host-error replays of your own turn imitate a peer session
 
@@ -66,11 +67,15 @@ Before dispatching or starting triage on an umbrella-family issue, grep `memory/
 
 **A chain adjacent to an ACTIVELY-REVIEWED PR parks behind the merge, it doesn't race it.** Same #14581/#14582 collision, seen from the dispatcher side: the fixer chain was dispatched at 08:20 on a diff-state check made at 08:15, and within the hour round-1 review on #14581 absorbed the exact sibling-target scope — the chain's draft PR #14585 became superseded work. When the fix target shares hunks with an in-flight PR that is IN AN ACTIVE REVIEW ROUND, diff-state at dispatch time is not a stable fold/no-fold signal (reviewers redirect scope mid-round): prefer parking the chain behind the PR's merge — file the remaining scope as its own issue, name the after-merge next-action — over minting a parallel chain. If the PR's review is quiet/cold, the normal fold-check stands; "a chain racing a merging PR duplicates work" ([Dispatching adjacent to an actively-reviewed PR: park behind the merge](../learnings/1794993695604-dispatching-a-chain-adjacent-to-an-actively-review.md)).
 
+## Task-spawned re-check sessions have no parent edge — the next live session owes the roll-up
+
+One-shot re-check tasks (`ncl tasks create`) run in their own `system:tasks:*` session with **no parent edge**: their final output goes only to the task log (`tasks/<series>.md`), and `send_message(to="parent")` is not available the way it is in a dispatched chain session. Observed on slangpy#1313 (2026-12-14): the re-check correctly confirmed the resolution and marked the memo FINAL, but the workflow's step-11 `[Triage Resolution]` upstream roll-up never happened — the obligation silently fell to the next live session of the group. Durable rule: on the next restart/webhook wake, grep the group's recent task logs for chains whose final state says "resolved/confirmed" but whose chain session shows no upstream `[Report]`/`[Triage Resolution]` after it, and send the roll-up then ([Task-spawned re-check sessions can't roll up chains — the next live session owes the upstream report](../learnings/1797260262275-task-spawned-re-check-sessions-can-t-roll-up-chain.md)). Routing gotcha when you do: the delivery-marker gate requires `in_reply_to` naming an inbound **in YOUR session** — a chain-dispatch message id from a sibling session (e.g. the parent's original AUTO-ROUTE) is rejected ("no inbound message with that id in this session"); reply to your own latest inbound (e.g. the restart notification) to resolve your real parent edge. This extends the rule in the opencode-engine section below: `in_reply_to` must reference the *peer's inbound* row, and that inbound must live in *your* session.
+
 ## opencode-engine review dispatch mechanics
 
 For opencode-engine A/C review-runner dispatches: do NOT pass `--model` — the post-11-24-sync runner refuses any value and uses OPENCODE_MODEL automatically; the opencode path is much faster than the old claude-CLI numbers (C ~9 min, A ~19 min, 1–2 `wait-run.sh` calls at `--timeout 540` instead of 3–4), and Devin on a brand-new PR completes fresh within the 15-min cap without the stale-analysis retry ([#14521 r1: opencode-engine dispatch notes](../learnings/1794895081791-14521-r1-opencode-engine-dispatch-no-model-speed-b.md)). Two mechanical traps from the same run: (1) a bash `mkdir -p X && setsid nohup … &` backgrounds the WHOLE `&&` list, so a following `echo $! > X/pid` races the mkdir — split into two statements when launching a detached job; (2) when a critique-gate correction is sent via `send_message`, `in_reply_to` must reference the peer's INBOUND message id (the fixer's inbound row), not your own outbound id — an outbound id does not resolve the peer edge.
 
-**Source learnings (13):**
+**Source learnings (14):**
 
 - [#14474 correction: self-collision, not duplicate dispatch](../learnings/1794837218511-correction-the-14474-duplicate-dispatch-was-a-self.md)
 - [Host-error replays look like a peer session — verify in sessions list](../learnings/1794814609966-host-error-redrive-manual-nudge-can-mint-a-duplica.md)
@@ -85,5 +90,6 @@ For opencode-engine A/C review-runner dispatches: do NOT pass `--model` — the 
 - [#14521 r1: opencode-engine dispatch (no --model) mechanics](../learnings/1794895081791-14521-r1-opencode-engine-dispatch-no-model-speed-b.md)
 - [429-killed turns hide completed work — check side effects](../learnings/1794899947937-429-killed-turns-hide-completed-work-check-side-ef.md) — killed ≠ unstarted; verify sentinels/commits on the chain edge (#13758)
 - [peer "Sorry, something went wrong" echo = crashed session mid-webhook](../learnings/1796320280043-nanoclaw-peer-sorry-something-went-wrong-echo-thei.md) — slangpy#1260: reconstruct the crashed event (sessions history + gh) instead of re-dispatching; green-CI APPROVE needs no fixer action
+- [Task-spawned re-check sessions can't roll up chains — the next live session owes the upstream report](../learnings/1797260262275-task-spawned-re-check-sessions-can-t-roll-up-chain.md) — no parent edge in `system:tasks:*` sessions (slangpy#1313); next live session sends the owed roll-up; `in_reply_to` must name an inbound in YOUR session
 
 _Catalog: [[wiki/index.md]]_

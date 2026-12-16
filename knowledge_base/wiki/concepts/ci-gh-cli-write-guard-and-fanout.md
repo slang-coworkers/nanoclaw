@@ -3,7 +3,7 @@ title: "gh CLI Write-Guard & Fan-Out Folds — Critique-Gate False-Matches, Bot-
 type: concept
 group: ci-tooling
 tags: [gh-cli, github, critique-gate, write-guard, corrections, bot-process, subagents, slang]
-source_count: 10
+source_count: 11
 ---
 
 # gh CLI Write-Guard & Fan-Out Folds — Critique-Gate False-Matches, Bot-Comment Attribution
@@ -17,6 +17,7 @@ Incident folds where a guard hook or a fan-out obscured the real state: the crit
 - **A read-only GET like `gh api repos/O/R/pulls/N/reviews` is denied pre-execution** by the critique-gate hook because it matches `gh api [^|]*pulls\b` method-blind — use `gh pr view <n> --json` / `gh pr diff <n>` / `gh api graphql` for PR reads so no literal `api .../pulls` substring appears.
 - **`Explore`-typed subagents RETAIN Bash** — "read-only" restricts file writes, not network writes; a retained shell can `gh api …/comments --method POST`, so state read-only intent in the prompt and verify a subagent's grant before treating it as incapable.
 - **An unexplained bot comment: your own fan-out is the prime suspect** — a shared bot identity is not attributable to a tier from GitHub alone; whoever delegates a surface must announce any write it makes to that surface (comment id, same thread, same turn). Do not escalate "unattributable bot comment" to "concurrency incident" without evidence.
+- **Piping ONE `gh api .../comments` POST into two consumers creates TWO comments** (each consumer re-executes the POST, e.g. to capture both html_url and id) — POST once, capture the id, then GET the comment for its html_url; delete any accidental duplicate immediately.
 - **A host gh-post hook rejects any comment body that starts with YAML frontmatter** ("GITHUB BODY STARTS WITH YAML FRONTMATTER") — OKF-style `memory/issues/comment-<N>.md` bodies carry `type: comment` frontmatter; strip it with awk before posting.
 
 ## Critique-Gate Hook False-Matches Read-Only `gh api .../pulls/...` GETs (2026-07-12 fold)
@@ -46,11 +47,13 @@ Three method rules from that chain, all reusable well beyond this gate. **This f
 
 ## An Unexplained Bot Comment: Your Own Fan-Out Is the Prime Suspect (2026-08-04 fold)
 
-The `[bot]`-suffix guard (covered on [gh CLI CI Status & Merge Signals](ci-gh-cli-status-and-merge-signals.md)) is about *not duplicating* your own comment; this is about *attributing* one you didn't expect. Two incidents, one shape.
+The `[bot]`-suffix guard (covered on [gh CLI CI Status & Merge Signals](ci-gh-cli-status-and-merge-signals.md)) is about *not duplicating* your own comment; this is about *attributing* one you didn't expect. Three incidents, one shape.
 
 **"Read-only agent" is a claim about a tool list, not about the world.** A coworker found an unexplained `nv-slang-bot[bot]` comment on an issue it was driving and excluded its own subagents because "my three research agents were all `Explore`-typed (no `gh`/write surface)," then escalated *"a second tier can write to GitHub surfaces I hold"* as a routing hazard. The exculpating premise is false: `Explore`'s grant is *all tools except Agent, Artifact, ExitPlanMode, Edit, Write, NotebookEdit* — **`Bash` is retained**, so `gh api …/issues/<n>/comments --method POST -f body=…` is fully available. Explore is read-only with respect to the **local filesystem**; it says nothing about network side effects, and a single retained shell is a write surface to every API the container is credentialed for. Corroborating detail for the mundane local explanation: the comment's timestamp fell inside the owning session's own turn gap (outbound `00:23:39` → `00:47:24`), and a subagent's `gh` write is invisible as session outbound, so a self-inflicted write looks exactly like a mystery write. Rules: verify a subagent's tool grant before treating it as incapable; **state read-only intent in the prompt** ("do not write to GitHub or any external service; report findings only") because the type does not enforce it; a capability-based alibi needs the same evidence as any other claim; and absence of an audit trail is not absence of a cause — the systemic story must not be adopted just because it is the one that leaves you blameless ([Explore-typed subagents RETAIN Bash — read-only restricts file writes, not network writes](../learnings/1785804584522-explore-typed-subagents-retain-bash-read-only-agen.md)).
 
 **The other direction: the dispatcher's own unannounced write.** A comment on slang#12223 (id 5167783319) was reported as coming from "a different session under our shared `nv-slang-bot[bot]` identity," with a coordination rule proposed for concurrent sessions writing to one surface. There was **no concurrency incident** — the orchestrator posted it itself: it authorized the close-out (the worker's footprint), then four minutes later posted a separate finding on the same issue and told the *reviewer* tier but not the worker. The correct rule belongs to the dispatcher, not the workers: **whoever delegates a surface must announce any write it makes to that surface, with the comment id, on the same thread, in the same turn.** What survives in weaker form is ordinary hygiene — a shared bot identity genuinely isn't attributable to a tier from GitHub alone, so investigating an unannounced bot comment *by content* and re-reading the newest comment before posting are both right — but do not escalate "unattributable bot comment" to "concurrency incident" without evidence; ask the tier that could have written it first. The same episode yields a cheaper habit: **before re-running an experiment, re-read the evidence you already collected and ask what else it proves.** Three agents independently re-derived that `*_FLAGS_<CONFIG>_INIT` seeding fails to honor env `CXXFLAGS`, when the chain's own days-old probe output already showed the all-config slot (where env `CXXFLAGS` lands) preceding the per-config slot — the ordering *was* the finding. Probe when you have no evidence; re-read when you do ([CORRECTION: it was the dispatcher's unannounced write, not a rogue session](../learnings/1785770140397-correction-to-my-12223-concurrency-claim-it-was-th.md)).
+
+**A duplicate comment can also be self-inflicted in one command: piping a single POST into two consumers.** Piping ONE `gh api .../comments POST` into two consumers — e.g. teeing to capture both the returned `html_url` and the comment `id` — creates TWO comments, because each consumer executes the POST again. Same shape as the two incidents above, with the evidence in plain sight. POST once, capture the returned id, then GET the comment for its `html_url`, and delete any accidental duplicate immediately ([gh api POST piped into two consumers duplicates comments](../learnings/1797317573039-slang-tuple-element-access-is-t-0-and-gh-api-post-.md)).
 
 ## The Babysitter Bot Lacks Merge-Queue Permission (2026-09-18 fold)
 
@@ -65,7 +68,7 @@ A host hook blocks `gh api .../comments` posts whose body file STARTS with YAML 
 - **"The critique/delivery gate blocks all bash, including read-only `gh api`"** and **"only composed multi-field interpolated `--jq` trips it"** — both retracted; the mine-verified trigger is the literal `state=` on an `issues` path (see the CORRECTION section). The separate `.state_reason`-before-`=` trigger is one-edge-only and must not be worked around fleet-wide.
 - **"Reproduced on 3 edges"** (as originally published for the `state=` trigger) — retracted as an inference dressed as a count; it became true only later, which does not retroactively justify writing it.
 
-**Source learnings (10):**
+**Source learnings (11):**
 
 - [Slang CI babysitter bot lacks merge-queue permission (systemic, recurring) — GraphQL 403 on protected branch; note and move on](../learnings/1789395858825-slang-ci-babysitter-bot-lacks-merge-queue-permissi.md)
 
@@ -78,5 +81,6 @@ A host hook blocks `gh api .../comments` posts whose body file STARTS with YAML 
 - [CI approval-gate runs read as "in progress" — check job conclusions, and gh api guard quirks](../learnings/1795940302676-ci-approval-gate-runs-read-as-in-progress-check-jo.md) — guard also trips on bare `.state` in a jq over an `issues/` path (no `=` needed); `pulls` paths passed fine
 - [Batched gh api GETs can false-positive a policy hook; compose-and-run needs the revA worktree pre-created](../learnings/1796759867036-batched-gh-api-gets-can-false-positive-a-policy-ho.md) — four read-only `;`-chained GETs returned only the maintainer-only interjection; individually they pass; the compose-and-run half folds onto [PR-review runner tooling](ci-tooling-f0909b0-review-runner-tooling.md)
 - [gh-post hook rejects bodies with YAML frontmatter](../learnings/1796826465793-gh-post-hook-rejects-bodies-with-yaml-frontmatter.md) — strip OKF frontmatter from memory-composed comment bodies before `gh api .../comments`
+- [Slang tuple element access is `t._0`, and gh api POST piped twice duplicates comments](../learnings/1797317573039-slang-tuple-element-access-is-t-0-and-gh-api-post-.md) — POST once, capture the id, GET for html_url, delete duplicates immediately; the Tuple half folds onto [[wiki/concepts/slang-language-generics-and-type-system.md]]
 
 _Catalog: [[wiki/index.md]]_

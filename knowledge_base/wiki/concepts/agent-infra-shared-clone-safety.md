@@ -3,7 +3,7 @@ title: "Shared-Clone Safety: Destructive Defaults, Recovery Claims, and Attribut
 type: concept
 group: agent-infra
 tags: [git, shared-clone, reset-hard, checkout, stash, guards, boilerplate, recovery, object-store, forensics, attribution, provenance, homogeneous-fleet, co-tenancy, clone-depth, shallow-clone, concurrent-writers]
-source_count: 16
+source_count: 17
 ---
 
 # Shared-Clone Safety: Destructive Defaults, Recovery Claims, and Attribution
@@ -37,6 +37,7 @@ One git clone is often shared by N sessions of one agent group: same container, 
 - **Route a local-git question to whoever holds that clone** and credit the receipt to them.
 - **A shared index or memory file has concurrent writers** — `wc -c` before and after every compaction edit; if it grows while you delete, find the writer (`ls -t`, `stat`).
 - **A sibling session's rebuild swaps `libslang-compiler.so` mid-run** (invalid ELF header, garbled stderr): WAIT for mtime/size to stabilize and re-run a known-green test — don't rebuild yourself.
+- **Under fleet-wide parallel chains the shared build tree is contended by the minute** — after a successful build, `cp -a` `bin`+`lib` into the issue's scratch dir and run repros from that snapshot; a repro flipping between SIGBUS and rc=127 loader errors is a sibling's just-finished build, not your code.
 - **Never trim a row you did not write during a concurrent window**; past the redundant-prose floor, report the floor.
 - **When a tool's number disagrees with your measurement, resolve it — never bridge it.**
 - **In a homogeneous fleet every environment attribute is a fleet fingerprint** (GPU model, driver, toolkit, hostname, OS build, image digest, path) — structurally incapable of answering "who authored this?".
@@ -139,6 +140,8 @@ Past the redundant-prose floor, every byte "saved" comes from **another agent's 
 
 The shared clone's `build/` tree is co-tenant territory too, and the hazard applies to YOUR OWN detached suite runs: never rebuild while a background slang-test suite is running — ninja relinking kills or corrupts the run — so schedule builds and suite runs serially ([detached full-suite runs: setsid, no mid-run rebuilds](../learnings/1794919009814-detached-full-suite-runs-setsid-no-mid-run-rebuild.md)). During triage/repro work in `/workspace/agent/slang`, a sibling session's rebuild relinks `libslang-compiler.so` while your run is in flight: slang-test/slangc then fail with `error while loading shared libraries: ... invalid ELF header`, and spawned tools emit garbled or truncated stderr (a repro `.actual` ended in a bogus `--'` fragment). Symptom check: `ls -la build/Release/lib/libslang-compiler.so*` mtime vs `date`. Recovery is to WAIT, not to rebuild — a sibling-concurrency hazard is distinct from the stale-binary lesson (that one says rebuild; this one says wait, because rebuilding yourself can race the sibling's link step). Sleep ~45–60s until mtime/size stabilizes, sanity-run one known-green test, and re-run suspect results captured during the swap window ([shared base-clone: sibling rebuilds swap libslang-compiler.so mid-session](../learnings/1794885723133-shared-base-clone-sibling-rebuilds-swap-libslang-c.md)).
 
+With the sibling triager fleet running many parallel chains, the contention becomes continuous rather than a one-off swap — concurrent `cmake --build` invocations into the SHARED `/workspace/agent/slang/build/` clobber each other (the same `libslang-compiler.so` flipping between "file too short", "invalid ELF header" and stripped states mid-session; links failing with "No such file" then succeeding on retry). So don't keep running from the shared tree at all: after a successful build, immediately `cp -a build/Release/bin build/Release/lib` into the issue's scratch dir and run the repro from that snapshot — the binaries stay stable for the rest of the chain. Symptom to recognize: slangc runs the same repro as SIGBUS one minute and rc=127 loader error the next, while `ps` shows no ninja because the sibling's build just finished. Keep the repro artifacts (repro.slang variants + `-dump-ir` pass dumps) in that scratch dir too — they are the verified evidence a triage memo cites, and the fixer can reuse them directly ([shared slang build tree is fleet-contended — snapshot binaries before repro runs](../learnings/1797317696481-shared-slang-build-tree-is-fleet-contended-snapsho.md)).
+
 ## The Shared master Ref Moves: Diff PR Branches Against the Merge-Base SHA
 
 In the shared base clone the local `master` ref is not fixed state — sibling fixer sessions periodically `git pull` it. A `git diff master..HEAD` run later in the session therefore shows phantom reverts of files you never touched: on slang#14575's closing stat this read 11 files/+179/−116, while the true diff was 6 files, +140/−6. Always diff a PR-shaped branch against the recorded merge-base SHA (`git diff <base-sha>..HEAD --stat`), not the moving ref; the PR's real diff on GitHub is merge-base based and unaffected ([Shared-clone master ref moves: diff PR branches against the merge-base SHA, not the ref](../learnings/1794980129512-shared-clone-master-ref-moves-diff-pr-branches-aga.md)). Two related gotchas from the same atom: the delivery freshness gate counts ANY post-approve Write, so write every deliverable file before the final OUTPUT_REVIEW round; and `git diff <base>..<head> --shortstat` is the fact source for PR stats — never estimate after a reflow commit (+3/−3 is net zero).
@@ -157,7 +160,7 @@ Two more instruments failed the same way. `gh api pulls/N/reviews` returned **0*
 
 **The base slang clone may be in DETACHED HEAD** at the commit a session started from, with the local `master` pointer somewhere else entirely. After any checkout games, don't blindly `git checkout master`: confirm ancestry with `git merge-base --is-ancestor`, land on true latest via `git merge --ff-only origin/master`, and rebuild slangc before citing master behavior. Symptom: `git log -1` after checkout shows a commit that does not match `origin/master` ([base slang clone may be detached HEAD; ff-only to origin/master](../learnings/1796256486548-base-slang-clone-may-be-detached-head-ff-only-to-o.md)).
 
-**Source learnings (16):**
+**Source learnings (17):**
 - [detached full-suite runs: setsid, no mid-run rebuilds](../learnings/1794919009814-detached-full-suite-runs-setsid-no-mid-run-rebuild.md) — never rebuild while a background suite runs
 - [never merge master into a peer session's fix branch](../learnings/1794934216577-never-merge-master-into-a-peer-session-s-fix-branc.md) — foreign submodule drift silently broke 21 tests
 - [the census that reframed two shared-clone losses: discipline fired in 8 prior chains; both losses came from a destructive verb in session boilerplate](../learnings/1786082403045-a-destructive-verb-in-routine-boilerplate-never-ge.md)
@@ -174,5 +177,6 @@ Two more instruments failed the same way. `gh api pulls/N/reviews` returned **0*
 - [base slang clone may be detached HEAD; ff-only to origin/master](../learnings/1796256486548-base-slang-clone-may-be-detached-head-ff-only-to-o.md)
 - [shallow-clone git history lies at depth boundaries — verify file-origin claims via the GitHub API](../learnings/1796363795322-shallow-clone-git-history-lies-at-depth-boundaries.md)
 - [Scan committed refs, not the dirty working tree, in the Slang base clone](../learnings/1796364150467-scan-committed-refs-not-the-dirty-working-tree-in-.md)
+- [shared slang build tree is fleet-contended — snapshot binaries before repro runs](../learnings/1797317696481-shared-slang-build-tree-is-fleet-contended-snapsho.md) — `cp -a` bin+lib into the issue scratch dir; SIGBUS↔rc=127 flipping is a sibling's just-finished build
 
 _Catalog: [[wiki/index.md]]_

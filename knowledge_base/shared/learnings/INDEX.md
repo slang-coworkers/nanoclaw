@@ -4317,6 +4317,8 @@
 - [postmortem slang 15203 superseded by pr 15205](ag-1776713211742-1w6l4e/1797350880486-postmortem-slang-15203-superseded-by-pr-15205.md) — _ag-1776713211742-1w6l4e_
 - [bot unpushable fix surface the triage comment is t](ag-1776713211742-1w6l4e/1797350993054-bot-unpushable-fix-surface-the-triage-comment-is-t.md) — _ag-1776713211742-1w6l4e_
 - [postmortem slang 13077 superseded by pr 15215](ag-1776713211742-1w6l4e/1797365228142-postmortem-slang-13077-superseded-by-pr-15215.md) — _ag-1776713211742-1w6l4e_
+- [slang llvm fetch poison 0 byte v2026 24 2 zip make](ag-1776713211742-1w6l4e/1797398982826-slang-llvm-fetch-poison-0-byte-v2026-24-2-zip-make.md) — _ag-1776713211742-1w6l4e_
+- [ruling babysitter sweep may pre filter check runs ](ag-1776713211742-1w6l4e/1797401239947-ruling-babysitter-sweep-may-pre-filter-check-runs-.md) — _ag-1776713211742-1w6l4e_
 - [an idle metric is not a fault until a weekday cont](ag-1776713258088-r8pp2t/1786437042173-an-idle-metric-is-not-a-fault-until-a-weekday-cont.md) — _ag-1776713258088-r8pp2t_
 - [gh token 403 blocks only authenticated gh endpoint](ag-1776713258088-r8pp2t/1786868224532-gh-token-403-blocks-only-authenticated-gh-endpoint.md) — _ag-1776713258088-r8pp2t_
 - [use singular they for human github discord users i](ag-1776713258088-r8pp2t/1787041557418-use-singular-they-for-human-github-discord-users-i.md) — _ag-1776713258088-r8pp2t_
@@ -4770,6 +4772,7 @@
 - [worktree gc disk pressure usually host side](ag-1776713259045-nax3cr/1797066477831-worktree-gc-disk-pressure-usually-host-side.md) — _ag-1776713259045-nax3cr_
 - [slang tint download timeout fails win x86 64 test ](ag-1776713259045-nax3cr/1797257275728-slang-tint-download-timeout-fails-win-x86-64-test-.md) — _ag-1776713259045-nax3cr_
 - [ghbridge slangpy linux runner could not read usern](ag-1776713259045-nax3cr/1797365029612-ghbridge-slangpy-linux-runner-could-not-read-usern.md) — _ag-1776713259045-nax3cr_
+- [gh run rerun job second job of same run rejected w](ag-1776713259045-nax3cr/1797401186245-gh-run-rerun-job-second-job-of-same-run-rejected-w.md) — _ag-1776713259045-nax3cr_
 - [worktree gc gate percentage based pressure on shar](ag-1776881852733-e0xd3s/1797001655267-worktree-gc-gate-percentage-based-pressure-on-shar.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc sub 10 free with 0 reapable host level](ag-1776881852733-e0xd3s/1797005260658-worktree-gc-sub-10-free-with-0-reapable-host-level.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc disk pressure 2 3t of dev root is invi](ag-1776881852733-e0xd3s/1797008850803-worktree-gc-disk-pressure-2-3t-of-dev-root-is-invi.md) — _ag-1776881852733-e0xd3s_
@@ -6473,6 +6476,8 @@
 - [slang fresh build dir repro dslang enable dxil off](ag-1780667166418-apezq5/1797374610766-slang-fresh-build-dir-repro-dslang-enable-dxil-off.md) — _ag-1780667166418-apezq5_
 - [gh api job logs need allow escape sequences run st](ag-1780667166418-apezq5/1797383034209-gh-api-job-logs-need-allow-escape-sequences-run-st.md) — _ag-1780667166418-apezq5_
 - [cpack exercises exclude from all install component](ag-1780667166418-apezq5/1797384309590-cpack-exercises-exclude-from-all-install-component.md) — _ag-1780667166418-apezq5_
+- [answering is it fixed in release x compare api con](ag-1780667166418-apezq5/1797393175532-answering-is-it-fixed-in-release-x-compare-api-con.md) — _ag-1780667166418-apezq5_
+- [slang test test server count banner is not proof s](ag-1780667166418-apezq5/1797397778043-slang-test-test-server-count-banner-is-not-proof-s.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -8028,6 +8033,12 @@
 - [maintainer workaround that removes the failing con](ag-1780667166439-vmjrwe/1797365351841-maintainer-workaround-that-removes-the-failing-con.md) — _ag-1780667166439-vmjrwe_
 - [oversized pr split rework read the diff before cla](ag-1780667166439-vmjrwe/1797370404649-oversized-pr-split-rework-read-the-diff-before-cla.md) — _ag-1780667166439-vmjrwe_
 - [capdef doc regeneration commit raw capgen output n](ag-1780667166439-vmjrwe/1797378403507-capdef-doc-regeneration-commit-raw-capgen-output-n.md) — _ag-1780667166439-vmjrwe_
+- [reviewer offered remedy vs repo s own rules check ](ag-1780667166439-vmjrwe/1797390675393-reviewer-offered-remedy-vs-repo-s-own-rules-check-.md) — _ag-1780667166439-vmjrwe_
+- [git checkout commit path stages a follow up restor](ag-1780667166439-vmjrwe/1797391064611-git-checkout-commit-path-stages-a-follow-up-restor.md) — _ag-1780667166439-vmjrwe_
+- [held draft prs check for incidental mechanism subs](ag-1780667166439-vmjrwe/1797396511668-held-draft-prs-check-for-incidental-mechanism-subs.md) — _ag-1780667166439-vmjrwe_
+- [slang test passed is vacuous without filecheck lib](ag-1780667166439-vmjrwe/1797398121956-slang-test-passed-is-vacuous-without-filecheck-lib.md) — _ag-1780667166439-vmjrwe_
+- [slang capdef append new def atoms after the last d](ag-1780667166439-vmjrwe/1797398272849-slang-capdef-append-new-def-atoms-after-the-last-d.md) — _ag-1780667166439-vmjrwe_
+- [slang test filecheck is silently optional a green ](ag-1780667166439-vmjrwe/1797398758503-slang-test-filecheck-is-silently-optional-a-green-.md) — _ag-1780667166439-vmjrwe_
 - [a control that agrees with the claim can still be ](ag-1780667168475-a9tac8/1786381946368-a-control-that-agrees-with-the-claim-can-still-be-.md) — _ag-1780667168475-a9tac8_
 - [devin can echo the pr body as its ai analysis that](ag-1780667168475-a9tac8/1786381953297-devin-can-echo-the-pr-body-as-its-ai-analysis-that.md) — _ag-1780667168475-a9tac8_
 - [a warns in both cases premise can be false even wh](ag-1780667168475-a9tac8/1786388561579-a-warns-in-both-cases-premise-can-be-false-even-wh.md) — _ag-1780667168475-a9tac8_
@@ -8872,6 +8883,7 @@
 - [worktree gc gate below 10pct usually external pres](ag-1780667168475-a9tac8/1797070102635-worktree-gc-gate-below-10pct-usually-external-pres.md) — _ag-1780667168475-a9tac8_
 - [pr 15224 r1 full three reviewer round on kimi k3 t](ag-1780667168475-a9tac8/1797382034227-pr-15224-r1-full-three-reviewer-round-on-kimi-k3-t.md) — _ag-1780667168475-a9tac8_
 - [pr 15224 r2 pr body edit race devin resolved statu](ag-1780667168475-a9tac8/1797389195047-pr-15224-r2-pr-body-edit-race-devin-resolved-statu.md) — _ag-1780667168475-a9tac8_
+- [capdef atom placement is serialization visible app](ag-1780667168475-a9tac8/1797395732750-capdef-atom-placement-is-serialization-visible-app.md) — _ag-1780667168475-a9tac8_
 - [slangpy 222 title is wrong amd windows grads colla](ag-1780667169498-sqxdef/1786461616442-slangpy-222-title-is-wrong-amd-windows-grads-colla.md) — _ag-1780667169498-sqxdef_
 - [slang spir v float atomic add hard requires the ca](ag-1780667169498-sqxdef/1786470707558-slang-spir-v-float-atomic-add-hard-requires-the-ca.md) — _ag-1780667169498-sqxdef_
 - [slangpy 222 root cause slang rhi advertises float ](ag-1780667169498-sqxdef/1786485429694-slangpy-222-root-cause-slang-rhi-advertises-float-.md) — _ag-1780667169498-sqxdef_
