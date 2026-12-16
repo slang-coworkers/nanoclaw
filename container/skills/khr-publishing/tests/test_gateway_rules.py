@@ -1,18 +1,22 @@
 """The onecli-khr rule spec (container/spines/khr/gateway-rules.json).
 
-A small model of the gateway matcher (first match wins; '*' spans '/'; paths are
-matched as sent and decoded; a receive-pack rule also matches its discovery GET;
-body conditions on block rules) runs the spec's own verification checklist for
-every stage, and checks that the spec and publish.py's write allowlist agree.
+A port of the gateway matcher runs the spec's own verification checklist for every
+stage, and checks that the spec and publish.py's write allowlist agree. The port
+follows onecli-khr's build: OneCLI v1.42.0 (first match wins; ``inject::path_matches``,
+whose ``*`` stays inside one path segment unless it is the whole last segment; the
+query string is never part of a path match; a receive-pack rule also matches the
+push discovery GET) with scripts/onecli-cost-capture/gateway-model-rule-v1.42.0.patch
+(each path is matched as sent, decoded once and decoded until stable, each cleaned;
+body conditions). ``MatcherTest`` pins the port to OneCLI's own test vectors.
 """
 
 from __future__ import annotations
 
 import json
 import re
+import string
 import sys
 import unittest
-import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -32,34 +36,270 @@ STATUS = (
 )
 
 
+def host_matches(host: str, pattern: str) -> bool:
+    """OneCLI v1.42.0 ``connect::host_matches``: one '*', ASCII case ignored."""
+    prefix, star, suffix = pattern.partition("*")
+    if not star:
+        return host.lower() == pattern.lower()
+    return (
+        len(host) >= len(prefix) + len(suffix)
+        and host[: len(prefix)].lower() == prefix.lower()
+        and host[len(host) - len(suffix) :].lower() == suffix.lower()
+    )
+
+
 def glob(pattern: str, text: str) -> bool:
+    """Condition globs: ``*`` matches any run of characters."""
     rx = "".join(".*" if c == "*" else re.escape(c) for c in pattern)
     return re.fullmatch(rx, text, re.DOTALL) is not None
 
 
-def views(path: str) -> list[str]:
-    """As sent, decoded once and fully, each dot-resolved; with and without query."""
-    raw, _, query = path.partition("?")
-    forms = [raw]
+def _segment_matches(segment: str, pattern: str) -> bool:
+    # inject::segment_matches: only the first '*' of a segment is a wildcard.
+    pos = pattern.find("*")
+    if pos < 0:
+        return segment == pattern
+    prefix, suffix = pattern[:pos], pattern[pos + 1 :]
+    return (
+        segment.startswith(prefix)
+        and segment.endswith(suffix)
+        and len(segment) >= len(prefix) + len(suffix)
+    )
+
+
+def path_matches(path: str, pattern: str) -> bool:
+    """OneCLI v1.42.0 ``inject::path_matches``, byte for byte."""
+    path = path.split("?", 1)[0]
+    if pattern == "*":
+        return True
+    if len(pattern) > 1 and "*" in pattern[:-1]:
+        # A '*' before the last character: segment by segment, no '/' crossing,
+        # except a whole last segment '*', which takes one or more segments.
+        segs, pats = path.split("/"), pattern.split("/")
+        if pats[-1] == "*":
+            pats = pats[:-1]
+            if len(segs) < len(pats) + 1:
+                return False
+        elif len(segs) != len(pats):
+            return False
+        return all(_segment_matches(g, p) for p, g in zip(pats, segs))
+    if pattern.endswith("/*"):
+        prefix = pattern[:-2]
+        return path == prefix or path.startswith(prefix + "/")
+    if pattern.endswith("*"):
+        return path.startswith(pattern[:-1])
+    return path == pattern
+
+
+def _decode(text: str) -> str:
+    # condition_match::percent_decode: each well-formed %xx once; others stay.
+    raw, out, i = text.encode(), bytearray(), 0
+    while i < len(raw):
+        pair = raw[i + 1 : i + 3]
+        if (
+            raw[i] == 0x25
+            and len(pair) == 2
+            and all(chr(c) in string.hexdigits for c in pair)
+        ):
+            out.append(int(pair, 16))
+            i += 3
+        else:
+            out.append(raw[i])
+            i += 1
+    return out.decode("utf-8", "replace")
+
+
+def _decode_fully(text: str) -> str:
     for _ in range(4):
-        nxt = urllib.parse.unquote(forms[-1])
-        if nxt == forms[-1]:
+        nxt = _decode(text)
+        if nxt == text:
             break
-        forms.append(nxt)
-    out = []
-    for form in forms:
-        segs: list[str] = []
-        for seg in form.split("/"):
-            if seg in ("", "."):
-                continue
-            if seg == "..":
-                if segs:
-                    segs.pop()
-            else:
-                segs.append(seg)
-        clean = "/" + "/".join(segs)
-        out += [clean, f"{clean}?{query}"] if query else [clean]
+        text = nxt
+    return text
+
+
+def _clean(decoded: str, query: str | None) -> str:
+    segs: list[str] = []
+    for seg in decoded.split("/"):
+        if seg in ("", "."):
+            continue
+        if seg == "..":
+            if segs:
+                segs.pop()
+        else:
+            segs.append(seg)
+    out = "/" + "/".join(segs)
+    if decoded.endswith("/") and segs:
+        out += "/"
+    return out if query is None else f"{out}?{query}"
+
+
+def views(path: str) -> list[str]:
+    """condition_match::path_views: as sent, decoded once and until stable, each cleaned."""
+    raw, sep, query = path.partition("?")
+    out: list[str] = []
+    for form in (raw, _decode(raw), _decode_fully(raw)):
+        view = _clean(form, query if sep else None)
+        if view not in out:
+            out.append(view)
     return out
+
+
+def _push_discovery(view: str) -> bool:
+    base, _, query = view.partition("?")
+    return base.endswith("/info/refs") and "service=git-receive-pack" in query.split(
+        "&"
+    )
+
+
+#: OneCLI v1.42.0's own ``path_matches`` test cases (apps/gateway/src/inject.rs), as
+#: (path, pattern, matches). ``MatcherTest`` runs them through the port above.
+ONECLI_PATH_VECTORS = (
+    ("/v1/messages", "*", True),
+    ("/", "*", True),
+    ("/any/path/here", "*", True),
+    ("/v1/messages", "/v1/*", True),
+    ("/v1/", "/v1/*", True),
+    ("/v1/completions/stream", "/v1/*", True),
+    ("/v1", "/v1/*", True),
+    ("/v2/messages", "/v1/*", False),
+    ("/", "/v1/*", False),
+    ("/v1beta/foo", "/v1/*", False),
+    ("/v1/messages", "/v1/messages", True),
+    ("/v1/messages/", "/v1/messages", False),
+    ("/v1/other", "/v1/messages", False),
+    ("/v1.0/me/messages", "/v1.0/me/messages*", True),
+    ("/v1.0/me/messages/123", "/v1.0/me/messages*", True),
+    ("/v1.0/me/messages/123/attachments", "/v1.0/me/messages*", True),
+    ("/v1.0/me/mailFolders", "/v1.0/me/messages*", False),
+    ("/v1.0/me/", "/v1.0/me/messages*", False),
+    ("/v1.0/me/messages?$top=10&$select=subject", "/v1.0/me/messages*", True),
+    ("/repos/myrepo/issues", "/repos/*/issues", True),
+    ("/repos/other-repo/issues", "/repos/*/issues", True),
+    ("/repos/myrepo/pulls", "/repos/*/issues", False),
+    ("/repos/issues", "/repos/*/issues", False),
+    ("/repos/myrepo/sub/issues", "/repos/*/issues", False),
+    ("/repos/myrepo/issues/123/comments", "/repos/*/issues/*/comments", True),
+    ("/repos/myrepo/issues/comments", "/repos/*/issues/*/comments", False),
+    ("/repos/myrepo/pulls/123/comments", "/repos/*/issues/*/comments", False),
+    ("/repos/myrepo/issues?state=open", "/repos/*/issues", True),
+    ("/gmail/v1/users/me/messages/abc123", "/gmail/v1/users/*/messages/*", True),
+    ("/gmail/v1/users/me/messages", "/gmail/v1/users/*/messages/*", False),
+    ("/gmail/v1/users/me/threads/abc123", "/gmail/v1/users/*/messages/*", False),
+    ("/v1/documents/doc123:batchUpdate", "/v1/documents/*:batchUpdate", True),
+    ("/v1/documents/doc123:getContent", "/v1/documents/*:batchUpdate", False),
+    ("/v1/documents/doc123", "/v1/documents/*:batchUpdate", False),
+    (
+        "/v1/projects/my-proj/locations/us-central1/endpoints/ep123:predict",
+        "/v1/projects/*/locations/*/endpoints/*:predict",
+        True,
+    ),
+    (
+        "/v1/projects/my-proj/locations/us-central1/endpoints/ep123:explain",
+        "/v1/projects/*/locations/*/endpoints/*:predict",
+        False,
+    ),
+    ("/repos/octocat/hello/pulls", "/repos/*/*/pulls", True),
+    ("/repos/octocat/hello/issues", "/repos/*/*/issues", True),
+    ("/repos/octocat/hello/issues/42/comments", "/repos/*/*/issues/*/comments", True),
+    ("/repos/octocat/hello/git/refs/heads/main", "/repos/*/*/git/refs/*", True),
+    ("/repos/octocat/hello/pulls", "/repos/*/pulls", False),
+    ("/repos/octocat/hello/issues", "/repos/*/issues", False),
+    ("/octocat/hello.git/git-upload-pack", "/*/*/git-upload-pack", True),
+    (
+        "/ex/confluence/abc123/wiki/api/v2/pages/77",
+        "/ex/confluence/*/wiki/api/v2/pages/*",
+        True,
+    ),
+    (
+        "/ex/confluence/abc123/wiki/rest/api/search",
+        "/ex/confluence/*/wiki/rest/api/search",
+        True,
+    ),
+    ("/ex/confluence/abc123/wiki/api/v2/pages/77", "/wiki/api/v2/pages/*", False),
+    ("/ex/jira/abc123/rest/api/3/search/jql", "/ex/jira/*/rest/api/3/search/jql", True),
+    ("/api/0/projects/acme/web/issues/", "/api/0/projects/*/*/issues/", True),
+    ("/api/0/projects/acme/web/issues/", "/api/0/projects/*/issues/", False),
+    ("/v2/repositories/acme/app/", "/v2/repositories/*/*", True),
+    ("/v2/repositories/acme/app/tags/latest/", "/v2/repositories/*/*/tags/*", True),
+    ("/upload/drive/v3/files/file123", "/upload/drive/v3/files/*", True),
+    ("/upload/youtube/v3/videos", "/upload/youtube/v3/videos", True),
+    ("/api/v1/tasks/abc/close", "/api/v1/tasks/*/close", True),
+    (
+        "/v1.0/me/events/evt1/tentativelyAccept",
+        "/v1.0/me/events/*/tentativelyAccept",
+        True,
+    ),
+    ("/v1/messages?api_key=sk-123", "/v1/messages", True),
+    ("/v1/messages?api_key=sk-123", "/v1/*", True),
+    ("/v1/messages?api_key=sk-123", "*", True),
+    ("/v2/messages?api_key=sk-123", "/v1/*", False),
+    ("/v1/messages?api_key=sk-123", "/v1/other", False),
+    ("/calendar/v3/calendars/primary/events", "/calendar/v3/calendars/*/events", True),
+    ("/calendar/v3/calendars/abc123/events", "/calendar/v3/calendars/*/events", True),
+    (
+        "/calendar/v3/calendars/primary/settings",
+        "/calendar/v3/calendars/*/events",
+        False,
+    ),
+    ("/calendar/v3/calendars/events", "/calendar/v3/calendars/*/events", False),
+    (
+        "/calendar/v3/calendars/primary/events/extra",
+        "/calendar/v3/calendars/*/events",
+        False,
+    ),
+    (
+        "/calendar/v3/calendars/primary/events/eventId123",
+        "/calendar/v3/calendars/*/events/*",
+        True,
+    ),
+    (
+        "/calendar/v3/calendars/primary/events/eventId123/instances",
+        "/calendar/v3/calendars/*/events/*",
+        True,
+    ),
+    (
+        "/calendar/v3/calendars/primary/events",
+        "/calendar/v3/calendars/*/events/*",
+        False,
+    ),
+    ("/api/v1/orgs/myorg/repos/myrepo/issues", "/api/v1/orgs/*/repos/*/issues", True),
+    ("/api/v1/orgs/myorg/repos/myrepo/pulls", "/api/v1/orgs/*/repos/*/issues", False),
+)
+
+#: The model-rule patch's ``canonical_path_is_one_spelling_of_each_route`` cases: each
+#: spells ``/model/info``, so one of its views must be that path.
+ONECLI_MODEL_INFO_SPELLINGS = (
+    "/model/info",
+    "/%6Dodel/info",
+    "/%6dodel/info",
+    "/model%2Finfo",
+    "/model%2finfo",
+    "//model/info",
+    "///model//info",
+    "/./model/info",
+    "/model/./info",
+    "/v1/../model/info",
+    "/a/b/../../model/info",
+    "/%256Dodel/info",
+    "/%25256Dodel/info",
+    "/%2e/model/info",
+    "/v1/%2e%2e/model/info",
+)
+
+
+#: Path placeholders take a value of their real shape: the scratch path is
+#: ``<namespace>/<name>``, two segments, which a segment matcher must see.
+PATH_VALUES = {
+    "${SCRATCH_PROJECT_PATH}": "scratch-ns/scratch",
+    "${SCRATCH_PROJECT_ID}": "99",
+}
+
+
+def fill(path: str) -> str:
+    for name, value in PATH_VALUES.items():
+        path = path.replace(name, value)
+    return path
 
 
 def expand(rule: dict[str, Any]) -> list[tuple[str, str | None, str | None]]:
@@ -73,24 +313,26 @@ def expand(rule: dict[str, Any]) -> list[tuple[str, str | None, str | None]]:
 
 def target_matches(host: str, method: str, path: str, t: tuple) -> bool:
     t_host, t_method, t_path = t
-    if not glob(t_host, host):
+    if not host_matches(host, t_host):
         return False
-    if t_path is None:
-        return t_method is None or t_method == method
-    if (t_method is None or t_method == method) and any(
-        glob(t_path, v) for v in views(path)
+    t_path = fill(t_path or "*")
+    if (t_method is None or t_method.upper() == method.upper()) and any(
+        path_matches(v, t_path) for v in views(path)
     ):
         return True
-    # A receive-pack rule also matches the push discovery GET, whatever its method.
+    # policy::matches_request: a receive-pack rule also matches the push discovery
+    # GET of ANY repository, whatever the rule's method.
     return (
         t_path.endswith("/git-receive-pack")
-        and method == "GET"
-        and any(v.endswith("/info/refs?service=git-receive-pack") for v in views(path))
+        and method.upper() == "GET"
+        and any(_push_discovery(v) for v in views(path))
     )
 
 
 def conditions_hold(rule: dict[str, Any], body: dict[str, Any] | None) -> bool:
     for cond in rule.get("conditions", []):
+        if cond["target"] != "body":
+            raise NotImplementedError("model a non-body condition before using one")
         value = (body or {}).get(cond["key"])
         listed = isinstance(value, str) and any(
             glob(g.strip(), value) for g in cond["value"].split(",")
@@ -101,6 +343,7 @@ def conditions_hold(rule: dict[str, Any], body: dict[str, Any] | None) -> bool:
 
 
 def decide(stage: str, agent: str, method: str, host: str, path: str, body=None):
+    path = fill(path)
     for rule in SPEC["rules"]:
         if stage not in rule["stages"] or agent not in rule["agents"]:
             continue
@@ -255,6 +498,11 @@ class PublishAgreementTest(unittest.TestCase):
         ),
         ("POST", "/projects/7/issues/5/notes", {"body": "x"}),
         ("POST", "/projects/11/merge_requests/3/notes", {"body": "x"}),
+        (
+            "POST",
+            "/projects/11/merge_requests/3/discussions/0123456789abcdef/notes",
+            {"body": "x"},
+        ),
         ("POST", "/projects/7/issues/5/notes/9/award_emoji", {"name": "eyes"}),
         ("POST", "/projects/11/merge_requests/3/notes/9/award_emoji", {"name": "eyes"}),
         ("PUT", "/projects/7/issues/5/notes/9", {"body": STATUS}),
@@ -278,7 +526,10 @@ class PublishAgreementTest(unittest.TestCase):
                 got, rule = decide(stage, "khr-publisher", "PUT", GITLAB, path, body)
                 self.assertEqual(got, "block", (stage, body, rule))
 
-    def test_a_write_with_a_query_is_blocked(self) -> None:
+    def test_the_gateway_does_not_see_a_query(self) -> None:
+        # OneCLI never matches a path rule against the query string, so a write
+        # with a query meets the rules as its path alone does. write_policy.py is
+        # the guard that refuses one: publish.py never sends a query on a write.
         for method, path in (
             ("PUT", "/projects/7/issues/5?x=/notes/9"),
             ("POST", "/projects/7/issues/5/move?x=/notes"),
@@ -286,8 +537,9 @@ class PublishAgreementTest(unittest.TestCase):
         ):
             with self.assertRaises(write_policy.WriteRefused):
                 write_policy.check_api(method, path, {"body": STATUS})
+            bare = "/api/v4" + path.split("?", 1)[0]
             for stage in STAGES:
-                got, rule = decide(
+                got = decide(
                     stage,
                     "khr-publisher",
                     method,
@@ -295,7 +547,24 @@ class PublishAgreementTest(unittest.TestCase):
                     "/api/v4" + path,
                     {"body": STATUS},
                 )
-                self.assertEqual(got, "block", (stage, path, rule))
+                self.assertEqual(
+                    got,
+                    decide(
+                        stage, "khr-publisher", method, GITLAB, bare, {"body": STATUS}
+                    ),
+                    (stage, path),
+                )
+        # A query cannot move a write to another endpoint: the path decides.
+        for stage in STAGES:
+            got, _ = decide(
+                stage,
+                "khr-publisher",
+                "PUT",
+                GITLAB,
+                "/api/v4/projects/7/issues/5?x=/notes/9",
+                {"body": STATUS},
+            )
+            self.assertEqual(got, "block", stage)
 
     def test_only_the_eyes_award_passes_the_gateway(self) -> None:
         path = "/api/v4/projects/7/issues/5/notes/9/award_emoji"
@@ -334,6 +603,57 @@ class PublishAgreementTest(unittest.TestCase):
                         )
                         self.assertEqual(got, "block", (stage, agent, method, seg))
                         self.assertEqual(rule, "khr-never-approve-merge", seg)
+
+
+class MatcherTest(unittest.TestCase):
+    """The port meets OneCLI's own test cases, so the checklist runs on the real matcher."""
+
+    def test_onecli_path_matches_vectors(self) -> None:
+        self.assertEqual(len(ONECLI_PATH_VECTORS), 70)
+        for path, pattern, want in ONECLI_PATH_VECTORS:
+            with self.subTest(path=path, pattern=pattern):
+                self.assertEqual(path_matches(path, pattern), want)
+
+    def test_onecli_canonical_path_vectors(self) -> None:
+        for raw in ONECLI_MODEL_INFO_SPELLINGS:
+            self.assertIn("/model/info", views(raw), raw)
+        self.assertIn("/model/%2e%2e/invoke", views("/model/%252e%252e/invoke"))
+        self.assertIn("/invoke", views("/model/%252e%252e/invoke"))
+        self.assertEqual(views("/model/info"), ["/model/info"])
+        self.assertEqual(
+            views("/%6Dodel/info?model=a"),
+            ["/%6Dodel/info?model=a", "/model/info?model=a"],
+        )
+
+    def test_hosts_and_methods_ignore_ascii_case(self) -> None:
+        self.assertTrue(host_matches("GITLAB.example", "gitlab.EXAMPLE"))
+        self.assertTrue(host_matches("api.Example.com", "*.example.com"))
+        self.assertFalse(host_matches("example.com", "*.example.com"))
+        self.assertTrue(host_matches("anything", "*"))
+        self.assertEqual(
+            decide("A", "khrbotnv", "get", GITLAB.lower(), "/api/v4/user")[0], "allow"
+        )
+
+    def test_a_mid_path_star_stays_in_one_segment(self) -> None:
+        # The reason for every repository-depth target in gateway-rules.json, and
+        # for the discussion-note targets: '*' does not span '/'.
+        self.assertFalse(
+            path_matches("/grp/docs.git/git-upload-pack", "/*.git/git-upload-pack")
+        )
+        self.assertTrue(
+            path_matches("/grp/docs.git/git-upload-pack", "/*/*.git/git-upload-pack")
+        )
+        self.assertFalse(
+            path_matches(
+                "/api/v4/projects/7/merge_requests/3/discussions/ab/notes",
+                "/api/v4/projects/*/merge_requests/*/notes",
+            )
+        )
+        self.assertFalse(
+            path_matches(
+                "/api/v4/projects/11/merge_requests/3/approve", "/api/v4/*/approve*"
+            )
+        )
 
 
 if __name__ == "__main__":

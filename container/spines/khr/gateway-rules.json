@@ -2,7 +2,7 @@
   "schema": 1,
   "gateway": "onecli-khr",
   "doc": "container/spines/khr/gateway-rules.md",
-  "matching": "First matching rule wins, in the order listed. A target with no methods holds for every method; with no paths, for every path. '*' matches any run of characters, '/' included. Paths are matched as sent, decoded once and decoded until stable, each with empty, '.' and '..' segments resolved. A rule whose path ends in /git-receive-pack also matches the push discovery GET (info/refs?service=git-receive-pack). Conditions are ANDed and are used on block rules only.",
+  "matching": "First matching rule wins, in the order listed. A target with no methods holds for every method; with no paths, for every path. Paths match as OneCLI v1.42.0 inject::path_matches does: a pattern that is just '*' matches every path; a '*' before the last character matches inside one path segment only (never '/'), and a last segment that is just '*' matches one or more segments; otherwise a pattern ending in '/*' matches that path and everything below it, one ending in '*' is a prefix, and any other pattern is exact. The query string is never part of a path match. Each path is matched as sent, decoded once and decoded until stable, each with empty, '.' and '..' segments resolved; a rule holds when any of these views meets it. A rule whose path ends in /git-receive-pack also matches the push discovery GET (info/refs?service=git-receive-pack) of any repository. Conditions are ANDed and are used on block rules only.",
   "placeholders": {
     "GITLAB_HOST": "the install's GitLab host (install config, not in this repo)",
     "INFERENCE_HOST": "the Codex model endpoint host",
@@ -125,18 +125,18 @@
             "DELETE"
           ],
           "paths": [
-            "/api/v4/*/approve*",
-            "/api/v4/*/unapprove*",
-            "/api/v4/*/approvals*",
-            "/api/v4/*/approval_rules*",
-            "/api/v4/*/approval_settings*",
-            "/api/v4/*/reset_approvals*",
-            "/api/v4/*/merge",
-            "/api/v4/*/merge?*",
-            "/api/v4/*/merge/*",
-            "/api/v4/*/merge_when_pipeline_succeeds*",
-            "/api/v4/*/cancel_merge_when_pipeline_succeeds*",
-            "/api/v4/*/rebase*"
+            "/api/v4/projects/*/merge_requests/*/approv*",
+            "/api/v4/projects/*/merge_requests/*/approv*/*",
+            "/api/v4/projects/*/merge_requests/*/unapprove",
+            "/api/v4/projects/*/merge_requests/*/reset_approvals",
+            "/api/v4/projects/*/merge_requests/*/merge",
+            "/api/v4/projects/*/merge_requests/*/merge_when_pipeline_succeeds",
+            "/api/v4/projects/*/merge_requests/*/cancel_merge_when_pipeline_succeeds",
+            "/api/v4/projects/*/merge_requests/*/rebase",
+            "/api/v4/projects/*/approv*",
+            "/api/v4/projects/*/approv*/*",
+            "/api/v4/groups/*/approv*",
+            "/api/v4/groups/*/approv*/*"
           ]
         }
       ]
@@ -247,32 +247,6 @@
       ]
     },
     {
-      "name": "khr-publisher-no-encoded-api-write",
-      "stages": [
-        "C1",
-        "C2"
-      ],
-      "action": "block",
-      "agents": [
-        "khr-publisher"
-      ],
-      "why": "A raw path with an encoded '..' or '/' can match a scratch or write allow in its as-sent view while the server routes the decoded path elsewhere. publish.py writes by numeric id and never needs '%' in a write path.",
-      "targets": [
-        {
-          "host": "${GITLAB_HOST}",
-          "methods": [
-            "POST",
-            "PUT",
-            "PATCH",
-            "DELETE"
-          ],
-          "paths": [
-            "/api/v4/*%*"
-          ]
-        }
-      ]
-    },
-    {
       "name": "khr-publisher-award-eyes-only",
       "stages": [
         "C1",
@@ -301,32 +275,6 @@
           "key": "name",
           "operator": "not_in",
           "value": "eyes"
-        }
-      ]
-    },
-    {
-      "name": "khr-publisher-no-query-write",
-      "stages": [
-        "C1",
-        "C2"
-      ],
-      "action": "block",
-      "agents": [
-        "khr-publisher"
-      ],
-      "why": "publish.py never sends a query string on a write. A '*' in the write rules below spans '?', so without this rule a path such as /issues/5?x=/notes/9 would match a note rule while GitLab routes it to /issues/5.",
-      "targets": [
-        {
-          "host": "${GITLAB_HOST}",
-          "methods": [
-            "POST",
-            "PUT",
-            "PATCH",
-            "DELETE"
-          ],
-          "paths": [
-            "/api/v4/*?*"
-          ]
         }
       ]
     },
@@ -459,7 +407,8 @@
           ],
           "paths": [
             "/api/v4/projects/${SCRATCH_PROJECT_ID}/issues/*/notes",
-            "/api/v4/projects/${SCRATCH_PROJECT_ID}/merge_requests/*/notes"
+            "/api/v4/projects/${SCRATCH_PROJECT_ID}/merge_requests/*/notes",
+            "/api/v4/projects/${SCRATCH_PROJECT_ID}/merge_requests/*/discussions/*/notes"
           ]
         }
       ]
@@ -529,7 +478,10 @@
             "POST"
           ],
           "paths": [
-            "/*.git/git-receive-pack"
+            "/*/*.git/git-receive-pack",
+            "/*/*/*.git/git-receive-pack",
+            "/*/*/*/*.git/git-receive-pack",
+            "/*/*/*/*/*.git/git-receive-pack"
           ]
         }
       ],
@@ -577,7 +529,8 @@
           ],
           "paths": [
             "/api/v4/projects/*/issues/*/notes",
-            "/api/v4/projects/*/merge_requests/*/notes"
+            "/api/v4/projects/*/merge_requests/*/notes",
+            "/api/v4/projects/*/merge_requests/*/discussions/*/notes"
           ]
         }
       ]
@@ -688,7 +641,10 @@
         {
           "host": "${GITLAB_HOST}",
           "paths": [
-            "*/git-receive-pack"
+            "/*/*.git/git-receive-pack",
+            "/*/*/*.git/git-receive-pack",
+            "/*/*/*/*.git/git-receive-pack",
+            "/*/*/*/*/*.git/git-receive-pack"
           ]
         }
       ]
@@ -719,7 +675,10 @@
             "POST"
           ],
           "paths": [
-            "/*.git/git-upload-pack"
+            "/*/*.git/git-upload-pack",
+            "/*/*/*.git/git-upload-pack",
+            "/*/*/*/*.git/git-upload-pack",
+            "/*/*/*/*/*.git/git-upload-pack"
           ]
         },
         {
@@ -836,7 +795,10 @@
           ],
           "paths": [
             "/api/v4/*",
-            "/*.git/info/refs?service=git-upload-pack"
+            "/*/*.git/info/refs",
+            "/*/*/*.git/info/refs",
+            "/*/*/*/*.git/info/refs",
+            "/*/*/*/*/*.git/info/refs"
           ]
         },
         {
@@ -845,7 +807,10 @@
             "POST"
           ],
           "paths": [
-            "/*.git/git-upload-pack"
+            "/*/*.git/git-upload-pack",
+            "/*/*/*.git/git-upload-pack",
+            "/*/*/*/*.git/git-upload-pack",
+            "/*/*/*/*/*.git/git-upload-pack"
           ]
         },
         {
@@ -1780,7 +1745,22 @@
         "A": "block",
         "B": "block",
         "C1": "block",
-        "C2": "block"
+        "C2": "approve"
+      }
+    },
+    {
+      "agent": "khr-publisher",
+      "method": "POST",
+      "host": "${GITLAB_HOST}",
+      "path": "/api/v4/projects/${SCRATCH_PROJECT_ID}/issues/1%2F..%2F..%2F..%2F7%2Fissues%2F5/notes",
+      "body": {
+        "body": "x"
+      },
+      "expect": {
+        "A": "block",
+        "B": "block",
+        "C1": "approve",
+        "C2": "approve"
       }
     },
     {
@@ -1795,7 +1775,7 @@
         "A": "block",
         "B": "block",
         "C1": "block",
-        "C2": "block"
+        "C2": "approve"
       }
     },
     {
