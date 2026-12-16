@@ -29,6 +29,10 @@ with the PR description gate: this module imports pr_description.py from the sam
 Exit 0 = allow (nothing to check, text that cannot be read here, or a body that is fine).
 Exit 2 = deny, with one line on stderr naming the problem and the form that works. The gate
 refuses only what it can read: a body built at run time from somewhere it cannot see passes.
+
+With --post-guard (the gate wrapper passes it; gate-critique-on-deliver.sh, which reruns this
+check, does not) and NANOCLAW_DECISIONS=shadow, the bodies also go to the group's decision model
+in the background (`post_guard`). Its answers are only logged and never change the exit code.
 """
 
 from __future__ import annotations
@@ -36,6 +40,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -364,45 +369,101 @@ def mcp_bodies(tool: str, tool_input: dict) -> list[Body]:
     return found
 
 
+# ── the shadow post guard ──────────────────────────────────────────────────────
+
+POST_GUARD_STATE_CHARS = 4000
+POST_GUARD_QUESTIONS = {
+    "internal_leak": {
+        "type": "noul",
+        "instructions": "The text contains an internal hostname, a private person's name or email, a credential, "
+                        "or an internal tool or system name that should not appear in a public repository.",
+    },
+    "broken_post": {
+        "type": "noul",
+        "instructions": "The text is not a real comment: for example only a file path, a file's raw header, "
+                        "a tool dump or placeholder text.",
+    },
+}
+# owner/repo as a call names it: a repos/… endpoint, gh -R/--repo, or a github.com URL.
+REPO_RE = re.compile(r"(?:(?:^|[\s/])repos/|(?:^|\s)(?:-R|--repo)[=\s]|github\.com/)([\w.-]+/[\w.-]+)")
+
+
+def target_repo(hook: dict, reader: Reader | None) -> str:
+    """The owner/repo the call posts to when the call names it, else ''.
+
+    Only command words without whitespace, before and after `$VAR` expansion, are searched, so
+    a link inside the body is not taken for the target and no file is read again.
+    """
+    tool_input = hook.get("tool_input") or {}
+    if reader is None:
+        owner, repo = tool_input.get("owner"), tool_input.get("repo")
+        return f"{owner}/{repo}" if owner and repo else ""
+    words = (reader.resolve(w) for _sep, seg in reader.segs for w in seg if not re.search(r"\s", w))
+    m = REPO_RE.search(" ".join(w for w in words if not re.search(r"\s", w)))
+    return m.group(1) if m else ""
+
+
+def post_guard(hook: dict, found: list[Body], reader: Reader | None, verdict: str) -> None:
+    """Ask the group's decision model whether the text this call posts leaks internal names or is broken.
+
+    The call is shadow only: lib/decide.sh logs the answers next to this gate's verdict and
+    nothing reads them back, so it runs detached with its output discarded, a failure to start
+    it is ignored, and the verdict and its timing stay the same. The hook cannot see whether the
+    repository is public, so the state names the repository when the call does.
+    """
+    if os.environ.get("NANOCLAW_DECISIONS") != "shadow" or not found:
+        return
+    repo = target_repo(hook, reader)
+    text = "\n\n".join(b.text for b in found)[:POST_GUARD_STATE_CHARS]
+    state = (f"Target: GitHub repository {repo or '(not named in the call)'}; the gate cannot see whether "
+             f"it is public.\nText to be posted:\n{text}")
+    request = json.dumps({"state": state, "questions": POST_GUARD_QUESTIONS}).encode()
+    try:
+        proc = subprocess.Popen(
+            ["bash", os.path.join(os.path.dirname(os.path.abspath(__file__)), "decide.sh"), "post-guard", verdict],
+            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        # A few KB fits in the pipe buffer, so the write returns without waiting for decide.sh.
+        proc.stdin.write(request)
+        proc.stdin.close()
+    except OSError:
+        pass
+
+
 # ── entry point ────────────────────────────────────────────────────────────────
 
-def decide(hook: dict) -> str | None:
+def call_bodies(hook: dict) -> tuple[list[Body], Reader | None]:
+    """Every body the call would post, and the reader of its command (None for an MCP tool)."""
     tool = str(hook.get("tool_name") or "")
     tool_input = hook.get("tool_input") or {}
     if not isinstance(tool_input, dict):
-        return None
+        return [], None
     if tool.startswith("mcp__github__"):
-        for body in mcp_bodies(tool, tool_input):
-            reason = refusal(body, None)
-            if reason:
-                return reason
-        return None
+        return mcp_bodies(tool, tool_input), None
     if tool != "Bash":
-        return None
+        return [], None
     cmd = tool_input.get("command") or ""
     if isinstance(cmd, list):
         cmd = cmd[2] if len(cmd) >= 3 and cmd[1] in ("-c", "-lc") else " ".join(str(c) for c in cmd)
     try:
         reader = Reader(str(cmd), str(hook.get("cwd") or ""))
-        found = bash_bodies(reader)
+        return bash_bodies(reader), reader
     except ValueError:
         # shlex could not split the command (e.g. unbalanced quotes): the shell would reject it too.
-        return None
-    for body in found:
-        reason = refusal(body, reader)
-        if reason:
-            return reason
-    return None
+        return [], None
 
 
-def main() -> int:
+def main(argv: list[str]) -> int:
     if os.environ.get("GITHUB_COMMENT_BODY_GATE", "1") == "0":
         return 0
     try:
         hook = json.load(sys.stdin)
     except ValueError:
         return 0
-    reason = decide(hook if isinstance(hook, dict) else {})
+    hook = hook if isinstance(hook, dict) else {}
+    found, reader = call_bodies(hook)
+    reason = next((r for r in (refusal(b, reader) for b in found) if r), None)
+    if "--post-guard" in argv:
+        post_guard(hook, found, reader, "denied" if reason else "allowed")
     if reason:
         print(reason, file=sys.stderr)
         return 2
@@ -410,4 +471,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
