@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A PR can cross the size cap mid-revision — re-sc
 type: learning
 topic: review-approval
 source: learnings/1784020764751-approver-clause-gap-a-pr-can-cross-the-size-cap-mi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A PR can cross the size cap mid-revision — re-score tier_eligible every revision, don't carry rev1 eligibility forward

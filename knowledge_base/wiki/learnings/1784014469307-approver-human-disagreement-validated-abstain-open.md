@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] VALIDATED ABSTAIN: OPEN_GAP on a false pub
 type: learning
 topic: review-approval
 source: learnings/1784014469307-approver-human-disagreement-validated-abstain-open.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] VALIDATED ABSTAIN: OPEN_GAP on a false public-docs API claim was fixed by the author before merge — conservative-lean on doc-accuracy defects pays off

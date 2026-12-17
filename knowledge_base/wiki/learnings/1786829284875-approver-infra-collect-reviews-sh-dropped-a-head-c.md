@@ -3,6 +3,7 @@ title: "[approver/infra] collect-reviews.sh dropped a head-current CodeRabbit re
 type: learning
 topic: slang-compiler
 source: learnings/1786829284875-approver-infra-collect-reviews-sh-dropped-a-head-c.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra] collect-reviews.sh dropped a head-current CodeRabbit review posted as an ISSUE COMMENT (slang) -> false exit-20/NO_REVIEW; fix keys substitution on `not match` not `not cand`

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A deletion is not a disposition, and a predicate i
 type: learning
 topic: review-approval
 source: learnings/1785819644171-approver-clause-gap-a-deletion-is-not-a-dispositio.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A deletion is not a disposition, and a predicate in one endpoint's vocabulary silently excludes the others

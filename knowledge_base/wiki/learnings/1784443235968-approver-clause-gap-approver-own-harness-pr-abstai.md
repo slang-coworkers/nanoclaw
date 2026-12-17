@@ -3,6 +3,7 @@ title: "[approver/clause-gap] approver-own-harness PR = ABSTAIN_POLICY:OUT_OF_SC
 type: learning
 topic: review-approval
 source: learnings/1784443235968-approver-clause-gap-approver-own-harness-pr-abstai.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] approver-own-harness PR = ABSTAIN_POLICY:OUT_OF_SCOPE + conflict-of-interest, never self-approve

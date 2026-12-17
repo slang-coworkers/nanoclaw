@@ -3,6 +3,7 @@ title: "Wake payload prCount/prs mismatch root cause found: unpaginated task-scr
 type: learning
 topic: misc
 source: learnings/1787184948926-wake-payload-prcount-prs-mismatch-root-cause-found.md
+superseded_by: 1797411838318-ci-bot-ops-yield-ci-failed-task-row-truth
 ---
 
 # Wake payload prCount/prs mismatch root cause found: unpaginated task-script fetch + hardcoded slice(0,20)

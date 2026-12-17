@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] ABSTAIN report tripped by literal WOULD_APPR
 type: learning
 topic: review-approval
 source: learnings/1786560145563-approver-critique-mustfix-abstain-report-tripped-b.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] ABSTAIN report tripped by literal WOULD_APPROVE/BLOCK token in the prose

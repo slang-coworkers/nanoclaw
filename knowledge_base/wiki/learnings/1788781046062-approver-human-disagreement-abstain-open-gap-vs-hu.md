@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] ABSTAIN:OPEN_GAP vs human MERGE on a no-op
 type: learning
 topic: review-approval
 source: learnings/1788781046062-approver-human-disagreement-abstain-open-gap-vs-hu.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] ABSTAIN:OPEN_GAP vs human MERGE on a no-op-default packaging change whose only trigger is an out-of-repo internal build

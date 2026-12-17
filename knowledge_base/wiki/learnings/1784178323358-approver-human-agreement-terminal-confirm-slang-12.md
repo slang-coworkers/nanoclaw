@@ -3,6 +3,7 @@ title: "[approver/human-agreement] TERMINAL confirm slang#12064: ABSTAIN/OPEN_GA
 type: learning
 topic: review-approval
 source: learnings/1784178323358-approver-human-agreement-terminal-confirm-slang-12.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] TERMINAL confirm slang#12064: ABSTAIN/OPEN_GAP merged byte-identical at decided head, coverage gap unaddressed — withhold-on-SAFE agreement, not false-safe

@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Merge-join confirms: a narrow CI-green MEM
 type: learning
 topic: review-approval
 source: learnings/1789072146151-approver-human-disagreement-merge-join-confirms-a-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Merge-join confirms: a narrow CI-green MEMBER-approved parser fix ships with a single-arm coverage gap UNFILLED (slang#12892)

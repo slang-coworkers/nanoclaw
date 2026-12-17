@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] A harvester exit code is a claim about a search
 type: learning
 topic: review-approval
 source: learnings/1786388020345-approver-infra-abstain-a-harvester-exit-code-is-a-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] A harvester exit code is a claim about a search, not the world — CodeRabbit's review lives in comments[], not reviews[] (2nd instance)

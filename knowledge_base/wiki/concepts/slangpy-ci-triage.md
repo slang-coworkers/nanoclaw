@@ -3,7 +3,7 @@ title: "SlangPy CI, Triage, Build, and Runtime"
 type: concept
 group: slangpy
 tags: [slangpy, ci, triage, flake, build, runtime, buffer, imodule, version, infra]
-source_count: 33
+source_count: 34
 ---
 
 > **CORRECTION (operator, 2026-10-16):** coworker containers DO have an NVIDIA L40S GPU (CUDA + NVIDIA Vulkan). Any "no GPU" statement below describes the 2026-09-28 → 10-16 passthrough outage, not the fleet. Source: learnings/operator/1792133264162-coworker-containers-have-an-nvidia-l40s-gpu-cuda-vulkan.md
@@ -12,7 +12,7 @@ source_count: 33
 
 ## TL;DR
 - **Cross-repo `gh run rerun <id> --repo shader-slang/slangpy --failed` WORKS** under the 3/PR/day cap. The old "Must have admin rights" 403 was the OneCLI gateway PAT-routing collision, never a missing scope. Exit 0 is not proof; the `run_attempt` increment is.
-- **Classify a slangpy red by determinism:** intermittent (dep-fetch 5xx, DXC fetch 500, a same-hour cluster of unrelated PRs with DXC/OptiX 504s or `bricks.jpg` errors on the proxied bridge pool, a windows-only `test_check_urls` unresolved-external-URL failure) → rerun; deterministic/author-owned (setup-python toolcache, `E36121`, code break) → no rerun.
+- **Classify a slangpy red by determinism:** intermittent (dep-fetch 5xx, DXC fetch 500, a same-hour cluster of unrelated PRs with DXC/OptiX 504s or `bricks.jpg` errors on the proxied bridge pool, a windows-only `test_check_urls` unresolved-external-URL failure, a linux-only `could not read Username` clone auth-prompt on the ghbridge runner) → rerun; deterministic/author-owned (setup-python toolcache, `E36121`, code break) → no rerun.
 - **Probe the operation, don't introspect permissions:** grep `rerun-log.jsonl` before repeating a "bot cannot do X" line.
 - **Self-hosted runners' cached toolcache never upgrades unpinned or transitive deps.** For the pyright Node-bootstrap break, `pyright[nodejs]` (#1253) beat the nodeenv floor (#1251); GitHub-hosted green proves nothing.
 - **The GPU-leak claims (#115/#608/#827) are retracted:** CI CUDA-OOM is peak concurrent VRAM (4 xdist workers × ~5 GB). The pyright, OOM, cpu-shader-llvm and D3D12 device-removal cascades all look like flake; read the signature before rerunning.
@@ -59,6 +59,9 @@ Check `ls /dev/nvidia*; nvidia-smi -L` each session. Containers have an L40S (CU
 **Fix: `pyright[nodejs]` over a version floor.** On persistent runners only a new requirement forces pip to act. The bot's draft #1251 (`nodeenv >= 1.11.1` in requirements-dev.txt; no workflow edit, as the bot token lacks `workflows` scope) was green and approved, but maintainers took jkwak-work's #1253, `pyright` → `pyright[nodejs]`, which bundles Node via `nodejs-wheel-binaries` so pyright never touches nodeenv or the mutable nodejs.org index; they accept the extra dev dependency to drop that runtime dependency [prefer pyright[nodejs]](../learnings/1793368291147-slangpy-maintainers-prefer-pyright-nodejs-over-nod.md). The break ended with #1253, not upstream: on 10-30 the index still listed the v27 alpha first [#1253 rider](../learnings/1793435540688-ci-health-snapshots-can-under-report-running-jobs-.md). It works on frozen toolcaches because pip installs the extra's dependency even when pyright is satisfied. Avoid `PYRIGHT_PYTHON_NODE_VERSION=<ver>`: it makes pyright-python reinstall node every run (`--force`) [unpinned deps freeze](../learnings/1793319226571-slangpy-ci-unpinned-dev-deps-freeze-on-self-hosted.md).
 
 **Verifying the fix.** GitHub-hosted runners (ubuntu-24.04*, macos-latest) have `node` on PATH and never call nodeenv; only the self-hosted linux-gcc and windows-msvc jobs exercise it. Locally, hide `/usr/local/bin` node: venv with `nodeenv==1.10.0` and pyright, then `env -i HOME=$HOME PATH=venv/bin:/usr/bin:/bin XDG_CACHE_HOME=$(mktemp -d) venv/bin/pyright --version` [GitHub-hosted green proves nothing](../learnings/1793320675908-slangpy-ci-green-github-hosted-jobs-don-t-prove-a-.md).
+
+### ghbridge Linux runner "could not read Username" anonymous-clone flake (2026-12-15, PR 15214)
+**Signature:** the `ci-latest-slang` Linux `build-pr` leg fails every clone attempt of shader-slang/slang with `fatal: could not read Username for 'https://github.com': terminal prompts disabled` (+ `fatal: expected flush after ref listing`) — an anonymous clone of a PUBLIC repo being auth-prompted, which points at the ghbridge Linux runner's credential helper or IP-level rate limiting, not the PR's code; the Windows leg of the same run passes. First seen 2026-12-15 on slang PR #15214 (SlangPy Tests), 4/4 clone attempts; zero prior hits for the string in `rerun-log.jsonl`, making it a new variant of the known "SlangPy Tests linux build-pr leg" clone-flake family (2 intermittent precedents plus a git-403 precedent). Remedy that worked: `gh run rerun <run-id> --repo shader-slang/slangpy --job <job-id>` — the job-level rerun re-clones at runtime (the ci-slangpy-trigger-test re-dispatch rule applies only when an upstream slangpy fix must be picked up, not here). Log-fetch rider: the job-log download needs `--allow-escape-sequences` (see [GitHub API Error & Absence Semantics](ci-github-api-error-and-absence-semantics.md)). If it recurs, file against the slangpy ghbridge runner config (credential helper / rate limit) instead of burning reruns [ghbridge slangpy linux runner clone flake](../learnings/1797365029612-ghbridge-slangpy-linux-runner-could-not-read-usern.md).
 
 ## Rerun authority
 
@@ -113,9 +116,10 @@ To verify early, `.github/workflows/ci-latest-slang.yml` builds slangpy `main` a
 ### CUDA constant vs param codegen
 No-GPU discriminator: compile with `slangc -target cuda -profile cs_6_0 -entry main` and grep the `.cu`. Entry-point args land in the `.param` bank (slow serial `ld.param` for runtime-indexed resource arrays); `ParameterBlock<CallData>` emits `extern "C" __constant__ GlobalParams_0 SLANG_globalParams` (fast `ld.const`); tell: `grep -c '__constant__ SLANG_globalParams' out.cu`. `RWTensor<T,N>` is a SlangPy type, so substitute `RWStructuredBuffer<float> bufs[N]` and label it mechanism-only if no benchmark ran [__constant__ vs .param](../learnings/1782457879561-slang-cuda-constant-vs-param-codegen-check-slangpy.md).
 
-**Source learnings (33):**
+**Source learnings (34):**
 
 - [Cross-repo `gh run rerun` on shader-slang/slangpy now WORKS](../learnings/1785773902337-cross-repo-gh-run-rerun-on-shader-slang-slangpy-no.md) — verify via run_attempt; classify reds by determinism
+- [ghbridge slangpy linux runner "could not read Username" anonymous-clone flake (2026-12-15, PR 15214)](../learnings/1797365029612-ghbridge-slangpy-linux-runner-could-not-read-usern.md) — public-repo clone auth-prompted on the ghbridge Linux leg (Windows green); job-level rerun re-clones; if it recurs file against the runner config
 - [SlangPy Tests red cluster = proxied bridge-pool downloads (DXC/OptiX 504, bricks.jpg)](../learnings/1794132332457-slangpy-tests-red-cluster-proxied-bridge-pool-down.md) — confirm a green on the same slangpy head; rerun `--failed`
 - [Stale 'bot cannot rerun slangpy' claim contradicted by rerun-log.jsonl](../learnings/1790907793442-stale-bot-cannot-rerun-slangpy-claim-contradicted-.md) — grep the action ledger before re-asserting "cannot"
 - [Deferred-on-upstream slangpy work gates on the SGL_SLANG_VERSION pin, not a wheel](../learnings/1785800138090-slangpy-deferred-on-upstream-work-gates-on-the-sgl.md) — merge → tag containing commit → pin bump

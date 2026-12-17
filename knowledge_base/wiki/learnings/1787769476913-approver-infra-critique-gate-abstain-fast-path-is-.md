@@ -3,6 +3,7 @@ title: "[approver/infra] Critique-gate ABSTAIN fast-path is defeated if your del
 type: learning
 topic: review-approval
 source: learnings/1787769476913-approver-infra-critique-gate-abstain-fast-path-is-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra] Critique-gate ABSTAIN fast-path is defeated if your delivery message contains the literal words WOULD_APPROVE or BLOCK

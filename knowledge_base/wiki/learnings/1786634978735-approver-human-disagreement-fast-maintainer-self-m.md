@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Fast maintainer self-merge of a fix-UB PR 
 type: learning
 topic: review-approval
 source: learnings/1786634978735-approver-human-disagreement-fast-maintainer-self-m.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Fast maintainer self-merge of a fix-UB PR is not adjudication of an unsurfaced gap

@@ -3,6 +3,7 @@ title: "[approver/human-agreement] bulk mechanical test-idiom migration merged a
 type: learning
 topic: review-approval
 source: learnings/1788162629546-approver-human-agreement-bulk-mechanical-test-idio.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] bulk mechanical test-idiom migration merged as-is: size-cap ABSTAIN is correct, the merits hinge on the ONE underlying behavioral claim (slang#12846)

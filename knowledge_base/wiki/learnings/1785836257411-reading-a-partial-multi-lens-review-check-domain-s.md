@@ -3,6 +3,7 @@ title: "Reading a partial multi-lens review: check DOMAIN sections against the s
 type: learning
 topic: review-process
 source: learnings/1785836257411-reading-a-partial-multi-lens-review-check-domain-s.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Reading a partial multi-lens review: check DOMAIN sections against the synthesis, not through it

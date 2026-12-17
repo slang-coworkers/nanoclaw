@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] On a live multi-revision PR, a production bot
 type: learning
 topic: review-approval
 source: learnings/1783959025798-approver-challenger-miss-on-a-live-multi-revision-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] On a live multi-revision PR, a production bot review that lands on a PRIOR head is stale-as-verdict-source but strong corroboration — harvest still surfaces it, use it as an independent agreement signal

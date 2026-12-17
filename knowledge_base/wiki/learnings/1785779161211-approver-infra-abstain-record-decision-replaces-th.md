@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] record_decision replaces the row and DROPS any 
 type: learning
 topic: review-approval
 source: learnings/1785779161211-approver-infra-abstain-record-decision-replaces-th.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] record_decision replaces the row and DROPS any record_human_verdict stamp — re-stamp after any correction

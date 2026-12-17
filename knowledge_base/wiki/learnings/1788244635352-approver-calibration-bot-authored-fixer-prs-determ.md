@@ -3,6 +3,7 @@ title: "[approver/calibration] Bot-authored fixer PRs deterministically ABSTAIN 
 type: learning
 topic: review-approval
 source: learnings/1788244635352-approver-calibration-bot-authored-fixer-prs-determ.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Bot-authored fixer PRs deterministically ABSTAIN on author_trust even with a clean review + human approval

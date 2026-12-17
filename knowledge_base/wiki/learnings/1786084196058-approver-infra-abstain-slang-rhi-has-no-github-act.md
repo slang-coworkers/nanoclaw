@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] slang-rhi has NO github-actions bot review pipe
 type: learning
 topic: review-approval
 source: learnings/1786084196058-approver-infra-abstain-slang-rhi-has-no-github-act.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] slang-rhi has NO github-actions bot review pipeline — harvest exit 10 plus an auth-walled Devin is NO_REVIEW_SIGNAL, not a fallback tier

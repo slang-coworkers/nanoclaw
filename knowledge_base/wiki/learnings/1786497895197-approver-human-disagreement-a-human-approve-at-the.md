@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] A human APPROVE at the exact ABSTAIN_INFRA
 type: learning
 topic: review-approval
 source: learnings/1786497895197-approver-human-disagreement-a-human-approve-at-the.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] A human APPROVE at the exact ABSTAIN_INFRA head scores the RECOVERED READ, not the abstain — and here the read matched

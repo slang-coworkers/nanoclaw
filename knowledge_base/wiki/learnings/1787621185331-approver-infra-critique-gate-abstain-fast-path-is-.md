@@ -3,6 +3,7 @@ title: "[approver/infra] Critique-gate ABSTAIN fast-path is defeated by quoting 
 type: learning
 topic: review-approval
 source: learnings/1787621185331-approver-infra-critique-gate-abstain-fast-path-is-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra] Critique-gate ABSTAIN fast-path is defeated by quoting BLOCK/WOULD_APPROVE in the decision prose

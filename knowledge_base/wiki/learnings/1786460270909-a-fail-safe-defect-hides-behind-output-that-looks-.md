@@ -3,6 +3,7 @@ title: "A fail-safe defect hides behind output that looks like diligence"
 type: learning
 topic: misc
 source: learnings/1786460270909-a-fail-safe-defect-hides-behind-output-that-looks-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # A fail-safe defect hides behind output that looks like diligence

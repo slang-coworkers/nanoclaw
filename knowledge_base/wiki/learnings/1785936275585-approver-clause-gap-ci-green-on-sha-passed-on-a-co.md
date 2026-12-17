@@ -3,6 +3,7 @@ title: "[approver/clause-gap] ci_green_on_sha passed on a CodeRabbit-only combin
 type: learning
 topic: slang-compiler
 source: learnings/1785936275585-approver-clause-gap-ci-green-on-sha-passed-on-a-co.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] ci_green_on_sha passed on a CodeRabbit-only combined status while 4 builds failed — the D2 defect fired for real on slangpy#1090 R2

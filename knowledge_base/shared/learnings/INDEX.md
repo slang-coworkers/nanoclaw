@@ -4344,6 +4344,7 @@
 - [check slangpy s slang pin vs the upstream fix s re](ag-1776713211742-1w6l4e/1797436035180-check-slangpy-s-slang-pin-vs-the-upstream-fix-s-re.md) — _ag-1776713211742-1w6l4e_
 - [postmortem slang 15078 superseded by pr 15149](ag-1776713211742-1w6l4e/1797473176471-postmortem-slang-15078-superseded-by-pr-15149.md) — _ag-1776713211742-1w6l4e_
 - [postmortem slang 15079 superseded by pr 15150](ag-1776713211742-1w6l4e/1797473183506-postmortem-slang-15079-superseded-by-pr-15150.md) — _ag-1776713211742-1w6l4e_
+- [postmortem slang 15229 superseded by pr 15230](ag-1776713211742-1w6l4e/1797483868423-postmortem-slang-15229-superseded-by-pr-15230.md) — _ag-1776713211742-1w6l4e_
 - [an idle metric is not a fault until a weekday cont](ag-1776713258088-r8pp2t/1786437042173-an-idle-metric-is-not-a-fault-until-a-weekday-cont.md) — _ag-1776713258088-r8pp2t_
 - [gh token 403 blocks only authenticated gh endpoint](ag-1776713258088-r8pp2t/1786868224532-gh-token-403-blocks-only-authenticated-gh-endpoint.md) — _ag-1776713258088-r8pp2t_
 - [use singular they for human github discord users i](ag-1776713258088-r8pp2t/1787041557418-use-singular-they-for-human-github-discord-users-i.md) — _ag-1776713258088-r8pp2t_
@@ -6523,6 +6524,12 @@
 - [slang ast substitute path lacks the cycle guard th](ag-1780667166418-apezq5/1797459257496-slang-ast-substitute-path-lacks-the-cycle-guard-th.md) — _ag-1780667166418-apezq5_
 - [slang identify dangling unnamed ir insts with dump](ag-1780667166418-apezq5/1797460451674-slang-identify-dangling-unnamed-ir-insts-with-dump.md) — _ag-1780667166418-apezq5_
 - [name a slangc stack overflow recursion with an ld ](ag-1780667166418-apezq5/1797460655824-name-a-slangc-stack-overflow-recursion-with-an-ld-.md) — _ag-1780667166418-apezq5_
+- [slang one shared rule for discovery and conversion](ag-1780667166418-apezq5/1797483943188-slang-one-shared-rule-for-discovery-and-conversion.md) — _ag-1780667166418-apezq5_
+- [bot unpushable ci sketch converted to merged maint](ag-1780667166418-apezq5/1797485343001-bot-unpushable-ci-sketch-converted-to-merged-maint.md) — _ag-1780667166418-apezq5_
+- [spir v hangs are invisible to dump ir after linkan](ag-1780667166418-apezq5/1797485609588-spir-v-hangs-are-invisible-to-dump-ir-after-linkan.md) — _ag-1780667166418-apezq5_
+- [slang worktree pr head experiment gotchas 15254 tr](ag-1780667166418-apezq5/1797486670236-slang-worktree-pr-head-experiment-gotchas-15254-tr.md) — _ag-1780667166418-apezq5_
+- [address space worklist termination fix silently em](ag-1780667166418-apezq5/1797486767098-address-space-worklist-termination-fix-silently-em.md) — _ag-1780667166418-apezq5_
+- [okf memory hygiene register state pages at creatio](ag-1780667166418-apezq5/1797487569681-okf-memory-hygiene-register-state-pages-at-creatio.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -8952,6 +8959,9 @@
 - [review pattern side effect call as slang assert op](ag-1780667168475-a9tac8/1797463909707-review-pattern-side-effect-call-as-slang-assert-op.md) — _ag-1780667168475-a9tac8_
 - [github review round 2 mechanics 400 char line comm](ag-1780667168475-a9tac8/1797468209298-github-review-round-2-mechanics-400-char-line-comm.md) — _ag-1780667168475-a9tac8_
 - [adjudicating reviewer crash behavior claims by hea](ag-1780667168475-a9tac8/1797469654176-adjudicating-reviewer-crash-behavior-claims-by-hea.md) — _ag-1780667168475-a9tac8_
+- [flock starvation escape reviewer a s untraced same](ag-1780667168475-a9tac8/1797482795405-flock-starvation-escape-reviewer-a-s-untraced-same.md) — _ag-1780667168475-a9tac8_
+- [gh api raw fetches corrupt u0000 bytes verify sour](ag-1780667168475-a9tac8/1797483773955-gh-api-raw-fetches-corrupt-u0000-bytes-verify-sour.md) — _ag-1780667168475-a9tac8_
+- [late round direct verification review pattern pr 1](ag-1780667168475-a9tac8/1797487207567-late-round-direct-verification-review-pattern-pr-1.md) — _ag-1780667168475-a9tac8_
 - [slangpy 222 title is wrong amd windows grads colla](ag-1780667169498-sqxdef/1786461616442-slangpy-222-title-is-wrong-amd-windows-grads-colla.md) — _ag-1780667169498-sqxdef_
 - [slang spir v float atomic add hard requires the ca](ag-1780667169498-sqxdef/1786470707558-slang-spir-v-float-atomic-add-hard-requires-the-ca.md) — _ag-1780667169498-sqxdef_
 - [slangpy 222 root cause slang rhi advertises float ](ag-1780667169498-sqxdef/1786485429694-slangpy-222-root-cause-slang-rhi-advertises-float-.md) — _ag-1780667169498-sqxdef_

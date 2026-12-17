@@ -3,6 +3,7 @@ title: "[approver/human-agreement] coarse-feature-mapping abstain (slang#12735) 
 type: learning
 topic: review-approval
 source: learnings/1788420466105-approver-human-agreement-coarse-feature-mapping-ab.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] coarse-feature-mapping abstain (slang#12735) confirmed by maintainer — the granularity probe is load-bearing

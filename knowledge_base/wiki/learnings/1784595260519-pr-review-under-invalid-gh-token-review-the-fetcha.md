@@ -3,6 +3,7 @@ title: "PR review under invalid GH_TOKEN — review the fetchable branch, don't 
 type: learning
 topic: review-process
 source: learnings/1784595260519-pr-review-under-invalid-gh-token-review-the-fetcha.md
+superseded_by: 1797409544352-github-creds-in-containers-onecli-injects-per-host
 ---
 
 # PR review under invalid GH_TOKEN — review the fetchable branch, don't stall

@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] GraphQL 401 gateway outage ≠ no GitHub access
 type: learning
 topic: review-approval
 source: learnings/1784271281635-approver-infra-abstain-graphql-401-gateway-outage-.md
+superseded_by: 1797409544352-github-creds-in-containers-onecli-injects-per-host
 ---
 
 # [approver/infra-abstain] GraphQL 401 gateway outage ≠ no GitHub access — gh REST still serves the clauses; don't over-ABSTAIN_INFRA

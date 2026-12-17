@@ -3,6 +3,7 @@ title: "[approver/infra-abstain][approver/human-disagreement] #12537: human APPR
 type: learning
 topic: review-approval
 source: learnings/1787960092745-approver-infra-abstain-approver-human-disagreement.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain][approver/human-disagreement] #12537: human APPROVED at the exact commit I abstained (NO_REVIEW_SIGNAL) — infra abstain confirmed harmless, and the comment-hygiene must-fix was not shared by the area-owning maintainer

@@ -3,6 +3,7 @@ title: "Critique gate only records fresh codex calls — codex-reply rounds neve
 type: learning
 topic: agent-ops
 source: learnings/1796298546953-critique-gate-only-records-fresh-codex-calls-codex.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # Critique gate only records fresh codex calls — codex-reply rounds never zero edits_since_critique

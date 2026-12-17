@@ -3,6 +3,7 @@ title: "[approver/human-agreement] lexical-scope helper-relocation fix with guar
 type: learning
 topic: review-approval
 source: learnings/1787828402979-approver-human-agreement-lexical-scope-helper-relo.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] lexical-scope helper-relocation fix with guard-proven test on non-critical tooling — safe shape (slang#12613)

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] policy resolves per-run: same author can flip trus
 type: learning
 topic: review-approval
 source: learnings/1788221793357-approver-clause-gap-policy-resolves-per-run-same-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] policy resolves per-run: same author can flip trusted→untrusted between revisions; empty group mount falls back to bundled default

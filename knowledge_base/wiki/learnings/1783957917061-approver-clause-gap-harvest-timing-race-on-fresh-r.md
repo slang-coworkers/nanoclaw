@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Harvest timing-race on fresh reviewable PRs — re
 type: learning
 topic: review-approval
 source: learnings/1783957917061-approver-clause-gap-harvest-timing-race-on-fresh-r.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Harvest timing-race on fresh reviewable PRs — re-harvest at the settled head, never freeze the first-second result

@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] HEADER_RE adjacency drop is unconditional on 
 type: learning
 topic: review-approval
 source: learnings/1786115590956-approver-challenger-miss-header-re-adjacency-drop-.md
+superseded_by: 1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-
 ---
 
 # [approver/challenger-miss] HEADER_RE adjacency drop is unconditional on the count, not zero-gated

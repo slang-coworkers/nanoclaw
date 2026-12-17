@@ -3,6 +3,7 @@ title: "[approver/clause-gap] slangpy external/slang-rhi submodule bumps correct
 type: learning
 topic: review-approval
 source: learnings/1787903720357-approver-clause-gap-slangpy-external-slang-rhi-sub.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] slangpy external/slang-rhi submodule bumps correctly abstain on no_protected_paths

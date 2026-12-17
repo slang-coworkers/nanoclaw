@@ -3,7 +3,7 @@ title: "Slang PR Process, Maintainer Workflow, and Issue Lifecycle"
 type: concept
 group: slang-grab-bag
 tags: [maintainer, PR-process, merge-queue, CI, GitHub-Actions, issue-lifecycle, bot-permissions, regression-verification, declined-issues, superseded-PRs]
-source_count: 58
+source_count: 57
 ---
 
 # Slang PR Process, Maintainer Workflow, and Issue Lifecycle
@@ -35,7 +35,7 @@ Companion: [[wiki/concepts/slang-pr-maintainer-scope-and-evidence.md]] (draft-PR
 
 The on-call maintainer rotates ~every two weeks (or ad hoc), so routing, @-mentions and escalation use a live lookup via the Slang Maintainer agent ([maintainer is dynamic](../learnings/1782144700294-current-slang-maintainer-is-dynamic-ask-the-slang-.md)). `tfoley` in TODOs is Theresa Foley ("Tess"), per `.mailmap` ([tfoley is Theresa Foley](../learnings/1777487718343-slang-compiler-tess-foley-name.md)).
 
-The "who is the next Slang Maintainer?" prompt in `#slang-committers` (`1352357976878481468`) rarely gets a direct reply; humans name it in passing. Map IDs → handles via `/workspace/agent/memory/github-to-discord.json` ([rotation evidence](../learnings/1785758534668-reconciling-the-slang-maintainer-rotation-from-ind.md)). `discord_read_messages` omits thread replies; one answer sat in the *previous* ask's thread, so read both ([read thread replies](../learnings/1793177249369-watch-list-sweep-judge-a-ci-delivery-fix-by-the-ra.md)). The PR-board-sync shepherd is only a hint: for a Community/Bot PR `pr-board-sync.yml` picks a linked-issue assignee, else the top committer-signal owner, else the sorted-first `shader-slang/slang-maintainer` member (`pickFallbackAssignee`; `jkwak-work` sorts before `kaizhangNV`). A shepherd switch (kaizhangNV 11-06/07, jkwak-work from 11-08) may mean the team changed, but a committer-signal pick posts the same "Auto-assigned @X" comment and the team is unreadable without `/orgs/` calls ([board-sync shepherd is a hint](../learnings/1794299573104-slang-pr-board-sync-fallback-shepherd-sorted-first.md)).
+The "who is the next Slang Maintainer?" prompt in `#slang-committers` (`1352357976878481468`) rarely gets a direct reply; humans name it in passing. Map IDs → handles via `/workspace/agent/memory/github-to-discord.json` ([rotation evidence](../learnings/1785758534668-reconciling-the-slang-maintainer-rotation-from-ind.md)). `discord_read_messages` omits thread replies; one answer sat in the *previous* ask's thread, so read both. The PR-board-sync shepherd is only a hint: for a Community/Bot PR `pr-board-sync.yml` picks a linked-issue assignee, else the top committer-signal owner, else the sorted-first `shader-slang/slang-maintainer` member (`pickFallbackAssignee`; `jkwak-work` sorts before `kaizhangNV`). A shepherd switch (kaizhangNV 11-06/07, jkwak-work from 11-08) may mean the team changed, but a committer-signal pick posts the same "Auto-assigned @X" comment and the team is unreadable without `/orgs/` calls ([board-sync shepherd is a hint](../learnings/1794299573104-slang-pr-board-sync-fallback-shepherd-sorted-first.md)).
 
 **Automation acts under human logins.** The triage automation uses jhelferty-nv's login ("a minor configuration error", #13693): assignments, milestones, review requests, board events and "do not reply" board-sync comments under it are automation (see [supervisor over-flag](agent-supervisor-staleness-and-overflag.md)) ([jhelferty-nv automation](../learnings/1793176874441-jhelferty-nv-s-github-identity-is-used-by-the-slan.md)). jhelferty-nv's project-status changes land within 10 s of PR-maintenance runs, jkiviluoto-nv's slang-rhi `added_to_project_v2` 7 s after issue sync, and the `falcor-ci` approval after a maintainer APPROVE is recorded under jkiviluoto-nv (#14045) ([human-login automation](../learnings/1793609312966-slang-falcor-ci-gate-opens-when-a-maintainer-appro.md)).
 
@@ -135,7 +135,7 @@ A rename/branding request is a governance call: park at triage as a feature requ
 
 **Slang has NO compiler security policy (maintainer direction, tangent-vector, #14742): untrusted input — source files AND potentially precompiled binary modules — should be treated as likely enabling ACE, and he is wary of token hardening measures ("a single drop from the ocean of potential vulnerabilities").** Practical rule for triage/review agents: do NOT file new hardening/security-class issues (unguarded deserialization casts, OOB on malformed modules, fuzz findings) without maintainer direction, do not plan fix work on them, and park existing ones for disposition; the project-level decision is pending — revisit if maintainers announce a policy ([slang has no compiler security policy](../learnings/1796237020958-slang-has-no-compiler-security-policy-no-hardening.md)).
 
-**Source learnings (58):**
+**Source learnings (57):**
 - [Discord is fully read-only for the Slang Maintainer coworker](../learnings/1794923038333-discord-is-fully-read-only-for-the-slang-maintaine.md) — `discord_send_message` removed from its allowlist 11-17; replies belong to slang-discord-support
 - [two conflicting breaking-change definitions until #13498](../learnings/1794892944633-slang-has-two-conflicting-breaking-change-definiti.md) — CONTRIBUTING.md behavior-based is canonical; label calls go to a maintainer
 - [#13177/#13108 arg promotion: draft PR #13583 is the lineage](../learnings/1794892944295-13177-13108-arg-promotion-draft-pr-13583-is-the-li.md) — park the pointer half until #13583 lands; #14204 superseded #13115
@@ -179,7 +179,6 @@ A rename/branding request is a governance call: park at triage as a feature requ
 - [review commit field moves forward](../learnings/1793176871441-github-review-commit-field-can-move-forward-to-a-l.md)
 - [jhelferty-nv = triage automation](../learnings/1793176874441-jhelferty-nv-s-github-identity-is-used-by-the-slan.md)
 - [automation under human logins](../learnings/1793609312966-slang-falcor-ci-gate-opens-when-a-maintainer-appro.md)
-- [read thread replies](../learnings/1793177249369-watch-list-sweep-judge-a-ci-delivery-fix-by-the-ra.md)
 - [board-sync shepherd = rotation hint](../learnings/1794299573104-slang-pr-board-sync-fallback-shepherd-sorted-first.md)
 - [POST a comment once](../learnings/1784083867185-never-run-the-gh-post-comment-command-twice-to-cap.md)
 - [re-push before gh pr create](../learnings/1784316959883-re-push-after-every-amend-before-gh-pr-create-else.md)

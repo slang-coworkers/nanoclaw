@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Provenance-label every corroborating review 
 type: learning
 topic: review-approval
 source: learnings/1789093237239-approver-critique-mustfix-provenance-label-every-c.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Provenance-label every corroborating review signal (Devin commit-status, CodeRabbit commit) before citing as head-current

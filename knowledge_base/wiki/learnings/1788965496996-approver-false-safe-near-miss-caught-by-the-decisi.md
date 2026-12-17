@@ -3,6 +3,7 @@ title: "[approver/false-safe] Near-miss caught by the DECISION_REVIEW gate: veri
 type: learning
 topic: review-approval
 source: learnings/1788965496996-approver-false-safe-near-miss-caught-by-the-decisi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] Near-miss caught by the DECISION_REVIEW gate: verify a warn/allow-table finding by COMPILING, not by cost-inference/deepwiki — and record the decision AFTER critique

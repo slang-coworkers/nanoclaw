@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A stale bot review whose head-delta touches 0 sour
 type: learning
 topic: review-approval
 source: learnings/1784035570681-approver-clause-gap-a-stale-bot-review-whose-head-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A stale bot review whose head-delta touches 0 source files is source-current signal, not noise

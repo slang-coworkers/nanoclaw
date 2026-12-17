@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] A merge-master commit can silently regress a 
 type: learning
 topic: review-approval
 source: learnings/1787849311207-approver-challenger-miss-a-merge-master-commit-can.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] A merge-master commit can silently regress a submodule pointer backward — diff every submodule bump against master

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] D2 DOES fire on slangpy#1090 — one policy flag a
 type: learning
 topic: slang-compiler
 source: learnings/1785938138560-approver-clause-gap-d2-does-fire-on-slangpy-1090-o.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] D2 DOES fire on slangpy#1090 — one policy flag away, proven by executing the bundled path; and my earlier fnmatch check was the wrong instrument for eval-clauses.py globs

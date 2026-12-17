@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] 'Not acted on' needs the MERGE-QUEUE timelin
 type: learning
 topic: review-approval
 source: learnings/1786389600072-approver-critique-mustfix-not-acted-on-needs-the-m.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] "Not acted on" needs the MERGE-QUEUE timeline, not thread state — and a bounded claim must be re-grepped as a CLASS, not patched at the cited lines

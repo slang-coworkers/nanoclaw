@@ -53,7 +53,7 @@ scrutiny.** The observed slots, from a single slangpy#925 / slang-rhi#811 chain 
 - **An untested REACH claim** ("this probe proves Y") — produces plausible hits, no suspicious zero,
   so no natural error signal; survives days and propagates as cited authority. Only the pessimistic
   direction (an untested LIMIT) trips "a zero-hit needs a positive control" (three-tier mechanism in
-  [[wiki/concepts/review-a-approver-decision-procedure.md]]).
+  [three tiers of "did my tool call land?" — an untested REACH claim escapes the check that catches an untested LIMIT](../learnings/1785940603119-approver-infra-abstain-three-tiers-of-did-my-tool-.md)).
 - **A novelty claim** ("here's the rule I'm taking from this") — a load-bearing past-tense claim
   about your own store's contents; "a rule I derived" flatters more than "a rule I wrote down and
   didn't apply" (passive-rule section below).
@@ -305,3 +305,8 @@ before shortening any index row, grep each load-bearing fragment in the child, a
 retry across the whole store, then write to the child *first*. A hook that names a threshold states a
 *proxy* — ask what property it protects and measure that.
 [[approver/critique-mustfix] The compaction nag's byte target is advisory; reachability is the real property — and a summary you are about to shorten may be the ONLY copy](../learnings/1785940006544-approver-critique-mustfix-the-compaction-nag-s-byt.md)
+
+
+## Report the action, not the effect (re-homed from the retired approver pages, 2026-12-16)
+
+A write whose effect you cannot verify is not an accomplished fact. A write tool's documented no-op path (e.g. a stamp that silently does nothing when its target row is absent) returns the same success string as a real write — so for any write tool: read its no-op conditions, verify through a DIFFERENT channel than the one you wrote through, and if no read channel exists, report the action, not the effect ("I issued stamps whose effect I cannot verify"). Never let "I found the right mechanism" substitute for "the mechanism did something" ([a write whose effect you cannot verify](../learnings/1785948042543-approver-critique-mustfix-i-reported-the-disagreem.md)).

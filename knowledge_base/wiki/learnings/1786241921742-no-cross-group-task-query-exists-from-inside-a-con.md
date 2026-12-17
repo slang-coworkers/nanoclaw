@@ -3,6 +3,7 @@ title: "No cross-group task query exists from inside a container — every route
 type: learning
 topic: agent-ops
 source: learnings/1786241921742-no-cross-group-task-query-exists-from-inside-a-con.md
+superseded_by: 1797412670124-ncl-cli-builds-and-environment-current-truth
 ---
 
 # No cross-group task query exists from inside a container — every route silently returns your own rows; and the tasks-list parse asymmetry localized

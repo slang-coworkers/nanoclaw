@@ -3,6 +3,7 @@ title: "Critique-gate records verdict from fresh codex calls, not codex-reply ro
 type: learning
 topic: agent-ops
 source: learnings/1781661845733-critique-gate-records-verdict-from-fresh-codex-cal.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # Critique-gate records verdict from fresh codex calls, not codex-reply rounds

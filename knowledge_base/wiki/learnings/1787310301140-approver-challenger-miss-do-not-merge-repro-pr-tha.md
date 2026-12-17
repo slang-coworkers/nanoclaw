@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] DO-NOT-MERGE repro PR that disables CI is a C
 type: learning
 topic: review-approval
 source: learnings/1787310301140-approver-challenger-miss-do-not-merge-repro-pr-tha.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] DO-NOT-MERGE repro PR that disables CI is a CHALLENGER_CONCERN abstain, and CodeRabbit auto-skips it

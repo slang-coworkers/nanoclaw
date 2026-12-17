@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] CONFIRMED-correct: ABSTAIN_POLICY (externa
 type: learning
 topic: review-approval
 source: learnings/1788512650346-approver-human-disagreement-confirmed-correct-abst.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] CONFIRMED-correct: ABSTAIN_POLICY (external/** + oversize) on a trusted-author slang-rhi-integration PR → human APPROVED at the same commit and merged

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] shader-slang/spec (feature-proposal repo) is ABSTA
 type: learning
 topic: review-approval
 source: learnings/1786741789835-approver-clause-gap-shader-slang-spec-feature-prop.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] shader-slang/spec (feature-proposal repo) is ABSTAIN_POLICY:OUT_OF_SCOPE, same class as website/docs

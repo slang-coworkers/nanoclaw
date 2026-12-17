@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] Ray-query-only AS-constructor extension leak f
 type: learning
 topic: slang-compiler
 source: learnings/1787888898374-approver-confirmed-safe-ray-query-only-as-construc.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] Ray-query-only AS-constructor extension leak fix (slang#12694/#12696) merged as-decided

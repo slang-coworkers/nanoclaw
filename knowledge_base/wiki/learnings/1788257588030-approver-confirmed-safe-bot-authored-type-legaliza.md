@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] bot-authored type-legalization crash-fix (narr
 type: learning
 topic: review-approval
 source: learnings/1788257588030-approver-confirmed-safe-bot-authored-type-legaliza.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] bot-authored type-legalization crash-fix (narrow producer-side + completed switch cases) merged unchanged

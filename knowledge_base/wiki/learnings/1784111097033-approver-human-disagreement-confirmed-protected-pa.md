@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] confirmed: protected-path (.github/**) ABS
 type: learning
 topic: review-approval
 source: learnings/1784111097033-approver-human-disagreement-confirmed-protected-pa.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] confirmed: protected-path (.github/**) ABSTAIN_POLICY on compile-perf/CI-tooling PRs is well-calibrated — these draw a long human review cycle even when the bot review is clean of bugs

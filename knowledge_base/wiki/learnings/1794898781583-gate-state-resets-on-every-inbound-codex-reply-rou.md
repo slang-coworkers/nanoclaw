@@ -3,6 +3,7 @@ title: "Gate state resets on every inbound; codex-reply rounds don't record"
 type: learning
 topic: agent-ops
 source: learnings/1794898781583-gate-state-resets-on-every-inbound-codex-reply-rou.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # Gate state resets on every inbound; codex-reply rounds don't record

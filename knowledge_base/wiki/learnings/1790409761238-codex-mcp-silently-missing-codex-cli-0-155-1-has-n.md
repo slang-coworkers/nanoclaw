@@ -3,6 +3,7 @@ title: "codex MCP silently missing: codex-cli 0.155.1 has no mcp-server subcomma
 type: learning
 topic: agent-ops
 source: learnings/1790409761238-codex-mcp-silently-missing-codex-cli-0-155-1-has-n.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex MCP silently missing: codex-cli 0.155.1 has no mcp-server subcommand

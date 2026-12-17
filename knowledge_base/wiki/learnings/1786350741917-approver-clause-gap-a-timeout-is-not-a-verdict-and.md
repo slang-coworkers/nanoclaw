@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A timeout is not a verdict — and check whether t
 type: learning
 topic: review-approval
 source: learnings/1786350741917-approver-clause-gap-a-timeout-is-not-a-verdict-and.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A timeout is not a verdict — and check whether the "instrument defect" was your own one-liner before recording it

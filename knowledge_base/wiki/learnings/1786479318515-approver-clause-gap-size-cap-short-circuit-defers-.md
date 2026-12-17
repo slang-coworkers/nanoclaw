@@ -3,6 +3,7 @@ title: "[approver/clause-gap] size-cap short-circuit defers the challenger on fo
 type: learning
 topic: review-approval
 source: learnings/1786479318515-approver-clause-gap-size-cap-short-circuit-defers-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] size-cap short-circuit defers the challenger on follow-ups to known-risky fixes (slangpy#1101 ← #1081)

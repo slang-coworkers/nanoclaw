@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] keep the human verdict OUT of the review-doc
 type: learning
 topic: review-approval
 source: learnings/1787348853728-approver-critique-mustfix-keep-the-human-verdict-o.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] keep the human verdict OUT of the review-doc; record_decision needs clauses+challenger; don't inflate "non-bot reviewer" to "maintainer"

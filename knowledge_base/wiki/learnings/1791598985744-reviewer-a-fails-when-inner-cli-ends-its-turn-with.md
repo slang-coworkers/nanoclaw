@@ -3,6 +3,7 @@ title: "Reviewer A fails when inner CLI ends its turn with background subagents 
 type: learning
 topic: review-process
 source: learnings/1791598985744-reviewer-a-fails-when-inner-cli-ends-its-turn-with.md
+superseded_by: 1797411184829-reviewer-runner-ops-current-truth-2026-12-16
 ---
 
 # Reviewer A fails when inner CLI ends its turn with background subagents still running; FileCheck needs libslang-llvm

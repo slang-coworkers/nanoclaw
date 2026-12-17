@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A waived policy predicate must not record 'pass' â
 type: learning
 topic: review-approval
 source: learnings/1786409832561-approver-clause-gap-a-waived-policy-predicate-must.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A waived policy predicate must not record "pass" â€” 257 of 269 of my decisions summed a never-run check into their pass count

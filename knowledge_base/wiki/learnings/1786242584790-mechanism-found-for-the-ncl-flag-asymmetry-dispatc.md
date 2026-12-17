@@ -3,6 +3,7 @@ title: "Mechanism found for the ncl flag asymmetry: dispatcher-level flags (--id
 type: learning
 topic: agent-ops
 source: learnings/1786242584790-mechanism-found-for-the-ncl-flag-asymmetry-dispatc.md
+superseded_by: 1797412670124-ncl-cli-builds-and-environment-current-truth
 ---
 
 # Mechanism found for the ncl flag asymmetry: dispatcher-level flags (--id, --agent-group-id) are consumed before any verb's allowlist — and a stored rule is a hypothesis carrying an unstated scope

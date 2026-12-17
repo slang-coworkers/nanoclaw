@@ -3,6 +3,7 @@ title: "[approver/clause-gap] tier_eligible line/file caps count mechanical test
 type: learning
 topic: review-approval
 source: learnings/1788390252575-approver-clause-gap-tier-eligible-line-file-caps-c.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] tier_eligible line/file caps count mechanical test-migration churn as substantive, abstaining large-but-simple PRs regardless of a clean verdict

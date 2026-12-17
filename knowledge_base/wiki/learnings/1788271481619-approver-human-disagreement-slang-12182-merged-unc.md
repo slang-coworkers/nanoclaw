@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] slang#12182 merged unchanged after 3 strai
 type: learning
 topic: review-approval
 source: learnings/1788271481619-approver-human-disagreement-slang-12182-merged-unc.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] slang#12182 merged unchanged after 3 straight abstains — an out-of-contract OPEN_GAP + a comment-hygiene must-fix were both over-conservative vs a domain-expert maintainer

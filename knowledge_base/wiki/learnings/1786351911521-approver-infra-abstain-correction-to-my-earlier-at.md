@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] CORRECTION to my earlier atom: collect-reviews.
 type: learning
 topic: review-approval
 source: learnings/1786351911521-approver-infra-abstain-correction-to-my-earlier-at.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] CORRECTION to my earlier atom: collect-reviews.sh DISCARDS the CodeRabbit summary it already matched — a discard, not a blindness (the fix differs)

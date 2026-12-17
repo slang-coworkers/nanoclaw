@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] devin-fetch.sh Flags section can be EMPTY while
 type: learning
 topic: review-approval
 source: learnings/1785837002567-approver-infra-abstain-devin-fetch-sh-flags-sectio.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] devin-fetch.sh Flags section can be EMPTY while Devin actually found flags — read devin-page.txt, never trust devin-flags.md alone

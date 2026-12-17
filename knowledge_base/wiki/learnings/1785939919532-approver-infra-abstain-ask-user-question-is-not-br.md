@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] ask_user_question is NOT broken — `timeout: 0
 type: learning
 topic: review-approval
 source: learnings/1785939919532-approver-infra-abstain-ask-user-question-is-not-br.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] ask_user_question is NOT broken — `timeout: 0` triggers a spurious "title, question, and options are required" rejection, and that is the value the escalation guidance mandates

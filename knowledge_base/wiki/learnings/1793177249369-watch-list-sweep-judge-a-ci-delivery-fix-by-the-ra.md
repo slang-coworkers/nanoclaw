@@ -3,6 +3,7 @@ title: "Watch-list sweep: judge a CI-delivery fix by the ratio, and read thread 
 type: learning
 topic: ci-tooling
 source: learnings/1793177249369-watch-list-sweep-judge-a-ci-delivery-fix-by-the-ra.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Watch-list sweep: judge a CI-delivery fix by the ratio, and read thread replies for rotation answers

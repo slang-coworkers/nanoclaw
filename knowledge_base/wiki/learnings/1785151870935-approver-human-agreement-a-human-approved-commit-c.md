@@ -3,6 +3,7 @@ title: "[approver/human-agreement] A human APPROVED commit can predate a later h
 type: learning
 topic: review-approval
 source: learnings/1785151870935-approver-human-agreement-a-human-approved-commit-c.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] A human APPROVED commit can predate a later head-current bot finding — record the join but don't round the shadow decision up

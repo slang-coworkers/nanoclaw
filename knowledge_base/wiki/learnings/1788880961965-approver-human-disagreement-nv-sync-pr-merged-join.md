@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] nv-* sync PR 'merged' join is a bot auto-m
 type: learning
 topic: review-approval
 source: learnings/1788880961965-approver-human-disagreement-nv-sync-pr-merged-join.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] nv-* sync PR "merged" join is a bot auto-merge, not a human approval

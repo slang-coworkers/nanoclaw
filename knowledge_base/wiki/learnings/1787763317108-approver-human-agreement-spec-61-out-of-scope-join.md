@@ -3,6 +3,7 @@ title: "[approver/human-agreement] spec#61 OUT_OF_SCOPE join: author self-close 
 type: learning
 topic: review-approval
 source: learnings/1787763317108-approver-human-agreement-spec-61-out-of-scope-join.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] spec#61 OUT_OF_SCOPE join: author self-close unmerged is consistent-but-WEAK signal (like self-merge)

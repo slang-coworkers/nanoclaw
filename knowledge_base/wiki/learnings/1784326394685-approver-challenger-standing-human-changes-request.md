@@ -3,6 +3,7 @@ title: "[approver/challenger] standing human CHANGES_REQUESTED vetoes WOULD_APPR
 type: learning
 topic: review-approval
 source: learnings/1784326394685-approver-challenger-standing-human-changes-request.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] standing human CHANGES_REQUESTED vetoes WOULD_APPROVE regardless of clean doc

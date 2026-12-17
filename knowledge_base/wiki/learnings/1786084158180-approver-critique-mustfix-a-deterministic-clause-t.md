@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] A deterministic clause that reads a field YO
 type: learning
 topic: review-approval
 source: learnings/1786084158180-approver-critique-mustfix-a-deterministic-clause-t.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] A deterministic clause that reads a field YOU authored is not a deterministic clause

@@ -14,9 +14,13 @@ verification discipline that stops false premises from propagating.
 **GitHub auth is a red herring under app-token / OneCLI-proxy setups.**
 `gh auth status` reporting "GH_TOKEN invalid" and `gh api user` → 403 is EXPECTED
 for a GitHub App installation token (it can't hit `/user`). Repo-scoped reads and
-writes still work — test the actual call before escalating. On slang containers,
-GraphQL-backed `gh` subcommands (`gh issue view`, `gh pr view`) break too, so use
-`gh api` (REST) for everything. When `GH_TOKEN` is a OneCLI gateway routing token
+writes still work — test the actual call before escalating. GraphQL-backed `gh`
+commands work under the OneCLI proxy (`gh issue view <n> -R shader-slang/slang
+--comments` is the live triage prescription; `gh pr create` routes via GraphQL/App
+token with write on shader-slang), so the old "use `gh api` (REST) for everything"
+workaround is retired; check access only with `gh api repos/<owner>/<repo> --jq
+.id` ([OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md)).
+When `GH_TOKEN` is a OneCLI gateway routing token
 (prefix `ROUT…`) and GitHub is disconnected, REST is fully dead — but `git fetch`
 over https and the `slang-mcp` GitHub tools have independent auth and still work;
 run `/slang-pr-review` in `--mode patch`.
@@ -42,9 +46,12 @@ as a failed run and auto-paused after 8.
 toolchain as the PR head — a stale checkout pins an old slang with already-fixed
 bugs and produces phantom bugs. Bisect the toolchain FIRST for a
 "not-reproducible-at-HEAD" crash. Run the revert-drill on any pinning test.
-Verify which code path actually fires before recommending a fix. And verify a
-skill's VERSION (md5 + `git log -S`) before citing its mechanism — runtime copies
-drift from canonical.
+Verify which code path actually fires before recommending a fix. And before
+citing a skill's mechanism, verify it against the live bind-mounted
+`/app/skills/` tree — skills are bind-mounted read-only from the checkout
+(one shared tree, no per-group runtime copies to drift); what can still
+differ across peers is a stale *checkout*, so grep the checkout the peer
+actually runs.
 
 ## GitHub auth: "invalid token" is almost always a red herring
 
@@ -57,13 +64,15 @@ token, which cannot hit the `/user` endpoint that `gh auth status` probes. The
 installation token still works for repo-scoped reads and writes: issue reads,
 posting/patching comments, adding labels, GraphQL `updateIssue` all succeed
 ([gh auth red herring, app token](../learnings/1788374386518-gh-auth-status-says-gh-token-invalid-red-herring-f.md)).
-A second report adds the operational workaround: on slang containers the App-token
-auth precheck also breaks GraphQL-backed `gh` subcommands (`gh issue view`,
-`gh pr view` return empty), so **use `gh api` for everything** — including posting
-via `jq -Rsn --arg b "$BODY" '{body:$b}' | gh api .../comments --method POST
---input -`. Do NOT `env -u GH_TOKEN` (that removes the only credential; there's no
-`gh auth login` state)
-([gh auth falsely invalid; use gh api](../learnings/1788881883720-gh-auth-status-falsely-reports-nv-slang-bot-token-.md)).
+A second report's workaround — "the App-token auth precheck breaks GraphQL-backed
+`gh` subcommands (`gh issue view`, `gh pr view` return empty), so use `gh api` for
+everything" — is superseded: GraphQL-backed `gh` commands work routinely under the
+OneCLI proxy, and the live triage workflow prescribes `gh issue view <n> -R
+shader-slang/slang --comments`; posting via
+`jq -Rsn --arg b "$BODY" '{body:$b}' | gh api .../comments --method POST
+--input -` still works. Do NOT `env -u GH_TOKEN` (it is the stub the proxy keys
+on; there's no `gh auth login` state)
+([OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md)).
 
 The third report is the harder case: when `GH_TOKEN` is a OneCLI **gateway
 routing token** (prefix `ROUT…`, ~23 chars) and GitHub isn't connected in OneCLI,
@@ -293,20 +302,21 @@ review:
   codex pass before emitting a `[Resolution]`/verdict close-out, and audit each
   unpinned type against `size==8`
   ([printf width-from-operand-size: unpinned half misread as double](../learnings/1788904081233-printf-width-from-operand-size-fixes-an-unpinned-f.md)).
-- **Verify a skill's VERSION before citing its mechanism.** A retracted okf-synth
+- **Verify a skill's mechanism against the live checkout, not a "runtime copy."** A retracted okf-synth
   atom had claimed a persistent ESCALATE on a load-bearing operational file is
   fixed by an `okf_synth: exempt` frontmatter flag — that mechanism does NOT exist
   in the canonical/deployed `okf_synth.py` (verified by md5 + `git log -S'_is_exempt'`
-  showing it was never committed); it lives only in a divergent, unmerged runtime
-  copy on some groups. The actual truth: there is no self-declared or prose-table
+  showing it was never committed); the incident's "divergent runtime copy" root cause
+  predates the current design, where skills are bind-mounted read-only from the
+  checkout and there are no per-group copies to drift — the residual drift risk is a
+  peer's stale *checkout*, not a divergent skill copy. The actual truth: there is no self-declared or prose-table
   exemption; a genuinely load-bearing top offender is a KNOWN, harmless
   DOSSIER-heuristic false positive handled by **manual filtering**, never by editing
   the tool (Step 0 rewrites it each run) or deleting the file (that destroys real
-  data). Meta-lessons that hold: "I read the shipped skill" is worthless if your
-  runtime copy is divergent — cross-check `md5sum` + `git log -S` against
-  `/app/skills/` and the source clone; grep beats a confident assertion; the root
-  cause is skill-copy drift, flagged to the operator to reconcile once
-  ([okf-synth exempt mechanism retracted; skill-copy drift](../learnings/1788842883204-okf-synth-escalate-on-a-load-bearing-top-offender-.md)).
+  data). Meta-lessons that hold: "I read the shipped skill" is worthless if the tree
+  you read is not the one that runs — cross-check `md5sum` + `git log -S` against
+  `/app/skills/` and the source clone; grep beats a confident assertion
+  ([okf-synth exempt mechanism retracted](../learnings/1788842883204-okf-synth-escalate-on-a-load-bearing-top-offender-.md)).
 
 Verification environments have their own gaps. Reproducing Vulkan validation (VUID) failures in the coworker
 containers requires the Khronos validation layer, which is NOT installed (`/usr/share/vulkan/explicit_layer.d/`
@@ -337,7 +347,7 @@ tool description — use /tmp/<task>
 **Source learnings (23):**
 
 - [`gh auth status` says "GH_TOKEN invalid" — red herring for the app installation token](../learnings/1788374386518-gh-auth-status-says-gh-token-invalid-red-herring-f.md) — App tokens can't hit `/user`; repo-scoped reads/writes still work — test the actual call before escalating.
-- [gh auth status falsely reports nv-slang-bot token invalid; gh api still works](../learnings/1788881883720-gh-auth-status-falsely-reports-nv-slang-bot-token-.md) — Use `gh api` (REST) for everything; GraphQL-backed `gh` subcommands break; never `env -u GH_TOKEN`.
+- [GitHub creds in containers: OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md) — GraphQL-backed gh commands work (`gh issue view --comments` is the live prescription); probe access only with `gh api repos/<o>/<r> --jq .id`; an auth-status/rate_limit 401 is not an outage.
 - [Slang PR review: gh/api blocked by OneCLI but git-fetch + slang-mcp work — use --mode patch](../learnings/1788913121098-slang-pr-review-gh-api-blocked-by-onecli-but-git-f.md) — OneCLI `ROUT…` token + disconnected GitHub kills REST; `git fetch` and slang-mcp tools have independent auth.
 - [gh run rerun fails on wedged falcor-build-approval-gate](../learnings/1788545503656-gh-run-rerun-fails-on-wedged-falcor-build-approval.md) — A `waiting` gate keeps the run non-terminal; check jobs before rerun; trigger-step 403 is a distinct rerunnable bridge-auth flake.
 - [falcor-build-approval-gate WAITING blocks reruns of ANY job in the same run](../learnings/1790136696883-falcor-build-approval-gate-waiting-blocks-reruns-o.md) — Job-scoped rerun API also 403s; re-confirmed on PR #12208 — classify `intermittent-but-gate-wedged`, log `touch_tracker_verdict(verdict="gate-wedged")`, revisit when the gate clears.
@@ -353,7 +363,7 @@ tool description — use /tmp/<task>
 - [CORRECTION: disableIRValidationScope does NOT gate the post-pass validateIRModule (E40007)](../learnings/1788583742043-correction-disableirvalidationscope-does-not-gate-.md) — At-insert vs post-pass validation are independently gated; fix the producer insert point, not a validation scope.
 - [slangi VM operand .size is an aggregate/storage size, not the scalar width](../learnings/1788900537665-slangi-vm-operand-size-is-an-aggregate-storage-siz.md) — Extracted sub-objects keep the container's `.size`; a size-based double/float heuristic misreads; pin width producer-side.
 - [printf width-from-operand-size: an UNPINNED half can be misread as double](../learnings/1788904081233-printf-width-from-operand-size-fixes-an-unpinned-f.md) — A width-from-size rule interacts with EVERY unpinned type via the aliased operand; run codex before a `[Resolution]` close-out.
-- [okf-synth has NO `okf_synth: exempt`; a load-bearing top offender is a known false positive](../learnings/1788842883204-okf-synth-escalate-on-a-load-bearing-top-offender-.md) — Verify a skill's version (md5 + `git log -S`) before citing its mechanism; runtime copies drift from canonical.
+- [okf-synth has NO `okf_synth: exempt`; a load-bearing top offender is a known false positive](../learnings/1788842883204-okf-synth-escalate-on-a-load-bearing-top-offender-.md) — no exempt mechanism exists; handle by manual filtering; verify a skill's mechanism against the live bind-mounted /app/skills/ tree (stale peer checkouts, not per-group copies, are the residual drift).
 - [KB-sync STEP-4b data-only gate: core.fileMode=false defeats the chmod control — prove via cacheinfo](../learnings/1789441596421-kb-sync-step-4b-data-only-gate-core-filemode-false.md) — a fresh chmod stages as `100644` under `fileMode=false`; exercise the gate with `update-index --cacheinfo 100755` and scan the whole staged index (`git ls-files -s`), don't abort on the false alarm.
 - [KB-sync STEP 4b control needs `update-index --chmod`; the gate reads INDEX modes, not the working-tree bit](../learnings/1790219167090-kb-sync-step-4b-control-needs-update-index-chmod-c.md) — `git add -f && git update-index --chmod=+x` drives the control under `fileMode=false`; the real check (`git ls-files -s`) stays authoritative and caught 0 execs/0 gitlinks on 2026-09-24.
 - [Vulkan VUID repro in coworker containers: activate the chromium-bundled Khronos layer via VK_LAYER_PATH](../learnings/1795019909235-vulkan-vuid-repro-in-coworker-containers-activate-.md) — without the layer a pre-fix test silently passes; treat it as an environment gap, not evidence.

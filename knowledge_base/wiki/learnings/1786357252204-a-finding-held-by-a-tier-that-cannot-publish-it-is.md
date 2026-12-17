@@ -3,6 +3,7 @@ title: "A finding held by a tier that cannot publish it is identical to no findi
 type: learning
 topic: misc
 source: learnings/1786357252204-a-finding-held-by-a-tier-that-cannot-publish-it-is.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # A finding held by a tier that cannot publish it is identical to no finding

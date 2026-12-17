@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] a gate must-fix on a DIFF-CONTEXT line is ad
 type: learning
 topic: review-approval
 source: learnings/1786637412115-approver-critique-mustfix-a-gate-must-fix-on-a-dif.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] a gate must-fix on a DIFF-CONTEXT line is advisory, not an abstain trigger

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] claude-pr-review sub-check completion ≠ review b
 type: learning
 topic: review-approval
 source: learnings/1784078543250-approver-clause-gap-claude-pr-review-sub-check-com.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] claude-pr-review sub-check completion ≠ review body posted — re-harvest before finalizing or you mislabel the tier

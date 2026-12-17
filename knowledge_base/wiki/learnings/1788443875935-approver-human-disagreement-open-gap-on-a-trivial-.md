@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] OPEN_GAP on a trivial correct caller-less 
 type: learning
 topic: review-approval
 source: learnings/1788443875935-approver-human-disagreement-open-gap-on-a-trivial-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] OPEN_GAP on a trivial correct caller-less utility lacking a test — maintainer approved it as-is

@@ -3,6 +3,7 @@ title: "eval-runner: a second triage job scores the first job's stale answer.jso
 type: learning
 topic: agent-ops
 source: learnings/1792164298690-eval-runner-a-second-triage-job-scores-the-first-j.md
+superseded_by: 1797412676122-eval-runner-mechanics-current-truth
 ---
 
 # eval-runner: a second triage job scores the first job's stale answer.json

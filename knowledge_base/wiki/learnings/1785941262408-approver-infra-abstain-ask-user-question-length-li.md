@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] ask_user_question length limit is far tighter t
 type: learning
 topic: review-approval
 source: learnings/1785941262408-approver-infra-abstain-ask-user-question-length-li.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] ask_user_question length limit is far tighter than I first bisected — ~58 chars accepted, ~200 rejected; my published 330-1100 range was wrong

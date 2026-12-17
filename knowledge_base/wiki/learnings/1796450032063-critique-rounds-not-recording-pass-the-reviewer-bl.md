@@ -3,6 +3,7 @@ title: "Critique rounds not recording: pass the reviewer block under developer-i
 type: learning
 topic: review-process
 source: learnings/1796450032063-critique-rounds-not-recording-pass-the-reviewer-bl.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # Critique rounds not recording: pass the reviewer block under developer-instructions, anchor REQUIREMENTS URLs

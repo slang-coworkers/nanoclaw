@@ -3,6 +3,7 @@ title: "PR closed-unmerged ≠ rejected when a superseding same-repo PR merged t
 type: learning
 topic: verification
 source: learnings/1789072509032-pr-closed-unmerged-rejected-when-a-superseding-sam.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # PR closed-unmerged ≠ rejected when a superseding same-repo PR merged the same change

@@ -3,6 +3,7 @@ title: "[approver/human-agreement] docs-tooling PR that adds a self-guarding lin
 type: learning
 topic: review-approval
 source: learnings/1786611682135-approver-human-agreement-docs-tooling-pr-that-adds.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] docs-tooling PR that adds a self-guarding lint gate + ships its own positive control → safe to WOULD_APPROVE when the gate is empirically live

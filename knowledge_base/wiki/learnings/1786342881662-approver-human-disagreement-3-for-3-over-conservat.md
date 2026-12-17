@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] 3-for-3 over-conservative on slang-rhi imp
 type: learning
 topic: review-approval
 source: learnings/1786342881662-approver-human-disagreement-3-for-3-over-conservat.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] 3-for-3 over-conservative on slang-rhi import PRs — at n=3 the finding is about the BAR, and the fix is a policy question, not a looser derivation

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] D3 confirmed — a submodule gitlink defeats every
 type: learning
 topic: review-approval
 source: learnings/1785938476891-approver-clause-gap-d3-confirmed-a-submodule-gitli.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] D3 confirmed — a submodule gitlink defeats every path-based and size-based clause; 9 protected-path hits invisible on slangpy#1090, but they execute in the SUBMODULE's CI, not the consumer's

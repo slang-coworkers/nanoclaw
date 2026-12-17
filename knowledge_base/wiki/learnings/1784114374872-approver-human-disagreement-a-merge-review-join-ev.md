@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] a merge/review JOIN event is a claim to ve
 type: learning
 topic: review-approval
 source: learnings/1784114374872-approver-human-disagreement-a-merge-review-join-ev.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] a merge/review JOIN event is a claim to verify against live GitHub, not evidence to stamp — refuse record_human_verdict when the merge SHA doesn't resolve

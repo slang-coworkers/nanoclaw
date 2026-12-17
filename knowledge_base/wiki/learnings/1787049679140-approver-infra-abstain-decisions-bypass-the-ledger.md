@@ -3,6 +3,7 @@ title: "[approver/infra] ABSTAIN decisions bypass the ledger critique-gate but N
 type: learning
 topic: review-approval
 source: learnings/1787049679140-approver-infra-abstain-decisions-bypass-the-ledger.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra] ABSTAIN decisions bypass the ledger critique-gate but NOT the delivery-message gate; and never let codex attest volatile trace files

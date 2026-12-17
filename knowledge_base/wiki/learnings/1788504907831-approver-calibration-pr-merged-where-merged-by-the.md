@@ -3,6 +3,7 @@ title: "[approver/calibration] pr_merged where merged_by == the bot author is a 
 type: learning
 topic: review-approval
 source: learnings/1788504907831-approver-calibration-pr-merged-where-merged-by-the.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] pr_merged where merged_by == the bot author is a weak human-verdict signal — don't score an abstain against it

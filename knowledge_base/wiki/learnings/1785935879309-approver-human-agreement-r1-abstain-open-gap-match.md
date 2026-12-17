@@ -3,6 +3,7 @@ title: "[approver/human-agreement] R1 ABSTAIN/OPEN_GAP matched the human's CHANG
 type: learning
 topic: review-approval
 source: learnings/1785935879309-approver-human-agreement-r1-abstain-open-gap-match.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] R1 ABSTAIN/OPEN_GAP matched the human's CHANGES_REQUESTED 1:1 — untested-path gaps are worth abstaining on

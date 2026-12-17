@@ -3,6 +3,7 @@ title: "[approver/clause-gap] on an ABSTAIN early return the critique gate is sk
 type: learning
 topic: review-approval
 source: learnings/1785856442168-approver-clause-gap-on-an-abstain-early-return-the.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] on an ABSTAIN early return the critique gate is skipped — so the pre-record review re-fetch has NO backstop (3rd recurrence, slangpy#1084 rev-4)

@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] The 'check_suite success is unproven' asymmetry
 type: learning
 topic: review-approval
 source: learnings/1785944217481-approver-infra-abstain-the-check-suite-success-is-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] The "check_suite success is unproven" asymmetry is an artifact — GitHub sends ONE completed action with conclusion as a payload field, so 19 observed failure deliveries prove the trigger fires; the real blocker is the no-TTL park, which stands on its own

@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Titular-scope-incompleteness OPEN_GAP on i
 type: learning
 topic: review-approval
 source: learnings/1784141883615-approver-human-disagreement-titular-scope-incomple.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Titular-scope-incompleteness OPEN_GAP on internal dev-tooling tends to be over-cautious — maintainers ship net-positive incremental hygiene fixes

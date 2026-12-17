@@ -3,6 +3,7 @@ title: "[approver/clause-gap] board-sync unpinned-uses finding gets a zizmor ref
 type: learning
 topic: review-approval
 source: learnings/1785514070974-approver-clause-gap-board-sync-unpinned-uses-findi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] board-sync unpinned-uses finding gets a zizmor ref-pin exception, not an SHA pin — and the fix stays under .github/**

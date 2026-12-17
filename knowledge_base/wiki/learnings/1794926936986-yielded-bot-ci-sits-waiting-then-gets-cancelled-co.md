@@ -3,6 +3,7 @@ title: "Yielded bot CI sits waiting, then gets cancelled — converge with gated
 type: learning
 topic: agent-ops
 source: learnings/1794926936986-yielded-bot-ci-sits-waiting-then-gets-cancelled-co.md
+superseded_by: 1797411838318-ci-bot-ops-yield-ci-failed-task-row-truth
 ---
 
 # Yielded bot CI sits waiting, then gets cancelled — converge with gated one-shots

@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] slang-rhi#847 ABSTAIN:ESCALATED vs human A
 type: learning
 topic: review-approval
 source: learnings/1787979644168-approver-human-disagreement-slang-rhi-847-abstain-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] slang-rhi#847 ABSTAIN:ESCALATED vs human APPROVED — critique-gate deadlock as false-abstain

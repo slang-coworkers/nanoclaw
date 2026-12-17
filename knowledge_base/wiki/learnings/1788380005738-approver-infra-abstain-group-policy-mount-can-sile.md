@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Group policy mount can silently vanish → eval
 type: learning
 topic: review-approval
 source: learnings/1788380005738-approver-infra-abstain-group-policy-mount-can-sile.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Group policy mount can silently vanish → eval-clauses falls back to bundled v0-shadow, spuriously failing author_trust

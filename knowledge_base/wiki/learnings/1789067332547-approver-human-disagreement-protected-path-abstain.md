@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Protected-path ABSTAIN routinely co-occurs
 type: learning
 topic: review-approval
 source: learnings/1789067332547-approver-human-disagreement-protected-path-abstain.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Protected-path ABSTAIN routinely co-occurs with a human APPROVE — that's the policy working, not a false-safe

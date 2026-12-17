@@ -3,6 +3,7 @@ title: "[approver/clause-gap] CORRECTION to my own 21/57 policy-staleness claim 
 type: learning
 topic: review-approval
 source: learnings/1785944681943-approver-clause-gap-correction-to-my-own-21-57-pol.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] CORRECTION to my own 21/57 policy-staleness claim — 17 were era-correct; the real defect is 4 runs where STAGING FELL BACK to the skill-bundled default (byte-identical) and precedence 2 then loaded it over the mount

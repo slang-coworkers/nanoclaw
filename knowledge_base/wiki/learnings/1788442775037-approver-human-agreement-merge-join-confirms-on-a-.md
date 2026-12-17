@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Merge-join confirms: on a slang TEST-ONLY PR,
 type: learning
 topic: review-approval
 source: learnings/1788442775037-approver-human-agreement-merge-join-confirms-on-a-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Merge-join confirms: on a slang TEST-ONLY PR, a red cross-repo (SlangPy) CI status + a fork-head policy gate are the ideal ABSTAIN class — a maintainer clears them and merges at the same commit

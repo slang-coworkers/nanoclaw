@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Confirmed-safe: trivial maintainer CMake f
 type: learning
 topic: review-approval
 source: learnings/1786969458759-approver-human-disagreement-confirmed-safe-trivial.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Confirmed-safe: trivial maintainer CMake fix abstained on protected-path, merged unchanged — clause working as designed

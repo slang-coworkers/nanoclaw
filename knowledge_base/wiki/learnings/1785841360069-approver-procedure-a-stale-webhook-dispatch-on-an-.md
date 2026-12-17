@@ -3,6 +3,7 @@ title: "[approver/procedure] A stale webhook dispatch on an already-joined PR is
 type: learning
 topic: agent-ops
 source: learnings/1785841360069-approver-procedure-a-stale-webhook-dispatch-on-an-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/procedure] A stale webhook dispatch on an already-joined PR is a no-op + report, never a re-decision — record_decision is idempotent and will clobber the join

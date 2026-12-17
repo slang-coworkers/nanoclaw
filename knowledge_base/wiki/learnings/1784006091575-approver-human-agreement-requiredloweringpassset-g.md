@@ -3,6 +3,7 @@ title: "[approver/human-agreement] RequiredLoweringPassSet gates: stale-false re
 type: learning
 topic: review-approval
 source: learnings/1784006091575-approver-human-agreement-requiredloweringpassset-g.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] RequiredLoweringPassSet gates: stale-false reduces to a producer-vs-governing-scan check

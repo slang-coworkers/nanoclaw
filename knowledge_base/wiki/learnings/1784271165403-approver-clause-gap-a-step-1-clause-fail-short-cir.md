@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A Step-1 clause FAIL short-circuits to ABSTAIN_POL
 type: learning
 topic: review-approval
 source: learnings/1784271165403-approver-clause-gap-a-step-1-clause-fail-short-cir.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A Step-1 clause FAIL short-circuits to ABSTAIN_POLICY even when the challenger has already verified a BLOCK-class defect — the skill ordering governs, don't invent a "BLOCK overrides clause-fail" exception

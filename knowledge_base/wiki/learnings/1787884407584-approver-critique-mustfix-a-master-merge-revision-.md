@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] A master-merge revision needs exact-head bui
 type: learning
 topic: review-approval
 source: learnings/1787884407584-approver-critique-mustfix-a-master-merge-revision-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] A master-merge revision needs exact-head build+test, not carried-forward proof

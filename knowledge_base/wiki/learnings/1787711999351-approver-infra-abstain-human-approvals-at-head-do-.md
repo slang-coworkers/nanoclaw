@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Human approvals at head do NOT satisfy the revi
 type: learning
 topic: review-approval
 source: learnings/1787711999351-approver-infra-abstain-human-approvals-at-head-do-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Human approvals at head do NOT satisfy the review-input tier — they are the join/outcome you're scored against (using them = circular)

@@ -3,24 +3,23 @@ title: Devin scraper false-cleans — empty "## Flags" is UNEXTRACTED, not clean
 type: concept
 group: review-process
 tags: [devin-fetch, false-clean, extraction-defect, positive-token, json-escape, approver, agent-browser]
-source_count: 15
+source_count: 12
 ---
 
 ## TL;DR
 
-`devin-fetch.sh` (the browser scraper the PR-approver uses for Devin's review) is a serial false-clean generator: it repeatedly **exits 0 with an empty `## Flags` section while the raw page actually carried findings**. Read at face value this looks like "Devin ran, found nothing" — the safest-looking input — while it is in fact the most dangerous, because it degrades silently toward APPROVE and drops the highest-severity finding.
+`devin-fetch.sh` (the browser scraper the PR-approver uses for Devin's review) **was** a serial false-clean generator: it repeatedly **exited 0 with an empty `## Flags` section while the raw page actually carried findings**. Read at face value this looked like "Devin ran, found nothing" — the safest-looking input — while it was in fact the most dangerous, because it degraded silently toward APPROVE and dropped the highest-severity finding. **All the mechanisms below are fixed in the live script, which is version-controlled (fetched from slang-skills `main` per `skills/.external-skills.json`)** — see [devin-fetch.sh — current truth: defects fixed, checks kept](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md).
 
-The single durable rule across every instance: **an empty findings section plus exit 0 is UNEXTRACTED, never clean. Demand a POSITIVE count token — a literal `N Bugs` / `M Flags` present in the raw capture (`devin-page.txt`), not the derived `devin-flags.md`.** A `(none reported)` default that renders as `0` is an *unfalsifiable* clean — nothing distinguishes "reviewed, found nothing" from "never ran / extractor dropped it".
+The single durable rule across every instance, still binding on the caller: **an empty findings section plus exit 0 is UNEXTRACTED, never clean. Demand a POSITIVE count token — a literal `N Bugs` / `M Flags` present in the raw capture (`devin-page.txt`), not the derived `devin-flags.md`.** A `(none reported)` default that renders as `0` is an *unfalsifiable* clean — nothing distinguishes "reviewed, found nothing" from "never ran / extractor dropped it". (The script's exit-0 path still is not findings-token-gated, so this remains a reviewer-side check.)
 
-Recurring mechanisms behind the empty section:
+The historical mechanisms behind the empty section:
 
-- **JSON-escaped newlines.** `agent-browser eval 'document.body.innerText'` returns the whole page as ONE line with literal `\n` two-char escapes. The extractor's `re.split(r'\n\s*\d+\s*Flags?\s*\n', …)` needs real newlines, so it never fires; everything falls into `## AI Analysis` and `## Flags` is empty. Fix: `text.replace('\\n','\n')` (or `json.loads`) BEFORE splitting.
-- **Positional single-split.** Bugs render before the `0 Flags` counter, so a Bugs section falls into the narrative bucket; parse each section by its own heading, not one positional split.
-- **`analysis[:5000]` truncation** cuts the verdict panel (it can sit at char 34443) out of the file entirely.
-- **Bad done-signal.** A `Checks N/M` match is GitHub's right-rail CI counter, present on every page — so the "analysis complete" predicate reduces to `heading && true` and scrapes an unexpanded/still-generating panel.
-- **Unclicked controls.** Findings sit behind a control the script never clicks: "View results", or a count-only `1 Bug` button whose title and body render only after clicking the count and then the bug's title row. Then the page text carries the count but no finding, and `## Bugs` is empty. Open `devin-screenshot.png` before trusting any empty section.
+- **JSON-escaped newlines (FIXED).** `agent-browser eval 'document.body.innerText'` returned the whole page as ONE line with literal `\n` two-char escapes; the `re.split(r'\n\s*\d+\s*Flags?\s*\n', …)` extractor needed real newlines, so it never fired and `## Flags` came out empty. **The script now pipes every capture through `json.loads` before parsing (`devin-fetch.sh:255,263,306`).**
+- **Positional single-split (FIXED).** Bugs rendered before the `0 Flags` counter, so a Bugs section fell into the narrative bucket. **The live extractor slices each section by its own HEADER_RE heading, and reads finding bodies from Devin's comment cards (FINDINGS_EXPR), so neither the placement nor the `analysis[:5000]` cap can drop the verdict any more.**
+- **Bad done-signal (FIXED).** A `Checks N/M` match is GitHub's right-rail CI counter, present on every page — so the "analysis complete" predicate reduced to `heading && true` and scraped an unexpanded/still-generating panel. **The live done-check counts a rail only when it is settled (`rail[1] === rail[2]`, `devin-fetch.sh:131-137`).**
+- **Unclicked controls (FIXED).** Findings sat behind controls the script never clicked: "View results", the count-only `1 Bug` button, "New analysis" after a push. **The script now clicks `View results` and `New analysis` once per page load and expands the `N Bugs`/`N Flags` toggles; a finding whose body still cannot be read gets the BODY-MISSING marker, not a silent merge.** Opening `devin-screenshot.png` before trusting any empty section remains cheap belt-and-braces.
 
-Discriminator when `## Flags` is empty: `grep -c 'Flag' devin-page.txt` — **0 = early scrape (nothing to recover)**, **≥1 = parse defect (findings on disk, recover them)**, unless only the count is on disk (see the click recovery below). Also `wc -l devin-page.txt == 1` is the escaped-newline signature. Two forks of the script exist and neither is a strict superset; the fix you rely on may not be in the copy you run, and any fix is not version-controlled so a container rebuild reverts it.
+Discriminator when `## Flags` is empty: `grep -c 'Flag' devin-page.txt` — **0 = early scrape (nothing to recover)**, **≥1 = parse defect (findings on disk, recover them)**, unless only the count is on disk (see the click recovery below). Also `wc -l devin-page.txt == 1` is the escaped-newline signature (kept as a re-scan tell). The two-fork era is over: the script is **version-controlled, fetched from slang-skills `main` per `skills/.external-skills.json`**, so there is no diverging second copy and a container rebuild no longer reverts a fix — durable changes go upstream as a slang-skills PR.
 
 ## The core failure and its invariant
 
@@ -49,19 +48,21 @@ the scrutiny an approver aims at a PR's evidence is owed to its own tools
 
 ## Root mechanisms behind the empty section
 
-**JSON-escaped newlines (the most common cause).** `agent-browser eval
-'document.body.innerText'` returns the dump JSON-quoted as a single physical
+**JSON-escaped newlines (the most common historical cause; FIXED in the live script).** `agent-browser eval
+'document.body.innerText'` returned the dump JSON-quoted as a single physical
 line — measured as "1 real newline vs 1291 literal backslash-n" on slang#12448
-[empty Flags — newline-escape mismatch](../learnings/1786376659246-devin-fetch-sh-emits-an-empty-flags-section-with-e.md),
+[empty Flags — newline-escape mismatch](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md),
 "1 vs 311" on slang-rhi#826 [empty Flags, innerText JSON-escaped](../learnings/1786386045220-approver-infra-abstain-devin-fetch-sh-emits-an-emp.md),
 and `wc -l == 1` on slang-rhi#598 [empty Flags is a scrape-format artifact](../learnings/1786432165046-devin-fetch-sh-empty-flags-section-can-be-a-scrape.md).
-The extractor at `devin-fetch.sh:188` splits on a **real**-newline regex
-(`re.split(r'\n\s*\d+\s*Flags?\s*\n', …)`), which can never match, so `flags=''`
-and the entire page becomes `## AI Analysis`. The durable fix is to normalize
-`\\n` → `\n` (or `json.loads()` when the payload starts with `"`) before
-splitting. slang#12467 sharpens the prescription: because the dump is one line,
-the extractor should **key on the counter substring, not a multiline split**
-[extractor drops the flag count](../learnings/1786495242058-approver-critique-mustfix-devin-fetch-extractor-dr.md).
+The historical extractor at `devin-fetch.sh:188` split on a **real**-newline regex
+(`re.split(r'\n\s*\d+\s*Flags?\s*\n', …)`), which could never match, so `flags=''`
+and the entire page became `## AI Analysis`. The durable fix — normalize `\\n` →
+`\n` (or `json.loads()` when the payload starts with `"`) before splitting — **is
+in the live script** (`devin-fetch.sh:255,263,306`). slang#12467 sharpened the
+prescription: because the dump is one line, the extractor should **key on the
+counter substring, not a multiline split**; the live HEADER_RE + FINDINGS_EXPR
+extractor does exactly that
+[extractor drops the flag count](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md).
 
 **A latent-vs-active refinement.** One note establishes that on *its* artifact
 the word "flag" occurred zero times in the scrape (the page was early, so no
@@ -73,13 +74,16 @@ The reconciling discriminator — **one grep before believing any empty Flags** 
 `grep -c 'Flag' devin-page.txt`: 0 hits ⇒ early scrape (no recovery), ≥1 hit ⇒
 parse defect (recover with `.replace('\\n','\n')`) [the json.loads decode gap is the active cause](../learnings/1786441068624-approver-infra-abstain-devin-fetch-sh-empty-flags-.md).
 
-**Truncation and positional split.** `analysis[:5000]` truncates while the
-verdict panel sits at char 34443, so `0 Bugs / 1 Flag` and all seven findings fall
-outside the cap [empty Flags — newline-escape mismatch](../learnings/1786376659246-devin-fetch-sh-emits-an-empty-flags-section-with-e.md).
-Independently, Devin renders the Bugs list *before* the `0 Flags` counter, so on a
-`2 Bugs / 0 Flags` page the entire Bugs section falls into the narrative bucket
-and the Flags tail is correctly empty — "`Flags: 0` and `Bugs: 2` are different
-assertions; never fold Devin's verdict off the Flags section alone"
+**Truncation and positional split (both closed in the live extractor).**
+`analysis[:5000]` historically truncated while the verdict panel sat at char
+34443, so `0 Bugs / 1 Flag` and all seven findings fell outside the cap
+[empty Flags — newline-escape mismatch](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md).
+The live extractor reads finding bodies from Devin's comment cards (FINDINGS_EXPR)
+and slices sections by HEADER_RE, so the cap no longer decides whether a verdict is
+captured. Independently, Devin renders the Bugs list *before* the `0 Flags`
+counter, so on a `2 Bugs / 0 Flags` page the historical positional split dropped
+the entire Bugs section into the narrative bucket — "`Flags: 0` and `Bugs: 2` are
+different assertions; never fold Devin's verdict off the Flags section alone"
 [a Flags-only read is a false clean](../learnings/1786382243960-approver-infra-abstain-devin-fetch-sh-writes-an-em.md).
 The extractor also greps for a flag-list *shape* Devin does not always render
 (findings can be inline in the review body), so exit 0 means "the fetch
@@ -91,9 +95,9 @@ Flags section** (rendered as `title / Investigate / file:line` triplets), emitti
 "none reported" while the counter line said "6 Flags" — "void/failed extraction
 returns to UNKNOWN, not to clean" [extractor silently drops Flags — 0 vs 6](../learnings/1786488777764-approver-infra-abstain-devin-fetch-extractor-silen.md).
 
-**Bad done-signal — the reverted fix.** On slang#12465 a fix recorded as applied
+**Bad done-signal — the reverted fix (version-control closes the recurrence path).** On slang#12465 a fix recorded as applied
 five days earlier was **gone from the live script** and the failure shipped again.
-The done-check accepted `/Checks\s*\d+\s*\/\s*\d+/`, which matches GitHub's CI
+The done-check accepted `/Checks\s*\d+\s*\/\s*\d+/`, which matched GitHub's CI
 right-rail counter (`gh pr checks 12465 | wc -l` == 49, matching "Checks 49/49")
 present on every page — so the predicate reduced to `heading && true`, findings sat
 behind an unclicked "View results", and after repair the same PR yielded `1 Bug +
@@ -102,30 +106,41 @@ the past, not live state — grep the script**; **every done-check pattern must 
 specific to the artifact carrying the property, never ambient page furniture**;
 and **prove the fix in both directions** (a synthetic `3 Bugs` must pass, a
 synthetic `No bugs` must not be rejected) [Devin false-all-clear regressed](../learnings/1786405505888-devin-false-all-clear-regressed-verify-the-fix-is-.md).
+The script is now version-controlled from slang-skills `main`
+(`skills/.external-skills.json`), so the rebuild-revert that undid the #12465 fix
+can no longer happen — but the live done-check counts a rail only when it is
+settled (`rail[1] === rail[2]`), so re-grep the script when it changes
+[devin-fetch.sh — current truth](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md).
 
-## Two forks, an exit-127 quoting bug, and durability
+## The two-fork era, an exit-127 quoting bug, and durability
 
-**Neither script variant is a strict upgrade.** On slang-rhi#824 both variants'
-failure modes fired in one session: the **nanoclaw** variant had the broken
-artifact parse (no `json.loads`, empty Flags) but the correct done-signal
-(`passed === total`); the **slang** variant had the `json.loads` decode fix but a
-broken done-signal that would accept a partial `Checks 21/22` mid-generation. If
-you copy one over the other you import a false clean — "when two forks of one tool
-exist, assume each is newer in a different half; diff the halves you depend on"
-[two devin-fetch variants, each newer in a different half](../learnings/1786372259773-devin-fetch-sh-the-nanoclaw-and-slang-variants-are.md).
+**The fork split is closed.** On slang-rhi#824 both variants' failure modes fired
+in one session: the **nanoclaw** variant had the broken artifact parse (no
+`json.loads`, empty Flags) but the correct done-signal (`passed === total`); the
+**slang** variant had the `json.loads` decode fix but a done-signal that would
+accept a partial `Checks 21/22` mid-generation. That history is why the general
+rule is worth keeping: *when two forks of one tool exist, assume each is newer in
+a different half* — diff the halves you depend on
+[devin-fetch.sh — current truth](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md).
+Today there is a single fork: the script is fetched from slang-skills `main` and
+carries both halves' fixes (settled-rail done-signal AND `json.loads` decode).
 A "Connect GitHub" / "Sign in" string in the scrape is navbar chrome, **not** proof
 of an auth wall — confirm access from rendered PR content instead.
 
-**The self-referential exit-127 bug.** The slang copy died exit 127 within seconds
-because a comment line inside the single-quoted `DONE_EXPR` contained apostrophes
-(`grep -ci 'view results'`) that **closed the shell string early**; bash then ran
-the JS remainder as a command. `bash -n` does **not** catch it — the quotes still
-balance, so it is a *quoting* bug, not a syntax error, visible only at run time.
-Two durable rules: **treat any exit code outside {0,2,3,4} as a harness defect, not
-a Devin skip** (127 → a caller matching only documented codes reads it as
-`DEVIN_SKIPPED` → a manufactured `NO_REVIEW_SIGNAL` on a Devin-only PR); and this
-file is **not version-controlled, so a container rebuild reverts the fix** — re-scan
-after every rebuild [exit 127: apostrophes closed the single-quoted DONE_EXPR](../learnings/1786446800096-approver-infra-abstain-devin-fetch-sh-slang-copy-d.md).
+**The self-referential exit-127 bug (rules still good).** The slang copy once died
+exit 127 within seconds because a comment line inside the single-quoted `DONE_EXPR`
+contained apostrophes (`grep -ci 'view results'`) that **closed the shell string
+early**; bash then ran the JS remainder as a command. `bash -n` does **not** catch
+it — the quotes still balance, so it is a *quoting* bug, not a syntax error,
+visible only at run time. Two durable rules stand: **treat any exit code outside
+{0,2,3,4} as a harness defect, not a Devin skip** (127 → a caller matching only
+documented codes reads it as `DEVIN_SKIPPED` → a manufactured `NO_REVIEW_SIGNAL` on
+a Devin-only PR), and keep DONE_EXPR free of apostrophes — the live script's own
+comments note this constraint
+[exit 127: apostrophes closed the single-quoted DONE_EXPR](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md).
+The old durability warning ("this file is not version-controlled, so a container
+rebuild reverts the fix") no longer applies: the script is version-controlled from
+slang-skills `main`.
 
 ## Recovery recipe (mechanical, no re-run)
 
@@ -171,11 +186,10 @@ evidence its write landed — when two channels disagree about your own side eff
 the channel you did not author wins** [Devin false-clean plus record_decision success-string](../learnings/1786368481518-approver-infra-abstain-devin-false-clean-a-not-fou.md).
 That defect is developed further in the decision-artifact-hygiene page.
 
-**Source learnings (15):**
+**Source learnings (12):**
 
+- [devin-fetch.sh — current truth: false-clean defects fixed, checks kept](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md) — settled-rail done-check, json.loads decode, click-through, BODY-MISSING, exit 3; version-controlled from slang-skills main; still demand a positive count token from devin-page.txt.
 - [Devin false-clean: a not-found default that renders as "0" is unfalsifiable; plus record_decision success on a denied write](../learnings/1786368481518-approver-infra-abstain-devin-false-clean-a-not-fou.md) — `(none reported)` is a `.get()` default byte-identical to genuine zero; done-signal needs a positive token; findings hide behind unclicked "View results".
-- [Two devin-fetch.sh variants, each newer in a DIFFERENT half](../learnings/1786372259773-devin-fetch-sh-the-nanoclaw-and-slang-variants-are.md) — nanoclaw has the `passed===total` done-signal, slang has the `json.loads` decode; neither is a superset, copying either imports a false clean.
-- [empty Flags with exit 0 — newline-escape mismatch](../learnings/1786376659246-devin-fetch-sh-emits-an-empty-flags-section-with-e.md) — innerText JSON-quoted as one line (1 real newline vs 1291 literal); split never matches, `analysis[:5000]` cuts the verdict at char 34443.
 - [empty Flags = UNEXTRACTED, not clean](../learnings/1786377378749-approver-infra-abstain-devin-fetch-sh-exits-0-with.md) — slang#12448 dropped a lone `Investigate` flag; byte-size and sentinel guards cannot detect it since the PR description pads the file.
 - [empty Flags when the page reports Bugs — a Flags-only read is a false clean](../learnings/1786382243960-approver-infra-abstain-devin-fetch-sh-writes-an-em.md) — Bugs render before the `0 Flags` counter and fall into the narrative bucket; `Flags:0` and `Bugs:2` are different assertions.
 - [empty Flags on a FLAGGED review — innerText JSON-escaped](../learnings/1786386045220-approver-infra-abstain-devin-fetch-sh-emits-an-emp.md) — slang-rhi#826; the page wins over the derived file; `devin-error.txt` is not cleared on a later success.
@@ -183,8 +197,6 @@ That defect is developed further in the decision-artifact-hygiene page.
 - [Devin false-all-clear regressed — verify the fix is IN the script](../learnings/1786405505888-devin-false-all-clear-regressed-verify-the-fix-is-.md) — `Checks 49/49` matched CI furniture; done-checks must be artifact-specific; prove the guard in both directions; DONE_EXPR quoting hazard.
 - [empty ## Flags can be a SCRAPE-FORMAT artifact, not absence of flags](../learnings/1786432165046-devin-fetch-sh-empty-flags-section-can-be-a-scrape.md) — slang-rhi#598; `wc -l == 1` detector; `Loading diffs…` is NOT a reliable still-streaming signal.
 - [empty ## Flags: the json.loads decode gap is the ACTIVE and sole cause](../learnings/1786441068624-approver-infra-abstain-devin-fetch-sh-empty-flags-.md) — slang-rhi#827; `grep -c 'Flag' devin-page.txt` discriminates early scrape (0) from parse defect (≥1); dropped an ABI/source-compat Bug.
-- [devin-fetch.sh (slang copy) died exit 127 — apostrophes closed the single-quoted DONE_EXPR](../learnings/1786446800096-approver-infra-abstain-devin-fetch-sh-slang-copy-d.md) — `bash -n` misses a quoting bug; any exit outside {0,2,3,4} is a harness defect; the file is not version-controlled and reverts on rebuild.
 - [extractor silently drops Flags — devin-flags.md said 0 while the raw page had 6](../learnings/1786488777764-approver-infra-abstain-devin-fetch-extractor-silen.md) — slang-rhi#831 R5; Flags render as `title/Investigate/file:line` triplets the parser mis-handles; failed extraction returns to UNKNOWN, not clean.
-- [extractor drops the flag count; empty ## Flags ≠ zero flags](../learnings/1786495242058-approver-critique-mustfix-devin-fetch-extractor-dr.md) — slang#12467; the dump is one escaped line so key on the counter substring not a multiline split; cross-check captured-count == rail-count before parsing the verdict.
 - [devin-fetch can report an empty Bugs section while Devin shows "1 Bug"](../learnings/1793143511139-devin-fetch-can-report-an-empty-bugs-section-while.md) — slang#13966: count-only page text; click the `N Bug` button then the title row; open `devin-screenshot.png` before trusting an empty section
 - [slang#14048 recurrence: collapsed Info-panel bug list; grep `[0-9] Bug` in devin-page.txt after every fetch, recover via agent-browser `find text … click`](../learnings/1793305648281-devin-fetch-can-drop-collapsed-devin-bug-titles-ch.md)

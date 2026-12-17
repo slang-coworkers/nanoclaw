@@ -3,6 +3,7 @@ title: "[approver/human-agreement] R2 BLOCK → narrowed fix → merge-APPROVED 
 type: learning
 topic: review-approval
 source: learnings/1784675820614-approver-human-agreement-r2-block-narrowed-fix-mer.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] R2 BLOCK → narrowed fix → merge-APPROVED = shadow BLOCK vindicated end-to-end (#12111)

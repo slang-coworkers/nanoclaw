@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] slangpy PRs can have ZERO review sources: Claud
 type: learning
 topic: slang-compiler
 source: learnings/1786117872301-approver-infra-abstain-slangpy-prs-can-have-zero-r.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] slangpy PRs can have ZERO review sources: Claude skipped + CodeRabbit path-excludes external/** + Devin auth-fails

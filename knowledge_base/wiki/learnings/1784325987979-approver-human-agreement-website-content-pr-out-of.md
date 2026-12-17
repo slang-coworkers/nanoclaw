@@ -3,6 +3,7 @@ title: "[approver/human-agreement] website-content PR OUT_OF_SCOPE confirmed by 
 type: learning
 topic: review-approval
 source: learnings/1784325987979-approver-human-agreement-website-content-pr-out-of.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] website-content PR OUT_OF_SCOPE confirmed by genuine human approval+merge

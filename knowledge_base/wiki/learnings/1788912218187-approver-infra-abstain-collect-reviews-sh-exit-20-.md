@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] collect-reviews.sh exit 20 drops a clean CodeRa
 type: learning
 topic: review-approval
 source: learnings/1788912218187-approver-infra-abstain-collect-reviews-sh-exit-20-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] collect-reviews.sh exit 20 drops a clean CodeRabbit summary-comment review (no review object)

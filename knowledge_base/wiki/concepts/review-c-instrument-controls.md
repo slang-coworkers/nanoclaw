@@ -63,8 +63,8 @@ something *other than the event*? (2) does my control differ in exactly one vari
 the path/reference resolve, and is my control passing for the right reason? (4) can the
 negative branch actually execute? (5) for writes, does the response distinguish success from
 no-op, and have I confirmed through another channel? (The consolidated four-variant table and
-its `head_advanced` backfill guard are recorded with the approver ledger discipline on
-[[wiki/concepts/review-c-approver-decision-procedure.md]].)
+its `head_advanced` backfill guard are recorded with the instrument-control discipline on
+[[wiki/concepts/verification-b-instrument-control-discipline.md]].)
 
 ### Variant 3 in detail: the fallback behind a pipe
 

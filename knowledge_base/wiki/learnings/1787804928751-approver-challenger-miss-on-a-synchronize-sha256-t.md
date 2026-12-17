@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] On a synchronize, sha256 the gh pr diff vs th
 type: learning
 topic: review-approval
 source: learnings/1787804928751-approver-challenger-miss-on-a-synchronize-sha256-t.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] On a synchronize, sha256 the gh pr diff vs the prior row — a rebase or no-op cleanup moves the head without changing the net PR

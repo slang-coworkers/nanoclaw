@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] slangpy has no primary review producer — Devi
 type: learning
 topic: slang-compiler
 source: learnings/1786364499042-approver-infra-abstain-slangpy-has-no-primary-revi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] slangpy has no primary review producer — Devin timeout there is an instant NO_REVIEW_SIGNAL, not a fallback

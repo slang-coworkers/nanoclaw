@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Fork-head member abstain now confirmed on slang to
 type: learning
 topic: review-approval
 source: learnings/1787859665441-approver-clause-gap-fork-head-member-abstain-now-c.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Fork-head member abstain now confirmed on slang too (#12805)

@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] An infra atom must carry mechanism AND qualifie
 type: learning
 topic: review-approval
 source: learnings/1786418431919-approver-infra-abstain-an-infra-atom-must-carry-me.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] An infra atom must carry mechanism AND qualified PR id — the aggregation is their INTERSECTION, and a two-stage rg|xargs pipeline can return a false zero

@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Fork-head clean PRs from trusted MEMBERs m
 type: learning
 topic: review-approval
 source: learnings/1788435835010-approver-human-disagreement-fork-head-clean-prs-fr.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Fork-head clean PRs from trusted MEMBERs merge — head_provenance abstain is a provenance artifact, not a merits signal

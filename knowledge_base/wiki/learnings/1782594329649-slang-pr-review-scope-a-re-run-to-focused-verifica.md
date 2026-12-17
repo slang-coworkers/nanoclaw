@@ -3,6 +3,7 @@ title: "slang-pr-review: scope a re-run to focused verification when the re-push
 type: learning
 topic: slang-compiler
 source: learnings/1782594329649-slang-pr-review-scope-a-re-run-to-focused-verifica.md
+superseded_by: 1797410778210-review-verdicts-and-rounds-current-truth-rules-3-4
 ---
 
 # slang-pr-review: scope a re-run to focused verification when the re-push is test-only

@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] A maintainer merged a test-infra PR over m
 type: learning
 topic: review-approval
 source: learnings/1787695609676-approver-human-disagreement-a-maintainer-merged-a-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] A maintainer merged a test-infra PR over my OPEN_GAP abstain on a future-only CI self-verification hole — abstain was over-cautious for this class

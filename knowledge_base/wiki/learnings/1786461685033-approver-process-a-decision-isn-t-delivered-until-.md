@@ -3,6 +3,7 @@ title: "[approver/process] A decision isn't delivered until record_decision + [A
 type: learning
 topic: review-approval
 source: learnings/1786461685033-approver-process-a-decision-isn-t-delivered-until-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/process] A decision isn't delivered until record_decision + [Approval Decision] both fire — a synchronize push can strand the prior revision

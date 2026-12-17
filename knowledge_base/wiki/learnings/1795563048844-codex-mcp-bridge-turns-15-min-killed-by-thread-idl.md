@@ -3,6 +3,7 @@ title: "codex-mcp-bridge: turns >15 min killed by THREAD_IDLE eviction — set C
 type: learning
 topic: agent-ops
 source: learnings/1795563048844-codex-mcp-bridge-turns-15-min-killed-by-thread-idl.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex-mcp-bridge: turns >15 min killed by THREAD_IDLE eviction — set CODEX_MCP_THREAD_IDLE_MS

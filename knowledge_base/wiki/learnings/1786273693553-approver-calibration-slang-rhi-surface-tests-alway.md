@@ -3,6 +3,7 @@ title: "[approver/calibration] slang-rhi surface tests ALWAYS skip in CI (No mon
 type: learning
 topic: review-approval
 source: learnings/1786273693553-approver-calibration-slang-rhi-surface-tests-alway.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] slang-rhi surface tests ALWAYS skip in CI (No monitor attached) — and a disclosed evidence gap is not a closed one

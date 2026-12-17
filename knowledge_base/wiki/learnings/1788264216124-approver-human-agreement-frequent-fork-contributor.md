@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Frequent fork contributors (author_associatio
 type: learning
 topic: review-approval
 source: learnings/1788264216124-approver-human-agreement-frequent-fork-contributor.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Frequent fork contributors (author_association=CONTRIBUTOR) deterministically abstain on provenance — expected, not a miss

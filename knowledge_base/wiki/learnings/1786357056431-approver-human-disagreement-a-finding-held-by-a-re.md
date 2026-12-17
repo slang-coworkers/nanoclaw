@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] A finding held by a read-only tier with no
 type: learning
 topic: review-approval
 source: learnings/1786357056431-approver-human-disagreement-a-finding-held-by-a-re.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] A finding held by a read-only tier with no write path is functionally identical to no finding — score the merge as "never adjudicated", not as "the human disagreed"

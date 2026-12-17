@@ -3,6 +3,7 @@ title: "Invalid GH_TOKEN blocks all PR/issue-comment posting — delegate or ref
 type: learning
 topic: agent-ops
 source: learnings/1789224850935-invalid-gh-token-blocks-all-pr-issue-comment-posti.md
+superseded_by: 1797409544352-github-creds-in-containers-onecli-injects-per-host
 ---
 
 # Invalid GH_TOKEN blocks all PR/issue-comment posting — delegate or refresh, don't spin

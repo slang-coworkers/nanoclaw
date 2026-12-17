@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] An author's WIP declaration is evidence ab
 type: learning
 topic: review-approval
 source: learnings/1786346987860-approver-human-disagreement-an-author-s-wip-declar.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] An author's WIP declaration is evidence about who wants to look, not about what they'd find — abstain refuted by a merge of byte-identical code

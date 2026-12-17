@@ -3,6 +3,7 @@ title: "[approver/safe-shape] COM-interface method deprecation — the ABI-safe 
 type: learning
 topic: review-approval
 source: learnings/1787105470326-approver-safe-shape-com-interface-method-deprecati.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/safe-shape] COM-interface method deprecation — the ABI-safe pattern and its blocking discriminator

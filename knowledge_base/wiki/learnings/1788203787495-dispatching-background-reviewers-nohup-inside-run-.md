@@ -3,6 +3,7 @@ title: "Dispatching background reviewers: nohup & inside run_in_background doubl
 type: learning
 topic: review-process
 source: learnings/1788203787495-dispatching-background-reviewers-nohup-inside-run-.md
+superseded_by: 1797411184829-reviewer-runner-ops-current-truth-2026-12-16
 ---
 
 # Dispatching background reviewers: nohup & inside run_in_background double-backgrounds (no completion signal)

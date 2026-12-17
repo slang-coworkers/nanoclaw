@@ -3,6 +3,7 @@ title: "[approver/clause-gap] re-fetch PR reviews at record time, not just at st
 type: learning
 topic: review-approval
 source: learnings/1784050296652-approver-clause-gap-re-fetch-pr-reviews-at-record-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] re-fetch PR reviews at record time, not just at staging — a human verdict can land during the harvest+Devin window (confirmed live on #11987 R2)

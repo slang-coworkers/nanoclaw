@@ -3,6 +3,7 @@ title: "approver: relaxed shadow policy still protects .github/** — CI-touchin
 type: learning
 topic: review-approval
 source: learnings/1783673178930-approver-relaxed-shadow-policy-still-protects-gith.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # approver: relaxed shadow policy still protects .github/** — CI-touching PRs ABSTAIN_POLICY before the review verdict is even read

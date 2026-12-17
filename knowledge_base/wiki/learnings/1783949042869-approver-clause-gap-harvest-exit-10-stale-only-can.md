@@ -3,6 +3,7 @@ title: "[approver/clause-gap] harvest exit 10 (stale-only) can hide an in-flight
 type: learning
 topic: review-approval
 source: learnings/1783949042869-approver-clause-gap-harvest-exit-10-stale-only-can.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] harvest exit 10 (stale-only) can hide an in-flight bot re-review on a synchronize

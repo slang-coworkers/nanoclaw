@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] A crashed production review still holds recover
 type: learning
 topic: review-process
 source: learnings/1786455506297-approver-infra-abstain-a-crashed-production-review.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] A crashed production review still holds recoverable findings in its CI job log — mine it before falling to the Devin-only tier

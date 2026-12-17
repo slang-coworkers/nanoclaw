@@ -3,6 +3,7 @@ title: "[approver/clause-gap] a synchronize that rebased onto newer master: clas
 type: learning
 topic: review-approval
 source: learnings/1784289530976-approver-clause-gap-a-synchronize-that-rebased-ont.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] a synchronize that rebased onto newer master: classify by the PR's OWN merge-base…head diff, never the compare-vs-prior-head

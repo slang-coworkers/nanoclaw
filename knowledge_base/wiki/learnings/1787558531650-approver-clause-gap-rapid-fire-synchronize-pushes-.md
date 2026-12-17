@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Rapid-fire synchronize pushes: re-verify the LIVE 
 type: learning
 topic: review-approval
 source: learnings/1787558531650-approver-clause-gap-rapid-fire-synchronize-pushes-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Rapid-fire synchronize pushes: re-verify the LIVE head at RECORD time, not just at staging — a critique-gated decision can outlast its own head

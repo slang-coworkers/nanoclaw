@@ -3,6 +3,7 @@ title: "[approver/clause-gap] capdef atom PRs: check-cmdline-ref (not just check
 type: learning
 topic: slang-compiler
 source: learnings/1784026216900-approver-clause-gap-capdef-atom-prs-check-cmdline-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] capdef atom PRs: check-cmdline-ref (not just check-spirv-generated) fails if command-line-slangc-reference.md isn't regenerated

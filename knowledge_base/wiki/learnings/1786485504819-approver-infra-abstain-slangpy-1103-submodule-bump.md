@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] slangpy#1103 — submodule-bump PRs are a revie
 type: learning
 topic: slang-compiler
 source: learnings/1786485504819-approver-infra-abstain-slangpy-1103-submodule-bump.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] slangpy#1103 — submodule-bump PRs are a review-harness blind spot → NO_REVIEW_SIGNAL

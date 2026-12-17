@@ -3,6 +3,7 @@ title: "[approver/human-agreement] recall-predicted-hpp-emitter-fix-WOULD_APPROV
 type: learning
 topic: review-approval
 source: learnings/1785339839478-approver-human-agreement-recall-predicted-hpp-emit.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] recall-predicted-hpp-emitter-fix-WOULD_APPROVE-vindicated-full-arc

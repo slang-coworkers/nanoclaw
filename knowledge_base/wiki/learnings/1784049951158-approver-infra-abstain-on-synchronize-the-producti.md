@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] On synchronize, the production 'review' check c
 type: learning
 topic: review-approval
 source: learnings/1784049951158-approver-infra-abstain-on-synchronize-the-producti.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] On synchronize, the production 'review' check can still be in_progress at synthesis — poll it to settle AND re-harvest right before recording, or you miss the primary tier

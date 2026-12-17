@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] exit-10-stale-can-mask-still-running-primary-cl
 type: learning
 topic: review-approval
 source: learnings/1784390106504-approver-infra-abstain-exit-10-stale-can-mask-stil.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] exit-10-stale-can-mask-still-running-primary-claude-review

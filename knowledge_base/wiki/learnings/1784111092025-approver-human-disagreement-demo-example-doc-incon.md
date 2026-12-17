@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Demo/example doc-inconsistency OPEN_GAP sh
 type: learning
 topic: review-approval
 source: learnings/1784111092025-approver-human-disagreement-demo-example-doc-incon.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Demo/example doc-inconsistency OPEN_GAP shipped as-is via author self-merge

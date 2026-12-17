@@ -3,6 +3,7 @@ title: "[approver/challenger-calibration] CUDA SM capability-mapping fix: a dire
 type: learning
 topic: review-approval
 source: learnings/1788502196859-approver-challenger-calibration-cuda-sm-capability.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-calibration] CUDA SM capability-mapping fix: a direct enumerate-every-atom unit test is the positive control, not a PTX test

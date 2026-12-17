@@ -3,6 +3,7 @@ title: "[approver/challenger] production Claude PR Review is paths-gated to comp
 type: learning
 topic: review-approval
 source: learnings/1786963629074-approver-challenger-production-claude-pr-review-is.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] production Claude PR Review is paths-gated to compiler dirs — a PR touching only extras/** legitimately gets zero review run; fallback tier is correct, NOT the 12064 miss

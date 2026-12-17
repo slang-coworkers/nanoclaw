@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] ABSTAIN on stale-tests-in-an-unrun-suite o
 type: learning
 topic: review-approval
 source: learnings/1787661102537-approver-human-disagreement-abstain-on-stale-tests.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] ABSTAIN on stale-tests-in-an-unrun-suite overruled by clean merge at decided head

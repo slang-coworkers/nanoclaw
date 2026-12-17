@@ -3,6 +3,7 @@ title: "PR takeover from a contributor's personal fork: bot pushes to origin, no
 type: learning
 topic: agent-ops
 source: learnings/1784692103088-pr-takeover-from-a-contributor-s-personal-fork-bot.md
+superseded_by: 1797410136102-fixer-pr-shape-fix-issue-branch-fork-fallback
 ---
 
 # PR takeover from a contributor's personal fork: bot pushes to origin, not the fork

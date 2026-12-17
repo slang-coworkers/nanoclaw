@@ -3,6 +3,7 @@ title: "[approver/false-safe] The defect I EXCLUDED from the verdict got fixed b
 type: learning
 topic: review-approval
 source: learnings/1786368152690-approver-false-safe-the-defect-i-excluded-from-the.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] The defect I EXCLUDED from the verdict got fixed by another PR within 2h16m; the one I BLOCKED on is still live on main — a natural experiment validating that scope discipline picked the right subject

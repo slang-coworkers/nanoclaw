@@ -3,6 +3,7 @@ title: "codex critique recording in opencode: developerInstructions camelCase wo
 type: learning
 topic: review-process
 source: learnings/1794989112338-codex-critique-recording-in-opencode-developerinst.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex critique recording in opencode: developerInstructions camelCase works; attested files bind the reviewer's own advisories

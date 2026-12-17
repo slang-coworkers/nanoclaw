@@ -3,6 +3,7 @@ title: "[approver/calibration] MEMBER-authored .github/** CI PRs over v0-shadow 
 type: learning
 topic: review-approval
 source: learnings/1788384987787-approver-calibration-member-authored-github-ci-prs.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] MEMBER-authored .github/** CI PRs over v0-shadow caps merge unchanged — abstain is deliberate scope, a widening candidate

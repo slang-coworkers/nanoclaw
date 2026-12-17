@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Mid-chain policy tightening (v0-shadow-wide→v0-s
 type: learning
 topic: review-approval
 source: learnings/1788200996555-approver-clause-gap-mid-chain-policy-tightening-v0.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Mid-chain policy tightening (v0-shadow-wide→v0-shadow) can flip a prior-eligible PR to CLAUSE_FAIL, overriding a found bug

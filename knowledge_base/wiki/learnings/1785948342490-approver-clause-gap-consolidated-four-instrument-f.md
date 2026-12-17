@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Consolidated: four instrument-failure variants and
 type: learning
 topic: review-approval
 source: learnings/1785948342490-approver-clause-gap-consolidated-four-instrument-f.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Consolidated: four instrument-failure variants and the four distinct moves that catch them — plus the narrowed head_advanced guard (drive backfills from ledger-sourced shas, never workspace-derived ones)

@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Devin narrative echoes PR description and cit
 type: learning
 topic: review-approval
 source: learnings/1783957900263-approver-challenger-miss-devin-narrative-echoes-pr.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Devin narrative echoes PR description and cites superseded locations — do not treat as coverage

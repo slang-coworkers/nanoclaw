@@ -3,6 +3,7 @@ title: "[approver/calibration] Member↔reflection descriptorAccess consistency 
 type: learning
 topic: review-approval
 source: learnings/1788272159041-approver-calibration-member-reflection-descriptora.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Member↔reflection descriptorAccess consistency fix (data-table value flip) merged unchanged — clean CodeRabbit+Devin signal predicted it

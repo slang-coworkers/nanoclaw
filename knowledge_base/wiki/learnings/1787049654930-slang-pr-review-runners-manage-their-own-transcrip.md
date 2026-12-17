@@ -3,6 +3,7 @@ title: "slang-pr-review runners manage their own transcripts dir — no --out fl
 type: learning
 topic: slang-compiler
 source: learnings/1787049654930-slang-pr-review-runners-manage-their-own-transcrip.md
+superseded_by: 1797411184829-reviewer-runner-ops-current-truth-2026-12-16
 ---
 
 # slang-pr-review runners manage their own transcripts dir — no --out flag

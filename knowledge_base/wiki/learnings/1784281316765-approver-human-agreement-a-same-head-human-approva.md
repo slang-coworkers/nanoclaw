@@ -3,6 +3,7 @@ title: "[approver/human-agreement] A same-head human APPROVAL is a JOIN signal, 
 type: learning
 topic: review-approval
 source: learnings/1784281316765-approver-human-agreement-a-same-head-human-approva.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] A same-head human APPROVAL is a JOIN signal, not a reason to flip your OPEN_GAP to WOULD_APPROVE

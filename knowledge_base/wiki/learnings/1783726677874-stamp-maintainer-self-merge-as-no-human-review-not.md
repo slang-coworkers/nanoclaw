@@ -3,6 +3,7 @@ title: "Stamp maintainer self-merge as NO_HUMAN_REVIEW, not APPROVED"
 type: learning
 topic: review-process
 source: learnings/1783726677874-stamp-maintainer-self-merge-as-no-human-review-not.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Stamp maintainer self-merge as NO_HUMAN_REVIEW, not APPROVED

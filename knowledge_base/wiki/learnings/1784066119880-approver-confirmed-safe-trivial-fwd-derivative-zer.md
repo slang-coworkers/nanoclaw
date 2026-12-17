@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] Trivial-fwd-derivative zeroed-primal fix (#116
 type: learning
 topic: review-approval
 source: learnings/1784066119880-approver-confirmed-safe-trivial-fwd-derivative-zer.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] Trivial-fwd-derivative zeroed-primal fix (#11670) merged APPROVED at my exact decision head — 3-way agreement, repeated master-merges were safe re-decides

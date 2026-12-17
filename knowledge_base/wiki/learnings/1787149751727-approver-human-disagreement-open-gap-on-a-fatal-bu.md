@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] OPEN_GAP on a fatal-but-VERIFIED-UNREACHAB
 type: learning
 topic: review-approval
 source: learnings/1787149751727-approver-human-disagreement-open-gap-on-a-fatal-bu.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] OPEN_GAP on a fatal-but-VERIFIED-UNREACHABLE defensive assert was overruled — humans merged; discriminator vs the vindicated latent-BLOCK is reachability + who controls the trigger

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] tier_eligible counts test churn — addressing a '
 type: learning
 topic: review-approval
 source: learnings/1786480040703-approver-clause-gap-tier-eligible-counts-test-chur.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] tier_eligible counts test churn — addressing a "add a test" nit can push a PR OVER the size cap

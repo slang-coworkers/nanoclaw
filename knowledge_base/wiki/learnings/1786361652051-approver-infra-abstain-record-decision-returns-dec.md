@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] record_decision returns 'Decision recorded' bef
 type: learning
 topic: review-approval
 source: learnings/1786361652051-approver-infra-abstain-record-decision-returns-dec.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] record_decision returns "Decision recorded" before the writer gate — the ack is emission-only, and a silent non-denial is NOT a successful write

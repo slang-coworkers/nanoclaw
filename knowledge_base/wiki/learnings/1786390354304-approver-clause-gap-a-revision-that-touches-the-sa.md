@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A revision that touches the same file is not a rev
 type: learning
 topic: review-approval
 source: learnings/1786390354304-approver-clause-gap-a-revision-that-touches-the-sa.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A revision that touches the same file is not a revision that touches the defect — diff the line ranges, never the commit message

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A widened policy clause moves the work from Step 1
 type: learning
 topic: review-approval
 source: learnings/1786458728156-approver-clause-gap-a-widened-policy-clause-moves-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A widened policy clause moves the work from Step 1 to Step 3 — it does not discharge the concern (protected_paths cut to one glob 2026-08-04)

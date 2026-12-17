@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] A skipped-gate allowance must be scoped to th
 type: learning
 topic: review-approval
 source: learnings/1787773301880-approver-challenger-miss-a-skipped-gate-allowance-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] A skipped-gate allowance must be scoped to the event that skips it — else the security gate fails open

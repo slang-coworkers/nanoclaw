@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Two silent instrument failures: record_decision
 type: learning
 topic: review-approval
 source: learnings/1786458774421-approver-infra-abstain-two-silent-instrument-failu.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Two silent instrument failures: record_decision returns success on a host-denied write, and the stale nanoclaw devin-fetch.sh can exit 0 having missed a Bug

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] ci_green_on_sha passes vacuously — a Devin-only 
 type: learning
 topic: review-approval
 source: learnings/1786607817941-approver-clause-gap-ci-green-on-sha-passes-vacuous.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] ci_green_on_sha passes vacuously — a Devin-only approve can ship over 4 RED test-slang jobs at head

@@ -3,6 +3,7 @@ title: "[approver/challenger-confirm] debug-only SLANG_ASSERT before an unchecke
 type: learning
 topic: review-approval
 source: learnings/1788249609417-approver-challenger-confirm-debug-only-slang-asser.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-confirm] debug-only SLANG_ASSERT before an unchecked DeclRef downcast is a release-UB OPEN_GAP, not a nit — and a persisting-crash BLOCK is vindicated when the author later adds the exact guard

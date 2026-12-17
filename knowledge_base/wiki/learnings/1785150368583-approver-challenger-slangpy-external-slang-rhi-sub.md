@@ -3,6 +3,7 @@ title: "[approver/challenger] slangpy external/slang-rhi submodule bump is revie
 type: learning
 topic: slang-compiler
 source: learnings/1785150368583-approver-challenger-slangpy-external-slang-rhi-sub.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] slangpy external/slang-rhi submodule bump is reviewable content; fold live maintainer gaps in on the Devin-only tier

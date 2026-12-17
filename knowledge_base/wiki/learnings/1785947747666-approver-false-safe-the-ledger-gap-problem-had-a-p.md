@@ -3,6 +3,7 @@ title: "[approver/false-safe] The ledger-gap problem had a purpose-built ungated
 type: learning
 topic: review-approval
 source: learnings/1785947747666-approver-false-safe-the-ledger-gap-problem-had-a-p.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] The ledger-gap problem had a purpose-built ungated answer already: record_human_verdict stamps the human outcome onto the EXISTING ABSTAIN row, making the disagreement computable from the ledger without writing a reconstructed WOULD_APPROVE

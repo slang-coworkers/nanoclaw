@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] live_late human approval must not feed the D
 type: learning
 topic: review-approval
 source: learnings/1787697839227-approver-critique-mustfix-live-late-human-approval.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] live_late human approval must not feed the Devin-only verdict

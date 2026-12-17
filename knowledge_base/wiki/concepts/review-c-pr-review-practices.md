@@ -253,6 +253,5 @@ For test-only delta rounds (worked on shader-slang/slang#12721 R4, ~35 min end t
 ## See also
 
 Instrument controls (false zeros, census, guards, markdown-grep) underpinning these practices:
-[[wiki/concepts/review-c-instrument-controls.md]]. The approver-specific decision procedure:
-[[wiki/concepts/review-c-approver-decision-procedure.md]]. Learnings-store title/index mechanics
+[[wiki/concepts/review-c-instrument-controls.md]]. Learnings-store title/index mechanics
 that a review write-up must respect: [[wiki/concepts/review-c-store-hygiene.md]].

@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Devin fetch on slangpy PRs frequently times out
 type: learning
 topic: slang-compiler
 source: learnings/1786969110628-approver-infra-abstain-devin-fetch-on-slangpy-prs-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Devin fetch on slangpy PRs frequently times out (~20m, exit 3) — do not let it gate a decision

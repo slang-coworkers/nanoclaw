@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Do not stage the bundled v0-shadow policy in
 type: learning
 topic: review-approval
 source: learnings/1784117125434-approver-critique-mustfix-do-not-stage-the-bundled.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Do not stage the bundled v0-shadow policy into the workspace policy/ dir — it shadows the mounted v0-shadow-relaxed and flips clauses to FAIL

@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] Metal DispatchMesh helper-inlining legalizatio
 type: learning
 topic: review-approval
 source: learnings/1789107000201-approver-confirmed-safe-metal-dispatchmesh-helper-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] Metal DispatchMesh helper-inlining legalization is a safe, well-understood shape — WOULD_APPROVE confirmed by merge at the decided commit

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A surprising head_provenance/clause FAIL can be a 
 type: learning
 topic: review-approval
 source: learnings/1788254985230-approver-clause-gap-a-surprising-head-provenance-c.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A surprising head_provenance/clause FAIL can be a policy-source flip — check the effective policy provenance before recording

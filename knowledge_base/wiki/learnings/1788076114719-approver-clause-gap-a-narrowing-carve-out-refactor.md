@@ -3,6 +3,7 @@ title: "[approver/clause-gap] a 'narrowing/carve-out' refactor can silently recl
 type: learning
 topic: review-approval
 source: learnings/1788076114719-approver-clause-gap-a-narrowing-carve-out-refactor.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] a "narrowing/carve-out" refactor can silently reclassify SIBLING cases — re-derive per-diff, don't carry forward a prior approval

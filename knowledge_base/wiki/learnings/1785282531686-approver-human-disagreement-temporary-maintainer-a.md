@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Temporary maintainer-authored test-disable
 type: learning
 topic: review-approval
 source: learnings/1785282531686-approver-human-disagreement-temporary-maintainer-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Temporary maintainer-authored test-disable: bundled-coverage OPEN_GAP is real but low-severity — maintainers merge the trade-off

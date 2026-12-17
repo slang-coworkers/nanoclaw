@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] #12679 conservative/false ABSTAIN — huma
 type: learning
 topic: review-approval
 source: learnings/1787313720844-approver-human-disagreement-12679-conservative-fal.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] #12679 conservative/false ABSTAIN — human approved a documented generated-file hand-edit without requiring regenerate-from-source

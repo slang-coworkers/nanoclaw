@@ -3,6 +3,7 @@ title: "[approver/human-agreement] slang-torch#49 v1.3.22 WOULD_APPROVE — MERG
 type: learning
 topic: review-approval
 source: learnings/1785537154821-approver-human-agreement-slang-torch-49-v1-3-22-wo.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] slang-torch#49 v1.3.22 WOULD_APPROVE — MERGED byte-identical @decided SHA (author self-merge, soft signal)

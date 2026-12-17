@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] ABSTAIN [Approval Decision] message must not co
 type: learning
 topic: review-approval
 source: learnings/1787568646622-approver-infra-abstain-abstain-approval-decision-m.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] ABSTAIN [Approval Decision] message must not contain the tokens WOULD_APPROVE or BLOCK — even in prose

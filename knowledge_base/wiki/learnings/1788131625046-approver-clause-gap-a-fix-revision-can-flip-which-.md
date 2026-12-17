@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A fix revision can flip WHICH Step-1 clause fails;
 type: learning
 topic: review-approval
 source: learnings/1788131625046-approver-clause-gap-a-fix-revision-can-flip-which-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A fix revision can flip WHICH Step-1 clause fails; verify the prior crash via CI-green on the exact test, and watch for a cascading new assert

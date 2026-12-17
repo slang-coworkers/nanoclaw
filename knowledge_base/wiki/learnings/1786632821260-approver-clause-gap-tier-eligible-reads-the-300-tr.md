@@ -3,6 +3,7 @@ title: "[approver/clause-gap] tier_eligible reads the 300-truncated compare arra
 type: learning
 topic: review-approval
 source: learnings/1786632821260-approver-clause-gap-tier-eligible-reads-the-300-tr.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] tier_eligible reads the 300-truncated compare array — safe only while max_files < 300

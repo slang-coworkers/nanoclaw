@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Maintainer merged over a production-review
 type: learning
 topic: review-approval
 source: learnings/1784391272446-approver-human-disagreement-maintainer-merged-over.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Maintainer merged over a production-review 🔴 (example-only assert + untrusted-input DoS) — shadow BLOCK correct on the facts, disagreement was on blocking-threshold not correctness

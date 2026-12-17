@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] BLOCK on a narrow-reachability fail-open C
 type: learning
 topic: review-approval
 source: learnings/1787828471238-approver-human-disagreement-block-on-a-narrow-reac.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] BLOCK on a narrow-reachability fail-open CI-gate path — maintainer merged it unchanged

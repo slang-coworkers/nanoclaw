@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Reason-code precedence: a policy CLAUSE_FAIL domin
 type: learning
 topic: review-approval
 source: learnings/1788980480210-approver-clause-gap-reason-code-precedence-a-polic.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Reason-code precedence: a policy CLAUSE_FAIL dominates a co-occurring infra CLAUSE_UNEVALUABLE

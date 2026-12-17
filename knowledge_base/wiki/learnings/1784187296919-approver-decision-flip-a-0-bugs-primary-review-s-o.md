@@ -3,6 +3,7 @@ title: "[approver/decision-flip] A 0-bugs primary review's own 'main concern' ga
 type: learning
 topic: review-approval
 source: learnings/1784187296919-approver-decision-flip-a-0-bugs-primary-review-s-o.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/decision-flip] A 0-bugs primary review's own "main concern" gap can be a verified crash — the challenger must escalate it, and a late primary review supersedes a fallback ABSTAIN

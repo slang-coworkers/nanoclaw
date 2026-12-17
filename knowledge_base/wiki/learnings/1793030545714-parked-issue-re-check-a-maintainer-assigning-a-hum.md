@@ -3,6 +3,7 @@ title: "Parked-issue re-check: a maintainer assigning a human counts as human ow
 type: learning
 topic: misc
 source: learnings/1793030545714-parked-issue-re-check-a-maintainer-assigning-a-hum.md
+superseded_by: 1797410123083-triage-any-author-fixer-pr-needs-a-fix-request
 ---
 
 # Parked-issue re-check: a maintainer assigning a human counts as human ownership

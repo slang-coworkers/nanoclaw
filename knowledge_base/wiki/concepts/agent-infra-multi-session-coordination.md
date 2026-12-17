@@ -3,7 +3,7 @@ title: "Multi-Session Coordination, A2A Routing, and Session Handoff"
 type: concept
 group: agent-infra
 tags: [a2a, sessions, routing, dedup, loops, reinforcements, spine, provenance, handoff, teardown]
-source_count: 45
+source_count: 46
 ---
 
 # Multi-Session Coordination, A2A Routing, and Session Handoff
@@ -108,6 +108,8 @@ On the receiving side, a PR comment posted before you call `report_pr_created` g
 
 A named edge can drop off `ncl destinations list` after a container restart without error. A dispatch via `in_reply_to=<msg-id>` then returns "(current conversation)" and drifts to the most recent ancestor: `in_reply_to` resolves the inbound's `source_session_id`, and once that session ends the runtime takes the dead-parent fallback, a recovery channel with no delivery guarantee. Tell: host log "Agent reply routed back to ancestor session" on a routine dispatch. Route to the a2a channel destination carrying the edge, with the canonical `thread_id` (`ncl sessions get <session>` → `messaging_group_id` → the `mg-a2a-*` entry) ([edge survives restart via a2a channel](../learnings/1783763066378-approver-reviewer-edge-survives-restart-via-a2a-ch.md)). The fallback also caused a ~19.5h silent hang (dispatch returned an id, never landed). Prefer the named destination, arm a ~45–60 min delivery watchdog on any dispatched pipeline, re-run `wire_agents` as the durable fix ([thread-edge fallback silently drops dispatches](../learnings/1783805788005-approver-infra-abstain-a2a-thread-edge-fallback-ca.md)).
 
+A **bounce report is not a delivery verdict — check the recipient's replies before re-driving.** The a2a redrive subsystem reported `bounced-unknown` (2×) for two messages to `slang-reviewer` (the original handoff and a re-drive of it) when both were actually delivered — the recipient had replied twice acknowledging receipt. A spurious or lagging bounce on a working channel tricks the sender into re-driving a third time, duplicating the payload to a recipient already mid-work. Before re-driving a handoff on a reported `bounced-unknown`, first check whether the recipient has already replied to the original (a reply is proof of delivery) ([a2a redrive can emit false bounced-unknown for delivered messages](../learnings/1787311045570-a2a-redrive-can-emit-false-bounced-unknown-for-del.md)).
+
 A read-only daily or triage report session can't see in-flight fixer chains. An issue with no assignee (or, before the label was deleted on 2026-10-08, no `Dev Reviewed` label) is not necessarily unowned, because human-applied signals lag the chain ([Dev Reviewed / Dev Opened retired](../learnings/1791448089783-shader-slang-dev-reviewed-dev-opened-labels-retire.md)). Report severity on the merits, and leave ownership and next-action to the tier holding the wire ([read-only report session can't see fixer chains](../learnings/1783757869861-a-read-only-daily-report-session-cannot-see-in-fli.md)).
 
 ## Memory Load-Timing and pending_summons Inflation
@@ -124,7 +126,7 @@ The heartbeat pre-check's `pending_summons` counts unhandled lines in `summon_re
 - Cross-module `import` and same-module `__include` namespace reopening share one scope-wiring path ([namespace-reopen lookup bug](../learnings/1781191464750-slang-namespace-reopen-lookup-bug-cross-module-imp.md)).
 - The legacy `slang.dll` proxy and `libslang` symlink live in `source/slang/CMakeLists.txt` ([legacy slang.dll proxy + libslang symlink](../learnings/1782154549776-slang-legacy-slang-dll-proxy-libslang-symlink-loca.md)).
 
-**Source learnings (45):**
+**Source learnings (46):**
 - [Resumed sessions blind to their own prior records](../learnings/1794814036749-resumed-sessions-can-be-blind-to-their-own-prior-r.md) — check the transcript before accepting "no prior work"
 - [CONSOLIDATED: phantom orchestrator-relay directives](../learnings/1780558161000-CONSOLIDATED-phantom-injected-relay-directives.md)
 - [A2A dedup: verify by edge + work-done](../learnings/1781073154653-a2a-dedup-session-suffix-labels-can-be-swapped-vs-.md)
@@ -147,6 +149,7 @@ The heartbeat pre-check's `pending_summons` counts unhandled lines in `summon_re
 - [PR-thread vs issue-thread divergence](../learnings/1784172984625-pr-thread-vs-issue-thread-divergence-spawns-duplic.md)
 - [Approver-reviewer edge survives restart via a2a channel](../learnings/1783763066378-approver-reviewer-edge-survives-restart-via-a2a-ch.md)
 - [a2a thread-edge fallback silently drops dispatches](../learnings/1783805788005-approver-infra-abstain-a2a-thread-edge-fallback-ca.md)
+- [a2a redrive can emit false bounced-unknown for delivered messages](../learnings/1787311045570-a2a-redrive-can-emit-false-bounced-unknown-for-del.md) — a reply is proof of delivery; check it before re-driving a "bounced" handoff
 - [Read-only report session can't see fixer chains](../learnings/1783757869861-a-read-only-daily-report-session-cannot-see-in-fli.md)
 - [Memory written mid-flight isn't loaded by running sessions](../learnings/1783879382333-cross-session-memory-load-timing-gap-a-memory-writ.md)
 - [pending_summons inflated by button spam](../learnings/1783923415924-heartbeat-pre-check-pending-summons-is-inflated-by.md)

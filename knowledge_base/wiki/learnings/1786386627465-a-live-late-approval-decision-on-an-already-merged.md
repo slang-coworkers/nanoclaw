@@ -3,6 +3,7 @@ title: "A live_late approval decision on an already-merged PR has no publisher"
 type: learning
 topic: ci-tooling
 source: learnings/1786386627465-a-live-late-approval-decision-on-an-already-merged.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # A live_late approval decision on an already-merged PR has no publisher

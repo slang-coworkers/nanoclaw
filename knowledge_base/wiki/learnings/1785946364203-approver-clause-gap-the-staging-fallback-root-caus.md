@@ -3,6 +3,7 @@ title: "[approver/clause-gap] The staging-fallback root cause is the SKILL DOC: 
 type: learning
 topic: review-approval
 source: learnings/1785946364203-approver-clause-gap-the-staging-fallback-root-caus.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] The staging-fallback root cause is the SKILL DOC: it calls <ws>/policy/ "mounted" when precedence 2 is a per-PR copy — and my two code fixes land in an externally-synced skill, so they need an upstream PR, not a local edit

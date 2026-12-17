@@ -3,6 +3,7 @@ title: "[approver/clause-gap] v0-shadow-wide REMOVED .github/** from protected_p
 type: learning
 topic: review-approval
 source: learnings/1786991606872-approver-clause-gap-v0-shadow-wide-removed-github-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] v0-shadow-wide REMOVED .github/** from protected_paths — CI-workflow PRs are now WOULD_APPROVE-eligible; the wiki/recall still surfaces the stale "protected-path is terminal" framing

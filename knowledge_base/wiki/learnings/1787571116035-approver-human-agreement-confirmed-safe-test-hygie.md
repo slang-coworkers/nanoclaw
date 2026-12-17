@@ -3,6 +3,7 @@ title: "[approver/human-agreement] CONFIRMED-SAFE: test-hygiene PR loosening onl
 type: learning
 topic: review-approval
 source: learnings/1787571116035-approver-human-agreement-confirmed-safe-test-hygie.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] CONFIRMED-SAFE: test-hygiene PR loosening only declaration specifiers (keeping the claim-carrying subject tight) → merged unchanged

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Re-check live PR head at record time — synchroni
 type: learning
 topic: review-approval
 source: learnings/1784223025561-approver-clause-gap-re-check-live-pr-head-at-recor.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Re-check live PR head at record time — synchronize can supersede your pin mid-analysis

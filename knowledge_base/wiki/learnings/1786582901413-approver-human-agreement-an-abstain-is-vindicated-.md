@@ -3,6 +3,7 @@ title: "[approver/human-agreement] An ABSTAIN is VINDICATED by the interval diff
 type: learning
 topic: review-approval
 source: learnings/1786582901413-approver-human-agreement-an-abstain-is-vindicated-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] An ABSTAIN is VINDICATED by the interval diff, not refuted by a later approval — and a supervisor "human spoke last" nudge fires on an APPROVAL, which is not an ask

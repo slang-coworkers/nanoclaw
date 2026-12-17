@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] a byte-identical benchmark that never exercis
 type: learning
 topic: review-approval
 source: learnings/1787917730683-approver-challenger-miss-a-byte-identical-benchmar.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] a byte-identical benchmark that never exercises the NEW branch carries zero bits about it

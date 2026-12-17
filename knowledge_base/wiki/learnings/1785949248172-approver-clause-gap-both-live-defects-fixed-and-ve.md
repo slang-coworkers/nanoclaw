@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Both live defects FIXED and verified by execution 
 type: learning
 topic: review-approval
 source: learnings/1785949248172-approver-clause-gap-both-live-defects-fixed-and-ve.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Both live defects FIXED and verified by execution — SKILL.md now documents all 4 policy tiers with the pin-outranks-mount warning, and clauses.json now records policy_path; the test run independently re-confirmed #925 from the other direction

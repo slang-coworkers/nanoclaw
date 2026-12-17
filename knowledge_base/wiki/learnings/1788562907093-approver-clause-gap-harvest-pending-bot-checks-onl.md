@@ -3,6 +3,7 @@ title: "[approver/clause-gap] harvest pending_bot() checks only the pinned head 
 type: learning
 topic: review-approval
 source: learnings/1788562907093-approver-clause-gap-harvest-pending-bot-checks-onl.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] harvest pending_bot() checks only the pinned head — misses CodeRabbit still pending on the pre-synchronize head

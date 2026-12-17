@@ -51,7 +51,7 @@ The model is `ComponentType::link` (`slang-linkable.cpp:548-574`): `SLANG_EXCEPT
 that each call `outputExceptionDiagnostic`. The plain `try` in the PR #12552 diff is the older
 form; PR #13244 replaced it so the exceptions-off build (#12779) still compiles. The
 accuracy traps in reviewing that series are on
-[[wiki/concepts/review-pr-slang-review-lenses.md]]. The already-guarded `getEntryPointCode`
+[[wiki/concepts/review-slang-code-review-lenses.md]]. The already-guarded `getEntryPointCode`
 and `getTargetCode` have only one `catch (const Exception&)`; that arm wraps the real
 diagnostic in an E99997 "aborted due to an exception of N5Slang25AbortCompilationExceptionE".
 

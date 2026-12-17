@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] 'drop a no-op before emit' pass: safe ≠ rig
 type: learning
 topic: review-approval
 source: learnings/1784109134516-approver-challenger-miss-drop-a-no-op-before-emit-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] "drop a no-op before emit" pass: safe ≠ right — ask if the producer should be fixed (wrong-layer rejection)

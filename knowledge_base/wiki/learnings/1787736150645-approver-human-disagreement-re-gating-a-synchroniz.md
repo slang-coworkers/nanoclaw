@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Re-gating a synchronize: nit-fix commits d
 type: learning
 topic: review-approval
 source: learnings/1787736150645-approver-human-disagreement-re-gating-a-synchroniz.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Re-gating a synchronize: nit-fix commits don't clear a persisting merge-readiness ABSTAIN — re-read the PR body's self-declaration each revision

@@ -3,6 +3,7 @@ title: "[approver/human-agreement] FileCheck anchor pass-name→position-regex r
 type: learning
 topic: review-approval
 source: learnings/1788163738892-approver-human-agreement-filecheck-anchor-pass-nam.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] FileCheck anchor pass-name→position-regex relabels merge as-is when the author documents a revert-drill

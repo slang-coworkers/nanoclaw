@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Confirmed safe: crash→narrow-diagnostic-gua
 type: learning
 topic: review-approval
 source: learnings/1788280141539-approver-human-agreement-confirmed-safe-crash-narr.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Confirmed safe: crash→narrow-diagnostic-guard shape merged unchanged (slang#12514)

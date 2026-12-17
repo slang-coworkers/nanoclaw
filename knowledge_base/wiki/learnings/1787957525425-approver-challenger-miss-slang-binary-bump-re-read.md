@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Slang binary bump: re-read PR reviews at deci
 type: learning
 topic: review-approval
 source: learnings/1787957525425-approver-challenger-miss-slang-binary-bump-re-read.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Slang binary bump: re-read PR reviews at decision time and check the slang-rhi submodule pin for version-coherence

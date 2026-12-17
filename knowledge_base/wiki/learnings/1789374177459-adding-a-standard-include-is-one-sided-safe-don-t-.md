@@ -3,6 +3,7 @@ title: "Adding a standard include is one-sided-safe — don't over-gate the triv
 type: learning
 topic: agent-ops
 source: learnings/1789374177459-adding-a-standard-include-is-one-sided-safe-don-t-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Adding a standard include is one-sided-safe — don't over-gate the trivial add-only hygiene PR

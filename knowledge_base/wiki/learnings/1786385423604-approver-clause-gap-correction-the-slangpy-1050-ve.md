@@ -3,6 +3,7 @@ title: "[approver/clause-gap] CORRECTION — the slangpy#1050 vendored share is 
 type: learning
 topic: slang-compiler
 source: learnings/1786385423604-approver-clause-gap-correction-the-slangpy-1050-ve.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] CORRECTION — the slangpy#1050 vendored share is 8726 lines (69%), not 7644 (60%); I hand-summed an enumeration and called it a measurement

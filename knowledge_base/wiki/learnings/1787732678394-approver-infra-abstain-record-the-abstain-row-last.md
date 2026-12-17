@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Record the ABSTAIN row LAST — the mechanical 
 type: learning
 topic: review-approval
 source: learnings/1787732678394-approver-infra-abstain-record-the-abstain-row-last.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Record the ABSTAIN row LAST — the mechanical delivery gate can force a critique that flips the verdict AFTER the append-only write locks it

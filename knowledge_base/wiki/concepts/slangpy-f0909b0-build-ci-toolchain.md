@@ -94,7 +94,7 @@ Reviewing downstream `.slang` retypes (slangpy#1135): check completeness with `g
 3. Grep SGL `src/` per public-header change. A mid-list enum insertion matters only if SGL switches on, stores or static_asserts the values (SGL builds `rhi::WindowHandle` only via `from*()`, so new `WindowHandleType` values are harmless). A namespace move breaks only qualified calls or `extern` redeclarations: slang-rhi#911 moved `cu*` into `namespace rhi::cuda_driver` with a `using namespace`, and SGL calls `cu*` unqualified.
 4. Compare the `DeviceLimits` fields the backend commit sets with what SGL copies (`src/sgl/device/device.cpp` ~308-318).
 
-On slangpy#1245 (d825f48→5a1d9da, 24 commits, 5 non-example files) this showed no slangpy change was needed, as the fixer confirmed (#854; [needed no slangpy changes](../learnings/1793010303873-slangpy-worktrees-submodule-init-needs-protocol-fi.md)). Coverage side effect: CPU limits now read 4294967295, so no backend exercises slangpy's zero-limit fallback end to end; say so rather than call it tested. Approver-side handling (the `no_protected_paths` abstain, reviewers blind to the gitlink) is on [SlangPy approver harness clauses](slangpy-f0909b0-approver-harness-clauses.md).
+On slangpy#1245 (d825f48→5a1d9da, 24 commits, 5 non-example files) this showed no slangpy change was needed, as the fixer confirmed (#854; [needed no slangpy changes](../learnings/1793010303873-slangpy-worktrees-submodule-init-needs-protocol-fi.md)). Coverage side effect: CPU limits now read 4294967295, so no backend exercises slangpy's zero-limit fallback end to end; say so rather than call it tested.
 
 **Source learnings (31):**
 

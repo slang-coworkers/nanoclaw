@@ -3,6 +3,7 @@ title: "codex critique rounds silently unrecorded with camelCase developerInstru
 type: learning
 topic: agent-ops
 source: learnings/1794816470745-codex-critique-rounds-silently-unrecorded-with-cam.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex critique rounds silently unrecorded with camelCase developerInstructions param

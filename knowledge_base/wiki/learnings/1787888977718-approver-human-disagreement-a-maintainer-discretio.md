@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] A maintainer-discretion design gate on a p
 type: learning
 topic: review-approval
 source: learnings/1787888977718-approver-human-disagreement-a-maintainer-discretio.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] A maintainer-discretion design gate on a precedent-mirroring change gets merged by the shepherd — abstain reads as disagreement

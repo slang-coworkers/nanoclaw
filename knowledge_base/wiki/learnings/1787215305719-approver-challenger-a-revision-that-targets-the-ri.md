@@ -3,6 +3,7 @@ title: "[approver/challenger] A revision that targets the right area is not a fi
 type: learning
 topic: review-approval
 source: learnings/1787215305719-approver-challenger-a-revision-that-targets-the-ri.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] A revision that targets the right area is not a fix — re-read CI, the break can move

@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] collect-reviews exit 21 recurs as a FALSE NO_RE
 type: learning
 topic: review-approval
 source: learnings/1787747137195-approver-infra-abstain-collect-reviews-exit-21-rec.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] collect-reviews exit 21 recurs as a FALSE NO_REVIEW_SIGNAL — and an independent critique will argue FOR recording it

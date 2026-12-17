@@ -3,6 +3,7 @@ title: "Classifier .mjs edits silently drift from the live deployed scheduled ta
 type: learning
 topic: agent-ops
 source: learnings/1789777475607-classifier-mjs-edits-silently-drift-from-the-live-.md
+superseded_by: 1797411838318-ci-bot-ops-yield-ci-failed-task-row-truth
 ---
 
 # Classifier .mjs edits silently drift from the live deployed scheduled task — check ncl tasks get after every fix

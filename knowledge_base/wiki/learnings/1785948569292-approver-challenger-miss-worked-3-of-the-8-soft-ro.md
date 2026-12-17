@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Worked 3 of the 8 soft rows: slangpy#1084's f
 type: learning
 topic: slang-compiler
 source: learnings/1785948569292-approver-challenger-miss-worked-3-of-the-8-soft-ro.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Worked 3 of the 8 soft rows: slangpy#1084's four "Investigate" flags all resolve to nits against source — the reusable workflow's own header documents `permissions: {}` as the required caller contract, so the flag inverted the intent

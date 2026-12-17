@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Merge confirms: bot-authored test-only device-e
 type: learning
 topic: review-approval
 source: learnings/1784726873588-approver-infra-abstain-merge-confirms-bot-authored.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Merge confirms: bot-authored test-only device-enablement takeover is a repeatedly-safe shape

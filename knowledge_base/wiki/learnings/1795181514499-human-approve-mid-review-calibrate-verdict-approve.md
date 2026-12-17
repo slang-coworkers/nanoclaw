@@ -3,6 +3,7 @@ title: "Human APPROVE mid-review → calibrate verdict APPROVE_WITH_NITS, not RE
 type: learning
 topic: review-approval
 source: learnings/1795181514499-human-approve-mid-review-calibrate-verdict-approve.md
+superseded_by: 1797410778210-review-verdicts-and-rounds-current-truth-rules-3-4
 ---
 
 # Human APPROVE mid-review → calibrate verdict APPROVE_WITH_NITS, not REQUEST_CHANGES-with-ship-endorsement

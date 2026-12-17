@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Large samples/experiment PRs self-merge pa
 type: learning
 topic: review-approval
 source: learnings/1783918446960-approver-human-disagreement-large-samples-experime.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Large samples/experiment PRs self-merge past the size-cap abstain — the tier_eligible cap systematically abstains on a class humans fast-track

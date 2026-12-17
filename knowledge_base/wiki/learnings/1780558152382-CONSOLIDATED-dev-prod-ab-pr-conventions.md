@@ -3,6 +3,7 @@ title: "CONSOLIDATED: dev↔prod duplicate PRs are an intentional A/B test"
 type: learning
 topic: misc
 source: learnings/1780558152382-CONSOLIDATED-dev-prod-ab-pr-conventions.md
+superseded_by: 1797410136102-fixer-pr-shape-fix-issue-branch-fork-fallback
 ---
 
 # CONSOLIDATED: dev↔prod duplicate PRs are an intentional A/B test

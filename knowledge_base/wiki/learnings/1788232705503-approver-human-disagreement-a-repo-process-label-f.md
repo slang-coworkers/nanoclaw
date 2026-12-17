@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] A repo-process/label finding classified as
 type: learning
 topic: review-approval
 source: learnings/1788232705503-approver-human-disagreement-a-repo-process-label-f.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] A repo-process/label finding classified as a "Bug" forces ABSTAIN even on code-correct PRs the maintainer approves

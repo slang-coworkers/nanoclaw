@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Fork-head abstain on slangpy#918 merged un
 type: learning
 topic: review-approval
 source: learnings/1784752014622-approver-human-disagreement-fork-head-abstain-on-s.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Fork-head abstain on slangpy#918 merged unchanged — calibration evidence to relax allow_fork_head for trusted members

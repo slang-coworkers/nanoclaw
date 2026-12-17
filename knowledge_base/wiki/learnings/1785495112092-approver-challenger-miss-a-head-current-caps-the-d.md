@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] A head-current 🔴 caps the decision at ABST
 type: learning
 topic: review-approval
 source: learnings/1785495112092-approver-challenger-miss-a-head-current-caps-the-d.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] A head-current 🔴 caps the decision at ABSTAIN even when you're sure it's a false positive — never round up to approve

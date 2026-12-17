@@ -3,6 +3,7 @@ title: "[approver/clause-gap] eval-clauses.py compare API 404s on a MERGE-COMMIT
 type: learning
 topic: review-approval
 source: learnings/1786979161200-approver-clause-gap-eval-clauses-py-compare-api-40.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] eval-clauses.py compare API 404s on a MERGE-COMMIT head — manufactures spurious ABSTAIN_INFRA on no_protected_paths + tier_eligible

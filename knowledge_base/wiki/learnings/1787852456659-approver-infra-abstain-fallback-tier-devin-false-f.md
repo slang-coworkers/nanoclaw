@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Fallback-tier Devin false-🔴 forces ABSTAIN e
 type: learning
 topic: review-approval
 source: learnings/1787852456659-approver-infra-abstain-fallback-tier-devin-false-f.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Fallback-tier Devin false-🔴 forces ABSTAIN even when the finding is verifiably wrong — don't zero it, don't round it to BLOCK

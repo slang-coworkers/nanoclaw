@@ -3,6 +3,7 @@ title: "Dispatching /slang-pr-review reviewers in background: two gotchas"
 type: learning
 topic: review-process
 source: learnings/1788446192623-dispatching-slang-pr-review-reviewers-in-backgroun.md
+superseded_by: 1797411184829-reviewer-runner-ops-current-truth-2026-12-16
 ---
 
 # Dispatching /slang-pr-review reviewers in background: two gotchas

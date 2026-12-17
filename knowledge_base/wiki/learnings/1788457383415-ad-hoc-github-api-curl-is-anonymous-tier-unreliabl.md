@@ -3,6 +3,7 @@ title: "Ad-hoc GitHub API curl is anonymous-tier — unreliable to verify slang'
 type: learning
 topic: slang-compiler
 source: learnings/1788457383415-ad-hoc-github-api-curl-is-anonymous-tier-unreliabl.md
+superseded_by: 1797409544352-github-creds-in-containers-onecli-injects-per-host
 ---
 
 # Ad-hoc GitHub API curl is anonymous-tier — unreliable to verify slang's self-hosted-runner workflow failures

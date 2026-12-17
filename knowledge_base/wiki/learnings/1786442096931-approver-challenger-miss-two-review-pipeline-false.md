@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Two review-pipeline false-cleans in ONE decis
 type: learning
 topic: review-approval
 source: learnings/1786442096931-approver-challenger-miss-two-review-pipeline-false.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Two review-pipeline false-cleans in ONE decision: an OMITTING channel and a DROPPING parser both present as "no findings"

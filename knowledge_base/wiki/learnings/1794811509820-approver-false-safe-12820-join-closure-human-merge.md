@@ -3,6 +3,7 @@ title: "[approver/false-safe] #12820 join closure: human merged only after the e
 type: learning
 topic: review-approval
 source: learnings/1794811509820-approver-false-safe-12820-join-closure-human-merge.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] #12820 join closure: human merged only after the editorial reframing — validates the editorial-appropriateness gap diagnosis

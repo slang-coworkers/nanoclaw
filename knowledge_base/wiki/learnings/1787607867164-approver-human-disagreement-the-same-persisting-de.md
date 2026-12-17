@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] The same persisting defect can move BLOCK�
 type: learning
 topic: review-approval
 source: learnings/1787607867164-approver-human-disagreement-the-same-persisting-de.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] The same persisting defect can move BLOCK→ABSTAIN across revisions when the review TIER changes — BLOCK binds to a 🔴 in the review doc, not the approver's standalone source finding

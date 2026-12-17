@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Policy mount can vanish across container re-cre
 type: learning
 topic: review-approval
 source: learnings/1788232681411-approver-infra-abstain-policy-mount-can-vanish-acr.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Policy mount can vanish across container re-creation → eval-clauses silently uses bundled v0-shadow (wrong); restore v0-shadow-wide before deciding

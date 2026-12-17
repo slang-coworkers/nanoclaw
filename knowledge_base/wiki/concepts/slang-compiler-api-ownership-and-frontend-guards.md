@@ -3,7 +3,7 @@ title: "Slang Compiler: C/COM API Ownership & Front-End Guard/Cast Bugs"
 type: concept
 group: slang-grab-bag
 tags: [com-api, loadmodule, ownership, ffi, borrowed-pointer, slang_shutdown, host-vm, PathInfo, uninitialized, interpret, autodiff, aarch64, front-end, DeclRef, CallableDecl, PropertyDecl, lexer, utf8, preprocessor, immutable-location, opaque-type, MakeVectorFromScalar, positional-accessor, defer, parser-scope, thread_local, AppendBufferWriter, exit-time-destructors]
-source_count: 23
+source_count: 24
 ---
 
 # Slang Compiler: C/COM API Ownership & Front-End Guard/Cast Bugs
@@ -88,7 +88,10 @@ When a `ParamPassingMode` is added or split (e.g. `RefWriteOnly` for `__ref_writ
 
 A class local's `__deinit` release point is emitted as a SYNTHETIC defer body (`keepLocalVarAliveUntilScopeEnd`, slang-lower-to-ir.cpp:3651), so it unwinds LIFO with user defers; `lowerDefer` places the `keepAliveUntilHere` markers correctly. The bug layer is `insertExplicitOwnership`'s `computeDeathPoints` (slang-ir-explicit-ownership.cpp:761): it treats the marker as a plain liveness-extending use (:1031), not a positional death point. `eliminateMultiLevelBreak` (slang-emit.cpp:2920) runs BEFORE ownership (:2965) and routes labeled multi-loop breaks through dispatch blocks shared with the normal-exit path, so a local with a second marker downstream stays "live" and its release migrates to a dead dispatch edge — landing after defer-body copies. The diagnostic asymmetry that isolates the fault to death-point computation rather than defer lowering: a local whose ONLY marker is on that path (the inner loop's variable) is released in-block correctly, while the outer local with two markers is not. The decisive experiment is IR dumps with `-dump-ir-after lowerDefer / eliminateMultiLevelBreak / insertExplicitOwnership` ([defer vs class-local deinit ordering: keepAliveUntilHere markers positional but treated as plain uses](../learnings/1797317778447-slang-defer-vs-class-local-deinit-ordering-keepali.md)).
 
-**Source learnings (23):**
+The pass on the other side of that ordering has its own crash class: `eliminateMultiLevelBreak` (slang-ir-eliminate-multilevel-break.cpp) models nested breakable regions (loops, switch) as a SINGLE-OWNER partition — dedup is per-region (`blockSet` :158/:199) and the shared `processedBlocks` set (:170) only prevents double *expansion*, not duplicate *membership*. Any lowering that makes a region exit bypass its break label (landing in an enclosing region's block) makes `mapBlockToRegion.add` (:245) trip the `slang-dictionary.h(325)` "key already exists" assert. Seen in #15173: defer+`return` in a switch case makes lower-to-ir emit a distinct default block branching straight to the if-merge block, orphaning the breakLabel; no-defer / no-return / `default: break;` variants compile, and the crash is target-independent (plain `while` crashes too). When triaging such asserts, check whether the violating shape (region exit bypassing the break label) is accidental — fix the producer (e.g. keep default→breakLabel) before touching the pass ([eliminateMultiLevelBreak single-owner invariant — Dictionary-assert triage lens](../learnings/1797318160391-eliminatemultilevelbreak-single-owner-invariant-di.md)).
+
+**Source learnings (24):**
+- [eliminateMultiLevelBreak single-owner invariant — Dictionary-assert triage lens](../learnings/1797318160391-eliminatemultilevelbreak-single-owner-invariant-di.md) — #15173 defer+return in switch orphans the break label; fix the producer when a region exit bypasses its break label
 - [ComponentType::specialize code needs its own SLANG_AST_BUILDER_RAII](../learnings/1792060186315-slang-new-front-end-code-reached-from-componenttyp.md) — null thread_local builder; `std::thread` unit test
 - [Null-AST-builder repros need a GENERIC struct](../learnings/1792061760327-null-ast-builder-repros-need-a-generic-struct-non-.md) — non-generic DirectDeclRef is a false negative
 - [Thread-local append buffer must be keyed by writer](../learnings/1792583953497-thread-local-append-buffer-must-be-keyed-by-writer.md) — nested begin/end legal; Release SLANG_ASSERT is UB

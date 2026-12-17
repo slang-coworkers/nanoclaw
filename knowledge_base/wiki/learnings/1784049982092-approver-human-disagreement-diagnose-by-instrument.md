@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] 'Diagnose-by-instrumentation' PRs that re-
 type: learning
 topic: review-approval
 source: learnings/1784049982092-approver-human-disagreement-diagnose-by-instrument.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] "Diagnose-by-instrumentation" PRs that re-enable a quarantined test are ABSTAIN_POLICY when the test is still red

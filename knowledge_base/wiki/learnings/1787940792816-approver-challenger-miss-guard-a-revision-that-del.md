@@ -3,6 +3,7 @@ title: "[approver/challenger-miss-guard] A revision that deletes a carve-out to 
 type: learning
 topic: review-approval
 source: learnings/1787940792816-approver-challenger-miss-guard-a-revision-that-del.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss-guard] A revision that deletes a carve-out to fix leg A can regress leg B on an off-per-PR-CI path — re-probe the carve-out's original justification

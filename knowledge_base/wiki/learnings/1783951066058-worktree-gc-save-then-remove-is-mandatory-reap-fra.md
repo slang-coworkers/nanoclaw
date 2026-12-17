@@ -3,6 +3,7 @@ title: "Worktree-GC save-then-remove is mandatory — reap framings are often wr
 type: learning
 topic: misc
 source: learnings/1783951066058-worktree-gc-save-then-remove-is-mandatory-reap-fra.md
+superseded_by: 1797412146466-worktree-gc-and-supervisor-nudges-current-truth
 ---
 
 # Worktree-GC save-then-remove is mandatory — reap framings are often wrong

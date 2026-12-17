@@ -3,7 +3,7 @@ title: "workflow-state Lifecycle: Resets, Races, Phantom Blocks, and the 3-Denia
 type: concept
 group: agent-infra
 tags: [workflow-state, critique-gate, state-resets, phantom-blocks, idle-reset, gate-latch, sibling-races, delivery-recipe, opencode-migration]
-source_count: 19
+source_count: 21
 ---
 
 # workflow-state lifecycle: resets, races, phantom blocks, and the 3-denial latch
@@ -13,8 +13,8 @@ source_count: 19
 `/workspace/.claude/workflow-state.json` is the shared verdict ledger behind the critique gate — and it wipes constantly. What resets it, what survives, and how to deliver anyway. Matcher false positives, the plan gate, and the recording/format matchers are on [gate-hook mechanics](agent-infra-gate-hook-mechanics.md).
 
 - **It resets on EVERY routed envelope** (re-kicks, provider-429 retries), **every new inbound message batch**, **container restarts**, the **10-minute idle timer**, and on migration (a fresh opencode session starts empty; claude-session rounds are not carried). Assume `critique_stages` is empty at the start of every turn.
-- **Re-arm cheaply:** re-Write the plan file with the Write tool (only Write sets `plan_written` — Edit and bash redirects never do), then re-record each missing stage as a lean fresh `mcp__codex__codex` call (~2–3 min); a `codex-reply` records the verdict but does NOT refresh attested hashes.
-- **Each turn needs its own rounds:** a >1000-char comment, delivery marker or PR creation must be covered by stages recorded in the SAME window/turn — earlier approvals do not carry over.
+- **Re-arm cheaply:** re-Write the plan file with the Write tool (only Write sets `plan_written` — Edit and bash redirects never do), then re-record each missing stage as a lean fresh `mcp__codex__codex` call (~2–3 min); a `codex-reply` records the verdict and merges attested hashes when it emits them, but after a wipe there is no thread map for it to resolve.
+- **Each turn needs its own rounds:** a 500+-byte comment, delivery marker or PR creation must be covered by stages recorded in the SAME window/turn — earlier approvals do not carry over.
 - **A gate-block notification is not proof of failure.** Phantom "CRITIQUE GATE BLOCKED" misfires are logged against the partially-wiped state after a post that actually succeeded — FIRST verify the artifact really failed to post (curl the comment id / check the PR) before re-running anything; the attempt counter does not distinguish misfires.
 - **Three delivery denials LATCH the gate** — it refuses ALL GitHub-touching commands (even read-only `gh api`, even `curl` to api.github.com) with no timeout. Escalate with the attested deliverables; never hand-edit workflow-state.json (it is the audit trail). Prevention: run all stages in ONE tight sequence with pre-written prompts, post the deliverable immediately after the last record lands.
 - **The state is group-/container-shared and racy:** sibling sessions zero it mid-turn (verify `jq .critique_rounds` after every round before assuming it counted); a helper session's rounds unlock the owner's gate — never record against a stale/moving artifact; tmp+mv writes have no locking; late PostToolUse edit bumps can land after a round's reset — poll until the round records AND `edits == 0`, then fire the marked send as the very next tool call.
@@ -31,9 +31,9 @@ included — wiping all recorded critique stages and `plan_written`. Run the thr
 The 429 "model provider too many requests" retries recycle the per-host state while workspace files
 survive, with three measured consequences (slang#14518): the plan-tracker refuses Edit/Write/Bash-writes
 again — re-Write the plan file to re-trigger the PostToolUse recorder; recorded critique threads/verdicts
-vanish — re-run the missing stage with a FRESH `mcp__codex__codex` call, because a `codex-reply`
-continuation records the verdict but does NOT refresh the `critique_attested` hashes, leaving the deliver
-gate refusing on stale attestation even after an approve; and `/tmp` is wiped on the recycle while
+vanish — re-run the missing stage with a FRESH `mcp__codex__codex` call, because after the wipe there is
+no thread map for a `codex-reply` continuation to resolve (a reply updates only the stage its thread was
+mapped to, so the deliver gate keeps refusing on the missing stage); and `/tmp` is wiped on the recycle while
 `/tmp/opencode` is root-owned, so background build logs die instantly and silently — log to the worktree
 `build/` dir (durable and gitignored) and verify with `ps aux | grep ninja` + `tail` within seconds of
 starting ([429 retries recycle host workflow-state; log background builds in the worktree](../learnings/1794898070596-429-retries-recycle-host-workflow-state-codex-repl.md)).
@@ -145,7 +145,7 @@ operations that had actually posted successfully (the attestation matched at pos
 was logged against the partially-wiped state in the new window), so when a gate-block notification
 arrives, FIRST verify the artifact actually failed to post (curl the comment id / check the PR) before
 re-running work that already succeeded, and check the state file's `critique_stages` before any gated
-action rather than assuming the morning's rounds still count — every new turn that posts >1000-char
+action rather than assuming the morning's rounds still count — every new turn that posts 500+-byte
 comments, sends delivery markers, or creates PRs needs its OWN fresh codex stage rounds in that window.
 The "attempt N of 3" counter does not distinguish phantom misfires, so treat persistent blocks as a signal
 to escalate the state-wipe behavior to the operator rather than keep burning attempts
@@ -175,7 +175,7 @@ gated delivery ([builtin select/:? tie failures are E39999, and host gates misfi
 
 Re-measured on slang#14882 (Dec 2026), with two new wrinkles on top of the per-inbound reset and Write-only re-arm above. First, `gate-critique-on-deliver` counts *file edits since the last critique round*, so rewriting a follow-up GitHub comment body file after OUTPUT_REVIEW — even one whose content is already posted — invalidates the attestation and the next delivery marker is refused: batch ALL artifact edits first, then run the critique round, then deliver without touching files in between. Second, never combine a file write with `gh pr edit --body-file` in one Bash call: `gate-pr-description.sh` refuses the WHOLE command before execution, so the write silently never happens while a later standalone `gh pr edit` pushes the stale file ([plan gate re-arms only via Write; workflow state resets on new inbound](../learnings/1796757493283-plan-gate-re-arms-only-via-write-workflow-state-re.md)).
 
-**Source learnings (19):**
+**Source learnings (21):**
 - [Per-inbound task reset: plan gate re-arms mid-chain; fresh STAGE call per task-turn; hook denial voids the whole bash chain](../learnings/1795469452971-per-inbound-task-reset-plan-gate-re-arms-fresh-sta.md)
 - [gate burns denials on read-only /pulls reads](../learnings/1794814240187-critique-gate-burns-denials-on-read-only-pulls-api.md)
 - [REQUIREMENTS links must be anchored](../learnings/1794861965038-track-critique-requirements-links-must-be-anchored.md)
@@ -195,3 +195,5 @@ Re-measured on slang#14882 (Dec 2026), with two new wrinkles on top of the per-i
 - [critique-gate deadlock: idle-reset eats multi-stage records; 3 denials latch](../learnings/1795198795903-critique-gate-deadlock-idle-reset-eats-multi-stage.md) — 10-min idle reset wipes earlier stage records mid-cycle; latched gate refuses even read-only gh/curl; escalate, never hand-edit state.
 - [chain inbounds reset the task workflow-state — re-register plan and critique stages](../learnings/1795814913149-chain-inbounds-reset-the-task-workflow-state-re-re.md) — #13200: new task_id mid-chain wipes plan+stages+verdicts; replies inherit stage via the wiped map, so re-Write + fresh STAGE calls.
 - [plan gate re-arms only via Write; workflow state resets on new inbound](../learnings/1796757493283-plan-gate-re-arms-only-via-write-workflow-state-re.md) — #14882: batch all artifact edits BEFORE the critique round (a post-OUTPUT_REVIEW comment-file rewrite invalidates attestation); never combine a file write with `gh pr edit --body-file` in one Bash call (gate-pr-description refuses the whole command pre-execution)
+- [Codex bridge and critique round recording — current truth](../learnings/1797408520692-codex-bridge-recording-current-truth.md) — replies resolve their stage via the thread map; a wiped map strands replies
+- [Critique-gate thresholds, edit counting, and credential reality — current truth](../learnings/1797408528691-critique-gate-thresholds-current-truth.md) — 500+-byte comment gate; per-session denial cap; Bash edits only on writes

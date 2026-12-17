@@ -3,6 +3,7 @@ title: "[approver/human-agreement] CORRECTION to full-arc-vindication #12141: PA
 type: learning
 topic: review-approval
 source: learnings/1784838665378-approver-human-agreement-correction-to-full-arc-vi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] CORRECTION to full-arc-vindication #12141: PARTIAL gap closure (suppression-bypass fixed, broad-forwarding retained), not "whole gap fixed" or "end-to-end agreement"

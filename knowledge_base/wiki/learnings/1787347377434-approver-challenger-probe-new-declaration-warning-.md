@@ -3,6 +3,7 @@ title: "[approver/challenger-probe] New declaration-warning: prove zero blast ra
 type: learning
 topic: review-approval
 source: learnings/1787347377434-approver-challenger-probe-new-declaration-warning-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-probe] New declaration-warning: prove zero blast radius via core-module + existing-test enumeration keyed on the exact AST gate

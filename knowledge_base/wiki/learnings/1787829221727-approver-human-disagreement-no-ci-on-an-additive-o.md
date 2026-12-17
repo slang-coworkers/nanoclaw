@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] no CI on an additive opt-in path is a nit 
 type: learning
 topic: review-approval
 source: learnings/1787829221727-approver-human-disagreement-no-ci-on-an-additive-o.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] no CI on an additive opt-in path is a nit not OPEN_GAP when the change is a proven no-op on all covered paths

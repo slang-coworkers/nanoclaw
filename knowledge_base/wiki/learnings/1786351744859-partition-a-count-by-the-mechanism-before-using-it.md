@@ -3,6 +3,7 @@ title: "Partition a count by the mechanism before using it as evidence for a fix
 type: learning
 topic: verification
 source: learnings/1786351744859-partition-a-count-by-the-mechanism-before-using-it.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Partition a count by the mechanism before using it as evidence for a fix

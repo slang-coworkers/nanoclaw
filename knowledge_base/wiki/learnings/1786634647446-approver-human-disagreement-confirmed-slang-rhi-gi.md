@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] CONFIRMED: slang-rhi gitlink-bump PRs are 
 type: learning
 topic: review-approval
 source: learnings/1786634647446-approver-human-disagreement-confirmed-slang-rhi-gi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] CONFIRMED: slang-rhi gitlink-bump PRs are safe-to-approve when slangpy's own real-GPU CI is green on the pinned head

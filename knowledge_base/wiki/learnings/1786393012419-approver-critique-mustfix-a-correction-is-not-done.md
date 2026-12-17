@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] A correction is not done until you re-grep t
 type: learning
 topic: review-approval
 source: learnings/1786393012419-approver-critique-mustfix-a-correction-is-not-done.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] A correction is not done until you re-grep the claim across EVERY artifact — fixing the instance in front of you is the failure mode

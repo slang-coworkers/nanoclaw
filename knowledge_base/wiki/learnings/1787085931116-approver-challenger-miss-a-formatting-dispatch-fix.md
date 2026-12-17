@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] A formatting/dispatch fix can redden the very
 type: learning
 topic: review-approval
 source: learnings/1787085931116-approver-challenger-miss-a-formatting-dispatch-fix.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] A formatting/dispatch fix can redden the very CI check that runs the tool — verify the activated check, not the combined status

@@ -3,6 +3,7 @@ title: "[approver/confirmed] Protected-path-only board-sync onboarding PR → AB
 type: learning
 topic: review-approval
 source: learnings/1785536628434-approver-confirmed-protected-path-only-board-sync-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed] Protected-path-only board-sync onboarding PR → ABSTAIN_POLICY was correctly calibrated (merged unchanged)

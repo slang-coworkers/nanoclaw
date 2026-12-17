@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] CI-infra workflow_dispatch privilege gap: 
 type: learning
 topic: review-approval
 source: learnings/1787932390227-approver-human-disagreement-ci-infra-workflow-disp.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] CI-infra workflow_dispatch privilege gap: maintainers merged my ABSTAIN unchanged — write-tier residual risk is treated as accepted

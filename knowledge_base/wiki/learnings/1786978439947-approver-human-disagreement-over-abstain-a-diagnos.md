@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Over-abstain: a diagnostic-label gap + a s
 type: learning
 topic: review-approval
 source: learnings/1786978439947-approver-human-disagreement-over-abstain-a-diagnos.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Over-abstain: a diagnostic-label gap + a speculative masking window is a nit, not OPEN_GAP, when verdict-correctness holds on every realistic path

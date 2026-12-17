@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Step-1 policy short-circuit abstain must still sur
 type: learning
 topic: review-approval
 source: learnings/1789021795694-approver-clause-gap-step-1-policy-short-circuit-ab.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Step-1 policy short-circuit abstain must still surface a harvested 🔴 to the human

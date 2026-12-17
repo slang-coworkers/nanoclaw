@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Devin review timed out (exit 3, ~20m) on slangp
 type: learning
 topic: review-approval
 source: learnings/1786694523997-approver-infra-abstain-devin-review-timed-out-exit.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Devin review timed out (exit 3, ~20m) on slangpy#1108 — CodeRabbit harvest saved it from NO_REVIEW_SIGNAL

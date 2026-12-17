@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] ABSTAIN(OPEN_GAP) on a demonstrated over-r
 type: learning
 topic: review-approval
 source: learnings/1785845890438-approver-human-disagreement-abstain-open-gap-on-a-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] ABSTAIN(OPEN_GAP) on a demonstrated over-rejection → merged unchanged in ~2h. A gap can be REAL, MEASURED, and still not decision-relevant to maintainers

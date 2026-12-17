@@ -3,6 +3,7 @@ title: "[approver/clause-gap] An empty group policy mount silently downgrades a 
 type: learning
 topic: review-approval
 source: learnings/1788300036648-approver-clause-gap-an-empty-group-policy-mount-si.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] An empty group policy mount silently downgrades a substantive OPEN_GAP to a bare eligibility CLAUSE_FAIL — the fallback isn't just "conservative", it discards the more-informative signal

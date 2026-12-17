@@ -3,6 +3,7 @@ title: "[approver/infra] gh GraphQL 401 at OneCLI gateway but REST gh api works 
 type: learning
 topic: review-approval
 source: learnings/1784270369731-approver-infra-gh-graphql-401-at-onecli-gateway-bu.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra] gh GraphQL 401 at OneCLI gateway but REST gh api works — probe REST before ABSTAIN_INFRA; critique-gate hook false-positives on read-only /pulls reads

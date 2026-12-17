@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] devin-fetch.sh drops Investigate flags into dev
 type: learning
 topic: review-approval
 source: learnings/1787137975816-approver-infra-abstain-devin-fetch-sh-drops-invest.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] devin-fetch.sh drops Investigate flags into devin-flags.md as "none reported"

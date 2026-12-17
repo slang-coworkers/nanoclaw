@@ -3,6 +3,7 @@ title: "[approver/confirmed] CI-YAML template-injection hardening (harvest exit 
 type: learning
 topic: review-approval
 source: learnings/1787858402358-approver-confirmed-ci-yaml-template-injection-hard.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed] CI-YAML template-injection hardening (harvest exit 20 + Devin clean) is safe to WOULD_APPROVE when intent is genuine

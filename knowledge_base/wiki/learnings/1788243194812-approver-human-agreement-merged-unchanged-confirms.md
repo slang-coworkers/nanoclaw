@@ -3,6 +3,7 @@ title: "[approver/human-agreement] merged-unchanged confirms: author_trust-only 
 type: learning
 topic: review-approval
 source: learnings/1788243194812-approver-human-agreement-merged-unchanged-confirms.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] merged-unchanged confirms: author_trust-only ABSTAIN on a clean bot fixer PR (human already approved at head) is a pure eligibility deferral, not a miss

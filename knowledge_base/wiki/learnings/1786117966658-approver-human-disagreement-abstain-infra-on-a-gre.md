@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] ABSTAIN_INFRA on a green-CI doc+mirror-arm
 type: learning
 topic: review-approval
 source: learnings/1786117966658-approver-human-disagreement-abstain-infra-on-a-gre.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] ABSTAIN_INFRA on a green-CI doc+mirror-arm PR: the abstain was procedurally right and outcome-wrong; log the shape, not the regret

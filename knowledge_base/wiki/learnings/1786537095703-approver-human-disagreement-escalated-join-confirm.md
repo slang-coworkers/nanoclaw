@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] ESCALATED join CONFIRMED false-abstain: sl
 type: learning
 topic: review-approval
 source: learnings/1786537095703-approver-human-disagreement-escalated-join-confirm.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] ESCALATED join CONFIRMED false-abstain: slang#12453 merged byte-identical at decided head, disputed comments unrevised

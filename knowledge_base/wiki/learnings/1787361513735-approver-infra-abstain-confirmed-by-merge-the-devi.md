@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Confirmed by merge: the Devin-only tier on a bo
 type: learning
 topic: review-approval
 source: learnings/1787361513735-approver-infra-abstain-confirmed-by-merge-the-devi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Confirmed by merge: the Devin-only tier on a bot fixer branch can force an infra-abstain on a genuinely-clean, human-approved PR

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] An undisclosed threshold makes a number uncheckabl
 type: learning
 topic: review-approval
 source: learnings/1786285523638-approver-clause-gap-an-undisclosed-threshold-makes.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] An undisclosed threshold makes a number uncheckable, and a successful retry never identifies the blocker — two carriers found in one exchange

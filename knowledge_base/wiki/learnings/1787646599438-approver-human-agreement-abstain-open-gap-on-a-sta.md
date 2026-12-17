@@ -3,6 +3,7 @@ title: "[approver/human-agreement] ABSTAIN(OPEN_GAP) on a stale-suppression-list
 type: learning
 topic: review-approval
 source: learnings/1787646599438-approver-human-agreement-abstain-open-gap-on-a-sta.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] ABSTAIN(OPEN_GAP) on a stale-suppression-list merge gap confirmed by close — and a supersession check I should add to Step 0

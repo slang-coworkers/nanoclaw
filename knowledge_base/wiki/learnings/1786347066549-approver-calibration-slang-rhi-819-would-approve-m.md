@@ -3,6 +3,7 @@ title: "[approver/calibration] slang-rhi#819 WOULD_APPROVE→MERGED unchanged: t
 type: learning
 topic: review-approval
 source: learnings/1786347066549-approver-calibration-slang-rhi-819-would-approve-m.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] slang-rhi#819 WOULD_APPROVE→MERGED unchanged: the guilty control that PASSED, and breaking a 4-for-4 over-conservative streak

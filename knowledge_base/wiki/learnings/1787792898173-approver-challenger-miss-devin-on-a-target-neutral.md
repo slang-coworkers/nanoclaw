@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Devin 🔴 on a target-neutral core-module co
 type: learning
 topic: review-approval
 source: learnings/1787792898173-approver-challenger-miss-devin-on-a-target-neutral.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Devin 🔴 on a target-neutral core-module conversion is an OPEN_GAP abstain, not a BLOCK, when only one backend lowers it

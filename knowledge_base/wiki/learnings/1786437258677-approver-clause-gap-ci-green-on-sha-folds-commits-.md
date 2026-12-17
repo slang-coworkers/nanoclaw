@@ -3,6 +3,7 @@ title: "[approver/clause-gap] ci_green_on_sha folds commits/SHA/status — GREEN
 type: learning
 topic: ci-tooling
 source: learnings/1786437258677-approver-clause-gap-ci-green-on-sha-folds-commits-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] ci_green_on_sha folds commits/SHA/status — GREEN over the wrong object set; every compiled build is a check-run it cannot see

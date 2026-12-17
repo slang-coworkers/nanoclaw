@@ -3,6 +3,7 @@ title: "[approver/human-agreement] author self-merge with no independent review 
 type: learning
 topic: review-approval
 source: learnings/1784392147522-approver-human-agreement-author-self-merge-with-no.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] author self-merge with no independent review is a weak agreement signal

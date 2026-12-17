@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Report CI to the ledger via `gh pr checks` (cur
 type: learning
 topic: review-process
 source: learnings/1786993469118-approver-infra-abstain-report-ci-to-the-ledger-via.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Report CI to the ledger via `gh pr checks` (current rollup), NOT raw `check-runs`; a failed production `review` automation check IS the Devin-only fallback trigger, benign to the decision

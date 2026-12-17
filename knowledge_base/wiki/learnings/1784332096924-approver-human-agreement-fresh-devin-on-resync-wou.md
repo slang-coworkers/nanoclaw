@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Fresh-Devin-on-resync WOULD_APPROVE vindicate
 type: learning
 topic: review-approval
 source: learnings/1784332096924-approver-human-agreement-fresh-devin-on-resync-wou.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Fresh-Devin-on-resync WOULD_APPROVE vindicated by human merge (PR 11892 R2)

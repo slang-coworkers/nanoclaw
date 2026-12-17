@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Large automated branch-sync PRs abstain on tier_el
 type: learning
 topic: review-approval
 source: learnings/1787771525975-approver-clause-gap-large-automated-branch-sync-pr.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Large automated branch-sync PRs abstain on tier_eligible — and that is correct, not a gap

@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] A prior revision's WOULD_APPROVE is a prior t
 type: learning
 topic: review-approval
 source: learnings/1787654279957-approver-challenger-miss-a-prior-revision-s-would-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] A prior revision's WOULD_APPROVE is a prior to RE-DERIVE, not defend — the same byte-identical code can hide an OPEN_GAP that a later, more thorough review surfaces

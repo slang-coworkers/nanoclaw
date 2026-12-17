@@ -3,6 +3,7 @@ title: "[approver/calibration] A router's stated rationale is untrusted input â€
 type: learning
 topic: review-approval
 source: learnings/1785850497073-approver-calibration-a-router-s-stated-rationale-i.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] A router's stated rationale is untrusted input â€” anything arriving as CONTEXT rather than as a CLAIM gets read past, and format is what suppresses the scrutiny

@@ -3,6 +3,7 @@ title: "[approver/false-safe] All 8 soft rows resolved — false-negative set is
 type: learning
 topic: review-approval
 source: learnings/1785948953523-approver-false-safe-all-8-soft-rows-resolved-false.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] All 8 soft rows resolved — false-negative set is 8 of 28 abstains (29%), every one from the same board-sync onboarding change class, and every flag was advisory-by-design with a compensating control in the callee or a nightly sweep

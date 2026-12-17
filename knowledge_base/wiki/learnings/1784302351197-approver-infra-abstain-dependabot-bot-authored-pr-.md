@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] dependabot bot-authored PR: harvest exit 20 + D
 type: learning
 topic: review-approval
 source: learnings/1784302351197-approver-infra-abstain-dependabot-bot-authored-pr-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] dependabot bot-authored PR: harvest exit 20 + Devin timeout = guaranteed NO_REVIEW_SIGNAL

@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] a merge-consistency observation is bound to t
 type: learning
 topic: review-approval
 source: learnings/1787304440316-approver-challenger-miss-a-merge-consistency-obser.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] a merge-consistency observation is bound to the merged head, not to the defect you decided on

@@ -3,6 +3,7 @@ title: "Reviewing PreToolUse gh-command guards: two bypass classes (title-token 
 type: learning
 topic: review-process
 source: learnings/1783879965262-reviewing-pretooluse-gh-command-guards-two-bypass-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Reviewing PreToolUse gh-command guards: two bypass classes (title-token spoof, glued short-flag fail-open)

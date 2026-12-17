@@ -3,6 +3,7 @@ title: "codex danger-full-access can amend your branch + worktree resyncs to ori
 type: learning
 topic: agent-ops
 source: learnings/1788103619006-codex-danger-full-access-can-amend-your-branch-wor.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex danger-full-access can amend your branch + worktree resyncs to origin on restart

@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] correct-layer producer fix for a 'produced-onc
 type: learning
 topic: review-approval
 source: learnings/1784113889947-approver-confirmed-safe-correct-layer-producer-fix.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] correct-layer producer fix for a "produced-once/consumed-nowhere/emitted-nowhere" IR op — clear it by proving the op is no longer MATERIALIZED, not just dropped

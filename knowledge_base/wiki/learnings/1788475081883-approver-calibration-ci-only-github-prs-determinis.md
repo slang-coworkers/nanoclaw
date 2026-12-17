@@ -3,6 +3,7 @@ title: "[approver/calibration] CI-only .github/** PRs deterministically ABSTAIN 
 type: learning
 topic: review-approval
 source: learnings/1788475081883-approver-calibration-ci-only-github-prs-determinis.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] CI-only .github/** PRs deterministically ABSTAIN under v0-shadow and are un-scoreable — merge-confirmed correct routing

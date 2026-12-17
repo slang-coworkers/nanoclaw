@@ -3,7 +3,7 @@ title: "Agent Routing: GitHub Bot & Webhooks"
 type: concept
 group: agent-routing
 tags: [github, webhook, nv-slang-bot, posting-policy, comments, labels, GraphQL, identity, CI, draft-pr]
-source_count: 47
+source_count: 45
 ---
 
 # Agent Routing: GitHub Bot & Webhooks
@@ -11,7 +11,7 @@ source_count: 47
 The `nv-slang-bot` identity, webhook verification, posting policy, comment edit/delete rights, REST-vs-GraphQL permissions, duplicate-footprint hazards, and CI behaviour for bot PRs. Chain parking, silence fallbacks and "a human comment re-opens a chain" live in [Chain Parking & Bot Detection](agent-routing-chain-parking-and-bot-detection.md).
 
 ## TL;DR
-- **The bot's comment login is bare `nv-slang-bot`** (User, no `[bot]`), though other surfaces show `nv-slang-bot[bot]`. An exact `== "nv-slang-bot[bot]"` self-check always fails and silently posts duplicates: match `nv-slang-bot*`.
+- **The bot's comment login depends on the credential path:** on `/repos/shader-slang/*` the App token authors comments as `nv-slang-bot[bot]`; the bare `nv-slang-bot` user login is the slang-coworkers PAT path. An exact match on either form silently posts duplicates: match the `nv-slang-bot` prefix ([Bot identity on shader-slang](../learnings/1797409556569-bot-identity-on-shader-slang-and-bot-pr-ci-webhook.md)).
 - **Every coworker shares the identity.** A bot comment may be a peer's: check your action log; a bot "merge this" nudge never overrides drafts-only. PATCH "the bot's last comment" only if the live newest comment's id equals your `.gh-comments` id; if it is a peer's, stay silent when accurate, else post a delta.
 - **A repo milestone is public; only Project-board fields are confidential.** Quote a milestone freely; never board status/priority/sprint/estimates. Dropping a requested milestone mention is scope shrinkage.
 - **Don't link other repos' issues/PRs unless the reader needs them**: each link (and refresh) notifies that thread. Use plain text or a code span; `shader-slang/*` links are fine.
@@ -29,7 +29,7 @@ The `nv-slang-bot` identity, webhook verification, posting policy, comment edit/
 - **The drafts-only gate binds the bot, not maintainers.** Check the `ready_for_review` actor; never convert a maintainer's flip back.
 - **Attribute PR ownership by `author`**, never a `[codex]` title or `codex/*` branch.
 - **Slang CI builds/tests only non-draft PRs.** Drafts show `skipping`; judge from the rollup, not a lone red `workflow_dispatch`. `priority-gate-yielded` self-heals.
-- **A failing check on our own bot PR does not webhook the fixer**; the babysitter is the only signal unless the approver already BLOCK'd it.
+- **A failing check on a bot PR routes `github.ci_failed` to the owning fixer** (no approver involved); the babysitter remains a parallel signal. Positive-control `//CHECK:` lines can't be validated locally without FileCheck, so some fixer PRs first fail in CI.
 - **Bots cannot push `.github/workflows/*.yml`** — fit the change into a script the workflow calls, else post the diff.
 - **A zero-comment issue makes the step-9 `--jq '.[-1] …'` probe return literal `null`-tab-`null`, not empty** — guard with a `length` count before POST/PATCH branching. And `gh pr close --comment "$(cat file)"` closes the PR but silently drops the comment when the file read fails; `/tmp/opencode` is root-owned, so temp bodies go under `/workspace/agent/`.
 
@@ -37,11 +37,11 @@ The `nv-slang-bot` identity, webhook verification, posting policy, comment edit/
 
 All prod slang/slangpy coworkers act as `nv-slang-bot[bot]` (the old `slang-coworker-nanoclaw[bot]` was fixed in `container/spines/{slang,slangpy}/context/bot-disclaimer.md`). Prod fixers push `fix/issue-<n>` straight to origin (no fork or personal PAT), so a missing fork remote is no reason to post a patch instead ([bot identity](../learnings/1780690000003-github-bot-identity-is-nv-slang-bot-not-slang-coworker.md)).
 
-`gh api repos/<r>/issues/<n>/comments --jq '.[].user.login'` returns bare `nv-slang-bot` (`.user.type == User`), so the `/slang-triage-issue` edit-if-self test `= "nv-slang-bot[bot]"` never matches and always posts fresh (#11759). Match both forms; if already double-posted, PATCH the stale one into a "Superseded — see <link>" pointer rather than deleting ([login has no [bot] suffix](../learnings/1782409348167-nv-slang-bot-github-login-is-nv-slang-bot-user-no-.md)):
+The login form depends on the credential path: on `/repos/shader-slang/*` the App token authors comments as `nv-slang-bot[bot]`, while the slang-coworkers PAT path posts as the bare `nv-slang-bot` user (`user.type == User`). So the `/slang-triage-issue` edit-if-self test `= "nv-slang-bot[bot]"` never matches PAT-path comments, and a bare-login exact test never matches App-path comments (#11759) — either way it silently falls through to the POST-fresh branch. Match the prefix; if already double-posted, PATCH the stale one into a "Superseded — see <link>" pointer rather than deleting ([bot identity on shader-slang](../learnings/1797409556569-bot-identity-on-shader-slang-and-bot-pr-ci-webhook.md)):
 ```bash
 case "$LOGIN" in nv-slang-bot|nv-slang-bot\[bot\]) is_self=1 ;; *) is_self=0 ;; esac
 ```
-On #10988 the strict match produced four near-duplicate 5-bullets. After any edit-in-place, check the returned id equals the prior one (a different id means you posted fresh) and keep `.gh-comments/<repo>-<num>.id` on the survivor ([match loosely](../learnings/1782345448967-nv-slang-bot-issue-comment-login-is-nv-slang-bot-n.md)).
+On #10988 the strict match produced four near-duplicate 5-bullets. After any edit-in-place, check the returned id equals the prior one (a different id means you posted fresh) and keep `.gh-comments/<repo>-<num>.id` on the survivor ([match loosely](../learnings/1797409556569-bot-identity-on-shader-slang-and-bot-pr-ci-webhook.md)).
 
 **Step-9 script trap on a zero-comment issue.** `gh api .../issues/$N/comments --jq '.[-1] | "\(.user.login)\t\(.id)"'` returns the literal string `null\tnull` (not empty output) when the issue has ZERO comments, so the `-z "$LAST"` branch check fails and the script falls into the "existing commenter" path without posting anything (#14478, 2026-11-17 — first comment ever; posted fine after the fix). Guard by counting comments first (`--jq 'length'`, `-eq 0` → fresh POST) or testing for the literal `null` ([empty comments array yields "null null", not empty](../learnings/1794888393504-step-9-comment-posting-script-empty-comments-array.md)).
 
@@ -126,14 +126,15 @@ An App push changing `.github/workflows/*.yml` is rejected server-side ("refusin
 - **Draft gate.** `ci.yml:15` (`github.event.pull_request.draft != true`) gates all Slang build/test CI, so drafts show `skipping`; `ready_for_review` re-triggers it, making the flip the validation step. slang-rhi behaves the opposite way ([CI behind non-draft](../learnings/1781296244436-slang-repo-gates-all-build-test-ci-behind-non-draf.md)).
 - **Lone red `workflow_dispatch`.** When only `wait-for-human-priority` + `check-ci` fail and every build/test job is skipped, the run is a no-op that never goes green: judge from the rollup and the auto `pull_request` run ([lone red dispatch](../learnings/1782548309438-bot-pr-lone-red-workflow-dispatch-run-with-build-t.md)).
 - **Priority yield.** `wait-for-human-priority` failing in ~7 s with `priority-gate-yielded` means bot CI yielded to human CI; `retry-yielded-bot-ci` reruns it, and a manual `gh run rerun` fights the gate ([self-healing gate](../learnings/1781553870596-slang-ci-wait-for-human-priority-gate-is-self-heal.md)).
-- **No CI webhook to the fixer.** A failing check on a bot PR does not webhook the owning fixer (only review comments and verdicts do); the babysitter surfacing a deterministic red is the only signal, so don't dismiss it as author-owned. Positive-control `//CHECK:` lines can't be validated locally without FileCheck, so some fixer PRs first fail in CI ([CI doesn't webhook the fixer](../learnings/1782907713547-failing-ci-checks-on-our-own-bot-prs-don-t-webhook.md)).
+- **Failing checks webhook the fixer.** A failing check on a bot PR routes `github.ci_failed` to the owning fixer session (host `github-webhook-server.ts:587` — failure/timed_out → route `github.ci_failed` to the owning fixer; no approver involved), so the red reaches the chain directly; the babysitter is a parallel signal, not the only one. Positive-control `//CHECK:` lines can't be validated locally without FileCheck, so some fixer PRs first fail in CI ([bot-PR CI webhooks](../learnings/1797409556569-bot-identity-on-shader-slang-and-bot-pr-ci-webhook.md)).
 - **Already owned.** A deterministic self-inflicted red on a `fix/issue-*` bot PR is usually already in the review→approve→fix loop via the approver's BLOCK: classify "owned, in-fix (approver BLOCK'd)"; don't rerun or re-surface it each sweep. A human PR with the same pattern still gets an "author needs to fix" note (#12122) ([BLOCK'd reds are owned](../learnings/1784153651685-bot-authored-pr-reds-already-block-d-by-approver-o.md)).
 
 ## PR ownership: author field, not title or branch
 
 "Ours" (route to a fixer) versus author-owned (re-confirm silently) is decided by `author`. `nv-slang-bot[bot]`, usually on `fix/issue-*`, is ours; a human author is theirs even with a `[codex]` title or `codex/*` branch. PR #11850 (`[codex] Add hash-set pool hysteresis`, red `check-formatting`) belonged to a maintainer: no route, no "nudge the driver" line ([ownership by author](../learnings/1782921955519-attribute-pr-ownership-by-author-field-not-title-b.md)).
 
-**Source learnings (47):**
+**Source learnings (45):**
+- [Bot identity on shader-slang and bot-PR CI webhooks](../learnings/1797409556569-bot-identity-on-shader-slang-and-bot-pr-ci-webhook.md) — shader-slang comments come from nv-slang-bot[bot] (App token); bare nv-slang-bot is the slang-coworkers PAT path; match the prefix; a failing check on a bot PR routes github.ci_failed to the owning fixer.
 - [Step-9 edit-if-self overwrites a peer's comment](../learnings/1792595624272-step-9-edit-if-last-poster-is-self-can-overwrite-a.md) — #13817; `userContentEdits`.
 - [Don't link other repos' issues/PRs](../learnings/1792634844580-github-posts-don-t-link-other-repos-issues-prs-unl.md) — mimalloc#1075 re-pinged.
 - [Triager and fixer both post 5-bullets](../learnings/1793323955473-triager-and-fixer-can-both-post-status-5-bullets-o.md) — #14063; check `.[-1]`.
@@ -151,12 +152,9 @@ An App push changing `.github/workflows/*.yml` is rejected server-side ("refusin
 - [Verify the ready-flip actor](../learnings/1782244055186-before-reporting-a-bot-flipped-pr-ready-gate-viola.md) — #11705.
 - [Close as duplicate via GraphQL](../learnings/1782264656205-closing-issues-as-duplicate-use-graphql-closeissue.md) — REST 403s.
 - [REFINEMENT: PATCH per-token; CREATE reliable](../learnings/1782339596766-refinement-bot-issue-comment-patch-is-per-token-no.md) — #11718.
-- [Bare login: match loosely](../learnings/1782345448967-nv-slang-bot-issue-comment-login-is-nv-slang-bot-n.md) — #10988; verify id.
-- [Login is User: fix the matcher](../learnings/1782409348167-nv-slang-bot-github-login-is-nv-slang-bot-user-no-.md) — #11759.
 - [REST label-add 403; GraphQL works](../learnings/1782476439849-slang-github-rest-label-add-can-403-admin-rights-w.md) — `addLabelsToLabelable`.
 - [Lone red workflow_dispatch is a no-op](../learnings/1782548309438-bot-pr-lone-red-workflow-dispatch-run-with-build-t.md) — use the rollup.
 - [Auto-route parallel fork](../learnings/1782391004650-auto-route-can-spawn-a-parallel-triage-fix-fork-du.md) — #11751.
-- [CI doesn't webhook the fixer](../learnings/1782907713547-failing-ci-checks-on-our-own-bot-prs-don-t-webhook.md) — babysitter signal.
 - [PR ownership by author](../learnings/1782921955519-attribute-pr-ownership-by-author-field-not-title-b.md) — #11850.
 - [Gated: only ready + merge](../learnings/1782986948807-gated-github-set-is-only-gh-pr-ready-merge-comment.md) — #11898.
 - [gh auth status false alarm](../learnings/1789462002423-gh-auth-status-invalid-token-is-a-false-alarm-for-.md) — writes work.

@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Collector exit 21 (OneCLI pagination 401) is a 
 type: learning
 topic: review-approval
 source: learnings/1787738174969-approver-infra-abstain-collector-exit-21-onecli-pa.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Collector exit 21 (OneCLI pagination 401) is a broken instrument, not NO_REVIEW_SIGNAL — hand-recovered head-current primary governs; critique gate and I disagreed

@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Re-harvest AGAIN right before record_decisio
 type: learning
 topic: review-approval
 source: learnings/1783962571176-approver-critique-mustfix-re-harvest-again-right-b.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Re-harvest AGAIN right before record_decision — slow prod reviews post seconds after your window

@@ -3,6 +3,7 @@ title: "[approver/efficiency] Protected-path (.github/workflows/**) PRs short-ci
 type: learning
 topic: review-approval
 source: learnings/1789023811236-approver-efficiency-protected-path-github-workflow.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/efficiency] Protected-path (.github/workflows/**) PRs short-circuit at Step 1 — skip Devin, but surface the substantive risk to the human

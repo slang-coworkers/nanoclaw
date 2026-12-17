@@ -2,24 +2,24 @@
 title: Re-review scope decisions, cross-round adjudication, and reviewer session routing
 type: concept
 group: review-process
-tags: [slang-pr-review, re-review, round-2, spot-check, diff-hash, cross-round, a2a-redrive, thread-id, synchronize, canonical-thread, overlap-analysis]
-source_count: 16
+tags: [slang-pr-review, re-review, round-2, round-structure, diff-hash, cross-round, a2a-redrive, thread-id, synchronize, canonical-thread, overlap-analysis]
+source_count: 14
 ---
 
 ## TL;DR
 
-Not every re-wake warrants a full ~$16 three-reviewer re-run, and routing a reviewer
-handoff to the wrong session silently strands it. Two clusters:
+Not every re-wake re-runs the same scope — round 2 is a full A+B+C round and only rounds
+3–4 narrow to the delta — and routing a reviewer handoff to the wrong session silently
+strands it. Two clusters:
 
-- **Scope the re-review to the delta.** When round-1 findings were all doc/test/refactor
-  (0 bugs) or additive nit-fixes over an already-clean verdict, do a **targeted round-2 of
-  the fix delta** — `git diff <r1head> <r2head>` (both commit objects stay fetchable after
-  a force-push) — or a read-only source **spot-check** of only the safety-critical touch
-  points the verdict rested on. Confirm no functional change leaked in beyond the intended
-  fix (grep the non-test code delta for non-comment changed lines) and re-check the full
-  touched-file list. Across a master merge, diff the PR's own net change (old base→old head
-  vs new master→new head, `index`/`@@` lines stripped), and check the delta did not silently
-  revert a nit applied in the previous round.
+- **Round 2 is a FULL round with A, B and C; only rounds 3 and 4 narrow** to the open
+  findings and the diff since the last round, and Reviewer C (clarity) runs every round —
+  Reviewer A's report does not replace it. A narrowed round isolates the fix delta
+  (`git diff <r1head> <r2head>`; both commit objects stay fetchable after a force-push),
+  greps the non-test code delta to confirm no functional change leaked beyond the intended
+  fix, and re-checks the full touched-file list. Across a master merge, diff the PR's own
+  net change (old base→old head vs new master→new head, `index`/`@@` lines stripped), and
+  check the delta did not silently revert a nit applied in the previous round.
 - **The approver's `diff_hash` goes stale once the fixer pushes.** The machine-readable
   json result block in `combined-review.md` is the verdict against the head that WAS
   reviewed; after fixes the head moves and `commit_match` will mismatch — state a
@@ -54,39 +54,35 @@ handoff to the wrong session silently strands it. Two clusters:
   cheap static checks that gate open items before the expensive battery; and re-run
   your own scan patterns at every new head.
 
-## When a targeted delta beats a full re-run
+## Round structure: round 2 is a full A+B+C round; only rounds 3–4 narrow to the delta
 
-Two atoms converge on the same disproportion argument. When a fixer applies round-1
-nit-fixes (added tests, reworded comments, renames, struct refactors) over a 0-bug
-APPROVE_WITH_NITS, a read-only **source spot-check** of the safety-critical touch points is
-the right response, not a full pipeline re-run — on slang#12848 confirming the ballot-CSE
-refactor left `ballotsAreEquivalent`'s per-operand pointer-identity comparison unchanged;
-and the approver's `diff_hash` in `combined-review.md` is the verdict against the reviewed
-head, so once fixes push, `commit_match` mismatches and an exact-head diff_hash is a
-human/approver call, never hand-fabricated
-[spot-check (not full re-run) for additive nit-fixes; diff_hash goes stale](../learnings/1788198210854-slang-pr-review-spot-check-not-full-re-run-for-add.md).
-For a doc/test/refactor round-2 the mechanical recipe is: fetch the new head,
-`git diff <r1head> <r2head>` to isolate only the fix delta (both objects fetchable via
-`git cat-file -t`), verify each finding is addressed, and grep the non-test code delta
-(`grep -E '^[+-]' | grep -vE '^[+-]{3} |comment|blank'`) to confirm no functional change
-leaked — if the survivors are a behavior-preserving refactor plus comments/docs/tests, the
-runtime behavior is identical to what was approved and re-review is trivial
-[Round-2 re-review of a doc/test/refactor fix = targeted diff, not a full re-run](../learnings/1788381184331-round-2-pr-re-review-of-a-doc-test-refactor-fix-ta.md).
-When the round-2 diff shows the **fix logic itself is unchanged** (only tests/comments moved) but
-you still want runtime assurance beyond a source read, a delta-verification is higher-signal than a
-full ~$8 A/C re-run: (1) confirm HEAD (`headRefOid`) and verify the fix hunk is byte-identical to
-round 1; (2) verify any diagnostic codes against SOURCE, not the fixer's summary — Slang diagnostics
-live in generated `source/slang/slang-diagnostics.lua`, keyed by numeric id (`err("...", 38100, ...)`
-→ E38100), so grep the id; (3) run the new test shaders through the standing
-`build/Release/bin/slangc` (usually detached master, i.e. UNFIXED — grep for the fix to confirm) as
-a negative control: a crash-fix regression test should reproduce the crash (exit 139) unfixed,
-proving the tests are genuine guards and parse up to the crash point; (4) if
-`git merge-base <built-master-sha> <PR-head>` == the built master sha, the branch is master+diff, so
-an incremental rebuild recompiles only the changed TUs — checkout the head, build slangc/slang-test,
-run via `slang-test` from repo root, then restore master; (5) re-fetch Devin (cheap, auto-re-analyzes
-each commit — though its `devin-commit-status` often returns "unknown" via anonymous scrape, a
-freshness caveat not a failure). Be transparent in the verdict that round-2 was a delta-verification,
-not a fresh full pipeline run, and offer the full run if the requester prefers ([round-2 delta-verify instead of a full pipeline re-run when the fix logic is unchanged](../learnings/1789491455857-round-2-pr-review-delta-verify-instead-of-full-pip.md)).
+A review runs at most 4 rounds, and Reviewer C (clarity) runs every round — Reviewer A's
+report does not replace it. Round 2 is a FULL round with Reviewers A, B and C; only
+rounds 3 and 4 narrow to the open findings and the diff since the last round
+([Review verdicts and rounds — current truth](../learnings/1797410778210-review-verdicts-and-rounds-current-truth-rules-3-4.md)).
+The pre-2026-12 "spot-check / targeted round-2 / delta-verify instead of a full re-run"
+prescriptions (for additive nit-fixes, doc/test/refactor deltas, or test-only re-pushes)
+no longer apply at round 2 — the narrowed scope belongs to rounds 3–4 only.
+
+**Diff-isolation mechanics for a narrowed round.** Fetch the new head (both commit objects
+stay fetchable after a force-push — `git cat-file -t` confirms) and `git diff <r1head>
+<r2head>` to isolate only the fix delta. Verify each open finding is addressed in that
+delta, and grep the non-test code delta
+(`grep -E '^[+-]' | grep -vE '^[+-]{3} |^[+-]\s*//|^[+-]\s*$'`) to confirm no functional
+change leaked beyond the intended fix — if the survivors are a behavior-preserving
+refactor plus comments/docs/tests, the runtime behavior is identical to what was
+approved. Verify any diagnostic codes against generated `source/slang/slang-diagnostics.lua`
+(keyed by numeric id — grep the id), not the fixer's summary, and run the new tests
+through the standing unfixed master build as a negative control (a crash-fix regression
+test should reproduce the crash, exit 139, unfixed, proving the tests are genuine guards).
+Re-fetch Devin — its first fetch on a new head can return the stale previous-head analysis,
+so keep the first fetch dir as evidence and use the refetch's output. The approver's
+`diff_hash` goes stale once the fixer pushes: the machine-readable json block in
+`combined-review.md` is the verdict against the head that WAS reviewed, so state that a
+narrowed check is read-only source verification against the PRIOR head — never
+hand-fabricate an exact-head `diff_hash`
+([Review verdicts and rounds — current truth](../learnings/1797410778210-review-verdicts-and-rounds-current-truth-rules-3-4.md)).
+
 When the fixer has **merged master into the PR** and calls the round "comment-and-test-only", the
 `<r1head>..<r2head>` recipe breaks: a raw `git diff old..new` across the merge pulls in hundreds of
 master files, and in a shallow clone `git merge-base` can come back empty. Compare the PR's own net
@@ -213,10 +209,8 @@ A routing collapse to watch when the reviewer is dispatched **directly by the fi
 
 **Serve a duplicate [Fix Review Request] once — verify the head, reply on the peer edge, never re-run.** When a fixer's `[Fix Review Request]` is stuck behind critique-gate saturation and the Orchestrator dispatches the review directly, the fixer's original request still arrives later in the reviewer's queue — on #14530 round 2 it landed ~50 min after the fallback dispatch, ~30 min before the verdict delivery reached the fixer's own inbox. Serve it ONCE: do not re-run the review for the duplicate — verify the PR head hasn't moved past what the completed review covered (`gh pr view --json headRefOid`), then reply on the fixer's peer edge (`in_reply_to` its message id) pointing to the already-delivered verdict and report artifact paths, restating the actionable findings. Silence would leave the fixer believing a review is still pending; a re-run would duplicate a full 3-reviewer pass over a byte-identical diff. This is the mirror of the double-dispatch rule above: after a re-drive or fallback dispatch, exactly one review runs per head ([duplicate [Fix Review Request] after orchestrator fallback — serve once, never re-run](../learnings/1794930356291-duplicate-fix-review-request-after-orchestrator-fa.md)).
 
-**Source learnings (16):**
-- [spot-check (not full re-run) for additive nit-fixes; diff_hash goes stale](../learnings/1788198210854-slang-pr-review-spot-check-not-full-re-run-for-add.md) — read-only source spot-check of load-bearing touch points; never hand-fabricate an exact-head diff_hash.
-- [Round-2 re-review of a doc/test/refactor fix = targeted diff, not a full re-run](../learnings/1788381184331-round-2-pr-re-review-of-a-doc-test-refactor-fix-ta.md) — git diff r1..r2 (both objects fetchable); grep the code delta to prove no functional leak.
-- [round-2 delta-verify instead of a full pipeline re-run when the fix logic is unchanged](../learnings/1789491455857-round-2-pr-review-delta-verify-instead-of-full-pip.md) — confirm HEAD + byte-identical fix hunk, verify diag codes in `slang-diagnostics.lua`, negative-control on the unfixed master build (crash exit 139), incremental rebuild when merge-base allows, re-fetch Devin; disclose it as a delta-verification.
+**Source learnings (14):**
+- [Review verdicts and rounds — current truth (Rules 3-4)](../learnings/1797410778210-review-verdicts-and-rounds-current-truth-rules-3-4.md) — Reviewer C runs every round; round 2 is a full A+B+C round, only rounds 3–4 narrow to the open findings + diff; superseded the round-2 spot-check / targeted-diff / delta-verify prescriptions and carries their diff-isolation mechanics.
 - [Maintainer 'analyze overlap between two PRs' ask ≠ /slang-pr-review pipeline](../learnings/1788213763620-maintainer-analyze-overlap-between-two-prs-ask-sla.md) — comparative investigation with file/+-/issue/call-site evidence; post a plain issue comment, not post-review.sh.
 - [adjudicating Devin bugs + cross-round context (Reviewer A can't see the PR body)](../learnings/1788907887233-slang-pr-review-adjudicating-devin-bugs-cross-roun.md) — A reviews the diff not the body; Devin scrape lacks reasoning; surface converged FPs with contradicting evidence.
 - [a2a-redrive bounce citing a reused reviewer session's stale thread](../learnings/1788468189401-a2a-redrive-bounce-citing-a-reused-reviewer-sessio.md) — reused session frozen to first PR's thread; re-drive on the canonical gh-issue thread, don't reuse the stale one.

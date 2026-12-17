@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] OUTPUT_REVIEW: hand codex the COMPLETE on-di
 type: learning
 topic: review-approval
 source: learnings/1789022639899-approver-critique-mustfix-output-review-hand-codex.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] OUTPUT_REVIEW: hand codex the COMPLETE on-disk evidence set, and never cite an unverifiable critique thread-id as evidence

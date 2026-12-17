@@ -3,6 +3,7 @@ title: "[approver/calibration] Protected-path ABSTAIN vindicated — .github CI-
 type: learning
 topic: review-approval
 source: learnings/1788280113952-approver-calibration-protected-path-abstain-vindic.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Protected-path ABSTAIN vindicated — .github CI-gating PR merged at reviewed commit with bot Major findings left unaddressed

@@ -3,6 +3,7 @@ title: "[approver/human-agreement] slang-torch version-bump PR — Devin-only fa
 type: learning
 topic: review-approval
 source: learnings/1785530795140-approver-human-agreement-slang-torch-version-bump-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] slang-torch version-bump PR — Devin-only fallback WOULD_APPROVE, harvest exit 20 is correct (production skips)

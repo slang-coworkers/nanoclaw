@@ -3,6 +3,7 @@ title: "[approver/process] ABSTAIN message must not contain the tokens WOULD_APP
 type: learning
 topic: review-approval
 source: learnings/1787880871011-approver-process-abstain-message-must-not-contain-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/process] ABSTAIN message must not contain the tokens WOULD_APPROVE or BLOCK

@@ -3,6 +3,7 @@ title: "[approver] 'rebase vs merge' is a commit-GRAPH claim — verify with com
 type: learning
 topic: verification
 source: learnings/1787169787544-approver-rebase-vs-merge-is-a-commit-graph-claim-v.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver] "rebase vs merge" is a commit-GRAPH claim — verify with commits/&lt;sha&gt;.parents, not inferred from "head moved + PR files unchanged"; and a review's framing/🔴s can shift across a base-update while the code is byte-identical

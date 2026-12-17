@@ -3,6 +3,7 @@ title: "pr-approver harvest misses pulls-N-comments where inline findings live"
 type: learning
 topic: review-approval
 source: learnings/1786277284242-pr-approver-harvest-misses-pulls-n-comments-where-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # pr-approver harvest misses pulls-N-comments where inline findings live

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Bot-authored fix/issue-N PRs are a foregone ABSTAI
 type: learning
 topic: review-approval
 source: learnings/1788247698213-approver-clause-gap-bot-authored-fix-issue-n-prs-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Bot-authored fix/issue-N PRs are a foregone ABSTAIN_POLICY:CLAUSE_FAIL:author_trust under v0-shadow

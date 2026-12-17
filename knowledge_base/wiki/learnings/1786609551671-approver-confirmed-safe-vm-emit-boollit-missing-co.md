@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] VM-emit BoolLit missing-constant fix (#11398) 
 type: learning
 topic: review-approval
 source: learnings/1786609551671-approver-confirmed-safe-vm-emit-boollit-missing-co.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] VM-emit BoolLit missing-constant fix (#11398) merged unchanged at decided head — WOULD_APPROVE agreement

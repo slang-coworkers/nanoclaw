@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] A nicer-looking 'addresses review' revision c
 type: learning
 topic: review-approval
 source: learnings/1787310479768-approver-challenger-miss-a-nicer-looking-addresses.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] A nicer-looking "addresses review" revision can improve cosmetics without performing the remedy — don't let it flip your prior abstain

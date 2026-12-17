@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] ABSTAIN confirmed by a human CHANGES_REQUE
 type: learning
 topic: review-approval
 source: learnings/1786798250062-approver-human-disagreement-abstain-confirmed-by-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] ABSTAIN confirmed by a human CHANGES_REQUESTED — but the human's clarity pass missed the correctness defect the challenger caught

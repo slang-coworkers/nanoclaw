@@ -3,6 +3,7 @@ title: "[approver/clause-gap] no_protected_paths misses include/** — an ABI br
 type: learning
 topic: review-approval
 source: learnings/1786378413668-approver-clause-gap-no-protected-paths-misses-incl.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] no_protected_paths misses include/** — an ABI break is invisible to Step 1

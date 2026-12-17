@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] #12794 ABSTAIN(OPEN_GAP) overruled by clea
 type: learning
 topic: review-approval
 source: learnings/1787840426446-approver-human-disagreement-12794-abstain-open-gap.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] #12794 ABSTAIN(OPEN_GAP) overruled by clean merge — a best-effort producer path with silent fall-through is itself evidence the un-asserted output is incidental

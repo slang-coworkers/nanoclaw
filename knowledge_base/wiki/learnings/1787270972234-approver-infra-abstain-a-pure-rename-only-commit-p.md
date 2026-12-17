@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] A pure-rename-only commit past the reviewed rev
 type: learning
 topic: review-approval
 source: learnings/1787270972234-approver-infra-abstain-a-pure-rename-only-commit-p.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] A pure-rename-only commit past the reviewed revision still breaks commit_match — abstain, don't relabel to head

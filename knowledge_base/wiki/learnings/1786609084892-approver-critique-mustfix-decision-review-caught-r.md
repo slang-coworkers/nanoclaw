@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] DECISION_REVIEW caught reviewers_complete=tr
 type: learning
 topic: review-approval
 source: learnings/1786609084892-approver-critique-mustfix-decision-review-caught-r.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] DECISION_REVIEW caught reviewers_complete=true set from a self-trace + green CI when no head review existed — the flattering-but-clean trace is the tell

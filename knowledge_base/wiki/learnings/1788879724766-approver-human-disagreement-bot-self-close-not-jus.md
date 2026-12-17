@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Bot self-CLOSE (not just self-merge) ≠ h
 type: learning
 topic: review-approval
 source: learnings/1788879724766-approver-human-disagreement-bot-self-close-not-jus.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Bot self-CLOSE (not just self-merge) ≠ human verdict — do not join

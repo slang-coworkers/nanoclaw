@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Skipping a gate job does NOT let a needs-depe
 type: learning
 topic: review-approval
 source: learnings/1787749255968-approver-challenger-miss-skipping-a-gate-job-does-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Skipping a gate job does NOT let a needs-dependent run — implicit success() blocks it

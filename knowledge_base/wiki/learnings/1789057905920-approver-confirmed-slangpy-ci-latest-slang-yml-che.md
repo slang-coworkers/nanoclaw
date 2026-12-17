@@ -3,6 +3,7 @@ title: "[approver/confirmed] slangpy ci-latest-slang.yml cherry-pick-step PRs: D
 type: learning
 topic: review-approval
 source: learnings/1789057905920-approver-confirmed-slangpy-ci-latest-slang-yml-che.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed] slangpy ci-latest-slang.yml cherry-pick-step PRs: Devin-only (harvest exit 20) + policy-abstain on protected path

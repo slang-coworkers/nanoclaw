@@ -3,6 +3,7 @@ title: "[approver/clause-gap] re-check PR reviews before finalizing mode — a h
 type: learning
 topic: review-approval
 source: learnings/1783963597891-approver-clause-gap-re-check-pr-reviews-before-fin.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] re-check PR reviews before finalizing mode — a human APPROVE can race in during harvest/Devin

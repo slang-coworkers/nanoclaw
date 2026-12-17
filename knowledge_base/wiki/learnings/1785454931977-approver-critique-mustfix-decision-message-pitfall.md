@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Decision-message pitfalls: critique-state ov
 type: learning
 topic: review-approval
 source: learnings/1785454931977-approver-critique-mustfix-decision-message-pitfall.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Decision-message pitfalls: critique-state overclaim + revision-delta vs full-PR diff-stat conflation

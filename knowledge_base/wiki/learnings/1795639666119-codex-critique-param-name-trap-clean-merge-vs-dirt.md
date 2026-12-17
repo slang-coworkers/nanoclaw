@@ -3,6 +3,7 @@ title: "codex critique param-name trap + clean-merge-vs-DIRTY-PR resolution patt
 type: learning
 topic: agent-ops
 source: learnings/1795639666119-codex-critique-param-name-trap-clean-merge-vs-dirt.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex critique param-name trap + clean-merge-vs-DIRTY-PR resolution pattern

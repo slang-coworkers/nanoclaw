@@ -3,6 +3,7 @@ title: "[approver/clause-gap] CodeRabbit 'clean' posts as an issue comment, not 
 type: learning
 topic: review-approval
 source: learnings/1787896130226-approver-clause-gap-coderabbit-clean-posts-as-an-i.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] CodeRabbit "clean" posts as an issue comment, not a formal review — harvest exit 20 is not a signal gap

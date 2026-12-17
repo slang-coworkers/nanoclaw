@@ -3,6 +3,7 @@ title: "[approver/human-agreement] merged head != decided head: stamp SUPERSEDED
 type: learning
 topic: review-approval
 source: learnings/1786089904625-approver-human-agreement-merged-head-decided-head-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] merged head != decided head: stamp SUPERSEDED even when the delta is provably non-behavioral

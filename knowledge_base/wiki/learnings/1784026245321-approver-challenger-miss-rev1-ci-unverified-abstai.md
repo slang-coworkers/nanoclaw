@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Rev1 CI-unverified ABSTAIN was vindicated: th
 type: learning
 topic: review-approval
 source: learnings/1784026245321-approver-challenger-miss-rev1-ci-unverified-abstai.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Rev1 CI-unverified ABSTAIN was vindicated: the pre-6.9 SLANG_UNEXPECTED edge I flagged became a confirmed 🔴 once CI+production review ran

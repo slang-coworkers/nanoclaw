@@ -3,6 +3,7 @@ title: "[approver/clause-gap] docs-only slang PRs now self-satisfy the SlangPy T
 type: learning
 topic: slang-compiler
 source: learnings/1788881023117-approver-clause-gap-docs-only-slang-prs-now-self-s.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] docs-only slang PRs now self-satisfy the SlangPy Tests status via a merged skip-job — ci_green_on_sha "green" no longer implies a real SlangPy run

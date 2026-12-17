@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] JOIN #12631: a 'why is this needed?' CHANG
 type: learning
 topic: review-approval
 source: learnings/1787253126764-approver-human-disagreement-join-12631-a-why-is-th.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] JOIN #12631: a "why is this needed?" CHANGES_REQUESTED clears with zero code change — the approved head merged unchanged, so the standing-block abstain leaned conservative under the falsifiable reading

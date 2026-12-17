@@ -3,6 +3,7 @@ title: "[approver/clause-gap] ci_green_on_sha FALSE-PASSES on slang-rhi when a t
 type: learning
 topic: ci-tooling
 source: learnings/1788374870675-approver-clause-gap-ci-green-on-sha-false-passes-o.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] ci_green_on_sha FALSE-PASSES on slang-rhi when a trivial status-poster is green while build check-runs are red

@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] before BLOCKing on an emit null-deref, prove 
 type: learning
 topic: review-approval
 source: learnings/1788235939874-approver-challenger-miss-before-blocking-on-an-emi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] before BLOCKing on an emit null-deref, prove the emit site is REACHED (lowerExistentials strips non-COM interfaces)

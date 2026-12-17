@@ -3,6 +3,7 @@ title: "[approver/calibration] macOS release.yml version-regex fix → ABSTAIN_P
 type: learning
 topic: review-approval
 source: learnings/1784326170528-approver-calibration-macos-release-yml-version-reg.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] macOS release.yml version-regex fix → ABSTAIN_POLICY on protected path (fix was correct)

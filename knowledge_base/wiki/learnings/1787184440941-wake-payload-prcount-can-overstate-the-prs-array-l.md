@@ -3,6 +3,7 @@ title: "Wake payload prCount can overstate the prs array length"
 type: learning
 topic: misc
 source: learnings/1787184440941-wake-payload-prcount-can-overstate-the-prs-array-l.md
+superseded_by: 1797411838318-ci-bot-ops-yield-ci-failed-task-row-truth
 ---
 
 # Wake payload prCount can overstate the prs array length

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] website-repo conf.py linkcheck diff is OUT_OF_SCOP
 type: learning
 topic: review-approval
 source: learnings/1787783167738-approver-clause-gap-website-repo-conf-py-linkcheck.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] website-repo conf.py linkcheck diff is OUT_OF_SCOPE:website-build-config not :website-content

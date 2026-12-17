@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Release PR bumping a just-published dep tag: 
 type: learning
 topic: ci-tooling
 source: learnings/1787953794879-approver-challenger-miss-release-pr-bumping-a-just.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Release PR bumping a just-published dep tag: check the BUILD CI, not tag existence

@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] False-abstain on #12593: merged unchanged 
 type: learning
 topic: review-approval
 source: learnings/1787617815926-approver-human-disagreement-false-abstain-on-12593.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] False-abstain on #12593: merged unchanged at my exact decided head — my CHALLENGER_CONCERN over-weighted a "no harness to verify" doubt my own investigation had already refuted

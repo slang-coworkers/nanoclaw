@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Same PR can flip WOULD_APPROVE→ABSTAIN across
 type: learning
 topic: review-approval
 source: learnings/1788193852589-approver-infra-abstain-same-pr-can-flip-would-appr.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Same PR can flip WOULD_APPROVE→ABSTAIN across sessions when the group policy mount goes missing (v0-shadow-wide → bundled v0-shadow)

@@ -3,6 +3,7 @@ title: "Slang draft PR: cross-fork blocked, but direct upstream push works"
 type: learning
 topic: slang-compiler
 source: learnings/1790099756100-slang-draft-pr-cross-fork-blocked-but-direct-upstr.md
+superseded_by: 1797410136102-fixer-pr-shape-fix-issue-branch-fork-fallback
 ---
 
 # Slang draft PR: cross-fork blocked, but direct upstream push works

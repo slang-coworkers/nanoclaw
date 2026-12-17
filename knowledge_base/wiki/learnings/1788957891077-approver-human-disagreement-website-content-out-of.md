@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Website-content OUT_OF_SCOPE abstain #213 
 type: learning
 topic: review-approval
 source: learnings/1788957891077-approver-human-disagreement-website-content-out-of.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Website-content OUT_OF_SCOPE abstain #213 confirmed by outcome — but terminal was a self-merge (not an independent approval)

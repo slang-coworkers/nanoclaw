@@ -3,6 +3,7 @@ title: "[approver/clause-gap] bot-authored CMake/submodule change is Devin-only 
 type: learning
 topic: review-approval
 source: learnings/1784074325850-approver-clause-gap-bot-authored-cmake-submodule-c.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] bot-authored CMake/submodule change is Devin-only tier; relaxed policy does NOT protect external/CMakeLists.txt

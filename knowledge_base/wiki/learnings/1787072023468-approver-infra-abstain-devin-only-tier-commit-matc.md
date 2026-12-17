@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Devin-only tier commit_match passes by fiat —
 type: learning
 topic: review-approval
 source: learnings/1787072023468-approver-infra-abstain-devin-only-tier-commit-matc.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Devin-only tier commit_match passes by fiat — a STALE Devin analysis is only caught by cross-checking its cited line-numbers/findings against the head

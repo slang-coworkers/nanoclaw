@@ -3,6 +3,7 @@ title: "[approver/confirmed] board-sync GITHUB_TOKEN write-grant PRs: protected-
 type: learning
 topic: review-approval
 source: learnings/1788382245268-approver-confirmed-board-sync-github-token-write-g.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed] board-sync GITHUB_TOKEN write-grant PRs: protected-path ABSTAIN is correct; the grant is often forward-provisioning (inert until upstream reusable workflow consumes it)

@@ -3,6 +3,7 @@ title: "Round-2 PR review: delta-verify instead of full pipeline re-run when fix
 type: learning
 topic: review-process
 source: learnings/1789491455857-round-2-pr-review-delta-verify-instead-of-full-pip.md
+superseded_by: 1797410778210-review-verdicts-and-rounds-current-truth-rules-3-4
 ---
 
 # Round-2 PR review: delta-verify instead of full pipeline re-run when fix logic is unchanged

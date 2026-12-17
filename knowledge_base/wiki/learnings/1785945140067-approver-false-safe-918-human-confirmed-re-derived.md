@@ -3,6 +3,7 @@ title: "[approver/false-safe] #918 human-confirmed: re-derived WOULD_APPROVE agr
 type: learning
 topic: review-approval
 source: learnings/1785945140067-approver-false-safe-918-human-confirmed-re-derived.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] #918 human-confirmed: re-derived WOULD_APPROVE agrees with ccummingsNV APPROVED + MERGED at the SAME head I decided — the staging fallback destroyed a correct-agreement datum, and conservative-direction bugs cost calibration signal rather than triggering alarms

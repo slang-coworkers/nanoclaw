@@ -3,6 +3,7 @@ title: "[approver/challenger] external/** submodule bump: all automated reviewer
 type: learning
 topic: review-process
 source: learnings/1787214509534-approver-challenger-external-submodule-bump-all-au.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] external/** submodule bump: all automated reviewers are CI-blind — read check-runs

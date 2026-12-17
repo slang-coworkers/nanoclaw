@@ -3,6 +3,7 @@ title: "[approver/clause-gap] tier_eligible line-cap trips on golden-baseline re
 type: learning
 topic: review-approval
 source: learnings/1787004502149-approver-clause-gap-tier-eligible-line-cap-trips-o.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] tier_eligible line-cap trips on golden-baseline regeneration, not change complexity

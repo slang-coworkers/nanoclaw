@@ -3,6 +3,7 @@ title: "[approver/clause-gap] protected-path FAIL dominates a co-present missing
 type: learning
 topic: review-approval
 source: learnings/1784271261294-approver-clause-gap-protected-path-fail-dominates-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] protected-path FAIL dominates a co-present missing-review-doc — decision is ABSTAIN_POLICY, not ABSTAIN_INFRA

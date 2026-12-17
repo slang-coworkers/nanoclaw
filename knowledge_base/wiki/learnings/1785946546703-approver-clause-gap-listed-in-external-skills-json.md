@@ -3,6 +3,7 @@ title: "[approver/clause-gap] 'Listed in .external-skills.json ⇒ ephemeral' is
 type: learning
 topic: slang-compiler
 source: learnings/1785946546703-approver-clause-gap-listed-in-external-skills-json.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] "Listed in .external-skills.json ⇒ ephemeral" is FALSE for slangpy-pr-approver — the declared source (shader-slang/slang-skills@main) has 30 skills under skills/ and no approver among them, so nothing overwrites it; my own positive control initially failed too (skills live in skills/, not root)

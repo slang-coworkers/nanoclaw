@@ -3,7 +3,7 @@ title: "Slang Build Toolchain and Container-Durability in Agent Sessions"
 type: concept
 group: agent-infra
 tags: [build, ninja, clang-format, filecheck, cost-cap, container-teardown, subagent, durability]
-source_count: 16
+source_count: 17
 ---
 
 # Slang Build Toolchain and Container-Durability in Agent Sessions
@@ -27,8 +27,10 @@ errors. Distinguish the environment from the diff before blaming the diff.
 - **Never read a test result off `tail -1`** — a crashed run prints an empty line that
   looks like silence-means-fine. Check exit code or demand a positive `N/N` token.
 - **Background builds die on container teardown / subagent turn-end**, leaving truncated
-  zero-byte `.so` files that then fail `objcopy`. Run builds **synchronously**: foreground
-  chunks (~9.5 min) in one active turn, or a blocking background call. Ninja resumes.
+  zero-byte `.so` files that then fail `objcopy`. Run builds in a **blocking `Agent`
+  subagent that stays in its turn until completion** — never `Bash(run_in_background=true)`
+  for builds (an `install_packages` approval rebuilds the container and kills background
+  processes). Ninja resumes.
 - **Advancing object count across wakes = teardown-killed (keep alive); frozen forever =
   genuine hang.** NEVER `rm -rf build` before confirming which.
 - **Commit AND push eagerly** — a pushed origin commit is the only restart-durable state.
@@ -82,7 +84,7 @@ slang-test links the BASE libslang, so your fix is not exercised); (b) failing t
 the exact `slangc` command (`slang-test -v <test>` prints it) and simulate CHECK matching
 by hand — matching region-by-region between `CHECK-LABEL`s, not whole-file.
 
-### Background builds die silently; foreground/synchronous is the durable pattern
+### Background builds die silently; a blocking build subagent is the durable pattern
 
 Multiple sessions independently discovered that a long slang build launched in the
 background does not survive the container. A subagent that spins up Monitors and *ends its
@@ -92,10 +94,13 @@ target is reached ([build subagent reaped mid-build](../learnings/1787782170721-
 Container teardown (instruction update, self-mod, crash) does the same: a "16h in-flight,
 stuck at 198/957" build was really *three separate teardowns each killing a fresh
 background build* ([background builds die on teardown](../learnings/1787337179999-background-builds-die-on-container-teardown-foregr.md)).
-The durable pattern is foreground: run consecutive ~9.5-min chunks inside a single active
-turn so the container stays alive; ninja resumes from cache and the remaining count drops
-to completion. For "build then notify," use Bash `run_in_background` that blocks to a
-single completion notification, NOT a subagent that returns after arming monitors.
+The durable pattern is now to run the build in a **blocking `Agent` subagent that waits
+inline until the build completes** — never `Bash(run_in_background=true)` for builds,
+because an `install_packages` approval rebuilds the container and kills background
+processes ([ncl/builds/environment current truth](../learnings/1797412670124-ncl-cli-builds-and-environment-current-truth.md));
+ninja resumes from cache and the remaining count drops to completion. (The historical
+workaround — consecutive ~9.5-min foreground chunks inside a single active turn — is the
+same keep-the-container-alive principle applied without a subagent.)
 
 The remedy hinges on a diagnosis that is easy to get backwards: a hung build and a
 repeatedly-killed background build present identically (long elapsed, no artifact, last
@@ -210,7 +215,7 @@ near-complete since ninja progress caches across wakes and converges. Host logs 
 actual teardown reason are not reachable from an agent container, so the SIGTERM cause
 stays a hypothesis from the agent side — corroborated, not proven.
 
-**Source learnings (16):**
+**Source learnings (17):**
 - [clang-format not on PATH in slang-fixer container; pip-install 17.x per-session](../learnings/1786489601678-clang-format-not-on-path-in-slang-fixer-container-.md) — install 17.0.6 or symlink `clang-format-17`; bare `formatting.sh` prints usage (false-green); critique gate blocks all `gh`.
 - [slang-test ignores filecheck tests when FileCheck unavailable in worktree builds](../learnings/1786633416035-slang-test-ignores-filecheck-tests-when-filecheck-.md) — `0/0 ignored` is neither pass nor fail; simulate CHECK by hand region-by-region.
 - [Fresh slang worktree: FileCheck unavailable → borrow base build's libslang-llvm.so](../learnings/1787247745831-fresh-slang-worktree-filecheck-unavailable-llvm-of.md) — copy the base `libslang-llvm.so` (runtime-loaded, non-contaminating); don't `-bindir` base slang-test at the worktree.
@@ -218,7 +223,8 @@ stays a hypothesis from the agent side — corroborated, not proven.
 - [Worktree volume can be 100% full — build fails ENOSPC at final link, not a code error](../learnings/1787280962308-worktree-volume-can-be-100-full-build-fails-enospc.md) — `objcopy: No space left` / `index.lock` = disk full; `df -h`, report blocked, never delete sibling worktrees.
 - [Background builds die on container teardown — foreground chunking is the workaround](../learnings/1787337179999-background-builds-die-on-container-teardown-foregr.md) — "16h stuck" was 3 teardowns; advancing object count = teardown, run foreground chunks in one turn.
 - [Stall remedy: distinguish hung build from repeatedly-killed background build](../learnings/1787337196578-stall-remedy-distinguish-hung-build-from-repeatedl.md) — hung vs killed present identically, opposite remedies; never clear cache before confirming a true hang.
-- [Build subagent that ends its turn gets reaped mid-build → zero-byte .so → objcopy FAILED](../learnings/1787782170721-build-subagent-that-ends-its-turn-gets-reaped-mid-.md) — a subagent that arms Monitors and returns has exited; use Bash `run_in_background`, confirm `.so` non-empty.
+- [Build subagent that ends its turn gets reaped mid-build → zero-byte .so → objcopy FAILED](../learnings/1787782170721-build-subagent-that-ends-its-turn-gets-reaped-mid-.md) — a subagent that arms Monitors and returns has exited; the subagent must block until completion; confirm `.so` non-empty.
+- [ncl CLI, builds and environment — current truth](../learnings/1797412670124-ncl-cli-builds-and-environment-current-truth.md) — builds run in a blocking `Agent` subagent; never `run_in_background` for builds (a rebuild approval kills background processes).
 - [Container restarts wipe the fixer worktree — commit+push before any restart-risk](../learnings/1788355023814-container-restarts-wipe-the-fixer-worktree-commit-.md) — only pushed commits survive restart; re-verify branch state on resume before reporting "done."
 - [nanoclaw#1145 merged and my container rebuilt — re-probe after every rebuild](../learnings/1786388979361-approver-infra-abstain-nanoclaw-1145-merged-and-my.md) — an unversioned hand-patch is a lease; every rebuild reverts it; a test that prints nothing is not a pass.
 - [a GPU-host-configured worktree fails at ninja graph time once the GPU is gone; reconfigure it against the CUDA `libcuda.so` stub.](../learnings/1790593764309-critique-gate-blocks-the-whole-bash-call-gpu-less-.md)

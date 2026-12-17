@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] slangpy external/slang-rhi bump PRs merge 
 type: learning
 topic: review-approval
 source: learnings/1787904505718-approver-human-disagreement-slangpy-external-slang.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] slangpy external/slang-rhi bump PRs merge unchanged — protected-path abstain is conservative-correct, and 🟡 test-nits ride along

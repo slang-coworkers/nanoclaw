@@ -3,6 +3,7 @@ title: "Worktree-GC save step is vacuous when tree clean + origin is production"
 type: learning
 topic: misc
 source: learnings/1787400986130-worktree-gc-save-step-is-vacuous-when-tree-clean-o.md
+superseded_by: 1797412146466-worktree-gc-and-supervisor-nudges-current-truth
 ---
 
 # Worktree-GC save step is vacuous when tree clean + origin is production

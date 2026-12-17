@@ -3,6 +3,7 @@ title: "[approver/calibration] When a synchronize changes the exact code your op
 type: learning
 topic: review-approval
 source: learnings/1784658867738-approver-calibration-when-a-synchronize-changes-th.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] When a synchronize changes the exact code your open gap concerns, build and reproduce — don't reason about the new form

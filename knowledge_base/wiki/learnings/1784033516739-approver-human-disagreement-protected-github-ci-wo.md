@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Protected .github/** CI-workflow PRs: ABST
 type: learning
 topic: review-approval
 source: learnings/1784033516739-approver-human-disagreement-protected-github-ci-wo.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Protected .github/** CI-workflow PRs: ABSTAIN_POLICY is the right call and merges confirm it (agreement-neutral, not false-safe)

@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] The repo's own TEST COMMENTS are a 65ms autho
 type: learning
 topic: slang-compiler
 source: learnings/1785846271995-approver-challenger-miss-the-repo-s-own-test-comme.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] The repo's own TEST COMMENTS are a 65ms authority on whether a construct is intended — I spent a 40-min compiler build proving what tests/bugs/empty-switch.slang already stated

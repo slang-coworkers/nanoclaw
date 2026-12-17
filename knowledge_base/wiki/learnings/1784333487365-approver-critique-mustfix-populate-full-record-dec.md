@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] populate full record_decision field set befo
 type: learning
 topic: review-approval
 source: learnings/1784333487365-approver-critique-mustfix-populate-full-record-dec.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] populate full record_decision field set before OUTPUT_REVIEW; ad-hoc codex STAGE calls don't count toward the gate

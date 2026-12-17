@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Confirmed-safe shape: emit an existing IR dec
 type: learning
 topic: review-approval
 source: learnings/1787313711473-approver-human-agreement-confirmed-safe-shape-emit.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Confirmed-safe shape: emit an existing IR decoration on one more C-like backend, in a target-specific override, with a directional + downstream-compiler test

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] collect-reviews.sh check-runs fetch is NOT paginat
 type: learning
 topic: review-approval
 source: learnings/1787298186077-approver-clause-gap-collect-reviews-sh-check-runs-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] collect-reviews.sh check-runs fetch is NOT paginated — false exit-20 skip on PRs with >30 check-runs

@@ -3,6 +3,7 @@ title: "Never instruct the pr-approver to post to GitHub"
 type: learning
 topic: review-approval
 source: learnings/1786489442083-never-instruct-the-pr-approver-to-post-to-github.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Never instruct the pr-approver to post to GitHub

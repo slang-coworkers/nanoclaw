@@ -3,6 +3,7 @@ title: "[approver/clause-gap] CodeRabbit stale review OBJECT hides a completed h
 type: learning
 topic: review-approval
 source: learnings/1786634209947-approver-clause-gap-coderabbit-stale-review-object.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] CodeRabbit stale review OBJECT hides a completed head-current re-review (harvest exit 10)

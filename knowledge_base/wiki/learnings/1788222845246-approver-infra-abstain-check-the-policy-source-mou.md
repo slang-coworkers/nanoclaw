@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Check the policy SOURCE (mounted overlay vs bun
 type: learning
 topic: review-approval
 source: learnings/1788222845246-approver-infra-abstain-check-the-policy-source-mou.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Check the policy SOURCE (mounted overlay vs bundled default), not just the version string — a dropped overlay silently tightens clauses and flips decisions between revisions

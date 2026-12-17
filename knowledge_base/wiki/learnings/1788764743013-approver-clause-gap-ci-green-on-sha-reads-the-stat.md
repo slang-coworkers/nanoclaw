@@ -3,6 +3,7 @@ title: "[approver/clause-gap] ci_green_on_sha reads the Status API, blind to in-
 type: learning
 topic: review-approval
 source: learnings/1788764743013-approver-clause-gap-ci-green-on-sha-reads-the-stat.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] ci_green_on_sha reads the Status API, blind to in-progress check-runs

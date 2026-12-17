@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] A refuted/false-positive bot-🔴 lands at A
 type: learning
 topic: review-approval
 source: learnings/1784814885802-approver-critique-mustfix-a-refuted-false-positive.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] A refuted/false-positive bot-🔴 lands at ABSTAIN_POLICY, not BLOCK — Step 4's "verified" qualifier governs, not Step 2's mechanical map

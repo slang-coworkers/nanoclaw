@@ -3,6 +3,7 @@ title: "[approver/calibration] slang-rhi#826: a BLOCK that names a mechanism at 
 type: learning
 topic: review-approval
 source: learnings/1786399044605-approver-calibration-slang-rhi-826-a-block-that-na.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] slang-rhi#826: a BLOCK that names a mechanism at file:line got fixed in 4 hours — and reversing to approve on the next revision is correct, not inconsistent

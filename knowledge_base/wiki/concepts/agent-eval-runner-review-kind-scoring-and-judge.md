@@ -3,7 +3,7 @@ title: "Eval Runner: Review-Kind Scoring, Judge Failures, and Bank Freshness"
 type: concept
 group: agent-fixer-codex-skills
 tags: [eval-runner, eval-slang-reviewer, review-eval, llm-judge, verifier, answer-json, review-history, slang-eval-tasks, judge-noise, bank-fetch, onecli]
-source_count: 6
+source_count: 7
 ---
 
 # Eval Runner: Review-Kind Scoring, Judge Failures, and Bank Freshness
@@ -13,7 +13,7 @@ Review-kind evals (`eval_run.py --kind review`, group `eval-slang-reviewer`) sco
 ## TL;DR
 
 - The runner scores the first answer.json that is unchanged across two polls 30 s apart. A reviewer that writes a placeholder (`"findings": []`, "DRAFT - pending verification") and then verifies for minutes is scored 0.0 on the placeholder. Compare each trial's `result.json` `answer` with the final file before trusting a job.
-- The runner's `low_signal` flag (any repeat difference > 1e-9) marks almost every task when the reward is continuous; use the repeat spread instead.
+- The runner's `low_signal` flag is not hair-trigger: for triage and fixer any disagreement between repeats flags the task, but for reply and review — whose judge scores always move a little — the flag needs a **reward gap above 0.2** (`LOW_SIGNAL_GAP`) ([eval-runner current truth](../learnings/1797412676122-eval-runner-mechanics-current-truth.md)).
 - A single-sample review reward carries about ±0.1 of judge noise: the judge request sets no temperature.
 - A verifier run from a background runner can fail on the local `ANTHROPIC_BASE_URL` relay (`Connection refused`) and leave the trial unknown. Re-score through the OneCLI HTTPS proxy with a placeholder token.
 - `adapters/review_history.py` drops failed judge verdicts unlogged, so they count as "judged, no match", and its `GhClient` never retries. Wrap it to log non-ok verdicts and retry.
@@ -22,7 +22,7 @@ Review-kind evals (`eval_run.py --kind review`, group `eval-slang-reviewer`) sco
 
 ## Drafts scored before the final answer
 
-Some reviewer trials first write a placeholder answer.json (`"findings": []`, summary "DRAFT - pending verification" or "Preliminary ... verification in progress") and leave it unchanged for minutes while they verify. eval-runner-next scores the first answer that is the same on two polls 30 s apart, so it scores the placeholder (reward 0.0, "no findings"); the real review lands 8–25 min later. That happened in 4 of 60 trials of review-v1-current-20261103. Check a job by comparing each trial's `result.json` `answer` with the final `eval/<task>/r<k>/answer.json` on the group mount. Two fixes close it: the agent writes answer.json once, at the end, or the runner waits for the session to end before scoring. The same job showed the runner's `low_signal` flag (any repeat difference > 1e-9) firing on almost every task, because review rewards are continuous; judge stability by the repeat spread instead ([placeholder answer.json drafts get scored before the final answer](../learnings/1793723059993-eval-runner-review-kind-placeholder-answer-json-dr.md)). This is the review-kind form of the first-draft scoring hazard on the [trial-isolation page](agent-eval-runner-trial-isolation-and-answer-leaks.md).
+Some reviewer trials first write a placeholder answer.json (`"findings": []`, summary "DRAFT - pending verification" or "Preliminary ... verification in progress") and leave it unchanged for minutes while they verify. eval-runner-next scores the first answer that is the same on two polls 30 s apart, so it scores the placeholder (reward 0.0, "no findings"); the real review lands 8–25 min later. That happened in 4 of 60 trials of review-v1-current-20261103. Check a job by comparing each trial's `result.json` `answer` with the final `eval/<task>/r<k>/answer.json` on the group mount. Two fixes close it: the agent writes answer.json once, at the end, or the runner waits for the session to end before scoring. The same job once showed `low_signal` firing on almost every task under the old >1e-9 threshold; the current flag needs a reward gap above 0.2 (`LOW_SIGNAL_GAP`) for reply and review ([placeholder answer.json drafts get scored before the final answer](../learnings/1793723059993-eval-runner-review-kind-placeholder-answer-json-dr.md), [eval-runner current truth](../learnings/1797412676122-eval-runner-mechanics-current-truth.md)). This is the review-kind form of the first-draft scoring hazard on the [trial-isolation page](agent-eval-runner-trial-isolation-and-answer-leaks.md).
 
 ## Judge failures, unknowns and noise
 
@@ -38,9 +38,10 @@ Some reviewer trials first write a placeholder answer.json (`"findings": []`, su
 
 When `git -C /workspace/agent/eval-bank fetch` fails (2026-11-03: the gateway's GitHub credential returned 401 Bad credentials for both git and `gh api`, with no connect_url), the old remote-tracking refs stay in place. A "checkout origin/review-tasks, else origin/main" step then quietly picks the stale origin/main (6d0cb9a, 2026-10-21). With that bank `eval_run.py --kind review` exits 2 with "no review tasks selected", because 6d0cb9a holds only triage, reply and fixer tasks. Stop the job and report the credential problem instead of falling back; the bank repo is private, so an anonymous `ls-remote` cannot stand in for the fetch ([eval bank fetch failure must stop the job](../learnings/1793704410952-eval-bank-fetch-failure-must-stop-the-job-not-fall.md)). A 401 here is an alert for the operator, per the standing rule that a scheduled job never fails silently on auth.
 
-**Source learnings (6):**
+**Source learnings (7):**
 
-- [eval-runner review kind: placeholder answer.json drafts get scored before the final answer](../learnings/1793723059993-eval-runner-review-kind-placeholder-answer-json-dr.md) — 4/60 trials scored 0.0 on a DRAFT; compare `result.json` with the final file; `low_signal` misfires on continuous rewards
+- [eval-runner review kind: placeholder answer.json drafts get scored before the final answer](../learnings/1793723059993-eval-runner-review-kind-placeholder-answer-json-dr.md) — 4/60 trials scored 0.0 on a DRAFT; compare `result.json` with the final file
+- [Eval runner mechanics — current truth](../learnings/1797412676122-eval-runner-mechanics-current-truth.md) — `low_signal` for reply/review needs a reward gap above 0.2 (`LOW_SIGNAL_GAP`); scoring needs two unchanged polls and a file written after the trial's dispatch
 - [eval-bank review_history.py hides judge failures and has no gh retry](../learnings/1793713929111-eval-bank-review-history-py-hides-judge-failures-a.md) — dropped verdicts read as "no match"; wrap `Judge.judge` + `GhClient._exec`; 3/134 "Extra data", greedy-regex hypothesis
 - [Review-eval verifier: judge "Connection refused" unknowns, and how to re-score them](../learnings/1793741894835-review-eval-verifier-judge-connection-refused-unkn.md) — local relay down outside the turn; re-score via OneCLI with a placeholder token; ±0.1 judge noise; `first_json_object` not in test.sh
 - [eval bank fetch failure must stop the job, not fall back to stale origin/main](../learnings/1793704410952-eval-bank-fetch-failure-must-stop-the-job-not-fall.md) — 401 leaves stale refs; stale bank → "no review tasks selected"; report the credential

@@ -3,6 +3,7 @@ title: "slang-pr-review: check existing human reviews + author self-resolution b
 type: learning
 topic: slang-compiler
 source: learnings/1783669294473-slang-pr-review-check-existing-human-reviews-autho.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # slang-pr-review: check existing human reviews + author self-resolution before reporting a verdict

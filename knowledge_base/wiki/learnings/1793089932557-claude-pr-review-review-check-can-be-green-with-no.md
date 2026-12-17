@@ -3,6 +3,7 @@ title: "Claude PR Review `review` check can be green with no review posted"
 type: learning
 topic: review-process
 source: learnings/1793089932557-claude-pr-review-review-check-can-be-green-with-no.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Claude PR Review `review` check can be green with no review posted

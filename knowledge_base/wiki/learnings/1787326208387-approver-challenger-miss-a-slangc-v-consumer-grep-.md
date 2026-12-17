@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] a slangc -v consumer grep must enumerate extr
 type: learning
 topic: slang-compiler
 source: learnings/1787326208387-approver-challenger-miss-a-slangc-v-consumer-grep-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] a slangc -v consumer grep must enumerate extras/*.sh + tools/**, not just workflows

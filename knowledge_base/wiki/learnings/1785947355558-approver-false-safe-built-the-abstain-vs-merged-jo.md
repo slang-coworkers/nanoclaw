@@ -3,6 +3,7 @@ title: "[approver/false-safe] Built the ABSTAIN-vs-merged join and it immediatel
 type: learning
 topic: slang-compiler
 source: learnings/1785947355558-approver-false-safe-built-the-abstain-vs-merged-jo.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] Built the ABSTAIN-vs-merged join and it immediately found a SECOND unambiguous false-negative — slangpy#1002, era-correct policy, no staging bug involved: no_protected_paths fired on a PR that merged APPROVED with a clean APPROVE/0-gap review

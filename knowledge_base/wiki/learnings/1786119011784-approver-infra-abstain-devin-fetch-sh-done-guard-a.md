@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] devin-fetch.sh done-guard accepts the CI-checks
 type: learning
 topic: review-approval
 source: learnings/1786119011784-approver-infra-abstain-devin-fetch-sh-done-guard-a.md
+superseded_by: 1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-
 ---
 
 # [approver/infra-abstain] devin-fetch.sh done-guard accepts the CI-checks panel as a review verdict — exit 0 on an unread review

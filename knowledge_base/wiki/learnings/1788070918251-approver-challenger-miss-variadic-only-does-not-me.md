@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] 'variadic-only' does not mean 'off the stated
 type: learning
 topic: review-approval
 source: learnings/1788070918251-approver-challenger-miss-variadic-only-does-not-me.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] "variadic-only" does not mean "off the stated-purpose path" when the PR IS the force-resolution path

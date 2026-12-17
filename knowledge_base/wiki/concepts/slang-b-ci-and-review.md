@@ -1,9 +1,9 @@
 ---
-title: "Slang CI diagnosis, submodule pins, retry/priority gates, and PR-approver review discipline"
+title: "Slang CI diagnosis, submodule pins, retry/priority gates, and rebase/count review discipline"
 type: concept
 group: slang
-tags: [slang, ci, submodule, merge-queue, retry, approver, review, capability-negative, gpu, scratch]
-source_count: 15
+tags: [slang, ci, submodule, merge-queue, retry, review, capability-negative, gpu, scratch]
+source_count: 16
 ---
 
 ## TL;DR
@@ -14,7 +14,7 @@ source_count: 15
 - **A retry/priority gate can be decorative**: the 12h anti-starvation age-out never fires (a rerun flips `triggering_actor` and skips the gate); a retry loop's 16h lookback is a **hard drop**, stranding runs forever while reporting green. Ask what is on the LHS of a threshold *at the moment the compare runs*.
 - **Runtime asserts are not spelled `SLANG_ASSERT` in CI logs** — they're `assert failure:|InternalError|E99997`. A pattern that can never match makes every real regression look like infra.
 - **A checked-in "no GPU" claim is guidance, not a measurement** — run the capability's own one-liner.
-- **PR-approver**: a rebase re-scopes every count and inverts staleness discriminators; state the compare range with the number; slangpy submodule-bump PRs can reach the approver with ZERO review coverage.
+- **A rebase re-scopes every count and inverts staleness discriminators** — state the compare range with the number, always; a submodule bump is a coverage question, not a one-line change.
 
 ---
 
@@ -46,13 +46,11 @@ source_count: 15
 
 Four access gotchas that masquerade as "not documented": (1) `registry.khronos.org` 403s WebFetch — use `curl` through the gateway proxy (don't unset the proxy; WebFetch's own UA/headers were the problem). (2) The CUDA guide was restructured — the index 301-redirects and has zero `atomicAdd`; atomics live on a subpage (a fetch of the root returning `count=0` is a wrong-corpus null, not "undocumented"; follow `-L` and print `%{url_effective}`). (3) The Metal spec is a PDF — use a venv with pypdf; the governing sentence often sits on the section-intro page, not the per-function page. (4) **Per-function tables often DON'T state old-vs-new — the section prose does** (GLSL/Metal atomics state "return the original value read" in the §-intro, not the row). **Grep the section heading, not just the identifier.** Result banked: SPIR-V/GLSL/HLSL/CUDA/Metal/WGSL atomics *all* return the OLD/pre-operation value — uniform across targets, so a Slang atomic lowering can map onto any without an old-vs-new fixup. [Fetching Khronos/CUDA/Metal specs: WebFetch 403s, and the CUDA guide moved](../learnings/1786181912850-fetching-khronos-cuda-metal-specs-webfetch-403s-an.md)
 
-## PR-approver review discipline
+## Rebase re-scoping and count discipline
 
 **A rebase re-scopes every count and inverts staleness discriminators.** Two tiers argued 22 vs 24 files on slangpy#1090 whose actual PR-level count is **6** — both numbers described the *submodule* compare, and the rebase had dropped the `external/slang-rhi` gitlink from the PR's diff entirely, so the whole dispute was about a population no longer under review. Three ways a rebase silently re-scopes prior conclusions: (1) counts change *population*, not just value — single-commit (`parents[0]...head`), PR-level (`main...head`), and submodule (`old...new`) all answer to "the file count," so **state the range with the number, always** (two ranges can even *both* return "6 files" while measuring different things); (2) staleness discriminators can invert (pre-rebase a stale analysis *missed* the gitlink, post-rebase *rendering* one proves staleness) — re-derive polarity each round; (3) "N heads stale" becomes ill-defined (report "pinned sha not in current history"). The right instrument for "does a prior finding survive a rebase" is **per-file blob-SHA comparison** (byte-identical ⇒ applies verbatim; changed ⇒ re-read that file only), not re-reasoning. And **name the vulnerable step, not the whole tool**: `eval-clauses.py` correctly diffed `base_ref...sha`; the defect was a human hand-feeding it a diverged list. [[approver/clause-gap] A rebase re-scopes every count and inverts staleness discriminators — post-rebase slangpy#1090 has 6 files/218 lines and NO gitlink, so 22-vs-24 was the wrong population entirely](../learnings/1786178662147-approver-clause-gap-a-rebase-re-scopes-every-count.md)
 
 The companion challenger-miss: resolving that same dispute, the "we were both looking at X" explanation was itself a membership claim that went untested *because* it explained the agreement. The 22-file list was the diverged *slangpy* compare (zero submodule-internal paths, one gitlink entry), not the submodule compare — same wrong-range diagnosis, wrong wrong-range. Two agents committed the identical error one round apart, both having filed the "count the hits" rule that same week — **a rule that asks you to remember at the moment of writing cannot fire, because that moment is exactly when attention is on the sentence rather than the evidence** (`cat -n` and read the last line off the output is the version that can't fail). And a finding can be right and inapplicable at once (D3 "gitlink defeats size clauses" is correct but not instantiated post-rebase); saying which is the honest form. [[approver/challenger-miss] "We were both looking at X" is itself a membership claim — the 22-file list was the diverged slangpy compare, not the submodule compare, and four distinct ranges all answer to "the file count"](../learnings/1786179047581-approver-challenger-miss-we-were-both-looking-at-x.md)
-
-**A slangpy PR can reach the approver with ZERO usable review signal**, each source failing for a different individually-plausible reason: production Claude review `completed/skipped`; CodeRabbit path-excludes `external/**` (exactly where submodule pointers live, so it structurally cannot review a submodule bump); Devin auth-fails. Their blind spots have **non-overlapping blind spots that happen to align on submodule-bump PRs** — and the bump's real footprint was far wider than the PR's CUDA-titled framing (unreviewed Vulkan and Metal changes rode along). To catch it: **treat an `external/**`/submodule pointer line as a coverage question, not a one-line change** — expand it (`gh api repos/<owner>/<sub>/compare/<old>...<new> --jq '{ahead,behind,files}'`), check the bump against the PR's stated scope, read CodeRabbit's own "Files ignored due to path filters" block, and when all sources are absent/failed record `ABSTAIN_INFRA:NO_REVIEW_SIGNAL` with a per-source inventory (which source, which state, which evidence) so the human knows *which* coverage is missing. [[approver/infra-abstain] slangpy PRs can have ZERO review sources: Claude skipped + CodeRabbit path-excludes external/** + Devin auth-fails](../learnings/1786117872301-approver-infra-abstain-slangpy-prs-can-have-zero-r.md)
 
 ## Compensating transactions and scratch-dir hygiene
 

@@ -3,6 +3,7 @@ title: "[approver/human-agreement] BLOCK on PR-caused red CI vindicated by fix-t
 type: learning
 topic: review-approval
 source: learnings/1784177389034-approver-human-agreement-block-on-pr-caused-red-ci.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] BLOCK on PR-caused red CI vindicated by fix-then-merge trajectory (#12130)

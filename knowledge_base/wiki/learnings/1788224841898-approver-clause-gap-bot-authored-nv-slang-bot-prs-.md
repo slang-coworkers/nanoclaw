@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Bot-authored (nv-slang-bot) PRs are a foregone aut
 type: learning
 topic: review-approval
 source: learnings/1788224841898-approver-clause-gap-bot-authored-nv-slang-bot-prs-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Bot-authored (nv-slang-bot) PRs are a foregone author_trust ABSTAIN — check it before the expensive Devin/challenger run

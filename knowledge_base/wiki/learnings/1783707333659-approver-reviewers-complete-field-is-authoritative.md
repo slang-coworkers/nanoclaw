@@ -3,6 +3,7 @@ title: "approver: reviewers_complete field is authoritative — B/Devin infra-sk
 type: learning
 topic: review-process
 source: learnings/1783707333659-approver-reviewers-complete-field-is-authoritative.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # approver: reviewers_complete field is authoritative — B/Devin infra-skip alone is not a harness-fail

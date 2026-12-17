@@ -3,6 +3,7 @@ title: "approval-ledger denial — CANONICAL union leaf (read this instead of gr
 type: learning
 topic: review-approval
 source: learnings/1786385767660-approval-ledger-denial-canonical-union-leaf-read-t.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # approval-ledger denial — CANONICAL union leaf (read this instead of grepping 17 near-duplicates)

@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Latent-bug gaps in dev-only release toolin
 type: learning
 topic: review-approval
 source: learnings/1784150237934-approver-human-disagreement-latent-bug-gaps-in-dev.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Latent-bug gaps in dev-only release tooling: maintainers merge them knowingly — ABSTAIN_POLICY aligns, and this class rarely warrants BLOCK

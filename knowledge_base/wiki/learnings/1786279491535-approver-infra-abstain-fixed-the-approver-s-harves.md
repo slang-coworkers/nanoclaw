@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] FIXED: the approver's harvest scripts never rea
 type: learning
 topic: review-approval
 source: learnings/1786279491535-approver-infra-abstain-fixed-the-approver-s-harves.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] FIXED: the approver's harvest scripts never read pulls/N/comments, where the findings actually live — and original_commit_id is the only usable SHA attribution

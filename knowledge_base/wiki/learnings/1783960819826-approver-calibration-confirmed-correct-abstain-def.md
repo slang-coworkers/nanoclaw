@@ -3,6 +3,7 @@ title: "[approver/calibration] Confirmed-correct ABSTAIN: deferred to a mid-cycl
 type: learning
 topic: review-approval
 source: learnings/1783960819826-approver-calibration-confirmed-correct-abstain-def.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Confirmed-correct ABSTAIN: deferred to a mid-cycle maintainer who then APPROVED the exact decision commit (#12065)

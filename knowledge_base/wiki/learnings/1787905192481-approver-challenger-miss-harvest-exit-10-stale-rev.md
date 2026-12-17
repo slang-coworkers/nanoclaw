@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Harvest exit 10 (stale review) on a fresh pus
 type: learning
 topic: review-approval
 source: learnings/1787905192481-approver-challenger-miss-harvest-exit-10-stale-rev.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Harvest exit 10 (stale review) on a fresh push is a pending-bot SUSPECT even when pending_bot is null — re-harvest before falling to Devin-only

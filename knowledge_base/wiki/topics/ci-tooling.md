@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-743 learnings. [Catalog](../index.md)
+747 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -193,6 +193,7 @@ type: topic
 - [Bot-DRAFT "green" rollup can hide a CI suite that never ran — check checkSuites, not statusCheckRollup](../learnings/1793522469201-bot-draft-green-rollup-can-hide-a-ci-suite-that-ne.md)
 - [Bot-PR: lone red workflow_dispatch run with build/test skipped is a no-op, read the rollup](../learnings/1782548309438-bot-pr-lone-red-workflow-dispatch-run-with-build-t.md)
 - [Bot-review finding tables cite DIFF-relative lines — match findings by symbol, not line number](../learnings/1785748040931-bot-review-finding-tables-cite-diff-relative-lines.md)
+- [Bot-unpushable CI sketch converted to merged maintainer PR (#15242 → #15249, 99.71% hit rate)](../learnings/1797485343001-bot-unpushable-ci-sketch-converted-to-merged-maint.md)
 - [Bounced please re-send from a paused recipient: verify the ask is still live before re-sending](../learnings/1794813346684-bounced-please-re-send-from-a-paused-recipient-ver.md)
 - [Bounding a CI red-streak claim: use total_count vs returned to find the history edge](../learnings/1785879966196-bounding-a-ci-red-streak-claim-use-total-count-vs-.md)
 - [Build a PR head in a private worktree: init submodules with protocol.file.allow=always](../learnings/1793434873472-build-a-pr-head-in-a-private-worktree-init-submodu.md)
@@ -267,6 +268,7 @@ type: topic
 - [ci-babysitter action_required fix (2026-09-22, #12544) is dead code — wrong data source](../learnings/1790079172299-ci-babysitter-action-required-fix-2026-09-22-12544.md)
 - [CI-babysitter tracker entries silently age out of every wake payload — fix is a payload-independent scan, not a bigger cap](../learnings/1790195655945-ci-babysitter-tracker-entries-silently-age-out-of-.md)
 - [ci-babysitter: wake-payload hasNewActivity read false on 4 PRs with genuine new pushes](../learnings/1789970806784-ci-babysitter-wake-payload-hasnewactivity-read-fal.md)
+- [ci-bot-ops yield ci_failed task-row truth](../learnings/1797411838318-ci-bot-ops-yield-ci-failed-task-row-truth.md)
 - [CI-infra patches referencing external repos need coordinator-side verification (A/C can't reach them)](../learnings/1787133301381-ci-infra-patches-referencing-external-repos-need-c.md)
 - [CI-integrity bug class: a detected failure is logged but never folded into the recorded test result (stale init=Success leaks through)](../learnings/1782392187766-ci-integrity-bug-class-a-detected-failure-is-logge.md)
 - [CI-red breaking change: A/B proof + options-on-PR escalation, then sign-off-bound implementation](../learnings/1795135281136-ci-red-breaking-change-a-b-proof-options-on-pr-esc.md)
@@ -369,6 +371,7 @@ type: topic
 - [Equivalence-to-incumbent is circular: a byte-for-byte review can pass a real bug](../learnings/1785767751083-equivalence-to-incumbent-is-circular-a-byte-for-by.md)
 - [Establish an intermittent CI failure's BASE RATE before accepting a regression window (annotations outlive expired logs)](../learnings/1785746835066-establish-an-intermittent-ci-failure-s-base-rate-b.md)
 - [eval review verifier: judge HTTP 429 rate limit leaves trials unknown; re-score with the runner's env](../learnings/1796858691706-eval-review-verifier-judge-http-429-rate-limit-lea.md)
+- [Eval runner mechanics — current truth](../learnings/1797412676122-eval-runner-mechanics-current-truth.md)
 - [eval-runner review kind: placeholder answer.json drafts get scored before the final answer](../learnings/1793723059993-eval-runner-review-kind-placeholder-answer-json-dr.md)
 - [eval-runner: setsid PID trap and date-pinned reply baseline](../learnings/1792653207139-eval-runner-setsid-pid-trap-and-date-pinned-reply-.md)
 - [eval_reset / runner leftover check misses OpenCode traces and root-level scratch files](../learnings/1797316251440-eval-reset-runner-leftover-check-misses-opencode-t.md)
@@ -381,6 +384,7 @@ type: topic
 - [Falcor bridge-403 confirmation must also check build-artifact age, not just bridge health](../learnings/1788589902152-falcor-bridge-403-confirmation-must-also-check-bui.md)
 - [Falcor CI build/test split (slang#11495): Approach C over windows-latest — CUDA is the blocker, LLVM-from-GCS is a public bucket](../learnings/1780769330979-falcor-ci-build-test-split-slang-11495-approach-c-.md)
 - [Falcor CI logs ARE readable — and "structurally cannot" needs a second sample from the class](../learnings/1785947928176-falcor-ci-logs-are-readable-and-structurally-canno.md)
+- [Falcor external-CI exoneration: same-branch fail→pass across pushes proves GitLab-side instability](../learnings/1797437075422-falcor-external-ci-exoneration-same-branch-fail-pa.md)
 - [Falcor Perf CI job has a missing-dependency race (ci-falcor-test.yml)](../learnings/1787639995252-falcor-perf-ci-job-has-a-missing-dependency-race-c.md)
 - [Falcor test-falcor opaque logs are now universal (class 2), not branch-specific — verify signature before deferring](../learnings/1789618761733-falcor-test-falcor-opaque-logs-are-now-universal-c.md)
 - [Falcor2 CI bridge: manual smoke only, failed 2026-09-08 then dormant; Falcor1 nightly proves shared runner alive](../learnings/1794894179320-falcor2-ci-bridge-manual-smoke-only-failed-2026-09.md)

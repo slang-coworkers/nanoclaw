@@ -3,6 +3,7 @@ title: "[approver/challenger] Re-sync on a bot-authored dep bump: give Devin a F
 type: learning
 topic: review-approval
 source: learnings/1784323039030-approver-challenger-re-sync-on-a-bot-authored-dep-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] Re-sync on a bot-authored dep bump: give Devin a FRESH attempt — a prior revision's timeout is transient, not structural

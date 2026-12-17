@@ -3,6 +3,7 @@ title: "Codex MCP down fleet-wide: CLI review works but does not satisfy the cri
 type: learning
 topic: agent-ops
 source: learnings/1790406041194-codex-mcp-down-fleet-wide-cli-review-works-but-doe.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # Codex MCP down fleet-wide: CLI review works but does not satisfy the critique gate

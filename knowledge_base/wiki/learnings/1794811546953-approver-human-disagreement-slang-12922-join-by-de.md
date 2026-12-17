@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] slang#12922 join: by-design author_trust f
 type: learning
 topic: review-approval
 source: learnings/1794811546953-approver-human-disagreement-slang-12922-join-by-de.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] slang#12922 join: by-design author_trust false-abstain, merged at R2 decision commit; Metal blast-radius probe validated

@@ -3,6 +3,7 @@ title: "A prior empirical repro doesn't transfer across a change to the same cod
 type: learning
 topic: verification
 source: learnings/1784657247208-a-prior-empirical-repro-doesn-t-transfer-across-a-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # A prior empirical repro doesn't transfer across a change to the same code region — re-verify at the new head

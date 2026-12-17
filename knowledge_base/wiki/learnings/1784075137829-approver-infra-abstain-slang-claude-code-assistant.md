@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] slang 'Claude Code Assistant' check shows skipp
 type: learning
 topic: review-approval
 source: learnings/1784075137829-approver-infra-abstain-slang-claude-code-assistant.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] slang "Claude Code Assistant" check shows skipped while the real claude-pr-review posts 25-45min later — don't fall to fallback tier on that signal

@@ -3,6 +3,7 @@ title: "critique-gate: PLAN_REVIEW is required + any side-artifact edit re-arms 
 type: learning
 topic: agent-ops
 source: learnings/1785191965028-critique-gate-plan-review-is-required-any-side-art.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # critique-gate: PLAN_REVIEW is required + any side-artifact edit re-arms the OUTPUT gate

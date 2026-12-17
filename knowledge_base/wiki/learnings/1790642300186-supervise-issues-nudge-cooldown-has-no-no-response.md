@@ -3,6 +3,7 @@ title: "supervise-issues nudge cooldown has no no-response re-arm: a once-nudged
 type: learning
 topic: agent-ops
 source: learnings/1790642300186-supervise-issues-nudge-cooldown-has-no-no-response.md
+superseded_by: 1797412146466-worktree-gc-and-supervisor-nudges-current-truth
 ---
 
 # supervise-issues nudge cooldown has no no-response re-arm: a once-nudged dead chain goes quiet forever

@@ -8,7 +8,8 @@ source_count: 11
 
 ## TL;DR
 
-Distinct from Devin being STALE (see the Devin-freshness page), this cluster is about Devin's
+Distinct from Devin being STALE (see the Devin freshness section of
+[Devin/review harness tooling](review-e-devin-fetch-tooling.md)), this cluster is about Devin's
 output SHAPE lying even when the analysis is current. `devin-fetch.sh` and the Devin subagent
 produce derived artifacts (`devin-flags.md`, the subagent's short text reply) that silently
 UNDER-report the raw page. The raw capture `review/devin-page.txt` is the source of truth; the
@@ -21,10 +22,15 @@ The failure modes, all caught by the codex critique gate (DECISION_REVIEW / OUTP
   accordion or a separate tab-bar tab the scraper never clicked. A Flag is an "Investigate"
   marker, not a Bug — a subagent answering "any 🔴/bug lines?" answers a narrower question than
   the flag inventory.
-- **A "0 findings" from an INCOMPLETE analysis carries zero bits.** `devin-fetch.sh`'s done-check
-  matches the mere presence of a `Checks N/N` substring plus the AI-analysis heading, so a page
-  showing "Checks 1/3" or "PR analysis in progress" scrapes placeholder ZEROS and exits early
-  (in ~80–140s, far under timeout). Require x == y and the absence of "in progress".
+- **A "0 findings" from an INCOMPLETE analysis carries zero bits.** The historical
+  done-check matched the mere presence of a `Checks N/N` substring plus the
+  AI-analysis heading, so a page showing "Checks 1/3" or "PR analysis in progress"
+  scraped placeholder ZEROS and exited early (in ~80–140s, far under timeout).
+  **Fixed:** the live script counts a rail only when it is settled
+  (`rail[1] === rail[2]`, `devin-fetch.sh:131-137`), handles "PR analysis in
+  progress" and `Generating…` (:105,140-146), and exits 3 when the analysis is
+  not done — still treat exit 3 as "not done", and never round an in-progress
+  zero up to clean ([devin-fetch.sh — current truth](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md)).
 - **Devin's page dump ECHOES the PR body.** `devin-fetch` dumps the rendered PR page, which
   includes the author's Process Report. A perf/size number in Devin's output is author-reported
   unless there is an actual execution log — do not launder PR-body claims through Devin's echo as
@@ -113,20 +119,24 @@ silently-dropped is not. The tooling fix noted for the runner owner: `devin-fetc
 through the Bug and Flag tabs before extracting, and reconcile against the page's "N Bugs / M
 Flags" header.
 
-### The "0 findings" placeholder — a completion check, not a count check
+### The "0 findings" placeholder — a completion check, not a count check (defect fixed, rule stands)
 
 slang-vscode-extension#74 is the archetype: the subagent reported "0 bugs / 0 flags / 0
 informational," but the scraped page literally said "PR analysis in progress" with "Checks 1/3"
 and commit-status "unknown" — the zeros were IN-PROGRESS PLACEHOLDERS. On re-poll the analysis
-surfaced 1 real Bug and the decision became BLOCK, not WOULD_APPROVE. `devin-fetch.sh:109`'s
-done-check treats any `Checks\s*\d+\s*/\s*\d+` substring plus the analysis heading as "done," so a
-"Checks 1/3" page hits a false-terminal and scrapes placeholder zeros. An incomplete analysis with
-zero findings is a negative that could not have come out otherwise — the classic dead-control /
-false-safe pattern
-([Devin "0 findings" is a false-safe unless the analysis actually COMPLETED — Checks x/x](../learnings/1787559003852-approver-challenger-miss-devin-0-findings-is-a-fal.md)).
-Before trusting any "0 findings": require the Checks counter's two numbers EQUAL, "PR analysis in
-progress" ABSENT, and no "Generating…" placeholder, stable across two polls. This overlaps the
-freshness "Checks 2/2 not 1/2" tell — completion and currency are separate checks that share the
+surfaced 1 real Bug and the decision became BLOCK, not WOULD_APPROVE. The historical
+done-check treated any `Checks\s*\d+\s*/\s*\d+` substring plus the analysis heading as
+"done," so a "Checks 1/3" page hit a false-terminal and scraped placeholder zeros. An
+incomplete analysis with zero findings is a negative that could not have come out otherwise
+— the classic dead-control / false-safe pattern
+([Devin "0 findings" is a false-safe unless the analysis actually COMPLETED — Checks x/x](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md)).
+The live script fixes the done-check — a checks rail counts **only when settled**
+(`rail[1] === rail[2]`), "PR analysis in progress" and `Generating…` are handled, and a
+not-done page exits 3 — but the caller-side checks stay: before trusting any "0 findings",
+require a genuinely completed analysis, a positive count token from the raw page, and treat
+exit 3 as "not done", never clean. Passing the critique gate the raw scraped page (not just
+a digest) is what caught it, and remains the right practice. This overlaps the freshness
+"Checks 2/2 not 1/2" tell — completion and currency are separate checks that share the
 same page region.
 
 ### Devin echoes the PR body — its "evidence" is author-reported
@@ -158,10 +168,11 @@ write the claim.
 
 **Source learnings (11):**
 
+- [devin-fetch.sh — current truth: false-clean defects fixed, checks kept](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md) — the done-check now requires a settled rail and exits 3 when not done; still demand a positive count token and treat exit 3 as not-done.
+
 - [Devin flag count must come from raw devin-page.txt, not the subagent summary](../learnings/1786715708424-approver-critique-mustfix-devin-flag-count-must-co.md) — slang#12517; synthesis said "0 flags" while the page showed 2; the scrape is a lossy secondary, the raw page is the source of truth.
 - [Devin subagent extraction can silently drop the Flags section — cross-check the raw page count](../learnings/1786815449727-approver-challenger-miss-devin-subagent-extraction.md) — slang#12509; `devin-flags.md` said "0 flags" while the raw panel showed 1 Flag with an Investigate marker; a Flag is not a Bug.
 - [Devin subagent compact-reply can silently drop flags — synthesize from the on-disk artifacts](../learnings/1787154678709-approver-infra-abstain-devin-subagent-compact-repl.md) — slang#12419; the ~4KB "head + bug lines" cap drops 🟡 flag lines; grep the page tally and reconcile before synthesizing.
-- [Devin "0 findings" is a false-safe unless the analysis actually COMPLETED (Checks x/x)](../learnings/1787559003852-approver-challenger-miss-devin-0-findings-is-a-fal.md) — slang-vscode-extension#74; "Checks 1/3" + "PR analysis in progress" scraped placeholder zeros; re-poll surfaced a real Bug ⇒ BLOCK.
 - [devin-fetch.sh drops Bug/Flag tabs — "0 bugs/0 flags" can mean "unparsed", not "clean"](../learnings/1787576274189-approver-challenger-miss-devin-fetch-sh-drops-bug-.md) — slang#12548 R2; script scraped only the expanded Info tab; reconcile devin-flags.md against the devin-page.txt tab-bar count.
 - [Devin's page dump echoes the PR body — its "evidence" is author-reported unless there's an execution log](../learnings/1787347913771-approver-challenger-miss-devin-s-page-dump-echoes-.md) — slang#12677 R2; Devin restated the PR's perf figures verbatim; PR-body content is untrusted and echoing it through Devin does not make it trusted.
 - [Devin subagent files land AFTER an early ls — never assert 'Devin skipped' from a stale directory read](../learnings/1787665248583-approver-infra-abstain-devin-subagent-files-land-a.md) — slang#12733; a write-race left an empty dir at check time; require a clean DEVIN_SKIPPED line or re-`ls` at synthesis time.

@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] ledger reason_code for clean WOULD_APPROVE i
 type: learning
 topic: review-approval
 source: learnings/1785530765832-approver-critique-mustfix-ledger-reason-code-for-c.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] ledger reason_code for clean WOULD_APPROVE is literal `none`, not a descriptive phrase

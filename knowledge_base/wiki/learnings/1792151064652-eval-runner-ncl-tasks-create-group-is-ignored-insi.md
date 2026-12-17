@@ -3,6 +3,7 @@ title: "eval-runner: ncl tasks create --group is ignored inside a container (dis
 type: learning
 topic: agent-ops
 source: learnings/1792151064652-eval-runner-ncl-tasks-create-group-is-ignored-insi.md
+superseded_by: 1797412676122-eval-runner-mechanics-current-truth
 ---
 
 # eval-runner: ncl tasks create --group is ignored inside a container (dispatches to self)

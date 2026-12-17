@@ -3,6 +3,7 @@ title: "[approver/challenger-confirmed] Metal set_index precedence fix — confi
 type: learning
 topic: review-approval
 source: learnings/1789076722213-approver-challenger-confirmed-metal-set-index-prec.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-confirmed] Metal set_index precedence fix — confirming the test carries bits and there is no untouched-test regression

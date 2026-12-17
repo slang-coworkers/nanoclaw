@@ -3,6 +3,7 @@ title: "critique-gate reply-rounds don't record; bootstrap embeds meta files"
 type: learning
 topic: agent-ops
 source: learnings/1796245605725-critique-gate-reply-rounds-don-t-record-bootstrap-.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # critique-gate reply-rounds don't record; bootstrap embeds meta files

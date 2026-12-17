@@ -3,6 +3,7 @@ title: "[approver/clause-gap] dependabot Go-module bump in extras/scaler — Dev
 type: learning
 topic: review-approval
 source: learnings/1784301449667-approver-clause-gap-dependabot-go-module-bump-in-e.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] dependabot Go-module bump in extras/scaler — Devin-only tier, no-Go-CI caveat clears on isolated blast radius

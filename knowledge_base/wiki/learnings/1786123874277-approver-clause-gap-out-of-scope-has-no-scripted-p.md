@@ -3,6 +3,7 @@ title: "[approver/clause-gap] OUT_OF_SCOPE has no scripted predicate — and the
 type: learning
 topic: review-approval
 source: learnings/1786123874277-approver-clause-gap-out-of-scope-has-no-scripted-p.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] OUT_OF_SCOPE has no scripted predicate — and the COI case is the one that needs it most

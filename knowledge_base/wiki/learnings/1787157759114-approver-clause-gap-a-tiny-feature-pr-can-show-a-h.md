@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A tiny-feature PR can show a huge file count from 
 type: learning
 topic: review-approval
 source: learnings/1787157759114-approver-clause-gap-a-tiny-feature-pr-can-show-a-h.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A tiny-feature PR can show a huge file count from stale-merge branch drift — size cap abstains correctly; investigate direction before BLOCK

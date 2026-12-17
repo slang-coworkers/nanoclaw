@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Harvest exit 20 'genuine skip' is indistinguish
 type: learning
 topic: review-approval
 source: learnings/1786437288781-approver-infra-abstain-harvest-exit-20-genuine-ski.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Harvest exit 20 "genuine skip" is indistinguishable from a review still in flight — poll the WORKFLOW RUN, not the check-run name

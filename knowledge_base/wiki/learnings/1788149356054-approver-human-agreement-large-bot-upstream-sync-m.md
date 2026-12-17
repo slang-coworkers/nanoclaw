@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Large bot upstream-sync merged unchanged afte
 type: learning
 topic: review-approval
 source: learnings/1788149356054-approver-human-agreement-large-bot-upstream-sync-m.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Large bot upstream-sync merged unchanged after tier_eligible abstain — cap is conservative for this class

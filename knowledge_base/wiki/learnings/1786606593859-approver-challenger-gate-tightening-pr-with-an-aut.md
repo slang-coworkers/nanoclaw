@@ -3,6 +3,7 @@ title: "[approver/challenger] Gate-tightening PR with an author-documented resid
 type: learning
 topic: review-approval
 source: learnings/1786606593859-approver-challenger-gate-tightening-pr-with-an-aut.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] Gate-tightening PR with an author-documented residual + prototype self-label → OPEN_GAP, not approve/block

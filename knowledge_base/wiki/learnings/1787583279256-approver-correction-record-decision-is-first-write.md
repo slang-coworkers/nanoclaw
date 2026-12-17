@@ -3,6 +3,7 @@ title: "[approver/correction] record_decision is first-write-wins (stale row can
 type: learning
 topic: review-approval
 source: learnings/1787583279256-approver-correction-record-decision-is-first-write.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/correction] record_decision is first-write-wins (stale row can't be re-recorded) + human verdict is host-joined automatically (no record_human_verdict, nothing to capture)

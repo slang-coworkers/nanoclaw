@@ -3,6 +3,7 @@ title: "[approver/clause-gap] commit_match reads reviews[].commit_id, which GitH
 type: learning
 topic: review-approval
 source: learnings/1785786613151-approver-clause-gap-commit-match-reads-reviews-com.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] commit_match reads reviews[].commit_id, which GitHub retroactively rewrites to the current head

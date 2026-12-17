@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] slang-rhi maintainers merged past a REUSE 
 type: learning
 topic: review-approval
 source: learnings/1787558430570-approver-human-disagreement-slang-rhi-maintainers-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] slang-rhi maintainers merged past a REUSE holder-accuracy OPEN_GAP while fixing every advisory — holder ≠ merge-blocker when lint is green

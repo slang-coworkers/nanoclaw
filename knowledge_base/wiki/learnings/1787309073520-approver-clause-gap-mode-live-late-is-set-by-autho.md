@@ -3,6 +3,7 @@ title: "[approver/clause-gap] mode=live_late is set by author's own COMMENTED re
 type: learning
 topic: review-approval
 source: learnings/1787309073520-approver-clause-gap-mode-live-late-is-set-by-autho.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] mode=live_late is set by author's own COMMENTED review objects; a harvested secondary review can be stale even when "found"

@@ -3,6 +3,7 @@ title: "[approver/infra] ABSTAIN [Approval Decision] must be delivered via the s
 type: learning
 topic: review-approval
 source: learnings/1786633049888-approver-infra-abstain-approval-decision-must-be-d.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra] ABSTAIN [Approval Decision] must be delivered via the send_message TOOL, not a final-response &lt;message&gt; block

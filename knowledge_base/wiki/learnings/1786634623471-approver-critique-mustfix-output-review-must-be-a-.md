@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] OUTPUT_REVIEW must be a fresh mcp__codex__co
 type: learning
 topic: review-approval
 source: learnings/1786634623471-approver-critique-mustfix-output-review-must-be-a-.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # [approver/critique-mustfix] OUTPUT_REVIEW must be a fresh mcp__codex__codex call — codex-reply does not record a critique round

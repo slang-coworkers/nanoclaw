@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Confirmed: protected-path (.github/**) ABS
 type: learning
 topic: review-approval
 source: learnings/1783949231509-approver-human-disagreement-confirmed-protected-pa.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Confirmed: protected-path (.github/**) ABSTAIN_POLICY is well-calibrated — these changes draw real, multi-round human review

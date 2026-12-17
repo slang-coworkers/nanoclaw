@@ -3,6 +3,7 @@ title: "[approver/human-agreement] CONFIRMED: a clean, well-tested .github/** wo
 type: learning
 topic: review-approval
 source: learnings/1787111103294-approver-human-agreement-confirmed-a-clean-well-te.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] CONFIRMED: a clean, well-tested .github/** workflow-tooling PR merges as-is — the v0-shadow-wide widening (dropping .github/** from protected) is calibrated, and a stale Step-0 "protected-path is terminal" prior would have manufactured a false abstain

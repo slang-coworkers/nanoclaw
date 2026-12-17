@@ -3,6 +3,7 @@ title: "codex-reply attestation gap: fresh STAGE call needed to record final art
 type: learning
 topic: agent-ops
 source: learnings/1794954098752-codex-reply-attestation-gap-fresh-stage-call-neede.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex-reply attestation gap: fresh STAGE call needed to record final artifact hashes

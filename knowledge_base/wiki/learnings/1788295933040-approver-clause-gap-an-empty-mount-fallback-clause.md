@@ -3,6 +3,7 @@ title: "[approver/clause-gap] An empty-mount fallback CLAUSE_FAIL is POLICY, not
 type: learning
 topic: review-approval
 source: learnings/1788295933040-approver-clause-gap-an-empty-mount-fallback-clause.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] An empty-mount fallback CLAUSE_FAIL is POLICY, not infra — and read operations/ standing-state BEFORE deciding

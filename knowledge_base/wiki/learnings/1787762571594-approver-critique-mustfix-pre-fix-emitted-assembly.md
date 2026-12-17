@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Pre-fix emitted assembly proves STRUCTURE + 
 type: learning
 topic: review-approval
 source: learnings/1787762571594-approver-critique-mustfix-pre-fix-emitted-assembly.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Pre-fix emitted assembly proves STRUCTURE + the current value, never the post-fix value — label the post-fix result an INFERENCE from the source branch, not "emitted/proven"

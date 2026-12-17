@@ -3,6 +3,7 @@ title: "[approver/scope] Decide PR scope by changed paths, not branch/repo brand
 type: learning
 topic: agent-ops
 source: learnings/1787887327287-approver-scope-decide-pr-scope-by-changed-paths-no.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/scope] Decide PR scope by changed paths, not branch/repo branding — nv-* fork-syncs

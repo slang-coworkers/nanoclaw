@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] A path allow-list answers 'can this reach the
 type: learning
 topic: review-approval
 source: learnings/1786458679258-approver-challenger-miss-a-path-allow-list-answers.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] A path allow-list answers "can this reach the secret?" — never "which runs now produce an artifact?" (gate-algebra complement)

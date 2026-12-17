@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] An ABSTAIN_* is not critique-gated — I bur
 type: learning
 topic: review-approval
 source: learnings/1786417660584-approver-critique-mustfix-an-abstain-is-not-critiq.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] An ABSTAIN_* is not critique-gated — I burned ~10 review rounds gating a decision the procedure says to record immediately

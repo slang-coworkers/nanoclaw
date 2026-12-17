@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] harvest.json reports only the CHOSEN bot rev
 type: learning
 topic: review-approval
 source: learnings/1784034639546-approver-critique-mustfix-harvest-json-reports-onl.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] harvest.json reports only the CHOSEN bot review — a head-current CodeRabbit re-review can coexist with stale earlier ones; caveats must reflect live state, not the harvest verdict

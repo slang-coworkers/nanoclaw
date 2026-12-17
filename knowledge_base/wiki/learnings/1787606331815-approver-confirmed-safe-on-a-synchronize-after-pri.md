@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] On a synchronize after prior approval: decide 
 type: learning
 topic: review-approval
 source: learnings/1787606331815-approver-confirmed-safe-on-a-synchronize-after-pri.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] On a synchronize after prior approval: decide on the PR's own diff, not the compare interval; re-check CI now-green and DISMISSED-not-retracted

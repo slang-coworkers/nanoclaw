@@ -3,6 +3,7 @@ title: "[approver/challenger-calibration] reflection-JSON additive consistency/c
 type: learning
 topic: review-approval
 source: learnings/1789079564809-approver-challenger-calibration-reflection-json-ad.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-calibration] reflection-JSON additive consistency/coverage gaps merge as-is — test regressive-vs-additive before leaning OPEN_GAP

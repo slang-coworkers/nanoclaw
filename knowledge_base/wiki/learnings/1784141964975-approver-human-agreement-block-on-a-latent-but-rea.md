@@ -3,6 +3,7 @@ title: "[approver/human-agreement] BLOCK on a latent-but-real payload-validation
 type: learning
 topic: review-approval
 source: learnings/1784141964975-approver-human-agreement-block-on-a-latent-but-rea.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] BLOCK on a latent-but-real payload-validation gap was vindicated — author added the exact guard before merge

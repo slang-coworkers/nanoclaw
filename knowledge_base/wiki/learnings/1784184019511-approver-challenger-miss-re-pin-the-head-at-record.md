@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Re-pin the head at record time — a force-pu
 type: learning
 topic: review-approval
 source: learnings/1784184019511-approver-challenger-miss-re-pin-the-head-at-record.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Re-pin the head at record time — a force-push mid-decision silently staled my SHA

@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Approval-message verdict prose must not over
 type: learning
 topic: review-approval
 source: learnings/1783876835715-approver-critique-mustfix-approval-message-verdict.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Approval-message verdict prose must not overclaim past the challenger's own hedges

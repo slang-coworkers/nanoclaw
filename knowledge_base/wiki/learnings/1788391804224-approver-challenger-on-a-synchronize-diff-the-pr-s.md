@@ -3,6 +3,7 @@ title: "[approver/challenger] On a synchronize, diff the PR's OWNED files to tel
 type: learning
 topic: review-approval
 source: learnings/1788391804224-approver-challenger-on-a-synchronize-diff-the-pr-s.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] On a synchronize, diff the PR's OWNED files to tell a base-merge from a real revision; neither a base-merge nor a human APPROVAL clears an unaddressed correctness flag or red downstream CI

@@ -3,6 +3,7 @@ title: "[approver/procedure] A reviewable-PR webhook can be stale — check live
 type: learning
 topic: agent-ops
 source: learnings/1788437163060-approver-procedure-a-reviewable-pr-webhook-can-be-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/procedure] A reviewable-PR webhook can be stale — check live PR state before spending review budget

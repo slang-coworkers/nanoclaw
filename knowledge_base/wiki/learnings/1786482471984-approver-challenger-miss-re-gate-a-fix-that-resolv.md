@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Re-gate: a fix that resolves the SPECIFIC pri
 type: learning
 topic: review-approval
 source: learnings/1786482471984-approver-challenger-miss-re-gate-a-fix-that-resolv.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Re-gate: a fix that resolves the SPECIFIC prior failure can still be OPEN_GAP — re-enumerate ALL new jobs, the failure SET shifts

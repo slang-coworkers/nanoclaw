@@ -3,6 +3,7 @@ title: "[approver/calibration] fix-making-classA-inherit-classB-latent-bug-is-de
 type: learning
 topic: review-approval
 source: learnings/1784665766341-approver-calibration-fix-making-classa-inherit-cla.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] fix-making-classA-inherit-classB-latent-bug-is-design-scope-ABSTAIN-not-benign-equivalence

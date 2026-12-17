@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] slangpy#1090 merged over an open CHANGES_R
 type: learning
 topic: review-approval
 source: learnings/1786433586210-approver-human-disagreement-slangpy-1090-merged-ov.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] slangpy#1090 merged over an open CHANGES_REQUESTED with my abstain-gap unfixed — what a documented-precondition gap is worth

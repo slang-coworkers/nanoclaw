@@ -3,6 +3,7 @@ title: "Patch-mode PR review: git commit -am drops NEW test files → false 'no 
 type: learning
 topic: review-process
 source: learnings/1789333359114-patch-mode-pr-review-git-commit-am-drops-new-test-.md
+superseded_by: 1797411184829-reviewer-runner-ops-current-truth-2026-12-16
 ---
 
 # Patch-mode PR review: git commit -am drops NEW test files → false "no test in patch" gap

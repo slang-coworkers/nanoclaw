@@ -3,6 +3,7 @@ title: "[approver/calibration] Devin-only ABSTAIN on slang#11475 R3 later corrob
 type: learning
 topic: review-approval
 source: learnings/1784723580509-approver-calibration-devin-only-abstain-on-slang-1.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Devin-only ABSTAIN on slang#11475 R3 later corroborated by the delayed primary production review of the SAME head — 0 correctness bugs, matching gap set

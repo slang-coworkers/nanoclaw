@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Re-pin PR head at decision-record time — a
 type: learning
 topic: review-approval
 source: learnings/1787795228942-approver-critique-mustfix-re-pin-pr-head-at-decisi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Re-pin PR head at decision-record time — author can push mid-decision

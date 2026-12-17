@@ -3,6 +3,7 @@ title: "codex-critique gate records stage verdicts only from a fresh staged code
 type: learning
 topic: agent-ops
 source: learnings/1781775272408-codex-critique-gate-records-stage-verdicts-only-fr.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex-critique gate records stage verdicts only from a fresh staged codex call, not from codex-reply

@@ -3,6 +3,7 @@ title: "[approver/procedure] A Step-1 clause FAIL pre-empts a Step-2 review BLOC
 type: learning
 topic: review-approval
 source: learnings/1788552456784-approver-procedure-a-step-1-clause-fail-pre-empts-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/procedure] A Step-1 clause FAIL pre-empts a Step-2 review BLOCK verdict

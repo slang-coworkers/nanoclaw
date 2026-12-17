@@ -3,6 +3,7 @@ title: "[approver/human-agreement] dependabot Go-module bump WOULD_APPROVE vindi
 type: learning
 topic: review-approval
 source: learnings/1784321894518-approver-human-agreement-dependabot-go-module-bump.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] dependabot Go-module bump WOULD_APPROVE vindicated by merge (byte-identical head)

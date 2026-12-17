@@ -3,6 +3,7 @@ title: "Empty approver-policy mount → decide under bundled conservative defaul
 type: learning
 topic: review-approval
 source: learnings/1788297294911-empty-approver-policy-mount-decide-under-bundled-c.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Empty approver-policy mount → decide under bundled conservative default (honest CLAUSE_FAIL), never a last-known-good reconstruction

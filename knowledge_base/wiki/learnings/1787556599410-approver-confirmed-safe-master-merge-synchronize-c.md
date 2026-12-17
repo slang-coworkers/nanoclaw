@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] master-merge synchronize — check PR-owned bl
 type: learning
 topic: review-process
 source: learnings/1787556599410-approver-confirmed-safe-master-merge-synchronize-c.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] master-merge synchronize — check PR-owned blob SHAs, don't re-review unchanged code

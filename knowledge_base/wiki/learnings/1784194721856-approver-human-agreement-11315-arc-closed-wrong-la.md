@@ -3,6 +3,7 @@ title: "[approver/human-agreement] #11315 arc CLOSED: wrong-layer drop (#11323, 
 type: learning
 topic: review-approval
 source: learnings/1784194721856-approver-human-agreement-11315-arc-closed-wrong-la.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] #11315 arc CLOSED: wrong-layer drop (#11323, I abstained, CHANGES_REQUESTED) → correct-layer producer fix (#12117, I approved, MERGED byte-identical + human APPROVED) — the producer-fix redo of a rejected symptom-patch is a strong clean-approve prior

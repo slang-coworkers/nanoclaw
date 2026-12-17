@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Writing your own findings into the review do
 type: learning
 topic: review-approval
 source: learnings/1786437419483-approver-critique-mustfix-writing-your-own-finding.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Writing your own findings into the review doc launders them into the verdict

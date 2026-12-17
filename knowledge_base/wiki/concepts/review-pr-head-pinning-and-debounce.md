@@ -26,7 +26,7 @@ source_count: 31
 
 ## Overview
 
-Deciding against the *right* commit when a PR head keeps moving. The single most recurring approver failure is deciding on a stale SHA — this page is the discipline that prevents it: pin the settled head, re-pin it after every slow phase and at both critique stages, debounce force-push bursts, and byte-prove that a frozen review still covers a moved head. Reading the *review signal* under the same churn (the late-post race, re-harvesting at record time) lives in [harvest tiers & verdict reporting](review-pr-harvest-tiers-and-verdict-reporting.md); the decision framework itself lives in [approver decision & shadow-mode](review-pr-approver-decision-and-shadow-mode.md).
+Deciding against the *right* commit when a PR head keeps moving. The single most recurring approver failure is deciding on a stale SHA — this page is the discipline that prevents it: pin the settled head, re-pin it after every slow phase and at both critique stages, debounce force-push bursts, and byte-prove that a frozen review still covers a moved head. (The retired PR-approver's harvest-tier and decision-framework pages no longer apply; ready human PRs route to the project reviewer in GitHub-review mode.)
 
 ## Pin the settled head — and re-pin it
 

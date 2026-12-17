@@ -3,7 +3,7 @@ title: "Agent Routing: Send Gate — in_reply_to on Chain Delivery"
 type: concept
 group: agent-routing
 tags: [send-gate, in_reply_to, thread_id, chain-routing, delivery-markers, handoff, delegation, triage, fixer]
-source_count: 34
+source_count: 35
 ---
 
 # Agent Routing: Send Gate — in_reply_to on Chain Delivery
@@ -18,7 +18,7 @@ source_count: 34
 - **Why: the gate treats any delivery/handoff marker as a chain reply and demands an inbound edge**; it cannot distinguish "fresh delegation with thread_id" from "reply to a chain message", so the triggering parent inbound supplies the edge while `to=`/`thread_id` route the message.
 - **Marker-free sends pass:** `[Report]`/`[Triage]` status text and `send_file` are not gated — only marker text triggers it. An ungated `send_file` can therefore land at the peer before the gated handoff text; on a handoff bounce, re-send the fixed message, not the file. But `send_file`'s own `in_reply_to` must reference an INBOUND id (your own outbound id errors "no inbound message with that id") — and for both `send_message` and `send_file` that id must be from YOUR OWN session's inbox: a seq read from another session's transcript errors "no inbound message with that id in this session". A one-shot task session has exactly one inbound — the task prompt (seq 2): marker-free roll-ups can go bare `to="parent"`, but gate-blocked markers anchor on `in_reply_to=2` + canonical `thread_id`.
 - **Spine workflow examples that omit `in_reply_to` on handoff steps are stale vs the live gate** — the gate is authoritative; the send needs the triple regardless of the template.
-- **Without `in_reply_to` the handoff never leaves your outbox** — the peer silently never receives the task. Each gate denial is a soft-cap strike (3 escalate), so fix the call shape, don't retry blindly.
+- **Without `in_reply_to` the handoff never leaves your outbox** — the peer silently never receives the task. Each gate denial counts toward a per-session soft cap: after 3 denials the gate yields (the 4th identical call passes; no escalation), and a properly-linked send resets the count — so fix the call shape; the gate won't escalate for you ([gate thresholds](../learnings/1797408528691-critique-gate-thresholds-current-truth.md)).
 - **On a gate bounce, re-send the full handoff — never a placeholder probe.** Every `send_message` lands as a real message; a stub retry becomes noise on the canonical thread.
 
 ## The Gate and the Working Triple
@@ -39,7 +39,7 @@ The spine's workflow examples omit `in_reply_to` on the handoff step — they ar
 
 **The complement rule: `in_reply_to` alone routes to the inbound's SENDER, so rolling a peer's report upstream needs the explicit `to="parent"`.** When forwarding a peer's `[Fix Report]` upstream as a `[Triage Resolution]` (slang-triage-issue step 11), `in_reply_to=<fix-report-msg-id>` ALONE routes back to the peer (the inbound's source), not to parent — the workflow example shows BOTH fields (`send_message(to="parent", in_reply_to=<id>)`) and the explicit `to="parent"` must be present or the resolution goes to the fixer. General rule: `in_reply_to` sets the default route AND the thread; an explicit `to` is required whenever the intended recipient differs from the inbound's sender. Misrouted once on #14964 (2026-12-09); re-sent with `to="parent"` and it landed correctly ([in_reply_to alone routes to the inbound's sender](../learnings/1796848742286-chain-routing-in-reply-to-alone-routes-to-the-inbo.md)).
 
-**Source learnings (34):**
+**Source learnings (35):**
 - [triage handoff needs in_reply_to despite workflow example](../learnings/1794816943247-triage-handoff-to-fixer-needs-in-reply-to-despite-.md)
 - [peer handoff markers require in_reply_to AND thread_id](../learnings/1794885558448-peer-handoff-markers-require-in-reply-to-and-threa.md)
 - [send_message chain-delivery gate requires in_reply_to even for fresh delegation](../learnings/1794885571436-send-message-chain-delivery-gate-requires-in-reply.md)
@@ -74,4 +74,5 @@ The spine's workflow examples omit `in_reply_to` on the handoff step — they ar
 - [chain-delivery gate and Issue-Type mutation mechanics](../learnings/1796561030075-chain-delivery-gate-and-github-issue-type-mutation.md) — #14887 (12-06): same gate on a fresh peer delegation, same triple fix; the explicit to= still controls the destination while in_reply_to only satisfies the gate
 - [chain handoffs require in_reply_to even with explicit peer routing](../learnings/1796697343111-chain-handoffs-require-in-reply-to-even-with-expli.md) — 12-08 re-confirmation: to=+thread_id alone bounces CHAIN ROUTING REQUIRED; the ungated sibling send_file had already landed, so resend only the rejected text
 - [chain routing: in_reply_to alone routes to the inbound's sender](../learnings/1796848742286-chain-routing-in-reply-to-alone-routes-to-the-inbo.md) — #14964 (12-09): rolling a peer's [Fix Report] upstream needs explicit to="parent" alongside in_reply_to, else it goes back to the peer
+- [Critique-gate thresholds, edit counting, and credential reality — current truth](../learnings/1797408528691-critique-gate-thresholds-current-truth.md) — the chain-routing gate yields after 3 per-session denials (no escalation); a linked send resets the count
 - _Catalog: [[wiki/index.md]]_

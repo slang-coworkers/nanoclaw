@@ -3,6 +3,7 @@ title: "[approver/procedure] Short-circuit Devin on a Step-1 data-only clause FA
 type: learning
 topic: review-approval
 source: learnings/1788880115462-approver-procedure-short-circuit-devin-on-a-step-1.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/procedure] Short-circuit Devin on a Step-1 data-only clause FAIL

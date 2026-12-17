@@ -3,6 +3,7 @@ title: "codex critique-gate tracks FRESH-call verdicts, not codex-reply re-verif
 type: learning
 topic: agent-ops
 source: learnings/1782439747524-codex-critique-gate-tracks-fresh-call-verdicts-not.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex critique-gate tracks FRESH-call verdicts, not codex-reply re-verifications

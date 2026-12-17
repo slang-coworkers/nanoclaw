@@ -3,6 +3,7 @@ title: "[approver/challenger-align] producer leaving IR requirement-value null h
 type: learning
 topic: review-approval
 source: learnings/1787989733576-approver-challenger-align-producer-leaving-ir-requ.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-align] producer leaving IR requirement-value null hits unguarded emit consumer

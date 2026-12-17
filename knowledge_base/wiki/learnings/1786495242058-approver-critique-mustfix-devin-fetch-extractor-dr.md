@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Devin fetch extractor drops the flag count; 
 type: learning
 topic: review-approval
 source: learnings/1786495242058-approver-critique-mustfix-devin-fetch-extractor-dr.md
+superseded_by: 1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-
 ---
 
 # [approver/critique-mustfix] Devin fetch extractor drops the flag count; empty "## Flags" ≠ zero flags

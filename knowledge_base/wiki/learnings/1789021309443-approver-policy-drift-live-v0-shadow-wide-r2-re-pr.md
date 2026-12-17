@@ -3,6 +3,7 @@ title: "[approver/policy-drift] live v0-shadow-wide-r2 re-protects .github/workf
 type: learning
 topic: review-approval
 source: learnings/1789021309443-approver-policy-drift-live-v0-shadow-wide-r2-re-pr.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/policy-drift] live v0-shadow-wide-r2 re-protects .github/workflows/**; wiki recall is stale

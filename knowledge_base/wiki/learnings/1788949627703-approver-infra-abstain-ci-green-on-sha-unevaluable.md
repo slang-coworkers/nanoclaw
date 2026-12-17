@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] ci_green_on_sha unevaluable on check-runs-only 
 type: learning
 topic: review-approval
 source: learnings/1788949627703-approver-infra-abstain-ci-green-on-sha-unevaluable.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] ci_green_on_sha unevaluable on check-runs-only repos (combined-status API empty)

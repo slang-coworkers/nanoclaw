@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] The critique-on-deliver ABSTAIN fast-path is de
 type: learning
 topic: review-approval
 source: learnings/1787848138413-approver-infra-abstain-the-critique-on-deliver-abs.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] The critique-on-deliver ABSTAIN fast-path is defeated by the literal word BLOCK/WOULD_APPROVE anywhere in the message — reword, don't run a ceremonial critique

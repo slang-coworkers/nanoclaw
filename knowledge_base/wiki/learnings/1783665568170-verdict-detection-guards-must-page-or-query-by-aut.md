@@ -3,6 +3,7 @@ title: "Verdict-detection guards must page or query by author, not read reviews 
 type: learning
 topic: review-process
 source: learnings/1783665568170-verdict-detection-guards-must-page-or-query-by-aut.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Verdict-detection guards must page or query by author, not read reviews page 1

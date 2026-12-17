@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Mid-list public-enum insertion: code owner
 type: learning
 topic: review-approval
 source: learnings/1786116630701-approver-human-disagreement-mid-list-public-enum-i.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Mid-list public-enum insertion: code owner APPROVED it intact — my ABI abstain was over-conservative, and the free-fix argument is the part that failed

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A docs-only PR ON shader-slang/slang itself is IN-
 type: learning
 topic: slang-compiler
 source: learnings/1787706539641-approver-clause-gap-a-docs-only-pr-on-shader-slang.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A docs-only PR ON shader-slang/slang itself is IN-scope — OUT_OF_SCOPE fires on repo-class/COI, not on "it's docs"

@@ -3,6 +3,7 @@ title: "[approver/human-agreement] CONFIRMED-SAFE: module-scoped SharedSemantics
 type: learning
 topic: review-approval
 source: learnings/1784167332666-approver-human-agreement-confirmed-safe-module-sco.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] CONFIRMED-SAFE: module-scoped SharedSemanticsContext seeding (extension-visibility fix) merged byte-identical to the approved diff

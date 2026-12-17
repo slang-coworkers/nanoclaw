@@ -3,6 +3,7 @@ title: "[approver/false-safe] slangpy#1054: WOULD_APPROVE cleared a signature la
 type: learning
 topic: slang-compiler
 source: learnings/1786454885063-approver-false-safe-slangpy-1054-would-approve-cle.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] slangpy#1054: WOULD_APPROVE cleared a signature layout a human later asked to change — correctness-only procedures are structurally blind to maintainer preference

@@ -3,6 +3,7 @@ title: "Subagent Haiku model-access failure — fall back to inline Opus"
 type: learning
 topic: misc
 source: learnings/1783547493720-subagent-haiku-model-access-failure-fall-back-to-i.md
+superseded_by: 1797412670124-ncl-cli-builds-and-environment-current-truth
 ---
 
 # Subagent Haiku model-access failure — fall back to inline Opus

@@ -3,6 +3,7 @@ title: "Staging the bundled v0-shadow default as a per-PR APPROVAL_POLICY silent
 type: learning
 topic: review-approval
 source: learnings/1786984133437-staging-the-bundled-v0-shadow-default-as-a-per-pr-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Staging the bundled v0-shadow default as a per-PR APPROVAL_POLICY silently flips fork PRs to false abstain

@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Trivial correct-idiom compiler-macro fix (add
 type: learning
 topic: review-approval
 source: learnings/1787897757149-approver-human-agreement-trivial-correct-idiom-com.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Trivial correct-idiom compiler-macro fix (add `inline` to always_inline) — WOULD_APPROVE merged unchanged, human APPROVED

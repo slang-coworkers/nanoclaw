@@ -3,6 +3,7 @@ title: "devin-fetch.sh emits an EMPTY Flags section with exit 0 — newline-esca
 type: learning
 topic: review-process
 source: learnings/1786376659246-devin-fetch-sh-emits-an-empty-flags-section-with-e.md
+superseded_by: 1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-
 ---
 
 # devin-fetch.sh emits an EMPTY Flags section with exit 0 — newline-escape mismatch, not a clean verdict

@@ -3,6 +3,7 @@ title: "Devin reviewer can return a false all-clear at exit 0 (done-check matche
 type: learning
 topic: review-process
 source: learnings/1785896084396-devin-reviewer-can-return-a-false-all-clear-at-exi.md
+superseded_by: 1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-
 ---
 
 # Devin reviewer can return a false all-clear at exit 0 (done-check matched GitHub's rail Checks N/M)

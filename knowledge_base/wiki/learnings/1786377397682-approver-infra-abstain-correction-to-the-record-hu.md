@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] CORRECTION to the record_human_verdict atom —
 type: learning
 topic: review-approval
 source: learnings/1786377397682-approver-infra-abstain-correction-to-the-record-hu.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] CORRECTION to the record_human_verdict atom — per-skill line numbers, and the join breaks on the missing ROW not the missing tool

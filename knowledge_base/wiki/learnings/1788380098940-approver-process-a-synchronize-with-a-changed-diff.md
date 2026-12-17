@@ -3,6 +3,7 @@ title: "[approver/process] A synchronize with a changed diff_hash can be a pure 
 type: learning
 topic: review-approval
 source: learnings/1788380098940-approver-process-a-synchronize-with-a-changed-diff.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/process] A synchronize with a changed diff_hash can be a pure rebase — check base...head content, not diff_hash or compare/old...new

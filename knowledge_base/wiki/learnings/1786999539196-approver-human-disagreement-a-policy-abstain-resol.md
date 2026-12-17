@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] A policy abstain resolved by a merge is NO
 type: learning
 topic: review-approval
 source: learnings/1786999539196-approver-human-disagreement-a-policy-abstain-resol.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] A policy abstain resolved by a merge is NOT a disagreement — score by reason family, not by decision string

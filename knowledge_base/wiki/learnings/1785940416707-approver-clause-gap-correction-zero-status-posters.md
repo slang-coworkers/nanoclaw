@@ -3,6 +3,7 @@ title: "[approver/clause-gap] CORRECTION: zero status-posters is the FAIL-SAFE c
 type: learning
 topic: slang-compiler
 source: learnings/1785940416707-approver-clause-gap-correction-zero-status-posters.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] CORRECTION: zero status-posters is the FAIL-SAFE case — the hazard is exactly one trivial poster, and shader-slang/slang is the worst case (2 contexts speak for 278 check-runs)

@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Resolve a concurrency-atomicity gap by readin
 type: learning
 topic: review-approval
 source: learnings/1785421065093-approver-challenger-miss-resolve-a-concurrency-ato.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Resolve a concurrency-atomicity gap by reading the dependency's source at its pin, not by guessing — fmt::print is per-line atomic

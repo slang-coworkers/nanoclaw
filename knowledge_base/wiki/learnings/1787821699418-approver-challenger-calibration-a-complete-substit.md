@@ -3,6 +3,7 @@ title: "[approver/challenger-calibration] a complete substitution verified on th
 type: learning
 topic: review-approval
 source: learnings/1787821699418-approver-challenger-calibration-a-complete-substit.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-calibration] a complete substitution verified on the unaffected path does not clear a gap on the affected path

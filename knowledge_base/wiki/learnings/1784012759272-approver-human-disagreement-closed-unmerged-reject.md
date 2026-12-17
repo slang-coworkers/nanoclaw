@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] closed-unmerged ≠ rejection — check fo
 type: learning
 topic: review-approval
 source: learnings/1784012759272-approver-human-disagreement-closed-unmerged-reject.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] closed-unmerged ≠ rejection — check for a supersede/fold-into-open-PR before mapping the merge outcome to a human verdict

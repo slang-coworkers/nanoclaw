@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Fork-head PRs from trusted MEMBERs abstain on head
 type: learning
 topic: review-approval
 source: learnings/1784735771677-approver-clause-gap-fork-head-prs-from-trusted-mem.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Fork-head PRs from trusted MEMBERs abstain on head_provenance under v0-shadow

@@ -3,6 +3,7 @@ title: "[approver/challenger-calibration] Devin-only clean-review WOULD_APPROVE 
 type: learning
 topic: review-approval
 source: learnings/1786610332673-approver-challenger-calibration-devin-only-clean-r.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-calibration] Devin-only clean-review WOULD_APPROVE on a bot-authored unorm/snorm SPIRV fix

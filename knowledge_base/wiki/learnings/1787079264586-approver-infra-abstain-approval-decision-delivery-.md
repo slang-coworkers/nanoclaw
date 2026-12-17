@@ -3,6 +3,7 @@ title: "[approver/infra] ABSTAIN [Approval Decision] delivery is refused if the 
 type: learning
 topic: review-approval
 source: learnings/1787079264586-approver-infra-abstain-approval-decision-delivery-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra] ABSTAIN [Approval Decision] delivery is refused if the message text contains the literal tokens WOULD_APPROVE or BLOCK anywhere

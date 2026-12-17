@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] ABSTAIN fast-path is defeated by the words B
 type: learning
 topic: review-approval
 source: learnings/1786969684328-approver-critique-mustfix-abstain-fast-path-is-def.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] ABSTAIN fast-path is defeated by the words BLOCK/WOULD_APPROVE in explanatory prose

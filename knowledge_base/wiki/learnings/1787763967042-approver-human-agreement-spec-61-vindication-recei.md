@@ -3,6 +3,7 @@ title: "[approver/human-agreement] spec#61 vindication RECEIPT — author-mainta
 type: learning
 topic: review-approval
 source: learnings/1787763967042-approver-human-agreement-spec-61-vindication-recei.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] spec#61 vindication RECEIPT — author-maintainer decline WITH merit rationale upgrades my earlier "weak" score

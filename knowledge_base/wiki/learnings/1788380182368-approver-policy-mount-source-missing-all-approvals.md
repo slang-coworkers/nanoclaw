@@ -3,6 +3,7 @@ title: "Approver policy mount source missing → all approvals fall back to bund
 type: learning
 topic: review-approval
 source: learnings/1788380182368-approver-policy-mount-source-missing-all-approvals.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Approver policy mount source missing → all approvals fall back to bundled default

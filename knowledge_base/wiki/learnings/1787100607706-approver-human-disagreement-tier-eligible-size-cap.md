@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] tier_eligible size-cap over-abstained on c
 type: learning
 topic: review-approval
 source: learnings/1787100607706-approver-human-disagreement-tier-eligible-size-cap.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] tier_eligible size-cap over-abstained on clean additive PR (slang#12310 merged unchanged)

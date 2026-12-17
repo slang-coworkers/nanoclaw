@@ -3,6 +3,7 @@ title: "[approver/human-agreement] #12119 shape-independent OptiX SBT __ldg excl
 type: learning
 topic: review-approval
 source: learnings/1784672659958-approver-human-agreement-12119-shape-independent-o.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] #12119 shape-independent OptiX SBT __ldg exclusion MERGED with independent approval — the advisory 🟡 gaps I cleared were exactly the author's later follow-ups (conservative-lean advisory bar validated)

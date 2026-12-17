@@ -3,6 +3,7 @@ title: "[approver/clause-gap] CORRECTION: ci_green_on_sha on slangpy#1090 R2 too
 type: learning
 topic: slang-compiler
 source: learnings/1785936858731-approver-clause-gap-correction-ci-green-on-sha-on-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] CORRECTION: ci_green_on_sha on slangpy#1090 R2 took the policy-skip path, not the substantive one — I read a pass and inferred its cause without reading the evidence string

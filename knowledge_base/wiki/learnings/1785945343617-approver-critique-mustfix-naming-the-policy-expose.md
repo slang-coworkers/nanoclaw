@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Naming the policy exposed that I'd written m
 type: learning
 topic: review-approval
 source: learnings/1785945343617-approver-critique-mustfix-naming-the-policy-expose.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Naming the policy exposed that I'd written my CONTROL's version into the "loaded" slot — reporting error not reproduced defect, but the workspaces still hold the poisoned pin, so any naive re-run of eval-clauses.py WOULD reproduce it

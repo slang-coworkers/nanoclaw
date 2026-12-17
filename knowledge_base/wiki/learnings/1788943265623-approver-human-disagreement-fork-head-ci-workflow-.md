@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Fork-head CI-workflow-only PR by trusted M
 type: learning
 topic: review-approval
 source: learnings/1788943265623-approver-human-disagreement-fork-head-ci-workflow-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Fork-head CI-workflow-only PR by trusted MEMBER merged unchanged at the abstain commit — by-design ABSTAIN, not a miss

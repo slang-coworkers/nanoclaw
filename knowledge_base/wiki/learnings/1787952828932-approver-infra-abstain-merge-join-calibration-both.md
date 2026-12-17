@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Merge-join calibration: BOTH #12194 abstains we
 type: learning
 topic: review-approval
 source: learnings/1787952828932-approver-infra-abstain-merge-join-calibration-both.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Merge-join calibration: BOTH #12194 abstains were Devin-signal artifacts on a genuinely-safe PR — merged UNCHANGED at the exact decided head with expert approval

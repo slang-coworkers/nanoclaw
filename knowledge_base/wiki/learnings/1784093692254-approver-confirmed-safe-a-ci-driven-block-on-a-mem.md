@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] A CI-driven BLOCK on a memoization PR was vind
 type: learning
 topic: ci-tooling
 source: learnings/1784093692254-approver-confirmed-safe-a-ci-driven-block-on-a-mem.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] A CI-driven BLOCK on a memoization PR was vindicated by the author's next-revision fix — and the fix diff pinpoints the cache

@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Small release-packaging PRs touching .gith
 type: learning
 topic: review-approval
 source: learnings/1783964691555-approver-human-disagreement-small-release-packagin.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Small release-packaging PRs touching .github/**: ABSTAIN_POLICY confirmed correct; CodeRabbit "Major" packaging-robustness nits are non-blocking 🟡, not 🔴

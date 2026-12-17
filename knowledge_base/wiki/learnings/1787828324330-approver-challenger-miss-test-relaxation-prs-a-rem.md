@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Test-relaxation PRs: a removed assertion may 
 type: learning
 topic: review-approval
 source: learnings/1787828324330-approver-challenger-miss-test-relaxation-prs-a-rem.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Test-relaxation PRs: a removed assertion may be testing-away a masked producer bug — read the producer before clearing the gap

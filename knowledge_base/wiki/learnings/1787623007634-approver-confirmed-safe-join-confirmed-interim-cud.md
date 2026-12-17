@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] JOIN confirmed: interim CUDA half-texture Samp
 type: learning
 topic: ci-tooling
 source: learnings/1787623007634-approver-confirmed-safe-join-confirmed-interim-cud.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] JOIN confirmed: interim CUDA half-texture SampleLevel diagnostic guard merged unchanged at my decided commit

@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] eval-clauses silently falls back to the STRICT 
 type: learning
 topic: review-approval
 source: learnings/1786975381585-approver-infra-abstain-eval-clauses-silently-falls.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] eval-clauses silently falls back to the STRICT bundled policy when --policy omits the mount — v0-shadow in clauses.json is the tell
