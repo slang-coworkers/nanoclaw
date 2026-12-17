@@ -6,15 +6,42 @@ For architectural context — spines, workflows, overlays, traits, bindings (the
 
 | Branch | Scope | Total merged |
 |---|---|---:|
-| `nv-main` | Host process, composer, base spines/workflows, CI | 993 |
-| `nv-dashboard` | Pixel Office dashboard (standalone) | 341 |
-| `nv-slang` | slang project spine, skills, workflows | 257 |
-| `nv-slangpy` | slangpy project spine, skills, workflows | 155 |
-| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 130 |
+| `nv-main` | Host process, composer, base spines/workflows, CI | 1002 |
+| `nv-dashboard` | Pixel Office dashboard (standalone) | 342 |
+| `nv-slang` | slang project spine, skills, workflows | 260 |
+| `nv-slangpy` | slangpy project spine, skills, workflows | 156 |
+| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 131 |
 
 Cap: ≤10 bullets per branch per day; on busy days, related PRs are grouped or remaining ones are summarized as a tail line. Entry shape: `**#NNN** title`. Today's section uses richer bullets with one-line context per PR. Dates in Asia/Kolkata (IST), newest first.
 
 <!-- BEGIN AUTO -->
+
+## 📅 2026-12-17
+
+### nv-main (9 PRs)
+- **#2841** `OneCLI model rules: delete the rules of deleted agents`
+- **#2843** `Add reviewer-ac eval pipeline with Reviewer C`
+- **#2845** `feat: ask the decision model about stand-downs when work goes to an issue (shadow)`
+- **#2846** `Eval reset: move runner runs aside`
+- **#2848** `Ask the stand-down question as three choices: stand_down, limit, go_ahead`
+- **#2850** `Decision models: open-weights model on the NVIDIA inference API; none for eval sandboxes`
+- **#2851** `Eval sandbox: a trial uses only its own answer directory`
+- **#2852** `Eval runner: a budget refusal waits for running trials`
+- **#2853** `OpenCode: declare each model's price in the config`
+
+### nv-dashboard (1 PRs)
+- **#2834** `Sync nv-dashboard with upstream/main`
+
+### nv-slang (3 PRs)
+- **#2835** `Sync nv-slang with upstream/main`
+- **#2842** `Apply clarity patch mode on --base`
+- **#2847** `Ask the decision model why an unexplained CI check failed (shadow)`
+
+### nv-slangpy (1 PRs)
+- **#2836** `Sync nv-slangpy with upstream/main`
+
+### nv-nanoclaw (1 PRs)
+- **#2837** `Sync nv-nanoclaw with upstream/main`
 
 ## 📅 2026-12-16
 
