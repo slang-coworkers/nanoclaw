@@ -96,9 +96,10 @@ python3 /home/node/.claude/skills/eval-runner/scripts/eval_run.py \
   whose numbers you intend to compare.
 - `--variant <label>` names what is under test (a prompt, a skill version). Use `baseline`
   for the reference job and a short slug for the change.
-- The budget counts every repeat. The runner stops dispatching, marks the remaining trials
-  `skipped` and exits 2 when the cap would be passed; a stopped job is reported as stopped,
-  not as a score.
+- The budget counts every repeat. While trials run, a dispatch that would pass the cap
+  waits for one of them to end. When none runs and the cap would still be passed, the
+  runner marks the remaining trials `skipped` and exits 2; a stopped job is reported as
+  stopped, not as a score.
 - The job runs for hours. Run it in the foreground of one turn when the trial count is
   small; otherwise schedule it as a one-shot task of this group with `ncl tasks create
 --process-after <now>` whose prompt is this skill with the arguments, so the run has a
