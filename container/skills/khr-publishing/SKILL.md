@@ -39,12 +39,25 @@ python3 /app/skills/khr-publishing/scripts/reply.py rejections --queue /workspac
 
 ### The scheduled reply task
 
-The group's recurring task sends `KHR_REPLIES rejections` every minute. Its script gate, `scripts/reply_gate.py`, runs first and wakes the agent only when there is work, so a quiet minute costs no model call. It wakes the agent when:
+The group's recurring task sends `KHR_REPLIES rejections` every minute. Its script gate, `scripts/reply_gate.py`, runs first, so a quiet minute costs no model call. There is work when:
 
 - `publishEnabled` is true in the manifest (when it is false, `reply.py` only verifies), and
 - the reply queue holds a request file, or a status note must move forward (`status_note.due`, the same test that `reply.py` applies).
 
-For the same work it wakes the agent again only after 10 minutes (`--repeat-after`), so a request that GitLab keeps answering with a 429 or a 5xx does not wake the agent every minute. New work wakes it at once. The gate writes only its own state file (`/workspace/agent/reply-gate.json`) and adds no data to the prompt. A manifest that it cannot read is a script failure: the scheduler backs off and, after eight failures, pauses the series.
+For the same work the gate acts again only after 10 minutes (`--repeat-after`), so a request that GitLab keeps answering with a 429 or a 5xx is not tried every minute. New work is acted on at once. The gate writes its own state file (`/workspace/agent/reply-gate.json`) and adds no data to the prompt.
+
+What the gate does with work depends on one choice, made per install:
+
+| Gate | What runs `reply.py` | Use when |
+|---|---|---|
+| `reply_gate.py` (default) | The agent's turn: the gate answers `{"wakeAgent": true}`. | The gateway holds reply writes (note `POST`, status note `PUT`) for a human approval. A turn can wait as long as `publish.py` waits for a write (900 s). |
+| `reply_gate.py --send` | The gate itself, `reply.py rejections --queue /workspace/agent/replies --execute`; it answers `{"wakeAgent": false}`. | Reply writes need no approval. |
+
+Why `--send` exists: after a woken turn, the runner holds the finished query open for 300 s before it takes the next task of the series. A reply queued in that time waits up to five minutes, and an acknowledgement whose job finishes in that time is skipped, because it never follows the answer. With `--send` there is no turn and no held query, so a reply waits at most one minute.
+
+With `--send`, the run has 25 s (`--deadline`), inside the scheduler's 30 s budget for a script. A run that is not done by then is stopped; the next run continues, and nothing is posted twice (journal and on-thread markers). That is why `--send` is not for approval holds: a hold longer than the deadline stops the run. Each run's full `KHR_REPLY` result, or why it failed, is appended to `/workspace/agent/reply-gate-runs.jsonl` (`--runs-log`), because no agent turn keeps it in the task's run log. A one-line summary goes to the container log (`reply gate: …`).
+
+A manifest that the gate cannot read is a script failure, and so, with `--send`, is a run that `reply.py` refuses, that gives no result or that passes its deadline. A failed send forgets what it ran for, so the scheduler sets the retry: it backs off (2, 4, 8 … 60 minutes) and, after eight failed runs in a row, pauses the series and says so in the run log.
 
 Create the task once, with the host `ncl` (the group id from `ncl groups list`):
 
@@ -54,7 +67,9 @@ ncl tasks create --group <khr-publisher group id> --name khr-replies \
   --script 'exec python3 /app/skills/khr-publishing/scripts/reply_gate.py'
 ```
 
-`ncl tasks pause` stops it (for a rollback) and `ncl tasks resume` starts it again. `ncl tasks get` shows `gated_runs` (quiet minutes) and `woke_runs`.
+For `--send`, end the script with ` --send`. To change the gate of an existing task, use `ncl tasks update` with the new `--script`.
+
+`ncl tasks pause` stops it (for a rollback) and `ncl tasks resume` starts it again. `ncl tasks get` shows `gated_runs` (quiet minutes) and `woke_runs`. With `--send`, every successful run is a `gated_run`, also one that sent replies, and `woke_runs` stays 0.
 
 - `publish.py reply` takes a reply package (`package_job.py --reply`): an outcome of `rejected`, `blocked`, `no-change` or `complete-with-incidents`, its note target and `note.md`, and no bundles. It checks the note as for a publish (finish template, ASD-STE100, private in-scope target), then posts it once with the source bot's marker for the outcome (`<!-- khrbot:<kind>:<source key> -->`, below) and marks the request's to-do done. It prints `KHR_PUBLISH={...}` with `status` `verified`, `replied` or `refused`.
 - `reply.py owed` posts the replies the source bot still owed at cutover: the `pendingReplies` of the validated `khr-handover/1` manifest, for this account only. Each is a fixed ASD-STE100 template chosen by the reply kind. Each reply ends with the source's own marker, so a reply the source did post is never posted again. A reply to an MR discussion goes into that discussion. An owed `ack` is a status edit that the source did not deliver: the publisher takes over that status note (the request's `replyNoteId`) and edits it to the request's state (`done` → `complete`, `failed`, `rejected`; a job still open at cutover stopped, so `failed`). An `ack` for an open request also gets a reply that says the job stopped, with the source's terminal `failed` marker for that job.
@@ -68,7 +83,7 @@ ncl tasks create --group <khr-publisher group id> --name khr-replies \
     | `emoji` | One "eyes" award on the request's own note (`POST …/notes/<note>/award_emoji`, `name` `eyes`). The award list is read first: an "eyes" this account already gave, or a `409`, counts as done. No status note. |
     | `note+emoji` | Both: the status note, then the award. |
 
-    Any other value refuses the run. Either form marks the request's to-do done. An acknowledgement is never an answer: the job's own reply follows. One whose request already has its final reply (a publish or a reply package, journaled as `final` in `publish-log.jsonl`) is `skipped`. Latency is the interval of the scheduled `KHR_REPLIES rejections` task.
+    Any other value refuses the run. Either form marks the request's to-do done. An acknowledgement is never an answer: the job's own reply follows. One whose request already has its final reply (a publish or a reply package, journaled as `final` in `publish-log.jsonl`) is `skipped`. Latency is the interval of the scheduled `KHR_REPLIES rejections` task (one minute) with `--send`; without it, a reply can also wait out the runner's 300 s hold after a woken turn.
   - A request whose job the worker started (reason `running`, queued by intake when `prepare_job.py` wrote `targets.json`) moves its status note to `running`.
   - A request whose job intake gave up on (reason `stalled`: no progress after its resume lines, see khr-intake "Stalled jobs") gets the job's one **failure reply**: the source bot's header (`khrbot job `<short id>` failed before completion:`), a fixed ASD-STE100 sentence that says the job stopped and how to try again, and the source's terminal marker `<!-- khrbot:failed:<source key> -->`. It is posted like a job reply (in the MR discussion for an MR request) and journaled as `final`, so the status note moves to `failed`. If the request already has its final reply, or a reply with that marker is on the thread, nothing more is posted; for a late finish of the same job, a publish is refused and a reply package posts nothing, because the request is already answered.
 - **The status note** (`scripts/status_note.py`) is the source bot's acknowledgement, byte for byte, so its users see no change at cutover:
