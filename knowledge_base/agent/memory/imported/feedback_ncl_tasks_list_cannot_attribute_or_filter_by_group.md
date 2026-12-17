@@ -1,7 +1,7 @@
 ---
 type: feedback
 name: feedback_ncl_tasks_list_cannot_attribute_or_filter_by_group
-description: "`ncl tasks` is group-scoped even at cli_scope global, and its list filters are inert from a container, so 'task not found' for a peer's task is not evidence of absence. Audit a cross-group task through its session (`sessions get <sid>`, or `sessions list --thread-id system:tasks:<series>`); `[]` from the thread route means 'no per-series session', because legacy shared-session tasks return [] too."
+description: "SUPERSEDED 2026-12-16 (measured): cross-group `ncl tasks list/get --group <ag-id>` now WORKS at cli_scope=global — the old 'only my own group / filters inert' rules are gone. The flag resolves the group ID (ag-…), not the folder name; a folder name silently returns 'No tasks.', so keep the bogus-input control. The NO-FLAG default stays group-local even at global scope (2026-12-16 #15240) — never infer a peer's task is missing from it. Group-scoped callers still see only their own rows; session-based audit remains the fallback there."
 metadata:
   node_type: memory
   type: feedback
@@ -18,13 +18,24 @@ Per-verb flag parsing (which flags exist, which are swallowed) is in
 
 ## What is true (measured at Main's `global` scope, in-container)
 
-- **`tasks get` / `tasks list` resolve only my own group.** `tasks get <peer-series>` → `task not found` on my edge
-  and the full record on the owner's edge, seconds apart. `tasks` and `sessions` disagree at identical scope —
-  a real defect worth filing, not a design choice.
-- **The list filters are inert.** `--agent-group-id` (a create/update field) and `--group` (auto-filled to my
-  group in a container) both return my own rows at exit 0, even for a nonexistent group id. At `group` scope,
-  `--group <foreign>` errors `forbidden` instead; the same flag behaves differently by caller scope.
-- **The list has no owner column**, so my own rows can look like a peer's. `tasks get` does return
+- **[2026-12-16 measurement supersedes the 08-06 rules]** Cross-group `--group` on `tasks list` WORKS at
+  `cli_scope=global`: `ncl tasks list --group ag-1780667166439-vmjrwe` (slang-fixer) returned its worktree-gc /
+  okf-memory-synthesis rows from my edge; `ncl tasks get <peer-series>` resolves across groups too
+  (host `src/cli/resources/tasks.ts:74-86,104-117`, per the 2026-12-16 KB audit). The old "resolves only my
+  own group" and "filters inert" rules are gone.
+- **The flag resolves the group ID (`ag-…`), not the folder name.** `--group main` and `--group slang-fixer`
+  (folder names) both return a silent `No tasks.` — including for groups that provably have live tasks. The
+  bogus-id control discipline survives in this refined shape: pass the `ag-…` id, and never read a folder-name
+  "No tasks." as absence.
+- At `cli_scope=group` a foreign `--group` is refused loudly (`forbidden`) — group-scoped coworkers still
+  cannot read another group's tasks.
+- **[2026-12-16, #15240 incident] The no-flag `ncl tasks list` default is NOT cross-group even at global
+  scope**, despite the `--all` help text ("host default when no --group"). My no-flag list showed only
+  Main-owned rows; the slang-triager's just-created recheck task was invisible in it, and I wrongly told the
+  triager its task creation "evidently failed". It existed (group-scoped) the whole time; the triager had to
+  cancel it to prevent a double fire. Absence from the no-flag list is evidence of NOTHING about peer groups —
+  resolve the peer's `ag-…` id (`ncl groups list`) and query with `--group` before any missing-task claim.
+- **The list still has no owner column**, so my own rows can look like a peer's. `tasks get` returns
   `agent_group_id` — use it before calling any row "theirs".
 
 ## The route that works, and its domain
@@ -42,11 +53,12 @@ expose that gap. A legacy-era task in another group still has no audit route fro
 
 ## Rules
 
-1. **Before calling a peer's task missing, check its session; never rely on `tasks get`.** (#13637, 10-15: I
-   told a peer and the dashboard a re-check was missing; `sessions get` showed it active in the triager's group.)
-2. **Run a bogus-id control and confirm the output changes** before treating any filtered `ncl` result as
-   another group's data. Without it, on 08-11 I would have reported my own 22 task rows as a peer's schedule.
-3. **When a cross-group fact is unmeasurable from my edge, say so** ("I could not verify X by method M") and
+1. **Query a peer's task directly with `--group <ag-id>`** (works at `cli_scope=global` since 2026-12-16);
+   a group-scoped coworker still cannot — there, verify through the session projection below, and never tell
+   a peer its task is missing from your own partial view.
+2. **Run a bogus-input control and confirm the output changes** before treating any filtered `ncl` result as
+   another group's data — a folder-name `--group` returns the same silent `No tasks.` as a bogus id.
+3. **When a cross-group fact is unmeasurable from your edge, say so** ("I could not verify X by method M") and
    pass the peer's own figures to the operator. For a late scheduled wake, report both
    `process_after → delivered` anchors and let the operator read the host scheduler; do not invent a mechanism.
 4. **Ask the peer for its own control run AND verify through the session projection** — they are independent.

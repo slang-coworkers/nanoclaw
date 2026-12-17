@@ -66,7 +66,7 @@ I checked #14369 live: unassigned, 0 comments, no coworker session on its thread
 **11-05 23:37Z** — #14365 head moved to **3369e5a** (explain-diff r1 HTML received, probably review-round changes). Waiting for the fixer's [Fix Report] with the reviewer verdict.
 **11-05 23:36:56Z — READY.** pdeayton-nv flipped #14365 ready and requested review (pdeayton-nv + team `dev`) at head 3369e5a755.
 The `pr_ready_for_review` webhook arrived 23:38Z; NOT forwarded, because slang-pr-approver is paused. Queued in
-[approver-pause-queue](../../data/approver-pause-queue.md). Operator told once. The slang-reviewer peer pass was still pending.
+[approver-pause-queue](../../data/archive/approver-pause-queue.md). Operator told once. The slang-reviewer peer pass was still pending.
 
 **11-05 23:44Z — [Fix Report]: APPROVED.** pdeayton-nv ready-flipped #14365 at 23:36:56Z and APPROVED head **3369e5a75** at 23:39:40Z
 (review 5793684312; I checked it live: approval on current head; mergeStateStatus BEHIND, reviewDecision empty). slang-reviewer R1 gave
@@ -94,3 +94,5 @@ coworker session on its thread. NOT dispatched (FILED-ONLY). Fixing option B nee
 **11-06 18:42:32Z — MERGED (TERMINAL).** pdeayton-nv merged #14365 → **df8b1d354**; #14333 closed `completed` 18:42:33Z (I checked
 both live). The fixer cleaned up the worktree and sentinel. Follow-ups #14367/#14368/#14369/#14373/#14374 stay open and FILED-ONLY.
 Their webhooks are not this chain's to dispatch unless someone asks.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

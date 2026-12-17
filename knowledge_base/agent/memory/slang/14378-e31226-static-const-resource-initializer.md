@@ -79,3 +79,8 @@ synchronize-moves-head hazard); #14379 merge/close; or a human comment on #14378
 - Disposition of the re-fired webhook: **no dispatch** (own Terminal filing with verification results;
   see filing policy). No fixer chain start — operator's call if #14478/#14399 stalls.
 Verify-before-believing note: all states read live via gh api 11-19 11:4xZ, not from the webhook payload.
+
+**12-16 03:51Z — #14399 CLOSED (chain fully complete).** Maintainer jhelferty-nv commented
+"It sounds like this has been fixed for a month. Closing." (comment 7758549124) and closed the issue
+(state + closed_at verified live via gh api). This is the human close the 11-20 close-suggestion
+was waiting for — no bot action needed, no dispatch.

@@ -52,7 +52,7 @@ New dated entries go **here**, one bullet each. Condensed 2026-11-09 (OKF fold):
   - Relayed at 09:54Z (in_reply_to=80): no prototype; one delta comment with an offer to measure.
 - **09:58Z** the fixer's delta (cmt 6655069001) offered to measure the compile-time cost. **Width correction:** on C++/CUDA the `float` NaN
   store wrote **8** bytes and the `double` inf store wrote 4. Earlier notes said "4 bytes" for both.
-- **11:18Z** `pr_ready_for_review` for #14322 was not forwarded, because slang-pr-approver is paused. Queued in `data/approver-pause-queue.md`.
+- **11:18Z** `pr_ready_for_review` for #14322 was not forwarded, because slang-pr-approver is paused. Queued in `data/archive/approver-pause-queue.md`.
 - **~15:50Z** skiminki-nv APPROVED (review 5787809163). **17:16Z #14322 MERGED** as 4a6758601. The issue stays open ("Part of");
   the fixer's note is 6664423322. #14276's HLSL CHECKs now conflict with master's `42.0L`.
 
@@ -126,3 +126,5 @@ Moved here from the chain record on 2026-11-11 (OKF fold, the record had regrown
 - **11-11 13:13Z** reported case confirmed fixed on master c66100b1e (fresh Release build): `.Store(0U,42.0L)` → DXC `rawBufferStore.f64`.
   Reply cmt 6796775607. #14276 body now "Part of #14458" (was "Fixes #14259"), still draft @ 860cc7501.
 - 11-25 12:00Z recheck (`recheck-14259-review-sta-a089`): **no change — case (c).** #14276 still OPEN draft @ 860cc7501 (no comments since 11-04, all bot); #14458 OPEN, zero comments; #14456 OPEN, only skiminki-nv's 11-11 12:33Z description edit (pre-cutoff, already recorded). No maintainer direction since 11-11 18:10Z → no dispatch, no GitHub post. #14276 added to the weekly undecided list as a parked carry-over (not on the 11-23 list). Next one-shot `recheck-14259-review-sta-b361` created for 12-09 12:00Z (final: case (c) there parks the chain on webhooks, no further timer).
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

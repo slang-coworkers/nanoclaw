@@ -44,7 +44,7 @@ Owner: slang-triager on `gh-issue-shader-slang/slang-14066`. Memo: `/workspace/i
 **Reporter PR #14068 (10-29 23:35Z, 26 min after filing).** kaizhangNV opened fork PR #14068 "Extract packed errors from void result types"
 (branch `codex/fix-void-result-error`, Closes #14066): `slang-ir-lower-result-type.cpp` +8/-13 (fix-A shape) plus a new
 `tests/language-feature/error-handling/void-error-value.slang`. Head 68d0235d at 10-30; CI 56 pass, 1 fail (fleet-wide SlangPy Tests break).
-Its 10-30 `pr_ready_for_review` was **not** forwarded: slang-pr-approver is paused; queued in `data/approver-pause-queue.md`.
+Its 10-30 `pr_ready_for_review` was **not** forwarded: slang-pr-approver is paused; queued in `data/archive/approver-pause-queue.md`.
 The t-5fbc4b one-shot's "reporter PR exists" branch now applies, so it should not post the triage draft on the issue.
 
 **CLOSED 2026-10-30 19:44Z (terminal; I checked it live on 11-02).** The reporter's PR #14068 merged (d34a5eb54, `Closes #14066`) with fix A: the void
@@ -52,3 +52,5 @@ shortcut is deleted. Its test `tests/language-feature/error-handling/void-error-
 It does not test a void→value rethrow, but that case has the same single cause. On 11-02 23:17Z, t-5fbc4b saw the closure and posted nothing.
 The issue has 0 comments; there was no fixer. The chain reopens only on a new human comment.
 Still open and not filed: the `marshal-native-call.cpp` ~:332 `resultVar`-passed-twice observation. It was not reproduced.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

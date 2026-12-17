@@ -24,4 +24,6 @@ PR fixes it. A triager would only restate the issue body, and a fixer would dupl
 Re-open routing only if a human asks the bot on #14286/#14287, or #14287 closes unmerged.
 
 **11-04 `pr_ready_for_review` (opened) on #14287** at head `a2f22ba4`: NOT forwarded — `slang-pr-approver` is
-paused; queued in `data/approver-pause-queue.md`. CI 57 pass / 0 fail at the event.
+paused; queued in `data/archive/approver-pause-queue.md`. CI 57 pass / 0 fail at the event.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

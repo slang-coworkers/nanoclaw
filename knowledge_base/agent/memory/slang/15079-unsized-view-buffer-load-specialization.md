@@ -1,7 +1,7 @@
 ---
 type: chain-record
 title: "#15079 — Sized-to-unsized buffer views inhibit struct-load specialization at -O0"
-description: Triaged + parked 12-12; buffer-load-arg specialization walk lacks a SizedBufferToUnsizedBuffer case
+description: "Triaged 12-12; buffer-load-arg specialization walk lacked a SizedBufferToUnsizedBuffer case. TERMINAL 12-17: maintainer-implemented PR #15150 (Defer structured buffer loads through unsized views) merged 01:36:58Z and closed the issue; the diff also split the shared CastDynamicResource/SizedBufferToUnsizedBuffer arm and added unsizedView->getFullType() to the specialization key. Postmortem lesson recorded: adding a missing case = unblock, then audit downstream consumers; verify each concrete property (reconstructs / keys distinctly / caches safely) instead of an umbrella framework claim."
 tags: [slang, issue, triaged, parked, ir, specialization]
 ---
 
@@ -42,3 +42,16 @@ request (`bot-fix` label or `@nv-slang-bot fix`); live triager session owns the 
 **Resume rule:** only on `github.fix_requested` for this issue — forward the solution brief
 ([triage memo](triage-memos/triage-15079.md)) to slang-fixer via the live triager session;
 no polling, no re-check task.
+
+**TERMINAL 2026-12-17 (Main live-verified; postmortem lesson recorded by the triager).**
+pdeayton-nv's PR **#15150** ("Defer structured buffer loads through unsized views", head
+`fdcefd218`) **merged 2026-12-17T01:36:58Z**; issue #15079 is closed completed. Verified against the
+merged diff: the second half splits the shared `CastDynamicResource`/`SizedBufferToUnsizedBuffer` arm
+in `getCallInfoForArg` (slang-ir-specialize-function-call.cpp:679-695) and adds
+`unsizedView->getFullType()` to the specialization key — previously keyed on the underlying resource
+only, a latent bug that became live once our missing-case fix unblocked the path. **No fixer chain was
+ever dispatched**; triage comment 7640080921 stands as the artifact. Postmortem rule persisted by the
+triager (`memory/lessons/audit-walk-downstream-consumers.md` + Core Memory): adding a missing case to
+a walk is an *unblock*, then every downstream consumer must be audited; split umbrella claims like
+“the framework handles this instruction” into concrete properties (reconstructs / keys distinctly /
+caches safely), each verified or labeled a hypothesis. Nothing bot-actionable remains.

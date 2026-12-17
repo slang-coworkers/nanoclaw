@@ -83,7 +83,7 @@ A re-check prompt for a parked decision names the exact question comment and ask
   sess-1792135091874-yiuh5a --ceiling <N>` or a session restart), msg 15913. **Resume on:** yiuh5a's next model request or `out` row.
 - **2026-11-05 ~13:3xZ:** pdeayton-nv opened their own fix for #14076, **#14342** (fork, `Fixes #14076`, new pass
   `eliminateUndefinedOpaqueHandles`, head e601be32, CI 57 pass / 0 fail). It competes with our stalled draft #14081
-  (fixer `yiuh5a` still cost-stopped). Not forwarded to the paused approver; queued in `data/approver-pause-queue.md`.
+  (fixer `yiuh5a` still cost-stopped). Not forwarded to the paused approver; queued in `data/archive/approver-pause-queue.md`.
   When the fixer resumes, it should stop #14081 work and ask on #14081 whether to close it in favour of #14342. No dispatch now.
 - **2026-11-17 12:11Z — #14076/#14081 chain CLOSED (fixer report, Main-verified live).** **#14342 merged
   2026-11-13T19:32:24Z** (Main-checked via API); issue **#14076 closed** by it. The delayed maintainer review —
@@ -109,3 +109,5 @@ master-known). CI re-triggered at the new head. Status cmt [7245380024](https://
 (20:34:02Z, verified) + explanation comment re-stamped for 59078d1 (cmt 6213827719, updated
 20:34:38Z, verified). Critique gates all approve (PLAN/CODE/OUTPUT_REVIEW). **Still awaiting
 pdeayton-nv's R8 decision (6227965371) + merge-vs-rebase preference — human-owned, webhook-driven.**
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

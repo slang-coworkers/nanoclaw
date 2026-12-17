@@ -7,6 +7,8 @@ title: Raw chain source material
 
 Verbatim coworker memos kept as `resource:` targets for chain records. The distilled state lives in the chain record; a memo here is never edited. A memo of 12 KB or more opens with `type: source` + `okf_synth: exempt` frontmatter, because splitting a verbatim source destroys it.
 
+- [triage-15188.md](triage-15188.md) — slang-triager memo for slang#15188 (`&local` of interface type → E30019; verified mechanism: unary `&` resolves via generic `operator&(__ref T)`, ResolveInvoke opens the existential arg, binds T to `main..d.This`, restores the arg expr but not the type binding; recommended: re-bind specialization for ref-mode params; related #14995, #14152), 2026-12-15
+
 - [triage-15095.md](triage-15095.md) — slang-triager memo for slang#15095 (raise Actions cache limit above 10 GB: usage 10.95 GB / 22 caches past quota, LRU eviction pressure + pricing/arithmetic verified, decision owner = org/billing outside bot authority; author closed it 12-14 — dissolved by per-key cap sizing; eviction-on-restore findings on record; chain record [15095](../15095-actions-cache-limit.md)), 2026-12-12
 
 - [triage-8792.md](triage-8792.md) — slang-triager memo for slang#8792 (UX: C++ exceptions to capture asserts in libslang.so; verified on master slang-signal.cpp:97-183 — default exceptions-enabled build ALREADY throws a catchable InternalError, non-throwing paths are the no-exceptions build + Windows system/debugbreak modes; proposal = jkwak-work's narrower `SLANG_ASSERT=throw-exception` env mode, nearly synonymous with today's default; P3/low, core/slang-signal), 2026-12-08

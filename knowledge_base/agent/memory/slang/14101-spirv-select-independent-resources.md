@@ -99,4 +99,6 @@ question by implementing it. No bot PR, no slang-fixer handoff, no bot comment. 
 not covered by #14358 (no ConstantBuffer). Bot stands down on both. **PR #14358 is a human PR: its webhooks need no
 dispatch unless they carry an @nv-slang-bot mention; the approvers are paused.** Re-open only on a human comment or a mention.
 
-**11-06 23:22Z: #14358 left draft.** tangent-vector flipped it ready at head `72a8a387` and requested review from dshreiner-nv and team dev. The `pr_ready_for_review` webhook was not forwarded, because slang-pr-approver is paused. It is queued in `data/approver-pause-queue.md`. Nothing for the bot to do.
+**11-06 23:22Z: #14358 left draft.** tangent-vector flipped it ready at head `72a8a387` and requested review from dshreiner-nv and team dev. The `pr_ready_for_review` webhook was not forwarded, because slang-pr-approver is paused. It is queued in `data/archive/approver-pause-queue.md`. Nothing for the bot to do.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

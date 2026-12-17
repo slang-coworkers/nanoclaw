@@ -111,7 +111,7 @@ pattern. Nothing more to file from this chain.
 `reproduced`, no assignee. The triager already announced the filing on the operator DM (row 510076, 12:35Z), so no
 Main post was made. A fixer chain for #14181 still needs the operator.
 **#14178 ready_for_review webhook 11-02 (synchronize, head eb8906fb; Orchestrator).** Not forwarded: slang-pr-approver is
-paused. Queued in `data/approver-pause-queue.md` with the triager's two gaps. jkwak-work APPROVED; CI 57 pass / 0 fail.
+paused. Queued in `data/archive/approver-pause-queue.md` with the triager's two gaps. jkwak-work APPROVED; CI 57 pass / 0 fail.
 **#14181 maintainer direction 11-03 15:07Z** ([comment](https://github.com/shader-slang/slang/issues/14181#issuecomment-6607371225), tangent-vector):
 *"I believe we never intended for existentials to be allowed to have an any-value size below 16. I would propose that we
 diagnose a warning when a declared any-value size is <16 and tell the user it will always be rounded up to at least 16
@@ -144,5 +144,7 @@ it is not to be posted. Remaining live threads belong to other records: slang-rh
 `fix/shader-object-from-type-layout-session` at 09:48:27Z, "Fixes #965": the memo's rec (a), a leading `ISession*` on
 `createShaderObjectFromTypeLayout` + inline two-arg overload (vtable change, source-compatible). It does not touch the
 `shader-object.cpp:714` `specializeType` device-session call. Review requested from jkwak-work, jvepsalainen-nv, skallweitNV.
-Not forwarded: slang-pr-approver is paused; queued in `data/approver-pause-queue.md`. rhi#965 stays maintainer-owned (no bot post).
+Not forwarded: slang-pr-approver is paused; queued in `data/archive/approver-pause-queue.md`. rhi#965 stays maintainer-owned (no bot post).
 
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

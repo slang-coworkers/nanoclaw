@@ -103,7 +103,7 @@ explanation ([raw r3](raw/pr14438-explanation-r3.html)) and the issue status com
 behind`. Still open: jkwak-work's confirmation of the `-E` exit -1 behavior. Next: human review / merge.
 
 **11-10 23:06Z — approver webhook NOT forwarded.** `pr_ready_for_review` (synchronize, head `5ec21e441`) reached Main;
-slang-pr-approver is `paused=1`, so it was queued in `data/approver-pause-queue.md` instead. CI at that point: 57 pass,
+slang-pr-approver is `paused=1`, so it was queued in `data/archive/approver-pause-queue.md` instead. CI at that point: 57 pass,
 1 pending, 0 fail. Later events for #14438 get only the `paused` check.
 
 **11-11 00:36Z — MERGED, TERMINAL.** jkwak-work merged #14438 as `9efe5f8ad` (head 5ec21e4). #14432 closed as completed
@@ -112,3 +112,5 @@ state. S1 is already filed as [#14439](14439-slangc-E-pass-through-exit-code.md)
 00:38Z report still lists S1 as unrouted; that line is stale, and no action is needed.
 
 **11-11 18:40Z.** The triager closed its side of the chain ([Triage Resolution]: fixed, nothing more posted, sentinel removed). Side finds #14439/#14440 are now sub-issues of umbrella [#14459](14459-remove-pass-through-mode-umbrella.md), which jhelferty-nv asked for on #14440. A sibling Main session handled that.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

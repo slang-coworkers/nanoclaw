@@ -131,7 +131,7 @@ there belongs to his process. Fixer kept the uncommitted grace-period work as wi
 
 1. #14976 merges on the maintainer's own review process (webhooks on it route MODE=pr-review-fix
    only on a real bot mention). Its 12-10 03:20Z `pr_ready_for_review` (opened) webhook was NOT
-   forwarded — slang-pr-approver paused=1 — and is queued in data/approver-pause-queue.md for
+   forwarded — slang-pr-approver paused=1 — and is queued in data/archive/approver-pause-queue.md for
    pinned re-dispatch on unpause (approver note 1 there: weigh whether an approval pass is wanted
    at all on a maintainer-driven replacement of our own PR).
 2. #14970 fires after the grace period — that chain starts from its own webhook then.
@@ -150,3 +150,5 @@ there belongs to his process. Fixer kept the uncommitted grace-period work as wi
 - Orch: sess-1796441424299-a7q0yl (main)
 - Triage: sess-1796441472478-95qay1 (slang-triager)
 - Fixer: sess-1796441821213-7i78w6 (slang-fixer)
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

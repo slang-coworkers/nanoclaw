@@ -57,7 +57,7 @@ description: Regression from #13615; triage resolved, bot draft PR #13966 (call-
   requires. **No re-chase is scheduled.** Reopen on "un-draft 13966", a human comment, or a maintainer marking it ready. On a yes:
   `ncl groups list` first (approvers are paused), then route through slang-triager (never message the fixer directly) to
   **merge** master (no rebase; 41+ behind) and then `gh pr ready`.
-- **2026-11-06:** tangent-vector opened follow-up #14361 (11-05 21:31Z, `-fhlsl-methods-mutating-by-default`, opt-in option replacing #14352's dormant `if (0)`); in the merge queue 11-06 00:02Z. Approver event not forwarded (approver paused); queued in `data/approver-pause-queue.md`. Maintainer-owned; nothing dispatched.
+- **2026-11-06:** tangent-vector opened follow-up #14361 (11-05 21:31Z, `-fhlsl-methods-mutating-by-default`, opt-in option replacing #14352's dormant `if (0)`); in the merge queue 11-06 00:02Z. Approver event not forwarded (approver paused); queued in `data/archive/approver-pause-queue.md`. Maintainer-owned; nothing dispatched.
 
 - **11-16 19:0xZ: close dispatched (bundle released).** The maintainer's daily report (09:50Z, 5th ask since 11-01) re-asked closing
   superseded #13966; the operator "go" bundle (11-06, supervisor operator_decisions[30]) was released per the 10-31
@@ -74,3 +74,5 @@ description: Regression from #13615; triage resolved, bot draft PR #13966 (call-
   path worked (no 401) — the 12:05Z app_not_connected report is superseded; its connection recovered. Sentinel removed, triager memory
   terminal, fixer notified (worktree wt-slang-13964 + branch cleanup). Chain CLOSED. No follow-up owed; the approver-pause-queue
   #14352/#14361 entries liveness-check themselves on unpause (both merged).
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

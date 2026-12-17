@@ -80,7 +80,7 @@ should not be responsible for 'numbering' the outputs at all". The front-end lay
 The fix is now a front-end refactor, and it probably also covers the patch-constant half of [#13427](../imported/project_13427_double_vector_varying_location_count.md)
 (tangent-vector gave the same direction there on 10-07). Webhook-driven, with no timer: the fixer owns the PR on head 87af7e3bc and will post its design, then implement and run a review round.
 The same minute (19:51Z) the `ready_for_review` webhook came on the approver route: NOT forwarded, because slang-pr-approver is
-paused; queued in `data/approver-pause-queue.md` at head 87af7e3bc5.
+paused; queued in `data/archive/approver-pause-queue.md` at head 87af7e3bc5.
 
 **11-06 20:23Z — #14335 and #14366 sequenced (Orchestrator decision).** The #14334 triager reported that the two fixes overlap: both would make the hull consume the front-end layout. Decision: **#14335 first**. The front end lays out
 the patch-constant result (`processEntryPointVaryingParameterDecl` → `EntryPointLayout` → IR), the hull only reads it, and `createPatchConstantFuncResultTypeLayout` is deleted. **#14366 stacks on it** with only the shared
@@ -101,3 +101,5 @@ then a draft PR. #13892 (jkwak-work's umbrella; no PR from them, last updated 10
 #14335 stays open and blocked on the #14375 PR; the IRAttr change goes in locally, no push until the prerequisite lands. Reported to the dashboard.
 **21:12Z — #14375 handed off** (triager msg 74): a [Triage handoff] went to the same fixer session; the handoff 5-bullet is [6695688439](https://github.com/shader-slang/slang/issues/14375#issuecomment-6695688439) (checked live).
 #14375 from here on: [[slang/14375-global-varying-entrypoint-ownership.md]].
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

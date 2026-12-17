@@ -129,7 +129,7 @@ across type-suffix / C-style / var / combined-suffix forms; GLSL out of scope). 
 his own 10:18Z test commit fdb8f56b5 in our draft #14619 (multidimensional-array-declarations.slang
 still in #14619's file list at 10:45Z) — if #14659 merges first, the chain should propose dropping the
 test commit from #14619 to avoid two near-identical test files. Approver side: slang-pr-approver is
-paused, so #14659 is queued NOT-FORWARDED in data/approver-pause-queue.md (first event, entry carries
+paused, so #14659 is queued NOT-FORWARDED in data/archive/approver-pause-queue.md (first event, entry carries
 the overlap note); no action owed by the fixer on #14659 itself.
 
 **Rework LANDED 11-19 16:57Z: head b12e4b6e4** (verified live: draft, 3 files, +141/−3). Both sites
@@ -146,3 +146,5 @@ skiminki-nv's issue answer.** Issue thread accurate: triager's fresh status-delt
 **State:** parked on human spec adjudication — issue-thread PR link closed: [Triage Resolution] posted
 by triager as reply to the request comment (issuecomment-6997684981, verified live 11-19 02:19Z,
 references #14619). Remaining automation webhook-driven; supervise-tick walks this record.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

@@ -17,7 +17,7 @@ jkwak-work APPROVED, CI 55 pass / 1 pending / 2 skipping, no pr-mapping, no clos
   #13861 (bundled slang-tint, a `wgsl-spirv-asm` path) and #13807 (pinned Dawn 7204, ShaderF16), both jkwak-work's, and
   must not touch the fork PR.
 - **Row 4, `pr_ready_for_review` (synchronize):** `slang-pr-approver` is paused, so not forwarded; queued in
-  `data/approver-pause-queue.md`.
+  `data/archive/approver-pause-queue.md`.
 
 **23:38Z, fixer [Report] (msg 16), verified by Main.** The bot filed **#13967** at 23:36Z: "slang-test: update the Dawn used by
 `-wgpu` and re-enable the WebGPU lane of `wave-get-num-waves.slang`". It is OPEN, assigned to jkwak-work, with the label `WebGPU`, and cross-links #13807/#13861.
@@ -26,3 +26,5 @@ The inline reply r4395389525 (23:37Z) answers r4394898724. The fixer's evidence 
 The L40S repro fails with `expected builtin value name`; vk and cuda pass.
 
 **Terminal for the bot.** #13967 is jkwak-work's work item. The PR still waits on approval, which is queued while the approver is paused.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

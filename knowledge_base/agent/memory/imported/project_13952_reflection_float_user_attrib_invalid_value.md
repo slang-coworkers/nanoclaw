@@ -59,3 +59,52 @@ and won't act. This puts the checker-side float folder (approach A) in question;
 a reflection-only change, a target-aware fold, or not folding at all. Parked-register entry added to `supervisor-state.json`
 `_meta.operator_decisions`; it also gates #13954. **Resume on:** tangent-vector's comment (the webhook comes to me; relay it verbatim to
 the fixer on the canonical thread) or an @nv-slang-bot mention.
+
+**12-16 05:05:51Z human-to-human handoff ask, still HELD.** jhelferty-nv (MEMBER) wrote on the issue
+([issuecomment-7759926279](https://github.com/shader-slang/slang/issues/13952#issuecomment-7759926279)), verbatim: "@skiminki-nv Were
+you addressing already cases like this? If so, would you mind taking this one of my hands?" It @-mentions a human, not the bot, so
+again not a summons (rule 5): no dispatch, no reaction, no post, no fixer message (still parked as a draft). Live read: issue open,
+assignee still jhelferty-nv (tangent-vector was assigned 10-28 17:23Z and later unassigned — no webhook fires for either, found via
+`issues/13952/events`); skiminki-nv has not replied; draft #13953 still open at 5511162cd, untouched since 10-26 10:35Z.
+supervisor-state disposition updated in place (same `advisory:awaiting-human` token). **Resume on:** skiminki taking ownership or a
+direction comment from skiminki/tangent-vector (webhook → relay verbatim to the fixer), or an @nv-slang-bot mention.
+
+**12-16 19:08:41Z maintainer direction → chain RESUMED.** jhelferty-nv
+([issuecomment-7782478987](https://github.com/shader-slang/slang/issues/13952#issuecomment-7782478987)), relaying his discussion with
+Sami (skiminki-nv): "the frontend won't evaluate math on floats, since the result of floating point math may vary across the targets…
+Expectation is that either we diagnose an error for trying to reflect a float, or for trying to reflect the result of float evaluation.
+(Personal vote is to diagnose for the float evaluation and allow float literals to be reflected.)" This kills the checker-side fold
+approach of draft #13953. I relayed it verbatim to slang-fixer on the canonical thread (inbound msg id 47; pinned to
+sess-1792995246716-s93c3f, not in the active-session list at send time). No `<github-post-authorized />` (no bot mention) — the fixer
+follows its own spine for posting. Assignee unchanged (jhelferty-nv); labels now `Diagnostics`, `Floating-point idiosyncrasies`,
+`reproduced`. supervisor-state disposition switched to `maintainer-driving` (RESUMED). Expect: fixer rework of #13953 toward a
+diagnostic, or a maintainer @nv-slang-bot mention authorizing posting. slang#13954 remains a separate chain.
+
+**12-16 19:21Z fixer rework started (msg id 48).** Proceeds on jhelferty's stated personal vote — diagnose float-evaluation args, allow
+float literals — recording the interpretation in the plan's Maintainer requirements and disclosing it in the PR comment so he can
+redirect to option (a). Incremental commits on fix/issue-13952, no force-push: revert the checker-side fold machinery, then add a
+`validateAttribute` diagnostic for float scalar/vector/matrix params whose arg isn't a reader literal shape. Boundary stated:
+"what master reflects today still reflects; what master reported as `invalid value` is now a compile error." PLAN_REVIEW critique
+round 2 approve. Next: build (~20 min, fixer will notify) → test → push → refresh PR body once. I sent no ack (no question pending,
+blocker none — avoid a content-free row).
+
+**12-16 20:26Z rework pushed.** Draft #13953 now titled "Report an error for non-literal float arguments of user-defined attributes",
+head d30ceb400 (verified live; still draft). The fixer posted the rework-status + explanation comment on the PR (20:26:49Z) and sent me
+the explanation HTML (inbox `a2a-1797453065831-gr98gq`). Suite/repro results not yet reported — expect the fixer's final [Report].
+
+**12-16 20:31Z rework complete (fixer's msg id 54, receipts not independently re-run).** 7 commits at d30ceb400 (+272/−11, 7 files):
+checker-side fold fully reverted (reader master-exact), shared `tryGetReflectedFloatAttributeArgValue` helper (one source of truth
+for reader + checker), new **E31011** diagnostic in `validateAttribute` with a per-argument error-count guard, 2 test files. Tests
+per the fixer: reflection 58/58, diagnostics 945/945 (SLANG_RUN_SPIRV_VALIDATION=1), unit 655/655; the reporter's repro shapes now
+error E31011 by design. Critique gates all approve (PLAN r2, CODE r2, OUTPUT r5 — codex caught that bare `-1.5` still reflects
+because the parser folds prefix-minus on a literal; pinned by a test). Peer review round 4 dispatched to slang-reviewer; CI run
+49896870183 queued; PR webhook re-mapped to the fixer session. Gray zones (negation operator, cross-precision literals, scalar
+splat) disclosed on the PR for maintainer sign-off; switching to his other option (error literals too) is a one-line change.
+Interpretation note to the maintainer posted PR-side (no issue-comment authorization). **Next:** slang-reviewer R4, CI, maintainer
+sign-off — all arrive via webhook on the fixer's mapped session.
+
+**12-16 20:35Z CI triage (fixer's triage, receipts in its session).** Three `github.ci_failed` webhooks (heads f7d301ea3, 66c9d481c,
+d30ceb400) all trace to `REUSE Compliance Check` failing on a Docker Hub 429 pulling `fsfe/reuse:6` — infra, time-windowed (fixer's
+19:56 push was green; a foreign branch's 20:34 push hit it too). 2 of 3 allowed reruns used; one-shot gated task reruns at 21:35 UTC
+if still red (no recurrence). Main run 49896870183 at the normal `wait-for-human-priority` gate — standing procedure, no action;
+retry-yielded-bot-ci owns that. R4 peer review still in flight.

@@ -26,7 +26,7 @@ a human filed the issue with their own fix PR, so bot triage or a fix would dupl
 (#13596) has the bot wait on human issues. Related but not dependent: Metal DescriptorHandle work in
 [project_10842_metal_descriptorhandle_runtime](project_10842_metal_descriptorhandle_runtime.md) and
 [project_13900_metal_top_level_descriptor_handle_layout](project_13900_metal_top_level_descriptor_handle_layout.md).
-A #1242 `pr_ready_for_review` webhook to `slangpy-pr-approver` still needs the paused check
-([pr-approvers-paused](../pr-approvers-paused.md)).
+A #1242 `pr_ready_for_review` webhook to `slangpy-pr-approver` still needed the paused check
+(the approver fleet was retired 2026-12-16).
 
 **Resume on:** an `@nv-slang-bot` mention on #1241/#1242, or an operator ask. No timer.

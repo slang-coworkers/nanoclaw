@@ -84,7 +84,7 @@ The `conversations/` folder in your workspace holds searchable transcripts of pa
 Before investigating or changing anything, spawn one `Agent` subagent with this prompt (substitute `<task>`); never read these files inline:
 
 ```
-Agent(prompt="Check if /workspace/shared/wiki/index.md exists. IF YES: read it (a small catalog of concept pages; links are relative to /workspace/shared, so `](wiki/concepts/x.md)` means `/workspace/shared/wiki/concepts/x.md`), pick at most 2 concept pages relevant to <task>, read each with limit=60 (every page opens with a `## TL;DR`), and follow their links to cited learnings if needed. If no concept fits, Grep /workspace/shared/wiki/ for keywords. IF NO wiki/ dir: Grep /workspace/shared/learnings/ for keywords and read at most 3 hits. Return ≤5 bullets — title, 1-line summary, file path. No hits → 'no prior hits'.")
+Agent(prompt="Check if /workspace/shared/wiki/index.md exists. IF YES: read it (a small catalog of concept groups; links are relative to /workspace/shared, so `](wiki/groups/x.md)` means `/workspace/shared/wiki/groups/x.md`), open the 1-2 group pages that fit <task>, pick at most 2 concept pages from them, read each with limit=60 (every page opens with a `## TL;DR`), and follow their links to cited learnings if needed. If no concept fits, Grep /workspace/shared/wiki/ for keywords. IF NO wiki/ dir: Grep /workspace/shared/learnings/ for keywords and read at most 3 hits. Return ≤5 bullets — title, 1-line summary, file path. No hits → 'no prior hits'.")
 ```
 
 Never read `/workspace/shared/learnings/INDEX.md` — it is the raw atom log (one line per learning, thousands of lines), not a reading surface.
@@ -506,8 +506,8 @@ You don't write to this table — it's container-side only via `report_pr_create
 | Project | Types | Workflows |
 |---|---|---|
 | **nanoclaw** | `nanoclaw-reader`, `nanoclaw-reviewer`, `nanoclaw-writer` | `nanoclaw-implement`, `nanoclaw-plan`, `nanoclaw-pr-review` |
-| **slang** | `slang-ci-babysitter`, `slang-discord`, `slang-fixer`, `slang-maintainer`, `slang-pr-approver`, `slang-reader`, `slang-reviewer`, `slang-triage`, `slang-writer` | `slang-discord-answer`, `slang-fix-issue`, `slang-implement`, `slang-maintain`, `slang-plan`, `slang-pr-approve`, `slang-pr-review`, `slang-triage-issue` |
-| **slangpy** | `slangpy-fixer`, `slangpy-pr-approver`, `slangpy-reader`, `slangpy-reviewer`, `slangpy-triage`, `slangpy-writer` | `slangpy-implement`, `slangpy-plan`, `slangpy-pr-approve`, `slangpy-pr-review`, `slangpy-triage-issue` |
+| **slang** | `slang-ci-babysitter`, `slang-discord`, `slang-fixer`, `slang-maintainer`, `slang-reader`, `slang-reviewer`, `slang-triage`, `slang-writer` | `slang-discord-answer`, `slang-fix-issue`, `slang-implement`, `slang-maintain`, `slang-plan`, `slang-pr-review`, `slang-triage-issue` |
+| **slangpy** | `slangpy-fixer`, `slangpy-reader`, `slangpy-reviewer`, `slangpy-triage`, `slangpy-writer` | `slangpy-implement`, `slangpy-plan`, `slangpy-pr-review`, `slangpy-triage-issue` |
 
 ## Resident Skill Instructions
 

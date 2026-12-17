@@ -27,3 +27,32 @@ a self-assigned maintainer plan with its own fix direction. Same author and shap
 `slang-ir-redundancy-removal.cpp`. Not checked whether it changes this repro's output.
 
 **Resume on:** an @nv-slang-bot mention, an operator ask, or the issue being unassigned.
+
+**2026-12-16 04:44Z — TERMINAL (external-pr).** jhelferty-nv closed the issue ("It looks lke this was
+probably fixed by #14809. Closing.") and closed our draft #14521 unmerged 33 s later. #14809 = "Access
+class fields through the class reference" (csyonghe, merged 2026-12-03) — a human fix, independent of
+our call-channel approach. Triager dispatched (fresh session on the canonical thread) for a
+supersede-pointer comment on #14521. The bot-filed residual [#14524](14524-dse-store-read-by-resource-content-load.md)
+(resource-content-load dead-store, NOT fixed by #14521) was sent to its 14524 fixer owner
+(sess-1794899550501-i6th8k, landed seq 58) to re-verify against master-with-#14809. Supervisor state
+journaled `external-pr: closed-by-maintainer`.
+
+**Closure artifacts (04:49-50Z).** Triager posted the supersession comment on #14521
+(issuecomment-7759617999): #14809 uses none of our diff — independent approach (class refs through
+object reference + its own `canCallAccessAddress` DSE guard, commit d6d06ed, gating isCallerExclusiveRoot
++ ReadNone-callee — same mechanism as ours, independently written). The 14420 fixer session reported
+terminal and cleaned wt-slang-14420 (branch fix/issue-14420 retained). **Second residual found: #13466**
+(bot-filed 10-06, assigned kaizhangNV, OPEN) — its regression test lived only in closed #14521; triager
+hypothesizes #14809's guard covers it. Add-on dispatched (04:58Z, pinned to the same i6th8k session on
+the 14524 thread) to run the #13466 repro on the same master build and report both outcomes; if fixed,
+evidence comment on #13466 citing #14809, closing stays maintainer-side.
+
+**12-16 outcomes.** (a) The add-on pin FELL THROUGH to the 14420-cleanup fixer session (msg-28 sender —
+this turn's batch also carried a fixer inbound, so the reply edge outranked the pin; 11th occurrence,
+see the in_reply_to learning) — it ran BOTH repros while i6th8k independently ran the original 14524
+task: duplicate re-verify work + a duplicate #14524 evidence comment (7760301998; deletion dispatched
+to its author 05:45Z). (b) **#13466 FIXED on master** 81fe0d142 — 3/3 GPU lanes pass, evidence comment
+[7760294900](https://github.com/shader-slang/slang/issues/13466#issuecomment-7760294900); journaled
+`external-pr: fixed-by-#14809`, issue left open for kaizhangNV to close. (c) **#14524 NOT fixed**
+(cross-verified by both sessions) — detail in the
+[14524 record](14524-dse-store-read-by-resource-content-load.md).

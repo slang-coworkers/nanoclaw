@@ -39,11 +39,13 @@ Dispatched to slang-triager on `gh-issue-shader-slang/slang-14069`. No fixer unt
   handing off. Option D was put to the operator on the dashboard 10-29 23:55Z; no answer yet.
 - **11-02 ~20:52Z: minco3 opened PR #14072** (branch `fix/msvc142-to-array-ice`, 1 file +2/-2 in `unit-test-string.cpp`, closes #14069,
   head `97aeb194f1`, created 10-30 00:11Z; the ready_for_review webhook reached me only now). This is fix A by the reporter, so **no bot fixer PR**.
-  slang-pr-approver is paused: not forwarded, queued in `data/approver-pause-queue.md`. I did not ping the triager; its 23:55Z re-check
+  slang-pr-approver is paused: not forwarded, queued in `data/archive/approver-pause-queue.md`. I did not ping the triager; its 23:55Z re-check
   covers "minco3 opened a PR". If it hands off to slang-fixer anyway, stop that (it would duplicate #14072).
 - **11-02 23:57Z TERMINAL, fixed by the reporter.** I checked GitHub: minco3 opened fork PR **#14072** (`fix/msvc142-to-array-ice`) on 10-30 00:11Z,
   18 min after our invite. The diff is exactly fix A (1 file, +2/−2, `Fixes #14069`, `pr: non-breaking`). jkwak-work merged it 11-02 22:32:05Z as
   `8e0a5457e0`, and the issue closed `completed` at 22:32:07Z. No fixer was dispatched, and only one bot comment (6511336250) was posted; the triager
-  added nothing, since the merged `Fixes #` records the outcome. The approver-pause queue entry (data/approver-pause-queue.md:133) is marked MOOT.
+  added nothing, since the merged `Fixes #` records the outcome. The approver-pause queue entry (data/archive/approver-pause-queue.md:133) is marked MOOT.
   The re-check `i14069-recheck-35d7` has fired and is done. **Only open item:** option D (drop the vs2019 presets and docs) is still the operator's call,
   unanswered as of 11-02. From now on, observe only; a human comment webhook would reopen the chain.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

@@ -62,7 +62,7 @@ That is **repo-wide, not this PR**: every `pull_request_target` run on every PR 
 success was 15:10Z, master `.github` is unchanged since 11-06, githubstatus shows no incident, and the actions-permissions
 API returns 403 to us. Alerted the operator on the dashboard 11-09 ~17:50Z (first alert; none in the dashboard's prior
 40 rows).
-**11-09 ~20:2xZ: approver `ready_for_review` webhook NOT forwarded** — slang-pr-approver is paused=1; queued in `data/approver-pause-queue.md` at head 6daf450 (CI 53 pass, 1 pending, 0 fail). One-line note to the dashboard.
+**11-09 ~20:2xZ: approver `ready_for_review` webhook NOT forwarded** — slang-pr-approver is paused=1; queued in `data/archive/approver-pause-queue.md` at head 6daf450 (CI 53 pass, 1 pending, 0 fail). One-line note to the dashboard.
 **MERGED 11-09 21:57:57Z** by jkwak-work (merge commit `4da025571`, verified); #14407 closed `completed` 21:57:58Z.
 The fixer updated the issue status comment in place and removed worktree `wt-slang-14407` and the claim marker.
 **#14409: jkwak-work self-assigned it 11-09 17:38Z** (`assigner`=jkwak-work on /events, verified). That is rung 4: no bot
@@ -70,3 +70,5 @@ fixer chain, and my 11-08 operator ask is withdrawn (told the dashboard 11-09).
 ⇒ **TERMINAL.** Nothing left for the bot on #14407. #14409 is maintainer-owned; act only on an @nv-slang-bot mention or an
 operator ask. Then the triager's `[Triage Resolution]`. Ready-flip pending: weekly list, no
 per-PR ask. The operator's ruling on a #14409 chain (re-check 11-11).
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

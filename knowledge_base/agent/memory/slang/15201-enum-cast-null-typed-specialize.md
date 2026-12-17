@@ -11,4 +11,5 @@ title: "#15201 enum-cast crash via null-typed IRSpecialize from generic-extensio
 - **Recommended fix:** Approach A — type the witness entry at the producer (compute substituted declRef type per the in-file :2015-2018 precedent; ~30-80 lines, single PR). Fallback B — transfer the lookup's type at the peephole fold (consumer-side, leaves malformed IR). C (guard in emitCast) rejected — strands the cast.
 - **State:** TRIAGED + PARKED 12-15. Next-action owner: maintainer (`bot-fix` label or `@nv-slang-bot fix`). Resumable artifact: triage comment 7735000218 on the issue. `reproduced` label + Issue Type=Bug applied.
 - **Routing:** actionable with reproducer, no fix request → no handoff, no re-check (a fix request reaches the chain as a GitHub event).
+- **Human engagement (12-15):** jhelferty-nv asked @skiminki-nv on the issue (comment 7758675152) whether it relates to recent folding changes. Not addressed to the bot → no bot action; triage verdict says "not a regression" (TODO predates, #481), so watch for a reply that contradicts the public triage comment before reconsidering.
 - [Triage memo](triage-memos/triage-15201.md)

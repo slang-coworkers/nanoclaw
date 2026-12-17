@@ -67,7 +67,7 @@ recurring task for this issue.
 previously unchained ones on 11-20:
 
 - **#9855** — FIXED by #9776 (close suggested).
-- **#14399** — no longer reproduces (close suggested; human-owned by jkwak-work).
+- **#14399** — no longer reproduces (close suggested; human-owned by jkwak-work). **CLOSED 12-16 by jhelferty-nv** ("fixed for a month").
 - **#8235 + #10491** — root-caused; **fixer dispatch HELD while #14468 is alive** (same
   constant-folding area).
 - **#14327** — parked on canonical-size decision.
@@ -83,7 +83,7 @@ New dated entries in this section go to a sibling history page if it regrows, no
 All 7 children checked, **no action fired, no re-arm** — everything rests on human items:
 
 - **#14327** — still parked; no maintainer answer on the bool canonical-size decision.
-- **#9855 + #14399** — still open, no human response since the close suggestions; no re-comment.
+- **#9855 + #14399** — #14399 closed 12-16 (jhelferty-nv); #9855 still open, no human response since the close suggestion; no re-comment.
 - **#12443 / PR #12479** — UNBLOCKED: fixer merged master 11-20 09:27Z, now MERGEABLE;
   CHANGES_REQUESTED pending human re-review (no escalation).
 - **#14468** — chain alive, parked on the jkwak-work implementer decision; no human comment on issue.

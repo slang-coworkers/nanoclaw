@@ -92,7 +92,7 @@ that says "converts" while the code needs an exact match, and literal `x`/`y` in
 #13956 (still a proposal) would rework, so there is no conflict today. The prompt of `i14038-recheck-df24`
 (11-09 17:15Z) now follows the PR: merge or close, maintainer reviews, commits that change the gates.
 
-**11-04 ~15:27Z.** #14246 fired `pr_ready_for_review` (opened) at head b00c86d35, approved by skiminki-nv. Not forwarded: slang-pr-approver is paused; queued in `data/approver-pause-queue.md`.
+**11-04 ~15:27Z.** #14246 fired `pr_ready_for_review` (opened) at head b00c86d35, approved by skiminki-nv. Not forwarded: slang-pr-approver is paused; queued in `data/archive/approver-pause-queue.md`.
 
 **11-04 19:24Z: tangent-vector gives the view** (comment 6639966842, no bot mention). They firmly reject code synthesis;
 it would take a very strong proposal to change that. The intended way: an interface with the core op, module-scope generic
@@ -150,3 +150,5 @@ show nothing is moving that needs a bot reaction, and label churn is maintainer-
 Wake paths that re-open the chain: an @nv-slang-bot mention on the issue (webhook), an
 operator ask, or a maintainer re-landing the missing E40026 qualifier ("if evaluating 'x'
 twice is safe", dropped with d959f7318 — still absent on master).
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

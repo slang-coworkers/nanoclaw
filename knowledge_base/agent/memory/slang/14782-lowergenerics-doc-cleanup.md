@@ -30,7 +30,7 @@ ask needed) and a master merge landed 18:46:17Z (`09fbc5b4341f`, parents 839a919
 REST API records its commit_id as the new merge head (GitHub re-bases the latest review onto
 Update-branch merge commits); not dismissed at 18:47Z. dshreiner-nv requested as reviewer
 (maintainer-side). Approver still paused=1 → first-event entry written to
-`data/approver-pause-queue.md` (confirmatory-only: human maintainer already approved and flipped
+`data/archive/approver-pause-queue.md` (confirmatory-only: human maintainer already approved and flipped
 ready). Fixer chain sessions cost-stopped since 12-03 — branch-side pre-merge action, if any, is an
 operator escalation.
 
@@ -86,3 +86,5 @@ independently re-ran the 731-test suite green in their own build). Awaiting main
 CI pending after a priority-gate yield. **Ready-flip pending — candidate for the next weekly
 undraft list after live-verify.** #14863 merge → #14788 (ir-instructions bundle regen +
 re-grep) by the same fixer session → [Fix Report]s.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

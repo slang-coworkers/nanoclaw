@@ -82,7 +82,7 @@ claim→PR (13:29Z→14:43Z). **State: reviewer round in flight** (fixer dispatc
 5-bullet [Fix Report] follows the reviewer verdict. **jkwak-work flipped the draft READY
 himself at 14:54Z** (Main-verified draft=false; no bot `gh pr ready` needed, weekly-list moot);
 first approver event dispositioned at 14:5xZ: slang-pr-approver paused=1 (live-checked) → queue
-entry added to data/approver-pause-queue.md + operator one-liner. **jkwak-work APPROVED the PR
+entry added to data/archive/approver-pause-queue.md + operator one-liner. **jkwak-work APPROVED the PR
 at 14:54:47Z** — review 5994628339, "Looks good to me" (Main-verified; same minute as his flip;
 merge stays human-gated, informational for the chain). CI run 44757930283 queued from the ready
 trigger (draft-era runs yielded per wait-for-human-priority; outcomes via webhook). Diff: 3 files,
@@ -116,3 +116,5 @@ messages misrouted into the #14548 fixer (69bclj) via the reply-edge hazard (6th
 inbound from the fixer group beat thread_id AND pin). 69bclj's sentinel-collision protocol stood
 down, nothing posted; routing ruling sent on 69bclj's edge: w4o1cq (mine) keeps the chain. v38232
 corrected its dashboard rollup 14:10Z. No residue: w4o1cq never saw the duplicates.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

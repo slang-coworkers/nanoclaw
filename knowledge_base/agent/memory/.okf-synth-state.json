@@ -2,39 +2,6 @@
  "version": 1,
  "history": [
   {
-   "at": "2026-11-24T06:04:40Z",
-   "backlog": 1741765,
-   "defects": 1115,
-   "offenders": 1197,
-   "top": {
-    "path": "imported/MEMORY-full-archive-2026-08-05.md",
-    "class": "DOSSIER",
-    "size": 215463
-   }
-  },
-  {
-   "at": "2026-11-24T12:01:45Z",
-   "backlog": 1753877,
-   "defects": 1115,
-   "offenders": 1198,
-   "top": {
-    "path": "imported/MEMORY-full-archive-2026-08-05.md",
-    "class": "DOSSIER",
-    "size": 215463
-   }
-  },
-  {
-   "at": "2026-11-24T18:01:06Z",
-   "backlog": 1753877,
-   "defects": 1115,
-   "offenders": 1198,
-   "top": {
-    "path": "imported/MEMORY-full-archive-2026-08-05.md",
-    "class": "DOSSIER",
-    "size": 215463
-   }
-  },
-  {
    "at": "2026-11-25T00:06:03Z",
    "backlog": 1741765,
    "defects": 1115,
@@ -270,6 +237,27 @@
   },
   {
    "at": "2026-12-15T06:03:08Z",
+   "backlog": 0,
+   "defects": 0,
+   "offenders": 0,
+   "top": null
+  },
+  {
+   "at": "2026-12-16T08:28:03Z",
+   "backlog": 0,
+   "defects": 0,
+   "offenders": 0,
+   "top": null
+  },
+  {
+   "at": "2026-12-16T12:02:16Z",
+   "backlog": 0,
+   "defects": 0,
+   "offenders": 0,
+   "top": null
+  },
+  {
+   "at": "2026-12-16T13:51:53Z",
    "backlog": 0,
    "defects": 0,
    "offenders": 0,

@@ -25,9 +25,11 @@ the maintainer filed the issue, owns it, and has the fix PR up. The bot has no w
 [#14292](14292-slang-test-exit-code-all-test-types.md).
 
 **Resume** only on an @nv-slang-bot mention or an operator ask. A `pr_ready_for_review` for #14303 is a separate
-webhook (check approver `paused` first — [pr-approvers-paused](../pr-approvers-paused.md)).
+webhook (the approver fleet was retired 2026-12-16; ready-PR routing follows the slang-github-webhook skill).
 
 **11-04 ~08:23Z, `pr_ready_for_review` (opened) for #14303** at head `d0023f95f3`, CI 58 pass / 0 fail. `slang-pr-approver` is
-`paused=1`, so it was NOT forwarded; queued in [`data/approver-pause-queue.md`](../../data/approver-pause-queue.md) with review
+`paused=1`, so it was NOT forwarded; queued in [`data/archive/approver-pause-queue.md`](../../data/archive/approver-pause-queue.md) with review
 checks (fatal-diagnostic abort must stay `-1`; `SLANG_E_ABORT` really unused; slang-test exit-code series consistency).
 Operator told once on the dashboard. A later synchronize for #14303 gets only the `paused` check.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.
