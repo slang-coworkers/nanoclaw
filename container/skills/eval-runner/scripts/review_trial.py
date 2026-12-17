@@ -5,6 +5,8 @@ An eval_run.py job with `--pipeline reviewer-a` asks the eval copy to run this s
 instead of reviewing the change itself, so the trial measures the production review
 pipeline: Reviewer A of /slang-pr-review, the slang-pr-review-runner skill, which runs
 `claude --print` on REVIEW.md with the six reviewer agents under .claude/agents.
+`--pipeline reviewer-ac` adds `--with-clarity`: after A's guards the trial runs Reviewer C
+(run_clarity) and appends C's items on lines the change adds to A's findings (clarity_findings).
 
   python3 review_trial.py start --inputs <dir> --answer-dir <dir> --expect-guidance <id> --cap-chars <n>
 
@@ -50,6 +52,7 @@ import subprocess
 import sys
 import time
 import traceback
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import eval_run  # the guidance set and its fingerprint are defined there, once
@@ -58,6 +61,9 @@ DEFAULT_GROUP_DIR = "/workspace/agent"
 DEFAULT_CHECKOUT = "slang"
 DEFAULT_RUNNER = os.path.join(eval_run.EVAL_SKILLS_DIR, "slang-pr-review-runner")
 RUN_SUBDIR = "reviewer-a"
+DEFAULT_CLARITY_RUNNER = os.path.join(eval_run.EVAL_SKILLS_DIR, "slang-clarity-review-runner")
+CLARITY_SUBDIR = "reviewer-c"
+CLARITY_SCRIPT = "scripts/run-clarity.sh"
 LOCK_NAME = "eval-review-trial.lock"
 # compose-and-run.sh's guards, which repro.sh alone does not apply.
 MIN_REVIEW_BYTES = 500
@@ -203,9 +209,79 @@ def fit_review(summary: str, findings: list[dict], cap: int) -> tuple[dict, list
             if k["n"] == k_round and k_round < len(k["blocks"]) and len(k["blocks"][k_round]) + 2 <= room:
                 room -= len(k["blocks"][k_round]) + 2
                 k["n"] += 1
-    out = [{"file": k["f"]["file"], "line": k["f"]["line"], "comment": "\n\n".join(k["blocks"][:k["n"]])}
-           for k in kept]
+    out = [{**k["f"], "comment": "\n\n".join(k["blocks"][:k["n"]])} for k in kept]
     return {"summary": summary, "findings": out}, dropped
+
+
+# The candidate file format of the slang-review-* clarity skills, read the way their
+# slang-review-post-github script reads it; it posts only these statuses.
+CLARITY_HEAD_RE = re.compile(r"^###\s+([A-Z]+[0-9]+):\s+(.+?)\s*$")
+CLARITY_FIELD_RE = re.compile(r"^-\s+(Status|Location):\s*(.*?)\s*$", re.MULTILINE)
+CLARITY_LOCATION_RE = re.compile(r"^`?(.+?):([0-9]+)(?:-([0-9]+))?`?$")
+CLARITY_POSTABLE = {"Keep", "Revise", "Needs judgment call", "Needs human judgment"}
+HUNK_RE = re.compile(r"^@@ -[0-9,]+ \+([0-9]+)")
+
+
+def parse_clarity_review(text: str) -> list[dict]:
+    """The candidates of a Reviewer C clarity-review.md, in file order, each as {id, title,
+    status, location, comment, dropped}. A candidate is a `### C001: <title>` section with
+    `- Status: Keep` and `- Location: `path:line`` fields and a `Proposed comment:` blockquote;
+    a candidate under `## Dropped` is dropped whatever its status. Code blocks (a candidate's
+    Context) are ignored, and a file wrapped whole in one ```markdown fence is read inside it."""
+    wrap = re.search(r"^(`{3,})(?:markdown|md)[ \t]*\n(.*)\n\1[ \t]*\s*\Z", text, re.DOTALL | re.MULTILINE)
+    first = re.search(r"^###\s+[A-Z]+[0-9]+:", text, re.MULTILINE)
+    if wrap and first and wrap.start() < first.start():
+        text = wrap.group(2)
+    text = re.sub(r"^\s*```.*?^\s*```[^\n]*$", "", text, flags=re.DOTALL | re.MULTILINE)
+    items, dropped = [], False
+    for part in re.split(r"^(?=#{1,3}\s)", text, flags=re.MULTILINE):
+        head = CLARITY_HEAD_RE.match(part.split("\n", 1)[0])
+        if not head:
+            dropped = dropped if part.startswith("###") else part.lstrip("#").strip().lower().startswith("dropped")
+            continue
+        fields = dict(CLARITY_FIELD_RE.findall(part.split("Proposed comment:")[0]))
+        quote = re.search(r"^Proposed comment:\s*?\n\s*((?:^>.*\n?)+)", part, re.MULTILINE)
+        items.append({"id": head.group(1), "title": head.group(2), "status": fields.get("Status", ""),
+                      "location": fields.get("Location", ""), "dropped": dropped,
+                      "comment": re.sub(r"^> ?", "", quote.group(1), flags=re.MULTILINE).strip() if quote else ""})
+    return items
+
+
+def added_lines(patch: str) -> dict[str, set[int]]:
+    """The new-side line numbers a git diff adds, by each file's new path. Only the `+++` line
+    right after a `diff --git` line names a file, so an added line reading `+++ x` is a line."""
+    out: dict[str, set[int]] = {}
+    path, new, header = None, 0, False
+    for line in patch.split("\n"):
+        if line.startswith("diff --git "):
+            header = True
+        elif header and line.startswith("+++ "):
+            path, header = (line[6:].rstrip("\r") if line.startswith("+++ b/") else None), False
+        elif not header and (m := HUNK_RE.match(line)):
+            new = int(m.group(1))
+        elif not header and line.startswith("+"):
+            out.setdefault(path, set()).add(new)
+            new += 1
+        elif not header and line[:1] in (" ", ""):
+            new += 1
+    return out
+
+
+def clarity_findings(text: str, patch: str) -> tuple[list[dict], list[dict]]:
+    """Reviewer C's candidates, and the findings production posts from them: each candidate with a
+    CLARITY_POSTABLE status, outside `## Dropped`, with a proposed comment and a location covering a
+    line `patch` adds, on the first such line and opening with its title, as the workflow's do."""
+    added = added_lines(patch)
+    items, out = parse_clarity_review(text), []
+    for c in items:
+        loc = CLARITY_LOCATION_RE.match(c["location"])
+        if not loc or c["status"] not in CLARITY_POSTABLE or c["dropped"] or not c["comment"]:
+            continue
+        path, first = loc.group(1), int(loc.group(2))
+        hit = [n for n in range(first, int(loc.group(3) or first) + 1) if n in added.get(path, ())]
+        if hit:
+            out.append({"file": path, "line": hit[0], "comment": f"🟣 **Clarity: {c['title']}**\n\n{c['comment']}"})
+    return items, out
 
 
 def nested_run_stats(stream_path: str) -> dict:
@@ -458,6 +534,29 @@ def review_guards(run_dir: str) -> list[str]:
     return fails
 
 
+def run_clarity(args: argparse.Namespace, patch_file: str, base: str, a_env: dict, prov: dict) -> str:
+    """Run Reviewer C in the foreground on the staged patch over `base` (the commit with the arm's
+    guidance, which the trial's worktree keeps reachable) with Reviewer A's limits from `a_env`, and
+    return its clarity-review.md. prov["clarity"] gets C's exit code and its cost, which an OpenCode
+    stream does not carry. A run that fails or writes no review is a TrialError."""
+    run_dir = Path(args.answer_dir).resolve() / CLARITY_SUBDIR
+    run_dir.mkdir(parents=True, exist_ok=True)
+    limits = {f"CLARITY_{k}": a_env[k] for k in ("MAX_BUDGET_USD", "MAX_TURNS", "MODEL")}
+    env = dict(os.environ, REPO_ROOT=os.path.join(args.group_dir, args.checkout), CLARITY_RUN_DIR=str(run_dir),
+               CLARITY_WORKTREE_ROOT=args.group_dir, **limits)
+    rc = subprocess.run(["bash", os.path.join(args.clarity_runner, CLARITY_SCRIPT), "--mode", "patch",
+                         "--patch", patch_file, "--base", base], cwd=args.group_dir, env=env, check=False).returncode
+    prov["clarity"] = {"exit": rc, **nested_run_stats(str(run_dir / "stream.jsonl"))}
+    review, prompt = run_dir / "clarity-review.md", run_dir / "prompt.txt"
+    if rc != 0 or not review.is_file():
+        raise TrialError(f"Reviewer C produced no usable review: run-clarity.sh exited {rc}"
+                         + ("" if review.is_file() else " and wrote no clarity-review.md"))
+    # A run-clarity.sh without patch-mode --base reviews on origin/master; its prompt never names the base.
+    if not prompt.is_file() or f"on top of {base};" not in prompt.read_text(encoding="utf-8", errors="replace"):
+        raise TrialError(f"run-clarity.sh did not review on --base {base[:12]}: the clarity runner predates --base")
+    return review.read_text(encoding="utf-8", errors="replace")
+
+
 def run_trial(args: argparse.Namespace) -> int:
     answer_dir = os.path.abspath(args.answer_dir)
     run_dir = os.path.join(answer_dir, RUN_SUBDIR)
@@ -525,14 +624,23 @@ def run_trial(args: argparse.Namespace) -> int:
                          + " ended on an API error and were not re-run; retry the trial")
         if fails:
             raise TrialError("Reviewer A produced no usable review: " + "; ".join(fails))
+        clarity: list[dict] = []
+        if args.with_clarity:
+            staged = Path(patch_file).read_text(encoding="utf-8", errors="replace")
+            items, clarity = clarity_findings(run_clarity(args, patch_file, head, env, prov), staged)
+            prov["clarity"].update(items_total=len(items), items_on_changed_lines=len(clarity))
         prov["guidance_after"] = check_guidance(args.group_dir, args.expect_guidance, "after the review")
         with open(os.path.join(run_dir, "final-review.md"), encoding="utf-8", errors="replace") as fh:
             summary, findings = parse_final_review(fh.read())
         if not summary and not findings:
             raise TrialError("final-review.md has neither a summary nor a finding")
+        # `stage` names the reviewer of each finding; the bank's scorer reads only file, line and comment.
+        findings = [{**f, "stage": "A"} for f in findings] + [{**f, "stage": "C"} for f in clarity]
         write_json_atomic(os.path.join(answer_dir, "answer.uncapped.json"),
                           {"summary": summary, "findings": findings})
         answer, dropped = fit_review(summary, findings, args.cap_chars)
+        if args.with_clarity:
+            prov["clarity"]["items_kept"] = sum(f["stage"] == "C" for f in answer["findings"])
         prov.update(findings_total=len(findings), findings_kept=len(answer["findings"]),
                     dropped=[f"{f['file']}:{f['line']}" for f in dropped],
                     review_chars=eval_run.review_text_chars(answer),
@@ -575,6 +683,8 @@ def start_trial(args: argparse.Namespace) -> int:
         read_inputs(args.inputs)
         check_guidance(args.group_dir, args.expect_guidance, "at the start")
         runner_identity(args.runner)
+        if args.with_clarity and not os.path.isfile(os.path.join(args.clarity_runner, CLARITY_SCRIPT)):
+            raise TrialError(f"the clarity runner skill is not at {args.clarity_runner}: no {CLARITY_SCRIPT}")
     except TrialError as exc:
         os.makedirs(answer_dir, exist_ok=True)
         write_json_atomic(os.path.join(answer_dir, "answer.json"), {"error": str(exc)[:1000]})
@@ -584,6 +694,8 @@ def start_trial(args: argparse.Namespace) -> int:
            os.path.abspath(__file__), "run", "--inputs", args.inputs, "--answer-dir", answer_dir,
            "--expect-guidance", args.expect_guidance, "--cap-chars", str(args.cap_chars),
            "--group-dir", args.group_dir, "--checkout", args.checkout, "--runner", args.runner]
+    if args.with_clarity:
+        cmd += ["--with-clarity", "--clarity-runner", args.clarity_runner]
     r = subprocess.run(cmd, capture_output=True, text=True, check=False)
     if r.returncode != 0:
         print(f"review_trial: detach.sh failed: {(r.stderr or r.stdout).strip()}", file=sys.stderr)
@@ -602,6 +714,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--group-dir", default=DEFAULT_GROUP_DIR)
     p.add_argument("--checkout", default=DEFAULT_CHECKOUT, help="the arm's slang checkout, inside --group-dir")
     p.add_argument("--runner", default=DEFAULT_RUNNER, help="the slang-pr-review-runner skill directory")
+    p.add_argument("--with-clarity", action="store_true", help="also run Reviewer C and add its items on changed lines")
+    p.add_argument("--clarity-runner", default=DEFAULT_CLARITY_RUNNER,
+                   help="the slang-clarity-review-runner skill directory")
     return p.parse_args(argv)
 
 
