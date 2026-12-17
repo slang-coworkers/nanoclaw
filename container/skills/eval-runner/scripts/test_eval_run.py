@@ -1037,6 +1037,23 @@ class JobTest(unittest.TestCase):
         self.assertEqual([t.status for t in trials], [er.SCORED, er.SCORED, er.SKIPPED])
         self.assertEqual(er.write_job(self.cfg(concurrency=3, repeats=1), job)["cost_usd"], 10.0)
 
+    def test_a_budget_refusal_waits_for_running_trials_instead_of_skipping(self):
+        for i in range(1, 4):
+            write_task(self.bank, f"slang-{i}", "triage")
+        tasks = er.load_bank(self.bank, "triage")
+        dispatcher = FakeDispatcher(lambda t, k: self.write_answer(
+            t.id, k, {"subsystem": "parser", "severity": "s", "next_step": "n", "labels": []}))
+        logs: list[str] = []
+        # Cap 10 with a 4 USD estimate: two running trials hold 8, so the third waits. Each
+        # trial really costs 1 USD; once the two end they hold 2 and the third runs.
+        job = er.EvalJob(self.cfg(concurrency=3, repeats=1), tasks, dispatcher, er.Budget(10.0, lambda s: 1.0, 4.0),
+                         clock=self.clock, sleep=self.clock.sleep, log=logs.append)
+        trials = job.run_all()
+        self.assertEqual([c[0] for c in dispatcher.calls], ["slang-1#r1", "slang-2#r1", "slang-3#r1"])
+        self.assertEqual([t.status for t in trials], [er.SCORED] * 3)
+        self.assertFalse(job.stopped_for_budget)
+        self.assertEqual(sum("waiting for a running trial" in line for line in logs), 1)
+
     def test_fixer_job_scores_each_repeat_from_the_forks_check_runs(self):
         for tid in ("slang-1", "slang-2"):
             write_task(self.bank, tid, "fixer", timeout=500)
@@ -1598,6 +1615,48 @@ class ReviewerAPipelineTest(unittest.TestCase):
         self.assertNotIn("diff --git", prompt)
         self.assertNotIn("Scope HLSL", prompt)
 
+    def test_the_reviewer_ac_prompt_adds_reviewer_c_and_its_time(self):
+        write_manifest(self.bank, [write_review_task(self.bank, "slang-rev-1")])
+        task = er.load_bank(self.bank, "review")[0]
+        a = er.build_reviewer_a_prompt(task, 1, "job-1", "/mnt", "abc123def456", 4000, "reviewer-a")
+        ac = er.build_reviewer_a_prompt(task, 1, "job-1", "/mnt", "abc123def456", 4000, "reviewer-ac")
+        self.assertNotIn("--with-clarity", a)
+        self.assertIn("--cap-chars 4000 --with-clarity\n", ac)
+        self.assertIn("takes 75 to 125 minutes", ac)
+        self.assertEqual(ac.replace(" --with-clarity", "").replace("75 to 125", "60 to 95"), a)
+
+    def test_a_reviewer_ac_job_counts_both_reviewers_cost_and_keeps_reviewer_c_files_apart(self):
+        write_manifest(self.bank, [write_review_task(self.bank, "slang-rev-1")])
+        tasks = er.load_bank(self.bank, "review")
+        write_file(os.path.join(tasks[0].dir, "tests", "test.sh"),
+                   "#!/usr/bin/env bash\nmkdir -p \"$REWARD_DIR\"; echo 0.5 > \"$REWARD_DIR/reward.txt\"\n")
+
+        def on_dispatch(task, repeat):
+            d = er.answer_dir(self.group, task.id, repeat)
+            for rel in ("reviewer-a/final-review.md", "reviewer-a/tool-uses.jsonl", "reviewer-c/clarity-review.md",
+                        "reviewer-c/tool-uses.jsonl", "reviewer-c/prompt.txt"):
+                write_file(os.path.join(d, rel), rel)
+            write_file(os.path.join(d, er.REVIEWER_A_PROVENANCE),
+                       json.dumps({"nested_cost_usd": 11.5, "clarity": {"exit": 0, "nested_cost_usd": 3.0}}))
+            write_file(os.path.join(d, "answer.json"), json.dumps({"summary": "s", "findings": []}))
+        dispatcher = FakeDispatcher(on_dispatch)
+        cfg = er.JobConfig(job_id="job-rac", kind="review", group="g", group_dir=self.group, bank=self.bank,
+                           variant="old", budget_usd=600.0, concurrency=1, limit=0, repeats=1,
+                           poll_interval_sec=10.0, ci_grace_sec=60, reports_dir=self.reports, answer_cap_chars=4000,
+                           pipeline="reviewer-ac")
+        clock = FakeClock()
+        job = er.EvalJob(cfg, tasks, dispatcher, er.Budget(600.0, lambda s: 0.75, 30.0), clock=clock,
+                         sleep=clock.sleep, frozen={"guidance": {"id": "abc123def456"}})
+        trial = job.run_all()[0]
+        self.assertEqual(trial.status, er.SCORED)
+        self.assertEqual(trial.cost_usd, 15.25)
+        self.assertIn("--with-clarity", dispatcher.calls[0][1])
+        kept = os.path.join(job.job_dir, "trials", trial.trial_name, "agent")
+        files = sorted(os.path.relpath(os.path.join(r, f), kept) for r, _d, fs in os.walk(kept) for f in fs)
+        self.assertEqual(files, ["final-review.md", er.REVIEWER_A_PROVENANCE, "reviewer-c/clarity-review.md",
+                                 "reviewer-c/prompt.txt", "reviewer-c/tool-uses.jsonl", "tool-uses.jsonl"])
+        self.assertEqual(read_text(kept, "tool-uses.jsonl"), "reviewer-a/tool-uses.jsonl")
+
     def test_nested_cost_is_added_to_the_session_and_counts_against_the_cap(self):
         b = er.Budget(cap_usd=30.0, cost_reader=lambda s: 1.0, fallback_usd=20.0)
         b.refresh("s-1")
@@ -1653,6 +1712,10 @@ class ReviewerAPipelineTest(unittest.TestCase):
                            check=False)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("(timeout 7200s", r.stderr)
+        argv[argv.index("reviewer-a")] = "reviewer-ac"
+        r = subprocess.run(argv + ["--kind", "review"], capture_output=True, text=True, check=False)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("(timeout 10800s", r.stderr)
 
 
 class ReportTest(unittest.TestCase):
