@@ -77,6 +77,9 @@ Review pipelines (`--pipeline`, review kind only):
               arm's guidance files, converts final-review.md to answer.json within
               `--answer-cap-chars`, and records provenance in reviewer-a.json, whose nested
               CLI cost the budget adds to the session's own.
+  reviewer-ac reviewer-a, then Reviewer C (slang-clarity-review-runner) on the same patch and
+              commit; answer.json is what production posts: A's findings, then C's items on
+              lines the change adds. Reviewer B (Devin) needs a pull request and never runs.
 
 Outputs under `<reports>/evals/` (default /workspace/agent/reports/evals/):
   <job-id>/job.json, trials.jsonl, scorecard.html, config.json, result.json,
@@ -141,10 +144,14 @@ DEFAULT_HEAD_SETTLE_SEC = 1800
 FALLBACK_COST_USD = {"triage": 1.5, "fixer": 20.0, "reply": 1.5, "review": 3.0}
 # The review pipelines. `reviewer-a` runs the production Reviewer A inside the trial: it
 # takes 60 to 95 minutes and its nested `claude --print` spends far more than a direct
-# review, so its trials get a longer timeout and a larger per-trial estimate.
-PIPELINES = ("direct", "reviewer-a")
-REVIEWER_A_TIMEOUT_SEC = 7200
-REVIEWER_A_FALLBACK_COST_USD = 20.0
+# review, so its trials get a longer timeout and a larger per-trial estimate. `reviewer-ac`
+# then runs Reviewer C, 15 to 30 minutes more. Each names review_trial.py's extra flags, the
+# minutes its prompt states, the trial timeout and the per-trial estimate.
+REVIEW_PIPELINES = {
+    "reviewer-a": {"flags": "", "minutes": "60 to 95", "timeout_sec": 7200, "fallback_usd": 20.0},
+    "reviewer-ac": {"flags": " --with-clarity", "minutes": "75 to 125", "timeout_sec": 10800, "fallback_usd": 30.0},
+}
+PIPELINES = ("direct", *REVIEW_PIPELINES)
 DEFAULT_INPUTS_MOUNT = "/workspace/extra/eval-inputs"
 # Where the eval group finds the scripts: its skills directory links the eval-runner skill
 # and the arm's pinned slang-pr-review-runner.
@@ -154,6 +161,8 @@ REVIEWER_A_PROVENANCE = "reviewer-a.json"
 # The files of a Reviewer A run the runner keeps in the trial directory.
 REVIEWER_A_ARTIFACTS = (REVIEWER_A_PROVENANCE, "reviewer-a/final-review.md", "reviewer-a/tool-uses.jsonl",
                         "reviewer-a/prompt.txt")
+# The files of a Reviewer C run, which keep their directory there, as their names repeat Reviewer A's.
+REVIEWER_C_ARTIFACTS = ("reviewer-c/clarity-review.md", "reviewer-c/tool-uses.jsonl", "reviewer-c/prompt.txt")
 DEFAULT_REPEATS = {"triage": 3, "fixer": 2, "reply": 3, "review": 2}
 # Kinds whose deliverable is an answer.json on the eval group mount, scored by the bank's verifier.
 FILE_KINDS = ("triage", "reply", "review")
@@ -481,8 +490,13 @@ def stage_inputs(inputs_dir: str, job_id: str, task: Task) -> dict:
     return doc
 
 
+def review_pipeline(pipeline: str) -> dict | None:
+    """The REVIEW_PIPELINES entry of `pipeline`, or None when the eval copy writes the review itself."""
+    return REVIEW_PIPELINES.get(pipeline)
+
+
 def build_reviewer_a_prompt(task: Task, repeat: int, job_id: str, inputs_mount: str, guidance_id: str,
-                            cap_chars: int) -> str:
+                            cap_chars: int, pipeline: str = "reviewer-a") -> str:
     """The prompt of a Reviewer A trial. The eval copy reviews nothing itself: it starts
     review_trial.py on the staged inputs and waits for the detached run, and the script
     writes answer.json. The instruction is left out, so the copy has no diff of its own to
@@ -490,6 +504,7 @@ def build_reviewer_a_prompt(task: Task, repeat: int, job_id: str, inputs_mount: 
     tid = trial_id(task.id, repeat)
     answer = f"/workspace/agent/eval/{task.id}/r{repeat}"
     script = f"{EVAL_SKILLS_DIR}/eval-runner/scripts/review_trial.py"
+    settings = REVIEW_PIPELINES[pipeline]
     wait = f"{EVAL_SKILLS_DIR}/slang-pr-review-runner/scripts/wait-run.sh"
     return (
         f"Evaluation trial id: {tid}.\n"
@@ -497,10 +512,10 @@ def build_reviewer_a_prompt(task: Task, repeat: int, job_id: str, inputs_mount: 
         f"slang-pr-review-runner skill) on a staged change; you do not review the change yourself.\n\n"
         f"1. Run exactly:\n"
         f"   python3 {script} start --inputs {inputs_mount}/{job_id}/{task.id} --answer-dir {answer} "
-        f"--expect-guidance {guidance_id} --cap-chars {cap_chars}\n"
+        f"--expect-guidance {guidance_id} --cap-chars {cap_chars}{settings['flags']}\n"
         f"   It prints the run directory and returns at once.\n"
         f"2. Run `bash {wait} <run directory> --timeout 480` again and again while it exits 124. The review "
-        f"takes 60 to 95 minutes.\n"
+        f"takes {settings['minutes']} minutes.\n"
         f"3. When it exits with any other code, stop and reply with one line naming that code.\n\n"
         f"The script writes {answer}/answer.json itself, also when the review fails. Only when step 1 prints "
         f"no run directory, write {{\"error\": \"<its output>\"}} to {answer}/answer.json. Otherwise do not "
@@ -1463,7 +1478,7 @@ class EvalJob:
             trial = Trial.from_public(row, self.started_at)
             self.trials.append(trial)
             self.budget.refresh(trial.session_id)
-            if self.cfg.pipeline == "reviewer-a" and trial.status != RUNNING and trial.task_id in by_id:
+            if review_pipeline(self.cfg.pipeline) and trial.status != RUNNING and trial.task_id in by_id:
                 self._reviewer_a_cost(by_id[trial.task_id], trial)
             if trial.status == RUNNING:
                 in_flight.append((by_id[trial.task_id], trial))
@@ -1521,29 +1536,32 @@ class EvalJob:
 
     def prompt(self, task: Task, repeat: int) -> str:
         """The trial's prompt for the job's pipeline."""
-        if self.cfg.pipeline == "reviewer-a":
+        if review_pipeline(self.cfg.pipeline):
             return build_reviewer_a_prompt(task, repeat, self.cfg.job_id, self.cfg.inputs_mount,
                                            (self.frozen.get("guidance") or {}).get("id") or "",
-                                           self.cfg.answer_cap_chars)
+                                           self.cfg.answer_cap_chars, self.cfg.pipeline)
         return build_prompt(task, repeat, self.cfg.trial_repos.get(trial_key(task.id, repeat), ""), self.cfg.job_id)
 
     def _reviewer_a_cost(self, task: Task, trial: Trial) -> None:
-        """Add the nested CLI cost reviewer-a.json records to the trial's session, and keep
-        that file and the run's final review, tool calls and prompt in the trial directory."""
+        """Add the nested CLI costs reviewer-a.json records (Reviewer A's, and Reviewer C's when it
+        ran) to the trial's session, and keep the pipeline's run files in the trial directory."""
         src = answer_dir(self.cfg.group_dir, task.id, trial.repeat)
         try:
             with open(os.path.join(src, REVIEWER_A_PROVENANCE), encoding="utf-8") as fh:
                 doc = json.load(fh)
         except (OSError, ValueError):
             doc = {}
-        usd = doc.get("nested_cost_usd") if isinstance(doc, dict) else None
-        if isinstance(usd, (int, float)):
-            self.budget.add_extra(trial.session_id, float(usd))
+        doc = doc if isinstance(doc, dict) else {}
+        usd = [u for u in (doc.get("nested_cost_usd"), (doc.get("clarity") or {}).get("nested_cost_usd"))
+               if isinstance(u, (int, float))]
+        if usd:
+            self.budget.add_extra(trial.session_id, float(sum(usd)))
         dest = os.path.join(self.job_dir, "trials", trial.trial_name, "agent")
-        for rel in REVIEWER_A_ARTIFACTS:
+        for rel in REVIEWER_A_ARTIFACTS + REVIEWER_C_ARTIFACTS:
             if os.path.isfile(os.path.join(src, rel)):
-                os.makedirs(dest, exist_ok=True)
-                shutil.copyfile(os.path.join(src, rel), os.path.join(dest, os.path.basename(rel)))
+                out = os.path.join(dest, rel if rel in REVIEWER_C_ARTIFACTS else os.path.basename(rel))
+                os.makedirs(os.path.dirname(out), exist_ok=True)
+                shutil.copyfile(os.path.join(src, rel), out)
 
     def _new_trial(self, task: Task, repeat: int, **kw) -> Trial:
         attempt = self.attempts.get(trial_id(task.id, repeat), 1)
@@ -1605,7 +1623,7 @@ class EvalJob:
                     answer = None
             if answer is not None:
                 trial.answer = answer
-                if self.cfg.pipeline == "reviewer-a":
+                if review_pipeline(self.cfg.pipeline):
                     self._reviewer_a_cost(task, trial)
                 if "error" in answer and not {"subsystem", "severity", "next_step", "labels", "reply", "findings"} & set(answer):
                     self._finish(trial, ERROR, 0.0, f"agent reported: {str(answer.get('error'))[:200]}")
@@ -2205,7 +2223,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
                    "repository that trial works in (the bank's make_trial_repos.py writes it)")
     p.add_argument("--budget-usd", type=float, default=300.0)
     p.add_argument("--fallback-cost-usd", type=float, help="per-trial estimate when a session's cost is unknown "
-                   "(default: 1.5 triage, 20 fixer, 3 review, 20 review with --pipeline reviewer-a)")
+                   "(default: 1.5 triage, 20 fixer, 3 review, 20 with --pipeline reviewer-a, 30 with reviewer-ac)")
     p.add_argument("--concurrency", type=int, default=2)
     p.add_argument("--poll-interval", type=float, default=30.0)
     p.add_argument("--ci-grace-sec", type=int, default=DEFAULT_CI_GRACE_SEC)
@@ -2302,13 +2320,14 @@ def main(argv: list[str] | None = None) -> int:
         answer_cap_chars=max(0, args.answer_cap_chars or 0), pipeline=args.pipeline, inputs_mount=args.inputs_mount,
     )
     tasks = load_bank(cfg.bank, cfg.kind, log)
-    if cfg.pipeline == "reviewer-a":
+    review = review_pipeline(cfg.pipeline)
+    if review:
         missing = [t.id for t in tasks if not os.path.isfile(task_patch(t))]
         if missing:
-            log(f"--pipeline reviewer-a needs environment/change.patch; missing for {', '.join(missing[:5])}")
+            log(f"--pipeline {cfg.pipeline} needs environment/change.patch; missing for {', '.join(missing[:5])}")
             return 2
         for t in tasks:
-            t.agent_timeout_sec = max(t.agent_timeout_sec, REVIEWER_A_TIMEOUT_SEC)
+            t.agent_timeout_sec = max(t.agent_timeout_sec, review["timeout_sec"])
     if args.limit > 0:
         tasks = tasks[:args.limit]
     attempts: dict[str, int] = {}
@@ -2386,7 +2405,7 @@ def main(argv: list[str] | None = None) -> int:
         log("the eval group's workspace is not ready for this job; the operator moves the leftovers aside on the "
             "host (or restores the guidance), then the job starts again")
         return 2
-    if cfg.pipeline == "reviewer-a" and not args.dry_run:
+    if review and not args.dry_run:
         inputs_dir = args.inputs_dir or os.path.join(cfg.reports_dir, "evals", "inputs")
         for t in tasks:
             stage_inputs(inputs_dir, job_id, t)
@@ -2396,15 +2415,15 @@ def main(argv: list[str] | None = None) -> int:
         if cfg.answer_cap_chars:
             log(f"answer cap: a review answer over {cfg.answer_cap_chars:,} characters of review text scores 0")
         for t, k in plan:
-            prompt = (build_reviewer_a_prompt(t, k, job_id, cfg.inputs_mount, guidance["id"], cfg.answer_cap_chars)
-                      if cfg.pipeline == "reviewer-a" else
+            prompt = (build_reviewer_a_prompt(t, k, job_id, cfg.inputs_mount, guidance["id"], cfg.answer_cap_chars,
+                                              cfg.pipeline) if review else
                       build_prompt(t, k, cfg.trial_repos.get(trial_key(t.id, k), ""), job_id))
             cmd = dispatcher.command(t, k, prompt)
             log(f"{trial_id(t.id, k)}: ncl {' '.join(cmd[:8])} --prompt <{len(cmd[-1])} chars> --json  "
                 f"(timeout {t.agent_timeout_sec}s, base {t.base_commit or '?'})")
         return 0
     fallback = (args.fallback_cost_usd if args.fallback_cost_usd is not None else
-                REVIEWER_A_FALLBACK_COST_USD if cfg.pipeline == "reviewer-a" else FALLBACK_COST_USD[cfg.kind])
+                review["fallback_usd"] if review else FALLBACK_COST_USD[cfg.kind])
     budget = Budget(cfg.budget_usd, NclCostReader(), fallback)
     frozen = {"group": freeze_group(cfg.group), "skills": freeze_skills(), "judge_model": cfg.judge_model,
               "guidance": guidance, "reset": stamp, "shared_mentions": mentions,

@@ -129,6 +129,10 @@ python3 /home/node/.claude/skills/eval-runner/scripts/eval_run.py \
   the per-trial estimate is 20 USD, and the nested CLI's cost from `reviewer-a.json` is added
   to each session's reading. The trial directory keeps `agent/final-review.md`,
   `agent/reviewer-a.json` and `agent/tool-uses.jsonl`.
+- `--pipeline reviewer-ac` adds Reviewer C (`slang-clarity-review-runner` beside the runner, patch
+  mode on `--base`) on the same patch and commit; the answer is A's findings, then C's items on lines
+  the change adds, tagged `"stage": "A"` or `"C"`. Timeout 10800 s, estimate 30 USD; C's exit, cost,
+  counts under `clarity` in `reviewer-a.json`, files in `agent/reviewer-c/`. Reviewer B needs a PR.
 - The guidance fingerprint covers the slang checkout's CLAUDE.md, AGENTS.md, REVIEW.md,
   `.github/copilot-instructions.md`, `.claude/`, `docs/design/` and the diagnostics guides, so
   `--expect-guidance` ids of the two arms differ whenever any of those differ.
