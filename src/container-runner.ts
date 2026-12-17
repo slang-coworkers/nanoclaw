@@ -150,7 +150,7 @@ import {
   writeSessionContext,
   writeSessionRouting,
 } from './session-manager.js';
-import { trialRepository } from './eval-trial.js';
+import { trialOf } from './eval-trial.js';
 import { BUSY_WINDOW_MS, STARTUP_GRACE_MS, SpawnAdmission, isBusyContainer } from './spawn-admission.js';
 import type { AgentGroup, Session } from './types.js';
 
@@ -2673,6 +2673,54 @@ export function ensureGithubCommentBodyGate(settingsFile: string): void {
   }
 }
 
+export const STAND_DOWN_GATE_MATCHER = 'mcp__nanoclaw__send_message';
+export const STAND_DOWN_GATE_CMD = 'bash /app/hooks/gate-stand-down.sh';
+
+/**
+ * Return the decision flags one container gets from the install's settings: NANOCLAW_DECISIONS
+ * (shadow or off) turns decision calls (container/hooks/lib/decide.sh) on, and
+ * NANOCLAW_DECISIONS_ACT names the workflows whose callers act on the answers. An eval sandbox
+ * gets neither, because it runs one trial arm under fixed conditions: turning decisions on for
+ * the coworkers must not change the arms of an eval that is running.
+ */
+export function decisionFlagsEnv(
+  evalSandbox: boolean,
+  hostEnv: NodeJS.ProcessEnv = process.env,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (evalSandbox) return out;
+  for (const k of ['NANOCLAW_DECISIONS', 'NANOCLAW_DECISIONS_ACT'] as const) {
+    const value = hostEnv[k]?.trim();
+    if (value) out[k] = value;
+  }
+  return out;
+}
+
+/**
+ * Register gate-stand-down.sh as a PreToolUse hook on send_message in a group's settings.json.
+ *
+ * The hook asks the decision model whether the GitHub issue or pull request a message sends work
+ * on explicitly asks the bot to stay off it. It is a hook rather than routing text because an
+ * agent's memory can override skill text but not a hook. It scopes itself (decisions on, a GitHub
+ * thread, a named destination), so every group carries it. Idempotent.
+ */
+export function ensureStandDownGate(settingsFile: string): void {
+  if (!fs.existsSync(path.join(process.cwd(), 'container', 'hooks', 'gate-stand-down.sh'))) return;
+  if (!fs.existsSync(settingsFile)) return;
+  const settings = JSON.parse(fs.readFileSync(settingsFile, 'utf-8'));
+  if (!settings.hooks) settings.hooks = {};
+  const before = JSON.stringify(settings.hooks.PreToolUse ?? []);
+  settings.hooks.PreToolUse = upsertGuardHook(
+    settings.hooks.PreToolUse ?? [],
+    STAND_DOWN_GATE_MATCHER,
+    'gate-stand-down.sh',
+    STAND_DOWN_GATE_CMD,
+  );
+  if (JSON.stringify(settings.hooks.PreToolUse) !== before) {
+    fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + '\n');
+  }
+}
+
 export async function buildMounts(
   agentGroup: AgentGroup,
   session: Session,
@@ -3141,6 +3189,9 @@ export async function buildMounts(
   // gate-github-comment-body.sh: a GitHub comment, review or issue/PR body is never the
   // literal text `@<path>` nor a memo's YAML frontmatter. Registered for every group.
   if (defaultSurfaces) ensureGithubCommentBodyGate(settingsFile);
+  // gate-stand-down.sh: a send that starts work on a GitHub issue or pull request asks the
+  // decision model whether the thread explicitly asks the bot to stay off. Registered for every group.
+  if (defaultSurfaces) ensureStandDownGate(settingsFile);
   // Claude state dir — only for providers using the default Claude surfaces.
   // Under `dataRoot/v2-sessions/<group>`, so 'group-state' is what the policy
   // requires here.
@@ -3814,15 +3865,16 @@ async function forkContainerEnv(input: ComposeSessionSpecInput): Promise<Record<
       const evalGroupDir = path.resolve(GROUPS_DIR, agentGroup.folder);
       env.EVAL_SANDBOX_ACTIVE = fs.existsSync(path.join(evalGroupDir, '.overlay-eval-sandbox')) ? '1' : '0';
       env.EVAL_BASE_ONLY = fs.existsSync(path.join(evalGroupDir, '.overlay-eval-base-only')) ? '1' : '0';
-      // A fix trial may use only the repository its task names; the gate refuses all others.
-      if (env.EVAL_BASE_ONLY === '1') env.EVAL_TRIAL_REPO = await trialRepository(agentGroup.id, session.id);
+      // A trial may read only its own answer directory, and a fix trial may use only the
+      // repository its task names; the gate refuses the rest.
+      if (env.EVAL_SANDBOX_ACTIVE === '1') {
+        const trial = await trialOf(agentGroup.id, session.id);
+        env.EVAL_TRIAL_ID = trial.id;
+        if (env.EVAL_BASE_ONLY === '1') env.EVAL_TRIAL_REPO = trial.repository;
+      }
       if (process.env.EVAL_ALLOWED_REPOS?.trim()) env.EVAL_ALLOWED_REPOS = process.env.EVAL_ALLOWED_REPOS.trim();
     }
-    // Decision calls (container/hooks/lib/decide.sh) run only when the install opts in: shadow|off,
-    // and NANOCLAW_DECISIONS_ACT names the workflows whose callers act on the answers.
-    for (const k of ['NANOCLAW_DECISIONS', 'NANOCLAW_DECISIONS_ACT'] as const) {
-      if (process.env[k]?.trim()) env[k] = process.env[k].trim();
-    }
+    Object.assign(env, decisionFlagsEnv(env.EVAL_SANDBOX_ACTIVE === '1'));
     if (hasCritique) {
       const gateGroupDir = path.resolve(GROUPS_DIR, agentGroup.folder);
       const active = fs.existsSync(path.join(gateGroupDir, '.overlay-critique-gate'));

@@ -169,6 +169,19 @@ function leads(rules: Json[], name: string): boolean {
   return at >= 0 && order.slice(0, at).every(isModelRule);
 }
 
+/**
+ * Whether `rule` is a model rule of an agent that OneCLI no longer has: the agent its name names is
+ * not in `identifiers`, and the rule holds no identity. OneCLI deletes an agent's identity rows
+ * with the agent, and the gateway applies a rule without identities to every agent, so such a
+ * rule refuses closed models to the Claude groups too. A rule that still names an identity is
+ * left alone, whatever its name says.
+ */
+function isOrphanModelRule(rule: Json, identifiers: ReadonlySet<unknown>): boolean {
+  const owner = /^open-models-only \(([^)]+)\)/.exec(String(rule.name))?.[1];
+  const identities = Array.isArray(rule.identities) ? rule.identities : [];
+  return isModelRule(rule) && owner !== undefined && !identifiers.has(owner) && identities.length === 0;
+}
+
 /** Whether a rule as the gateway lists it already says what `want` says. */
 function holdsRule(rule: Json, want: RuleBody): boolean {
   const key = (items: unknown, fields: string[]) =>
@@ -194,7 +207,8 @@ function holdsRule(rule: Json, want: RuleBody): boolean {
  * rules already say so, `installed` after a write and a publish, `unsupported` when the gateway has
  * no policy API. A gateway that has the API but not the matcher refuses the rule (422), and that is
  * an error: an open session must not start without the boundary. After a publish the live rules
- * are read back, and a mismatch is an error too.
+ * are read back, and a mismatch is an error too. The same publish deletes the model rules of
+ * agents that OneCLI no longer has (`isOrphanModelRule`).
  *
  * The open-models-only rules lead the project's order, because the gateway applies the first rule
  * that matches, and an earlier allow rule for the same host would otherwise win. The rules of
@@ -248,7 +262,15 @@ export async function ensureOpenModelRule(
   let draft = await rows(draftRes, 'GET /v1/policy/rules?status=draft');
   const published = await list('published');
 
+  // The rules a deleted agent left behind hold for every agent, so they go with this publish.
+  const identifiers = new Set(agentRows.map((a) => a.identifier));
+  const orphan = (rule: Json) => isOrphanModelRule(rule, identifiers);
   let changed = false;
+  for (const rule of draft.filter(orphan)) {
+    const deleted = await call(`/v1/policy/rules/${encodeURIComponent(String(rule.id))}`, 'DELETE');
+    if (!deleted.ok) await refuse(deleted, 'DELETE /v1/policy/rules');
+    changed = true;
+  }
   for (const want of wants) {
     const mine = draft.find((r) => r.name === want.name);
     if (!mine) {
@@ -274,6 +296,7 @@ export async function ensureOpenModelRule(
   }
 
   const live = (rules: Json[]) =>
+    !rules.some(orphan) &&
     wants.every((w) => {
       const rule = rules.find((r) => r.name === w.name);
       return rule !== undefined && holdsRule(rule, w) && leads(rules, w.name);
