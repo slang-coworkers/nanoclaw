@@ -30,15 +30,24 @@ CHECKER_CANDIDATES = (
     "/app/skills/slang-ste-writing/scripts/ste_check.py",
 )
 MAX_SHOWN = 3
+# The skill's sentence limits (25 words, 20 for an instruction) are the writing target. The
+# gate is a backstop: it refuses a post only for a sentence past these ceilings, so a normal
+# description that misses the target by a few words still goes out.
+GATE_CEILINGS = {"MAX_SENTENCE_WORDS": 35, "MAX_INSTRUCTION_WORDS": 30}
 
 
 def load_checker():
-    """Return the installed skill's `check_text`, or None when the skill is not in this group."""
+    """Return the installed skill's `check_text` with the gate's sentence ceilings applied, or
+    None when the skill is not in this group. The checker reads its limits from its module
+    constants at call time, so raising them on this private copy of the module changes only
+    what the gate refuses, never what the skill teaches."""
     for path in CHECKER_CANDIDATES:
         if path and os.path.isfile(path):
             spec = importlib.util.spec_from_file_location("ste_check", path)
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)  # type: ignore[union-attr]
+            for name, ceiling in GATE_CEILINGS.items():
+                setattr(mod, name, max(getattr(mod, name, ceiling), ceiling))
             return getattr(mod, "check_text", None)
     return None
 

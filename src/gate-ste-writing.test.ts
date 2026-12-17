@@ -56,6 +56,24 @@ describe('gate-ste-writing.sh', () => {
     expect(r.stderr).toContain('slang-ste-writing');
   });
 
+  it("refuses only sentences past the gate's ceilings, not the skill's lower targets", () => {
+    fs.writeFileSync(
+      checker,
+      [
+        'MAX_SENTENCE_WORDS = 25',
+        'def check_text(text):',
+        '    return [(n, f"sentence has {len(ln.split())} words, max {MAX_SENTENCE_WORDS}")',
+        '            for n, ln in enumerate(text.split("\\n"), 1) if len(ln.split()) > MAX_SENTENCE_WORDS]',
+        '',
+      ].join('\n'),
+    );
+    const sentence = (n: number) => Array.from({ length: n }, (_, i) => `w${i}`).join(' ') + '.';
+    expect(run(heredoc('gh pr create --title t', sentence(30))).status).toBe(0);
+    const r = run(heredoc('gh pr create --title t', sentence(40)));
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('max 35');
+  });
+
   it('checks issue bodies and comments too', () => {
     expect(run(heredoc('gh issue create -R o/r --title t', 'Utilize the flag.')).status).toBe(2);
     expect(run(heredoc('gh issue comment 7 -R o/r', 'Utilize the flag.')).stderr).toContain('gh issue comment');
