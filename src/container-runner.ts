@@ -2677,6 +2677,26 @@ export const STAND_DOWN_GATE_MATCHER = 'mcp__nanoclaw__send_message';
 export const STAND_DOWN_GATE_CMD = 'bash /app/hooks/gate-stand-down.sh';
 
 /**
+ * Return the decision flags one container gets from the install's settings: NANOCLAW_DECISIONS
+ * (shadow or off) turns decision calls (container/hooks/lib/decide.sh) on, and
+ * NANOCLAW_DECISIONS_ACT names the workflows whose callers act on the answers. An eval sandbox
+ * gets neither, because it runs one trial arm under fixed conditions: turning decisions on for
+ * the coworkers must not change the arms of an eval that is running.
+ */
+export function decisionFlagsEnv(
+  evalSandbox: boolean,
+  hostEnv: NodeJS.ProcessEnv = process.env,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (evalSandbox) return out;
+  for (const k of ['NANOCLAW_DECISIONS', 'NANOCLAW_DECISIONS_ACT'] as const) {
+    const value = hostEnv[k]?.trim();
+    if (value) out[k] = value;
+  }
+  return out;
+}
+
+/**
  * Register gate-stand-down.sh as a PreToolUse hook on send_message in a group's settings.json.
  *
  * The hook asks the decision model whether the GitHub issue or pull request a message sends work
@@ -3849,11 +3869,7 @@ async function forkContainerEnv(input: ComposeSessionSpecInput): Promise<Record<
       if (env.EVAL_BASE_ONLY === '1') env.EVAL_TRIAL_REPO = await trialRepository(agentGroup.id, session.id);
       if (process.env.EVAL_ALLOWED_REPOS?.trim()) env.EVAL_ALLOWED_REPOS = process.env.EVAL_ALLOWED_REPOS.trim();
     }
-    // Decision calls (container/hooks/lib/decide.sh) run only when the install opts in: shadow|off,
-    // and NANOCLAW_DECISIONS_ACT names the workflows whose callers act on the answers.
-    for (const k of ['NANOCLAW_DECISIONS', 'NANOCLAW_DECISIONS_ACT'] as const) {
-      if (process.env[k]?.trim()) env[k] = process.env[k].trim();
-    }
+    Object.assign(env, decisionFlagsEnv(env.EVAL_SANDBOX_ACTIVE === '1'));
     if (hasCritique) {
       const gateGroupDir = path.resolve(GROUPS_DIR, agentGroup.folder);
       const active = fs.existsSync(path.join(gateGroupDir, '.overlay-critique-gate'));
