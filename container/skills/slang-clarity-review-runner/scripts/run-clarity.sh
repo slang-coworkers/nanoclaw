@@ -20,6 +20,9 @@
 #   run-clarity.sh --mode patch  --patch <path>  [--base <ref>]
 #   run-clarity.sh ... --detach
 #
+# Patch mode applies the patch on top of --base (default origin/master), so a
+# caller can review a change at the commit it was written against.
+#
 # With --detach the run starts in its own session through the sibling
 # slang-pr-review-runner's scripts/detach.sh and this script prints the run
 # directory and returns at once; that skill's scripts/wait-run.sh <run-dir>
@@ -201,10 +204,12 @@ fi
 # `wt-` prefix so the supervisor's worktree GC (supervise-issues §8) discovers and
 # reaps this on the uniform convention; RUN_KEY still keys the isolation per run.
 WORKTREE="${CLARITY_WORKTREE_ROOT:-/workspace/agent}/wt-clarity-${RUN_KEY}"
+WORKTREE_BASE=origin/master
+if [ "$MODE" = patch ]; then WORKTREE_BASE="$BRANCH_BASE"; fi
 rm -rf "$WORKTREE"
 git -C "$SHARED_REPO" worktree prune >/dev/null 2>&1 || true
-git -C "$SHARED_REPO" worktree add --detach "$WORKTREE" origin/master >/dev/null 2>&1 \
-  || { echo "error: failed to create isolated worktree at $WORKTREE (is origin/master fetched in $SHARED_REPO?)" >&2; exit 1; }
+git -C "$SHARED_REPO" worktree add --detach "$WORKTREE" "$WORKTREE_BASE" >/dev/null 2>&1 \
+  || { echo "error: failed to create isolated worktree at $WORKTREE (is $WORKTREE_BASE in $SHARED_REPO?)" >&2; exit 1; }
 
 cleanup_worktree() {
   git -C "$SHARED_REPO" worktree remove --force "$WORKTREE" >/dev/null 2>&1 || rm -rf "$WORKTREE"
@@ -218,12 +223,15 @@ trap cleanup_worktree EXIT INT TERM
 # From here on, Reviewer C operates entirely inside its private worktree.
 REPO_ROOT="$WORKTREE"
 [ -f "$REPO_ROOT/REVIEW.md" ] && [ -d "$REPO_ROOT/.claude/skills/slang-review-clarity-workflow" ] \
-  || { echo "error: isolated worktree $REPO_ROOT is missing REVIEW.md or the clarity skills at origin/master." >&2; exit 1; }
+  || { echo "error: isolated worktree $REPO_ROOT is missing REVIEW.md or the clarity skills at $WORKTREE_BASE." >&2; exit 1; }
 
 # --- Mode-specific repo prep (mirrors slang-pr-review-runner's compose-and-run.sh) ---
 
 cd "$REPO_ROOT"
 
+# The prompt's note on where the change is; patch mode replaces it.
+CHANGE_NOTE="  - The PR branch is NOT checked out — read the diff via \`gh pr diff\`. Local
+    files reflect BASE (master), not the PR's changes."
 case "$MODE" in
   pr)
     # BASE branch (master) checked out locally; the model reads the PR's
@@ -251,12 +259,16 @@ case "$MODE" in
     git checkout -q "$BRANCH_OWNER/$BRANCH_REF"
     ;;
   patch)
-    git fetch --depth 50 origin master >/dev/null 2>&1 || true
+    # Only the default base needs a fresh origin/master; any other base is
+    # reviewed as given.
+    if [ "$BRANCH_BASE" = origin/master ]; then
+      git fetch --depth 50 origin master >/dev/null 2>&1 || true
+    fi
     TEMP_BRANCH="clarity-review-$(date -u +%s)"
-    git checkout -q -b "$TEMP_BRANCH" origin/master
+    git checkout -q -b "$TEMP_BRANCH" "$BRANCH_BASE"
     git apply --whitespace=nowarn "$PATCH_FILE" || {
-      echo "error: patch did not apply cleanly" >&2
-      git checkout -q origin/master
+      echo "error: patch did not apply cleanly to $BRANCH_BASE" >&2
+      git checkout -q "$BRANCH_BASE"
       git branch -D "$TEMP_BRANCH" >/dev/null 2>&1
       exit 1
     }
@@ -264,9 +276,14 @@ case "$MODE" in
     # untracked and the commit would miss it, so stage everything explicitly.
     git add -A
     git -c user.email=skill@nanoclaw -c user.name=skill commit -q -m "patch under clarity review (temporary)"
+    # The clarity skills read the change from tmp/pr-diff.patch; a diff against
+    # origin/master would also show the commits of a non-default base.
+    mkdir -p tmp
+    cp "$PATCH_FILE" tmp/pr-diff.patch
+    CHANGE_NOTE="  - The change is committed at HEAD on top of $BRANCH_BASE; its diff is
+    \`tmp/pr-diff.patch\` (\`git diff HEAD~1\`). Local files reflect the change."
     REPO="(local)"
     BRANCH_REF="$TEMP_BRANCH"
-    BRANCH_BASE="origin/master"
     ;;
 esac
 
@@ -321,8 +338,7 @@ IMPORTANT — posting is owned by the wrapping workflow, NOT you:
   - DO NOT call any GitHub-write tool (no \`gh api ... --method POST/PUT\`, no
     review/comment creation). You may use \`gh pr diff\`, \`gh pr view\`,
     \`gh api repos/*/pulls/*\` for READS only.
-  - The PR branch is NOT checked out — read the diff via \`gh pr diff\`. Local
-    files reflect BASE (master), not the PR's changes.${SINCE_NOTE:-}
+${CHANGE_NOTE}${SINCE_NOTE:-}
 
 When the pipeline is complete, output the COMPLETE contents of the canonical
 clarity-workflow candidate file as plain markdown in your final assistant
@@ -468,7 +484,7 @@ fi
 # Patch-mode cleanup: roll back the temp branch.
 if [ "$MODE" = "patch" ] && [ -n "${TEMP_BRANCH:-}" ]; then
   cd "$REPO_ROOT"
-  git checkout -q origin/master >/dev/null 2>&1 || true
+  git checkout -q "$BRANCH_BASE" >/dev/null 2>&1 || true
   git branch -D "$TEMP_BRANCH" >/dev/null 2>&1 || true
 fi
 

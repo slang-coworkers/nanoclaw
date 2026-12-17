@@ -26,7 +26,7 @@ All three modes produce `clarity-review.md` (the canonical clarity candidates, v
 
 - **`--mode pr`** — `gh pr diff <PR> -R <REPO>` is the source. Most common. With `--since <sha>` (an incremental round) the source is the commits after `<sha>`, staged as `tmp/range-diff.patch`; the full PR diff is context only.
 - **`--mode branch`** — `git diff <base>..<branch>`.
-- **`--mode patch`** — a unified diff applied to a temp branch off `slang/master`; reviewed, then the temp branch is deleted (`slang/master` untouched).
+- **`--mode patch`** — a unified diff applied to a temp branch off `--base` (default `origin/master`) and staged as `tmp/pr-diff.patch`; reviewed, then the temp branch is deleted (`slang/master` untouched).
 
 ## Equivalence with upstream — and the deliberate gaps
 
