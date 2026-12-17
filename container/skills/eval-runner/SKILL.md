@@ -96,9 +96,10 @@ python3 /home/node/.claude/skills/eval-runner/scripts/eval_run.py \
   whose numbers you intend to compare.
 - `--variant <label>` names what is under test (a prompt, a skill version). Use `baseline`
   for the reference job and a short slug for the change.
-- The budget counts every repeat. The runner stops dispatching, marks the remaining trials
-  `skipped` and exits 2 when the cap would be passed; a stopped job is reported as stopped,
-  not as a score.
+- The budget counts every repeat. While trials run, a dispatch that would pass the cap
+  waits for one of them to end. When none runs and the cap would still be passed, the
+  runner marks the remaining trials `skipped` and exits 2; a stopped job is reported as
+  stopped, not as a score.
 - The job runs for hours. Run it in the foreground of one turn when the trial count is
   small; otherwise schedule it as a one-shot task of this group with `ncl tasks create
 --process-after <now>` whose prompt is this skill with the arguments, so the run has a
@@ -129,6 +130,10 @@ python3 /home/node/.claude/skills/eval-runner/scripts/eval_run.py \
   the per-trial estimate is 20 USD, and the nested CLI's cost from `reviewer-a.json` is added
   to each session's reading. The trial directory keeps `agent/final-review.md`,
   `agent/reviewer-a.json` and `agent/tool-uses.jsonl`.
+- `--pipeline reviewer-ac` adds Reviewer C (`slang-clarity-review-runner` beside the runner, patch
+  mode on `--base`) on the same patch and commit; the answer is A's findings, then C's items on lines
+  the change adds, tagged `"stage": "A"` or `"C"`. Timeout 10800 s, estimate 30 USD; C's exit, cost,
+  counts under `clarity` in `reviewer-a.json`, files in `agent/reviewer-c/`. Reviewer B needs a PR.
 - The guidance fingerprint covers the slang checkout's CLAUDE.md, AGENTS.md, REVIEW.md,
   `.github/copilot-instructions.md`, `.claude/`, `docs/design/` and the diagnostics guides, so
   `--expect-guidance` ids of the two arms differ whenever any of those differ.

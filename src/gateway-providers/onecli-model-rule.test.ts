@@ -58,6 +58,12 @@ function policyGateway(
       Object.assign(rule, structuredClone(body));
       return json(rule);
     }
+    if (one && method === 'DELETE') {
+      if (!draft.some((r) => r.id === one[1])) return json({}, 404);
+      draft = draft.filter((r) => r.id !== one[1]);
+      renumber();
+      return json({});
+    }
     if (pathname === '/v1/policy/rules/order' && method === 'PUT') {
       const ids = body.orderedIds as string[];
       draft = ids.map((id) => draft.find((r) => r.id === id)!);
@@ -235,6 +241,36 @@ describe('open-models-only rule', () => {
     await ensureOpenModelRule('g2', HOSTS, GLOBS, options(g));
     await expect(ensureOpenModelRule('g1', HOSTS, GLOBS, options(g))).resolves.toBe('unchanged');
     expect(g.published().map((r) => r.name)).toEqual([...ruleNames('g1'), ...ruleNames('g2')]);
+  });
+
+  it('deletes the rules a deleted agent left, because a rule without identities holds for every agent', async () => {
+    const g = policyGateway();
+    for (const name of ruleNames('gone')) g.seed({ name, action: 'block', identities: [] });
+    await expect(ensureOpenModelRule('g1', HOSTS, GLOBS, options(g))).resolves.toBe('installed');
+    expect(g.published().map((r) => r.name)).toEqual(ruleNames('g1'));
+    expect(g.writes.filter((w) => w.startsWith('DELETE '))).toHaveLength(RULE_COUNT);
+  });
+
+  it('publishes again when a left-over rule is live but no longer in the draft', async () => {
+    const g = policyGateway();
+    await ensureOpenModelRule('g1', HOSTS, GLOBS, options(g));
+    g.seed({ name: openModelRuleName('gone'), action: 'block', identities: [] });
+    await g.fetchImpl('http://gw/v1/policy/publish', { method: 'POST' });
+    const left = g.draft().find((r) => r.name === openModelRuleName('gone'))!;
+    await g.fetchImpl(`http://gw/v1/policy/rules/${left.id}`, { method: 'DELETE' });
+    await expect(ensureOpenModelRule('g1', HOSTS, GLOBS, options(g))).resolves.toBe('installed');
+    expect(g.published().map((r) => r.name)).toEqual(ruleNames('g1'));
+  });
+
+  it('keeps a rule whose agent exists or that still names an identity', async () => {
+    const g = policyGateway({ agents: ['g1', 'g2'] });
+    g.seed({ name: openModelRuleName('g2'), action: 'block', identities: [] });
+    g.seed({ name: openModelRuleName('elsewhere'), action: 'block', identities: [{ type: 'agent', id: 'id-x' }] });
+    await ensureOpenModelRule('g1', HOSTS, GLOBS, options(g));
+    expect(g.published().map((r) => r.name)).toEqual(
+      expect.arrayContaining([openModelRuleName('g2'), openModelRuleName('elsewhere')]),
+    );
+    expect(g.writes.filter((w) => w.startsWith('DELETE '))).toEqual([]);
   });
 
   it('does not count an allow rule as ours because of its name', async () => {

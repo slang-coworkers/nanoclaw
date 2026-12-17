@@ -7,6 +7,7 @@ import { isPrimaryClone } from '../refresh-clones.js';
 import { mcpServersToOpenCodeConfig } from './mcp-to-opencode.js';
 import { openCodeInstructionsPath } from './opencode-memory.js';
 import { OPENCODE_CREDENTIAL_PLACEHOLDER } from './opencode-auth.js';
+import { CODEX_MODEL_PRICING, normalizeCodexModel } from '../codex-cost.js';
 const MODEL_INPUT_MODALITIES = ['text', 'audio', 'image', 'video', 'pdf'] as const;
 const AGENT_DIR = '/workspace/agent';
 
@@ -65,6 +66,23 @@ function openCodeResponseTokens(declaredOutput: number | undefined, environment:
     parseLimitEnv('OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX', environment.OPENCODE_EXPERIMENTAL_OUTPUT_TOKEN_MAX) ??
     OPENCODE_OUTPUT_TOKEN_MAX;
   return Math.min(declaredOutput ?? 0, cap) || cap;
+}
+
+/**
+ * Return OpenCode's `cost` entry for a model (USD per million tokens), or
+ * undefined when the rate table has no rate for it. With the entry OpenCode
+ * records what each step and session cost; without it every cost reads 0. The
+ * agent runner prices its own turns from their tokens (turnAccounting), so the
+ * entry changes no cost accounting here. A nested `opencode run` that the
+ * session starts, such as a review runner, copies the entry for its models
+ * and can then report what all of its sessions, subagents included, cost.
+ */
+export function openCodeModelCost(modelId: string): { input: number; output: number; cache_read: number } | undefined {
+  const key = normalizeCodexModel(modelId);
+  if (!key) return undefined;
+  const rate = CODEX_MODEL_PRICING[key];
+  const perMillion = (usdPerToken: number) => Number((usdPerToken * 1e6).toPrecision(12));
+  return { input: perMillion(rate.input), output: perMillion(rate.output), cache_read: perMillion(rate.cacheRead) };
 }
 
 export function resolveOpenCodeInference(
@@ -181,6 +199,7 @@ export function resolveOpenCodeInference(
                 // through OpenCode's own undeclared-model default.
                 const isMainModel = mid === providerModelId;
                 const options = modelOptions(isMainModel);
+                const cost = openCodeModelCost(mid as string);
                 return [
                   mid,
                   {
@@ -188,6 +207,7 @@ export function resolveOpenCodeInference(
                     name: mid,
                     tool_call: true,
                     ...(options ? { options } : {}),
+                    ...(cost ? { cost } : {}),
                     ...(isMainModel && modelLimit ? { limit: modelLimit } : {}),
                     ...(isMainModel && modelModalities ? { attachment: true, modalities: modelModalities } : {}),
                   },
