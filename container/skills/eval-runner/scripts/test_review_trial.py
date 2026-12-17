@@ -1,10 +1,11 @@
 """Tests for review_trial.py: the Reviewer A trial an eval_run.py job with
-`--pipeline reviewer-a` asks the eval copy to run.
+`--pipeline reviewer-a` asks the eval copy to run, and the Reviewer C run `--pipeline
+reviewer-ac` adds to it.
 
 The arm's checkout is a real git repository in a temporary directory, and the review
-runner is a stub skill whose repro.sh records what it was given and writes the files the
-real one writes (stream.jsonl, tool-uses.jsonl, final-review.md). No test starts claude,
-reaches the network or reads a production path.
+runners are stub skills whose repro.sh and run-clarity.sh record what they were given and
+write the files the real ones write (stream.jsonl, tool-uses.jsonl, final-review.md,
+clarity-review.md). No test starts claude, reaches the network or reads a production path.
 """
 
 import hashlib
@@ -100,6 +101,211 @@ echo '{"type":"result","subtype":"success","total_cost_usd":12.5,"num_turns":40,
 echo '{"name": "Agent", "input": {}}' > "$RUN_DIR/tool-uses.jsonl"
 cp "$STUB_FINAL_REVIEW" "$RUN_DIR/final-review.md"
 cp tmp/pr-diff.patch "$RUN_DIR/pr-diff.seen"
+"""
+
+
+# A Reviewer C clarity-review.md in the canonical candidate format of the slang-review-*
+# clarity skills, shortened from production runs: the model's preamble, a quoted review body,
+# candidates whose Context code blocks hold `#` lines, a range location, an unfiltered status
+# and a `## Dropped` section.
+CLARITY_REVIEW = """The pipeline is complete. Final canonical file contents:
+
+# Clarity Review Candidates — PR 15156
+
+## Review Body
+
+> Kimi K3-authored clarity review:
+>
+> > ## Main Concerns
+>
+> None of these are blocking concerns.
+
+## Kept
+
+### C001: Section comment does not say why borrowed-spelling lookup exists or who benefits
+
+- Status: Keep
+- Confidence: Medium
+- Scope decision: Direct
+- Overlap decision: Keep
+- Location: `source/compiler-core/slang-name.h:61`
+- GitHub link:
+
+Context:
+
+```cpp
+private:
+    // The hash and comparison both opt in to lookup by slice.
+```
+
+Proposed comment:
+
+> This comment says what the policies enable but not why that matters.
+>
+> Please consider stating the motivation here in a sentence.
+
+Notes:
+- Status: Drop
+Raised because the new `private:` section adds real machinery.
+
+### C004: The empty `#else` arm is justified with an abstract distinction
+
+- Status: Revise
+- Location: `source/core/slang-signal.cpp:122-125`
+
+Context:
+
+```cpp
+#else
+### FG999: not a candidate inside a code block
+## Dropped
+#endif
+```
+
+Proposed comment:
+
+> A reader meeting this empty arm will ask why the `else if` exists at all.
+
+### FG006: The new section strands the link definitions mid-document
+
+- Status: Keep
+- Location: `docs/debugging.md:72`
+
+Context:
+
+```markdown
+## Controlling assertion behavior (the `SLANG_ASSERT` environment variable)
+```
+
+Proposed comment:
+
+> The new section is appended after the document's link-reference definitions.
+
+### FG005: The test does not say which edge the empty spelling pins
+
+- Status: Needs judgment call
+- Location: tools/slang-unit-test/unit-test-name-pool.cpp:1
+
+Proposed comment:
+
+> These exercise the null-data-pointer edge; say so.
+
+### C009: A candidate the scope filter never saw
+
+- Status: Proposed
+- Location: `source/compiler-core/slang-name.h:63`
+
+Proposed comment:
+
+> Unfiltered.
+
+## Dropped
+
+### FG001: `NameTextEqual` doc comment attributes the argument order to `Dictionary`
+
+- Status: Drop
+- Location: `source/compiler-core/slang-name.h:62`
+
+Proposed comment:
+
+> The argument order comes from the underlying map.
+
+### FG003: A candidate merged into C001
+
+- Status: Keep
+- Location: `source/compiler-core/slang-name.h:62`
+
+Proposed comment:
+
+> Merged.
+"""
+
+# The change those candidates review. Its first hunk adds a line whose own text starts with
+# `++`, so the patch line reads `+++ `; the second ends without a newline.
+CLARITY_PATCH = """diff --git a/source/compiler-core/slang-name.h b/source/compiler-core/slang-name.h
+--- a/source/compiler-core/slang-name.h
++++ b/source/compiler-core/slang-name.h
+@@ -59,3 +59,6 @@ struct NamePool
+ {
+ private:
++    // The hash and comparison both opt in to lookup by slice.
++    // The lexer then looks names up without a String.
++++ text that starts with two plus signs
+     Dictionary<String, Name*> names;
+diff --git a/source/core/slang-signal.cpp b/source/core/slang-signal.cpp
+--- a/source/core/slang-signal.cpp
++++ b/source/core/slang-signal.cpp
+@@ -122,3 +122,4 @@ void handleAssert()
+ #else
+-    // old comment
++    // With exceptions enabled this branch is deliberately empty.
++    // The throw happens in handleSignal below.
+ #endif
+\\ No newline at end of file
+diff --git a/docs/debugging.md b/docs/debugging.md
+--- a/docs/debugging.md
++++ b/docs/debugging.md
+@@ -71,2 +71,4 @@
+ [lldb]: https://lldb.llvm.org/index.html
+
++## Controlling assertion behavior
++
+diff --git a/tools/old.cpp b/tools/old.cpp
+deleted file mode 100644
+--- a/tools/old.cpp
++++ /dev/null
+@@ -1,2 +0,0 @@
+-int old = 1;
+-int older = 2;
+diff --git a/tools/slang-unit-test/unit-test-name-pool.cpp b/tools/slang-unit-test/unit-test-name-pool.cpp
+new file mode 100644
+--- /dev/null
++++ b/tools/slang-unit-test/unit-test-name-pool.cpp
+@@ -0,0 +1,2 @@
++// Both lookups find the name.
++SLANG_UNIT_TEST(namePool) {}
+"""
+
+# Reviewer C's review of the trial's own change (CLAUDE.md and src/a.cpp, line 1 each).
+TRIAL_CLARITY_REVIEW = """## Kept
+
+### C001: The new value of `a` is not explained
+
+- Status: Keep
+- Location: `src/a.cpp:1`
+
+Proposed comment:
+
+> Say why `a` is 3.
+
+### C002: A comment on a line the change does not touch
+
+- Status: Keep
+- Location: `src/w.cpp:2`
+
+Proposed comment:
+
+> Unrelated to the change.
+"""
+
+STUB_CLARITY = r"""#!/usr/bin/env bash
+# Stub of slang-clarity-review-runner/scripts/run-clarity.sh: records its arguments and
+# environment and writes the files the real one writes.
+set -euo pipefail
+: "${CLARITY_RUN_DIR:?}" "${REPO_ROOT:?}"
+printf '%s\n' "$@" > "$CLARITY_RUN_DIR/args.txt"
+base="$(grep -A1 -x -- --base "$CLARITY_RUN_DIR/args.txt" | tail -1)"
+{
+  echo "repo_root=$REPO_ROOT"
+  echo "worktree_root=${CLARITY_WORKTREE_ROOT:-}"
+  echo "max_turns=${CLARITY_MAX_TURNS:-}"
+  echo "base_review_md=$(git -C "$REPO_ROOT" show "$base:REVIEW.md")"
+} > "$CLARITY_RUN_DIR/seen.txt"
+if [ -z "${STUB_CLARITY_NO_BASE:-}" ]; then echo "  - The change is committed at HEAD on top of $base; its diff is" > "$CLARITY_RUN_DIR/prompt.txt"; fi
+echo '{"type":"result","subtype":"success","total_cost_usd":4.5,"num_turns":30,"is_error":false}' > "$CLARITY_RUN_DIR/stream.jsonl"
+echo '{"name": "Read", "input": {}}' > "$CLARITY_RUN_DIR/tool-uses.jsonl"
+if [ -z "${STUB_CLARITY_NO_FILE:-}" ]; then cp "$STUB_CLARITY_REVIEW" "$CLARITY_RUN_DIR/clarity-review.md"; fi
+exit "${STUB_CLARITY_EXIT:-0}"
 """
 
 
@@ -199,6 +405,42 @@ def subagent_stream(calls):
     return recs
 
 
+class ClarityReviewTest(unittest.TestCase):
+    """Reviewer C's clarity-review.md, the lines a patch adds, and the findings production posts from the two."""
+
+    def test_every_candidate_is_read_with_its_status_location_and_quoted_comment(self):
+        items = rt.parse_clarity_review(CLARITY_REVIEW)
+        self.assertEqual([c["id"] for c in items], ["C001", "C004", "FG006", "FG005", "C009", "FG001", "FG003"])
+        self.assertEqual([c["status"] for c in items],
+                         ["Keep", "Revise", "Keep", "Needs judgment call", "Proposed", "Drop", "Keep"])
+        self.assertEqual([c["dropped"] for c in items], [False] * 5 + [True] * 2)
+        self.assertEqual(items[1]["location"], "`source/core/slang-signal.cpp:122-125`")
+        # The quote keeps its paragraphs; the `- Status: Drop` in C001's notes is not its status.
+        self.assertEqual(items[0]["comment"], "This comment says what the policies enable but not why that matters."
+                         "\n\nPlease consider stating the motivation here in a sentence.")
+
+    def test_a_file_wrapped_in_one_markdown_fence_is_read_as_its_content(self):
+        wrapped = "Final canonical file contents:\n\n````markdown\n" + CLARITY_REVIEW + "````\n"
+        self.assertEqual(rt.parse_clarity_review(wrapped), rt.parse_clarity_review(CLARITY_REVIEW))
+
+    def test_added_lines_are_counted_on_the_new_side_of_each_hunk(self):
+        self.assertEqual(rt.added_lines(CLARITY_PATCH), {
+            "source/compiler-core/slang-name.h": {61, 62, 63},
+            "source/core/slang-signal.cpp": {123, 124},
+            "docs/debugging.md": {73, 74},
+            "tools/slang-unit-test/unit-test-name-pool.cpp": {1, 2}})
+
+    def test_only_postable_items_on_added_lines_become_findings_with_their_title_first(self):
+        items, findings = rt.clarity_findings(CLARITY_REVIEW, CLARITY_PATCH)
+        self.assertEqual(len(items), 7)
+        # FG006 sits on a context line, C009 was never filtered, FG001 and FG003 are dropped.
+        self.assertEqual([(f["file"], f["line"]) for f in findings], [
+            ("source/compiler-core/slang-name.h", 61), ("source/core/slang-signal.cpp", 123),
+            ("tools/slang-unit-test/unit-test-name-pool.cpp", 1)])
+        self.assertTrue(findings[1]["comment"].startswith(
+            "🟣 **Clarity: The empty `#else` arm is justified with an abstract distinction**\n\nA reader"))
+
+
 class TrialTest(unittest.TestCase):
     """A whole `run` against a real checkout and the stub runner."""
 
@@ -244,6 +486,10 @@ class TrialTest(unittest.TestCase):
         self.runner = os.path.join(self.root, "runner")
         write(self.runner, "SKILL.md", "---\ngithub-ref: b803d28\ngithub-tree-sha: abc123\n---\n")
         write(self.runner, "scripts/repro.sh", STUB_REPRO)
+        self.clarity_runner = os.path.join(self.root, "clarity-runner")
+        write(self.clarity_runner, "scripts/run-clarity.sh", STUB_CLARITY)
+        write(self.root, "clarity-review.md", TRIAL_CLARITY_REVIEW)
+        os.environ["STUB_CLARITY_REVIEW"] = os.path.join(self.root, "clarity-review.md")
         write(self.root, "final-review.md", FINAL_REVIEW)
         self.answer = os.path.join(self.group, "eval", "slang-rev-1", "r1")
         os.environ["STUB_FINAL_REVIEW"] = os.path.join(self.root, "final-review.md")
@@ -251,14 +497,17 @@ class TrialTest(unittest.TestCase):
         self.guidance = er.guidance_fingerprint(self.group)["id"]
 
     def tearDown(self):
-        os.environ.pop("STUB_FINAL_REVIEW", None)
-        os.environ.pop("STUB_EDIT_ARM", None)
+        for name in ("STUB_FINAL_REVIEW", "STUB_EDIT_ARM", "STUB_CLARITY_REVIEW", "STUB_CLARITY_EXIT",
+                     "STUB_CLARITY_NO_FILE", "STUB_CLARITY_NO_BASE"):
+            os.environ.pop(name, None)
         shutil.rmtree(self.root, ignore_errors=True)
 
     def args(self, **kw):
         argv = ["run", "--inputs", self.inputs, "--answer-dir", self.answer, "--expect-guidance",
                 kw.get("guidance", self.guidance), "--cap-chars", str(kw.get("cap", 4000)), "--group-dir", self.group,
                 "--runner", self.runner]
+        if kw.get("clarity"):
+            argv += ["--with-clarity", "--clarity-runner", kw.get("clarity_runner", self.clarity_runner)]
         return rt.parse_args(argv)
 
     def read(self, *parts):
@@ -412,6 +661,57 @@ class TrialTest(unittest.TestCase):
         self.assertIn("not in the checkout", error)
         self.assertIn("patch does not apply", error)
         self.assertEqual(json.loads(self.read(self.answer, "reviewer-a.json")).get("patch_source"), None)
+
+    def test_with_clarity_reviewer_c_runs_on_the_same_patch_and_commit_and_its_changed_line_items_follow_a(self):
+        self.assertEqual(rt.run_trial(self.args(clarity=True)), 0)
+        prov = json.loads(self.read(self.answer, "reviewer-a.json"))
+        c_dir = os.path.join(self.answer, "reviewer-c")
+        worktree = prov["worktree"]
+        self.assertEqual(self.read(c_dir, "args.txt").split("\n")[:6], [
+            "--mode", "patch", "--patch", os.path.join(worktree, "tmp", "pr-diff.patch"), "--base", prov["review_base"]])
+        seen = dict(line.split("=", 1) for line in self.read(c_dir, "seen.txt").splitlines())
+        self.assertEqual(seen["repo_root"], self.checkout)
+        self.assertEqual(seen["worktree_root"], self.group)
+        self.assertEqual(seen["max_turns"], "500")
+        self.assertEqual(seen["base_review_md"], "ARM review protocol")  # the commit with the arm's guidance
+        answer = json.loads(self.read(self.answer, "answer.json"))
+        uncapped = json.loads(self.read(self.answer, "answer.uncapped.json"))
+        for doc in (answer, uncapped):
+            self.assertEqual([(f["file"], f["line"], f["stage"]) for f in doc["findings"]], [
+                ("source/slang/slang-parser.cpp", 7792, "A"), ("source/slang/slang-lower-to-ir.cpp", 120, "A"),
+                ("tests/hlsl/for-scope.slang", 1, "A"), ("src/a.cpp", 1, "C")])
+        self.assertTrue(answer["findings"][3]["comment"].startswith("🟣 **Clarity: The new value of `a`"))
+        self.assertEqual(prov["clarity"], {"exit": 0, "nested_cost_usd": 4.5, "num_turns": 30, "duration_ms": None,
+                                           "is_error": False, "subtype": "success", "items_total": 2,
+                                           "items_on_changed_lines": 1, "items_kept": 1})
+        self.assertEqual(prov["findings_total"], 4)
+        self.assertNotIn(worktree, sh(self.checkout, "worktree", "list"))
+
+    def test_the_cap_applies_to_the_merged_findings(self):
+        self.assertEqual(rt.run_trial(self.args(clarity=True, cap=300)), 0)
+        self.assertLessEqual(er.review_text_chars(json.loads(self.read(self.answer, "answer.json"))), 300)
+        prov = json.loads(self.read(self.answer, "reviewer-a.json"))
+        self.assertEqual(prov["clarity"]["items_kept"], 0 if "src/a.cpp:1" in prov["dropped"] else 1)
+
+    def test_a_clarity_run_that_fails_or_writes_no_review_is_an_error(self):
+        for env, why in (("STUB_CLARITY_EXIT", "run-clarity.sh exited 1"),
+                         ("STUB_CLARITY_NO_FILE", "wrote no clarity-review.md"),
+                         ("STUB_CLARITY_NO_BASE", "predates --base")):
+            with self.subTest(env=env):
+                shutil.rmtree(self.answer, ignore_errors=True)
+                os.environ[env] = "1"
+                try:
+                    self.assertEqual(rt.run_trial(self.args(clarity=True)), 1)
+                finally:
+                    os.environ.pop(env)
+                self.assertIn(why, json.loads(self.read(self.answer, "answer.json"))["error"])
+                self.assertIn("exit", json.loads(self.read(self.answer, "reviewer-a.json"))["clarity"])
+
+    def test_start_refuses_a_missing_clarity_runner_at_once(self):
+        args = self.args(clarity=True, clarity_runner=os.path.join(self.root, "nowhere"))
+        args.command = "start"
+        self.assertEqual(rt.start_trial(args), 1)
+        self.assertIn("clarity runner skill is not at", json.loads(self.read(self.answer, "answer.json"))["error"])
 
     def test_start_refuses_wrong_guidance_at_once_and_writes_the_error(self):
         args = self.args(guidance="000000000000")

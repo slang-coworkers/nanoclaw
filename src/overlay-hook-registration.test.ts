@@ -26,11 +26,14 @@ import {
   PR_SIZE_GATE_CMD,
   REVIEW_LENGTH_GATE_CMD,
   REVIEW_LENGTH_GATE_MATCHER,
+  STAND_DOWN_GATE_CMD,
+  STAND_DOWN_GATE_MATCHER,
   buildMounts,
   ensureEvalSandboxGate,
   ensureGithubCommentBodyGate,
   ensurePrDescriptionGate,
   ensureReviewLengthGate,
+  ensureStandDownGate,
 } from './container-runner.js';
 import type { AgentGroup, Session } from './types.js';
 
@@ -248,6 +251,24 @@ describe('overlay hook registration', () => {
     const hooks = (JSON.parse(fs.readFileSync(settingsFile, 'utf-8')) as { hooks: Record<string, HookEntry[]> }).hooks;
     expect(count(hooks.PreToolUse, 'gate-github-comment-body.sh')).toBe(1);
     expect(hooks.PreToolUse[0]).toMatchObject({ matcher: GITHUB_COMMENT_BODY_GATE_MATCHER });
+  });
+
+  it('registers gate-stand-down.sh as a PreToolUse send_message hook for every group, once', async () => {
+    let hooks = await settingsAfterSpawn();
+    expect(count(hooks.PreToolUse, 'gate-stand-down.sh')).toBe(1);
+    const entry = hooks.PreToolUse.find((e) => e.hooks?.some((h) => h.command?.includes('gate-stand-down.sh')));
+    expect(entry).toMatchObject({ matcher: STAND_DOWN_GATE_MATCHER, hooks: [{ command: STAND_DOWN_GATE_CMD }] });
+    hooks = await settingsAfterSpawn({ disable_overlays: 1 });
+    expect(count(hooks.PreToolUse, 'gate-stand-down.sh')).toBe(1);
+  });
+
+  it('registers the stand-down gate without the dashboard hook block, idempotently', () => {
+    fs.writeFileSync(settingsFile, '{}');
+    ensureStandDownGate(settingsFile);
+    ensureStandDownGate(settingsFile);
+    const hooks = (JSON.parse(fs.readFileSync(settingsFile, 'utf-8')) as { hooks: Record<string, HookEntry[]> }).hooks;
+    expect(count(hooks.PreToolUse, 'gate-stand-down.sh')).toBe(1);
+    expect(hooks.PreToolUse[0]).toMatchObject({ matcher: STAND_DOWN_GATE_MATCHER });
   });
 
   it('is not registered when overlays are disabled for the group', async () => {

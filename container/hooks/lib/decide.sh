@@ -5,8 +5,9 @@
 #   decide.sh --mode <workflow>    prints off, shadow or act
 #
 # request.json is {"state": <text or object>, "questions": {<key>: {type, instructions, criteria?}}}
-# as OpenRouter's /api/v1/decisions takes it; this script adds the model
-# (NANOCLAW_DECISION_MODEL, which follows the group's weights). The OneCLI
+# as a decisions endpoint takes it; this script adds the model and sends it to
+# that model's endpoint (NANOCLAW_DECISION_MODEL and NANOCLAW_DECISIONS_URL,
+# both chosen by the group's weights in src/model-policy.ts). The OneCLI
 # gateway adds the key, so the container never holds it.
 #
 # Prints one JSON object and always exits 0, so a caller can never fail on it:
