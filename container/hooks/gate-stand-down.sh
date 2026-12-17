@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # PreToolUse hook (matcher: mcp__nanoclaw__send_message): when a message sends work to another
 # coworker on a GitHub issue or pull request thread (gh-issue-<owner/repo>-<n> or
-# gh-pr-<owner/repo>-<n>), ask the decision model whether the live thread explicitly asks the
-# bot to stay off it (lib/stand-down.sh, workflow stand-down).
+# gh-pr-<owner/repo>-<n>), ask the decision model what work the live thread lets the bot do:
+# stand_down, limit or go_ahead (lib/stand-down.sh, workflow stand-down).
 #
 # Only an explicit stand-down holds the bot back. The routing text says so too, but an agent's
 # memory can override skill text, and a hook runs whatever the agent remembers. The call runs

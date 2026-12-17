@@ -1,7 +1,7 @@
 // Tests for container/hooks/gate-stand-down.sh and container/hooks/lib/stand-down.sh: a send that
 // starts work on a GitHub issue or pull request thread asks the decision model, in the
-// background, whether the live thread explicitly asks the bot to stay off it, and the send is
-// never blocked or delayed.
+// background, what work the live thread lets the bot do (stand_down, limit or go_ahead), and the
+// send is never blocked or delayed.
 //
 // A fake `gh` on PATH serves the issue and its comments and records each call; a fake `curl`
 // records the request decide.sh sends and answers with FAKE_REPLY after FAKE_SLEEP seconds;
@@ -20,7 +20,7 @@ const hasJq = spawnSync('jq', ['--version']).status === 0;
 const hasSetsid = spawnSync('sh', ['-c', 'command -v setsid']).status === 0;
 
 const SHADOW = { NANOCLAW_DECISIONS: 'shadow', NANOCLAW_DECISION_MODEL: 'test/decision-model' };
-const REPLY = { answers: { asked_to_stay_off: { type: 'noul', noul: 0.04 } } };
+const REPLY = { answers: { bot_work: { type: 'choice', choice: 'go_ahead', confidence: 0.96 } } };
 const ISSUE = {
   title: 'Crash in the parser',
   state: 'open',
@@ -127,8 +127,10 @@ describe.skipIf(!hasJq || !hasSetsid)('gate-stand-down.sh', () => {
     expect(fs.readFileSync(ghCalls, 'utf-8')).toContain('repos/example-org/widget-kit/issues/42');
     const req = request();
     expect(req.model).toBe('test/decision-model');
-    expect(req.questions.asked_to_stay_off.type).toBe('noul');
-    expect(req.questions.asked_to_stay_off.instructions).toMatch(/assignee/);
+    expect(req.questions.bot_work.type).toBe('choice');
+    expect(Object.keys(req.questions.bot_work.criteria).sort()).toEqual(['go_ahead', 'limit', 'stand_down']);
+    expect(req.questions.bot_work.criteria.go_ahead).toMatch(/assignee/);
+    expect(req.questions.bot_work.criteria.limit).toMatch(/fix pull request/);
     expect(req.state).toMatchObject({ title: ISSUE.title, labels: ['bug'], assignees: ['filer'], kind: 'issue' });
     expect(req.state.comments).toEqual([
       { login: 'maintainer', association: 'MEMBER', bot: false, at: '2026-01-02T03:04:05Z', body: 'Thanks, looking.' },
@@ -148,7 +150,7 @@ describe.skipIf(!hasJq || !hasSetsid)('gate-stand-down.sh', () => {
   });
 
   it('never blocks a send, in mode act too', async () => {
-    const ask = { answers: { asked_to_stay_off: { type: 'noul', noul: 0.99 } } };
+    const ask = { answers: { bot_work: { type: 'choice', choice: 'stand_down', confidence: 0.99 } } };
     const r = send(DISPATCH, { ...ON_ISSUE, NANOCLAW_DECISIONS_ACT: 'stand-down', FAKE_REPLY: JSON.stringify(ask) });
     expect(r).toMatchObject({ status: 0, out: '' });
     expect(await logged()).toMatchObject({ mode: 'act', answers: ask.answers });
