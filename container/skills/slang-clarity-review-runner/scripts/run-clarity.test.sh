@@ -54,16 +54,31 @@ git init -q "$T/slang"
   git remote add origin "$T/origin.git"
   git push -q origin master
   git fetch -q origin
+  # A commit that is not on master, for --base: side.patch applies only there.
+  git checkout -q -b side
+  printf 'side\n' > side.txt
+  git add side.txt
+  git -c user.email=t@t -c user.name=t commit -q -m side
+  git checkout -q master
 )
 printf -- '--- a/file.txt\n+++ b/file.txt\n@@ -1 +1,2 @@\n one\n+two\n' > "$T/change.patch"
+printf -- '--- a/side.txt\n+++ b/side.txt\n@@ -1 +1,2 @@\n side\n+more\n' > "$T/side.patch"
 
 cat > "$T/stub/gh" <<'EOF'
 #!/usr/bin/env bash
 exit 0
 EOF
+# The git wrapper logs every command, so a case can tell whether origin/master was fetched.
+cat > "$T/stub/git" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >> "\$STUB_LOG/git.log"
+exec $(command -v git) "\$@"
+EOF
 cat > "$T/stub/claude" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$STUB_LOG/claude.args"
+git rev-parse HEAD~1 > "$STUB_LOG/claude.base" 2>/dev/null
+cp tmp/pr-diff.patch "$STUB_LOG/staged.patch" 2>/dev/null
 body="$(printf 'x%.0s' $(seq 1 600))"
 echo "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"text\",\"text\":\"## Claude clarity\\n$body\"}]}}"
 EOF
@@ -110,6 +125,22 @@ check "claude ran" test -f "$T/closed/claude.args"
 check "opencode did not run" absent "$T/closed/opencode.args"
 check "claude got the Opus model" grep -qx claude-test-opus "$T/closed/claude.args"
 check "clarity-review.md is the claude text" has "Claude clarity" "$T/closed/run/clarity-review.md"
+
+check "default base: the change sits on origin/master" is "$(cat "$T/closed/claude.base")" "$(git -C "$T/slang" rev-parse origin/master)"
+check "default base: origin/master is fetched" has "fetch --depth 50 origin master" "$T/closed/git.log"
+check "the patch is staged as tmp/pr-diff.patch" cmp -s "$T/change.patch" "$T/closed/staged.patch"
+check "the prompt names the staged diff" has "tmp/pr-diff.patch" "$T/closed/run/prompt.txt"
+
+echo "patch mode, --base:"
+run_case base -- --patch "$T/side.patch" --base side
+check "exit 0" rc_is base 0
+check "the change sits on --base" is "$(cat "$T/base/claude.base")" "$(git -C "$T/slang" rev-parse side)"
+check "origin/master is not fetched" bash -c '! grep -q "fetch" "$0"' "$T/base/git.log"
+check "the --base patch is staged" cmp -s "$T/side.patch" "$T/base/staged.patch"
+check "the prompt names the base" has "on top of side" "$T/base/run/prompt.txt"
+run_case base-missing -- --base no-such-ref
+check "an unknown --base fails" rc_is base-missing 1
+check "an unknown --base: no CLI ran" absent "$T/base-missing/claude.args"
 
 echo "open-weights group:"
 # shellcheck disable=SC2086
