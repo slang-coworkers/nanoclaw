@@ -63,7 +63,7 @@ The triager reported that CI "never started" (queued since 10-30) and advised a 
 
 **Next.** The Falcor build runs on Windows, then a maintainer merges. If the job is still queued with no runner after several hours, that is a runner problem for the babysitter or the operator. The triager accepted the correction at 05:26Z. It had posted nothing on GitHub, it relayed the correction to the fixer and filed a shared learning, and it set one-shot re-check `t-676488` for 11-02 09:30Z. The chain rests until the PR is merged or closed, and the webhooks route to the fixer.
 ⚠️ Both pr-approvers are paused (re-checked 10-30). Do not forward a `pr_ready_for_review` webhook for #14045 to an approver.
-**10-30:** first approver webhook (synchronize, head still 0c1668d5) reached Main; not forwarded, queued in `data/approver-pause-queue.md`, operator told. tangent-vector left a COMMENTED review 10-30 17:30Z (routes to the fixer via pr-mapping).
+**10-30:** first approver webhook (synchronize, head still 0c1668d5) reached Main; not forwarded, queued in `data/archive/approver-pause-queue.md`, operator told. tangent-vector left a COMMENTED review 10-30 17:30Z (routes to the fixer via pr-mapping).
 **11-02 09:31Z: CI all green (re-check t-676488; the triager's report, which I checked on GitHub at ~09:35Z).**
 - Run 41100753757 completed/success. The Falcor build got a runner at 05:38Z and passed at 05:46Z; `test-falcor` passed 05:58→06:43Z.
 - Rollup: 56 SUCCESS, 6 SKIPPED, 0 failed or pending. The 2 null-conclusion rows are status contexts (`SlangPy Tests`, `license/cla`) with state SUCCESS.
@@ -74,3 +74,5 @@ The triager reported that CI "never started" (queued since 10-30) and advised a 
 **11-02 19:50Z: TERMINAL (checked on GitHub).** pdeayton-nv merged #14045 at 19:50:24Z (head 35e787227, merge commit 2518a942d).
 #14039 closed as COMPLETED at 19:50:26Z. The fixer removed its worktree, the triager removed its sentinel, and `t-676488` has already run. Nothing is open.
 Follow-up candidate, not filed: nested `[2][3]` BAB arrays already fail spirv-val on master (from the reviewer's notes).
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

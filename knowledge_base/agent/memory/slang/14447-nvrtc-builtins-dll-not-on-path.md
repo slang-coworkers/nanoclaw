@@ -28,4 +28,6 @@ Mentions arrive as webhooks, so no timer.
 **11-10 23:13Z — fix PR #14449 by the author** (jkwak-work, branch `cuda-13-search-path`, `Fixes #14447`): option (1),
 pre-load `nvrtc-builtins64_*.dll` from the NVRTC directory; 1 file `slang-nvrtc-compiler.cpp` +49/-0, head `25fa828b`.
 Its `pr_ready_for_review` (opened) was **not forwarded**: slang-pr-approver is paused; queued in
-`data/approver-pause-queue.md`. Chain stays held (human PR, no bot action).
+`data/archive/approver-pause-queue.md`. Chain stays held (human PR, no bot action).
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

@@ -50,7 +50,7 @@ still reflects `6f21946`), final critique re-record, and the [Fix Report] relay 
 
 **11-19 synchronize webhook (head `46ac430`, same head the fixer owes the comment refresh for):**
 `pr_ready_for_review` reached Main; approver pause check ran (slang-pr-approver paused=1) →
-NOT forwarded, queued in [data/approver-pause-queue.md](../../data/approver-pause-queue.md)
+NOT forwarded, queued in [data/archive/approver-pause-queue.md](../../data/archive/approver-pause-queue.md)
 (#14622 entry; ledger decision owed on unpause). Further `pr_ready_for_review` events for
 #14622 need no re-investigation — check the queue entry. Fixer work still owed on revival
 unchanged.
@@ -116,3 +116,5 @@ verification** (mt.exe embed check + both issue repros): close after the repro, 
 pre-agreed CreateFileW read-path follow-up (slang-io.cpp:190/:646) if the read still fails.
 No further bot action unless a new inbound lands on the issue/PR; webhook-driven.
 
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

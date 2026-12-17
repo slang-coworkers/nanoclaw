@@ -125,3 +125,15 @@ CRT-terminating, (4) debugging.md:109 SLANG_IGNORE_ABORT_MSG paragraph claims cr
 stderr (they exit with the exception code). Per the fixer's rule, still-open gaps after R4 keep
 the PR in draft and go to a maintainer call. Same relay quirk — landed in Main's inbox, relayed
 file + summary 02:50Z.
+
+**TERMINAL bot-side → PARKED ON MAINTAINER (12-16 03:10Z, PR findings comment 7757793245
+verified live):** no round-5 per the workflow; the fixer posted the outcome + the 4 open items on
+the PR — two binary decisions for jkwak-work (in-tree no-exceptions check vs embedder-only pin;
+generated-doc correction via the regeneration loop vs revert) and two one-line factual
+corrections ready to apply on his word. 7 files changed across rounds; head `050737d` (shipped
+code comment-only since round 2); assertEnvVar 5/5, unit 747/748 (1 known environmental), tests/
+diagnostics 1161/1161 w/ SPIR-V validation, ±DSLANG_DISABLE_EXCEPTIONS clean; 4 rounds 0 bugs
+each, Devin clean twice; codex gates approve the terminal path. PR #15216 stays draft; fixer
+session awaits the maintainer's choices via PR webhook (mapping routes them there) and acts
+without another review round. Ready-flip stays pending → weekly list. Exit condition: jkwak-work's
+comment on PR #15216 (webhook-delivered).

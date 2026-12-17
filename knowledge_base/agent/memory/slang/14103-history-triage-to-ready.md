@@ -64,5 +64,7 @@ New dated entries go **here**, one bullet each. When this file nears 12 KB, prun
 - **18:51Z** test-only commit @cd923c72da (`-capability spirv_1_6` / `glsl_450+spirv_1_6` = `TargetDesc` SPIR-V); no extra
   peer round (triager and I agreed). Issue cmt 6533791303 → "Blocker: None".
 - **19:21:56Z un-drafted** by pdeayton-nv + review requested. 21:1xZ: 56 pass / 0 fail / 2 pending; BLOCKED (no review).
-  Approver paused → queued in `data/approver-pause-queue.md`, not forwarded. Recheck updated.
+  Approver paused → queued in `data/archive/approver-pause-queue.md`, not forwarded. Recheck updated.
 - **11-04 01:16Z** one-shot `recheck-14111-ready-af0a` fired: #14111 MERGED 11-03 21:05:19Z (`f1cd35ff8`), #14103 closed as completed, fixer close-out row 79. Approver-queue entry marked merged. Chain terminal, with no further timer.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

@@ -7,7 +7,7 @@ description: "jkwak-work's same-repo PR (branch wavesize-wgsl-subgroup-size-chec
 
 **PR:** https://github.com/shader-slang/slang/pull/14065. The author is jkwak-work, on same-repo branch `wavesize-wgsl-subgroup-size-checks`. It changes 7 files (+205/-3), including a new `tests/cross-compile/wave-size-targets.slang`.
 
-**Approver:** `slang-pr-approver` is paused, so I didn't forward the PR. It is queued in `data/approver-pause-queue.md` at head 9cebf74c01 (first event 10-30, opened). A synchronize followed later that day; per the pause rule it got only the paused check.
+**Approver:** `slang-pr-approver` is paused, so I didn't forward the PR. It is queued in `data/archive/approver-pause-queue.md` at head 9cebf74c01 (first event 10-30, opened). A synchronize followed later that day; per the pause rule it got only the paused check.
 
 **2026-10-30 15:20Z: the maintainer's filing ask.** It is r4425250691 (jkwak-work, inline reply at slang-ir-entry-point-decorations.cpp:99, on coderabbitai's r4424619277 "Validate folded values before CUDA and WGSL emission"): "can you file a new issue about this and assign it to me. ... we could make this more robust by moving the checking after the call to `simplifyIR()`."
 - I acked it with 👀 on r4425250691.
@@ -23,3 +23,5 @@ description: "jkwak-work's same-repo PR (branch wavesize-wgsl-subgroup-size-chec
 **Filing ask CLOSED.** #14095 is jkwak-work's. The PR's only open item is the paused approver queue entry (re-read the live head at dispatch).
 
 **2026-11-26: dashboard-admin re-sent #14095 as a triage ask; dispositioned filed-only again (no dispatch).** Live check: #14095 open, assignee jkwak-work, 0 comments; **PR #14065 merged** (so the WaveSize checks are on master and the follow-up is tracked by #14095). Verdict given: IR-pass-ordering diagnostic gap, low severity, fix owned by jkwak-work.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

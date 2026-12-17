@@ -32,7 +32,7 @@ New dated entries go there; this file holds the current state and the decisions.
 - **Coworker tiers hold:** no re-dispatch, no ready-flip. When a real run lands, the triager checks
   the macOS logs (`Metal: not supported`). On the operator reply or a CI/ready webhook, route through
   slang-triager on the canonical thread. If a `pr_ready_for_review` arrives, check approver `paused`
-  first ([[../pr-approvers-paused.md]]).
+  first (the approver fleet was retired 2026-12-16; ready-PR routing follows the slang-github-webhook skill).
 
 ## Design (Approach A, as shipped)
 

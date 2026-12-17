@@ -35,3 +35,7 @@ description: "Approver session bfqfvc wrongly reported the 09-15 pr_closed join 
   "PR creation"; gh 401 = the known GitHub auth outage (already alerted 04:41Z/07:07Z).
 
 Citations: `ncl sessions messages sess-1788393881829-bfqfvc` (seq 2,4,6,7,9,15,17).
+
+**2026-12-16:** the approver groups are retired and deleted — the pending correction into bfqfvc is moot
+(no wake is ever coming). This page is retained as incident history; the join-redo re-check has nothing left
+to fire on.

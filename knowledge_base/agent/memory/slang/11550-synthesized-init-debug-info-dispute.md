@@ -91,3 +91,7 @@ pdeayton-nv's fork PR #14344 ('Emit artificial debug info for synthesized constr
 FlagArtificial, module version → 39, and it deletes `tests/debuginfo/debug-no-step-into-ctor.slang` (#12896).
 Its `pr_ready_for_review` (synchronize) reached Main; slang-pr-approver is paused, so it is queued in
 `data/approver-pause-queue.md`. No bot action on the PR: human-authored, the design call is the maintainers'.
+
+**2026-12-16:** the PR-approver is retired; the pause queue moved to `data/archive/approver-pause-queue.md`
+and nothing re-dispatches from it — the "queued" state above is history. A ready human PR like this one now
+routes per the `slang-github-webhook` skill's "Reviewable PR events" section.

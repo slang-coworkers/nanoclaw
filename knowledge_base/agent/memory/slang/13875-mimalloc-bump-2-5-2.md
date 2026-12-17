@@ -92,3 +92,5 @@ was not nudged. **Next:** webhooks, plus a one-shot `rechase-slang-13875-r2` at 
 as obsolete. Fixer worktree and triager sentinel removed. Follow-on: #13867 is `DIRTY`, so I dispatched the #13828
 fixer (`4stbs2`, pinned, thread `gh-issue-shader-slang/slang-13828`) to merge master, rewrite its v2.1.7 comments,
 dispatch `ci.yml` once and stay draft. See [13828](13828-mimalloc-dll-unload-memory.md).
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

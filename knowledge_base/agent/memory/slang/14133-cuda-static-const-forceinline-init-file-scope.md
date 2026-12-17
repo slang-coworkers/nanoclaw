@@ -82,7 +82,7 @@ the hold ends. Re-check one-shot `recheck-14133-g-sidefind-beac` runs 11-05 07:1
 **Reporter PR #14150 (11-03, Main sess-1793666763161-jjrjki).** albertrodriguezclo opened fork PR #14150
 (`fix/cuda-static-const-struct-init`, head `d79256b0f8`, created 11-01 23:54Z, ready 11-03). "Fixes #14133" =
 Fix A (`isInlinableAtGlobalScope` in `canInline`), +84/−0, jkwak-work APPROVED, CI green. Approver paused →
-queued in `data/approver-pause-queue.md`. No session on this thread had acted on the **R6 retirement (11-02)**:
+queued in `data/archive/approver-pause-queue.md`. No session on this thread had acted on the **R6 retirement (11-02)**:
 the fixer and triager sessions were silent since 11-01 08:18Z, and one-shots `t-200322`/`t-cca1b9` still held for
 11-05. Sent the triager (pinned `sess-1793514365085-a6bfnv`, msg id 19) four things: fixer stands down with no
 competing PR and drops `t-200322`; diff its local fix vs #14150 and report only real gaps (no branchy-ctor test, no
@@ -94,7 +94,7 @@ GLSL/Metal/WGSL/SPIR-V lanes, `-g` debug insts vs `mightHaveSideEffects`); post 
 ("Fixes #14133"; head `d79256b0f8`; Fix A as `isInlinableAtGlobalScope` in `InliningPassBase::canInline`;
 jkwak-work approved; CI green). Sibling Main session `sess-1793666763161-jjrjki` (thread
 `gh-pr-shader-slang/slang-14150`) handled the `pr_ready_for_review` webhook. It queued the approver forward
-in `data/approver-pause-queue.md` because the approver is paused, and told the triager (its msg 19 →
+in `data/archive/approver-pause-queue.md` because the approver is paused, and told the triager (its msg 19 →
 triager row 20) that the R6 hold is gone (retired 11-02, see Core Memory). The triager is standing the fixer
 down (so `t-200322` must be cancelled, not published), checking whether #14150 covers the branchy-ctor
 segfault, posting the #14133 triage comment, and **filing the `-g` side finding now**. Filing a deduped bug
@@ -155,3 +155,5 @@ chain, so do not dispatch it** (the #14238-thread Main session `sess-17936908979
 nothing). **07:30:40Z: this session asked the operator** whether to start a fixer chain for #14238. The
 recommendation is yes: a scoped draft PR that refuses side-effecting insts only when they have no uses. The
 fixer holds the patch locally on `fix/issue-14133`. If there is no answer, nothing starts.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

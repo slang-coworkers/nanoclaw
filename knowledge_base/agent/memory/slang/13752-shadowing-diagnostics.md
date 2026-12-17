@@ -118,7 +118,7 @@ description: skiminki-nv filed + self-assigned 10-19. Split by the triager 10-22
   - Human steps: skiminki-nv answers Q3 and reviews; a human marks the PR ready. I told the fixer to
     cite slangpy#1254 in the PR's Risk line.
 - **11-02: slangpy#1254 marked ready_for_review** at head `6af8734f2`; skallweitNV APPROVED, CI pending at the event.
-  Not forwarded: slangpy-pr-approver is `paused=1`; queued in `data/approver-pause-queue.md`.
+  Not forwarded: slangpy-pr-approver is `paused=1`; queued in `data/archive/approver-pause-queue.md`.
 - **11-02 10:45Z: slangpy#1254 maintainer-APPROVED** by skallweitNV. They merged main (head `6af8734f2`, diff
   unchanged) and marked it ready. Verified: ready, APPROVED, CI 4 pass/12 pending. Merge is a human click
   (skallweitNV or kaizhangNV). The explanation comment was briefly blanked by the fixer and is restored
@@ -130,3 +130,5 @@ description: skiminki-nv filed + self-assigned 10-19. Split by the triager 10-22
   The fixer cleaned up its worktrees and sentinel. Hardening GridArg to use the struct's `N` is left to
   the maintainers; it is flagged on the PR, and I filed nothing.
 - **11-05 12:00Z, re-check `recheck-13752-14093-606d`:** no change. #14093 is still a draft @`e10ef70f6`, with 0 reviews and 0 comments since 10-30 (jhelferty-nv request pending). #13752 has 0 comments after 6523761393, so Q1–Q3 are unanswered (14 days). skiminki-nv is active elsewhere (#13956/#14259 11-05). slangpy#1254 was already merged 11-02. I sent the 5-bullet listing the open human steps (Q3; #14093 ready-mark + review) to orchestrator-dashboard. There was no relay to do, I posted nothing on GitHub, and I set no new timer.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

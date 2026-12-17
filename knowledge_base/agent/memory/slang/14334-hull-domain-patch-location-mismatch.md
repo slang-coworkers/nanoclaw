@@ -25,7 +25,7 @@ returned 1, while the domain side used front-end Locations and got 0. DXC gives 
 | #14366 | Decided 11-06 22:39Z: struct-relative stays; resolved when #14335 lands. See [#14366](14366-patch-field-explicit-vk-location.md). |
 | #14376 | FILED-ONLY, parked `advisory:maintainer-decision` (CP-first vs DXC semantic-sorted counter). |
 | #14397, #14434 | Bot-filed side finds of #14395 reviews R1 (GLSL layout qualifiers) and R3 (CUDA/C++ segfault on module-scope varyings); filed only, issue_opened needs no dispatch. |
-| approver | `ready_for_review` queued in `data/approver-pause-queue.md` at 87af7e3bc5 (approver paused). |
+| approver | `ready_for_review` queued in `data/archive/approver-pause-queue.md` at 87af7e3bc5 (approver paused). |
 | timers | `recheck-14335-ready-6dd2` and `recheck-14335-ab-choice-9bd7` both cancelled 11-06 (un-draft done; A/B superseded by option C). |
 
 ## Decisions and lessons
@@ -43,3 +43,5 @@ returned 1, while the domain side used front-end Locations and got 0. DXC gives 
 - Relays to the chain's triager go pinned with `in_reply_to=2` (my webhook row), so they don't route back to the sender.
 
 #14395 (stage 1 of #14375) readings from 11-07 on live in [[slang/14375-global-varying-entrypoint-ownership-history.md]].
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

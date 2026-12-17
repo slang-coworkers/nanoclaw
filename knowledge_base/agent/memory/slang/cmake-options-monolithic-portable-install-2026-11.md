@@ -34,7 +34,7 @@ no action, no bot post (human-owned). The #14400 regression chain above is unaff
 **11-09: fix PR #14417 by jkwak-work** (maintainer, self-assigned on #14400; no closing keyword). CMake-only, guards the
 portable install on `NOT …MONOLITHIC…` and adds the module to the shared manifest. Head `5c152066` at its first
 ready_for_review event, CI 53 pass / 0 fail. Not forwarded: slang-pr-approver is paused; queued in
-`data/approver-pause-queue.md`. Maintainer-owned, so the bot posts nothing on #14400 or #14417.
+`data/archive/approver-pause-queue.md`. Maintainer-owned, so the bot posts nothing on #14400 or #14417.
 **12-16 01:0xZ: verification dispatch blocked by a NEW packaging bug.** Triager dispatched CMake Options run 49664118298
 (workflow_dispatch, master `9be4078b`, 12-15 22:32Z) to verify #14400 post-fix. It can't answer: every completed failure
 across the 490-job matrix dies at the "Package Slang with CPack" step — `file INSTALL cannot find
@@ -62,3 +62,5 @@ verification on master until fixed.** supervisor-state disposition re-stamped
 `advisory:maintainer-driving` at 02:45Z.
 
 **11-09 21:53Z (sibling session):** jkwak-work opened **#14417**, "Skip loose portable ray-tracing module install in monolithic builds", which fixes #14400. It changes CMake only (+25/−4), head `5c152066`, CI 53 pass. It is queued in the approver-pause queue. A human owns the fix, so no bot fixer chain will start on it. The chain closes when #14417 merges.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

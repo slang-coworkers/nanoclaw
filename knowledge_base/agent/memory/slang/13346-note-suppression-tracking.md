@@ -22,3 +22,5 @@ tags: [slang, watch-only, dev-opened, diagnostics]
   So the manual-close concern resolved itself. The one-shot re-chase `rechase-13346-close-link-59e9` ran,
   found nothing to do, and sent no message. No timer is left.
 - **Re-open only on** a fresh substantive human comment on #13346.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

@@ -19,7 +19,7 @@ SHAs, comment ids, review inboxes): [[slang/14103-history-triage-to-ready.md]] â
 | Issue | #14103 **CLOSED (completed)** 11-03 21:05:21Z; triage cmt 6533041941; thread `gh-issue-shader-slang/slang-14103` |
 | PR | **#14111 MERGED** by pdeayton-nv 11-03 21:05:19Z as `f1cd35ff8` (head `cd923c72da`), after three merge-queue evictions caused by infra; final checks 68 pass / 54 skipped / 0 fail |
 | Owner | slang-fixer `sess-1793395338785-cyyd6y`. Its `[Fix]` close-out (row 79, 21:07Z) reports worktrees `wt-slang-14103` + `-base` and the `active-work/slang-14103` sentinel removed. No GitHub close-out comment; the merged PR and the closed issue are the terminal artifact |
-| Approver | the queued `ready_for_review` in `data/approver-pause-queue.md` is marked MERGED, so it is not dispatched on unpause |
+| Approver | the queued `ready_for_review` in `data/archive/approver-pause-queue.md` is marked MERGED, so it is not dispatched on unpause |
 | Follow-up | #14195 (slangc E00045 before several targets; may be `pr: breaking change`), jkwak-work self-assigned. A bot fix needs that maintainer's explicit go-ahead. No dispatch |
 | Timer | none. The one-shot `recheck-14111-ready-af0a` fired 11-04 01:15Z and found the chain merged |
 
@@ -61,3 +61,5 @@ SHAs, comment ids, review inboxes): [[slang/14103-history-triage-to-ready.md]] â
 - Code read at master 04d2726db0, `slang-options.cpp` ~4985-4996: `reportsAnyTargetOption = !parsesForCompilation(m_purpose)`. So `CompleteCommandLine` (slangc) and `CompileRequest` report only the fp mode (E00045). `hasTargetOptionOtherThanProfile` (:1941) treats any non-`Profile` key as a target option. That is likely why `+` atoms would add E00045 next to E00043 (the FG006 case).
 - Verdict: command-line options / diagnostics; enhancement (silent option drop); not a regression; P3; likely `pr: breaking change`.
 - Next: held on jkwak-work. A bot draft PR goes out only on their `@nv-slang-bot` mention or an operator go-ahead.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

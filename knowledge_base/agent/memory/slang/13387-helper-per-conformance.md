@@ -9,7 +9,7 @@ description: "Fork PR by jvepsalainen-nv (head codex/helper-per-conformance, lin
 - **Shape:** cross-repo fork PR (`jvepsalainen-nv/slang`, `maintainerCanModify=true`), human author
   jvepsalainen-nv. Fixes issue #13245, whose triager chain is parked `advisory:maintainer-driving`
   (supervisor-state).
-- **Approver:** never forwarded. `slang-pr-approver` is paused (see [../pr-approvers-paused.md](../pr-approvers-paused.md)).
+- **Approver:** never forwarded. `slang-pr-approver` is paused (see the PR-approver is retired (2026-12-16) — see the `slang-github-webhook` skill's "Reviewable PR events" section).
   The PR is listed in `approver-pause-followup-b5f2` (head `41e6e4fbe4db` at 10-06).
 - **2026-10-24 06:06Z:** saipraveenb25 asked `@nv-slang-bot` to update the PR to the design they described
   (issuecomment-6380710649). In that design, `extension T : IFoo { void doThing() {...} }` is allowed, lowering
@@ -53,3 +53,5 @@ description: "Fork PR by jvepsalainen-nv (head codex/helper-per-conformance, lin
   head `41e6e4fbe4db`, DIRTY, no comments/reviews on #13387/#13268/#13245/#13267 since 10-24. Q1–Q5 still unanswered.
   Operator decisions (E00073 side-bug filing, E99997 filing, #13268 handoff-note approval) still pending. Next one-shot:
   `rechase-13268-maintainer-f12f` at 2026-12-06 09:00Z.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

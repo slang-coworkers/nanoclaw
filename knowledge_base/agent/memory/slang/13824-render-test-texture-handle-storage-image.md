@@ -77,7 +77,7 @@ the same way #13789 bundled its second side bug. Both are pending; do not re-ask
 
 **11-04 21:50Z, jkwak-work APPROVED #13829 at `2a6ef6abd` and enabled auto-merge** (21:50:17Z). Head unchanged since 10-22;
 CI 53 pass / 1 pending / 3 skipping / 0 fail, mergeState BEHIND (merge queue). The `pr_ready_for_review` (synchronize) webhook
-that followed was NOT forwarded: slang-pr-approver is paused; queued in `data/approver-pause-queue.md`. Expect a merge webhook
+that followed was NOT forwarded: slang-pr-approver is paused; queued in `data/archive/approver-pause-queue.md`. Expect a merge webhook
 next; on merge, the fixer closes the chain and the `active-work` sentinel on #13824 comes off.
 **11-04 21:58Z, fixer [Report]** (review 5776345860). The fixer says pull_request run 39829167658 passed both Windows GPU `test-slang` jobs and
 `check-ci`, and both new tests passed on vk, dx12 and cuda. That is the first dx12 verification. I checked: auto-merge SQUASH is on, head `2a6ef6abd`,
@@ -88,3 +88,5 @@ the gate fact. After the merge, the fixer cleans up its worktree and the sentine
 **11-05 08:13:49Z, MERGED** by jkwak-work (squash auto-merge) as `04d2726db0`; #13824 closed `completed` at 08:13:51Z (I checked both).
 The fixer removed `wt-slang-13824` and the `active-work/slang-13824` sentinel. I sent one terminal row to the dashboard. The chain is closed.
 Still open, and not re-asked: the operator filing question on the two side bugs (CUDA RWTexture2D read; slang-rhi D3D12 root-sig off-by-one).
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

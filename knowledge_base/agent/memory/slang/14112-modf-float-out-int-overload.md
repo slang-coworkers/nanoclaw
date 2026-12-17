@@ -37,4 +37,6 @@ resource: raw/triage-14112.md
   overloads that wrap the float one) and adds an opt-in numerics capability `IFloatingPointWithIntegerPart`.
   The reporter owns the fix, so **no bot PR, no fixer dispatch**. The triager's [Resolution] waits for the
   issue-close webhook. 11-05 ~19:4xZ approver webhook (head 9dc98d85, CI 59/59 pass): not forwarded because
-  slang-pr-approver is paused; queued in `data/approver-pause-queue.md`.
+  slang-pr-approver is paused; queued in `data/archive/approver-pause-queue.md`.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

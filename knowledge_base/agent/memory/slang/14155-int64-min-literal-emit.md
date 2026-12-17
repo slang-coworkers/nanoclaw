@@ -54,7 +54,7 @@ Memo [raw/triage-14155.md](raw/triage-14155.md); held draft [raw/comment-14155-h
 
 **PR #14168 ready_for_review webhook (11-02 ~16:21Z, Main `sess-1793636508331-mwm9p1`).** Head `eb56b2cc`, jkwak-work
 APPROVED 14:32Z, CI 55 pass / 0 fail. slang-pr-approver is paused, so I did not forward it; it is queued in
-`data/approver-pause-queue.md`. I read the diff: it fixes **only** the c-like `BaseType::Int64` case. At master `8229f27423`
+`data/archive/approver-pause-queue.md`. I read the diff: it fixes **only** the c-like `BaseType::Int64` case. At master `8229f27423`
 the c-like `IntPtr` case (`:1394-1408`) and the GLSL Int64/IntPtr override (`slang-emit-glsl.cpp:1416-1420`) are unchanged.
 c-like `case INT64_MIN:` labels are fixed as a side effect (they go through `emitOperand`), but the PR has no switch-case lane,
 and GLSL switch cases are still broken. This is the PR branch of the R6 one-shot, done 4 days early because a maintainer
@@ -98,3 +98,5 @@ seq 19; the report also reached the dashboard, row 511554). Both sites reproduce
 
 **Resume on:** a human comment on #14382, or an operator request for a bot fix (slang-fixer on
 `gh-issue-shader-slang/slang-14382`; the triage is the #14382 body plus the triager's `issues/14382.md`). Otherwise closed.
+
+**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

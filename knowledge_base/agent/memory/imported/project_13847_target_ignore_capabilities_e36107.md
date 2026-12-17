@@ -63,7 +63,7 @@ send the correction to the #13638 owner as described above.
 
 **10-29 ~21:0xZ: `pr_ready_for_review` (reason synchronize) for #13848, not forwarded.** `slang-pr-approver` is
 `paused=1`, so the PR went into [`data/approver-pause-queue.md`](../../data/approver-pause-queue.md) per
-[pr-approvers-paused.md](../pr-approvers-paused.md). Live state: head `8db26a447f` (pushed 10-28 18:07Z), **jkwak-work
+the approver-pause rule (fleet retired 2026-12-16). Live state: head `8db26a447f` (pushed 10-28 18:07Z), **jkwak-work
 APPROVED 10-29 20:53Z**, CI 55 pass / 1 pending (falcor-build-approval-gate), no auto-merge, still OPEN. A merge now
 looks close, but nothing polls for it. **Resume on:** #13848 merging, then send the #13638 correction described above.
 

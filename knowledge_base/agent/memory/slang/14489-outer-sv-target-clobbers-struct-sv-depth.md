@@ -76,5 +76,15 @@ resource: raw/triage-14489.md
   is `app_not_connected` (the 09:18 restore was per-agent partial — main/fixer vantages work, triager's doesn't;
   retried 09:21/09:22Z). Escalated to operator 09:23Z with its connect_url (agent_name=slang-triager). Park file
   holds the exact on-wake plan; triager will post on connection fix.** Fixer work itself was never blocked.
+- **12-16 ci_failed @ final head 0d50342 (run 43849838102) — not actionable:** the run sat
+  `action_required` since 11-16 on `falcor-build-approval-gate` and concluded failure only when
+  that gate's 1-month approval window expired 12-16 with no human approval. Only gate jobs failed
+  (priority-yield `wait-for-human-priority` + falcor gate + `check-ci` mirror, Main-verified via
+  gh); all 29 real test jobs skipped, none failed. The expiry is **repo-wide** (same-day human PR
+  run 49762855093 is `action_required` too), so green CI is maintainer-owned: a maintainer must
+  re-approve Falcor builds before ANY re-dispatch can pass `check-ci` (a required status check).
+  retry-yielded-bot's 12h auto-rerun window has lapsed (run is 30d old). Chain still rests on
+  maintainer review/merge + undraft of PR #14497; supervisor-state ciNote records the disposition
+  so the tick doesn't nudge the fixer for CI.
 - Repro lives in triager's `/tmp/opencode-14489/` (root-owned /tmp/opencode workaround). Shared learning appended
   (outer-semantic-wins clobber pattern).
