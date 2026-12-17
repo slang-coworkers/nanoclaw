@@ -209,8 +209,7 @@ def fit_review(summary: str, findings: list[dict], cap: int) -> tuple[dict, list
             if k["n"] == k_round and k_round < len(k["blocks"]) and len(k["blocks"][k_round]) + 2 <= room:
                 room -= len(k["blocks"][k_round]) + 2
                 k["n"] += 1
-    out = [{"file": k["f"]["file"], "line": k["f"]["line"], "comment": "\n\n".join(k["blocks"][:k["n"]])}
-           for k in kept]
+    out = [{**k["f"], "comment": "\n\n".join(k["blocks"][:k["n"]])} for k in kept]
     return {"summary": summary, "findings": out}, dropped
 
 
@@ -635,12 +634,13 @@ def run_trial(args: argparse.Namespace) -> int:
             summary, findings = parse_final_review(fh.read())
         if not summary and not findings:
             raise TrialError("final-review.md has neither a summary nor a finding")
-        findings += clarity
+        # `stage` names the reviewer of each finding; the bank's scorer reads only file, line and comment.
+        findings = [{**f, "stage": "A"} for f in findings] + [{**f, "stage": "C"} for f in clarity]
         write_json_atomic(os.path.join(answer_dir, "answer.uncapped.json"),
                           {"summary": summary, "findings": findings})
         answer, dropped = fit_review(summary, findings, args.cap_chars)
         if args.with_clarity:
-            prov["clarity"]["items_kept"] = sum(not any(f is d for d in dropped) for f in clarity)
+            prov["clarity"]["items_kept"] = sum(f["stage"] == "C" for f in answer["findings"])
         prov.update(findings_total=len(findings), findings_kept=len(answer["findings"]),
                     dropped=[f"{f['file']}:{f['line']}" for f in dropped],
                     review_chars=eval_run.review_text_chars(answer),

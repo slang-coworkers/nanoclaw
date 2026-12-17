@@ -247,7 +247,7 @@ diff --git a/docs/debugging.md b/docs/debugging.md
 +++ b/docs/debugging.md
 @@ -71,2 +71,4 @@
  [lldb]: https://lldb.llvm.org/index.html
- 
+
 +## Controlling assertion behavior
 +
 diff --git a/tools/old.cpp b/tools/old.cpp
@@ -675,9 +675,11 @@ class TrialTest(unittest.TestCase):
         self.assertEqual(seen["max_turns"], "500")
         self.assertEqual(seen["base_review_md"], "ARM review protocol")  # the commit with the arm's guidance
         answer = json.loads(self.read(self.answer, "answer.json"))
-        self.assertEqual([(f["file"], f["line"]) for f in answer["findings"]], [
-            ("source/slang/slang-parser.cpp", 7792), ("source/slang/slang-lower-to-ir.cpp", 120),
-            ("tests/hlsl/for-scope.slang", 1), ("src/a.cpp", 1)])
+        uncapped = json.loads(self.read(self.answer, "answer.uncapped.json"))
+        for doc in (answer, uncapped):
+            self.assertEqual([(f["file"], f["line"], f["stage"]) for f in doc["findings"]], [
+                ("source/slang/slang-parser.cpp", 7792, "A"), ("source/slang/slang-lower-to-ir.cpp", 120, "A"),
+                ("tests/hlsl/for-scope.slang", 1, "A"), ("src/a.cpp", 1, "C")])
         self.assertTrue(answer["findings"][3]["comment"].startswith("🟣 **Clarity: The new value of `a`"))
         self.assertEqual(prov["clarity"], {"exit": 0, "nested_cost_usd": 4.5, "num_turns": 30, "duration_ms": None,
                                            "is_error": False, "subtype": "success", "items_total": 2,
