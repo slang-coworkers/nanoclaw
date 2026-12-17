@@ -1,7 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { pathToFileURL } from 'node:url';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const REPO_OWNER = 'shader-slang';
 const REPO_NAME = 'slang';
@@ -310,6 +311,16 @@ const classifyBaseSkew = async (actionableChecks, headSha, baseSkewEntries) => {
   return { baseSkewChecks, remainingActionable, verificationSkipped };
 };
 
+// The last 128 KB of a GitHub Actions job's log in `repo`, or null when GitHub
+// does not serve it. Failure text sits near the end of a log, and whole logs
+// run to megabytes, so every log reader here takes the tail only.
+export const fetchJobLogTail = async (repo, jobId) => {
+  const r = await fetch('https://api.github.com/repos/' + repo + '/actions/jobs/' + jobId + '/logs', {
+    headers: { ...H, Range: 'bytes=-131072' },
+  });
+  return r.ok || r.status === 206 ? r.text() : null;
+};
+
 // Bounded per-job log fetch, gated to checks that already matched a tracked-
 // regression entry BY NAME -- cost stays proportional to that list's size
 // (2 entries as of 2026-09-15), never to total PR/check volume. Confirms the
@@ -339,11 +350,8 @@ const classifyBaseSkew = async (actionableChecks, headSha, baseSkewEntries) => {
 const verifyExclusionSignature = async (jobId, logGrepTerms) => {
   if (!logGrepTerms || logGrepTerms.length === 0) return true;
   try {
-    const r = await fetch('https://api.github.com/repos/' + REPO + '/actions/jobs/' + jobId + '/logs', {
-      headers: { ...H, Range: 'bytes=-131072' },
-    });
-    if (!r.ok && r.status !== 206) return true;
-    const text = await r.text();
+    const text = await fetchJobLogTail(REPO, jobId);
+    if (text === null) return true;
     return logGrepTerms.every((t) => text.includes(t));
   } catch (e) {
     return true;
@@ -384,11 +392,8 @@ const verifyExclusionSignatureCrossRepo = async (targetUrl, logGrepTerms) => {
     const failedJobs = (jobsDoc.jobs || []).filter((j) => j.conclusion === 'failure');
     if (failedJobs.length === 0) return true;
     for (const j of failedJobs) {
-      const r = await fetch('https://api.github.com/repos/' + owner + '/' + repo + '/actions/jobs/' + j.id + '/logs', {
-        headers: { ...H, Range: 'bytes=-131072' },
-      });
-      if (!r.ok && r.status !== 206) continue;
-      const text = await r.text();
+      const text = await fetchJobLogTail(owner + '/' + repo, j.id);
+      if (text === null) continue;
       if (logGrepTerms.every((t) => text.includes(t))) return true;
     }
     return false;
@@ -503,8 +508,9 @@ const fetchCheckRuns = async (sha) => {
 // from a failed probe (callers pass null for that). This field is a hint only;
 // the enforcing check is sweeplib.touch_tracker_verdict's live probe, which
 // refuses 'resolved' unless check-ci is SUCCESS on the exact head sha.
+const CHECK_CI = 'check-ci';
 const checkCiFromRuns = (checkRuns, suiteEventById = new Map()) => {
-  const cands = (checkRuns || []).filter((cr) => cr.name === 'check-ci' && cr.id != null);
+  const cands = (checkRuns || []).filter((cr) => cr.name === CHECK_CI && cr.id != null);
   if (cands.length === 0) return { present: false, conclusion: null };
   const best = pickLatestAttempt(cands, suiteEventById);
   return { present: true, conclusion: best.status === 'completed' ? best.conclusion : best.status };
@@ -1049,6 +1055,122 @@ export const sleepSummary = (data, nextState) => ({
 // quiet.
 export const errorGate = (driftCheck, error) => ({ wakeAgent: true, data: { driftCheck, error: error.message } });
 
+// ---------------------------------------------------------------------------
+// CI triage decision (decide.sh workflow ci-triage). For each newly failing
+// check that nothing above explains, the decision model says whether it is
+// flaky, caused by the PR, or failing on the base branch too. decide.sh only
+// records the answer in decisions.jsonl, so main() hands the checks to a
+// detached copy of this script and prints the gate's line without waiting.
+// ---------------------------------------------------------------------------
+
+const DECIDE_SH = process.env.DECIDE_SH || [fileURLToPath(new URL('../../../hooks/lib/decide.sh', import.meta.url)),
+  '/app/hooks/lib/decide.sh'].find((p) => fs.existsSync(p)) || '';
+const TRIAGE_MAX_CHECKS = 10; // per fire: a broken base branch turns many PRs red at once
+const TRIAGE_FILES_LISTED = 60;
+
+export const TRIAGE_QUESTIONS = { cause: { type: 'choice',
+  instructions: 'The state is one failing CI check on a pull request to the Slang shader compiler: the check name, the files the ' +
+    'pull request changes, and the end of the failing job\'s log around its errors. Say why the check failed. Runner, network, ' +
+    'package, download, disk, cache, timeout or external-service trouble, with no compiler or test error, is flaky. A compile ' +
+    'error, failing test or crash is caused_by_pr when the pull request changes compiler source, tests or build files, even when ' +
+    'the failing test is not among the changed files, because a compiler change reaches tests far from the files it edits. ' +
+    'on_base needs evidence that the change cannot be the cause: the error comes from code, tools or dependencies the pull ' +
+    'request does not touch and would fail the same way without it.',
+  criteria: {
+    flaky: 'Fails intermittently: a rerun of the same commit would pass.',
+    caused_by_pr: 'The pull request\'s change makes the check fail.',
+    on_base: 'Fails the same way on the base branch without this pull request.',
+  } } };
+
+const ERROR_LINE = /##\[error\]|\berror\b|\bfail(?:ed|ure|s)?\b|\bfatal\b|assert|exception|traceback|\btime[ d]?out\b|segmentation fault|abort/i;
+
+// At most maxChars of a job log: the lines around its last error lines, in log
+// order, or its last 30 lines when none matches. Timestamps, the cyan echo of
+// each step's script and the runner's action records are dropped, since an
+// echoed `echo "::error::..."` or an `outcome=failure` record is no error the
+// job raised. A line is matched on its message, the line without quoted
+// strings, paths and numbers, so a passing test named abort.slang is no error
+// and one message repeated for forty files opens three windows, not forty.
+export const logExcerpt = (log, maxChars = 4000) => {
+  const lines = String(log || '').split('\n').filter((l) => !l.includes('\u001b[36;1m') && !/##\[(start|end)-action/.test(l))
+    .map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, '').replace(/\u001b\[[\d;]*m/g, '').trimEnd().slice(0, 300));
+  const keep = new Set();
+  const seen = new Map();
+  let size = 0;
+  for (let i = lines.length - 1; i >= 0 && size < maxChars; i--) {
+    const message = lines[i].replace(/'[^']*'|"[^"]*"|\S*[/\\]\S*|\d+/g, '');
+    seen.set(message, (seen.get(message) || 0) + 1);
+    if (!ERROR_LINE.test(message) || seen.get(message) > 3) continue;
+    for (let j = Math.max(0, i - 3); j <= Math.min(lines.length - 1, i + 2); j++) {
+      if (!keep.has(j)) size += lines[j].length + 1;
+      keep.add(j);
+    }
+  }
+  if (keep.size === 0) for (let j = Math.max(0, lines.length - 30); j < lines.length; j++) keep.add(j);
+  const order = [...keep].sort((a, b) => a - b);
+  return order.map((j, k) => (k > 0 && j > order[k - 1] + 1 ? '...\n' : '') + lines[j] + '\n').join('').slice(-maxChars);
+};
+
+export const triageRequest = ({ check, files, log }) => ({
+  state: 'Failing check: ' + check + '\n\nFiles the pull request changes (' +
+    (files.length > TRIAGE_FILES_LISTED ? 'first ' + TRIAGE_FILES_LISTED + ' of ' : '') + files.length + '):\n' +
+    files.slice(0, TRIAGE_FILES_LISTED).join('\n') + '\n\nEnd of the failing job\'s log, around its errors:\n' + logExcerpt(log),
+  questions: TRIAGE_QUESTIONS,
+});
+
+// The checks to triage on this fire: each unexplained failing check with a job
+// log, except check-ci (the aggregate, red whenever any job is) and a check
+// that was already failing on the same head at the previous fire.
+export const triageTargets = (summary, previousState) => {
+  const prevPrs = (previousState && previousState.prs) || {};
+  return (summary.prs || []).flatMap((pr) => {
+    const prev = prevPrs[String(pr.number)];
+    const askedBefore = (name) => prev && prev.headSha === pr.headSha && (prev.failing || []).includes(name);
+    return (pr.actionableFailingChecks || []).filter((c) => c.id && c.name !== CHECK_CI && !askedBefore(c.name))
+      .map((c) => ({ number: pr.number, name: c.name, id: c.id }));
+  }).slice(0, TRIAGE_MAX_CHECKS);
+};
+
+// Start the triage in a detached copy of this script and return its pid, or
+// null when there is nothing to ask or ci-triage decisions are off. The child
+// has its own session and no stdio, so the task runner neither waits for it
+// nor kills it with the gate's process group.
+export const startTriageShadow = (targets, decide = DECIDE_SH) => {
+  if (targets.length === 0 || !decide) return null;
+  const mode = (spawnSync('bash', [decide, '--mode', 'ci-triage'], { encoding: 'utf8', timeout: 5000 }).stdout || '').trim();
+  if (mode !== 'shadow' && mode !== 'act') return null;
+  try {
+    const child = spawn(process.execPath, [fileURLToPath(import.meta.url), '--ci-triage', JSON.stringify(targets)],
+      { detached: true, stdio: 'ignore', env: { ...process.env, DECIDE_SH: decide } });
+    child.on('error', () => {});
+    child.unref();
+    return child.pid ?? null;
+  } catch (e) {
+    return null;
+  }
+};
+
+// The child's work: per target, the PR's changed files (one page, fetched once
+// per PR) and the job's log tail make the request, and decide.sh records the
+// answer under a ref naming the check. A failed fetch or a log GitHub no
+// longer serves skips that target only.
+export const runTriage = async (targets, { decide = DECIDE_SH, logTail = (id) => fetchJobLogTail(REPO, id),
+  files = async (n) => (await api('/pulls/' + n + '/files?per_page=100')).map((f) => f.filename) } = {}) => {
+  const filesByPr = new Map();
+  for (const t of targets) {
+    try {
+      if (!filesByPr.has(t.number)) filesByPr.set(t.number, await files(t.number));
+      const log = await logTail(t.id);
+      if (log === null) continue;
+      spawnSync('bash', [decide, 'ci-triage', 'unexplained', REPO + '#' + t.number + ' ' + t.name + ' job ' + t.id], {
+        input: JSON.stringify(triageRequest({ check: t.name, files: filesByPr.get(t.number), log })),
+        stdio: ['pipe', 'ignore', 'ignore'], timeout: 30_000 });
+    } catch (e) {
+      // best-effort: the next target still runs
+    }
+  }
+};
+
 // Previous-fire state, or null when there is none or it cannot be read. A
 // missing or corrupt file degrades to 'everything is new', which only means
 // one extra wake, never a missed one.
@@ -1444,8 +1566,10 @@ const main = async () => {
         evicted: evicted,
     };
 
-    const { wakeAgent, wakeReasons, nextState } = decideWake(data, loadPreviousState());
+    const previousState = loadPreviousState();
+    const { wakeAgent, wakeReasons, nextState } = decideWake(data, previousState);
     const stateWriteError = saveState(nextState);
+    startTriageShadow(triageTargets(data, previousState));
     if (wakeAgent) {
       console.log(JSON.stringify({ wakeAgent: true, data: { ...data, wakeReasons, stateWriteError } }));
     } else {
@@ -1458,6 +1582,13 @@ const main = async () => {
 
 // The decision helpers above are importable by the test file; the sweep
 // itself only runs when this file is the program node was started with.
+// `--ci-triage <targets>` runs the detached triage child instead, which exits
+// after five minutes so a hung fetch cannot pile children up across fires.
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await main();
+  if (process.argv[2] === '--ci-triage') {
+    setTimeout(() => process.exit(0), 5 * 60_000).unref();
+    await runTriage(JSON.parse(process.argv[3]));
+  } else {
+    await main();
+  }
 }

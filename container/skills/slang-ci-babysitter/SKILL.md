@@ -23,6 +23,10 @@ The gate wakes only on something the sweep can act on. `decideWake` in the scrip
 
 A sweep that throws wakes with `{"wakeAgent": true, "data": {"error": …}}` so a broken gate is never silent.
 
+## CI triage decision
+
+For each newly failing check behind `failing-unexcluded` (one with a job log, not `check-ci`, and not already failing on the same head at the previous fire), the gate asks the group's decision model through `hooks/lib/decide.sh`, workflow `ci-triage`, whether the failure is `flaky`, `caused_by_pr` or `on_base`. The request holds the check name, the PR's changed files and the lines around the errors at the end of the job log. The call runs only when `decide.sh --mode ci-triage` says shadow or act, and in a detached copy of the script (`sweep-gate.mjs --ci-triage`), so it never delays the gate or changes its output. decide.sh records each answer in `decisions.jsonl`; nothing acts on it yet.
+
 ## Output
 
 Awake: `{"wakeAgent": true, "data": {"driftCheck": …, "prs": […], "evicted": […], "wakeReasons": […], …}}` — the full per-PR payload plus the reasons.
