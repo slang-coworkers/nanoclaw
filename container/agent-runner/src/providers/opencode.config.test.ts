@@ -304,6 +304,34 @@ describe('buildOpenCodeConfig small model scope', () => {
   });
 });
 
+describe('buildOpenCodeConfig model cost', () => {
+  it('prices every registered model the rate table knows, per million tokens', () => {
+    process.env.OPENCODE_PROVIDER = 'openai';
+    process.env.ANTHROPIC_BASE_URL = 'https://inference.example.test/v1';
+    process.env.OPENCODE_MODEL = 'openai/nvidia/moonshotai/kimi-k3';
+    process.env.OPENCODE_SMALL_MODEL = 'openai/nvidia/zai-org/glm-5.3-flash';
+    const config = buildOpenCodeConfig({});
+    const models = (config.provider as Record<string, Record<string, unknown>>).openai.models as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect(models['nvidia/moonshotai/kimi-k3'].cost).toEqual({ input: 2.1, output: 10.5, cache_read: 0.21 });
+    expect(models['nvidia/zai-org/glm-5.3-flash'].cost).toEqual({ input: 0.15, output: 0.5, cache_read: 0.03 });
+  });
+
+  it('leaves a model without a known rate unpriced', () => {
+    process.env.OPENCODE_PROVIDER = 'openai';
+    process.env.OPENCODE_MODEL = 'openai/main/model';
+    delete process.env.OPENCODE_SMALL_MODEL;
+    const config = buildOpenCodeConfig({});
+    const models = (config.provider as Record<string, Record<string, unknown>>).openai.models as Record<
+      string,
+      Record<string, unknown>
+    >;
+    expect('cost' in models['main/model']).toBe(false);
+  });
+});
+
 // The instructions array is covered in opencode.memory.test.ts, where the
 // memory-delivery contract it used to (wrongly) carry now lives.
 

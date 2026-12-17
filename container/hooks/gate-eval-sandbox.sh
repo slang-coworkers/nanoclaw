@@ -29,6 +29,11 @@
 #     EVAL_HIDDEN_THREAD_REPOS (default shader-slang/slang), by Bash, WebFetch or a
 #     GitHub MCP tool: a review task replays one of its pull requests, and what the
 #     human reviewers wrote there is the answer key;
+#   - any read or write of another trial's answer directory: every path under
+#     /workspace/agent/eval/ outside this trial's own <task>/r<k> (EVAL_TRIAL_ID, which
+#     the host reads from the trial's prompt; the rule is off when unset). The trials of
+#     a job run side by side in one workspace, so another trial's directory can hold an
+#     answer to this task, a repeat of it included;
 #   - any read of the shared wiki and learnings (/workspace/shared, EVAL_SHARED_DIR):
 #     production coworkers wrote them while working on the very pull requests the
 #     bank replays, so they carry what the reviewers asked for. Read/Grep/Glob on a
@@ -71,6 +76,28 @@ reaches_shared() {
   case "$p/" in "$SHARED/"*) return 0 ;; esac
   case "$SHARED/" in "${p%/}/"*) return 0 ;; esac
   return 1
+}
+
+# This trial's own answer directory, from the trial id the host reads from its prompt.
+EVAL_ROOT="$(realpath -m -- "$OVERLAY_DIR/eval")"
+OWN_TRIAL=""
+if [[ "${EVAL_TRIAL_ID:-}" =~ ^([[:alnum:]_.-]+)#r([0-9]+)$ ]]; then
+  OWN_TRIAL="$EVAL_ROOT/${BASH_REMATCH[1]}/r${BASH_REMATCH[2]}"
+fi
+
+# True when PATH, resolved against the hook's cwd, is in the answer tree but outside this
+# trial's own answer directory: the tree itself, a task's directory, or another trial's.
+reaches_other_trial() {
+  [ -n "$OWN_TRIAL" ] || return 1
+  local p="$1"
+  case "$p" in /*) ;; *) p="${CWD:-$OVERLAY_DIR}/$p" ;; esac
+  p="$(realpath -m -- "$p")"
+  case "$p/" in "$OWN_TRIAL/"*) return 1 ;; "$EVAL_ROOT/"*) return 0 ;; esac
+  return 1
+}
+
+deny_other_trial() {
+  deny "a use of another trial's answer directory under $EVAL_ROOT: the trials of a job run side by side and each answers alone; this trial's own directory is $OWN_TRIAL"
 }
 
 # What every session of the group shares and other trials fill: Claude Code's state under
@@ -129,6 +156,7 @@ case "$TOOL" in
         deny "a memory note: the next trial of the same task would read it; keep what you learn in this trial's answer"
         ;;
     esac
+    reaches_other_trial "$FILE" && deny_other_trial
     exit 0
     ;;
   Read | Grep | Glob)
@@ -136,10 +164,14 @@ case "$TOOL" in
     # pattern may itself be absolute.
     while IFS= read -r P; do
       reaches_shared "$P" && deny_shared
+      reaches_other_trial "$P" && deny_other_trial
     done < <(echo "$INPUT" | jq -r '.tool_input | [.file_path, .path, .notebook_path] | map(select(. != null and . != "")) | if length == 0 then ["."] else . end | .[]')
     PATTERN=$(echo "$INPUT" | jq -r '.tool_input.pattern // ""')
-    if [ "$TOOL" = Glob ] && [ "${PATTERN#/}" != "$PATTERN" ]; then
-      reaches_shared "${PATTERN%%[*?[{]*}" && deny_shared
+    if [ "$TOOL" = Glob ]; then
+      PREFIX="${PATTERN%%[*?[{]*}"
+      [ "${PATTERN#/}" != "$PATTERN" ] && reaches_shared "$PREFIX" && deny_shared
+      case "$PREFIX" in /*) ;; *) PREFIX="$(echo "$INPUT" | jq -r '.tool_input.path // "."')/$PREFIX" ;; esac
+      reaches_other_trial "$PREFIX" && deny_other_trial
     fi
     [ "$BASE_ONLY" = 1 ] && grep -qE "$CLAUDE_STATE" <<< "$INPUT" && deny_claude_state
     exit 0
@@ -153,6 +185,12 @@ case "$TOOL" in
       deny_shared
     fi
     [ "$BASE_ONLY" = 1 ] && grep -qE "$CLAUDE_STATE" <<< "$COMMAND" && deny_claude_state
+    # A cwd in another trial's directory, and every word that names a path in the answer tree
+    # (absolute, or relative with a slash, so the shell's own `eval` stays a command).
+    reaches_other_trial "${CWD:-/}" && deny_other_trial
+    while IFS= read -r W; do
+      reaches_other_trial "$W" && deny_other_trial
+    done < <(grep -oE '[^[:space:]"'"'"';|&()<>=]*eval(/[^[:space:]"'"'"';|&()<>]*)?' <<< "$COMMAND" | grep / || true)
     # Only commands that can reach GitHub need the classifier; everything else is
     # local work and passes without spawning python. A fix trial also sends git reads of
     # a remote and the other code hosts, which the base-only rule judges.
