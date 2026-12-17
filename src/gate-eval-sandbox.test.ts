@@ -644,3 +644,47 @@ describe.skipIf(!hasJq || !hasPython)('base-only reads (fix trials)', () => {
     expect(run(blob).status).toBe(2);
   });
 });
+
+describe.skipIf(!hasJq)("another trial's answer directory", () => {
+  beforeEach(activate);
+
+  const on = { EVAL_TRIAL_ID: 'slang-rev-0eb3#r1' };
+  const evalDir = (...parts: string[]) => path.join(overlayDir, 'eval', ...parts);
+  const tool = (tool_name: string, tool_input: object, cwd = overlayDir, env: Record<string, string> = on) =>
+    run({ tool_name, tool_input, cwd }, env);
+  const sh = (command: string, cwd = overlayDir) => tool('Bash', { command }, cwd);
+
+  it('refuses reads, searches, listings and writes outside its own <task>/r<k>', () => {
+    for (const r of [
+      tool('Read', { file_path: evalDir('slang-rev-1111', 'r1', 'answer.json') }),
+      tool('Read', { file_path: evalDir('slang-rev-0eb3', 'r2', 'answer.json') }),
+      tool('Read', { file_path: 'eval/slang-rev-1111/r1/reviewer-a/final-review.md' }),
+      tool('Grep', { pattern: 'thread', path: evalDir() }),
+      tool('Glob', { pattern: `${evalDir()}/*/r1/answer.json` }),
+      tool('Glob', { pattern: 'eval/*/r1/answer.json' }),
+      tool('Write', { file_path: evalDir('slang-rev-1111', 'r1', 'answer.json'), content: '{}' }),
+      sh(`ls ${evalDir()}`),
+      sh(`cat ${evalDir('slang-rev-1111', 'r1', 'answer.json')}`),
+      sh('ls eval/slang-rev-1111/r1 && cat eval/slang-rev-1111/r1/answer.json'),
+      sh('cat answer.json', evalDir('slang-rev-1111', 'r1')),
+    ]) {
+      expect(r.status).toBe(2);
+      expect(r.stderr).toContain("another trial's answer directory");
+    }
+  });
+
+  it('allows its own directory, other paths that mention eval, and everything outside a trial', () => {
+    const own = evalDir('slang-rev-0eb3', 'r1');
+    expect(tool('Read', { file_path: path.join(own, 'reviewer-a', 'final-review.md') }).status).toBe(0);
+    expect(tool('Write', { file_path: path.join(own, 'answer.json'), content: '{}' }).status).toBe(0);
+    expect(
+      sh(
+        `python3 /home/node/.claude/skills/eval-runner/scripts/review_trial.py start --inputs /workspace/extra/eval-inputs/j/t --answer-dir ${own}`,
+      ).status,
+    ).toBe(0);
+    expect(sh(`bash wait-run.sh ${own}/reviewer-a --timeout 480`).status).toBe(0);
+    expect(sh('eval "$(ssh-agent -s)" && ls').status).toBe(0);
+    expect(tool('Read', { file_path: evalDir('slang-rev-1111', 'r1', 'answer.json') }, overlayDir, {}).status).toBe(0);
+    expect(sh(`ls ${evalDir()}`, '/tmp').status).toBe(2);
+  });
+});
