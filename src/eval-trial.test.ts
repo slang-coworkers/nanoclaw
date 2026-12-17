@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { trialRepositoryOf } from './eval-trial.js';
+import { trialIdOf, trialRepositoryOf } from './eval-trial.js';
 
 describe('trialRepositoryOf', () => {
   it('takes the repository from the oldest message that names one', () => {
@@ -14,5 +14,18 @@ describe('trialRepositoryOf', () => {
   it('is empty when no message names a repository', () => {
     expect(trialRepositoryOf(['{"text":"hello"}'])).toBe('');
     expect(trialRepositoryOf([])).toBe('');
+  });
+});
+
+describe('trialIdOf', () => {
+  it('takes the trial id from the oldest message that names one', () => {
+    const task = JSON.stringify({ text: 'Review it.\n---\nEvaluation trial id: slang-rev-0eb3530c1c#r2.\nYou are...' });
+    const later = JSON.stringify({ text: 'Evaluation trial id: other#r1.' });
+    expect(trialIdOf([later, '{"text":"nudge"}', task])).toBe('slang-rev-0eb3530c1c#r2');
+  });
+
+  it('is empty when no message names a trial', () => {
+    expect(trialIdOf(['{"text":"Evaluation trial id: no-repeat."}'])).toBe('');
+    expect(trialIdOf([])).toBe('');
   });
 });
