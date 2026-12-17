@@ -13,6 +13,7 @@ import {
   openWeightsModelGlobs,
   isOpenWeightsRole,
   decisionModel,
+  decisionsUrl,
   modelPolicyEnv,
   modelPolicyViolations,
   parseModelWeights,
@@ -208,7 +209,8 @@ describe('container env', () => {
   it('writes the variables each provider reads', () => {
     expect(modelPolicyEnv(resolveGroupModels('opencode', { weights: 'open' }, ENV), ENV)).toEqual({
       NANOCLAW_MODEL_WEIGHTS: 'open',
-      NANOCLAW_DECISION_MODEL: 'nvidia/nemotron-3.5-decision-8b',
+      NANOCLAW_DECISION_MODEL: 'nvidia/nemotron-deciffusion/nemotron-deciffusion-8b',
+      NANOCLAW_DECISIONS_URL: 'https://inference-api.nvidia.com/v1/systemone',
       NANOCLAW_CRITIC_MODEL: 'nvidia/moonshotai/kimi-k3',
       INTENT_ROUTER_OPENAI_MODEL: 'nvidia/zai-org/glm-5.3-flash',
       OPENCODE_MODEL: 'openai/nvidia/zai-org/glm-5.3',
@@ -227,6 +229,7 @@ describe('container env', () => {
     expect(modelPolicyEnv(resolveGroupModels('codex', { ...ANY, model: 'nvidia/moonshotai/kimi-k3' }, ENV))).toEqual({
       NANOCLAW_MODEL_WEIGHTS: 'any',
       NANOCLAW_DECISION_MODEL: 'openai/gpt-6-luna-decisions',
+      NANOCLAW_DECISIONS_URL: 'https://openrouter.ai/api/v1/decisions',
       NANOCLAW_CRITIC_MODEL: ENV.CODEX_MODEL,
       INTENT_ROUTER_OPENAI_MODEL: 'openai/openai/gpt-6-luna',
       CODEX_MODEL: 'nvidia/moonshotai/kimi-k3',
@@ -234,16 +237,31 @@ describe('container env', () => {
     expect(modelPolicyEnv(resolveGroupModels('claude', { ...ANY, small_model: 'aws/anthropic/x' }, ENV))).toEqual({
       NANOCLAW_MODEL_WEIGHTS: 'any',
       NANOCLAW_DECISION_MODEL: 'openai/gpt-6-luna-decisions',
+      NANOCLAW_DECISIONS_URL: 'https://openrouter.ai/api/v1/decisions',
       NANOCLAW_CRITIC_MODEL: ENV.CODEX_MODEL,
       ANTHROPIC_DEFAULT_HAIKU_MODEL: 'aws/anthropic/x',
     });
   });
 
   it('gives an open-weights group an open-weights decision model, and lets the install replace each default', () => {
-    expect(decisionModel('open', {})).toBe('nvidia/nemotron-3.5-decision-8b');
+    expect(decisionModel('open', {})).toBe('nvidia/nemotron-deciffusion/nemotron-deciffusion-8b');
     expect(decisionModel('any', {})).toBe('openai/gpt-6-luna-decisions');
     expect(decisionModel('open', { NANOCLAW_OPEN_DECISION_MODEL: 'cloudflare/clef' })).toBe('cloudflare/clef');
     expect(decisionModel('any', { NANOCLAW_CLOSED_DECISION_MODEL: ' x/y ' })).toBe('x/y');
+  });
+
+  it('sends each decision model to its own endpoint, and lets the install replace each default', () => {
+    expect(decisionsUrl('open', {})).toBe('https://inference-api.nvidia.com/v1/systemone');
+    expect(decisionsUrl('any', {})).toBe('https://openrouter.ai/api/v1/decisions');
+    expect(decisionsUrl('open', { NANOCLAW_OPEN_DECISIONS_URL: ' https://example.test/d ' })).toBe(
+      'https://example.test/d',
+    );
+    expect(decisionsUrl('any', { NANOCLAW_CLOSED_DECISIONS_URL: 'https://example.test/c' })).toBe(
+      'https://example.test/c',
+    );
+    // An open-only gateway rule refuses any model off the open-weights list, so the open decision model must be on it.
+    expect(isOpenWeightsModel(decisionModel('open', {}), {})).toBe(true);
+    expect(isOpenWeightsModel(decisionModel('any', {}), {})).toBe(false);
   });
 
   it('points every Claude Code model variable of an open-weights group at its open models', () => {
