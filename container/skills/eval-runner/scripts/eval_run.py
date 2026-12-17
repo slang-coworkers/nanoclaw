@@ -753,7 +753,7 @@ def existing_answers(group_dir: str, plan: list[tuple[Task, int]]) -> list[str]:
 # knowledge its baseline did not have.
 LEFTOVER_GLOBS = ("memory/*/*", "memory/*.md", "eval/*", "eval.*", "wt-*", "_*quarantine*", "memory.*",
                   "reports/*", "active-work/*", "tasks/eval-*", "conversations/*.md", ".claude-trace/*",
-                  ".worktree-gc/trash/*")
+                  ".worktree-gc/trash/*", "runs/*")
 # The memory files every group starts with; anything else under memory/ is a note.
 MEMORY_SEED = ("memory/index.md", "memory/system/")
 # A fix trial (the eval-base-only overlay) clones its own trial repository, so its group
