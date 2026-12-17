@@ -40,9 +40,22 @@ DEFAULT_SKIP_PREFIXES = ("tests/", "test/", "external/")
 REFERENCE_RE = re.compile(
     r"(?<![\w/])#\d{3,}\b|\b(?:issues|pull)/\d+\b|\b(?:PR|pull request|issue)\s*#?\s*\d{3,}\b", re.IGNORECASE
 )
-HISTORY_RE = re.compile(
+HISTORY_WORDS_RE = re.compile(
     r"\bbefore this (?:change|fix|patch|commit)\b|\bpreviously\b|\bused to\b|\bhistorically\b|\bthis PR\b|\bfixes\s*#", re.IGNORECASE
 )
+# "used to" after a form of "be" or "get" states a purpose ("the flag is used to detect a
+# cycle"), not a past habit ("this used to crash"), so that phrase is removed before the check.
+PURPOSE_USED_TO_RE = re.compile(r"\b(?:is|are|was|were|be|been|being|gets?|got)\s+(?:\w+\s+)?used to\b", re.IGNORECASE)
+
+
+class _HistoryWording:
+    """Find history wording in a comment; see HISTORY_WORDS_RE and PURPOSE_USED_TO_RE."""
+
+    def search(self, comment: str) -> re.Match | None:
+        return HISTORY_WORDS_RE.search(PURPOSE_USED_TO_RE.sub(" ", comment))
+
+
+HISTORY_RE = _HistoryWording()
 DEPRECATED_RE = re.compile(r"\bConstRef\b|\bconst[ -]ref\b", re.IGNORECASE)
 RULES = (("issue or PR reference", REFERENCE_RE), ("history", HISTORY_RE), ("deprecated term", DEPRECATED_RE))
 

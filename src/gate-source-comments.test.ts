@@ -94,6 +94,15 @@ describe.skipIf(!hasPython || !hasJq || !hasGit)('gate-source-comments.sh', () =
     expect(r.stderr).toContain('a.cpp:2 (deprecated term)');
   });
 
+  it('reads "used to" as history only in its past-habit sense', () => {
+    stage('a.cpp', '// The flag is used to detect a cycle; it is also used to stop early.\nint f() { return 1; }\n');
+    expect(hook('git commit -m "purpose"').status).toBe(0);
+    stage('b.cpp', '// This used to crash on an empty list.\nint g() { return 1; }\n');
+    const r = hook('git commit -m "habit"');
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain('b.cpp:1 (history)');
+  });
+
   it('does not read references inside code or strings as comments', () => {
     stage('a.cpp', 'const char* s = "see #1234"; int issue1234 = 0; // keep\n');
     expect(hook('git commit -m "code"').status).toBe(0);
