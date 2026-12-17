@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Reading both CI surfaces is necessary but not suff
 type: learning
 topic: review-approval
 source: learnings/1785941299379-approver-clause-gap-reading-both-ci-surfaces-is-ne.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Reading both CI surfaces is necessary but not sufficient — ask whether any green leg exercises the changed path (measured: 17/17 green, zero coverage of the diff)

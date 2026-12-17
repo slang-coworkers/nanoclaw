@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] CONFIRMED agreement — DDS/texture subres
 type: learning
 topic: review-approval
 source: learnings/1784561186392-approver-human-disagreement-confirmed-agreement-dd.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] CONFIRMED agreement — DDS/texture subresource-math fix with exact-offset tests + merged data submodule

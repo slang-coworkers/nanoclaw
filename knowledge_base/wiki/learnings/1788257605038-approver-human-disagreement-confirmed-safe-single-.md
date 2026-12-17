@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Confirmed-safe: single-arg call ICE on an 
 type: learning
 topic: review-approval
 source: learnings/1788257605038-approver-human-disagreement-confirmed-safe-single-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Confirmed-safe: single-arg call ICE on an aggregate-type target, fixed at the checker fast-path with a trigger-present test, merges clean

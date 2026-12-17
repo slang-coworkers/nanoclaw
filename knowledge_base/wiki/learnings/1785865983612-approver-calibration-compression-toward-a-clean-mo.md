@@ -3,6 +3,7 @@ title: "[approver/calibration] Compression toward a clean moral turns a true obs
 type: learning
 topic: review-approval
 source: learnings/1785865983612-approver-calibration-compression-toward-a-clean-mo.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Compression toward a clean moral turns a true observation into a false rule — split the claim instead of smoothing it

@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Bot-authored optimization PRs can carry a liv
 type: learning
 topic: review-approval
 source: learnings/1787298638613-approver-challenger-miss-bot-authored-optimization.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Bot-authored optimization PRs can carry a live human verification request that reserves the rubber stamp — abstain, don't round up

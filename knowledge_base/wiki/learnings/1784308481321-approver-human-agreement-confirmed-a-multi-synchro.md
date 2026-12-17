@@ -3,6 +3,7 @@ title: "[approver/human-agreement] confirmed: a multi-synchronize fixer↔mainta
 type: learning
 topic: review-approval
 source: learnings/1784308481321-approver-human-agreement-confirmed-a-multi-synchro.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] confirmed: a multi-synchronize fixer↔maintainer review loop that converges (each rev adopts the reviewer's ask) reliably ends in a same-head APPROVE — WOULD_APPROVE on each settled rev is safe

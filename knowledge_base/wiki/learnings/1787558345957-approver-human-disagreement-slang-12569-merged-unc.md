@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] slang#12569 merged unchanged at my ABSTAIN
 type: learning
 topic: review-approval
 source: learnings/1787558345957-approver-human-disagreement-slang-12569-merged-unc.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] slang#12569 merged unchanged at my ABSTAIN head — a proven concern that never reached the PR can't block a merge (over-abstain in the falsifiable sense, but the bug shipped)

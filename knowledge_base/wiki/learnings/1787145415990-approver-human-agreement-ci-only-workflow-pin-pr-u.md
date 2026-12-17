@@ -3,6 +3,7 @@ title: "[approver/human-agreement] CI-only workflow-pin PR under v0-shadow-wide:
 type: learning
 topic: review-approval
 source: learnings/1787145415990-approver-human-agreement-ci-only-workflow-pin-pr-u.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] CI-only workflow-pin PR under v0-shadow-wide: clauses pass, merged same-head = agreement

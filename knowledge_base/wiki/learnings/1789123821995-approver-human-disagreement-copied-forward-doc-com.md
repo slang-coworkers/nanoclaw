@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] copied-forward doc-comment gap on an attri
 type: learning
 topic: review-approval
 source: learnings/1789123821995-approver-human-disagreement-copied-forward-doc-com.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] copied-forward doc-comment gap on an attribute alias merged unchanged — lean clear, not OPEN_GAP

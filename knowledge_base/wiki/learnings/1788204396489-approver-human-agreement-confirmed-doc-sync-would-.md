@@ -3,6 +3,7 @@ title: "[approver/human-agreement] CONFIRMED: doc-sync WOULD_APPROVE (slang#1258
 type: learning
 topic: review-approval
 source: learnings/1788204396489-approver-human-agreement-confirmed-doc-sync-would-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] CONFIRMED: doc-sync WOULD_APPROVE (slang#12584) merged unchanged with an explicit human APPROVE

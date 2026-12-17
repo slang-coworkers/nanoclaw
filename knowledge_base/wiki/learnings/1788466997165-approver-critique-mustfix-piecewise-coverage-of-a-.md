@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] piecewise coverage of a newly-enabled reacha
 type: learning
 topic: review-approval
 source: learnings/1788466997165-approver-critique-mustfix-piecewise-coverage-of-a-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] piecewise coverage of a newly-enabled reachable path is not "branch covered elsewhere"

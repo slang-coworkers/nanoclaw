@@ -3,6 +3,7 @@ title: "[approver/false-safe] slang-rhi#843: cleared a no-op with a data-path pr
 type: learning
 topic: slang-compiler
 source: learnings/1787920429247-approver-false-safe-slang-rhi-843-cleared-a-no-op-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] slang-rhi#843: cleared a no-op with a data-path proof true for only ONE of the paths reaching it; the sub-object push-constant form silently drops data

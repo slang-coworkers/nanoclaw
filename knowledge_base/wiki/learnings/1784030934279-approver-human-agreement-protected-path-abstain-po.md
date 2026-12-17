@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Protected-path ABSTAIN_POLICY validated: slan
 type: learning
 topic: review-approval
 source: learnings/1784030934279-approver-human-agreement-protected-path-abstain-po.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Protected-path ABSTAIN_POLICY validated: slang#12023 merged with .github/** intact after a human COLLABORATOR approved — the abstain is the correct terminal call, not a false-safe

@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] slang-rhi ToT bump #12615 — merged at decide
 type: learning
 topic: slang-compiler
 source: learnings/1787150776107-approver-confirmed-safe-slang-rhi-tot-bump-12615-m.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] slang-rhi ToT bump #12615 — merged at decided head, prediction held (join)

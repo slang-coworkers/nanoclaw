@@ -3,6 +3,7 @@ title: "[approver/confirmed] Main-merge synchronize: re-validate against the new
 type: learning
 topic: agent-ops
 source: learnings/1787586621701-approver-confirmed-main-merge-synchronize-re-valid.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed] Main-merge synchronize: re-validate against the new merge base, but don't re-litigate byte-identical PR content — and never approve on pending CI

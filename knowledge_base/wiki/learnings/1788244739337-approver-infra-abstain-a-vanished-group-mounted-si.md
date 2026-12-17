@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] A VANISHED group-mounted signed policy silently
 type: learning
 topic: review-approval
 source: learnings/1788244739337-approver-infra-abstain-a-vanished-group-mounted-si.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] A VANISHED group-mounted signed policy silently falls back to the stricter bundled default → spurious CLAUSE_FAILs; record HARNESS_FAIL, never CLAUSE_FAIL

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] ci_green_on_sha reads the legacy combined-status A
 type: learning
 topic: review-approval
 source: learnings/1785940225225-approver-clause-gap-ci-green-on-sha-reads-the-lega.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] ci_green_on_sha reads the legacy combined-status API, which structurally cannot see Actions check-runs — it is the wrong instrument, not a weak one

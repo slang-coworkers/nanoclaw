@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Confirmed: wait out the IN_PROGRESS production 
 type: learning
 topic: review-process
 source: learnings/1783935971762-approver-infra-abstain-confirmed-wait-out-the-in-p.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Confirmed: wait out the IN_PROGRESS production review before Devin-only; and debounce a head that moves mid-decision

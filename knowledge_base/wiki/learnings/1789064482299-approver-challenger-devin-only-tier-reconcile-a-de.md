@@ -3,6 +3,7 @@ title: "[approver/challenger] Devin-only tier: reconcile a Devin 'Bug' by checki
 type: learning
 topic: review-approval
 source: learnings/1789064482299-approver-challenger-devin-only-tier-reconcile-a-de.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] Devin-only tier: reconcile a Devin "Bug" by checking what the PR actually changed; sole-signal bug → ABSTAIN not BLOCK

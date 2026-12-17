@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] BLOCK on a NON-GATING nightly regression o
 type: learning
 topic: review-approval
 source: learnings/1787957755122-approver-human-disagreement-block-on-a-non-gating-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] BLOCK on a NON-GATING nightly regression overruled by merge — weight a CI signal by whether it gates merge, and whether the consequence was already surfaced to the merger

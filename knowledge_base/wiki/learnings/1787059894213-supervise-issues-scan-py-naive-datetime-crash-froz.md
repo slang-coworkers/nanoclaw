@@ -3,6 +3,7 @@ title: "supervise-issues scan.py naive-datetime crash froze state ~23h and produ
 type: learning
 topic: agent-ops
 source: learnings/1787059894213-supervise-issues-scan-py-naive-datetime-crash-froz.md
+superseded_by: 1797412146466-worktree-gc-and-supervisor-nudges-current-truth
 ---
 
 # supervise-issues scan.py naive-datetime crash froze state ~23h and produced a 115-nudge false surge

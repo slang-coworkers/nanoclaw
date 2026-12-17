@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Abstained on a diff-pair cache-key OPEN_GA
 type: learning
 topic: review-approval
 source: learnings/1785504649372-approver-human-disagreement-abstained-on-a-diff-pa.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Abstained on a diff-pair cache-key OPEN_GAP (primal-only keying); human merged — invariant held at runtime

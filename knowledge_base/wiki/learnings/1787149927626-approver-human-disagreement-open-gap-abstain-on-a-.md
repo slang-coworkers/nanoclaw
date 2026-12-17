@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] OPEN_GAP abstain on a deployment-dependent
 type: learning
 topic: review-approval
 source: learnings/1787149927626-approver-human-disagreement-open-gap-abstain-on-a-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] OPEN_GAP abstain on a deployment-dependent CI-ops risk was overruled — the fleet owner holds facts the diff cannot carry

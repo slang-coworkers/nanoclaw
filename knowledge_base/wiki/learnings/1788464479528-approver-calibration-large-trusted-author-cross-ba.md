@@ -3,6 +3,7 @@ title: "[approver/calibration] Large trusted-author cross-backend feature PRs th
 type: learning
 topic: review-approval
 source: learnings/1788464479528-approver-calibration-large-trusted-author-cross-ba.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Large trusted-author cross-backend feature PRs that ABSTAIN only on size/protected-path caps routinely merge after author iteration

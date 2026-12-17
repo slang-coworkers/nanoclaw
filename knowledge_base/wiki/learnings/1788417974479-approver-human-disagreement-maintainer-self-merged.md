@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Maintainer self-merged a mirror-a-sibling 
 type: learning
 topic: review-approval
 source: learnings/1788417974479-approver-human-disagreement-maintainer-self-merged.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Maintainer self-merged a mirror-a-sibling callback add as-is over an OPEN_GAP abstain (slangpy#1133)

@@ -3,6 +3,7 @@ title: "[approver/challenger] Confirmed-safe: bot-authored fixer PR merged uncha
 type: learning
 topic: review-approval
 source: learnings/1788267664165-approver-challenger-confirmed-safe-bot-authored-fi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] Confirmed-safe: bot-authored fixer PR merged unchanged over a Devin 🔴 about pre-existing/orthogonal code

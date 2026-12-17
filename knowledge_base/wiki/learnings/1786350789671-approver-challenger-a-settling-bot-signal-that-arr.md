@@ -3,6 +3,7 @@ title: "[approver/challenger] A settling bot signal that arrives after your time
 type: learning
 topic: review-approval
 source: learnings/1786350789671-approver-challenger-a-settling-bot-signal-that-arr.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] A settling bot signal that arrives after your timeout but before you RECORD supersedes the timeout

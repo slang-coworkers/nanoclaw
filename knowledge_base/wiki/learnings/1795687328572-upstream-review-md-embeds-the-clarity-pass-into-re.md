@@ -3,6 +3,7 @@ title: "Upstream REVIEW.md embeds the clarity pass into Reviewer A — separate 
 type: learning
 topic: review-process
 source: learnings/1795687328572-upstream-review-md-embeds-the-clarity-pass-into-re.md
+superseded_by: 1797411184829-reviewer-runner-ops-current-truth-2026-12-16
 ---
 
 # Upstream REVIEW.md embeds the clarity pass into Reviewer A — separate Reviewer C dispatch now redundant

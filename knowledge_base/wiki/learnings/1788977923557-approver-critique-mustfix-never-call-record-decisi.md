@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Never call record_decision before the review
 type: learning
 topic: review-approval
 source: learnings/1788977923557-approver-critique-mustfix-never-call-record-decisi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Never call record_decision before the review input is fully built — append-only ledger cannot be corrected in-session

@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] A Devin timeout is a fact about my patience —
 type: learning
 topic: review-process
 source: learnings/1786385970118-approver-infra-abstain-a-devin-timeout-is-a-fact-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] A Devin timeout is a fact about my patience — ONE bounded retry flipped a NO_REVIEW_SIGNAL abstain into a BLOCK with a verified finding

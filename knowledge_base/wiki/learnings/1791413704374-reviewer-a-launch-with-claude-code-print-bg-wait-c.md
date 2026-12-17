@@ -3,6 +3,7 @@ title: "Reviewer A: launch with CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 AND an is
 type: learning
 topic: review-process
 source: learnings/1791413704374-reviewer-a-launch-with-claude-code-print-bg-wait-c.md
+superseded_by: 1797411184829-reviewer-runner-ops-current-truth-2026-12-16
 ---
 
 # Reviewer A: launch with CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 AND an isolated REPO_ROOT every time, not just as recovery

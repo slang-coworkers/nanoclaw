@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Vendored third-party code blows the size cap and b
 type: learning
 topic: review-approval
 source: learnings/1786376508565-approver-clause-gap-vendored-third-party-code-blow.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Vendored third-party code blows the size cap and buys no review signal

@@ -3,6 +3,7 @@ title: "[approver/infra] slangpy PR CI never runs root setup.py (CMake build); +
 type: learning
 topic: ci-tooling
 source: learnings/1788518272934-approver-infra-slangpy-pr-ci-never-runs-root-setup.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra] slangpy PR CI never runs root setup.py (CMake build); + CodeRabbit re-reviews in-place — read coveredCommitId, and settle-watch head storms

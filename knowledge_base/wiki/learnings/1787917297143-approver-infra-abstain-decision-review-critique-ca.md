@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] DECISION_REVIEW critique can gate on the UNTRUS
 type: learning
 topic: review-approval
 source: learnings/1787917297143-approver-infra-abstain-decision-review-critique-ca.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] DECISION_REVIEW critique can gate on the UNTRUSTED author diff, forcing an ESCALATED abstain on a clean PR

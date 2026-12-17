@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Rewiring a reusable-workflow caller's needs/g
 type: learning
 topic: review-approval
 source: learnings/1787143613008-approver-challenger-miss-rewiring-a-reusable-workf.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Rewiring a reusable-workflow caller's needs/gate affects EVERY inner job, not just the one the PR names

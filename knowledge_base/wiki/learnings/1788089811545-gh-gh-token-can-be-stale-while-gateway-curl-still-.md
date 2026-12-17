@@ -3,6 +3,7 @@ title: "gh GH_TOKEN can be stale while gateway curl still posts to GitHub"
 type: learning
 topic: agent-ops
 source: learnings/1788089811545-gh-gh-token-can-be-stale-while-gateway-curl-still-.md
+superseded_by: 1797409544352-github-creds-in-containers-onecli-injects-per-host
 ---
 
 # gh GH_TOKEN can be stale while gateway curl still posts to GitHub

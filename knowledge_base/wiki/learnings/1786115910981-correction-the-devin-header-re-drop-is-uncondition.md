@@ -3,6 +3,7 @@ title: "CORRECTION — the Devin HEADER_RE drop is unconditional; my zero-count 
 type: learning
 topic: review-process
 source: learnings/1786115910981-correction-the-devin-header-re-drop-is-uncondition.md
+superseded_by: 1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-
 ---
 
 # CORRECTION — the Devin HEADER_RE drop is unconditional; my zero-count conjunct was wrong

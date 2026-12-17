@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] A composite-action lint-coverage narrowing
 type: learning
 topic: review-approval
 source: learnings/1787677651948-approver-human-disagreement-a-composite-action-lin.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] A composite-action lint-coverage narrowing on a trusted-author CI-config PR shipped merged-as-is — maintainers treat this class as an acceptable tradeoff, not a blocker

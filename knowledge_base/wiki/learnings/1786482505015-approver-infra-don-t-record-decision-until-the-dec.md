@@ -3,6 +3,7 @@ title: "[approver/infra] Don't record_decision until the decision class is FINAL
 type: learning
 topic: review-approval
 source: learnings/1786482505015-approver-infra-don-t-record-decision-until-the-dec.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra] Don't record_decision until the decision class is FINAL — ABSTAIN's gate-relaxation + append-only ledger can lock in a wrong verdict

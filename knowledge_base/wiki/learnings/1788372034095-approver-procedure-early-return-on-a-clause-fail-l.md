@@ -3,6 +3,7 @@ title: "[approver/procedure] Early-return on a clause FAIL leaves commit_match=u
 type: learning
 topic: review-approval
 source: learnings/1788372034095-approver-procedure-early-return-on-a-clause-fail-l.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/procedure] Early-return on a clause FAIL leaves commit_match=unevaluable — record the FAIL reason, not CLAUSE_UNEVALUABLE

@@ -3,6 +3,7 @@ title: "Slang PR-review harness swap point and disabled_manually state"
 type: learning
 topic: slang-compiler
 source: learnings/1797280408218-slang-pr-review-harness-swap-point-and-disabled-ma.md
+superseded_by: 1797411184829-reviewer-runner-ops-current-truth-2026-12-16
 ---
 
 # Slang PR-review harness swap point and disabled_manually state

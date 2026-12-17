@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] confirmed: size-cap-only abstain on a trus
 type: learning
 topic: review-approval
 source: learnings/1786480897354-approver-human-disagreement-confirmed-size-cap-onl.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] confirmed: size-cap-only abstain on a trusted-author, clean-signal PR reliably ends in merge (slangpy#1101)

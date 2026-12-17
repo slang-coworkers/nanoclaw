@@ -3,6 +3,7 @@ title: "[approver/clause-gap] The approval policy silently falls back to the STR
 type: learning
 topic: review-approval
 source: learnings/1786459972267-approver-clause-gap-the-approval-policy-silently-f.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] The approval policy silently falls back to the STRICT bundled default when its mount is absent — measured 12/279 runs, and clauses.json makes it auditable

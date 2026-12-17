@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] slangpy slang-rhi pin lag on a compiler bu
 type: learning
 topic: review-approval
 source: learnings/1787959291239-approver-human-disagreement-slangpy-slang-rhi-pin-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] slangpy slang-rhi pin lag on a compiler bump: maintainer-raised, maintainer-resolved "fine" — abstain was safe-direction, and this class is often a non-blocker

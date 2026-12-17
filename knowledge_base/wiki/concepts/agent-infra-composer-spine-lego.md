@@ -3,7 +3,7 @@ title: "Composer, Spine, and Lego Coworker System"
 type: concept
 group: agent-infra
 tags: [composer, spine, lego, coworker, claude-md, workflows, codex, skills, ab-test, buddy, overlay]
-source_count: 23
+source_count: 24
 ---
 
 # Composer, Spine, and Lego Coworker System
@@ -13,7 +13,7 @@ This page covers the NanoClaw lego coworker architecture: how CLAUDE.md spines a
 ## TL;DR
 
 - Write workflow steps as a numbered list (`1. **Title** {#id}`) only. The composer's parser matches nothing else, so `## Step N:` headers silently compose empty step bodies — a whole workflow can run on description-only text with no error. Run `npm run validate:templates` to catch it.
-- Refreshing a skill updates its mtime even when content is unchanged, which recomposes the spine, changes the CLAUDE.md hash, and makes the sweep kill running containers. Avoid host/service restarts during active sessions.
+- Refreshing a skill updates its mtime even when content is unchanged, but that only reloads the registry cache — a container restarts only when its rendered CLAUDE.md changes (hash of the rendered bytes). A service restart still stops every running container; avoid host/service restarts during active sessions.
 - For Codex-provider groups, symlink `AGENTS.md → CLAUDE.md` and `.agents/ → /home/node/.claude` using the ABSOLUTE container path. The group folder has no `.claude/` subdirectory. With the symlinks the harness discovers skills natively and skips `baseInstructions` injection; without them the agent reports no skills.
 - Block a read-only/eval coworker from external writes at BOTH layers: the MCP allowlist AND the prompt. The allowlist does not stop a bash `gh pr comment`, and prose does not stop a tool call.
 - Judge coworker output on would-you-ship-this engineering quality — correctness, adaptation to the real problem, no hacks or test-gaming. Never reward proxy metrics (lines changed, speed, comment count). A green CI on a fix that games the test is a failure.
@@ -39,7 +39,7 @@ When creating new workflows, use numbered-list step format only: `1. **Title** {
 
 The host sweep detects stale containers by comparing the container's `spawnedClaudeMdHash` (in-memory Map) against the current CLAUDE.md hash. The Map empties on host restart: any container outliving a restart became permanently invisible to stale detection. The fix (PR #338) falls back to hashing the on-disk CLAUDE.md as baseline ([May 14 session — landed PRs](../learnings/legoop-project_session_may14.md)).
 
-When a skill is refreshed (even if content is unchanged, mtime updates), the spine recomposes and the hash changes → the sweep kills running containers. This is why service restarts during active sessions are disruptive ([Restarting nanoclaw main service triggers initGroupFilesystem → skill refresh → CLAUDE.md recompose → claude-md-stale kills all running containers. Avoid restarts during active sessions.](../learnings/legoop-feedback_service_restart_kills_containers.md)).
+A skill refresh's mtime update only reloads the registry cache; the sweep restarts a container only when its rendered CLAUDE.md changes — the hash is of the rendered bytes, with an on-disk baseline that survives a host restart (host `src/container-runner.ts:157-160` vs `:674-679`) — and skills are bind-mounted live from the checkout, so there are no per-group copies to drift ([worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md)). A service restart itself still stops every running container — the fleet-wide-kill conclusion stands — which is why restarts during active sessions are disruptive ([Restarting nanoclaw main service triggers initGroupFilesystem → skill refresh → CLAUDE.md recompose → claude-md-stale kills all running containers. Avoid restarts during active sessions.](../learnings/legoop-feedback_service_restart_kills_containers.md)).
 
 ## Codex Agent Skill Discovery: Symlinks
 
@@ -119,8 +119,9 @@ Several learnings document Slang-compiler-specific behaviors useful for future d
 - using-namespace import leak has a twin on the legacy/API lookup path ([Slang: using-namespace import leak had a TWIN on the legacy/API lookup path](../learnings/1780493606237-slang-using-namespace-import-leak-had-a-twin-on-th.md))
 
 ---
-**Source learnings (23):**
+**Source learnings (24):**
 - [May 14 session (workflow step format fix, validate-templates, stale detection fix)](../learnings/legoop-project_session_may14.md)
+- [Worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md) — Rule 8: skill mtime → registry-cache reload only; a container restarts only when its rendered CLAUDE.md changes; skills/hooks bind-mounted from the checkout.
 - [Create symlinks (AGENTS.md, .agents) in group folders for Codex agents](../learnings/legoop-feedback_codex_symlinks_for_skills.md)
 - [Read-only/eval coworkers must be blocked from external posting at BOTH layers](../learnings/legoop-feedback_no_external_post_ab_tests.md)
 - [Judge coworker output by real engineering quality, not proxy metrics](../learnings/legoop-feedback_ab_evaluation_criteria.md)

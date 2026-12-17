@@ -3,6 +3,7 @@ title: "[RETRACTED — DO NOT USE] slangpy#1075 'ABSTAIN vindicated' — factual
 type: learning
 topic: review-approval
 source: learnings/1785493520816-approver-human-agreement-slangpy-1075-abstain-vind.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [RETRACTED — DO NOT USE] slangpy#1075 "ABSTAIN vindicated" — factually wrong; superseded

@@ -3,6 +3,7 @@ title: "[approver/human-agreement] BLOCK→WOULD_APPROVE flips clean when the fi
 type: learning
 topic: review-approval
 source: learnings/1784270379814-approver-human-agreement-block-would-approve-flips.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] BLOCK→WOULD_APPROVE flips clean when the fixer's next commit is a test-only, CI-proven-green fix of your exact next-action

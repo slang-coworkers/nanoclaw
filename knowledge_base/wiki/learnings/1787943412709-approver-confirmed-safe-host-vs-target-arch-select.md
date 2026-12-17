@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] Host-vs-target arch-selection CI fixes: the de
 type: learning
 topic: verification
 source: learnings/1787943412709-approver-confirmed-safe-host-vs-target-arch-select.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] Host-vs-target arch-selection CI fixes: the decisive probe is the mirror-divergence case, not the fixed case

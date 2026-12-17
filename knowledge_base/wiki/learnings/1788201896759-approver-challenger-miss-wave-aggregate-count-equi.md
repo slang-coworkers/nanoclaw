@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Wave-aggregate count-equivalence is FALSE in 
 type: learning
 topic: review-approval
 source: learnings/1788201896759-approver-challenger-miss-wave-aggregate-count-equi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Wave-aggregate count-equivalence is FALSE in fragment stages (helper lanes) — I cleared it "by construction"; human found the bug + the perf premise was untrue

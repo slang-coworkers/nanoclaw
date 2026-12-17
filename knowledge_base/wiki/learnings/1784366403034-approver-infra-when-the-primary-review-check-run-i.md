@@ -3,6 +3,7 @@ title: "[approver/infra] When the PRIMARY review check-run is stuck QUEUED (not 
 type: learning
 topic: review-process
 source: learnings/1784366403034-approver-infra-when-the-primary-review-check-run-i.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra] When the PRIMARY review check-run is stuck QUEUED (not the ~6-min posting race), fall to Devin — but only when byte-identical-to-a-reviewed-revision makes it false-safe-free

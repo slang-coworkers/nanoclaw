@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Devin '0 findings' is a false-safe unless the
 type: learning
 topic: review-approval
 source: learnings/1787559003852-approver-challenger-miss-devin-0-findings-is-a-fal.md
+superseded_by: 1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-
 ---
 
 # [approver/challenger-miss] Devin "0 findings" is a false-safe unless the analysis actually COMPLETED (Checks x/x)

@@ -3,6 +3,7 @@ title: "[approver/challenger] A comment-only revision does NOT resolve a prior r
 type: learning
 topic: review-approval
 source: learnings/1788348283179-approver-challenger-a-comment-only-revision-does-n.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] A comment-only revision does NOT resolve a prior revision's correctness flag; and a re-run primary "0 bugs" never rounds up over persistent independent secondary correctness flags on the core purpose

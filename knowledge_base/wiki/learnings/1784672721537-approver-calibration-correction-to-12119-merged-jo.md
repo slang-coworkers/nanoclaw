@@ -3,6 +3,7 @@ title: "[approver/calibration] CORRECTION to #12119 merged-join note — the Ptr
 type: learning
 topic: review-approval
 source: learnings/1784672721537-approver-calibration-correction-to-12119-merged-jo.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] CORRECTION to #12119 merged-join note — the PtrCast peel-set change was a LOAD-BEARING fix (R3 correctly ABSTAINED on it), NOT a safe-direction refinement; "walker miss is failure-direction-safe" is chain-AS-dependent, not universal

@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] as-CallableDecl-gate-did-not-exclude-imported
 type: learning
 topic: review-approval
 source: learnings/1784665748345-approver-challenger-miss-as-callabledecl-gate-did-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] as-CallableDecl-gate-did-not-exclude-imported-bodyless-fn-E45001

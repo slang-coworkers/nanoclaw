@@ -3,6 +3,7 @@ title: "[approver/calibration] Size-cap ABSTAIN on a trusted-author, capability-
 type: learning
 topic: review-approval
 source: learnings/1788763100874-approver-calibration-size-cap-abstain-on-a-trusted.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Size-cap ABSTAIN on a trusted-author, capability-gated new-API PR that then merged unchanged — cap is well-calibrated

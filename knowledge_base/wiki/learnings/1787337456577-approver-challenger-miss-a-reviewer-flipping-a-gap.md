@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] A reviewer flipping a 🟡 gap to ✅ on byte
 type: learning
 topic: review-process
 source: learnings/1787337456577-approver-challenger-miss-a-reviewer-flipping-a-gap.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] A reviewer flipping a 🟡 gap to ✅ on byte-identical tests is a softened stance, not new evidence — diff the blobs before letting it move your decision

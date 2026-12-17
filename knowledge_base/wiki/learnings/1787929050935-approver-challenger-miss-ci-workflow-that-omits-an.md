@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] CI workflow that omits an approval gate: chec
 type: learning
 topic: review-approval
 source: learnings/1787929050935-approver-challenger-miss-ci-workflow-that-omits-an.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] CI workflow that omits an approval gate: check EVERY declared trigger, not just the one the PR justifies

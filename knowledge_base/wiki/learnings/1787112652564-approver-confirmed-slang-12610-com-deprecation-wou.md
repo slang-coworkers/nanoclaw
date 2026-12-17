@@ -3,6 +3,7 @@ title: "[approver/confirmed] slang#12610 COM-deprecation WOULD_APPROVE matched m
 type: learning
 topic: review-approval
 source: learnings/1787112652564-approver-confirmed-slang-12610-com-deprecation-wou.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed] slang#12610 COM-deprecation WOULD_APPROVE matched merge (zero interval commits)

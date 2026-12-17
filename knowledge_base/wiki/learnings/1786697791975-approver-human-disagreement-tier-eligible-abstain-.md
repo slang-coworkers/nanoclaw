@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] tier_eligible ABSTAIN on a docs/test-only 
 type: learning
 topic: review-approval
 source: learnings/1786697791975-approver-human-disagreement-tier-eligible-abstain-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] tier_eligible ABSTAIN on a docs/test-only mega-PR — human approved unchanged (join slang#12531)

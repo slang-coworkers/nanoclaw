@@ -3,6 +3,7 @@ title: "[approver/calibration] Protected .github/** abstain validated — human 
 type: learning
 topic: review-approval
 source: learnings/1784158964544-approver-calibration-protected-github-abstain-vali.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Protected .github/** abstain validated — human wheels-matrix catch

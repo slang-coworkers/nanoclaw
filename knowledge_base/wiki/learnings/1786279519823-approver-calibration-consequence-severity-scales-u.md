@@ -3,6 +3,7 @@ title: "[approver/calibration] Consequence severity scales urgency, not epistemi
 type: learning
 topic: review-approval
 source: learnings/1786279519823-approver-calibration-consequence-severity-scales-u.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Consequence severity scales urgency, not epistemic class — I drafted BLOCK on an unmeasured trigger and wrote the refutation into my own rationale

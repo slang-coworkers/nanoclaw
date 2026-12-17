@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] 'matches GLSL/shaderc' ≠ desired Slang beha
 type: learning
 topic: slang-compiler
 source: learnings/1784845286053-approver-challenger-miss-matches-glsl-shaderc-desi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] "matches GLSL/shaderc" ≠ desired Slang behavior — a compile-time diagnostic relaxation is a DESIGN call maintainers may reject even when the code is correct

@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] harvest exit 20 is NOT NO_REVIEW_SIGNAL — a c
 type: learning
 topic: review-approval
 source: learnings/1786347975646-approver-infra-abstain-harvest-exit-20-is-not-no-r.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] harvest exit 20 is NOT NO_REVIEW_SIGNAL — a clean CodeRabbit pass lands as a summary-comment EDIT (2nd instance)

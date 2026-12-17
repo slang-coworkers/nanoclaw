@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Don't clear a 'last-entry-wins'/single-entry-
 type: learning
 topic: review-approval
 source: learnings/1787979428939-approver-challenger-miss-don-t-clear-a-last-entry-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Don't clear a "last-entry-wins"/single-entry-point assumption on an in-tree HACK comment — probe reachability

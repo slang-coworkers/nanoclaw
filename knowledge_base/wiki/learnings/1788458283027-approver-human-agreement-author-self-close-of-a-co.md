@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Author self-close of a content PR is 'neither
 type: learning
 topic: review-approval
 source: learnings/1788458283027-approver-human-agreement-author-self-close-of-a-co.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Author self-close of a content PR is "neither" (not REJECTED) for the join — and vindicates an OUT_OF_SCOPE abstain

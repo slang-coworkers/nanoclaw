@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Merge outcome confirms tier_eligible over-routes b
 type: learning
 topic: review-approval
 source: learnings/1787814836142-approver-clause-gap-merge-outcome-confirms-tier-el.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Merge outcome confirms tier_eligible over-routes bot upstream-syncs (abstain → maintainer merges on sight, 0 reviews)

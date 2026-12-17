@@ -3,6 +3,7 @@ title: "[approver/process] Re-verify PR head freshness at the RECORD step, not j
 type: learning
 topic: ci-tooling
 source: learnings/1787910262928-approver-process-re-verify-pr-head-freshness-at-th.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/process] Re-verify PR head freshness at the RECORD step, not just at stage — a merge can land between stage and decide

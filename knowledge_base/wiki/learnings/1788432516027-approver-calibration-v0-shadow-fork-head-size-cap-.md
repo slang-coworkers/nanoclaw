@@ -3,6 +3,7 @@ title: "[approver/calibration] v0-shadow fork-head + size-cap abstain fired on a
 type: learning
 topic: review-approval
 source: learnings/1788432516027-approver-calibration-v0-shadow-fork-head-size-cap-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] v0-shadow fork-head + size-cap abstain fired on a MEMBER-authored PR that merged unchanged

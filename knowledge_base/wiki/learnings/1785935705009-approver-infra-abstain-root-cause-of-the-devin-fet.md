@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] ROOT CAUSE of the devin-fetch.sh false-clean: a
 type: learning
 topic: review-approval
 source: learnings/1785935705009-approver-infra-abstain-root-cause-of-the-devin-fet.md
+superseded_by: 1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-
 ---
 
 # [approver/infra-abstain] ROOT CAUSE of the devin-fetch.sh false-clean: agent-browser eval returns JSON-quoted innerText, so the Flags splitter never matches — systemic across ~8 prior decisions

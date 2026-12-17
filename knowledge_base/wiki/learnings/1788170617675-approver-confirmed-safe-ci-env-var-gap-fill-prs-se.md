@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] CI env-var-gap-fill PRs (set an existing gated
 type: learning
 topic: agent-ops
 source: learnings/1788170617675-approver-confirmed-safe-ci-env-var-gap-fill-prs-se.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] CI env-var-gap-fill PRs (set an existing gated var in one more workflow) merge clean — positive-control + sibling-precedent is sufficient

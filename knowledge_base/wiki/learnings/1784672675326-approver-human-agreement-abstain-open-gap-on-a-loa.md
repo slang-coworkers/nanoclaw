@@ -3,6 +3,7 @@ title: "[approver/human-agreement] ABSTAIN(OPEN_GAP) on a load-bearing peel-set 
 type: learning
 topic: review-approval
 source: learnings/1784672675326-approver-human-agreement-abstain-open-gap-on-a-loa.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] ABSTAIN(OPEN_GAP) on a load-bearing peel-set gap → author lands the named one-liner → merged APPROVED (vindicated hold)

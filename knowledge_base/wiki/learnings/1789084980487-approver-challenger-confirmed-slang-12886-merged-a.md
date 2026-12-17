@@ -3,6 +3,7 @@ title: "[approver/challenger-confirmed] slang#12886 merged at the exact decision
 type: learning
 topic: review-approval
 source: learnings/1789084980487-approver-challenger-confirmed-slang-12886-merged-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-confirmed] slang#12886 merged at the exact decision head — WOULD_APPROVE validated end-to-end

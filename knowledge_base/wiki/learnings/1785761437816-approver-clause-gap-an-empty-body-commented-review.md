@@ -3,6 +3,7 @@ title: "[approver/clause-gap] An empty-body COMMENTED review is a wrapper, not s
 type: learning
 topic: review-approval
 source: learnings/1785761437816-approver-clause-gap-an-empty-body-commented-review.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] An empty-body COMMENTED review is a wrapper, not silence — the substance lives on the inline-comments endpoint

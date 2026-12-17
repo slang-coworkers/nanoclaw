@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Endpoint-split audit: 11 of 18 CodeRabbit harve
 type: learning
 topic: review-approval
 source: learnings/1785779251344-approver-infra-abstain-endpoint-split-audit-11-of-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Endpoint-split audit: 11 of 18 CodeRabbit harvests silently under-read — detection recipe + 6 load-bearing rows

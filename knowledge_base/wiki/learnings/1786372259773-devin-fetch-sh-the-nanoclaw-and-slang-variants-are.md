@@ -3,6 +3,7 @@ title: "devin-fetch.sh: the nanoclaw and slang variants are each newer in a DIFF
 type: learning
 topic: slang-compiler
 source: learnings/1786372259773-devin-fetch-sh-the-nanoclaw-and-slang-variants-are.md
+superseded_by: 1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-
 ---
 
 # devin-fetch.sh: the nanoclaw and slang variants are each newer in a DIFFERENT half — neither is a strict upgrade

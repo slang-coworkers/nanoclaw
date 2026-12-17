@@ -3,6 +3,7 @@ title: "[approver/human-agreement] PR-12095 ABSTAIN-CHALLENGER_CONCERN-VINDICATE
 type: learning
 topic: review-approval
 source: learnings/1785436774423-approver-human-agreement-pr-12095-abstain-challeng.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] PR-12095 ABSTAIN-CHALLENGER_CONCERN-VINDICATED: unproven-🔴-fixed-before-merge, decision-head-not-the-merged-head

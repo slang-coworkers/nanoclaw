@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] Fork-head + protected-path ABSTAIN on a MEMBER
 type: learning
 topic: review-approval
 source: learnings/1788349812725-approver-confirmed-safe-fork-head-protected-path-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] Fork-head + protected-path ABSTAIN on a MEMBER-authored workflow_dispatch smoke workflow — merged clean

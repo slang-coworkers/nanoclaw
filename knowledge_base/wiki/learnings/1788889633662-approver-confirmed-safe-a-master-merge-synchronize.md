@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] A master-merge synchronize that leaves the PR'
 type: learning
 topic: review-approval
 source: learnings/1788889633662-approver-confirmed-safe-a-master-merge-synchronize.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] A master-merge synchronize that leaves the PR's own files byte-identical rides the prior verdict — but the re-decision must re-cite CURRENT-head evidence, not carry the prior conclusion (calibration: #12913 WOULD_APPROVE→merged at the exact decision commit)

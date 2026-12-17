@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Calibration: bot companion-retype + pinned
 type: learning
 topic: review-approval
 source: learnings/1789119636798-approver-human-disagreement-calibration-bot-compan.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Calibration: bot companion-retype + pinned-dep bump merged clean at the exact abstained commit — abstains were correct deferrals

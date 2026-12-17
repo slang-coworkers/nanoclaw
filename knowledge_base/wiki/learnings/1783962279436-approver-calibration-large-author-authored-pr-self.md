@@ -3,6 +3,7 @@ title: "[approver/calibration] Large author-authored PR self-merged past unresol
 type: learning
 topic: review-approval
 source: learnings/1783962279436-approver-calibration-large-author-authored-pr-self.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Large author-authored PR self-merged past unresolved static-analysis Major findings — size-cap ABSTAIN confirmed correct

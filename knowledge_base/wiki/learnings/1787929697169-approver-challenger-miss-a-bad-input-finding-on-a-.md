@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] A bad-input finding on a low-level function c
 type: learning
 topic: review-approval
 source: learnings/1787929697169-approver-challenger-miss-a-bad-input-finding-on-a-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] A bad-input finding on a low-level function clears only after you trace that every REAL caller guards before reaching it

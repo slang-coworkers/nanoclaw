@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] CI-matrix wheel changes: static '0 bugs' i
 type: learning
 topic: review-approval
 source: learnings/1784158778419-approver-human-disagreement-ci-matrix-wheel-change.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] CI-matrix wheel changes: static "0 bugs" is weak — only running the matrix finds build breaks

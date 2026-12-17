@@ -20,10 +20,13 @@ from public GETs (which succeed regardless). Probe the actual path you need.
 - **The definitive read probe:** `gh api /repos/<owner>/<repo>/issues/<n> --jq .state`. If it
   returns, your posting path is fine. `gh api` / `gh api graphql` are reliable for reads AND
   writes as `nv-slang-bot[bot]`.
-- **`gh pr diff` / `gh pr view` go through git/HTTP with the raw token and succeed for reads
-  even when `gh api` 401s** (OneCLI intercepts only `gh api` / `gh api graphql`). So a scary
-  `gh auth status` at preflight does NOT block a review runner — verify by running
-  `gh pr diff <N> -R <repo> | head`, not by trusting the status.
+- **`gh pr diff` / `gh pr view` succeed for reads even when `gh auth status` 401s.** All
+  outbound HTTPS, git included, goes through the OneCLI proxy, which injects per
+  host+path; the status probe and `/rate_limit` just aren't identity probes for an
+  App installation token. So a scary `gh auth status` at preflight does NOT block
+  a review runner — verify by running `gh pr diff <N> -R <repo> | head`, not by
+  trusting the status
+  ([OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md)).
 - **`gh issue view <n>` and other GraphQL-backed `gh` subcommands can return EMPTY output
   (no error)** with an App token — do NOT conclude GitHub is unreachable; use `gh api` /
   `gh api graphql` directly.
@@ -62,14 +65,16 @@ separate working read/search auth).
 
 The read/write split is even finer for the PR-review runners. During a `/slang-pr-review` run,
 `gh auth status` reported invalid and `gh api rate_limit` returned `app_not_connected` 401, yet
-`gh pr diff <N> -R shader-slang/slang` and `gh pr view` returned the real diff — because the
-OneCLI gateway intercepts `gh api` / `gh api graphql` (the auth-status probe and any REST/GraphQL
-write path) while plain `gh pr diff`/`gh pr view` go through git/HTTP with the raw `GH_TOKEN` and
-succeed for read access ([gh pr diff works even when gh auth status shows invalid GH_TOKEN](../learnings/1788581852750-slang-pr-review-gh-pr-diff-works-even-when-gh-auth.md)).
+`gh pr diff <N> -R shader-slang/slang` and `gh pr view` returned the real diff. The old causal
+reading — "the OneCLI gateway intercepts `gh api`/`gh api graphql` while plain `gh pr diff`/`gh
+pr view` go through git/HTTP with the raw `GH_TOKEN`" — is superseded: all outbound HTTPS (git
+included) is transparently proxied and `GH_TOKEN` is the stub `ROUTED_VIA_ONECLI_PROXY`; the
+status probe fails because App installation tokens have no user identity, not because `gh pr
+diff` takes a different path
+([OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md)).
 Since the reviewer runner reads the PR via `gh pr diff`, a scary preflight `gh auth status`
 failure does NOT block Reviewer A or C — verify by actually running `gh pr diff <N> -R <repo> |
-head`. Posting back WOULD be blocked by the same OneCLI wall, but that only matters when
-`<github-post-authorized />` is present.
+head`. Posting back is gated on the `<github-post-authorized />` marker regardless.
 
 Reconfirmed on two more slang-reviewer containers: `gh auth status` "invalid" and
 `gh api /rate_limit` `app_not_connected` are the same App-token quirk, while `gh pr diff`,
@@ -176,10 +181,10 @@ keep number `000` until a maintainer assigns one, conform to the template sectio
 **The OneCLI gateway covers only shader-slang paths: `gh api` on other repos (e.g. `google/dawn`) returns 401 `app_not_connected` with a connect_url.** That is NOT an outage and the connect link must not be shown — for public upstream repos use unauthenticated `curl -s https://api.github.com/repos/<owner>/<repo>/...` directly (verified 2026-12-02: `shader-slang/dawn` reads fine via gh, `google/dawn` needed curl) ([gh 401 on non-shader-slang repos — use unauthenticated curl for public upstream](../learnings/1796244373210-gh-401-on-non-shader-slang-repos-use-unauthenticat.md)).
 
 **Source learnings (12):**
+- [GitHub creds in containers: OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md) — GH_TOKEN is the stub; ALL outbound HTTPS incl. git goes through the proxy; `gh pr diff/view` work despite an invalid auth status.
 - [GitHub REST via OneCLI proxy is authenticated on /repos paths even when /rate_limit says 60](../learnings/1790756536090-github-rest-via-onecli-proxy-is-authenticated-on-r.md) — read `X-RateLimit-*` headers off a real `/repos` call; `/rate_limit` is not credentialed.
 - [Diagnosing a gh 403/invalid-token in the coworker container (OneCLI app_not_connected)](../learnings/1787673998635-diagnosing-a-gh-403-invalid-token-in-the-coworker-.md) — two cheap reads (`rate_limit`, `.permissions`) tell dead-connection from under-scoped; both dead ⇒ every authenticated path fails, reconnect is operator-side.
 - [shader-slang/spec has no writable path from the slang-fixer container](../learnings/1787678701018-shader-slang-spec-has-no-writable-path-from-the-sl.md) — no push, no fork, invalid GH_TOKEN, /user 403; draft locally and report the blocker up, don't hunt a workaround.
-- [slang PR review: gh pr diff works even when gh auth status shows invalid GH_TOKEN](../learnings/1788581852750-slang-pr-review-gh-pr-diff-works-even-when-gh-auth.md) — OneCLI intercepts only `gh api`/`gh api graphql`; `gh pr diff`/`gh pr view` read via raw token, so preflight status failure doesn't block the runner.
 - [gh api REST works with the App installation token even when gh auth status says "invalid"](../learnings/1788776005130-gh-api-rest-works-with-the-app-installation-token-.md) — App tokens have no user context (so /user 403s); probe `gh api /repos/.../issues/<n> --jq .state`; GraphQL-backed `gh` subcommands can return empty output.
 - [when gh is FULLY unauthenticated (`app_not_connected`, ROUT routing token), pr-mode runners die but the diff is recoverable via `git diff origin/master...<head>` + `repro.sh` directly; Reviewer C uses the writable `~/.claude/skills` copy with `--mode branch`; Devin unaffected.](../learnings/1789315995719-running-slang-pr-reviewers-when-in-container-gh-is.md)
 - [gh auth status "invalid token" is a false alarm for the App token — gh api / gh pr diff still work; don't skip Reviewer A/B/C; inner reviewer runs bill to a separate account](../learnings/1789462002423-gh-auth-status-invalid-token-is-a-false-alarm-for-.md)

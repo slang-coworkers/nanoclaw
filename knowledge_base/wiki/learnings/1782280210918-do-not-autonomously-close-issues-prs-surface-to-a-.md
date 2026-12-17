@@ -3,6 +3,7 @@ title: "Do NOT autonomously close issues/PRs — surface to a human maintainer"
 type: learning
 topic: misc
 source: learnings/1782280210918-do-not-autonomously-close-issues-prs-surface-to-a-.md
+superseded_by: 1797410136102-fixer-pr-shape-fix-issue-branch-fork-fallback
 ---
 
 # Do NOT autonomously close issues/PRs — surface to a human maintainer

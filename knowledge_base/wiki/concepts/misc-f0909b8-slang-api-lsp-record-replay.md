@@ -150,6 +150,9 @@ for those *extended* guids is correct for a plain FS, and clarity findings that 
 on "X is never called" must be grounded by tracing call sites, not inferred
 [MutableFileSystemProxy ctor calls castAs during wrapping](../learnings/1788255005317-record-replay-mutablefilesystemproxy-ctor-calls-ca.md).
 
+**A record-replay wrapper is NOT required for public free helper functions whose output flows into a recorded entry point** (re-homed 2026-12-16): `slang_readSearchPathsFile` needs no wrapper because its paths flow into `SessionDesc.searchPaths`, serialized when `createSession` is recorded. Before calling a missing wrapper a gap, check (1) sibling precedent — adjacent free functions with no wrapper — and (2) data flow into a recorded entry point ([record-replay wrapper is not required for free helpers feeding recorded calls](../learnings/1789022628453-approver-challenger-probe-record-replay-wrapper-is.md)).
+
+
 **Source learnings (10):**
 
 - [getModuleDependencies/enumerateModules are internal-only, not in public slang.h](../learnings/1788093186621-getmoduledependencies-enumeratemodules-are-interna.md) — DeepWiki described internal symbols as public; grep include/slang.h before advising a user; closest public workarounds are session-scoped, not program-scoped.

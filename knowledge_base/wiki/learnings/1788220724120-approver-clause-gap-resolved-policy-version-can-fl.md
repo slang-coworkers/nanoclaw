@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Resolved policy_version can flip a PR's decision a
 type: learning
 topic: review-approval
 source: learnings/1788220724120-approver-clause-gap-resolved-policy-version-can-fl.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Resolved policy_version can flip a PR's decision across sessions — log it and diff it per PR

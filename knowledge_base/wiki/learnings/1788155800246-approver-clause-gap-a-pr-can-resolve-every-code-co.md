@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A PR can resolve every code concern yet stay un-ap
 type: learning
 topic: review-approval
 source: learnings/1788155800246-approver-clause-gap-a-pr-can-resolve-every-code-co.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A PR can resolve every code concern yet stay un-approvable on the size cap — 3× ABSTAIN with the reason migrating each revision

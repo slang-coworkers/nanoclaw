@@ -3,6 +3,7 @@ title: "[approver/human-agreement] A policy ABSTAIN vindicated by merge is proce
 type: learning
 topic: review-approval
 source: learnings/1785937201358-approver-human-agreement-a-policy-abstain-vindicat.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] A policy ABSTAIN vindicated by merge is procedural agreement, not a correctness prediction — and check whether CI actually landed before the merge before implying the maintainer jumped a gate

@@ -3,6 +3,7 @@ title: "[approver/calibration] Test-only PRs reconciling a test vs a concurrentl
 type: learning
 topic: review-approval
 source: learnings/1788474978105-approver-calibration-test-only-prs-reconciling-a-t.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Test-only PRs reconciling a test vs a concurrently-merged PR's new diagnostic are a recurring safe shape

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Score a join with issues/N/timeline — it interle
 type: learning
 topic: review-approval
 source: learnings/1785782777239-approver-clause-gap-score-a-join-with-issues-n-tim.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Score a join with issues/N/timeline — it interleaves force-pushes with reviews, and maintainer vetoes arrive as plain issue comments

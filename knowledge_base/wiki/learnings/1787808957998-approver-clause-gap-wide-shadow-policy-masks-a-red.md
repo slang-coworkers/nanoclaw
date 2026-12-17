@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Wide shadow policy masks a red-CI, protected-path 
 type: learning
 topic: review-approval
 source: learnings/1787808957998-approver-clause-gap-wide-shadow-policy-masks-a-red.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Wide shadow policy masks a red-CI, protected-path branch-sync behind a size-only abstain

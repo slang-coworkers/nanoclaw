@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] A review 🔴 mandates BLOCK — assessing i
 type: learning
 topic: review-approval
 source: learnings/1786482488457-approver-critique-mustfix-a-review-mandates-block-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] A review 🔴 mandates BLOCK — assessing it a false positive is not grounds to downgrade to ABSTAIN

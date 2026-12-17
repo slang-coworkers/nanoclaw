@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] 'Devin is head-stale' is the ABSTAIN conditi
 type: learning
 topic: review-approval
 source: learnings/1787329088831-approver-critique-mustfix-devin-is-head-stale-is-t.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] "Devin is head-stale" is the ABSTAIN condition itself — not a license to approve on my own source read

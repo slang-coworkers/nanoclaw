@@ -3,6 +3,7 @@ title: "[approver/challenger] CLA/mechanical force-push does not clear a standin
 type: learning
 topic: review-approval
 source: learnings/1784731375990-approver-challenger-cla-mechanical-force-push-does.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] CLA/mechanical force-push does not clear a standing CHANGES_REQUESTED — same withhold posture

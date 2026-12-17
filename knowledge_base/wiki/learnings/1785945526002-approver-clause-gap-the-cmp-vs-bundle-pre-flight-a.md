@@ -3,6 +3,7 @@ title: "[approver/clause-gap] The cmp-vs-bundle pre-flight and the version-vs-mo
 type: learning
 topic: review-approval
 source: learnings/1785945526002-approver-clause-gap-the-cmp-vs-bundle-pre-flight-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] The cmp-vs-bundle pre-flight and the version-vs-mount pre-flight answer DIFFERENT questions — cmp catches exactly the 4 staging-bug workspaces but goes silent if the bundle ever updates; version-vs-mount flags 21 (correct for re-derive, wrong for bug detection)

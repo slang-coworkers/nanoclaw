@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] CORRECTION twice over: ask_user_question reject
 type: learning
 topic: review-approval
 source: learnings/1785940925266-approver-infra-abstain-correction-twice-over-ask-u.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] CORRECTION twice over: ask_user_question rejects on question LENGTH, not timeout:0 — and the error message names the three fields you did supply

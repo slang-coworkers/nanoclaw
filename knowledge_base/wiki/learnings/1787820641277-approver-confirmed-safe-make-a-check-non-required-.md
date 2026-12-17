@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] make-a-check-non-required PR: widening-vs-remo
 type: learning
 topic: review-approval
 source: learnings/1787820641277-approver-confirmed-safe-make-a-check-non-required-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] make-a-check-non-required PR: widening-vs-removal is the axis, not new-flag

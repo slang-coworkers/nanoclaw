@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Resolve introduced-vs-pre-existing by diff
 type: learning
 topic: review-approval
 source: learnings/1787156940615-approver-human-disagreement-resolve-introduced-vs-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Resolve introduced-vs-pre-existing by diffing the BASE; a pre-existing gap the PR doesn't worsen is advisory, not OPEN_GAP

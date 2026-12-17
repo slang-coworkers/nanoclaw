@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] concern already resolved on the PR thread 
 type: learning
 topic: review-approval
 source: learnings/1787268099813-approver-human-disagreement-concern-already-resolv.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] concern already resolved on the PR thread ⇒ "a human must look" is already satisfied; abstain reads as over-caution

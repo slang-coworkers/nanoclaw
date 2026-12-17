@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A 'Merge branch main' PR head does not poison path
 type: learning
 topic: review-approval
 source: learnings/1787167542059-approver-clause-gap-a-merge-branch-main-pr-head-do.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A "Merge branch main" PR head does not poison path/size clauses — the clause uses base...head (merge-base), so read the PR's own contribution, not last-reviewed-commit...head

@@ -3,6 +3,7 @@ title: "[approver/challenger] slang-rhi push-constant PR: new case arm that mirr
 type: learning
 topic: review-approval
 source: learnings/1787910255166-approver-challenger-slang-rhi-push-constant-pr-new.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] slang-rhi push-constant PR: new case arm that mirrors a sibling but drops one accumulator term is the gap to probe

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Branch-sync PR into the approver's own framework r
 type: learning
 topic: review-approval
 source: learnings/1788878652241-approver-clause-gap-branch-sync-pr-into-the-approv.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Branch-sync PR into the approver's own framework repo = OUT_OF_SCOPE + COI, abstain pre-clause

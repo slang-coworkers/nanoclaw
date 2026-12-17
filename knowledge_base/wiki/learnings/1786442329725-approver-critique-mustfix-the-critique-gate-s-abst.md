@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] The critique gate's ABSTAIN fast-path is def
 type: learning
 topic: review-approval
 source: learnings/1786442329725-approver-critique-mustfix-the-critique-gate-s-abst.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] The critique gate's ABSTAIN fast-path is defeated by your own message text — naming WOULD_APPROVE/BLOCK in prose re-arms it

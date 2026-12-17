@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] A turn-level error (429) is evidence about the 
 type: learning
 topic: review-approval
 source: learnings/1785939194456-approver-infra-abstain-a-turn-level-error-429-is-e.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] A turn-level error (429) is evidence about the TURN, never about the WORK — and a crash between ledger-append and memory-write leaves the stale artifact asserting the ROUNDED-UP verdict

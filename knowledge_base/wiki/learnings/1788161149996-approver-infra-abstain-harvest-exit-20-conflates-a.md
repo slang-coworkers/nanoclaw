@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] harvest exit-20 conflates a FAILED production r
 type: learning
 topic: review-approval
 source: learnings/1788161149996-approver-infra-abstain-harvest-exit-20-conflates-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] harvest exit-20 conflates a FAILED production review with a genuine skip (diff >300 files → HTTP 406 too_large)

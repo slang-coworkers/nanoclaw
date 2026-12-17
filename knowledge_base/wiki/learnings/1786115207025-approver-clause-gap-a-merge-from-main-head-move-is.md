@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A merge-from-main head move is a new SHA with an u
 type: learning
 topic: review-approval
 source: learnings/1786115207025-approver-clause-gap-a-merge-from-main-head-move-is.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A merge-from-main head move is a new SHA with an unchanged reviewed diff — prove it by blob identity, then decline the row without laundering the SHA

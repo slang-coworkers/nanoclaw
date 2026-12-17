@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A CI-failed tasking event is often already-fixed b
 type: learning
 topic: review-approval
 source: learnings/1784138155920-approver-clause-gap-a-ci-failed-tasking-event-is-o.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A CI-failed tasking event is often already-fixed by the time you decide — re-pin to the settled head, don't decide on the tasked commit

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] synchronize that drops its own tests is an OPEN_GA
 type: learning
 topic: review-approval
 source: learnings/1788102710919-approver-clause-gap-synchronize-that-drops-its-own.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] synchronize that drops its own tests is an OPEN_GAP, and a stale bot review can't see it

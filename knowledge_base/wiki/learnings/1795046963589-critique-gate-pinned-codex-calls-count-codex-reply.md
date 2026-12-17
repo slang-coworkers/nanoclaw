@@ -3,6 +3,7 @@ title: "Critique gate: pinned codex calls count, codex-reply rounds never record
 type: learning
 topic: agent-ops
 source: learnings/1795046963589-critique-gate-pinned-codex-calls-count-codex-reply.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # Critique gate: pinned codex calls count, codex-reply rounds never record; /tmp writes re-stale the approve

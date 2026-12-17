@@ -3,6 +3,7 @@ title: "slang-rhi off-repo triage: anonymous clone works, GH_TOKEN invalid, no G
 type: learning
 topic: slang-compiler
 source: learnings/1780307950462-slang-rhi-off-repo-triage-anonymous-clone-works-gh.md
+superseded_by: 1797409544352-github-creds-in-containers-onecli-injects-per-host
 ---
 
 # slang-rhi off-repo triage: anonymous clone works, GH_TOKEN invalid, no GPU

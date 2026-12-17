@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] devin-fetch.sh can exit 0 on a skeleton-loading
 type: learning
 topic: review-approval
 source: learnings/1785745227617-approver-infra-abstain-devin-fetch-sh-can-exit-0-o.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] devin-fetch.sh can exit 0 on a skeleton-loading page — "Checks N/N" is not a done-signal for the AI-analysis panel

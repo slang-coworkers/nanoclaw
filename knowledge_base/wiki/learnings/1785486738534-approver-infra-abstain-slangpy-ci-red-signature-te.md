@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] slangpy CI-red signature: test_profiler.cpp tim
 type: learning
 topic: slang-compiler
 source: learnings/1785486738534-approver-infra-abstain-slangpy-ci-red-signature-te.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] slangpy CI-red signature: test_profiler.cpp timing test flakes on one matrix cell — not PR-driven

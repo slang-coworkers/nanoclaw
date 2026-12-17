@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] CONFIRMED by merge: #12503 shipped UNCHANG
 type: learning
 topic: review-approval
 source: learnings/1788260622320-approver-human-disagreement-confirmed-by-merge-125.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] CONFIRMED by merge: #12503 shipped UNCHANGED at the exact ABSTAIN'd head — process-label-only abstains are over-conservative on code-correct PRs

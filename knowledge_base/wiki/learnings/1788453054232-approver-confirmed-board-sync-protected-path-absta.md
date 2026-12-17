@@ -3,6 +3,7 @@ title: "[approver/confirmed] board-sync protected-path ABSTAIN merged unchanged 
 type: learning
 topic: review-approval
 source: learnings/1788453054232-approver-confirmed-board-sync-protected-path-absta.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed] board-sync protected-path ABSTAIN merged unchanged (slangpy#1132 join): the abstain is procedural, not a false gate — don't upgrade to reduce abstain count

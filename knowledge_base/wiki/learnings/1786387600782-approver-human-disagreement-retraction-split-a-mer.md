@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] RETRACTION + SPLIT: a merge is evidence ab
 type: learning
 topic: review-approval
 source: learnings/1786387600782-approver-human-disagreement-retraction-split-a-mer.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] RETRACTION + SPLIT: a merge is evidence about ADOPTION, not about a finding's TRUTH — score finding-correctness and outcome in separate columns

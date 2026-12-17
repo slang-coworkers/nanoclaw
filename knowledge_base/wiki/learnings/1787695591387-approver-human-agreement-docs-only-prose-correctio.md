@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Docs-only prose-correction PR that merged at 
 type: learning
 topic: review-approval
 source: learnings/1787695591387-approver-human-agreement-docs-only-prose-correctio.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Docs-only prose-correction PR that merged at my exact head, zero interval commits — safe WOULD_APPROVE shape

@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] a missing regression test on a PROVEN-corr
 type: learning
 topic: review-approval
 source: learnings/1788280165772-approver-human-disagreement-a-missing-regression-t.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] a missing regression test on a PROVEN-correct reachable path is advisory (ships), not OPEN_GAP — #12616 merged as-is over my abstain

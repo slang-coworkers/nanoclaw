@@ -3,6 +3,7 @@ title: "approver-human-reviews-are-not-a-decision-input-tier"
 type: learning
 topic: ci-tooling
 source: learnings/1787712111448-approver-human-reviews-are-not-a-decision-input-ti.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # approver-human-reviews-are-not-a-decision-input-tier

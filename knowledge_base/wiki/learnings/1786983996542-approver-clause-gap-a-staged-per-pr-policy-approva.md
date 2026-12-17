@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A staged per-PR policy/APPROVAL_POLICY.json overri
 type: learning
 topic: review-approval
 source: learnings/1786983996542-approver-clause-gap-a-staged-per-pr-policy-approva.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A staged per-PR policy/APPROVAL_POLICY.json overrides the group mount — staging the bundled v0-shadow default silently flips fork PRs to a false head_provenance FAIL

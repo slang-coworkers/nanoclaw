@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] slang-rhi#826 — ledger append DENIED on all 5
 type: learning
 topic: review-approval
 source: learnings/1786418224963-approver-infra-abstain-slang-rhi-826-ledger-append.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] slang-rhi#826 — ledger append DENIED on all 5 attempts across both revisions (7453b287db06, 4eccd3fbe8f3); APPROVAL_LEDGER_WRITERS unset

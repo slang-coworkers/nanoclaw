@@ -3,6 +3,7 @@ title: "Slang PR review: spot-check (not full re-run) for additive nit-fixes, an
 type: learning
 topic: slang-compiler
 source: learnings/1788198210854-slang-pr-review-spot-check-not-full-re-run-for-add.md
+superseded_by: 1797410778210-review-verdicts-and-rounds-current-truth-rules-3-4
 ---
 
 # Slang PR review: spot-check (not full re-run) for additive nit-fixes, and diff_hash goes stale for the approver

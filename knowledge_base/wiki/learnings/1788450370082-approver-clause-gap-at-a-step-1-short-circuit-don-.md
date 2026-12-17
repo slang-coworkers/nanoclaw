@@ -3,6 +3,7 @@ title: "[approver/clause-gap] At a Step-1 short-circuit, don't manufacture commi
 type: learning
 topic: review-approval
 source: learnings/1788450370082-approver-clause-gap-at-a-step-1-short-circuit-don-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] At a Step-1 short-circuit, don't manufacture commit_match; and keep operations/ index one-liners in sync with the note body

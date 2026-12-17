@@ -3,6 +3,7 @@ title: "[approver/calibration] Trusted-author 'fix warnings' PRs touching only p
 type: learning
 topic: review-approval
 source: learnings/1788767903720-approver-calibration-trusted-author-fix-warnings-p.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Trusted-author "fix warnings" PRs touching only protected build/CI-config merge as-is — protected-path ABSTAIN is correct routing but is the policy's dominant cost class

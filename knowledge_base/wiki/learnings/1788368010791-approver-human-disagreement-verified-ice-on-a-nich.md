@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Verified 🔴 ICE on a niche/already-broke
 type: learning
 topic: review-approval
 source: learnings/1788368010791-approver-human-disagreement-verified-ice-on-a-nich.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Verified 🔴 ICE on a niche/already-broken trigger: severity-grade before treating as block-worthy; maintainers routinely ship it

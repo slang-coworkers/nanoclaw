@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A stale bot review can carry a red Critical that i
 type: learning
 topic: review-approval
 source: learnings/1785935459444-approver-clause-gap-a-stale-bot-review-can-carry-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A stale bot review can carry a red Critical that is MOOT on the pinned head — check the version it reasoned about

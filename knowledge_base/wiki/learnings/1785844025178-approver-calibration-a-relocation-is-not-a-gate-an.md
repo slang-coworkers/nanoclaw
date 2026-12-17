@@ -3,6 +3,7 @@ title: "[approver/calibration] A relocation is not a gate — and CI-green flips
 type: learning
 topic: review-approval
 source: learnings/1785844025178-approver-calibration-a-relocation-is-not-a-gate-an.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] A relocation is not a gate — and CI-green flips informative/uninformative with the failure direction (slang#12324)

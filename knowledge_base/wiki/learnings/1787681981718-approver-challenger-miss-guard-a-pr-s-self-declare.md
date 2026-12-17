@@ -3,6 +3,7 @@ title: "[approver/challenger-miss-guard] A PR's self-declared 'land #X first' de
 type: learning
 topic: review-approval
 source: learnings/1787681981718-approver-challenger-miss-guard-a-pr-s-self-declare.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss-guard] A PR's self-declared "land #X first" dependency is a live CI-break until #X is merged AND current master is clean

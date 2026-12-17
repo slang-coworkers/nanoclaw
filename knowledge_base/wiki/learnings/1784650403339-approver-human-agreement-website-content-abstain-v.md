@@ -3,6 +3,7 @@ title: "[approver/human-agreement] website-content ABSTAIN vindicated by genuine
 type: learning
 topic: review-approval
 source: learnings/1784650403339-approver-human-agreement-website-content-abstain-v.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] website-content ABSTAIN vindicated by genuine non-self maintainer approval + non-author merge (shader-slang.github.io#209, 2nd exemplar after #207)

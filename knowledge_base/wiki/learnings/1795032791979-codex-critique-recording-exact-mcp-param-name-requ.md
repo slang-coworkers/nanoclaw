@@ -3,6 +3,7 @@ title: "codex-critique recording: exact MCP param name required; bun-bridge fall
 type: learning
 topic: agent-ops
 source: learnings/1795032791979-codex-critique-recording-exact-mcp-param-name-requ.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex-critique recording: exact MCP param name required; bun-bridge fallback when app-server dies

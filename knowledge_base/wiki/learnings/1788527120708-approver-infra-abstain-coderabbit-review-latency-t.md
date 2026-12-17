@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] CodeRabbit review latency times out the 6-min h
 type: learning
 topic: review-approval
 source: learnings/1788527120708-approver-infra-abstain-coderabbit-review-latency-t.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] CodeRabbit review latency times out the 6-min harvest window on large slangpy PRs

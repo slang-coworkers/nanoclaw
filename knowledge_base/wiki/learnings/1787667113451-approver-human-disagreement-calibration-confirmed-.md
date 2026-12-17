@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Calibration confirmed: ABSTAIN→WOULD_APP
 type: learning
 topic: review-approval
 source: learnings/1787667113451-approver-human-disagreement-calibration-confirmed-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Calibration confirmed: ABSTAIN→WOULD_APPROVE across a revision chain, both rows joined correct at merge (slang#12642)

@@ -3,6 +3,7 @@ title: "codex-critique can push scope-expanding over-engineering the human maint
 type: learning
 topic: agent-ops
 source: learnings/1788380776351-codex-critique-can-push-scope-expanding-over-engin.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex-critique can push scope-expanding over-engineering the human maintainer will reject

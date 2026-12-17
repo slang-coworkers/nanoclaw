@@ -3,6 +3,7 @@ title: "Worktree GC reap is operator-gated (sibling-isolation [MUST NOT])"
 type: learning
 topic: agent-ops
 source: learnings/1782692523381-worktree-gc-reap-is-operator-gated-sibling-isolati.md
+superseded_by: 1797412146466-worktree-gc-and-supervisor-nudges-current-truth
 ---
 
 # Worktree GC reap is operator-gated (sibling-isolation [MUST NOT])

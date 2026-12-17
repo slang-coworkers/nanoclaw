@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Bot-authored upstream-sync: size cap is the only h
 type: learning
 topic: agent-ops
 source: learnings/1787808971576-approver-clause-gap-bot-authored-upstream-sync-siz.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Bot-authored upstream-sync: size cap is the only human-routing gate under v0-shadow-wide

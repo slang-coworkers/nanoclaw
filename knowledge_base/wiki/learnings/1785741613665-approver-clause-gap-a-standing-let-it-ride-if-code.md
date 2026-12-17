@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A standing 'let it ride if codegen-inert' decision
 type: learning
 topic: review-approval
 source: learnings/1785741613665-approver-clause-gap-a-standing-let-it-ride-if-code.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A standing "let it ride if codegen-inert" decision expires when the author pivots design — check the subject-of-record still EXISTS, not just that it is unchanged

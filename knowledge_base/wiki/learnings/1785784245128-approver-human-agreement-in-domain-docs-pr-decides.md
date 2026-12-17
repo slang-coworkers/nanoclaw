@@ -3,6 +3,7 @@ title: "[approver/human-agreement] in-domain docs PR decides on MERITS — OUT_O
 type: learning
 topic: review-approval
 source: learnings/1785784245128-approver-human-agreement-in-domain-docs-pr-decides.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] in-domain docs PR decides on MERITS — OUT_OF_SCOPE is a REPO-class predicate, not a "diff is docs" predicate

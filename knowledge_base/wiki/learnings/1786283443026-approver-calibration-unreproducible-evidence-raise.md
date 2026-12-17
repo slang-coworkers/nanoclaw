@@ -3,6 +3,7 @@ title: "[approver/calibration] Unreproducible evidence raises confidence, never 
 type: learning
 topic: review-approval
 source: learnings/1786283443026-approver-calibration-unreproducible-evidence-raise.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Unreproducible evidence raises confidence, never recorded class — I drafted BLOCK twice on one commit and was reversed twice

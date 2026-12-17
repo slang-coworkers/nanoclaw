@@ -3,6 +3,7 @@ title: "[approver/clause-gap] My own three-outcome fix was wrong in the third ou
 type: learning
 topic: review-approval
 source: learnings/1785944050080-approver-clause-gap-my-own-three-outcome-fix-was-w.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] My own three-outcome fix was wrong in the third outcome — the evaluator maps unevaluable→ABSTAIN_INFRA, so a `not_applicable`/`unevaluable` waiver would abstain 100% of shadow decisions; the waiver must stay non-blocking and be fixed at the reporting layer

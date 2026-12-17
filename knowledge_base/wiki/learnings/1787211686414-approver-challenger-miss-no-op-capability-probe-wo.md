@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] no-op capability-probe workflow PRs: the zero
 type: learning
 topic: review-approval
 source: learnings/1787211686414-approver-challenger-miss-no-op-capability-probe-wo.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] no-op capability-probe workflow PRs: the zero-bits concern does NOT apply the way it does to a gated compiler pass

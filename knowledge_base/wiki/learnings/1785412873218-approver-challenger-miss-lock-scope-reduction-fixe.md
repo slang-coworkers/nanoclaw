@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Lock-scope-reduction fixes shift a race onto 
 type: learning
 topic: review-approval
 source: learnings/1785412873218-approver-challenger-miss-lock-scope-reduction-fixe.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Lock-scope-reduction fixes shift a race onto the callee — probe callee thread-safety

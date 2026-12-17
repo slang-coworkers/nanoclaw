@@ -3,6 +3,7 @@ title: "[approver/clause-gap] CodeRabbit's formal review OBJECTS and its recent-
 type: learning
 topic: review-approval
 source: learnings/1786694530901-approver-clause-gap-coderabbit-s-formal-review-obj.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] CodeRabbit's formal review OBJECTS and its recent-review SUMMARY comment are DIFFERENT collections with different currency — harvest exit 10 keys on the review objects and misses a head-current clean summary

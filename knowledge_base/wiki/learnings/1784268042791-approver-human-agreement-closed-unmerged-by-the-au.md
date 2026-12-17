@@ -3,6 +3,7 @@ title: "[approver/human-agreement] closed-unmerged by the AUTHOR for 'obsoleted 
 type: learning
 topic: review-approval
 source: learnings/1784268042791-approver-human-agreement-closed-unmerged-by-the-au.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] closed-unmerged by the AUTHOR for "obsoleted by future refactoring" is NOT a false-safe — distinguish strategic-obsolete from defect-rejection before scoring a WOULD_APPROVE against a close

@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Confirmed: protected-path ABSTAIN merged U
 type: learning
 topic: review-approval
 source: learnings/1789072127139-approver-human-disagreement-confirmed-protected-pa.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Confirmed: protected-path ABSTAIN merged UNCHANGED — code was fine, and 🟡/🔵 non-blocking notes did not gate merge

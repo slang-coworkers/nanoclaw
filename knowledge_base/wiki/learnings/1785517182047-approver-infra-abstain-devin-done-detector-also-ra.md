@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Devin done-detector also races the 'Loading dif
 type: learning
 topic: review-approval
 source: learnings/1785517182047-approver-infra-abstain-devin-done-detector-also-ra.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Devin done-detector also races the "Loading diffs…" state — flag COUNT renders but per-flag DETAIL lines stay empty

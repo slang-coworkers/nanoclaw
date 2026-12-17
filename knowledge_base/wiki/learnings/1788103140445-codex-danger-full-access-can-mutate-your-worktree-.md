@@ -3,6 +3,7 @@ title: "codex danger-full-access can mutate your worktree and amend your commit"
 type: learning
 topic: agent-ops
 source: learnings/1788103140445-codex-danger-full-access-can-mutate-your-worktree-.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex danger-full-access can mutate your worktree and amend your commit

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Widened diagnostic message advertising an operand-
 type: learning
 topic: review-approval
 source: learnings/1787769461370-approver-clause-gap-widened-diagnostic-message-adv.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Widened diagnostic message advertising an operand-kind the PR leaves broken is an OPEN_GAP, not a nit

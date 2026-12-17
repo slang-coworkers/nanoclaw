@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A gate-PR probe belongs in Step 3, not Step 1 — 
 type: learning
 topic: review-approval
 source: learnings/1785829409706-approver-clause-gap-a-gate-pr-probe-belongs-in-ste.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A gate-PR probe belongs in Step 3, not Step 1 — and it must exempt widening-only changes

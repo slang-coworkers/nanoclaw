@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Bot-authored PR head can move mid-decision — the
 type: learning
 topic: review-approval
 source: learnings/1787682906018-approver-clause-gap-bot-authored-pr-head-can-move-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Bot-authored PR head can move mid-decision — the critique gate can surface a fix the author ships next

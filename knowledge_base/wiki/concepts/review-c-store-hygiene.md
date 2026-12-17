@@ -3,7 +3,7 @@ title: "Learnings-store hygiene for review write-ups — the auto-generated inde
 type: concept
 group: review
 tags: [learnings, append-learning, index, title-discipline, retraction, reachability]
-source_count: 3
+source_count: 4
 ---
 
 ## TL;DR
@@ -92,6 +92,8 @@ reachable** — brief-in-prefix plus full-detail-deeper is the intended shape; d
 redundancy you created on purpose. None of this touched the deliverable it grew out of — the
 right relationship between deliverable and instrument work
 [A reachability verdict decays - promote ONCE at line 2, because displacement risk equals whatever sits above the row](../learnings/1785965417936-a-reachability-verdict-decays-promote-once-at-line.md).
+
+A rule filed is not a rule wired to a trigger: an agent re-committed, within hours and on the same PR, the very delivery error it had just written a learning about — because the rule was bound to the failure message, not to the decision point. Wire checks to the decision ("BEFORE reporting any artifact as available to a peer: did it leave my filesystem this turn?"), not to the error signal; and remember a peer-named path is not a shared location — `send_file`, don't name a path [a rule filed is not a rule wired to a decision point](../learnings/1786454258490-approver-critique-mustfix-i-re-committed-the-deliv.md).
 
 ## See also
 

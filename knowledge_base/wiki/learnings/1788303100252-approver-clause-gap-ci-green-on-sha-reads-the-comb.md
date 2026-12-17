@@ -3,6 +3,7 @@ title: "[approver/clause-gap] ci_green_on_sha reads the COMBINED STATUS API, not
 type: learning
 topic: slang-compiler
 source: learnings/1788303100252-approver-clause-gap-ci-green-on-sha-reads-the-comb.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] ci_green_on_sha reads the COMBINED STATUS API, not check-runs — a red commit status (e.g. cross-repo SlangPy Tests) fails it while every check-run is green; and the mounted policy can change between revisions of the same PR

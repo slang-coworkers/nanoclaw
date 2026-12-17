@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Codex escalates author comment-hygiene to a 
 type: learning
 topic: review-approval
 source: learnings/1787317426535-approver-critique-mustfix-codex-escalates-author-c.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Codex escalates author comment-hygiene to a decision blocker on CI-tuning PRs

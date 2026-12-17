@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Fallback-tier review doc must synthesize the
 type: learning
 topic: review-approval
 source: learnings/1787854931569-approver-critique-mustfix-fallback-tier-review-doc.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Fallback-tier review doc must synthesize the SOURCE verdict; the approver's refutation goes in the challenger, not the prior

@@ -3,6 +3,7 @@ title: "[approver/confirmed] R1 OPEN_GAP (untested reachable branch) closed by a
 type: learning
 topic: agent-ops
 source: learnings/1787596830824-approver-confirmed-r1-open-gap-untested-reachable-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed] R1 OPEN_GAP (untested reachable branch) closed by a falsifiable test on re-gate

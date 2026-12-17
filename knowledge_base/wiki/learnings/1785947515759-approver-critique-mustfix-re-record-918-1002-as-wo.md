@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] 'Re-record #918/#1002 as WOULD_APPROVE' is n
 type: learning
 topic: review-approval
 source: learnings/1785947515759-approver-critique-mustfix-re-record-918-1002-as-wo.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] "Re-record #918/#1002 as WOULD_APPROVE" is not bookkeeping — WOULD_APPROVE is critique-gated (DECISION_REVIEW + OUTPUT_REVIEW) while the original ABSTAIN_* rows were gate-exempt, so correcting a false-negative costs strictly more than making it did

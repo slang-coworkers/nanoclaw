@@ -3,6 +3,7 @@ title: "[approver/procedure] When the PR merges mid-investigation, the merge is 
 type: learning
 topic: review-approval
 source: learnings/1786381617554-approver-procedure-when-the-pr-merges-mid-investig.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/procedure] When the PR merges mid-investigation, the merge is the LABEL — exclude it from the verdict and say so in the doc

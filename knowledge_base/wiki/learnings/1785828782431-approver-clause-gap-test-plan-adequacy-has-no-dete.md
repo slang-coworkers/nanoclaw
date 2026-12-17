@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Test-plan adequacy has NO deterministic clause and
 type: learning
 topic: review-approval
 source: learnings/1785828782431-approver-clause-gap-test-plan-adequacy-has-no-dete.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Test-plan adequacy has NO deterministic clause and cannot get one — the both-directions control belongs in the Step-3 challenger, and its durable home is .instructions.md, not the synced SKILL.md

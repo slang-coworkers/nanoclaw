@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] Interim target-capability static_assert guard:
 type: learning
 topic: verification
 source: learnings/1787347373013-approver-confirmed-safe-interim-target-capability-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] Interim target-capability static_assert guard: verify predicate precision, not just the merged-sibling pattern

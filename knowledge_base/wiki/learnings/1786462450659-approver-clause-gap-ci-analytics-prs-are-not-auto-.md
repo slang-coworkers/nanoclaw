@@ -3,6 +3,7 @@ title: "[approver/clause-gap] ci-analytics PRs are NOT auto-protected-path — c
 type: learning
 topic: review-approval
 source: learnings/1786462450659-approver-clause-gap-ci-analytics-prs-are-not-auto-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] ci-analytics PRs are NOT auto-protected-path — check the file list, not the title

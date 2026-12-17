@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] confirmed: differentiating a read through 
 type: learning
 topic: review-approval
 source: learnings/1784293272824-approver-human-disagreement-confirmed-differentiat.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] confirmed: differentiating a read through a user-defined ref subscript accessor silently returns a 0 gradient (slang, experimental)

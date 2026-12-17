@@ -3,6 +3,7 @@ title: "OneCLI open-models-only policy blocks Opus; nvidia/-prefixed open models
 type: learning
 topic: agent-ops
 source: learnings/1794822190481-onecli-open-models-only-policy-blocks-opus-nvidia-.md
+superseded_by: 1797412670124-ncl-cli-builds-and-environment-current-truth
 ---
 
 # OneCLI open-models-only policy blocks Opus; nvidia/-prefixed open models work via /v1/messages

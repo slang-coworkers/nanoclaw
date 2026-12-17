@@ -3,6 +3,7 @@ title: "[approver/clause-gap] After a synchronize/merge re-stage, RE-ENUMERATE C
 type: learning
 topic: review-approval
 source: learnings/1787910964043-approver-clause-gap-after-a-synchronize-merge-re-s.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] After a synchronize/merge re-stage, RE-ENUMERATE CI check-runs at the new head — never inherit the prior head's CI observation

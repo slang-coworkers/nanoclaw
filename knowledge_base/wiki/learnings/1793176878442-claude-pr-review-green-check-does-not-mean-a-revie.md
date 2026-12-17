@@ -3,6 +3,7 @@ title: "Claude PR Review green check does not mean a review was posted (backgrou
 type: learning
 topic: review-process
 source: learnings/1793176878442-claude-pr-review-green-check-does-not-mean-a-revie.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Claude PR Review green check does not mean a review was posted (background subagents)

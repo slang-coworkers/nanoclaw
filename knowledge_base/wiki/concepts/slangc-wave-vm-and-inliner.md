@@ -3,7 +3,7 @@ title: "slangc Wave Intrinsics, VM Emitter & Inliner"
 type: concept
 group: slang-tooling
 tags: [wave, vm, slangi, bytecode, inliner, debugscope, forceinline, irconstant, emit, empty-struct, getParentFunc, IRGlobalValueWithCode, IRGlobalVar, isDebugInfoInst, render-test]
-source_count: 14
+source_count: 15
 ---
 
 # slangc Wave Intrinsics, VM Emitter & Inliner
@@ -14,6 +14,7 @@ This page covers cross-cutting backend emit/codegen mechanics that bite `slangc`
 
 - **Wave intrinsics have NO `kIROp_*` opcode and no IRBuilder emit helper** — `WaveActiveSum`/`WaveActiveCountBits`/`WaveIsFirstLane` are stdlib `[ForceInline]` functions in `hlsl.meta.slang` with `__target_switch` bodies. An IR pass wanting a wave reduction must synthesize `IRCall`s to the linked stdlib funcs (via the `KnownBuiltin` registry, force-kept per target capability) or add new IR ops + per-target emit everywhere. The only real wave IR opcodes are `kIROp_WaveGetActiveMask`, `kIROp_WaveMaskBallot`, `kIROp_WaveMaskMatch`, `kIROp_WaveSizeDecoration`.
 - **slangi VM emitter:** every `IRConstant` op case in `ByteCodeEmitter::addConstantValue` must append EXACTLY `sizeAlignment.size` bytes to `constantSection`; a missing case reserves the offset/size then writes zero bytes, so the next constant overlaps and `validateOperandAccess` trips OOB at runtime. Add a `default: SLANG_UNEXPECTED` arm so the next missing op fails at emit, not as a VM crash.
+- **slangi VM bytecode has no globals storage section at all:** abort `E99997 "unsupported global inst for vm bytecode emit"` means any module-scope variable was referenced from a dispatch entry point (#15189); a function-local `let` interprets fine while `static let` fails identically to the reported repro.
 - **Inliner:** since #13175 the inliner restores the caller scope with a one-operand `DebugScope(callerDebugFunc)`, so no Slang input produces an IR `DebugNoScope`; a test expecting one is stale. A SPIR-V `DebugNoScope` at `-O1`+ comes from spirv-opt, so a loose FileCheck on it passes for the wrong reason.
 - **The inliner drops a callee's cloned debug insts only for a call that never lands in a function.** Test the nearest `IRGlobalValueWithCode` ancestor: `IRGeneric` or none is outside; `IRFunc` or `IRGlobalVar` is inside. `!as<IRBlock>(call->getParent())` misses generic bodies, and `!getParentFunc(call)` also drops valid debug info in `static` global initializers.
 - **render-test compiles with debug info by default**, so plain cpu/cuda COMPARE_COMPUTE lanes already run with `-g`; `-g` and `-g2` are the same level, so use `-g3` for a distinct lane.
@@ -36,6 +37,8 @@ An IR pass that wants to inject a wave reduction must either: (A) synthesize `IR
 Contract: each switch arm must append exactly `sizeAlignment.size` bytes (from `getNaturalSizeAndAlignment`) to `constantSection`. For `IRBoolLit`, `bool`'s natural size is 4 bytes on common targets; writing one byte reproduces the OOB. The correct pattern mirrors `IntLit`: cast to `int64_t`, `addRange` using `sizeAlignment.size`.
 
 Add a `default: SLANG_UNEXPECTED("unhandled IRConstant op in VM emitter");` defensive arm so the next missing op fails at emit time rather than as a VM crash. Current op coverage: `StringLit`, `IntLit`, `FloatLit`, `PtrLit`, `BoolLit`, `VoidLit`. ([slangi VM emitter: missing IRConstant cases produce silent malformed operands](../learnings/1780297768364-slangi-vm-emitter-missing-irconstant-cases-produce.md), [Slang VM bytecode: missing constant-emit case can silently mask wrong test assertions](../learnings/1780321477721-slang-vm-bytecode-missing-constant-emit-case-can-s.md), [slangi VM emitter constant section: write sizeAlignment.size bytes, not natural type size](../learnings/1780330259667-slangi-vm-emitter-constant-section-write-sizealign.md))
+
+Beyond constants, the VM bytecode has NO globals storage section at all: a slangi abort `E99997 ... unsupported global inst for vm bytecode emit` from `ByteCodeEmitter::ensureInst` (slang-emit-vm.cpp:328, reached via `kIROp_Load`'s `ensureInst(getOperand(0))` at :752) means ANY module-scope variable was referenced from a dispatch entry point — not just the lambda/global-initializer shape that reported it (#15189). HostVM keeps global initializers module-scope on purpose (slang-ir-explicit-global-init.cpp:99) and the CPU path implements one-time init (`emitGlobalInstructionCtor`, slang-emit-llvm.cpp:2924), but the VM emit path handles only `IRConstant`/`IRMakeVector`/diagnosed global params. Quick differential when triaging: a function-local `let x = ...` interprets fine; `static let x = 5` fails identically to the lambda repro [slangi E99997 "unsupported global inst" = missing VM globals storage](../learnings/1797318147042-slangi-e99997-unsupported-global-inst-missing-vm-g.md).
 
 ## Inliner: the caller scope is restored explicitly, so IR `DebugNoScope` has no producer
 
@@ -61,7 +64,8 @@ The correct fix is a guaranteed IR transform (opt-level-independent): remove emp
 
 ---
 
-**Source learnings (14):**
+**Source learnings (15):**
+- [slangi E99997 "unsupported global inst" = missing VM globals storage (any module-scope var)](../learnings/1797318147042-slangi-e99997-unsupported-global-inst-missing-vm-g.md) — #15189; `ensureInst` raises for any module-scope var; `static let` vs `let` differential
 - [slangi VM emitter: missing IRConstant cases produce silent malformed operands](../learnings/1780297768364-slangi-vm-emitter-missing-irconstant-cases-produce.md)
 - [Slang VM bytecode: missing constant-emit case can silently mask wrong test assertions](../learnings/1780321477721-slang-vm-bytecode-missing-constant-emit-case-can-s.md)
 - [slangi VM emitter constant section: write sizeAlignment.size bytes, not natural type size](../learnings/1780330259667-slangi-vm-emitter-constant-section-write-sizealign.md)

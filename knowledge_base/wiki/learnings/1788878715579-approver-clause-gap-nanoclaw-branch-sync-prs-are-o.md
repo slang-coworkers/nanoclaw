@@ -3,6 +3,7 @@ title: "[approver/clause-gap] nanoclaw branch-sync PRs are OUT_OF_SCOPE like cha
 type: learning
 topic: review-approval
 source: learnings/1788878715579-approver-clause-gap-nanoclaw-branch-sync-prs-are-o.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] nanoclaw branch-sync PRs are OUT_OF_SCOPE like changelog-docs — scope predicate is prior

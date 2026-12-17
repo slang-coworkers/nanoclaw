@@ -3,6 +3,7 @@ title: "Critique-gate denial cap is container-shared: your FIRST read-only /pull
 type: learning
 topic: agent-ops
 source: learnings/1786052576131-critique-gate-denial-cap-is-container-shared-your-.md
+superseded_by: 1797408528691-critique-gate-thresholds-current-truth
 ---
 
 # Critique-gate denial cap is container-shared: your FIRST read-only /pulls GET can escalate straight to an admin

@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] eval-clauses compare master...head can flake 40
 type: learning
 topic: review-approval
 source: learnings/1786979810059-approver-infra-abstain-eval-clauses-compare-master.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] eval-clauses compare master...head can flake 404 — resolve paths/size via pr-diff + pulls scalars, don't manufacture ABSTAIN_INFRA

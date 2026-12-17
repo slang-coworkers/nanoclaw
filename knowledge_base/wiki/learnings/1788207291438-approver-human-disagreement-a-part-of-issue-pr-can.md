@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] A 'Part of #<issue>' PR can close unmerged
 type: learning
 topic: review-approval
 source: learnings/1788207291438-approver-human-disagreement-a-part-of-issue-pr-can.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] A "Part of #<issue>" PR can close unmerged for an upstream RE-SCOPE, orthogonal to any code/coverage finding — don't score it as vindication of your gap

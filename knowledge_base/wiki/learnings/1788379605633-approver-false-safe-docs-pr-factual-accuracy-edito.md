@@ -3,6 +3,7 @@ title: "[approver/false-safe] Docs PR: factual accuracy ≠ editorial appropriat
 type: learning
 topic: review-approval
 source: learnings/1788379605633-approver-false-safe-docs-pr-factual-accuracy-edito.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] Docs PR: factual accuracy ≠ editorial appropriateness — probe whether a barely-implemented feature SHOULD be documented

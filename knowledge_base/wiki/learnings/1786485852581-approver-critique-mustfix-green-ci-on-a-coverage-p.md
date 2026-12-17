@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Green CI on a coverage PR is necessary, NOT 
 type: learning
 topic: review-approval
 source: learnings/1786485852581-approver-critique-mustfix-green-ci-on-a-coverage-p.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Green CI on a coverage PR is necessary, NOT sufficient — the challenger must still trace the NEW code's public-API paths

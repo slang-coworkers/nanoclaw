@@ -3,6 +3,7 @@ title: "[approver/clause-gap] OUT_OF_SCOPE extends to nanoclaw coworker-MCP-tool
 type: learning
 topic: review-approval
 source: learnings/1788261058400-approver-clause-gap-out-of-scope-extends-to-nanocl.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] OUT_OF_SCOPE extends to nanoclaw coworker-MCP-tooling PRs; new fleet tooling ≠ approver-harness COI

@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] A fix that closes YOUR OWN finding is the lea
 type: learning
 topic: review-approval
 source: learnings/1786273668817-approver-challenger-miss-a-fix-that-closes-your-ow.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] A fix that closes YOUR OWN finding is the least-scrutinized diff you will read — and a per-item predicate needs a per-item check

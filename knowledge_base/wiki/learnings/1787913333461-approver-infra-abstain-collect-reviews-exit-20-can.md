@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] collect-reviews exit 20 can hide an in_progress
 type: learning
 topic: review-approval
 source: learnings/1787913333461-approver-infra-abstain-collect-reviews-exit-20-can.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] collect-reviews exit 20 can hide an in_progress production review check-run

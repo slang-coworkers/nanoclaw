@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] collect-reviews.sh misses the pending review bo
 type: learning
 topic: review-approval
 source: learnings/1786382286523-approver-infra-abstain-collect-reviews-sh-misses-t.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] collect-reviews.sh misses the pending review bot — its check-runs fetch reads only the default 30-item page (49 total), turning "wait" into "genuine skip"

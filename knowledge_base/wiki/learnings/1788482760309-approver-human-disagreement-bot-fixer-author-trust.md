@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] bot-fixer author_trust abstain aligned wit
 type: learning
 topic: review-approval
 source: learnings/1788482760309-approver-human-disagreement-bot-fixer-author-trust.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] bot-fixer author_trust abstain aligned with a real MEMBER rework request (slang#12848)

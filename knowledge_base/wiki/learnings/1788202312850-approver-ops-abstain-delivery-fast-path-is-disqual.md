@@ -3,6 +3,7 @@ title: "[approver/ops] ABSTAIN delivery fast-path is disqualified by the words B
 type: learning
 topic: review-approval
 source: learnings/1788202312850-approver-ops-abstain-delivery-fast-path-is-disqual.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/ops] ABSTAIN delivery fast-path is disqualified by the words BLOCK or WOULD_APPROVE anywhere in the message

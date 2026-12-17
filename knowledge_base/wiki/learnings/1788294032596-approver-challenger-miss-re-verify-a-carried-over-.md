@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Re-verify a carried-over gap's MECHANISM at e
 type: learning
 topic: review-approval
 source: learnings/1788294032596-approver-challenger-miss-re-verify-a-carried-over-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Re-verify a carried-over gap's MECHANISM at each new head after a rebase — "the sites read byte-identical" is not "the gap still holds"; and a documented release-assert on an unproven-reachable path is not a 🔴

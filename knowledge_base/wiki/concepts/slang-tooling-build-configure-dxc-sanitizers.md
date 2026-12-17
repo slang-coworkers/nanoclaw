@@ -3,7 +3,7 @@ title: "Slang build configuration: DXC-from-source on old glibc, slim configure 
 type: concept
 group: slang-tooling
 tags: [build, cmake, configure, dxc, glibc, slangc-only, asan, tsan, valgrind, object-library, compile-flags, xcode, build-time, bisect, embed-core-module-source, fetchcontent]
-source_count: 24
+source_count: 25
 ---
 
 # Slang build configuration: DXC-from-source on old glibc, slim configure flags, sanitizers, CMake flag scope, and measured build costs
@@ -48,6 +48,7 @@ build/CMakeFiles` before reconfiguring so the options take effect
 [disable DXIL on old glibc](../learnings/1787824391934-slang-worktree-build-needs-submodule-init-disable-.md).
 On the prod coworker containers (GLIBC 2.36) the same holds for CUDA/Vulkan/CPU test work: `cmake/FetchDXC.cmake` auto-detects the unusable prebuilt, so configure with `-DSLANG_ENABLE_DXIL=OFF`, after which a full debug build takes about 10 min on 64 cores. Nothing is lost on those lanes, because dx11/dx12 rows are ignored on Linux anyway; only a DXIL-emitting change needs DXC
 [DXIL off for CUDA/Vulkan/CPU work](../learnings/1793312644705-slang-linux-configure-dslang-enable-dxil-off-skips.md).
+The flag also serves throwaway fresh-build-dir repros (verified 2026-12-15 on the #14400 recheck): a fresh `/tmp` configure for the standard-module targets would otherwise FetchDXC and clone ~500 MB of DXC source (10–30 min) that module/install targets don't need; with `-DSLANG_ENABLE_DXIL=OFF` configure+build of `slang-portable-raytracing-module slang-standard-modules` drops to ~4 min. Shell rider from the same session: `pkill -f '<pattern>'` in the persistent shell kills the shell's own command line if the pattern appears in it — bracket-escape the pattern (`pkill -f '[m]ono-verify'`) ([slang fresh-build-dir repro: -DSLANG_ENABLE_DXIL=OFF avoids forced DXC source build](../learnings/1797374610766-slang-fresh-build-dir-repro-dslang-enable-dxil-off.md)).
 As of 2026-10 the default Linux preset source-builds DXC (~30 min). When you only need a
 `slangc` to probe, configure with `-DSLANG_ENABLE_DXIL=OFF -DSLANG_ENABLE_SLANG_RHI=OFF
 -DSLANG_ENABLE_GFX=OFF -DSLANG_ENABLE_EXAMPLES=OFF -DSLANG_ENABLE_TESTS=OFF` and build the
@@ -214,7 +215,7 @@ macro's effective value, take one compile command from `ninja -t commands <targe
 
 **Non-embedded core-module source reproduces natively in about 5 min, no emsdk.** `cmake --preset default -B /tmp/b -DSLANG_EMBED_CORE_MODULE_SOURCE=OFF -DSLANG_ENABLE_DXIL=OFF -DSLANG_ENABLE_TESTS=OFF -DSLANG_ENABLE_GFX=OFF -DSLANG_ENABLE_SLANG_RHI=OFF -DFETCHCONTENT_BASE_DIR=<main>/build/_deps -DFETCHCONTENT_FULLY_DISCONNECTED=ON`, then build `slangd slangc slang-glsl-module`; `slangd --print-builtin-module core` goes through the same `Slang::getBuiltinModuleSource` as slang-wasm (slang#13664). Leaving out `-DSLANG_ENABLE_DXIL=OFF` makes every scratch tree that shares `FETCHCONTENT_BASE_DIR` rebuild DXC from source into the shared `_deps/dxc_source-build`, and two such builds collide (llvm-tblgen / `Intrinsics.gen` FAILED). That slangc lacks slang-glslang, so sanity-compile with `-target hlsl`. Deleting `lib/libslang-glsl-module-*.so` forces the `slang-api.cpp:244` compile-from-source fallback, which writes `lib/slang-glsl-module.bin` [SLANG_EMBED_CORE_MODULE_SOURCE=OFF repro](../learnings/1792085283366-repro-slang-embed-core-module-source-off-natively-.md).
 
-**Source learnings (24):**
+**Source learnings (25):**
 - [Rebasing a long-lived worktree can stale the CMake build graph — reconfigure before rebuilding](../learnings/1787562764446-rebasing-a-long-lived-worktree-can-stale-the-cmake.md)
 - [CMake grep-invariant guards must use git grep, not rg/grep -r (submodule descent)](../learnings/1787818174243-cmake-grep-invariant-guards-must-use-git-grep-not-.md)
 - [slang worktree build needs submodule init; disable DXIL to skip 30-min DXC-from-source on old glibc](../learnings/1787824391934-slang-worktree-build-needs-submodule-init-disable-.md)
@@ -239,5 +240,6 @@ macro's effective value, take one compile command from `ninja -t commands <targe
 - [Debugging slangc without gdb: backtrace-at-diagnostic shim + single-TU relink](../learnings/1793683235612-debugging-slangc-without-gdb-backtrace-at-diagnost.md) — one TU from `compile_commands.json` + objects from `impl-Release.ninja` → private lib in /tmp, <1 min per cycle
 - [CORRECTION: DXC tag v1.10.2611 was never re-pointed — a stale FetchContent clone mimics tag re-point](../learnings/1796294780777-correction-dxc-tag-v1-10-2611-was-never-re-pointed.md) — verify with `git ls-remote` against the pin before claiming upstream breakage
 - [DXC SHA-check configure failure = stale build/_deps/dxc_source-src, not upstream tag movement](../learnings/1796298593529-dxc-sha-check-configure-failure-stale-build-deps-d.md) — refresh/clear the clone or configure fresh; don't add `-DSLANG_DXC_BUILD_FROM_SOURCE=OFF` on a breakage assumption
+- [slang fresh-build-dir repro: -DSLANG_ENABLE_DXIL=OFF avoids forced DXC source build](../learnings/1797374610766-slang-fresh-build-dir-repro-dslang-enable-dxil-off.md) — fresh /tmp module-target repro drops to ~4 min (#14400 recheck); `pkill -f '[p]attern'` bracket-escape or it kills your own shell
 
 _Catalog: [[wiki/index.md]]_

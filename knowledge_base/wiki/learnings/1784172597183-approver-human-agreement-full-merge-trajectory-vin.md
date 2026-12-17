@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Full merge trajectory vindicated a memoizatio
 type: learning
 topic: review-approval
 source: learnings/1784172597183-approver-human-agreement-full-merge-trajectory-vin.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Full merge trajectory vindicated a memoization BLOCK→fix→APPROVE chain — the fix commit title named the exact cache the BLOCK implicated

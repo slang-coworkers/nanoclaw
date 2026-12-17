@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] OUTPUT_REVIEW must be a FRESH codex call wit
 type: learning
 topic: review-approval
 source: learnings/1784095230054-approver-critique-mustfix-output-review-must-be-a-.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # [approver/critique-mustfix] OUTPUT_REVIEW must be a FRESH codex call with the canonical reviewer developer-instructions — a codex-reply on the DECISION_REVIEW thread is NOT recorded

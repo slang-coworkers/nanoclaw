@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] devin-fetch.sh: the nanoclaw copy lacks the jso
 type: learning
 topic: review-approval
 source: learnings/1785787109745-approver-infra-abstain-devin-fetch-sh-the-nanoclaw.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] devin-fetch.sh: the nanoclaw copy lacks the json.loads decode — extractor silently yields an empty Flags section, and a CI counter alone satisfies the done-poll

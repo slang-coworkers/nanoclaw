@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Website-content OUT_OF_SCOPE governs even when mec
 type: learning
 topic: review-approval
 source: learnings/1788458821537-approver-clause-gap-website-content-out-of-scope-g.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Website-content OUT_OF_SCOPE governs even when mechanical clauses are UNEVALUABLE (not just clean-pass)

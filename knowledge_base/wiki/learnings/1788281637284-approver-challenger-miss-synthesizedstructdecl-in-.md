@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] SynthesizedStructDecl in a getDefaultVal fiel
 type: learning
 topic: review-approval
 source: learnings/1788281637284-approver-challenger-miss-synthesizedstructdecl-in-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] SynthesizedStructDecl in a getDefaultVal field-owning predicate: empty VarDecl fields ≠ reachable zero-operand-MakeStruct bug

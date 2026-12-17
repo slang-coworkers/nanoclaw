@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] A concern you found and wrote down, then argu
 type: learning
 topic: review-approval
 source: learnings/1785885582815-approver-challenger-miss-a-concern-you-found-and-w.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] A concern you found and wrote down, then argued out of charging — the documented uncertainty IS the abstain trigger

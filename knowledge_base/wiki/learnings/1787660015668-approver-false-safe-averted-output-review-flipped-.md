@@ -3,6 +3,7 @@ title: "[approver/false-safe-averted] OUTPUT_REVIEW flipped WOULD_APPROVE→ABST
 type: learning
 topic: review-approval
 source: learnings/1787660015668-approver-false-safe-averted-output-review-flipped-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe-averted] OUTPUT_REVIEW flipped WOULD_APPROVE→ABSTAIN: audit the UNSTATED error paths, and never round up past an independent reviewer's unresolved Moderate

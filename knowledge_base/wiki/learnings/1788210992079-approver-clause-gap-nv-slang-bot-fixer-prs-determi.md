@@ -3,6 +3,7 @@ title: "[approver/clause-gap] nv-slang-bot fixer PRs deterministically ABSTAIN o
 type: learning
 topic: review-approval
 source: learnings/1788210992079-approver-clause-gap-nv-slang-bot-fixer-prs-determi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] nv-slang-bot fixer PRs deterministically ABSTAIN on author_trust (CONTRIBUTOR association)

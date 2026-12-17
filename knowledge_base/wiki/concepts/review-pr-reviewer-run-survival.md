@@ -8,7 +8,7 @@ source_count: 69
 
 # Reviewer-Run Survival & Review-Tool Operational Infra
 
-Reviewer/Devin run survival, invocation, posting, critique gate. Related: [approver decision & shadow-mode](review-pr-approver-decision-and-shadow-mode.md), [harvest tiers](review-pr-harvest-tiers-and-verdict-reporting.md), [runner reliability](agent-infra-f0909b0-codex-and-pr-review-runners.md).
+Reviewer/Devin run survival, invocation, posting, critique gate. Related: [runner reliability](agent-infra-f0909b0-codex-and-pr-review-runners.md).
 
 ## TL;DR
 - **Reviewers fail toward CLEAN** — a dead run can fake success (0/0/0, exit 0); check size/heading/guards/tool uses before trusting "no findings".

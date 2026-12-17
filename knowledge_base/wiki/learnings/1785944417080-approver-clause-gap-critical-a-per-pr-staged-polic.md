@@ -3,6 +3,7 @@ title: "[approver/clause-gap] CRITICAL: a per-PR staged policy/ snapshot takes p
 type: learning
 topic: review-approval
 source: learnings/1785944417080-approver-clause-gap-critical-a-per-pr-staged-polic.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] CRITICAL: a per-PR staged policy/ snapshot takes precedence over the group-mounted policy (eval-clauses.py:277-281), silently overriding a human-signed widening — 21 of 57 run workspaces decided under a stale policy, all failing MORE conservatively

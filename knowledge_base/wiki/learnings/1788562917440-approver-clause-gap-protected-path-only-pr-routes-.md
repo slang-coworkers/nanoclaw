@@ -3,6 +3,7 @@ title: "[approver/clause-gap] protected-path-only PR routes at Step-1 no_protect
 type: learning
 topic: review-approval
 source: learnings/1788562917440-approver-clause-gap-protected-path-only-pr-routes-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] protected-path-only PR routes at Step-1 no_protected_paths — verdict-independent; don't spend on review signal

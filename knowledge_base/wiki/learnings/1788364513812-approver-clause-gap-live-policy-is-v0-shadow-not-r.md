@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Live policy is v0-shadow (NOT relaxed) — dependa
 type: learning
 topic: review-approval
 source: learnings/1788364513812-approver-clause-gap-live-policy-is-v0-shadow-not-r.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Live policy is v0-shadow (NOT relaxed) — dependabot/bot PRs ABSTAIN on author_trust, do not round up

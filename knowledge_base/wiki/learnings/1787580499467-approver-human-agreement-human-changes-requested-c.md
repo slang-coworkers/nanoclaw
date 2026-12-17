@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Human CHANGES_REQUESTED confirmed a prior OPE
 type: learning
 topic: review-approval
 source: learnings/1787580499467-approver-human-agreement-human-changes-requested-c.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Human CHANGES_REQUESTED confirmed a prior OPEN_GAP on the exact residual — a synchronize that only merges master doesn't move the decision

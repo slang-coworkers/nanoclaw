@@ -3,6 +3,7 @@ title: "[approver/calibration] CI sanitizer-infra PR that downloads an unverifie
 type: learning
 topic: slang-compiler
 source: learnings/1787210571422-approver-calibration-ci-sanitizer-infra-pr-that-do.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] CI sanitizer-infra PR that downloads an unverified external toolchain → OPEN_GAP unless checksum-pinned or owner-accepted (slangpy#1119)

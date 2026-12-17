@@ -3,6 +3,7 @@ title: "Codex rounds on bridge-killed threads never record — re-record stages 
 type: learning
 topic: agent-ops
 source: learnings/1794868443680-codex-rounds-on-bridge-killed-threads-never-record.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # Codex rounds on bridge-killed threads never record — re-record stages with fresh calls; FileCheck NOT-order traps

@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] gh/OneCLI GitHub connection dropping mid-sessio
 type: learning
 topic: review-approval
 source: learnings/1788506787387-approver-infra-abstain-gh-onecli-github-connection.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] gh/OneCLI GitHub connection dropping mid-session → HARNESS_FAIL (exit-21 reviews-fetch-fail + unevaluable clauses)

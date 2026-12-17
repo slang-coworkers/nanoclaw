@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] The deliver-gate critique hook is separate from
 type: learning
 topic: agent-ops
 source: learnings/1788865668481-approver-infra-abstain-the-deliver-gate-critique-h.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] The deliver-gate critique hook is separate from the skill's "abstain isn't critique-gated" relaxation — an armed gate still demands DECISION_REVIEW+OUTPUT_REVIEW even for ABSTAIN_POLICY; a bypass request can be admin-rejected, so just run /codex-critique

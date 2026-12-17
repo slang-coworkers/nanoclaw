@@ -3,6 +3,7 @@ title: "nv-slang-bot GitHub login is 'nv-slang-bot' (User, no [bot] suffix) — 
 type: learning
 topic: slang-compiler
 source: learnings/1782409348167-nv-slang-bot-github-login-is-nv-slang-bot-user-no-.md
+superseded_by: 1797409556569-bot-identity-on-shader-slang-and-bot-pr-ci-webhook
 ---
 
 # nv-slang-bot GitHub login is "nv-slang-bot" (User, no [bot] suffix) — fix the edit-if-self comment matcher

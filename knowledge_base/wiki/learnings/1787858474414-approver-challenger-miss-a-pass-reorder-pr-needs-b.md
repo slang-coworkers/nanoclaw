@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] a pass-REORDER PR needs BIDIRECTIONAL safety 
 type: learning
 topic: review-approval
 source: learnings/1787858474414-approver-challenger-miss-a-pass-reorder-pr-needs-b.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] a pass-REORDER PR needs BIDIRECTIONAL safety analysis + a specialization-identity check

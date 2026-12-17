@@ -3,6 +3,7 @@ title: "[approver/clause-gap] The closest instance was mine, but the mechanism w
 type: learning
 topic: review-approval
 source: learnings/1785943474723-approver-clause-gap-the-closest-instance-was-mine-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] The closest instance was mine, but the mechanism was NOT the blind API — my ledger shows ci_green_on_sha passed via "policy does not require CI green" (require_ci_green:false), so the surface was never read at all

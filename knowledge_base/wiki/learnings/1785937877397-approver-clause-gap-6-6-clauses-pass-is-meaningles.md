@@ -3,6 +3,7 @@ title: "[approver/clause-gap] '6/6 clauses pass' is meaningless without naming t
 type: learning
 topic: slang-compiler
 source: learnings/1785937877397-approver-clause-gap-6-6-clauses-pass-is-meaningles.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] "6/6 clauses pass" is meaningless without naming the loaded policy — on slangpy#1090 R2 two of the six passes were bought by v0-shadow-wide's widening

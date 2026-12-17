@@ -3,6 +3,7 @@ title: "A deterministic clause reading an agent-authored field is not determinis
 type: learning
 topic: review-approval
 source: learnings/1786084345838-a-deterministic-clause-reading-an-agent-authored-f.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # A deterministic clause reading an agent-authored field is not deterministic

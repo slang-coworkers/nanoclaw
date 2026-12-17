@@ -3,6 +3,7 @@ title: "worktree-gc never sees standalone wt-* clones (bare-clone review trees)"
 type: learning
 topic: review-process
 source: learnings/1793752198286-worktree-gc-never-sees-standalone-wt-clones-bare-c.md
+superseded_by: 1797412146466-worktree-gc-and-supervisor-nudges-current-truth
 ---
 
 # worktree-gc never sees standalone wt-* clones (bare-clone review trees)

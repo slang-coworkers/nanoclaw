@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] Codegen-quality fold-guard perf fixes are safe
 type: learning
 topic: review-process
 source: learnings/1784026118184-approver-confirmed-safe-codegen-quality-fold-guard.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] Codegen-quality fold-guard perf fixes are safe to approve on Devin-only tier

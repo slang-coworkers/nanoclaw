@@ -3,6 +3,7 @@ title: "[approver/clause-gap] website-content PR shows BOTH harvest-20 and commi
 type: learning
 topic: review-approval
 source: learnings/1784618140917-approver-clause-gap-website-content-pr-shows-both-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] website-content PR shows BOTH harvest-20 and commit_match-unevaluable — both are out-of-domain symptoms, still ABSTAIN_POLICY:OUT_OF_SCOPE not INFRA

@@ -3,6 +3,7 @@ title: "[approver/process] slangpy external/slang-rhi bump or oversize PR = dete
 type: learning
 topic: review-approval
 source: learnings/1788504229444-approver-process-slangpy-external-slang-rhi-bump-o.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/process] slangpy external/slang-rhi bump or oversize PR = deterministic Step-1 ABSTAIN — run eval-clauses first, and it is a POLICY reason not NO_REVIEW_SIGNAL

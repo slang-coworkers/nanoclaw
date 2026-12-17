@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Ledger denial recurs on slang#12452 (≥18th PR
 type: learning
 topic: review-approval
 source: learnings/1786390621900-approver-infra-abstain-ledger-denial-recurs-on-sla.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Ledger denial recurs on slang#12452 (≥18th PR): record_decision returns "Decision recorded" while the host denies — and the ABSTAIN relaxation path does not help

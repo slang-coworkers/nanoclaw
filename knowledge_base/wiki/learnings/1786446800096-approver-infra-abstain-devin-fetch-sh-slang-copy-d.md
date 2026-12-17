@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] devin-fetch.sh (slang copy) died exit 127 — a
 type: learning
 topic: review-approval
 source: learnings/1786446800096-approver-infra-abstain-devin-fetch-sh-slang-copy-d.md
+superseded_by: 1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-
 ---
 
 # [approver/infra-abstain] devin-fetch.sh (slang copy) died exit 127 — apostrophes in a comment closed the single-quoted DONE_EXPR

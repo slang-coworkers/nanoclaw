@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] harvest exit 10 (stale) can hide a CLEAN head-c
 type: learning
 topic: review-approval
 source: learnings/1786637614095-approver-infra-abstain-harvest-exit-10-stale-can-h.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] harvest exit 10 (stale) can hide a CLEAN head-current CodeRabbit re-review living in the summary comment, not the review object

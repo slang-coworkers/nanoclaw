@@ -3,6 +3,7 @@ title: "OpenCode truncates hyphenated MCP param names: pass developerinstruction
 type: learning
 topic: agent-ops
 source: learnings/1794933603258-opencode-truncates-hyphenated-mcp-param-names-pass.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # OpenCode truncates hyphenated MCP param names: pass developerinstructions, not developer-instructions

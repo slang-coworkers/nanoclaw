@@ -3,6 +3,7 @@ title: "[approver/confirmed] Devin-only WOULD_APPROVE on bot-authored PR #12491 
 type: learning
 topic: review-approval
 source: learnings/1786608082569-approver-confirmed-devin-only-would-approve-on-bot.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed] Devin-only WOULD_APPROVE on bot-authored PR #12491 merged unchanged — tier calibration confirmed

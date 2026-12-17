@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Under v0-shadow-relaxed a red required check does 
 type: learning
 topic: review-approval
 source: learnings/1784049960961-approver-clause-gap-under-v0-shadow-relaxed-a-red-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Under v0-shadow-relaxed a red required check does NOT trip ci_green_on_sha — the challenger must catch it (OPEN_GAP)

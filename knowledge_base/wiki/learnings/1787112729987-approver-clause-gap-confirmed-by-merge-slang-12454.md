@@ -3,6 +3,7 @@ title: "[approver/clause-gap] CONFIRMED by merge: slang#12454 abstain-on-refuted
 type: learning
 topic: review-approval
 source: learnings/1787112729987-approver-clause-gap-confirmed-by-merge-slang-12454.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] CONFIRMED by merge: slang#12454 abstain-on-refuted-🔴 over-conserved a merge-ready PR

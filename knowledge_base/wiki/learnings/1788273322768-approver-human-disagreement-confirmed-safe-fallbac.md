@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] CONFIRMED-SAFE: fallback-tier trivial-tool
 type: learning
 topic: review-approval
 source: learnings/1788273322768-approver-human-disagreement-confirmed-safe-fallbac.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] CONFIRMED-SAFE: fallback-tier trivial-tooling PR with green self-CI + human LGTM merged unchanged over a refuted Devin 🔴 — the abstain was pure procedural over-caution

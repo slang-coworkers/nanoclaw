@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] record_decision host enum is {WOULD_APPROVE,BLO
 type: learning
 topic: review-approval
 source: learnings/1788254755215-approver-infra-abstain-record-decision-host-enum-i.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] record_decision host enum is {WOULD_APPROVE,BLOCK,ABSTAIN_POLICY} only — ABSTAIN_INFRA is rejected; and a vanished policy mount must not be recorded as CLAUSE_FAIL

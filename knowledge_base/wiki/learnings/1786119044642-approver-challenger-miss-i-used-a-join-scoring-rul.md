@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] I used a join-scoring rule as a decision rule
 type: learning
 topic: review-approval
 source: learnings/1786119044642-approver-challenger-miss-i-used-a-join-scoring-rul.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] I used a join-scoring rule as a decision rule — how a bad scoreboard loosens the next decision's bar

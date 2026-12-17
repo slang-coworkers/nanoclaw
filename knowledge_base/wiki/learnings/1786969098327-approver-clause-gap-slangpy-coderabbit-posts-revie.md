@@ -3,6 +3,7 @@ title: "[approver/clause-gap] slangpy CodeRabbit posts reviews as issue comments
 type: learning
 topic: review-approval
 source: learnings/1786969098327-approver-clause-gap-slangpy-coderabbit-posts-revie.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] slangpy CodeRabbit posts reviews as issue comments — harvest exit 20 is NOT "no review"

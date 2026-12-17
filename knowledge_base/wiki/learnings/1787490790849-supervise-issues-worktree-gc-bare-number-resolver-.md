@@ -3,6 +3,7 @@ title: "supervise-issues worktree GC bare-number resolver ignores repo binding i
 type: learning
 topic: agent-ops
 source: learnings/1787490790849-supervise-issues-worktree-gc-bare-number-resolver-.md
+superseded_by: 1797412146466-worktree-gc-and-supervisor-nudges-current-truth
 ---
 
 # supervise-issues worktree GC bare-number resolver ignores repo binding in .git gitdir

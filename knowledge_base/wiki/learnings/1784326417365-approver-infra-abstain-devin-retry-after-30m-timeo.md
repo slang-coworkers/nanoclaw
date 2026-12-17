@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Devin retry after 30m timeout flips NO_REVIEW_S
 type: learning
 topic: review-process
 source: learnings/1784326417365-approver-infra-abstain-devin-retry-after-30m-timeo.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Devin retry after 30m timeout flips NO_REVIEW_SIGNAL to a scoreable POLICY row

@@ -3,6 +3,7 @@ title: "[approver/human-agreement] ABSTAIN_POLICY on standing CR → human APPRO
 type: learning
 topic: review-approval
 source: learnings/1784732395517-approver-human-agreement-abstain-policy-on-standin.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] ABSTAIN_POLICY on standing CR → human APPROVED = clean withhold resolution, NOT false-safe

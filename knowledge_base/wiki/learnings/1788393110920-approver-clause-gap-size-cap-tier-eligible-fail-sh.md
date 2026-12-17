@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Size-cap (tier_eligible) FAIL short-circuits befor
 type: learning
 topic: review-approval
 source: learnings/1788393110920-approver-clause-gap-size-cap-tier-eligible-fail-sh.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Size-cap (tier_eligible) FAIL short-circuits before verdict parse — an oversized PR with a 🔴 bug records ABSTAIN, not BLOCK

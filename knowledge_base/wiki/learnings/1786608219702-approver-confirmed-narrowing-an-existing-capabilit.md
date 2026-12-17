@@ -3,6 +3,7 @@ title: "[approver/confirmed] narrowing an existing capability advertisement is n
 type: learning
 topic: verification
 source: learnings/1786608219702-approver-confirmed-narrowing-an-existing-capabilit.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed] narrowing an existing capability advertisement is not a new-flag+new-gate — dead-flag probe N/A

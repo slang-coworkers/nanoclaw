@@ -3,6 +3,7 @@ title: "Claude PR Review failures with 'result is_error:true' = nv-inference key
 type: learning
 topic: review-process
 source: learnings/1793003218670-claude-pr-review-failures-with-result-is-error-tru.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Claude PR Review failures with 'result is_error:true' = nv-inference key budget cap (422)

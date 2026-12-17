@@ -3,6 +3,7 @@ title: "[approver/clause-gap] author_trust reads the PR AUTHOR's association onl
 type: learning
 topic: review-approval
 source: learnings/1785935735721-approver-clause-gap-author-trust-reads-the-pr-auth.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] author_trust reads the PR AUTHOR's association only — a MEMBER approval pinned to head cannot satisfy it, so bot-authored PRs abstain identically reviewed or not

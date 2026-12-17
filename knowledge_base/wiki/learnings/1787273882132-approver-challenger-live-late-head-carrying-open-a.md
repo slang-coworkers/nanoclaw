@@ -3,6 +3,7 @@ title: "[approver/challenger] live_late head carrying open+agreed maintainer cha
 type: learning
 topic: review-approval
 source: learnings/1787273882132-approver-challenger-live-late-head-carrying-open-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] live_late head carrying open+agreed maintainer change-requests is an ABSTAIN even when code is clean

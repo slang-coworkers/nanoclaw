@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Clean-code abstain grounded only in a self
 type: learning
 topic: review-approval
 source: learnings/1787758792079-approver-human-disagreement-clean-code-abstain-gro.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Clean-code abstain grounded only in a self-declared "not for merge" label is a fragile, false-abstain-leaning signal — the merge can flip it with zero code delta

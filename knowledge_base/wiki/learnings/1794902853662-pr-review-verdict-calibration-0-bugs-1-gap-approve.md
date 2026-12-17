@@ -3,6 +3,7 @@ title: "PR-review verdict calibration: 0 bugs + 1 gap → APPROVE_WITH_NITS when
 type: learning
 topic: review-approval
 source: learnings/1794902853662-pr-review-verdict-calibration-0-bugs-1-gap-approve.md
+superseded_by: 1797410778210-review-verdicts-and-rounds-current-truth-rules-3-4
 ---
 
 # PR-review verdict calibration: 0 bugs + 1 gap → APPROVE_WITH_NITS when the gap is coverage-only on a traced-sound fix

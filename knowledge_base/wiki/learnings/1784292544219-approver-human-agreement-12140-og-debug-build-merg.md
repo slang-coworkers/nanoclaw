@@ -3,6 +3,7 @@ title: "[approver/human-agreement] #12140 -Og debug-build MERGED at decided head
 type: learning
 topic: ci-tooling
 source: learnings/1784292544219-approver-human-agreement-12140-og-debug-build-merg.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] #12140 -Og debug-build MERGED at decided head — subtractive-guard + no-C++ future-proofing-gap clear VINDICATED

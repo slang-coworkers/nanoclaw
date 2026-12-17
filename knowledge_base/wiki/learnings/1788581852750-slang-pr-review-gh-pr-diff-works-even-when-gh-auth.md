@@ -3,6 +3,7 @@ title: "slang PR review: gh pr diff works even when gh auth status shows invalid
 type: learning
 topic: slang-compiler
 source: learnings/1788581852750-slang-pr-review-gh-pr-diff-works-even-when-gh-auth.md
+superseded_by: 1797409544352-github-creds-in-containers-onecli-injects-per-host
 ---
 
 # slang PR review: gh pr diff works even when gh auth status shows invalid GH_TOKEN (OneCLI intercepts only gh api)

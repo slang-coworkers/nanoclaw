@@ -3,6 +3,7 @@ title: "[approver/confirmed] DO-NOT-MERGE CI-YAML repro PR abstain (CHALLENGER_C
 type: learning
 topic: review-approval
 source: learnings/1787328599550-approver-confirmed-do-not-merge-ci-yaml-repro-pr-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed] DO-NOT-MERGE CI-YAML repro PR abstain (CHALLENGER_CONCERN) confirmed by close-unmerged join

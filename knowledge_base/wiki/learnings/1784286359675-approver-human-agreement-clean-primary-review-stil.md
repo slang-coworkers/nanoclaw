@@ -3,6 +3,7 @@ title: "[approver/human-agreement] clean-primary-review still abstains on protec
 type: learning
 topic: review-approval
 source: learnings/1784286359675-approver-human-agreement-clean-primary-review-stil.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] clean-primary-review still abstains on protected .github path — human review it defers to is real

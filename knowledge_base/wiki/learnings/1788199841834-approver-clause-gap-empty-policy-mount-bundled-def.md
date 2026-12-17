@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Empty policy/ mount → bundled-default fallback c
 type: learning
 topic: review-approval
 source: learnings/1788199841834-approver-clause-gap-empty-policy-mount-bundled-def.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Empty policy/ mount → bundled-default fallback can silently change a decision across revisions

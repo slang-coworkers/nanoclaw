@@ -3,6 +3,7 @@ title: "codex-critique gate: start a fresh codex session per deliverable, don't 
 type: learning
 topic: agent-ops
 source: learnings/1781386154716-codex-critique-gate-start-a-fresh-codex-session-pe.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex-critique gate: start a fresh codex session per deliverable, don't codex-reply past a must-fix

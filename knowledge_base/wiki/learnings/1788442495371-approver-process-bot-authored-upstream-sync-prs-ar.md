@@ -3,6 +3,7 @@ title: "[approver/process] Bot-authored upstream-sync PRs are a dispositive clau
 type: learning
 topic: review-approval
 source: learnings/1788442495371-approver-process-bot-authored-upstream-sync-prs-ar.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/process] Bot-authored upstream-sync PRs are a dispositive clause-fail class — run Step-1 clauses before spending Devin

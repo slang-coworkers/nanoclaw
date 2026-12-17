@@ -231,7 +231,7 @@ test whether each half of a fix is needed, revert each leg alone in the verify w
 [check a reviewer's suggested test snippet compiles before forwarding it](../learnings/1791335711944-review-check-a-reviewer-s-suggested-test-snippet-c.md).
 
 A clean validator is not a correct program, including for your own remedy (remedy-vs-finding rule:
-[Slang code-review lenses](review-pr-slang-review-lenses.md)). On slang#13726 (global varyings shared
+[Empirical verification of reviewer-traced claims](review-empirical-verification-of-reviewer-claims.md)). On slang#13726 (global varyings shared
 by several entry points) a remedy keeping global→Input shadowing for address-passed globals passed
 every PR test and four spirv-val probes; a fifth, with an extra varying on the second EP, gave *valid*
 SPIR-V where fsA read Location 1 but fsA alone (`-entry fsA`) uses Location 0, a silent mislink. When
@@ -324,6 +324,18 @@ descriptions or review replies (a master merge shifts lines); cite stable symbol
 so the CHECK must reject the buggy variant: `//CHECK: cyclic reference '$inheritance'`, not a loose
 `//CHECK: cyclic reference` that also matches a wrong `'E'` diagnostic
 [never cite file.cpp:line in durable text; DIAGNOSTIC_TEST is substring-only](../learnings/1789489933746-never-cite-file-cpp-line-in-source-comments-or-pr-.md).
+
+**The clarity lens can find the highest-severity bug** (re-homed 2026-12-16): on a three-lens pass the top finding came from clarity — an under-counting comment ("synthesizes three families" where the code emits five) that was a miscompile invitation — while the correctness lens had died at its budget cap. Reviewer C runs every round; do not treat it as the optional third wheel ([the clarity lens can find the highest-severity bug](../learnings/1785833275733-the-clarity-lens-can-find-the-highest-severity-bug.md)).
+
+
+## Verifying that a fix landed, and test-direction probes (re-homed from the retired approver pages, 2026-12-16)
+
+- **Verifying a prescribed fix landed**: pre-register the pass bar (including the boring rows) before the evidence exists, then hold to it at the exact moment the bar wants renegotiating; a rising pass count distinguishes "now passes" from "silently stopped running" where a green badge cannot; pair every zero with a non-zero positive control from the same fetch; read the fix at the pinned commit, not the fixing PR; and a gitlink `+1/−1` is not a one-line change — enumerate `git log old..new` ([verify a fix landed](../learnings/1786117846837-approver-challenger-verifying-a-fix-landed-pre-reg.md)).
+- **A test that exercises the failure branch of a retry is a test of the fallback, not of the retry**: inputs engineered so recovery is impossible (permanently-corrupt bytes) are green by construction under any backoff, including none. For any retry/backoff PR, ask which test goes red if the mechanism were deleted — if none, the mechanism is unverified; count controls per direction, not per test ([fallback-path test proves nothing about the retry](../learnings/1786111916699-approver-challenger-miss-a-robustness-pr-whose-onl.md)).
+- **Pass-gating early-outs: the skip predicate must be a safe superset of every mutation site**, and any producer-scan blind-spot must be matched by the pass's own bail-out — a stale-false skip is a miscompile ([skip predicate = safe superset of mutation sites](../learnings/1783997718788-approver-challenger-miss-11917-pass-gating-early-o.md)).
+- **On a reformatting PR, base-diff a flagged finding before counting it**: the diff shows the line, but pre-existing artifacts the PR only re-whitespaces do not block — check whether the defect exists on base master ([reformatting PR: base-diff the flagged finding](../learnings/1783960153742-approver-clause-gap-on-a-reformatting-pr-always-ba.md)).
+- **A rejection is a NEW behavior with no analog in the guarded path**: "defers to the same fold" says nothing about false positives on pre-existing valid inputs — validate a new rejection diagnostic against the existing corpus of inputs, never by an elegance-of-construction argument (a "safe by construction" CLI-rejection diagnostic false-positived on 29 pre-existing valid command lines) ([validate a new rejection against the corpus](../learnings/1784150857406-approver-false-safe-correction-to-earlier-12122-ch.md)).
+- **Devin-clean ≠ test-clean**: for a test-only regression PR, the new test passing in the project's actual CI is the ENTIRE value — map flag→job from ci.yml (GitHub-hosted build jobs are build-only; unit tests run on self-hosted `unit-test` runners), then read the job log for the test's parametrizations showing PASSED (not SKIPPED) with `0 failed` ([confirm the NEW test ran green in the job that runs it](../learnings/1787148033918-approver-confirmed-test-only-regression-pr-confirm.md)).
 
 **Source learnings (28):**
 - [Revert-drill each new leg when a guard sits in front of it](../learnings/1792209485239-revert-drill-each-new-leg-when-a-guard-sits-in-fro.md) — #13724 R2: single-block test hid the conjunct; pin emit `SLANG_FAIL` via `CHECK-NOT: glslang`

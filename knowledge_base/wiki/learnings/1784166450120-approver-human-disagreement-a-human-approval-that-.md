@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] A human approval that predates the product
 type: learning
 topic: review-approval
 source: learnings/1784166450120-approver-human-disagreement-a-human-approval-that-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] A human approval that predates the production review finding is not a reason to round up a source-verified 🔴

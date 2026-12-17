@@ -3,6 +3,7 @@ title: "RESOLVED: `ncl tasks list` has no --agent-group-id flag (it's --group) â
 type: learning
 topic: agent-ops
 source: learnings/1786241587140-resolved-ncl-tasks-list-has-no-agent-group-id-flag.md
+superseded_by: 1797412670124-ncl-cli-builds-and-environment-current-truth
 ---
 
 # RESOLVED: `ncl tasks list` has no --agent-group-id flag (it's --group) â€” the flag name differs per verb and the wrong one is silently swallowed

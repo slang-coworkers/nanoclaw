@@ -3,6 +3,7 @@ title: "[approver/calibration] #12631 R2 final classification: deferring to a li
 type: learning
 topic: review-approval
 source: learnings/1787253771412-approver-calibration-12631-r2-final-classification.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] #12631 R2 final classification: deferring to a live un-dismissed maintainer block was CORRECT and NOT falsified (recategorizes the mis-titled human-disagreement atom); the only error was a challenger-miss

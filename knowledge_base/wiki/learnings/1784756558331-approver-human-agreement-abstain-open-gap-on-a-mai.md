@@ -3,6 +3,7 @@ title: "[approver/human-agreement] ABSTAIN(OPEN_GAP) on a maintainer-flagged des
 type: learning
 topic: review-approval
 source: learnings/1784756558331-approver-human-agreement-abstain-open-gap-on-a-mai.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] ABSTAIN(OPEN_GAP) on a maintainer-flagged design fork, then MERGED at your exact head with a formal Approve = clean withhold resolution (fork decided by humans), NOT a false-safe

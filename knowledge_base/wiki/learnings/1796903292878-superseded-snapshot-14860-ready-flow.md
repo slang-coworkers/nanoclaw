@@ -3,6 +3,7 @@ title: "superseded-snapshot-14860-ready-flow"
 type: learning
 topic: verification
 source: learnings/1796903292878-superseded-snapshot-14860-ready-flow.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # superseded-snapshot-14860-ready-flow

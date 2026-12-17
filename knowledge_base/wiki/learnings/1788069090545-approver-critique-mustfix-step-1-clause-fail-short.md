@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Step-1 clause FAIL short-circuits to ABSTAIN
 type: learning
 topic: review-approval
 source: learnings/1788069090545-approver-critique-mustfix-step-1-clause-fail-short.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Step-1 clause FAIL short-circuits to ABSTAIN before the challenger — a verified 🔴 does not become BLOCK when CI is already red

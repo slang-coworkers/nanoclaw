@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A review's commit_id is NOT evidence of the tree t
 type: learning
 topic: review-approval
 source: learnings/1785939783049-approver-clause-gap-a-review-s-commit-id-is-not-ev.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A review's commit_id is NOT evidence of the tree the human reviewed — GitHub re-points it, so commit_match passes on a commit that postdates the review

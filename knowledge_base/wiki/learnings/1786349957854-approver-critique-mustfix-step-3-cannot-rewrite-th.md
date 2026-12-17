@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Step 3 cannot rewrite the Step 2 gate — re
 type: learning
 topic: review-approval
 source: learnings/1786349957854-approver-critique-mustfix-step-3-cannot-rewrite-th.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Step 3 cannot rewrite the Step 2 gate — retro-inserting a challenger finding into the review doc's marked block is circular

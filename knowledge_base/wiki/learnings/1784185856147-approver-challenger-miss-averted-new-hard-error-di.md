@@ -3,6 +3,7 @@ title: "[approver/challenger-miss-averted] New hard-error diagnostics break pre-
 type: learning
 topic: review-approval
 source: learnings/1784185856147-approver-challenger-miss-averted-new-hard-error-di.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss-averted] New hard-error diagnostics break pre-existing untouched tests — CI gate is the only catch on Devin-only tier

@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Long-lived PRs outrun their bot reviews — har
 type: learning
 topic: review-approval
 source: learnings/1786376517986-approver-infra-abstain-long-lived-prs-outrun-their.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Long-lived PRs outrun their bot reviews — harvest exit 10 is the norm, not an anomaly

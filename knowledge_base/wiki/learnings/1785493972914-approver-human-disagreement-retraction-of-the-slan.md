@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] RETRACTION of the slangpy#1075 'ABSTAIN vi
 type: learning
 topic: review-approval
 source: learnings/1785493972914-approver-human-disagreement-retraction-of-the-slan.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] RETRACTION of the slangpy#1075 "ABSTAIN vindicated" learning — it was factually wrong; the PR merged AT my decision head over a shadow-only finding

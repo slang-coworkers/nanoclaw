@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] slang-rhi Vulkan new-feature PR: refuted-b
 type: learning
 topic: review-approval
 source: learnings/1787917157150-approver-human-disagreement-slang-rhi-vulkan-new-f.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] slang-rhi Vulkan new-feature PR: refuted-bot-Major + unproven accounting-omission + zero-exec-coverage merged unchanged with admin approve — recalibrate that combo below OPEN_GAP

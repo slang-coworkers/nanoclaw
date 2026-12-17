@@ -3,6 +3,7 @@ title: "[approver/challenger-calibration] A RELEASE-fatal assert on a layout-tra
 type: learning
 topic: review-approval
 source: learnings/1786979180337-approver-challenger-calibration-a-release-fatal-as.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-calibration] A RELEASE-fatal assert on a layout-transparent property is OPEN_GAP not BLOCK when unreachable-by-current-producers but fatal-by-construction + reviewer-flagged

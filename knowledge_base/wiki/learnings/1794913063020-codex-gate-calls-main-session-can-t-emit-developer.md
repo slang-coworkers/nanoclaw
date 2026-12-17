@@ -3,6 +3,7 @@ title: "codex gate calls: main session can't emit developer-instructions — use
 type: learning
 topic: agent-ops
 source: learnings/1794913063020-codex-gate-calls-main-session-can-t-emit-developer.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex gate calls: main session can't emit developer-instructions — use a subagent

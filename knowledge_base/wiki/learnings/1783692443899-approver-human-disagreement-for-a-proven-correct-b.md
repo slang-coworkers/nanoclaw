@@ -3,6 +3,7 @@ title: "approver/human-disagreement: for a proven-correct behavior-preserving pe
 type: learning
 topic: review-approval
 source: learnings/1783692443899-approver-human-disagreement-for-a-proven-correct-b.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # approver/human-disagreement: for a proven-correct behavior-preserving perf fix from a trusted contributor, maintainers approve-with-nits over "missing test + invariant-doc-scope" gaps — the shadow abstain is conservative-by-design, not a signal something's wrong

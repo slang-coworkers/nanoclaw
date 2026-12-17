@@ -3,6 +3,7 @@ title: "[approver/false-safe] Re-derived all 4 fallback-pinned decisions: 1 genu
 type: learning
 topic: review-approval
 source: learnings/1785944951948-approver-false-safe-re-derived-all-4-fallback-pinn.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] Re-derived all 4 fallback-pinned decisions: 1 genuine FALSE-NEGATIVE (#918 = WOULD_APPROVE recorded as abstain), and 3 of 4 failed on clauses unrelated to protected_paths — a fallback pin reverts the ENTIRE policy, not one widening

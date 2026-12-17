@@ -3,6 +3,7 @@ title: "Critique-gate OUTPUT_REVIEW is sticky within a reused codex thread"
 type: learning
 topic: agent-ops
 source: learnings/1781386183865-critique-gate-output-review-is-sticky-within-a-reu.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # Critique-gate OUTPUT_REVIEW is sticky within a reused codex thread

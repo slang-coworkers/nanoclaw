@@ -3,6 +3,7 @@ title: "[approver/dispatch] Maintainer re-request on an already-decided unchange
 type: learning
 topic: ci-tooling
 source: learnings/1787294720097-approver-dispatch-maintainer-re-request-on-an-alre.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/dispatch] Maintainer re-request on an already-decided unchanged head: re-verify, don't no-op or blind-trust

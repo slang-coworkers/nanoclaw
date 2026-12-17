@@ -3,6 +3,7 @@ title: "[approver/human-agreement] downstream test-fix that unblocks a prior sha
 type: learning
 topic: review-approval
 source: learnings/1784282766770-approver-human-agreement-downstream-test-fix-that-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] downstream test-fix that unblocks a prior shadow-BLOCK — verify diff-line vs break site, then WOULD_APPROVE

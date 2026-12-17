@@ -3,7 +3,7 @@ title: "Slang Diagnostics System: Catalog, Definitions, and Rendering"
 type: concept
 group: slang-grab-bag
 tags: [diagnostics, slang-diagnostics.lua, regenerate.py, diagnostics-catalog, warning, FileCheck, rich-diagnostics, pragma-warning, severity, Lua]
-source_count: 44
+source_count: 45
 ---
 
 # Slang Diagnostics System: Catalog, Definitions, and Rendering
@@ -65,6 +65,8 @@ Each `__include`d file gets a fresh preprocessor whose `absoluteSourceLocCounter
 ## Rich Diagnostic Renderer and Callback API
 
 Known renderer bugs: a zero-width EOF span duplicates the last character (color path), and codepoint columns are indexed by byte offsets ([EOF span, byte columns](../learnings/1782151944896-slang-rich-diagnostic-renderer-mishandles-zero-wid.md)). `SlangDiagnosticCallback` has no severity parameter and covers only the legacy path; the roadmap is the Rich Diagnostics rewrite ([callback API legacy](../learnings/1782215106250-slang-diagnostic-callback-api-legacy-severity-less.md)).
+
+**The per-diagnostic callback API only fires on the rich path — `AlwaysGenerateRichDiagnostics` gates delivery.** The internal `RichDiagnosticCallback` hook fires only from `DiagnosticSink::diagnoseRichImpl`; the pervasive untyped template `diagnose(pos, info, args...)` routes there (firing the callback) ONLY when `Flag::AlwaysGenerateRichDiagnostics` is set, otherwise it takes the non-callback path — so a public `ISession::setDiagnosticCallback` whose doc says "fires once per diagnostic … including spans and notes" overstates delivery on default options, and a unit test firing only typed sema errors masks the gap. Judging any gap about that API's delivery requires knowing this dispatch shape (verified in `source/compiler-core/slang-diagnostic-sink.h/.cpp`) ([Slang diagnostic callbacks only fire on the rich path](../learnings/1786610745798-approver-challenger-slang-diagnostic-callbacks-onl.md)).
 
 **An unresolved location loses every span label** (#14137). The renderer's `hasValidLocation` gates the location line and every span label (including `renderOrphanedLabels`), so only the Lua summary prints — and since #10125 many summaries take no parameters (E30015 "undefined identifier" carries the name only in its label). `Linkage::parseTermString` parses into a stack-local `SourceManager` destroyed before `CheckTerm`, so `-entry`, `[patchconstantfunc]` and `-specialize` locations never resolve (`-specialize Bogus` → bare `error[E30015]`); `-diagnostic-format vs` / `-enable-machine-readable-diagnostics` still print the label [labels dropped without location](../learnings/1793544034315-slang-rich-renderer-drops-span-labels-when-the-dia.md).
 
@@ -128,7 +130,11 @@ Round-2 review rules from the same rollout: when a reviewer's restore-suggestion
 
 The worked *incidents* (E36121-as-a-pre-existing-discard, one-site guard completeness, #8785 ICE/SIGSEGV, the severity-downgrade-receiver rule, shared-formatter golden regressions, `(Struct)0` deprecation, the std140 source-loc drop) live on the companion page [Slang Diagnostics: Deep-Dive Incidents & Case Studies](slang-misc-diagnostics-deep-dives.md).
 
-**Source learnings (44):**
+Two re-homed diagnostics facts (2026-12-16): the Slang **LLVM backend emits the SAME diagnostic (E00028) for "plugin absent" and "target genuinely unsupported"** — `Diagnostics::UnableToGenerateCodeForTarget` fires both when `getOrLoadSlangLLVM()` returns null and when the target is genuinely rejected, the same absence-vs-rejection conflation as the SPIR-V validator path, a standing repo property ([LLVM backend: absent and rejected emit the same E00028](../learnings/1785835977515-slang-llvm-backend-plugin-absent-and-target-genuin.md)). And **contract prose must follow gate order**: when documenting a check with early-return gates (e.g. the `sv_`/`nv_` prefix gate), walk the gates in order for EACH spelling named in prose and say "never reaches this check" for gated-out spellings — never infer behavior from the comparison you just wrote; an exhaustive `DIAGNOSTIC_TEST` checker expecting exactly one `//PREFIX: E…` annotation in a run that would naively produce N identical errors doubles as a dedup oracle ([contract prose must follow gate order; exhaustive diag checker pins dedup](../learnings/1794825239293-contract-prose-must-follow-gate-order-exhaustive-d.md)).
+
+
+**Source learnings (45):**
+- [Slang diagnostic callbacks only fire on the rich path — AlwaysGenerateRichDiagnostics gates delivery](../learnings/1786610745798-approver-challenger-slang-diagnostic-callbacks-onl.md) — untyped diagnose() routes to the callback only when the flag is set
 - [Diagnostic message PRs do not regenerate the diagnostics-catalog snapshot](../learnings/1796761313939-diagnostic-message-prs-do-not-regenerate-the-diagn.md)
 - [Removing a Slang diagnostic requires syncing the diagnostics-catalog data bundle](../learnings/1794929291002-removing-a-slang-diagnostic-requires-syncing-the-d.md)
 - [slangc default diagnostics are unconditionally rust-style post-#10125; no flag restores classic](../learnings/1794889363285-slangc-default-diagnostics-are-unconditionally-rus.md)

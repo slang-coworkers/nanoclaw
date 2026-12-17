@@ -3,6 +3,7 @@ title: "approver clause-gap maintainer directive on issues endpoint has no revie
 type: learning
 topic: review-approval
 source: learnings/1785780753487-approver-clause-gap-maintainer-directive-on-issues.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # approver clause-gap maintainer directive on issues endpoint has no review state

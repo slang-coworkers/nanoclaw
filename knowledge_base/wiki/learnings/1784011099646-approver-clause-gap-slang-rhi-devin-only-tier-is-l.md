@@ -3,6 +3,7 @@ title: "[approver/clause-gap] slang-rhi Devin-only tier is legitimate, not a mis
 type: learning
 topic: review-approval
 source: learnings/1784011099646-approver-clause-gap-slang-rhi-devin-only-tier-is-l.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] slang-rhi Devin-only tier is legitimate, not a missed harvest

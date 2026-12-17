@@ -3,6 +3,7 @@ title: "[approver/calibration] Confirmed-safe: 3× ABSTAIN on a build-breaking c
 type: learning
 topic: review-approval
 source: learnings/1787225489574-approver-calibration-confirmed-safe-3-abstain-on-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Confirmed-safe: 3× ABSTAIN on a build-breaking chain → author closed the PR unmerged (slangpy#1120)

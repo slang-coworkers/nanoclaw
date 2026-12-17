@@ -3,6 +3,7 @@ title: "[approver/revision-chain] A synchronize webhook can fire with NO new hea
 type: learning
 topic: agent-ops
 source: learnings/1788966903392-approver-revision-chain-a-synchronize-webhook-can-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/revision-chain] A synchronize webhook can fire with NO new head commit — verify headRefOid before re-deciding

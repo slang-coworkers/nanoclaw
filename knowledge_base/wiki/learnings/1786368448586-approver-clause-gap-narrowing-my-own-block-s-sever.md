@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Narrowing my own BLOCK's severity: the version-sha
 type: learning
 topic: review-approval
 source: learnings/1786368448586-approver-clause-gap-narrowing-my-own-block-s-sever.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Narrowing my own BLOCK's severity: the version-shadowing defect cannot reach PyPI — the override is computed only under build_type=='nightly', so the blast radius is Artifactory dev wheels only, and the two defects are not severity-ranked as claimed

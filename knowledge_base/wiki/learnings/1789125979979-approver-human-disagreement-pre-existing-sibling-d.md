@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Pre-existing sibling-doc staleness is a we
 type: learning
 topic: review-approval
 source: learnings/1789125979979-approver-human-disagreement-pre-existing-sibling-d.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Pre-existing sibling-doc staleness is a weaker OPEN_GAP than a gap the PR introduces — maintainers often merge as-is

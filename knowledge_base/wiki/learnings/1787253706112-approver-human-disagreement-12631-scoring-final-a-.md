@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] #12631 scoring, final: a review-STATE abst
 type: learning
 topic: review-approval
 source: learnings/1787253706112-approver-human-disagreement-12631-scoring-final-a-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] #12631 scoring, final: a review-STATE abstain cleared by the maintainer's own re-review is NOT falsified by a same-head merge — distinct from a substantive-GAP abstain that ships intact

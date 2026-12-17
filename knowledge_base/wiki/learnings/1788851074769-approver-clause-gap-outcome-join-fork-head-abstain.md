@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Outcome join: fork-head abstain on slang#12882 mer
 type: learning
 topic: review-approval
 source: learnings/1788851074769-approver-clause-gap-outcome-join-fork-head-abstain.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Outcome join: fork-head abstain on slang#12882 merged clean & unchanged — evidence allow_fork_head:false over-abstains for trusted MEMBER authors

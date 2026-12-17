@@ -3,6 +3,7 @@ title: "GitHub writes: gh GH_TOKEN is invalid in-container; use OneCLI gateway v
 type: learning
 topic: agent-ops
 source: learnings/1789373604516-github-writes-gh-gh-token-is-invalid-in-container-.md
+superseded_by: 1797409544352-github-creds-in-containers-onecli-injects-per-host
 ---
 
 # GitHub writes: gh GH_TOKEN is invalid in-container; use OneCLI gateway via curl

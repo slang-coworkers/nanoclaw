@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] harvest exit 20 on a fresh external-fork PR is 
 type: learning
 topic: review-approval
 source: learnings/1783767626000-approver-infra-abstain-harvest-exit-20-on-a-fresh-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] harvest exit 20 on a fresh external-fork PR is a TIMING race with the Claude PR Review check, not a production-skip — wait, don't fall to Devin-only

@@ -3,7 +3,7 @@ title: "Supervisor Nudge Classifier: Bot Detection, Ball-Direction, and Disposit
 type: concept
 group: agent-infra
 tags: [supervise-issues, scan.py, nudge, bot-detection, ball-direction, disposition, false-positive]
-source_count: 21
+source_count: 22
 ---
 
 ## TL;DR
@@ -43,10 +43,11 @@ live GitHub before acting, and never let a nudge alone authorize a GitHub write.
   human comment on a closed chain is the fixer's re-open trigger, so `ball=='ours'` must
   still surface — but terminal/silence nudges must not re-fire.
 - **A `must_nudge` an order of magnitude above normal is an instrument fault, not a
-  workload.** Treat `sent_nudges != must_nudge` as the designed safety valve: HOLD, verify
-  limbs against live GitHub receipts, send only verified nudges, escalate the defect. Never
-  mass-fire; never silence a nudge by narrating it away — fix the CLASSIFIER so the row
-  emits `action='none'` with an auditable reason.
+  workload.** A `sent_nudges != must_nudge` mismatch is a `[SUPERVISOR INVARIANT VIOLATION]`
+  — the hard backstop that makes "never suppress a nudge row" checkable — never a HOLD
+  valve: every `action='nudge'` row gets exactly one message, and the defect is escalated
+  via `ask_user_question`. Never silence a nudge by narrating it away — fix the CLASSIFIER
+  so the row emits `action='none'` with an auditable reason.
 - **A mandatory-draft bot PR reads as `no PR`, and an empty maintainer APPROVE reads as
   `awaiting_us`** — both false. Resolve PRs by `closingIssuesReferences`/`Fixes #N`/
   `pr_session_mappings`, not the `fix/issue-` branch convention; treat an approve with no open
@@ -71,8 +72,8 @@ manufactures false nudges. Counter-examples that all trip a naive predicate: an 
 (`@pdeayton-nv can you look?`), a "do not reply" board-sync notice from a human account,
 and pure EVENTS with a `User` actor and no text — `review_requested`, `labeled`,
 `AssignedEvent`, a commit push, and PR-open itself — which make the predicate fire on
-*every PR ever opened* ([supervisor "non-bot spoke last" nudge can be false](../learnings/1786452477308-approver-false-safe-a-supervisor-a-non-bot-spoke-l.md),
-[human spoke last nudge fires on an approval](../learnings/1786582901413-approver-human-agreement-an-abstain-is-vindicated-.md) [context]).
+*every PR ever opened* ([supervisor "non-bot spoke last" nudge can be false](../learnings/1786452477308-approver-false-safe-a-supervisor-a-non-bot-spoke-l.md);
+an approval is the same class — it closes a loop, not opens one).
 
 The same modeling error resurfaces from a *different* input than comments: `scan.py`'s
 ball-direction also counts GitHub **timeline events** (`subscribed`, `mentioned`, `assigned`,
@@ -145,7 +146,7 @@ pull-universe to feed the newest bot-comment timestamp into the credit computati
 ([awaiting_us over-fires: uncredited bots + board-sync](../learnings/1787331439589-supervisor-awaiting-us-over-fires-uncredited-bot-c.md)).
 Second, and mirror-image, **A2A coordination is invisible** — a `running` container that
 messaged the orchestrator minutes ago still flags because
-`compute_last_activity_by_us` counts only GitHub events ([naive-datetime crash 115-nudge surge](../learnings/1787059894213-supervise-issues-scan-py-naive-datetime-crash-froz.md) [context]).
+`compute_last_activity_by_us` counts only GitHub events ([naive-datetime crash 115-nudge surge](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md) [context]).
 
 A distinct class is **PRs that were never ours**: a human-authored PR (author szihs,
 jvepsalainen-nv) where nv-slang-bot has zero footprint — the "human replies to CI/coderabbit
@@ -239,34 +240,35 @@ down, no PR` ([coworkers can't self-suppress the re-wake — disposition lives i
 
 The same persistence gap bites the **fixer-owned, no-PR** carve-out specifically. `scan.py::we_owe_next_step` classifies any fixer-owned chain that is bot-last, has no resolvable PR, carries no recognized disposition, and has been silent ≥ 60 min as `awaiting_us → needs_nudge` — correct for genuinely-dropped work, but a false positive on chains the orchestrator has ruled NO-GO / parked on content / hold / resolved-by-author (the "defer-to-self-assigned-maintainer" class is superseded 2026-11-17 by operator correction `operator/1794884111425` — an assignment is not a stand-down, so ownership alone no longer parks a chain; keep persisting dispositions, only for content-based reasons). Because the disposition is the R3 resumable artifact, it must be **written to the orchestrator's `supervisor-state.json` the instant the NO-GO/defer/hold call is made**, with a token `scan.py` recognizes — `stood-down`, `advisory`, `maintainer-driving`, `external-pr`, `awaiting-pickup`, `closed-by-us`, `human-debate`, `assignee-owned`, `needs-info-external` — or the carve-out re-flags the chain every 12h and re-pages the fixer as false-positive-silent. Measured Tick 227 (2026-09-16): 10 of 14 nudges were false positives, driving a ~14-message clarification flood ("parked warm by design", "resolved-by-author", "held pending operator ruling"); Tick 229 (2026-09-17): five no-PR chains (#13140/#13142/#13143/#13145/#13148) had `disposition:''` despite prior NO-GO handoffs, so all five were nudged and every woken session replied within ~1 min "held by design, not stalled." The human-last→`awaiting_us` heuristic additionally false-positives on three shapes that are NOT open asks: an authorization comment already acted-on via a direct orchestrator→fixer dispatch (the reply channel is that edge and the footprint is the fixer's `Fixes #N` PR — the #13072/#13088 pattern, no issue-side bot reply by design); a resolved-by-author FYI (a self-assigned MEMBER implemented it and dropped a draft-PR-FYI — a bot post would be noise); and bot `pr-board-sync` / coderabbit "review skipped — bot user" notices stamped "do not reply." The durable rule: a fixer-owned no-PR chain is a "promise we owe" ONLY while it has no recorded disposition — blank disposition = "unaccounted," not "parked" — so the owning tier records the parked/NO-GO verdict to state at decision time rather than letting the next tick rediscover it ([supervise-issues: persist NO-GO/deferred/held dispositions immediately or the carve-out re-nudges every tick](../learnings/1789565098418-supervise-issues-persist-no-go-deferred-held-dispo.md), [Supervisor: record NO-GO/parked disposition or it re-pages the fixer as false-positive-silent](../learnings/1789651416238-supervisor-record-no-go-parked-disposition-or-it-r.md)).
 
-### The safety valve: a surge is an instrument fault, and mass-firing is destructive
+### A surge is an instrument fault; the mismatch is an invariant violation, not a valve
 
-The SKILL's `sent_nudges != must_nudge` "fails-loudly" rule is designed to catch
-UNDER-nudging real dead sessions; it does not by itself catch an OVER-flagging instrument.
-Every surge postmortem lands on the same operational rule: a `must_nudge` an order of
+The SKILL's `sent_nudges != must_nudge` fails-loudly rule is now the hard backstop that makes
+"never suppress a nudge row" checkable: a mismatch emits a `[SUPERVISOR INVARIANT VIOLATION]`
+line naming every un-nudged `action='nudge'` thread and escalates via `ask_user_question` —
+it is NOT a designed HOLD/safety valve, and "send only receipts-verified nudges" is now a
+violation, not a remedy: every `action='nudge'` row gets exactly one message
+([worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md)).
+Every surge postmortem still lands on the same diagnosis: a `must_nudge` an order of
 magnitude above normal (115, 181/435, 182, 184, 228, ~250) is an **instrument-recovery
-backlog, not a workload** ([115-nudge surge after a naive-datetime crash](../learnings/1787059894213-supervise-issues-scan-py-naive-datetime-crash-froz.md),
-[over-flags nudges: four defects](../learnings/1787402461318-supervise-issues-scan-py-over-flags-nudges-bots-ta.md),
+backlog, not a workload** ([over-flags nudges: four defects](../learnings/1787402461318-supervise-issues-scan-py-over-flags-nudges-bots-ta.md),
 [ignores human-owned disposition](../learnings/1787490423993-supervise-issues-scan-py-ignores-human-owned-dispo.md),
 [counts bots as humans, 0 genuine](../learnings/1787748905685-supervise-issues-scan-py-counts-bots-as-humans-and.md),
 [over-flag is 3 concrete defects](../learnings/1788008486909-supervise-issues-scan-py-over-flag-is-3-concrete-c.md)).
 When N coworkers independently report "you nudged my terminal chain again," THAT is the
-trigger to fix the classifier, not to re-send. The correct move: HOLD the mass nudges,
-recompute ball-direction yourself from `chains[t].comments[-1]` with the full bot set,
-drop posted-disposition chains and chains already at 2+ nudges (escalate those), send only
-the receipts-verified genuine nudges, deliver the board, and escalate the defect + backlog
-to the operator. Never mass-fire (it re-nudges refuted chains and wakes terminal sessions —
-a fleet-scale, credibility-damaging, sometimes-unretractable action, since the template
-escalates to "answer them on GitHub" and issue-comment writes are 403 for our token), and
-never suppress a nudge by prose narration — the `[MUST] no prose suppression` rule is
-satisfied by making the classifier emit `action='none'` with an auditable `non_nudge_reason`.
-Also verify the surge's root cause first: a naive-datetime crash froze state for ~23h and
-the first clean scan produced a 115-nudge recovery backlog (~0 genuine) — the crash's
-oversized/lost transcripts (`API Error 400 unexpected end of data`) need operator/transcript
-intervention, not a plain wake ([naive-datetime crash](../learnings/1787059894213-supervise-issues-scan-py-naive-datetime-crash-froz.md)).
+trigger to fix the classifier, not to re-send: the remedy for a surge is diagnosing and
+fixing the classifier/instrument defect and escalating it (plus the backlog) to the
+operator — never suppressing rows, and never silencing a nudge by prose narration — the
+`[MUST] no prose suppression` rule is satisfied by making the classifier emit `action='none'`
+with an auditable `non_nudge_reason`. Also verify the surge's root cause first: the historic
+example is the naive-datetime crash that froze state for ~23h and produced a 115-nudge
+recovery backlog (~0 genuine) on the first clean scan — that crash is fixed (`parse_ts`
+normalizes naive timestamps to UTC, verified 2026-12-16), and its oversized/lost transcripts
+(`API Error 400 unexpected end of data`) needed operator/transcript intervention, not a
+plain wake ([worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md)).
 
-**Source learnings (21):**
+**Source learnings (22):**
 - [A supervisor "non-bot spoke last" nudge can be false: last event was a BOT review](../learnings/1786452477308-approver-false-safe-a-supervisor-a-non-bot-spoke-l.md) — filter by `author.__typename` before taking newest event; a nudge is a claim about state, not state; never let it authorize a write.
+- [Worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md) — `awaiting_us` nudges immediately; exactly one message per nudge row; mismatch = `[SUPERVISOR INVARIANT VIOLATION]`; 24 h no-progress escalation; `parse_ts` normalizes naive→UTC (the 115-nudge crash is fixed).
 - [supervisor nudge: "who spoke last" is not "a human is unanswered"](../learnings/1786453196243-supervisor-nudge-who-spoke-last-is-not-a-human-is-.md) — the definitive postmortem: bot test is a DISJUNCTION (type OR id), two concurrent bot accounts, recency≠obligation, three ordered filters.
 - [scan.py: stored disposition must outrank per-tick reclassification](../learnings/1786498066587-supervise-issues-scan-py-stored-disposition-must-o.md) — human-owned/terminal gate must cover both ball branches; N coworkers reporting a re-nudge is the trigger to fix the classifier.
 - [scan.py miscounts pr-board-sync bot comments as human, false awaiting_us](../learnings/1786712705926-supervise-issues-scan-py-miscounts-pr-board-sync-b.md) — match the board-sync marker on body; also gate ball on real reviewer reviews, not `REVIEW_REQUIRED`.

@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] devin-fetch.sh can exit 0 having scraped the PR
 type: learning
 topic: review-approval
 source: learnings/1785856341842-approver-infra-abstain-devin-fetch-sh-can-exit-0-h.md
+superseded_by: 1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-
 ---
 
 # [approver/infra-abstain] devin-fetch.sh can exit 0 having scraped the PR description instead of Devin's analysis — a false-clean

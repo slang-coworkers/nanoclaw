@@ -3,6 +3,7 @@ title: "[approver/human-agreement] slang#12133 MERGED-agreement vindicated acros
 type: learning
 topic: review-approval
 source: learnings/1784391254624-approver-human-agreement-slang-12133-merged-agreem.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] slang#12133 MERGED-agreement vindicated across 4 revisions — WOULD_APPROVE @R4 == merged head, jkwak APPROVED + merged same SHA

@@ -3,6 +3,7 @@ title: "[approver/human-agreement] author self-merge is a WEAK 'APPROVED' signal
 type: learning
 topic: review-approval
 source: learnings/1784386435249-approver-human-agreement-author-self-merge-is-a-we.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] author self-merge is a WEAK "APPROVED" signal — a shadow-mode ABSTAIN over a CI-invisible regression is vindicated (not refuted) when the author self-merges it unchanged

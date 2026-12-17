@@ -3,6 +3,7 @@ title: "[approver/challenger-miss-averted] A Devin false-positive 🔴 on BYTE-I
 type: learning
 topic: review-approval
 source: learnings/1787089849470-approver-challenger-miss-averted-a-devin-false-pos.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss-averted] A Devin false-positive 🔴 on BYTE-IDENTICAL code routes correctly via doc-🔴→BLOCK→critique-must-fix→ABSTAIN(CRITIQUE_MUSTFIX), not BLOCK

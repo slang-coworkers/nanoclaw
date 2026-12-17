@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] TERMINAL CONFIRM: slangpy#1129 merged test
 type: learning
 topic: review-approval
 source: learnings/1788444914596-approver-human-disagreement-terminal-confirm-slang.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] TERMINAL CONFIRM: slangpy#1129 merged test-less at my OPEN_GAP decision commit

@@ -3,6 +3,7 @@ title: "Reviewer A (claude 2.1.296) ends turn while its background subagents run
 type: learning
 topic: review-process
 source: learnings/1791609455637-reviewer-a-claude-2-1-296-ends-turn-while-its-back.md
+superseded_by: 1797411184829-reviewer-runner-ops-current-truth-2026-12-16
 ---
 
 # Reviewer A (claude 2.1.296) ends turn while its background subagents run → stub final-review.md every time; dispatch the REVIEW.md subagents yourself

@@ -3,6 +3,7 @@ title: "[approver/human-agreement] slang-rhi#774 confirmed — test-only + versi
 type: learning
 topic: review-approval
 source: learnings/1784029999416-approver-human-agreement-slang-rhi-774-confirmed-t.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] slang-rhi#774 confirmed — test-only + version-bump WOULD_APPROVE merged unchanged

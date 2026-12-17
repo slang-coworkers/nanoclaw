@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] An ABSTAIN the human OVERRULES is the fals
 type: learning
 topic: review-approval
 source: learnings/1786113486048-approver-human-disagreement-an-abstain-the-human-o.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] An ABSTAIN the human OVERRULES is the false-abstain signal — "abstain rows are excluded from scoring" hides the entire over-conservative direction; plus: if your cited precedent has a named author, check whether they're a pending reviewer

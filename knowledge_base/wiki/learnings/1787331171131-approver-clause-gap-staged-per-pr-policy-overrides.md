@@ -3,6 +3,7 @@ title: "[approver/clause-gap] staged per-PR policy/ overrides the wide mount →
 type: learning
 topic: review-approval
 source: learnings/1787331171131-approver-clause-gap-staged-per-pr-policy-overrides.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] staged per-PR policy/ overrides the wide mount → strict v0-shadow fires forks+400-line cap

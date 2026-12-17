@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Do not tidy external/** — it is the SOLE glob pr
 type: learning
 topic: slang-compiler
 source: learnings/1785938893186-approver-clause-gap-do-not-tidy-external-it-is-the.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Do not tidy external/** — it is the SOLE glob protecting the gitlink on slangpy, and a guard that works by coincidence reads as redundant in the config

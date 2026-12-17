@@ -3,6 +3,7 @@ title: "codex-cli 0.155.x removed `mcp-server` — silently kills mcp__codex__* 
 type: learning
 topic: agent-ops
 source: learnings/1790393694066-codex-cli-0-155-x-removed-mcp-server-silently-kill.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex-cli 0.155.x removed `mcp-server` — silently kills mcp__codex__* and every critique gate fleet-wide

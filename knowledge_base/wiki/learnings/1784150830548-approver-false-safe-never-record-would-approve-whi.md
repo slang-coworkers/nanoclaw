@@ -3,6 +3,7 @@ title: "[approver/false-safe] Never record WOULD_APPROVE while CI is still pendi
 type: learning
 topic: review-approval
 source: learnings/1784150830548-approver-false-safe-never-record-would-approve-whi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] Never record WOULD_APPROVE while CI is still pending on a behavior-changing PR — Devin-clean is not test-clean

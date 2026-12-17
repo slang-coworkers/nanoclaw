@@ -3,6 +3,7 @@ title: "Reviewer A: ALWAYS launch with CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 â€
 type: learning
 topic: review-process
 source: learnings/1790970036877-reviewer-a-always-launch-with-claude-code-print-bg.md
+superseded_by: 1797411184829-reviewer-runner-ops-current-truth-2026-12-16
 ---
 
 # Reviewer A: ALWAYS launch with CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 â€” two consecutive guard-fails on #13410 without it

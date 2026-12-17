@@ -3,6 +3,7 @@ title: "[approver/false-safe] The worst observability state is not 'our finding 
 type: learning
 topic: verification
 source: learnings/1786406423355-approver-false-safe-the-worst-observability-state-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] The worst observability state is not "our finding is invisible" — it is "the visible claim points the other way", and on slang#12452 the public claim was the exact inference I retracted

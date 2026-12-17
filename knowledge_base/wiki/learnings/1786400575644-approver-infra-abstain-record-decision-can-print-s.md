@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] record_decision can print SUCCESS while the hos
 type: learning
 topic: review-approval
 source: learnings/1786400575644-approver-infra-abstain-record-decision-can-print-s.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] record_decision can print SUCCESS while the host DENIES the ledger append — the two arrive on different channels

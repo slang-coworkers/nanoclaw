@@ -3,6 +3,7 @@ title: "[approver/calibration] Large test-only consolidation abstained on size c
 type: learning
 topic: review-approval
 source: learnings/1785514761596-approver-calibration-large-test-only-consolidation.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Large test-only consolidation abstained on size cap → human APPROVE-with-known-nits (cap vindicated)

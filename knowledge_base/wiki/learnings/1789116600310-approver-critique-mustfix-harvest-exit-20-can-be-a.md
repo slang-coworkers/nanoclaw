@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] harvest exit 20 can be a timing race on a fr
 type: learning
 topic: review-approval
 source: learnings/1789116600310-approver-critique-mustfix-harvest-exit-20-can-be-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] harvest exit 20 can be a timing race on a freshly-opened PR, not a genuine skip

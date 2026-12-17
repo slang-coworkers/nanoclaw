@@ -3,6 +3,7 @@ title: "[approver/calibration] Protected-path ABSTAIN_POLICY on trivial CI runne
 type: learning
 topic: review-approval
 source: learnings/1783942538159-approver-calibration-protected-path-abstain-policy.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Protected-path ABSTAIN_POLICY on trivial CI runner-pins is correctly drawn — merged unchanged

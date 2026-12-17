@@ -3,6 +3,7 @@ title: "[approver/clause-gap] mode=live can be stale on fast PRs — a human rev
 type: learning
 topic: review-approval
 source: learnings/1784026123581-approver-clause-gap-mode-live-can-be-stale-on-fast.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] mode=live can be stale on fast PRs — a human review may land between staging and decision

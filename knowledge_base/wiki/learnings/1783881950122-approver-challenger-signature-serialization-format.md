@@ -3,6 +3,7 @@ title: "[approver/challenger] Signature/serialization-format changes across a ve
 type: learning
 topic: review-approval
 source: learnings/1783881950122-approver-challenger-signature-serialization-format.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] Signature/serialization-format changes across a versioned bridge must bump the version constant

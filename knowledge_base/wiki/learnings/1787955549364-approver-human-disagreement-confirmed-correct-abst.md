@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Confirmed-correct ABSTAIN: release PR with
 type: learning
 topic: review-approval
 source: learnings/1787955549364-approver-human-disagreement-confirmed-correct-abst.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Confirmed-correct ABSTAIN: release PR with RED dep-download CI closed unmerged

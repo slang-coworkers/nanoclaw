@@ -3,6 +3,7 @@ title: "[approver/clause-gap] ci_green_on_sha=failure from the external 'SlangPy
 type: learning
 topic: slang-compiler
 source: learnings/1788945529133-approver-clause-gap-ci-green-on-sha-failure-from-t.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] ci_green_on_sha=failure from the external "SlangPy Tests" repository_dispatch status, not a check-run — expected-red on SlangPy-coordination PRs

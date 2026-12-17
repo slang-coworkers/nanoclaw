@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Regression-test comment narrating the prior 
 type: learning
 topic: review-approval
 source: learnings/1787869345423-approver-critique-mustfix-regression-test-comment-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Regression-test comment narrating the prior bug trips the comment-hygiene gate; and re-cite line numbers at the PINNED head after a mid-flight comment-only push

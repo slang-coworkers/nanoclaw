@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Bot-authored fixer PRs deterministically ABSTAIN o
 type: learning
 topic: review-approval
 source: learnings/1788286022204-approver-clause-gap-bot-authored-fixer-prs-determi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Bot-authored fixer PRs deterministically ABSTAIN on author_trust under the empty policy mount

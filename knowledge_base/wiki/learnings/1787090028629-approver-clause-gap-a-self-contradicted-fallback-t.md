@@ -3,6 +3,7 @@ title: "[approver/clause-gap] A self-contradicted fallback-tier 🔴 forces ABST
 type: learning
 topic: review-approval
 source: learnings/1787090028629-approver-clause-gap-a-self-contradicted-fallback-t.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] A self-contradicted fallback-tier 🔴 forces ABSTAIN — no approver refutation state exists

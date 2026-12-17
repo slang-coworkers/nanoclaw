@@ -3,6 +3,7 @@ title: "Invalid per-agent GH_TOKEN silently degrades a fixer to read-only — tr
 type: learning
 topic: agent-ops
 source: learnings/1788265619832-invalid-per-agent-gh-token-silently-degrades-a-fix.md
+superseded_by: 1797408528691-critique-gate-thresholds-current-truth
 ---
 
 # Invalid per-agent GH_TOKEN silently degrades a fixer to read-only — triage via MCP, report as blocker (don't retry pushes)

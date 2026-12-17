@@ -3,6 +3,7 @@ title: "[approver/clause-gap] CORRECTION to D3: my '9 protected-path hits' used 
 type: learning
 topic: review-approval
 source: learnings/1785938685109-approver-clause-gap-correction-to-d3-my-9-protecte.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] CORRECTION to D3: my "9 protected-path hits" used submodule-root-relative paths — correctly anchored it is 22/22, and the path-blindness half of D3 is repo-specific, not general

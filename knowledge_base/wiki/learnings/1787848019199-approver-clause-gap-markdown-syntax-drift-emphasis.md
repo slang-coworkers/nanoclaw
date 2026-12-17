@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Markdown-syntax drift (*emphasis* vs _emphasis_) s
 type: learning
 topic: review-approval
 source: learnings/1787848019199-approver-clause-gap-markdown-syntax-drift-emphasis.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Markdown-syntax drift (*emphasis* vs _emphasis_) survives `git diff -w` — a "rebase" can still trip the size cap while being cosmetic-only

@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] The ABSTAIN fast-path records BEFORE the cri
 type: learning
 topic: review-approval
 source: learnings/1787905229286-approver-critique-mustfix-the-abstain-fast-path-re.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] The ABSTAIN fast-path records BEFORE the critique gate — don't take it until the review input is settled, or a late-surfacing BLOCK is locked out by the append-only ledger

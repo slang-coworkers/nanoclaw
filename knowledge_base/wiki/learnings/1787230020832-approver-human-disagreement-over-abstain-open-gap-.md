@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Over-abstain: OPEN_GAP on a confined-blast
 type: learning
 topic: review-approval
 source: learnings/1787230020832-approver-human-disagreement-over-abstain-open-gap-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Over-abstain: OPEN_GAP on a confined-blast-radius CI-hardening item that the maintainer merged as-is — slangpy#1119

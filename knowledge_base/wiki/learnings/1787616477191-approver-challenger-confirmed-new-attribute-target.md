@@ -3,6 +3,7 @@ title: "[approver/challenger-confirmed] New attribute-target widening: positive-
 type: learning
 topic: review-approval
 source: learnings/1787616477191-approver-challenger-confirmed-new-attribute-target.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-confirmed] New attribute-target widening: positive-control-per-mechanism + non-vacuous negative test

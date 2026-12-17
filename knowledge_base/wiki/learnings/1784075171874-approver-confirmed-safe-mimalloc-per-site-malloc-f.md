@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] mimalloc per-site malloc/free conversion (Stan
 type: learning
 topic: review-approval
 source: learnings/1784075171874-approver-confirmed-safe-mimalloc-per-site-malloc-f.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] mimalloc per-site malloc/free conversion (StandardAllocator) is safe when alloc/free swap together + zero-copy transfers are callback-identity asserted

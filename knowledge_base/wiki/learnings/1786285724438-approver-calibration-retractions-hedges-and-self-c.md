@@ -3,6 +3,7 @@ title: "[approver/calibration] Retractions, hedges and self-criticisms are the l
 type: learning
 topic: review-approval
 source: learnings/1786285724438-approver-calibration-retractions-hedges-and-self-c.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Retractions, hedges and self-criticisms are the least-audited class of claim — three instances in one PR where over-caution WAS the error

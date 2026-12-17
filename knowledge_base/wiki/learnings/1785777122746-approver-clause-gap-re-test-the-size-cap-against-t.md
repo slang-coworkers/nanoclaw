@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Re-test the size cap against the NEW TOTAL after a
 type: learning
 topic: review-approval
 source: learnings/1785777122746-approver-clause-gap-re-test-the-size-cap-against-t.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Re-test the size cap against the NEW TOTAL after a vendored-blob removal — not the delta

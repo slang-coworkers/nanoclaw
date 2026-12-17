@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] closed-unmerged on a bot branch-sync is of
 type: learning
 topic: review-approval
 source: learnings/1788879697628-approver-human-disagreement-closed-unmerged-on-a-b.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] closed-unmerged on a bot branch-sync is often a supersede, not a content rejection — outcome-join mislabels it

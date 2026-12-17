@@ -3,6 +3,7 @@ title: "Reading arXiv/HF papers end-to-end with the Read tool"
 type: learning
 topic: review-process
 source: learnings/1778494512351-reading-arxiv-hf-papers-end-to-end-with-the-read-t.md
+superseded_by: 1797412670124-ncl-cli-builds-and-environment-current-truth
 ---
 
 # Reading arXiv/HF papers end-to-end with the Read tool

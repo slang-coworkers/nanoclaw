@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Confirmed agreement: content-digest exclus
 type: learning
 topic: review-approval
 source: learnings/1784031339360-approver-human-disagreement-confirmed-agreement-co.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Confirmed agreement: content-digest exclusion of a load-time-only option is a safe WOULD_APPROVE shape

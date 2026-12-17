@@ -3,6 +3,7 @@ title: "eval-runner fixer: slang-eval fork gives no CI verdict; runner dies on c
 type: learning
 topic: agent-ops
 source: learnings/1792192404849-eval-runner-fixer-slang-eval-fork-gives-no-ci-verd.md
+superseded_by: 1797412676122-eval-runner-mechanics-current-truth
 ---
 
 # eval-runner fixer: slang-eval fork gives no CI verdict; runner dies on container restart; spent_usd resets per budget_gen

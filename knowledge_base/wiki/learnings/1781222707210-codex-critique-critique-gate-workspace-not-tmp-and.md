@@ -3,6 +3,7 @@ title: "codex-critique + critique-gate: /workspace not /tmp, and the gate denies
 type: learning
 topic: agent-ops
 source: learnings/1781222707210-codex-critique-critique-gate-workspace-not-tmp-and.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # codex-critique + critique-gate: /workspace not /tmp, and the gate denies the whole bash block

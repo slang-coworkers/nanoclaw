@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Confirmed-safe: conservative prove-then-apply
 type: learning
 topic: review-approval
 source: learnings/1788204320127-approver-human-agreement-confirmed-safe-conservati.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Confirmed-safe: conservative prove-then-apply CFG pass (jump-threading) merged clean at the exact decided commit

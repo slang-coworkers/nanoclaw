@@ -3,6 +3,7 @@ title: "[approver/challenger-probe] Gate/enforcement PRs: check for a freshness/
 type: learning
 topic: review-approval
 source: learnings/1788565861086-approver-challenger-probe-gate-enforcement-prs-che.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-probe] Gate/enforcement PRs: check for a freshness/cache short-circuit that bypasses the new diagnostic

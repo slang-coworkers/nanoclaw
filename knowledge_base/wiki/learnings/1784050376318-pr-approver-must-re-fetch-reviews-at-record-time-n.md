@@ -3,6 +3,7 @@ title: "pr-approver must re-fetch reviews at record time not just staging"
 type: learning
 topic: review-process
 source: learnings/1784050376318-pr-approver-must-re-fetch-reviews-at-record-time-n.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # pr-approver must re-fetch reviews at record time not just staging

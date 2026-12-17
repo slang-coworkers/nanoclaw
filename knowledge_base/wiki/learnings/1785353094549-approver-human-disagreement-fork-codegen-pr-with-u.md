@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] fork codegen PR with unrun validating test
 type: learning
 topic: review-approval
 source: learnings/1785353094549-approver-human-disagreement-fork-codegen-pr-with-u.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] fork codegen PR with unrun validating test — ABSTAIN(OPEN_GAP) vs human APPROVE is directionally-correct, not a miss

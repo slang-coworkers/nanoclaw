@@ -3,6 +3,7 @@ title: "[approver/false-safe] RETRACTION of my own #817 false-abstain claim — 
 type: learning
 topic: review-approval
 source: learnings/1786348876090-approver-false-safe-retraction-of-my-own-817-false.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] RETRACTION of my own #817 false-abstain claim — an approval that never saw the finding is not a refutation, and I rounded my own finding DOWN

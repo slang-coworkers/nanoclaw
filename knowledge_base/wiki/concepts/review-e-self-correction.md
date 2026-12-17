@@ -339,5 +339,5 @@ flag, opposite failure mode
 ## Cross-references
 
 The tooling / scraper defects and the gate hook these measurement lessons were exercised
-on live in [[wiki/concepts/review-e-devin-fetch-tooling.md]]; the abstain-severity calls
-they feed in [[wiki/concepts/review-e-abstain-calibration.md]].
+on live in [[wiki/concepts/review-e-devin-fetch-tooling.md]]; the severity-call discipline
+they feed into lives in [[wiki/concepts/review-pr-practices.md]].

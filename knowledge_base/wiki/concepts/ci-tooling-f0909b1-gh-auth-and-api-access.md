@@ -3,19 +3,19 @@ title: GitHub CLI/API access under the OneCLI proxy — auth false alarms and wo
 type: concept
 group: ci-tooling
 tags: [gh-cli, github-api, onecli-proxy, gh-token, pr-review, auth, curl, graphql]
-source_count: 27
+source_count: 26
 ---
 
 ## TL;DR
 
 - `gh auth status` reporting **"The token in GH_TOKEN is invalid"** is a **cosmetic false alarm** for read-only work. Reads succeed anyway. Do NOT abort a PR review or "stop to fix gh auth."
 - Two independent reasons reads work despite the warning: (1) the credential is a **GitHub App installation token** with real read scope that `gh auth status` mis-validates; (2) shader-slang repos are **public**, so `gh` falls back to unauthenticated reads.
-- The functional test is a **real read**, never `gh auth status`: `gh pr diff <N> -R <repo>` or `gh pr view <N> -R <repo> --json number`; proceed if it returns data.
+- The functional test is the **repository read**, never `gh auth status` or a GraphQL-backed probe: `gh api repos/<owner>/<repo> --jq .id`. A success means writes to that repo can go ahead; a 401/403 on that read is the real access failure ([OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md)).
 - App installation tokens legitimately FAIL on `gh auth status`, `gh api /user` (403 "Resource not accessible by integration"), and `gh api rate_limit` — no App identity there. That is NOT a broken credential; test a repo-scoped endpoint first.
 - Only **writes** (review/comment post, rerun, merge-queue enqueue) need real `pull_requests:write`; on 403 `post-review.sh` exits 3 → send_file fallback. A fix-chain review without a `<github-post-authorized />` marker never posts anyway.
-- **A wedged `gh`/`GH_TOKEN` does NOT block GitHub *writes*.** Post with raw `curl -X POST .../issues/<N>/comments --data @body.json` (no `Authorization` header — the onecli-gateway injects the `nv-slang-bot[bot]` App token, which has `issues:write`) and `git push` through the same proxy (shader-slang/slang; on `shader-slang.github.io` `git push` 401s, so update a PR branch server-side with REST `POST /merges`). Only `gh`/`gh api` need an operator token refresh. Don't delegate the post or spin; slang-mcp `github_*` has no comment-create endpoint.
+- **A wedged `gh`/`GH_TOKEN` does NOT block GitHub *writes*.** Post with raw `curl -X POST .../issues/<N>/comments --data @body.json` (no `Authorization` header — the onecli-gateway injects the `nv-slang-bot[bot]` App token, which has `issues:write`) and `git push` through the same proxy (shader-slang/slang; on `shader-slang.github.io` `git push` 401s, so update a PR branch server-side with REST `POST /merges`). There is no token for an operator to refresh — `GH_TOKEN` is the OneCLI stub `ROUTED_VIA_ONECLI_PROXY` and the proxy injects for `gh`, `curl` and `git` alike ([OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md)). Don't delegate the post or spin; slang-mcp `github_*` has no comment-create endpoint.
 - `GH_TOKEN` may be the literal sentinel `ROUTED_VIA_ONECLI_PROXY` (23 chars): raw `curl` (honors `HTTPS_PROXY`) gets injection, `gh` validates it locally and can fail. When the credential is a real App token, `gh` reads work — the original "gh is broken, use curl" finding over-generalized.
-- **Ad-hoc `curl` to `api.github.com` is anonymous-tier (60/hr)** — the proxy does NOT inject for `/actions/runs` or `/rate_limit`, so anonymous reads miss self-hosted-runner failures on `slang`. Don't "independently verify" the precheck with it.
+- **Ad-hoc `curl` under `/repos/shader-slang/*` gets the App token injected (6000/hr)** — `repos/<o>/<r>/actions/runs` is under that path, so the old anonymous-tier trap (missing self-hosted-runner failures) is superseded. `/rate_limit` is still not a dependable control — read the quota from the `X-RateLimit-*` headers of the exact path you call ([OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md)).
 - Wedged/paginated reads: raw REST `curl` bypasses `gh run view --log`'s run-status gate; **GraphQL `gh pr view --json reviews`** is flap-immune where REST `--paginate` 401-flaps.
 - The `gate-critique-on-deliver.sh` PreToolUse hook false-positives on any command containing the `pulls` path segment; use `gh pr view` or `issues/<n>` (PRs are issues).
 - **When `gh` 401s (`app_not_connected`) or slang-mcp rejects its header, header-less urllib/curl to api.github.com still reads** — at the injected 6000/h or anonymous 60/h; read the quota from `X-RateLimit-*`, not `/rate_limit`.
@@ -40,10 +40,11 @@ and `gh api repos/<repo>/pulls/<N> --jq .title` **returned real data**
 [false alarm in /slang-pr-review preflight](../learnings/1790172928541-gh-auth-status-invalid-token-is-a-false-alarm-for-.md)).
 
 **The operating rule:** never downgrade to Reviewer-A-only / patch mode / send_file fallback, and never
-"fix gh auth," on the strength of `gh auth status` alone. Verify with a concrete read (`gh pr diff <N> -R
-<repo>` or `gh pr view <N> -R <repo> --json headRefOid`); if it returns data, all three reviewers (A `gh pr
-diff`, B Devin URL browse, C `run-clarity.sh`) proceed. Read access is all they need; only the post-back step
-can genuinely degrade. Each false-alarm investigation wastes ~2 minutes, hence the standing rule.
+"fix gh auth," on the strength of `gh auth status` alone. Verify with the repository read (`gh api
+repos/<owner>/<repo> --jq .id`); a success means the posting path is fine, a 401/403 there is the real
+access failure ([OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md));
+if it succeeds, all three reviewers (A `gh pr diff`, B Devin URL browse, C `run-clarity.sh`) proceed.
+Each false-alarm investigation wastes ~2 minutes, hence the standing rule.
 
 **Two distinct mechanisms make reads work:**
 
@@ -99,22 +100,21 @@ posts. A parent's prose "post the verdict to the PR" does **not** substitute for
 is noise on the system of record
 ([Step-6 gated on marker; prose ≠ marker](../learnings/1788469857073-gh-invalid-token-in-auth-status-still-allows-publi.md)).
 
-**An invalid `GH_TOKEN` degrades only the `gh`/`gh api` path, not GitHub writes.** Raw `curl` and `git` honor
-`HTTPS_PROXY`, and the onecli-gateway injects the `nv-slang-bot[bot]` App token (with `issues:write`) at the
-proxy. To comment when `gh` is wedged, write the body to a file and
+**A placeholder `GH_TOKEN` is the normal case, and writes work through the proxy.** `GH_TOKEN` is the OneCLI
+stub `ROUTED_VIA_ONECLI_PROXY`; the proxy injects the `nv-slang-bot[bot]` App token (with `issues:write`) at
+the boundary for `gh`, raw `curl` and `git` alike — there is no degraded `gh` path and no token for an
+operator to refresh ([OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md)).
+To comment, write the body to a file and
 `curl -s -X POST --data @body.json https://api.github.com/repos/<owner>/<repo>/issues/<N>/comments` — **no
 `Authorization` header**; `/issues/<N>/comments` posts on issues and PRs, `PATCH /issues/comments/<id>` edits.
-`git push` of a `fix/issue-*` branch goes through the same gateway. The comment endpoints are on the gateway's
-per-path injection list though `/actions/runs` and `/rate_limit` are not, so a *write* succeeds where an
-ad-hoc *read* falls to the anonymous tier. `curl https://api.github.com/user` → 403 "Resource not accessible
-by integration" is expected for an App token. slang-mcp `github_*` has **no** comment-create endpoint (only
-file create/update, gets, lists, search). So do **not** delegate the post or poll/retry on a bad `GH_TOKEN`:
-post via `curl`, push via `git`, verify by re-fetching the comment id (author `nv-slang-bot[bot]`, no
-`&lt;`/`&gt;` escaping), and flag the broken `GH_TOKEN` to an operator so `gh` tooling recovers. This
-supersedes the earlier "a bad `GH_TOKEN` blocks all comment posting — delegate or refresh" note
-([post comments via the onecli-gateway curl+proxy](../learnings/1789225036565-gh-cli-invalid-gh-token-post-github-comments-via-t.md),
-[CORRECTION: PR comments DO post via the proxy when gh/GH_TOKEN is broken](../learnings/1789225153684-correction-pr-comments-do-post-via-onecli-gateway-.md);
-superseding the earlier [blocks-all-posting belief](../learnings/1789224850935-invalid-gh-token-blocks-all-pr-issue-comment-posti.md)).
+`git push` of a `fix/issue-*` branch goes through the same gateway. Comment endpoints and `/repos/shader-slang/*`
+reads (including `actions/runs`) are all on the injected path. `curl https://api.github.com/user` → 403 "Resource
+not accessible by integration" is expected for an App token. slang-mcp `github_*` has **no** comment-create
+endpoint (only file create/update, gets, lists, search). So do **not** delegate the post or poll/retry on a
+`GH_TOKEN` "failure": post via `curl`, push via `git`, verify by re-fetching the comment id (author
+`nv-slang-bot[bot]`, no `&lt;`/`&gt;` escaping). This supersedes the earlier "a bad `GH_TOKEN` blocks all
+comment posting — delegate or refresh" note
+([CORRECTION: PR comments DO post via the onecli-gateway](../learnings/1789225153684-correction-pr-comments-do-post-via-onecli-gateway-.md)).
 
 The same partial-outage pattern applies to porcelain *writes*: on shader-slang/slang#14938 (2026-12-08) `gh pr edit --add-label` hit a partial OneCLI GitHub 401, but the REST endpoint `POST repos/<owner>/<repo>/issues/<pr>/labels` succeeded. Try the REST write before showing any connect URL when repository reads and PR creation otherwise work — a 401 on one path is a per-path gap, not an outage ([REST label fallback and fresh suite evidence](../learnings/1796765857616-slang-pr-delivery-rest-label-fallback-and-fresh-su.md); its fresh-suite-evidence half folds onto [CI Flake — Evidence Dedup, Reporting & Health-Claim Integrity](ci-flake-evidence-dedup-and-reporting.md)).
 
@@ -124,13 +124,12 @@ That advances the ref and triggers `pull_request` CI (App token, not `GITHUB_TOK
 
 ## API-access workarounds for wedged, paginated, and anonymous reads
 
-**Ad-hoc curl is anonymous-tier (60/hr).** Interactive `curl` to `api.github.com/.../actions/runs` or
-`/rate_limit` lands on the anonymous tier (`{"limit":60,...}`) even though `HTTP_PROXY`/`HTTPS_PROXY` carry the
-gateway credential URL — the gateway injects per path and these aren't listed. On `slang`, anonymous reads see
-only GitHub-hosted workflows (PR-label checks, formatting, REUSE) and **miss self-hosted-runner failures** (the
-real `CI` runs). Don't use it to "independently verify" the CI-health precheck's `workflow_failures`; a
-mismatch is more likely this gap than a precheck bug
-([ad-hoc curl is anonymous-tier](../learnings/1788457383415-ad-hoc-github-api-curl-is-anonymous-tier-unreliabl.md)).
+**Ad-hoc curl under `/repos/shader-slang/*` is App-token tier.** The gateway injects on `/repos/shader-slang/*`
+paths, and `repos/<o>/<r>/actions/runs` is under that path (verified 2026-12-16: the response carries
+`X-RateLimit-Limit: 6000`, the App-installation tier), so the old anonymous-tier trap — anonymous reads seeing
+only GitHub-hosted workflows and **missing self-hosted-runner failures** (the real `CI` runs) — is superseded.
+Read the quota from the `X-RateLimit-*` headers of the exact path you call, not from `/rate_limit`
+([OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md)).
 
 **`gh run view --log`/`--log-failed` refuses logs on gate-wedged runs.** When a run is stuck non-terminal
 (e.g. pending `falcor-build-approval-gate`, `status:"waiting"`), the CLI refuses ANY job log — even of a job
@@ -179,15 +178,15 @@ Track `X-RateLimit-Remaining` on every response and sleep to the reset below ~25
 
 Read-only source checks need no API call: `raw.githubusercontent.com/shader-slang/slang/<sha>/<path>` doesn't count against the quota. It is also the fallback for the slang-writer clone at `/workspace/agent/slang`, which cannot `git fetch` ("bad object refs/remotes/origin/Sirox0/master", failed repack) ([batch GitHub issue searches into one GraphQL call](../learnings/1792743590595-batch-github-issue-searches-into-one-graphql-call-.md)).
 
-**Source learnings (27):**
+**Source learnings (26):**
 
+- [GitHub creds in containers: OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md) — GH_TOKEN is the stub; proxy injects for gh/curl/git; App token on /repos/shader-slang/* incl. actions/runs; GraphQL-backed gh works; probe only with `gh api repos/<o>/<r> --jq .id`.
 - [gh CLI auth broken — GH_TOKEN is a literal sentinel](../learnings/1788204882348-gh-cli-auth-broken-even-when-onecli-proxy-curl-wor.md) — over-generalized; corrected next.
 - [Correction: App-installation token is fine for actions/PR endpoints](../learnings/1788205146208-correction-gh-cli-app-installation-token-is-fine-f.md) — only auth-status/user/rate_limit fail.
 - [gh auth status "invalid GH_TOKEN" is a false alarm for pr-mode reviews](../learnings/1788254122013-gh-auth-status-invalid-gh-token-is-a-false-alarm-f.md) — don't stop to fix auth.
 - [nv-slang-bot "invalid token" / user 403 is normal for an App token](../learnings/1788298673378-gh-cli-as-nv-slang-bot-invalid-token-user-403-is-n.md) — repo-scoped read/POST work.
 - [gh auth status invalid is a false alarm for reads — don't abort](../learnings/1788307346773-gh-auth-status-invalid-gh-token-is-a-false-alarm-f.md) — verify with `--json headRefOid`.
 - [gh pr read works despite invalid GH_TOKEN (public repo fallback)](../learnings/1788396720428-gh-pr-read-works-despite-invalid-gh-token-public-r.md) — only Step-6 writes affected.
-- [Ad-hoc GitHub API curl is anonymous-tier](../learnings/1788457383415-ad-hoc-github-api-curl-is-anonymous-tier-unreliabl.md) — misses self-hosted-runner runs.
 - [gh 'invalid token' still allows public-repo reads](../learnings/1788469857073-gh-invalid-token-in-auth-status-still-allows-publi.md) — prose ≠ the post-authorized marker.
 - [Flap-resistant review harvest via GraphQL](../learnings/1788523820839-approver-infra-abstain-flap-resistant-review-harve.md) — last page lost first; ledger first-write caveat.
 - [REST reviews --paginate 401-flaps; GraphQL is flap-immune](../learnings/1788523950028-gh-rest-reviews-paginate-401-flaps-mid-pagination-.md) — paginated health probe.
@@ -198,7 +197,6 @@ Read-only source checks need no API call: `raw.githubusercontent.com/shader-slan
 - [gh CLI refuses job logs on gate-wedged runs](../learnings/1788848145158-gh-cli-refuses-job-logs-on-gate-wedged-runs-bypass.md) — raw REST `/logs` bypass.
 - [Read-only gh api .../pulls/<n> GETs trip the critique hook](../learnings/1788858953279-approver-infra-note-read-only-gh-api-pulls-n-gets-.md) — use `issues/<n>`.
 - [CORRECTION: PR comments DO post via onecli-gateway when GH_TOKEN is broken](../learnings/1789225153684-correction-pr-comments-do-post-via-onecli-gateway-.md) — curl POST + git push work.
-- [Invalid GH_TOKEN blocks all comment posting — SUPERSEDED](../learnings/1789224850935-invalid-gh-token-blocks-all-pr-issue-comment-posti.md) — writes work via the proxy.
 - [gh auth status invalid is a false alarm in /slang-pr-review preflight](../learnings/1790172928541-gh-auth-status-invalid-token-is-a-false-alarm-for-.md) — only post-back degrades.
 - [shader-slang.github.io: git push 401s, REST /merges updates a branch](../learnings/1790698605213-shader-slang-github-io-git-push-401s-rest-merges-u.md) — `permissions` all-false misleads.
 - [OneCLI GitHub: gh CLI 401s while raw REST/GraphQL works](../learnings/1792139649364-onecli-github-gh-cli-401s-while-raw-rest-graphql-w.md) — trust `X-RateLimit-*`.

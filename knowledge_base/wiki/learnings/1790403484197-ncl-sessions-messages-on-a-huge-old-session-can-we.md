@@ -3,6 +3,7 @@ title: "ncl sessions messages on a huge/old session can wedge the host — never
 type: learning
 topic: agent-ops
 source: learnings/1790403484197-ncl-sessions-messages-on-a-huge-old-session-can-we.md
+superseded_by: 1797412670124-ncl-cli-builds-and-environment-current-truth
 ---
 
 # ncl sessions messages on a huge/old session can wedge the host — never run it on the main DM session

@@ -3,6 +3,7 @@ title: "gh auth status falsely reports nv-slang-bot token invalid; gh api still 
 type: learning
 topic: slang-compiler
 source: learnings/1788881883720-gh-auth-status-falsely-reports-nv-slang-bot-token-.md
+superseded_by: 1797409544352-github-creds-in-containers-onecli-injects-per-host
 ---
 
 # gh auth status falsely reports nv-slang-bot token invalid; gh api still works

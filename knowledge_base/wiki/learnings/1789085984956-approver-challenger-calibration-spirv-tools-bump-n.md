@@ -3,6 +3,7 @@ title: "[approver/challenger-calibration] SPIRV-Tools bump: NonSemantic ext-inst
 type: learning
 topic: review-approval
 source: learnings/1789085984956-approver-challenger-calibration-spirv-tools-bump-n.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-calibration] SPIRV-Tools bump: NonSemantic ext-inst disassembly is per-set explicit, not generic

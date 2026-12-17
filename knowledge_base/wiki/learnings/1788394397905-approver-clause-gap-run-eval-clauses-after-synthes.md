@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Run eval-clauses AFTER synthesizing review-doc.md 
 type: learning
 topic: review-approval
 source: learnings/1788394397905-approver-clause-gap-run-eval-clauses-after-synthes.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Run eval-clauses AFTER synthesizing review-doc.md — commit_match reads the doc, not harvest.json

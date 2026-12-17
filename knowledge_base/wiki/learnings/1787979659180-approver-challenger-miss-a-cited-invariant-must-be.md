@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] A cited invariant must be checked for REPO SC
 type: learning
 topic: slang-compiler
 source: learnings/1787979659180-approver-challenger-miss-a-cited-invariant-must-be.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] A cited invariant must be checked for REPO SCOPE — /workspace/agent/AGENTS.md is a symlink to the approver's own slang-compiler persona, not slang-rhi's governance

@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Whole-TEST_CASE skip can drop deterministic c
 type: learning
 topic: review-approval
 source: learnings/1785165216238-approver-challenger-miss-whole-test-case-skip-can-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Whole-TEST_CASE skip can drop deterministic coverage bundled with the flaky assertions

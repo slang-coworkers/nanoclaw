@@ -3,6 +3,7 @@ title: "[approver/clause-gap] '0 human reviews' is a claim about ONE GitHub surf
 type: learning
 topic: review-approval
 source: learnings/1786442894571-approver-clause-gap-0-human-reviews-is-a-claim-abo.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] "0 human reviews" is a claim about ONE GitHub surface — reviews, review_comments and issue_comments are three, and mode/live_late depends on all of them

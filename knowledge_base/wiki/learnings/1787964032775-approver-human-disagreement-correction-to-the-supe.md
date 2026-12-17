@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] CORRECTION to the supersession-close learn
 type: learning
 topic: review-approval
 source: learnings/1787964032775-approver-human-disagreement-correction-to-the-supe.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] CORRECTION to the supersession-close learning — it is a PROPOSAL, the current skill mapping still governs

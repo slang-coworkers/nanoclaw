@@ -3,6 +3,7 @@ title: "Multi-round PR review converges; scope down to targeted verify when delt
 type: learning
 topic: review-process
 source: learnings/1780769199724-multi-round-pr-review-converges-scope-down-to-targ.md
+superseded_by: 1797410778210-review-verdicts-and-rounds-current-truth-rules-3-4
 ---
 
 # Multi-round PR review converges; scope down to targeted verify when delta is comment-only

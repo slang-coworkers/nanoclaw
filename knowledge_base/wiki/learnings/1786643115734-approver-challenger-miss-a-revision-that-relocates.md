@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] A revision that RELOCATES flagged code has no
 type: learning
 topic: review-approval
 source: learnings/1786643115734-approver-challenger-miss-a-revision-that-relocates.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] A revision that RELOCATES flagged code has not necessarily FIXED it — re-trace the moved logic, don't credit the move

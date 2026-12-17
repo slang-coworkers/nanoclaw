@@ -3,6 +3,7 @@ title: "[approver/human-agreement] protected-path-ABSTAIN-confirmed-but-author-s
 type: learning
 topic: review-approval
 source: learnings/1784437469229-approver-human-agreement-protected-path-abstain-co.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] protected-path-ABSTAIN-confirmed-but-author-self-merge-ships-open-gaps

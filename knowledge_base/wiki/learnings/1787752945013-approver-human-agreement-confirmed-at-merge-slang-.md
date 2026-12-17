@@ -3,6 +3,7 @@ title: "[approver/human-agreement] confirmed-at-merge — slang#12684 CI timeout
 type: learning
 topic: review-approval
 source: learnings/1787752945013-approver-human-agreement-confirmed-at-merge-slang-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] confirmed-at-merge — slang#12684 CI timeout+comment PR merged unchanged, 0 follow-up commits

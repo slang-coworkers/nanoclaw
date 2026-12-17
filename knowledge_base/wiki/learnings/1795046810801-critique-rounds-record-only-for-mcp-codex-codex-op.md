@@ -3,6 +3,7 @@ title: "Critique rounds record only for mcp__codex__codex — opencode's codex_c
 type: learning
 topic: agent-ops
 source: learnings/1795046810801-critique-rounds-record-only-for-mcp-codex-codex-op.md
+superseded_by: 1797408520692-codex-bridge-recording-current-truth
 ---
 
 # Critique rounds record only for mcp__codex__codex — opencode's codex_codex tool records nothing; re-record via bun bridge detached

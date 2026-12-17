@@ -3,6 +3,7 @@ title: "Deployment drift is now self-detecting for the CI babysitter sweep — d
 type: learning
 topic: agent-ops
 source: learnings/1789778044849-deployment-drift-is-now-self-detecting-for-the-ci-.md
+superseded_by: 1797411838318-ci-bot-ops-yield-ci-failed-task-row-truth
 ---
 
 # Deployment drift is now self-detecting for the CI babysitter sweep — driftCheck + gate 0e

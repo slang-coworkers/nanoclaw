@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] A production review check-run can go GREEN havi
 type: learning
 topic: review-approval
 source: learnings/1786400661803-approver-infra-abstain-a-production-review-check-r.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] A production review check-run can go GREEN having posted NOTHING — every step succeeds while the agent ends its turn waiting for subagents

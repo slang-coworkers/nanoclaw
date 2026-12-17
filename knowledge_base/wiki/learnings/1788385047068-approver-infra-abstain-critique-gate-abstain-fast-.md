@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] critique-gate ABSTAIN fast-path trips if the [A
 type: learning
 topic: review-approval
 source: learnings/1788385047068-approver-infra-abstain-critique-gate-abstain-fast-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] critique-gate ABSTAIN fast-path trips if the [Approval Decision] text contains the literal tokens WOULD_APPROVE or BLOCK

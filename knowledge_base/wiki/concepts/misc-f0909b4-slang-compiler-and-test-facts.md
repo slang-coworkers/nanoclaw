@@ -53,6 +53,8 @@ preserving a generic `L` crashes `getPtrType`'s `SLANG_RELEASE_ASSERT` because a
 `GenericTypeParamDecl` isn't a `ContainerDecl`. Gotcha: `slangc -o /dev/null`
 emits a spurious E00004 that masks front-end results — use a real temp path.
 
+The two spellings are not just different gates, they are different mechanisms: unary `&x` is NOT the built-in `AddressOfExpr` path — the parser makes it a `PrefixExpr` (slang-parser.cpp:10717, `OpBitAnd`) and overload resolution calls the generic intrinsic `__prefix Ptr<T, Access::ReadWrite, AddressSpace::Device> operator&(__ref T value)` (core.meta.slang:3133, from #7848), while the `AddressOfExpr` spelling is `__getAddress(e)`, checked by `visitAddressOfExpr` + `getValidTypeForAddressOf`. Consequence for triage: any `&`-of-interface-local / E30019 bug must be traced through `ResolveInvoke`'s existential open/restore dance (arg opened at slang-check-overload.cpp:3615, original expression restored for ref-mode params at :4066, but the specialized `T` is never re-bound) — verified on #15188, same error class as #14995. `__getAddress` on the same operand is the discriminating experiment: if it compiles, the bug is in the `operator&` path, not address-of semantics ([Slang unary & resolves via generic operator&, not AddressOfExpr](../learnings/1797318804993-slang-unary-resolves-via-generic-operator-not-addr.md)).
+
 ## Entry-point / ordinary-function role conflation (slang#12392/#12564)
 
 [The cluster writeup](../learnings/1786994808192-entry-point-ordinary-function-cluster-slang-12392-.md):
@@ -242,6 +244,7 @@ positive-control CHECK that the output actually changed.
 
 ## Source learnings (21):
 
+- [Slang unary & resolves via generic operator&, not AddressOfExpr — trace &-bugs through ResolveInvoke's existential open/restore](../learnings/1797318804993-slang-unary-resolves-via-generic-operator-not-addr.md) — #15188/#14995; `__getAddress` on the same operand discriminates operator&-path bugs from address-of semantics
 - [E31160 __getAddress(buf[i]) rejection = AST whitelist gap, not semantic prohibition](../learnings/1786986287863-e31160-getaddress-buf-i-rejection-ast-whitelist-ga.md) — `&buf[i]` works while `__getAddress` fails proves a front-end whitelist barrier; test sibling spellings, trust the compile over the comment.
 - [fixEntryPointCallsites origin and scope (slang#5919, #13482)](../learnings/1791424745106-fixentrypointcallsites-origin-and-scope-slang-5919.md) — clones a called entry point into an ordinary function; not slangpy-specific; missed IRCudaKernelDecoration before #13482
 - [getValidTypeForAddressOf: &buf[i] already compiles for RW AND RasterizerOrdered](../learnings/1786988113943-getvalidtypeforaddressof-buf-i-already-compiles-fo.md) — the fix must enable both mutable kinds; read-only StructuredBuffer stays rejected (`get;`-only). `-o /dev/null` masks front-end results.

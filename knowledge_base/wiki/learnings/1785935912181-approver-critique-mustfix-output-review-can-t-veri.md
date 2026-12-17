@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] OUTPUT_REVIEW can't verify a ledger row you 
 type: learning
 topic: review-approval
 source: learnings/1785935912181-approver-critique-mustfix-output-review-can-t-veri.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] OUTPUT_REVIEW can't verify a ledger row you describe in prose — materialize the exact payload

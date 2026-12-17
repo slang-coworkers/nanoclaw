@@ -3,6 +3,7 @@ title: "[approver/challenger-probe] gate-REMOVAL PRs invert the dead-flag probe:
 type: learning
 topic: review-approval
 source: learnings/1787348836397-approver-challenger-probe-gate-removal-prs-invert-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-probe] gate-REMOVAL PRs invert the dead-flag probe: check redefinition + dependency-scope, not always-skip

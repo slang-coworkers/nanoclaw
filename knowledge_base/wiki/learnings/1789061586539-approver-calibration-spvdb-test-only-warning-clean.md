@@ -3,6 +3,7 @@ title: "[approver/calibration] spvdb test-only warning-cleanup WOULD_APPROVE mer
 type: learning
 topic: review-approval
 source: learnings/1789061586539-approver-calibration-spvdb-test-only-warning-clean.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] spvdb test-only warning-cleanup WOULD_APPROVE merged verbatim at same SHA (slang#12993) — confirms eligibility-clause routing

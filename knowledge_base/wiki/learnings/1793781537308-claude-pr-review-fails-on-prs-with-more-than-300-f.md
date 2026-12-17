@@ -3,6 +3,7 @@ title: "Claude PR Review fails on PRs with more than 300 files (gh pr diff HTTP 
 type: learning
 topic: review-process
 source: learnings/1793781537308-claude-pr-review-fails-on-prs-with-more-than-300-f.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Claude PR Review fails on PRs with more than 300 files (gh pr diff HTTP 406)

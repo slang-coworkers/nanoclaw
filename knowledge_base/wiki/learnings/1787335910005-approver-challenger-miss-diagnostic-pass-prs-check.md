@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] diagnostic-pass PRs: check the pass's own run
 type: learning
 topic: review-approval
 source: learnings/1787335910005-approver-challenger-miss-diagnostic-pass-prs-check.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] diagnostic-pass PRs: check the pass's own run-gate, not just the trigger-present test

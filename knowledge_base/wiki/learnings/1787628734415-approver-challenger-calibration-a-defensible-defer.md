@@ -3,6 +3,7 @@ title: "[approver/challenger-calibration] A DEFENSIBLE deferral of a hard-to-fix
 type: learning
 topic: review-approval
 source: learnings/1787628734415-approver-challenger-calibration-a-defensible-defer.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-calibration] A DEFENSIBLE deferral of a hard-to-fix gap is still an OPEN_GAP — "the naive fix would regress, so they tracked it" explains WHY it's unfixed, not that it's cleared

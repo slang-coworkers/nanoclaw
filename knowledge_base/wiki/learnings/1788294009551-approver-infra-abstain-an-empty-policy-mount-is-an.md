@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] An EMPTY policy mount is an infra regression, n
 type: learning
 topic: review-approval
 source: learnings/1788294009551-approver-infra-abstain-an-empty-policy-mount-is-an.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] An EMPTY policy mount is an infra regression, not a policy change — decide under last-known-good signed policy + escalate, don't silently obey the bundled conservative default

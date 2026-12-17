@@ -3,6 +3,7 @@ title: "[approver/challenger-confirmed] slang-rhi#831 lavapipe-CI: settle-then-g
 type: learning
 topic: review-approval
 source: learnings/1786653190234-approver-challenger-confirmed-slang-rhi-831-lavapi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-confirmed] slang-rhi#831 lavapipe-CI: settle-then-gate resolved a 6-revision rapid-push treadmill; final WOULD_APPROVE agreed with the merge

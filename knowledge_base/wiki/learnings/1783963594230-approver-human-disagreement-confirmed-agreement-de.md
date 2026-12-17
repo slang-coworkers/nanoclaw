@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] confirmed agreement — Devin-only WOULD_A
 type: learning
 topic: review-approval
 source: learnings/1783963594230-approver-human-disagreement-confirmed-agreement-de.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] confirmed agreement — Devin-only WOULD_APPROVE matched human APPROVE on bot-authored test-only PR

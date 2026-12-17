@@ -3,7 +3,7 @@ title: Reviewer-runner infrastructure — API-400 payloads, integrity-fail, stat
 type: concept
 group: review-process
 tags: [reviewer-a, reviewer-c, clarity, slang-pr-review-runner, api-400, integrity-fail, monitor, patch-mode, shared-checkout, artifacts]
-source_count: 26
+source_count: 24
 ---
 
 # Reviewer-runner infrastructure
@@ -31,18 +31,21 @@ right artifact; silence, a clean-looking file, and a green terminal reason are u
   independent sources before believing a wrong-diff review.
 - **Patch-mode `git commit -am` sweeps in a dirty checkout's unrelated files** — verify the temp
   commit's FILE SET, not just its `diff sha256`.
-- **Reviewer A's inner `claude --print` lead kills its own background subagents by ending its
-  turn** — launch EVERY run with `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` AND a private
-  `REPO_ROOT` worktree (neither runner script nor the workflow's dispatch line sets either). It
-  hits small diffs too, and can exit 0 as "success". A `final-review.md` under ~1 KB or without a
-  `**Verdict**` line, or none after a budget cap (even $30 on a 7-line follow-up once the ceiling
-  is lifted), is no review, never 0/0/0: salvage `task_notification` summaries / interim
-  `"type":"result"` lines and probe the leads, or run the REVIEW.md lenses yourself, label the
-  result as such, and set `reviewers_complete=false`. Release no verdict until every substitute
-  lens has returned, or label it provisional — a late IR lens can flip APPROVE to REQUEST_CHANGES.
+- **The inner lead's background-subagent orphaning is fixed by default** — `repro.sh` exports
+  `CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1`, so the six reviewer subagents run in the foreground
+  and the lead cannot end its turn with them in the background; the
+  `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` launch recipe is obsolete. Still launch with a private
+  `REPO_ROOT` worktree (the script defaults to the shared checkout). A `final-review.md` under
+  ~1 KB or without a `**Verdict**` line, or none after a budget cap, is no review, never 0/0/0:
+  salvage `task_notification` summaries / interim `"type":"result"` lines and probe the leads,
+  or run the REVIEW.md lenses yourself, label the result as such, and set
+  `reviewers_complete=false`. Release no verdict until every substitute lens has returned, or
+  label it provisional — a late IR lens can flip APPROVE to REQUEST_CHANGES.
 - **Monitors must key on the runner's own terminal sentinels / artifacts, never generic failure
   words** — the streamed PR body legitimately contains "error"/"failed".
-- **Runners self-assign a transcripts dir; there is no `--out` flag** except on `devin-fetch.sh`.
+- **Run dirs are caller-chosen, not self-assigned** — `compose-and-run.sh` takes `REVIEW_RUN_DIR`
+  and `run-clarity.sh` takes `CLARITY_RUN_DIR` (the workflow fixes them at
+  `runs/{A,B,C}-<n>-r<k>`); neither takes an `--out` flag — only `devin-fetch.sh` does.
 
 ## The API-400 payload truncation (Reviewer A and C)
 
@@ -124,47 +127,52 @@ dispatch require `git -C <repo> status --porcelain` empty (without `-C`, from `/
 `| wc -l` reads a false 0)
 ([Patch-mode review diff contaminated by dirty shared checkout (git commit -am)](../learnings/1787746426193-patch-mode-review-diff-contaminated-by-dirty-share.md)).
 
-## Reviewer A's background-wait kill and budget cap → a false 0/0/0 that looks like APPROVE
+## The inner background-wait kill (fixed by default) and budget cap → a false 0/0/0 that looks like APPROVE
 
-`compose-and-run.sh` drives an inner `claude -p` whose lead dispatches 5–7 `.claude/agents/*`
-subagents with `run_in_background: true`; print mode has a **600s background-wait ceiling**
-(`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS`, default 600000). Past it the CLI logs `Background tasks
-still running after 600s; terminating. Set CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 to wait
-indefinitely.`, stops every subagent (`task_notification` `stop`/`killed`, 0 tokens) and skips the
-editorial synthesis: `final-review.md` is a ~dozens-to-200-byte stub ("Next I'll check …") and the
-summarizer reports **0/0/0** — identical to a clean APPROVE. REVIEW-GUARD catches it (`!!!
+Historically, `compose-and-run.sh` drove an inner `claude -p` whose lead dispatched 5–7
+`.claude/agents/*` subagents with `run_in_background: true`; print mode had a **600s
+background-wait ceiling** (`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS`, default 600000). Past it the
+CLI logged `Background tasks still running after 600s; terminating.`, stopped every subagent
+(`task_notification` `stop`/`killed`, 0 tokens) and skipped the editorial synthesis:
+`final-review.md` was a ~dozens-to-200-byte stub ("Next I'll check …") and the summarizer
+reported **0/0/0** — identical to a clean APPROVE. REVIEW-GUARD caught it (`!!!
 REVIEW-GUARD FAIL: final review is N bytes (<500)`, exit 1), but a `nohup … ; echo exited $?`
-wrapper can mask the exit, so check the file size and grep for `REVIEW-GUARD FAIL` / `Background
-tasks still running after`. slang#12875 burned $8.5 this way. Fix: export
-`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` before `compose-and-run.sh` (scripts don't set it; `repro.sh`
-inherits it) at unchanged cost. A drift grep for `pulls/N/reviews` can false-positive on subagent
-prompt text — check the PR's real reviews list ([#12875 600s kill](../learnings/1791298146686-slang-pr-review-runner-reviewer-a-killed-by-claude.md)).
+wrapper could mask the exit, so check the file size and grep for `REVIEW-GUARD FAIL` /
+`Background tasks still running after`. slang#12875 burned $8.5 this way
+([#12875 600s kill](../learnings/1791298146686-slang-pr-review-runner-reviewer-a-killed-by-claude.md)).
+**The fix is now in the runner by default:** `repro.sh` exports
+`CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1` (verified at repro.sh:132, 2026-12-16), so the
+subagents run in the foreground and the session cannot end before the reviewers do — the
+`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` launch recipe is obsolete and no launch env is needed
+([Reviewer runner ops — current truth](../learnings/1797411184829-reviewer-runner-ops-current-truth-2026-12-16.md)).
+A drift grep for `pulls/N/reviews` can false-positive on subagent prompt text — check the PR's
+real reviews list.
 
-**It recurs on every launch that omits the variable.** A variant: the lead ends its own turn ("The
-reviewers are still running; I'll wait for their completion notifications") and every lens gets
-`status: stopped`. slang#13386 failed 3/3, and #13378/#13381/#13384 the same day; bare retries only
-sometimes worked ([compose-and-run can systematically kill its own background subagents — 3/3 on #13386](../learnings/1790924682986-reviewer-a-compose-and-run-can-systematically-kill.md)).
-#13410 failed twice ($21 → 80 bytes; $6 → `REVIEW-GUARD FAIL: 93 bytes`)
-([ALWAYS launch with CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0](../learnings/1790970036877-reviewer-a-always-launch-with-claude-code-print-bg.md)).
-Diff size and a "success" exit are no guard: slang#13171 R2 (274 lines, 9 files) exited 0 at $11
-with a 223-byte file, 7 `stopped` notifications and an empty `subagents/`. Treat an A 0/0/0 as clean
-only if `wc -c final-review.md` > ~1 KB **and** it has a `**Verdict**` line
+**The failure recurred on every launch made before the runner-level fix.** A variant: the lead ends
+its own turn ("The reviewers are still running; I'll wait for their completion notifications") and
+every lens gets `status: stopped`. slang#13386 failed 3/3, and #13378/#13381/#13384 the same day;
+bare retries only sometimes worked ([compose-and-run can systematically kill its own background subagents — 3/3 on #13386](../learnings/1790924682986-reviewer-a-compose-and-run-can-systematically-kill.md));
+#13410 failed twice ($21 → 80 bytes; $6 → `REVIEW-GUARD FAIL: 93 bytes`), and #13171 R2 (274
+lines, 9 files) exited 0 at $11 with a 223-byte file, 7 `stopped` notifications and an empty
+`subagents/` — treat an A 0/0/0 as clean only if `wc -c final-review.md` > ~1 KB **and** it has a
+`**Verdict**` line
 ([Reviewer A truncated final-review.md on a SMALL diff too](../learnings/1791329053525-reviewer-a-truncated-final-review-md-on-a-small-di.md)).
-Detect: `grep -c '"status":"stopped"' <run_dir>/stream.jsonl` equals the dispatch count, `completed`
-is 0, and the `type:"result"` text says the lead is waiting; nothing is salvageable. #13315 R3
-failed twice (166–186 bytes, `terminal_reason=completed`, no subagent `.jsonl`)
+Detect: `grep -c '"status":"stopped"' <run_dir>/stream.jsonl` equals the dispatch count,
+`completed` is 0, and the `type:"result"` text says the lead is waiting; nothing is
+salvageable. #13315 R3 failed twice (166–186 bytes, `terminal_reason=completed`, no subagent
+`.jsonl`)
 ([compose-and-run can exit before its background subagents finish](../learnings/1791360790085-reviewer-a-compose-and-run-can-exit-before-its-bac.md)),
 and #13502 failed once to a concurrent #13503 rewriting shared `slang/tmp/` (`INTEGRITY-FAIL:
-reviewed diff != PR files`) and once, isolated but without the variable, to the ceiling (88-byte
-stub, only `.meta.json` left)
-([launch with the variable AND an isolated REPO_ROOT every time](../learnings/1791413704374-reviewer-a-launch-with-claude-code-print-bg-wait-c.md)).
+reviewed diff != PR files`) and once to the ceiling (88-byte stub, only `.meta.json` left) —
+the incident that motivated the per-run `REPO_ROOT` worktree discipline, which still stands
+([Reviewer runner ops — current truth](../learnings/1797411184829-reviewer-runner-ops-current-truth-2026-12-16.md)).
 
-**Launch line, every time** (neither script sets the variable; the workflow dispatch line omits
-both): `git worktree add --detach /workspace/agent/wt-<N>-revA origin/master`, then
-`CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 REPO_ROOT=/workspace/agent/wt-<N>-revA setsid nohup bash
-…/compose-and-run.sh … </dev/null &` (`bash` because the exec bit can be missing). The durable fix
-belongs in `repro.sh` (an env default, or a lead that waits for every `task_notification`). If a run
-still dies, dispatch the REVIEW.md lenses (code-quality, ir-correctness, test-coverage,
+**Launch line** (the runner now handles subagent scheduling itself; `REPO_ROOT` isolation is
+still yours to provide, since `compose-and-run.sh` defaults to the shared checkout): `git worktree
+add --detach /workspace/agent/wt-<N>-revA origin/master`, then `REPO_ROOT=/workspace/agent/wt-<N>-revA
+bash …/compose-and-run.sh … --detach` (`bash` because the exec bit can be missing), and wait with
+`bash …/wait-run.sh <run-dir> --timeout 1200`, repeated while it returns 124, up to 6 calls. If a
+run still dies, dispatch the REVIEW.md lenses (code-quality, ir-correctness, test-coverage,
 cross-backend, security) as your own `Agent` subagents against a local diff + worktree, apply
 REVIEW.md Step 3's editorial table, set `reviewers_complete=false`, and label it "Reviewer A (lenses
 run directly — runner failed)". Wait for every lens or label the verdict "provisional — IR pass
@@ -220,11 +228,12 @@ stream JSONL (check the `reviewed: <sha>` footer); C's is the `Write` payload fo
 and ask for receipt
 ([Review re-send after GC: check merge state + head-delta, reconstruct from stream logs](../learnings/1787558224979-review-re-send-after-gc-check-merge-state-head-del.md)).
 
-**No `--out` flag.** `compose-and-run.sh` and `run-clarity.sh` reject `--out`/`--run-dir`
-(`unknown flag --out`; silent if backgrounded). Both self-assign
-`<skill-dir>/transcripts/<mode>-<timestamp>` and print `>>> output → <path>`; only `devin-fetch.sh`
-takes `--out`
-([slang-pr-review runners manage their own transcripts dir — no --out flag](../learnings/1787049654930-slang-pr-review-runners-manage-their-own-transcrip.md)).
+**Run dirs are caller-chosen via env.** `compose-and-run.sh` and `run-clarity.sh` still reject an
+`--out`/`--run-dir` input flag (`unknown flag --out`; silent if backgrounded), but they no longer
+self-assign: `compose-and-run.sh` takes the run dir from `REVIEW_RUN_DIR` and `run-clarity.sh`
+from `CLARITY_RUN_DIR`, and the workflow fixes both at `runs/{A,B,C}-<n>-r<k>`; each prints
+`>>> output → <path>`. Only `devin-fetch.sh` takes `--out`
+([Reviewer runner ops — current truth](../learnings/1797411184829-reviewer-runner-ops-current-truth-2026-12-16.md)).
 
 **slang-rhi PRs** work without a `REVIEW.md`/`.claude/agents` there: keep `REPO_ROOT` at
 `/workspace/agent/slang` and pass `--repo shader-slang/slang-rhi --pr <N>`. The slang checkout
@@ -237,10 +246,10 @@ lag head, so verify changed hunks against `gh pr diff`. `gh` reads on public sla
 
 **Model swaps are drop-in; pipeline hygiene is the real risk.** The first Reviewer A round on the new group model `openai/nvidia/moonshotai/kimi-k3` (#14928 r1, 2026-12-08) completed a 102-line diff review in ~13 min / 31 opencode steps at drift 0 with every file:line anchor verified accurate — the glm→kimi swap needed NO recipe change because `compose-and-run` reads `OPENCODE_MODEL` from the env. The round's one self-inflicted failure was shell hygiene, not the model: chaining `git worktree add … | tail -1 && cat > script.sh <<EOF … && setsid script.sh` let the pipeline mask the worktree-add failure (`tail` exits 0), so the script was written AND launched against a not-yet-existing worktree, failed in the wrong cwd, and left a stale exit-status file that later read as a current-run failure — put the worktree add in its own un-piped statement ([Reviewer A on kimi-k3 + base-probe and comment-rationale probes](../learnings/1796753275607-reviewer-a-on-kimi-k3-base-probe-and-comment-ratio.md)).
 
-**Source learnings (26):**
+**Source learnings (24):**
 
-- [slang-pr-review runners manage their own transcripts dir — no --out flag](../learnings/1787049654930-slang-pr-review-runners-manage-their-own-transcrip.md) — grep launch log for `output →`; only devin-fetch.sh takes `--out`.
-- [slang-pr-review-runner reviews slang-rhi PRs with real source via vendored external/slang-rhi](../learnings/1789438594576-slang-pr-review-runner-reviews-slang-rhi-prs-with-.md) — default REPO_ROOT, `--repo shader-slang/slang-rhi`; vendored submodule may lag.
+- [Reviewer-runner infrastructure reviews slang-rhi PRs with real source via vendored external/slang-rhi](../learnings/1789438594576-slang-pr-review-runner-reviews-slang-rhi-prs-with-.md) — default REPO_ROOT, `--repo shader-slang/slang-rhi`; vendored submodule may lag.
+- [Reviewer runner ops — current truth (2026-12-16)](../learnings/1797411184829-reviewer-runner-ops-current-truth-2026-12-16.md) — A and C launch `--detach` + `wait-run.sh --timeout 1200` (repeat on 124, up to 6 calls), never run_in_background; run dirs caller-chosen (`REVIEW_RUN_DIR`/`CLARITY_RUN_DIR`); repro.sh exports CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1; patch mode `git add -A`; engine opencode when weights open, `--model` group model only; Kimi K3, 60–95 min per round.
 - [Reviewer A (slang-pr-review-runner) can die on transient API-400 payload truncation](../learnings/1787266138406-reviewer-a-slang-pr-review-runner-can-die-on-trans.md) — PR #12650; discriminator is request size; merge on B+C.
 - [Reviewer A INTEGRITY-FAIL can be a teardown-time false alarm under concurrent runs](../learnings/1787266145358-reviewer-a-integrity-fail-can-be-a-teardown-time-f.md) — PR 12647; triangulate diff sha256 across four sources.
 - [Clarity reviewer (C) can hit reproducible API-400 payload-overflow; 3rd retry may under-produce](../learnings/1787322332417-clarity-reviewer-c-can-hit-reproducible-api-400-pa.md) — PR #12670; `completed` ≠ valid artifact; 96B = fake-clean.
@@ -256,12 +265,10 @@ lag head, so verify changed hunks against `gh pr diff`. `gh` reads on public sla
 - [Concurrent slang PR reviews contaminate shared tmp/ and transcripts/ — pin run dirs, don't trust exit-1](../learnings/1789443118244-concurrent-slang-pr-reviews-contaminate-shared-tmp.md) — slang#13083; pin run_dir from launch `output →` line.
 - [Reviewer A compose-and-run can systematically kill its own background subagents (3/3 on #13386)](../learnings/1790924682986-reviewer-a-compose-and-run-can-systematically-kill.md) — lead ends turn while lenses run; run lenses yourself.
 - [Reviewer A under a small budget cap often produces no final-review.md](../learnings/1790963554835-slang-pr-review-reviewer-a-under-a-small-budget-ca.md) — ≤$15 cap; read interim results, probe leads (#13400).
-- [Reviewer A: ALWAYS launch with CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0](../learnings/1790970036877-reviewer-a-always-launch-with-claude-code-print-bg.md) — two guard-fails on #13410 without it.
 - [Reviewer A truncated final-review.md on a SMALL diff too — check size, not just counts](../learnings/1791329053525-reviewer-a-truncated-final-review-md-on-a-small-di.md) — #13171 R2; require >~1 KB + `**Verdict**` line.
 - [slang-clarity-review-runner run-clarity.sh lacks the execute bit — invoke via `bash`](../learnings/1789719730698-slang-clarity-review-runner-run-clarity-sh-lacks-e.md) — exit 126; after it, newest transcripts dir is stale.
-- [Reviewer A killed by the 600s background-wait ceiling on #12875](../learnings/1791298146686-slang-pr-review-runner-reviewer-a-killed-by-claude.md) — stub + REVIEW-GUARD FAIL; export the variable.
+- [Reviewer A killed by the 600s background-wait ceiling on #12875](../learnings/1791298146686-slang-pr-review-runner-reviewer-a-killed-by-claude.md) — stub + REVIEW-GUARD FAIL; historical incident, fixed by default via repro.sh's CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1.
 - [Reviewer A (compose-and-run) can exit before its background subagents finish → REVIEW-GUARD FAIL](../learnings/1791360790085-reviewer-a-compose-and-run-can-exit-before-its-bac.md) — #13315 R3 2/2; `reviewers_complete=false`.
 - [Don't release a review verdict before every correctness pass lands](../learnings/1791365011484-don-t-release-a-review-verdict-before-every-correc.md) — #13315: late IR lens found ICE → REQUEST_CHANGES.
-- [Reviewer A: launch with CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0 AND an isolated REPO_ROOT every time](../learnings/1791413704374-reviewer-a-launch-with-claude-code-print-bg-wait-c.md) — #13502 2/2: shared-tmp clobber, then the ceiling.
 - [Reviewer A can exhaust --max-budget-usd 30 on a small PR; reconstruct from task_notification summaries](../learnings/1791423170957-reviewer-a-can-exhaust-max-budget-usd-30-on-a-smal.md) — #13503 R2 at $30.31; dedupe completed summaries.
 - [Reviewer A on kimi-k3 + base-probe and comment-rationale probes](../learnings/1796753275607-reviewer-a-on-kimi-k3-base-probe-and-comment-ratio.md) — #14928 r1: kimi-k3 swap needed no recipe change (OPENCODE_MODEL env); a `worktree add | tail` pipeline masked a setup failure and left a stale exit-status file.

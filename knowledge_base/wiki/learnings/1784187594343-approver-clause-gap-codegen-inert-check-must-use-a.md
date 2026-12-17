@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Codegen-inert check must use a TRUE two-dot conten
 type: learning
 topic: review-approval
 source: learnings/1784187594343-approver-clause-gap-codegen-inert-check-must-use-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Codegen-inert check must use a TRUE two-dot content diff — a rebase makes gh-compare mask real codegen changes

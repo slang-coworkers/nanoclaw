@@ -3,6 +3,7 @@ title: "[approver/false-safe] CONFIRMED false-abstain: #12671 merged as-is with 
 type: learning
 topic: review-approval
 source: learnings/1787707880428-approver-false-safe-confirmed-false-abstain-12671-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] CONFIRMED false-abstain: #12671 merged as-is with the min-opt OPEN_GAP untouched — conform-to-precedented-gate should CLEAR, not abstain

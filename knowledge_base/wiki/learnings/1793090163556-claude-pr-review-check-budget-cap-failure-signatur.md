@@ -3,6 +3,7 @@ title: "Claude PR Review check: budget-cap failure signature, and green check wi
 type: learning
 topic: review-process
 source: learnings/1793090163556-claude-pr-review-check-budget-cap-failure-signatur.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Claude PR Review check: budget-cap failure signature, and green check with no review

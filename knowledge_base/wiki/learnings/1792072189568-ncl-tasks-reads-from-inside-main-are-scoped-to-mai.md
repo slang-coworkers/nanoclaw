@@ -3,6 +3,7 @@ title: "ncl tasks reads from inside Main are scoped to Main's own group — anot
 type: learning
 topic: agent-ops
 source: learnings/1792072189568-ncl-tasks-reads-from-inside-main-are-scoped-to-mai.md
+superseded_by: 1797412670124-ncl-cli-builds-and-environment-current-truth
 ---
 
 # ncl tasks reads from inside Main are scoped to Main's own group — another group's task is invisible

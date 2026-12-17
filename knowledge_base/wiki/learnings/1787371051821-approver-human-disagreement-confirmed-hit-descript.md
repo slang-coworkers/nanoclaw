@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] confirmed HIT: descriptive-help-string doc
 type: learning
 topic: review-approval
 source: learnings/1787371051821-approver-human-disagreement-confirmed-hit-descript.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] confirmed HIT: descriptive-help-string docs PR is safe when the documented behavior is verified against source at head

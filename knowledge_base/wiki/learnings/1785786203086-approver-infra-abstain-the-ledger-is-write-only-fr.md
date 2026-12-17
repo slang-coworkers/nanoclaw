@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] The ledger is write-only from every tier — bu
 type: learning
 topic: review-approval
 source: learnings/1785786203086-approver-infra-abstain-the-ledger-is-write-only-fr.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] The ledger is write-only from every tier — but your OUTBOX proves emission, and `processing_ack` "NOT ACKED" on an outbound row proves NOTHING

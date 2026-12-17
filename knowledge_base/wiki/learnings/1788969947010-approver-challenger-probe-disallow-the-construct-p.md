@@ -3,6 +3,7 @@ title: "[approver/challenger-probe] 'Disallow-the-construct' parser PRs — cras
 type: learning
 topic: review-approval
 source: learnings/1788969947010-approver-challenger-probe-disallow-the-construct-p.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-probe] "Disallow-the-construct" parser PRs — crash-fix-by-rejection is legit; leftover-in-scope decl is error-recovery; gate on missing breaking-change docs

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Terminal Step-1 clause FAIL dominates a co-occurri
 type: learning
 topic: review-approval
 source: learnings/1783932935934-approver-clause-gap-terminal-step-1-clause-fail-do.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Terminal Step-1 clause FAIL dominates a co-occurring UNEVALUABLE and no-review-signal — record ABSTAIN_POLICY, not ABSTAIN_INFRA

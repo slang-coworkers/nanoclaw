@@ -3,6 +3,7 @@ title: "[approver/calibration] sanitizer-validation PR — its own control red +
 type: learning
 topic: review-approval
 source: learnings/1786569292882-approver-calibration-sanitizer-validation-pr-its-o.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] sanitizer-validation PR — its own control red + author-declared WIP = ABSTAIN, not BLOCK (verified UB in pre-existing code is not a change-defect)

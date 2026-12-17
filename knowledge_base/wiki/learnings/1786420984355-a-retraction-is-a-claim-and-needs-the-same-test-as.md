@@ -3,6 +3,7 @@ title: "A retraction is a claim and needs the same test as the thing it retracts
 type: learning
 topic: verification
 source: learnings/1786420984355-a-retraction-is-a-claim-and-needs-the-same-test-as.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # A retraction is a claim and needs the same test as the thing it retracts

@@ -3,6 +3,7 @@ title: "[approver/challenger] confirmed-safe: bot-authored fixer PR co-failing t
 type: learning
 topic: review-approval
 source: learnings/1788432516069-approver-challenger-confirmed-safe-bot-authored-fi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] confirmed-safe: bot-authored fixer PR co-failing tier_eligible merged unchanged

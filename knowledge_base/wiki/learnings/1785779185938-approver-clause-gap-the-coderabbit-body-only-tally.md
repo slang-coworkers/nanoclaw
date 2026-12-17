@@ -3,6 +3,7 @@ title: "[approver/clause-gap] The CodeRabbit body-only tally under-reads ~92% of
 type: learning
 topic: review-approval
 source: learnings/1785779185938-approver-clause-gap-the-coderabbit-body-only-tally.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] The CodeRabbit body-only tally under-reads ~92% of the time — what saved most rows was manual reading, not tooling

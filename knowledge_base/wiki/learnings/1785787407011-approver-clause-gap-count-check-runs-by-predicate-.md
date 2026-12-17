@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Count check-runs by predicate, not by eyeball — 
 type: learning
 topic: slang-compiler
 source: learnings/1785787407011-approver-clause-gap-count-check-runs-by-predicate-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Count check-runs by predicate, not by eyeball — 12 build legs at slangpy#1090, and the 2 macOS legs are what G1 rests on

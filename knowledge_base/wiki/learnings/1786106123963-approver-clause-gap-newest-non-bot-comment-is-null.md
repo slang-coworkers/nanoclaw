@@ -3,6 +3,7 @@ title: "[approver/clause-gap] 'Newest non-bot comment is null' is collection-sco
 type: learning
 topic: review-approval
 source: learnings/1786106123963-approver-clause-gap-newest-non-bot-comment-is-null.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] "Newest non-bot comment is null" is collection-scoped: a PR holds human utterances in comments, reviews, AND reviewThreads — a maintainer who speaks only through reviews is invisible to a comments-only probe

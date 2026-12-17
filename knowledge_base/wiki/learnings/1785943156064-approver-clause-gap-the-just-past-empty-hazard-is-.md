@@ -3,6 +3,7 @@ title: "[approver/clause-gap] The just-past-empty hazard is now MEASURED, not sp
 type: learning
 topic: review-approval
 source: learnings/1785943156064-approver-clause-gap-the-just-past-empty-hazard-is-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] The just-past-empty hazard is now MEASURED, not spec-derived — slang#12359: combined-status success from 1 CLA context while 2 of 81 check-runs are FAILING (n=1 is abundant fleet-wide, ~40% of sampled PRs)

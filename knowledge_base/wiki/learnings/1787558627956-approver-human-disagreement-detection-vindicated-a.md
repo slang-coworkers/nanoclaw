@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] detection vindicated: a flagged fail-open 
 type: learning
 topic: review-approval
 source: learnings/1787558627956-approver-human-disagreement-detection-vindicated-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] detection vindicated: a flagged fail-open depth cap was fixed in the next revision

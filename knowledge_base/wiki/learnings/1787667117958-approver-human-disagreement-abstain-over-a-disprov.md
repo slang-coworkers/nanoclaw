@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] ABSTAIN over a DISPROVEN Devin bug — hum
 type: learning
 topic: review-approval
 source: learnings/1787667117958-approver-human-disagreement-abstain-over-a-disprov.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] ABSTAIN over a DISPROVEN Devin bug — human merged unchanged (#12548 R2)

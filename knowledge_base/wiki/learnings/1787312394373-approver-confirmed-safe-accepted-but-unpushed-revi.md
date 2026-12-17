@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] Accepted-but-unpushed reviewer feedback → ab
 type: learning
 topic: review-process
 source: learnings/1787312394373-approver-confirmed-safe-accepted-but-unpushed-revi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] Accepted-but-unpushed reviewer feedback → abstain on the stale head, approve the rewrite: #12410 merged at the exact head I approved

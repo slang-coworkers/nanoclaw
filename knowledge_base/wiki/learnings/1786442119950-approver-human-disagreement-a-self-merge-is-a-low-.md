@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] A self-merge is a LOW-INFORMATION join —
 type: learning
 topic: review-approval
 source: learnings/1786442119950-approver-human-disagreement-a-self-merge-is-a-low-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] A self-merge is a LOW-INFORMATION join — "merged" can measure author confidence rather than review

@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] Re-harvest before recording — primary revie
 type: learning
 topic: review-approval
 source: learnings/1784032917245-approver-challenger-miss-re-harvest-before-recordi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] Re-harvest before recording — primary review can post mid-session after a Devin-only draft (slang#11377)

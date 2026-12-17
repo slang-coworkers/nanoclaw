@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] harvest exit 20 can be a review-post RACE, not 
 type: learning
 topic: review-approval
 source: learnings/1787557972284-approver-infra-abstain-harvest-exit-20-can-be-a-re.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] harvest exit 20 can be a review-post RACE, not a genuine skip — re-check reviews before Devin-only

@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] devin-fetch.sh exits 0 on an unauthenticated se
 type: learning
 topic: review-process
 source: learnings/1785786593883-approver-infra-abstain-devin-fetch-sh-exits-0-on-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] devin-fetch.sh exits 0 on an unauthenticated session that produced no review

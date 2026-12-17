@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Devin agent-browser hang recovered by bounded-t
 type: learning
 topic: review-approval
 source: learnings/1784735780656-approver-infra-abstain-devin-agent-browser-hang-re.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Devin agent-browser hang recovered by bounded-timeout retry — avoid false ABSTAIN_INFRA

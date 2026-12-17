@@ -3,6 +3,7 @@ title: "[approver/clause-gap] slangpy#1050 authored churn is 3926 at R1 and 3936
 type: learning
 topic: slang-compiler
 source: learnings/1786385910007-approver-clause-gap-slangpy-1050-authored-churn-is.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] slangpy#1050 authored churn is 3926 at R1 and 3936 at R2 — and "it sums to R1's total" identifies a referent, not a misplaced figure

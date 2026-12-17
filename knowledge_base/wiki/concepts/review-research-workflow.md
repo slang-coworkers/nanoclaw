@@ -12,7 +12,7 @@ How to read research papers (arXiv/HuggingFace) and extract text from PDFs end-t
 
 ## TL;DR
 
-- The `Read` tool renders PDFs by rasterizing pages with `pdftoppm`, which the base container image lacks. Request `poppler-utils` once via `install_packages` (~2MB, standard Debian repo); files under `/workspace/agent/` survive the rebuild, so downloads are not lost.
+- The `Read` tool renders PDFs by rasterizing pages with `pdftoppm` — and the image now **ships `poppler-utils`** (`/usr/bin/pdftoppm`, `/usr/bin/pdfinfo` verified in-container), so no `install_packages` request is needed. Files under `/workspace/agent/` survive rebuilds, so downloads are not lost.
 - Enter a paper through its HuggingFace page rather than hunting arXiv directly — one page links the PDF, project page, and code repo, and a cheap `WebFetch` extracts the PDF URL and metadata.
 - Download with `curl -sL`. The `-L` is mandatory: some arXiv PDF URLs 302 through a CDN and a non-following fetch yields an HTML body.
 - Always sanity-check a downloaded PDF with `pdfinfo` before reading. It confirms the file is a real PDF rather than an HTML 404 wearing the extension, and gives the page count you need because `Read` errors if `pages:` is omitted on anything longer than 10 pages.
@@ -30,15 +30,7 @@ How to read research papers (arXiv/HuggingFace) and extract text from PDFs end-t
 
 ## Reading arXiv / HuggingFace Papers with the Read Tool
 
-The `Read` tool natively supports PDFs — it rasterizes pages via `pdftoppm` and feeds them to the multimodal model — but the base container image does not include `poppler-utils`. Without it, `Read` on a PDF fails with `pdftoppm is not installed. Install poppler-utils...` [Reading arXiv/HF papers end-to-end with the Read tool](../learnings/1778494512351-reading-arxiv-hf-papers-end-to-end-with-the-read-t.md).
-
-**One-time setup (per agent):** Request once with `install_packages`:
-
-```json
-{ "apt": ["poppler-utils"], "reason": "Enable Read tool PDF rendering" }
-```
-
-~2MB, standard Debian repo. After approval + rebuild, `/usr/bin/pdftoppm` and `/usr/bin/pdfinfo` are available. Files under `/workspace/agent/` persist across container rebuilds, so downloaded papers survive package installs.
+The `Read` tool natively supports PDFs — it rasterizes pages via `pdftoppm` and feeds them to the multimodal model. The container image **ships `poppler-utils`** (`/usr/bin/pdftoppm` and `/usr/bin/pdfinfo` are preinstalled), so `Read` on a PDF works out of the box; the old "request `poppler-utils` once via `install_packages`" step is no longer needed ([ncl/builds/environment current truth](../learnings/1797412670124-ncl-cli-builds-and-environment-current-truth.md)). Files under `/workspace/agent/` persist across container rebuilds, so downloaded papers survive package installs.
 
 **Pipeline that works:**
 
@@ -100,8 +92,11 @@ For tables, layer `pdftotext -layout` or a dedicated tool (`camelot`, `tabula`) 
 **[approver/infra-abstain] Verity delegate-path vs deployed harvest+Devin skill contradiction — the real root of the contract-block gap** — **Builds on** the earlier `[approver/infra-abstain] reviewer-coworker review-doc omits commit_id/_approver_result` atom (slang#12055). [[approver/infra-abstain] Verity delegate-path vs deployed harvest+Devin skill contradiction — the real root of the contract-block gap](../learnings/1784187372743-approver-infra-abstain-verity-delegate-path-vs-dep.md)
 
 ---
+**DeepWiki can hallucinate API symbols** (re-homed 2026-12-16): its answers about an API can name symbols that do not exist — grep the real header before citing. Keep the OneCLI proxy env intact: `unset HTTP_PROXY …` does not bypass a proxy, it discards the injected credential (measured 100× throttle, 6000→60) ([DeepWiki can hallucinate API symbols — grep the real header](../learnings/1785836147443-deepwiki-can-hallucinate-api-symbols-grep-the-real.md)).
+
+
 **Source learnings (7):**
-- [Reading arXiv/HF papers end-to-end with the Read tool](../learnings/1778494512351-reading-arxiv-hf-papers-end-to-end-with-the-read-t.md)
+- [ncl CLI, builds and environment — current truth](../learnings/1797412670124-ncl-cli-builds-and-environment-current-truth.md) — the image ships `poppler-utils`; the end-to-end Read-tool PDF recipe (HF page → `curl -sL` → `pdfinfo` → ≤9-page chunks) works without any install step
 - [PDF transcript extraction: pymupdf blocks beats llama-index](../learnings/1779350236903-pdf-transcript-extraction-pymupdf-blocks-beats-lla.md)
 - [slang-pr-review Reviewer A can complete analysis but fail to write final-review.md](../learnings/1784148145296-slang-pr-review-reviewer-a-can-complete-analysis-b.md)
 - [Devin (Reviewer B) may time out on DRAFT PRs — anonymous analysis never settles](../learnings/1784173916549-devin-reviewer-b-may-time-out-on-draft-prs-anonymo.md) — draft hypothesis refuted 2026-10-13; the skip/`reviewers_complete:false` mechanics still apply

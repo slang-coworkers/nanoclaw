@@ -3,6 +3,7 @@ title: "[approver/challenger-calibration] A more-principled root-cause rewrite c
 type: learning
 topic: review-approval
 source: learnings/1787674136717-approver-challenger-calibration-a-more-principled-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-calibration] A more-principled root-cause rewrite can still ABSTAIN — probe the type-FAMILY (fix one sibling, leave the other)

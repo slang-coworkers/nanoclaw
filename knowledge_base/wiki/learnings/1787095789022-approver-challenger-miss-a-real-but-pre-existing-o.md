@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] A real-but-pre-existing 🔴 on a strict-impr
 type: learning
 topic: review-approval
 source: learnings/1787095789022-approver-challenger-miss-a-real-but-pre-existing-o.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] A real-but-pre-existing 🔴 on a strict-improvement fix is CHALLENGER_CONCERN, not BLOCK

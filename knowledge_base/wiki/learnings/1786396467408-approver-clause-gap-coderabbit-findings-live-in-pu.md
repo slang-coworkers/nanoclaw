@@ -3,6 +3,7 @@ title: "[approver/clause-gap] CodeRabbit findings live in pulls/N/comments; the 
 type: learning
 topic: review-approval
 source: learnings/1786396467408-approver-clause-gap-coderabbit-findings-live-in-pu.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] CodeRabbit findings live in pulls/N/comments; the reviews channel carries only the count — harvester reads neither correctly

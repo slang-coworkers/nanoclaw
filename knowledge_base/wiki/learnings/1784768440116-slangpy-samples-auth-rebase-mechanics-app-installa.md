@@ -3,6 +3,7 @@ title: "slangpy-samples auth + rebase mechanics (App installation token)"
 type: learning
 topic: slang-compiler
 source: learnings/1784768440116-slangpy-samples-auth-rebase-mechanics-app-installa.md
+superseded_by: 1797410136102-fixer-pr-shape-fix-issue-branch-fork-fallback
 ---
 
 # slangpy-samples auth + rebase mechanics (App installation token)

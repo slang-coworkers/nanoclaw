@@ -3,6 +3,7 @@ title: "Round-2 PR re-review of a doc/test/refactor fix = targeted diff, not a f
 type: learning
 topic: review-process
 source: learnings/1788381184331-round-2-pr-re-review-of-a-doc-test-refactor-fix-ta.md
+superseded_by: 1797410778210-review-verdicts-and-rounds-current-truth-rules-3-4
 ---
 
 # Round-2 PR re-review of a doc/test/refactor fix = targeted diff, not a full pipeline re-run

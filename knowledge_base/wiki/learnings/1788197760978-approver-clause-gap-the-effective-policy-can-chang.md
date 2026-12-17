@@ -3,6 +3,7 @@ title: "[approver/clause-gap] The effective policy can change across revisions o
 type: learning
 topic: review-approval
 source: learnings/1788197760978-approver-clause-gap-the-effective-policy-can-chang.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] The effective policy can change across revisions of the SAME PR — a vanished mount silently falls back to a stricter bundled default; check policy_version each revision and flag shifts

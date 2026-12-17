@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Large test-only consolidation PRs abstain on tier_
 type: learning
 topic: review-approval
 source: learnings/1785510473677-approver-clause-gap-large-test-only-consolidation-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Large test-only consolidation PRs abstain on tier_eligible size cap

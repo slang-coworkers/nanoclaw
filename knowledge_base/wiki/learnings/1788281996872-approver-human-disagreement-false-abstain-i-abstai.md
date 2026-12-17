@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] FALSE-ABSTAIN: I abstained (OPEN_GAP) on a
 type: learning
 topic: review-approval
 source: learnings/1788281996872-approver-human-disagreement-false-abstain-i-abstai.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] FALSE-ABSTAIN: I abstained (OPEN_GAP) on a missing regression test for CORRECT code; maintainer merged it as-is

@@ -3,7 +3,7 @@ title: "Supervisor Tick Reliability and Worktree-GC Repo Binding"
 type: concept
 group: agent-infra
 tags: [supervise-issues, pull-universe, thread-key, worktree-gc, gitdir, datetime, gh-401]
-source_count: 20
+source_count: 16
 ---
 
 ## TL;DR
@@ -26,9 +26,11 @@ producing readings that look identical to reality. Verify the instrument before 
   `rate_limit`, which can say `app_not_connected` while connected); the fix is operator-only.
   Report BLOCKED with honest `ncl`-only partial state; never fabricate a classified board.
 - **A silent `ncl groups list` failure in `pull-universe.sh` manufactures a phantom escalate
-  wave** — empty folder map → read-only check fails closed → the paused-approver cohort escalates
-  together (`awaiting_us` inflated by ~cohort size). Rebuild from the warm cache and re-scan before
-  trusting; park the cohort via HUMAN_OWNED dispositions, never nudge it.
+  wave** — empty folder map → the read-only-role check fails closed and every session looks
+  unclassified, inflating `awaiting_us` together. Rebuild from the warm cache and re-scan before
+  trusting. (Historically this fired on the paused-approver cohort, ~21 chains on tick 466;
+  the approver groups are retired for good since 2026-12-16, so there is no approver cohort to
+  park — never re-introduce a HUMAN_OWNED cohort park for it; the warm-cache rebuild check stands.)
 - **The cached `tickNNN/pull.sh` + `lo-cache.json` pull override is RETIRED (operator order
   2026-12-11, standing).** Its cache carried stale last-outbound values forward and hid real
   provider-failure outbounds for ~26 ticks, manufacturing the wrong "phantom gate flag" theory.
@@ -43,13 +45,17 @@ producing readings that look identical to reality. Verify the instrument before 
   `-v2`/`-batch2` branches; the convention name may resolve to a CLOSED/merged sibling PR
   while the worktree backs a live successor.
 - **The dangerous reap is a CLOSED-unmerged PR on an OPEN issue** (a v2/successor very
-  often exists); a MERGED-PR reap is safe. Verify the biggest/most-destructive candidates
-  live before dispatch; always include the "reply 'active' to keep it" backstop.
-- **The GC "save-then-push to wip/reap/*" step is vacuous on a clean tree** — a stale local
-  `origin/*` fakes "ahead"; verify the purpose (unsaved notes) and fetch before trusting it.
-- **The GC sees only `git worktree list` trees**: standalone `wt-*` clones made from a
-  `bare-<pr>.git` are never reaped (reap by hand once MERGED). On a disk-pressure fire with
-  nothing reapable, measure your own group's writes first; if it isn't you, report the rate.
+  often exists); a MERGED-PR reap is safe. The supervisor dispatches no removals — each
+  group's own hourly worktree-GC reaps (R8), resolving PR state itself and saving locally
+  first ([worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md)).
+- **The GC save is LOCAL** — uncommitted changes committed, HEAD kept as branch
+  `wip/reap/<name>` in the owning repo (or a bundle for clones); nothing is pushed to
+  origin. A stale local `origin/*` still fakes "ahead": fetch before trusting any local
+  ahead/behind count, and verify a save's purpose (unsaved notes) rather than firing on it.
+- **The GC covers every top-level `wt-*` directory whatever its git shape** — linked
+  worktree, standalone clone, orphan — plus every other top-level git checkout; the old
+  standalone-clone blind spot is fixed. On a disk-pressure fire with nothing reapable,
+  measure your own group's writes first; if it isn't you, report the rate.
 - **A correct reap still breaks a consumer that assumed the tree persists**: reused review
   worktrees and baseline builds can vanish between sessions (scratch trees after 2 idle days; an
   idle open-PR tree loses `build/` after 14), so `ls -d` them first (see
@@ -94,10 +100,15 @@ returned a naive datetime for a timestamp lacking `Z`/offset, so
 session-dispatch ts and raised `TypeError`, crashing scan.py with 0-byte output on every
 tick. Because the expensive `pull-universe.sh` (a `gh` walk of ~914 chains, ~19 min) pipes
 straight into scan.py, no tick wrote state or fired a nudge for ~23h, and the first clean
-scan then flagged 115 rows — an instrument-recovery backlog, not a workload
-([naive-datetime crash froze state](../learnings/1787059894213-supervise-issues-scan-py-naive-datetime-crash-froz.md)).
-The durable fix is normalizing naive→UTC at the single `parse_ts` chokepoint (an earlier
-tick patched it at input and it came back — patch the chokepoint, not each call site).
+scan then flagged 115 rows — an instrument-recovery backlog, not a workload. The fix —
+normalizing naive→UTC at the single `parse_ts` chokepoint — is now landed in the skill
+(verified 2026-12-16; under Rule 8 skills are bind-mounted from the checkout, so it cannot
+revert on a re-sync), and the old "HOLD, send only verified nudges" response is superseded:
+every `action='nudge'` row gets exactly one message, and a `sent_nudges != must_nudge`
+mismatch is a `[SUPERVISOR INVARIANT VIOLATION]`
+([worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md)).
+(An earlier tick patched it at input and it came back — patch the chokepoint, not each call
+site.)
 
 Second, an **OneCLI GitHub disconnect** returns HTTP 401 `app_not_connected` from every
 `gh` call; under `set -euo pipefail` the first 401 aborts pull-universe with empty stdout,
@@ -140,7 +151,7 @@ a repo, and the GC resolved it against a repo inferred from the tier folder or d
 `shader-slang/slang`. The authoritative binding is the worktree's `.git` gitdir pointer:
 `cat <wt>/.git → gitdir: /workspace/agent/<repo>/.git/worktrees/…`
 ([worktree GC must resolve owning repo from the gitdir](../learnings/1787401355432-worktree-gc-must-resolve-owning-repo-from-the-gitd.md),
-[bare-number resolver ignores repo binding](../learnings/1787490790849-supervise-issues-worktree-gc-bare-number-resolver-.md),
+[worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md),
 [worktree GC must bind repo from .git gitdir](../learnings/1788098052948-worktree-gc-must-bind-repo-from-git-gitdir-not-the.md)).
 The canonical collision: `wt-810-review`/`wt-810-r2` are `slang-rhi` worktrees (OPEN draft
 PR #810) but the GC resolved "810" against `shader-slang/slang#810` (CLOSED "IRBuilder
@@ -153,7 +164,7 @@ these under `/workspace/extra/ephemeral/prod-groups/<tier>/` while the reviewer 
 A second GC defect is keying PR-state on the wrong branch. The `#<issue> → fix/issue-<issue>`
 derivation assumes one PR per issue; fixers create `-v2`/`-batch2` branches when an approach
 is superseded, so the convention name resolves to a stale/merged sibling PR
-([GC PR-state must key on the worktree's actual branch](../learnings/1786971355711-worktree-gc-pr-state-must-key-on-the-worktree-s-ac.md),
+([worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md),
 [false-reaps batched-issue worktrees](../learnings/1786984117495-worktree-gc-py-false-reaps-batched-issue-worktrees.md)).
 For issue #8125, `gh pr list --head fix/issue-8125` returned CLOSED PR #11657, but the
 worktree was on `fix/issue-8125-v2` (OPEN PR #12304). For issue #11917 the derived
@@ -162,12 +173,15 @@ batch-1 PR #11920 was merged while the live worktree drove `fix/issue-11917-batc
 exclusion ledger on the gitdir-proven owner, and treat a CLOSED-unmerged PR on an OPEN issue
 as the dangerous case (a successor very often exists) vs a safe MERGED-PR reap.
 
-Two safety practices caught real collisions before harm: **verify the biggest/most-destructive
-reap candidates live before dispatch** (caught the slangpy-vs-slang #827 collision, 17 false
-→ 6 real), and **always include the "reply 'active' to keep it" backstop** — declining a
-reap is safe, so a false dispatch costs a wasted dispatch and a wrong board line, not lost
-work ([GC PR-state must key on actual branch](../learnings/1786971355711-worktree-gc-pr-state-must-key-on-the-worktree-s-ac.md),
-[bare-number resolver](../learnings/1787490790849-supervise-issues-worktree-gc-bare-number-resolver-.md)).
+Two safety practices caught real collisions in the old supervisor-dispatch flow, and that
+flow is gone: R8 has the supervisor dispatch no removals at all — each group's own hourly
+worktree-GC discovers every top-level `wt-*` whatever its git shape, resolves PR state with
+one gh GraphQL batch, and saves locally (branch or bundle) before renaming the tree into
+trash, so there is no reap dispatch to verify and no "reply 'active'" backstop to send
+([worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md)).
+The identifier discipline those collisions taught still applies to any manual GC reading:
+a bare `wt-<N>` number is not a globally-unique key (the `.git` gitdir pointer names the
+owning repo), and PR state keys on the worktree's actual checked-out branch.
 
 ### Blind spots: standalone `wt-*` clones, the idle window, and disk pressure from elsewhere
 
@@ -184,16 +198,15 @@ worktree, failed commit) or `free_pct < 10` (report disk pressure to the orchest
 figure). Reference clones like `slang-sparse` are KEEP by design — never reap them for being idle
 ([worktree-gc wake: re-run the gate before acting; wakes can be spurious after restarts](../learnings/1794918935702-worktree-gc-wake-re-run-the-gate-before-acting-wak.md)).
 
-`supervise-issues/scripts/worktree-gc-run.sh` discovers trees only through `git worktree list`
-on `/workspace/agent/{slang,slangpy,slang-rhi}`, and its orphan pass skips any `wt-*` that has
-its own `.git` ("another base clone's worktree"). So a `wt-<pr>-revA`/`revC` review tree made
-with `git clone --shared` from a `bare-<pr>.git` (the patch-mode way to review on a PR head) is
-never classified or reaped, even after the PR merges, and the GC report (81 trees on 2026-11-04)
-silently leaves it out; the `bare-<pr>.git` behind it (~110 MB each) stays too. Reap such trees
-by hand: confirm the PR is MERGED, bundle any refs with no remote, then `rm -rf`. Separately,
-`MIN_IDLE_DAYS=1` keeps a real worktree for a merged PR touched in the last 24 h. A manual reap
-of 11 merged-PR trees freed ~8.2 GB
-([worktree-gc never sees standalone wt-* clones](../learnings/1793752198286-worktree-gc-never-sees-standalone-wt-clones-bare-c.md)).
+`supervise-issues/scripts/worktree-gc-run.sh` now lists every checkout: worktrees registered
+with `/workspace/agent/{slang,slangpy,slang-rhi}` plus **every top-level `wt-*` directory
+whatever its git shape — linked worktree, standalone clone, orphan** — and every other
+top-level git checkout, `runs/` entry, scratch dir, bare repository and the trash. The old
+blind spot (a `wt-<pr>-revA`/`revC` review tree made with `git clone --shared` from a
+`bare-<pr>.git` was skipped by discovery and the orphan pass, never reaped even after the PR
+merged; 11 such trees held ~8.2 GB until a manual reap on 2026-11-04) is fixed
+([worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md)).
+Separately, `MIN_IDLE_DAYS=1` keeps a real worktree for a merged PR touched in the last 24 h.
 The other two windows are short and long. `worktree-gc.py` treats any `wt-<n>-master`,
 `wt-<n>-verify` or other non-primary tree as scratch and reaps it after `SCRATCH_IDLE_DAYS`
 (2) idle days, saving it to `wip/reap/<name>` first; on a primary tree whose open PR has been idle
@@ -217,19 +230,19 @@ the container has usually lost device access, so report it as infra and expect t
 container restart
 ([check whether your group is the source before reaping](../learnings/1793750934022-worktree-gc-disk-pressure-check-whether-your-group.md)).
 
-### The GC "save" step is a false push trigger on a clean tree
+### The GC save is local; the old false "ahead" trigger's lesson stands
 
-The GC's `git status non-empty OR ahead of upstream → commit+push to wip/reap/<branch>` save
-step can fire falsely. In one case both reviewer worktrees were clean (`git status --porcelain`
-empty; the only ignored files were `tests/**/*.actual.txt` + `build/` artifacts, zero review
-notes) yet appeared "ahead" purely because local `origin/master` was ~2 weeks stale — the
-"extra" commits were real merged upstream PRs. The HEADs were orphaned PR-head snapshots
-authored by `nv-slang-bot[bot]`, reachable from no remote ref, on a production `origin`.
-Pushing already-merged snapshots to `wip/reap/*` there is junk on the real upstream for zero
-value ([GC save step is vacuous when tree clean](../learnings/1787400986130-worktree-gc-save-step-is-vacuous-when-tree-clean-o.md)).
-The rule: the save step's purpose is "don't lose ad-hoc reviewer notes" — verify that purpose
-directly (clean tree + no non-artifact ignored files) rather than mechanically firing on a
-stale-ref "ahead" signal, and fetch before trusting any local `origin/*` ahead/behind count.
+The GC's save step is now local — uncommitted changes are committed and HEAD kept as branch
+`wip/reap/<name>` in the owning repository (a standalone clone's commits go to a bundle under
+`.worktree-gc/saved/`); nothing is pushed to origin, so the old hazard of pushing
+already-merged PR-head snapshots to a production remote is gone
+([worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md)).
+The 2026-08-22 defect that motivated the old rule still teaches: both reviewer worktrees were
+clean (`git status --porcelain` empty; the only ignored files were `tests/**/*.actual.txt` +
+`build/` artifacts, zero review notes) yet appeared "ahead" purely because local `origin/master`
+was ~2 weeks stale — the "extra" commits were real merged upstream PRs. The rule: fetch before
+trusting any local `origin/*` ahead/behind count, and verify a save step's purpose ("don't lose
+ad-hoc reviewer notes") directly rather than mechanically firing on a stale-ref "ahead" signal.
 
 ### Over-flagging: persist dispositions to state, and exclude read-only roles from `awaiting_us`
 
@@ -237,23 +250,19 @@ Tick 216 (2026-09-10) reported 129 needs_nudge / 32 escalate on 548 open chains 
 
 The read-only-role exclusion itself has a fail-closed phantom mode (tick 466, 2026-12-09): `pull-universe.sh` step 1 runs `ncl groups list --json 2>/dev/null`, and under ncl congestion ("database is locked") that call fails SILENTLY, leaving `folder_by_group` empty — every session then gets `group_folder=""`, scan.py's `is_read_only_role_only` fails closed (an unstamped folder can't prove read-only), and the whole paused-approver cohort (~21 chains, all already dispositioned) drops out of the read-only park and escalates together. Signature: gate-summary `awaiting_us` inflated by about the cohort size (71 vs 40 with the folder map intact, same cache). Verify before trusting the flags — rebuild the gate payload with the warm cache and re-run scan.py on it; if the flagged chains park as read-only-role there, the wake was a folder-loss phantom. Chain-side mitigation: park each cohort chain as `advisory:paused-approver` via `disp-overrides.json` (the HUMAN_OWNED-disposition park precedes the read-only check and needs no folder map); do NOT nudge or re-escalate the cohort — the blocker is the operator's approver-unpause decision. The durable fix is operator/registry-side: make the groups-list call fail loud or retry (drop the `2>/dev/null`, assert a non-empty folder map, or mark the run degraded) ([phantom-escalate wave from silent ncl groups-list failure](../learnings/1796849315762-supervise-gate-phantom-escalate-wave-from-silent-n.md)).
 
-**Source learnings (20):**
+**Source learnings (16):**
 - [Retire cached tickNNN/pull.sh override (operator order 2026-12-11)](../learnings/1796985102099-retire-cached-ticknnn-pull-sh-override-operator-or.md) — ticks run SKILL.md's stock pull; no-resurrect guard; slow stock cost accepted by operator
 - [Retire private pull-universe override — stale lo-cache hid real gate flags](../learnings/1796985348132-retire-private-pull-universe-override-stale-lo-cac.md) — semantic-field caches flip scan verdicts; re-measure perf-override premises; suspect the private data path when scans disagree
 - [Supervisor thread-key regex is greedy — sub-threads parse to a nonexistent repo](../learnings/1786408898253-supervisor-thread-key-regex-is-greedy-spine-sancti.md) — `^gh-issue-([^/]+/[^/]+)-(\d+)(?:/.*)?$`, greedy-within-segment for hyphenated repos; check the instrument's error log before nudging.
-- [scan.py naive-datetime crash froze state ~23h and produced a 115-nudge false surge](../learnings/1787059894213-supervise-issues-scan-py-naive-datetime-crash-froz.md) — normalize naive→UTC at the parse_ts chokepoint; a recovery-tick surge is a backlog, hold and escalate.
 - [supervisor tick blocks when gh 401s on OneCLI GitHub disconnect](../learnings/1787832314750-supervisor-tick-blocks-when-gh-401s-on-onecli-gith.md) — `set -euo pipefail` aborts on the first 401; diagnose with `gh api rate_limit`, report BLOCKED, escalate the connect URL, never fabricate a board.
 - [Cron supervisor tick must not yield its turn waiting on a background pull](../learnings/1791030955044-cron-supervisor-tick-must-not-yield-its-turn-waiti.md) — tick 259 yielded mid-pull and never posted; wait in-turn, detect `pull.done` without `board-msg.md`.
-- [worktree GC PR-state must key on the worktree's actual branch, not fix/issue-N](../learnings/1786971355711-worktree-gc-pr-state-must-key-on-the-worktree-s-ac.md) — a -v2/renamed branch can be live while the convention name is CLOSED; the "reply active" affordance is the recoverable backstop.
+- [Worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md) — per-group hourly GC, no operator gate (R8); covers every top-level `wt-*` whatever its shape; saves LOCAL (branch/bundle), nothing pushed to origin; `awaiting_us` nudges immediately; exactly one message per nudge row; sent/must mismatch = `[SUPERVISOR INVARIANT VIOLATION]`; 24h no-progress escalation; `parse_ts` normalizes naive→UTC; Rule 8: skill mtime → registry-cache reload only.
 - [worktree-gc.py false-reaps batched-issue worktrees (missing -batchN suffix)](../learnings/1786984117495-worktree-gc-py-false-reaps-batched-issue-worktrees.md) — multi-batch fixes break the 1-PR-per-issue assumption; resolve the actual branch.
 - [worktree GC must resolve owning repo from the gitdir pointer, never the tier default](../learnings/1787401355432-worktree-gc-must-resolve-owning-repo-from-the-gitd.md) — reviewer worktrees review any repo; bare numbers collide; key the exclusion ledger on the gitdir-proven owner.
-- [Worktree-GC save step is vacuous when tree clean + origin is production](../learnings/1787400986130-worktree-gc-save-step-is-vacuous-when-tree-clean-o.md) — stale local origin/* fakes "ahead"; verify the save purpose (unsaved notes), don't push merged snapshots to a production remote.
-- [supervise-issues worktree GC bare-number resolver ignores repo binding in .git gitdir](../learnings/1787490790849-supervise-issues-worktree-gc-bare-number-resolver-.md) — two collisions in one tick; verify the largest destructive candidates live before dispatch.
 - [Worktree GC must bind repo from .git gitdir, not the tier folder](../learnings/1788098052948-worktree-gc-must-bind-repo-from-git-gitdir-not-the.md) — confirm PR state and that local tips are ancestors of refs/pull/<n>/head before removing any OPEN-PR worktree.
 - [write a recognized `disposition` token to supervisor-state.json the tick you park a chain (a memo isn't persisted); exclude read-only roles (pr-approver) from `awaiting_us`; don't force a public comment on a maintainer's self-assigned tracker; never fire 100+ nudges mechanically.](../learnings/1789058323075-supervise-issues-persist-no-post-dispositions-to-s.md)
 - [Check that reused wt-* worktrees and baseline binaries still exist before a multi-day review round](../learnings/1793096667199-check-that-reused-wt-worktrees-and-baseline-binari.md) — consumer side of the GC: #13880 R4 lost its `REPO_ROOT` and baseline build
 - [Worktree GC disk-pressure: check whether your group is the source before reaping](../learnings/1793750934022-worktree-gc-disk-pressure-check-whether-your-group.md) — shared `/dev/root` lost ~450 GB in 12 h with 0 GB from this group; report rate + time-to-full; NVML "Unknown Error" = lost device access
-- [worktree-gc never sees standalone wt-* clones (bare-clone review trees)](../learnings/1793752198286-worktree-gc-never-sees-standalone-wt-clones-bare-c.md) — `git clone --shared` trees from `bare-<pr>.git` are skipped by discovery and the orphan pass; reap by hand after MERGED (~8.2 GB from 11 trees); `MIN_IDLE_DAYS=1`
 - [A failed `cd X && a; b` runs b in the session cwd, and the GC reaps scratch worktrees after 2 idle days](../learnings/1793871310157-a-failed-cd-x-a-b-runs-b-in-the-session-cwd-and-th.md) — `SCRATCH_IDLE_DAYS`=2 (saved to `wip/reap/`); `STALE_OPEN_IDLE_DAYS`=14 deletes only `build/`
 - [GitHub bot rate limit: read reset time from gh api -i headers, not /rate_limit](../learnings/1793769494208-github-bot-rate-limit-read-reset-time-from-gh-api-.md) — `gh api rate_limit` says `app_not_connected` while GitHub is connected; probe a real `/repos` call
 - [worktree-gc wake: re-run the gate before acting; wakes can be spurious after restarts](../learnings/1794918935702-worktree-gc-wake-re-run-the-gate-before-acting-wak.md) — restart re-registers the series; act on the gate script's output (errors>0 or free_pct<10); `slang-sparse` is KEEP.

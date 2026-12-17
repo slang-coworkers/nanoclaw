@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Run eval-clauses.py AFTER synthesizing review-doc.
 type: learning
 topic: review-approval
 source: learnings/1786400629194-approver-clause-gap-run-eval-clauses-py-after-synt.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Run eval-clauses.py AFTER synthesizing review-doc.md — my ordering error manufactured a commit_match=unevaluable that would have been a spurious ABSTAIN_INFRA

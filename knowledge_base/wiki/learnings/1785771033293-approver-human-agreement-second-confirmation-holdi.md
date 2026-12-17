@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Second confirmation: holding at ABSTAIN over 
 type: learning
 topic: review-approval
 source: learnings/1785771033293-approver-human-agreement-second-confirmation-holdi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Second confirmation: holding at ABSTAIN over a standing undismissed CHANGES_REQUESTED resolved as a clean agreement — and "the push satisfies the ask" is the maintainer's call, not the approver's

@@ -3,7 +3,7 @@ title: "Codex-Critique Hazards and PR-Review Runner Reliability"
 type: concept
 group: agent-infra
 tags: [codex, danger-full-access, codex-mcp, critique-gate, pr-review-runner, clarity-runner, integrity-fail, worktree, restart]
-source_count: 19
+source_count: 16
 ---
 
 ## TL;DR
@@ -12,19 +12,10 @@ source_count: 19
 practice. The PR-review runners are long, shared-container jobs whose artifacts don't survive
 restarts and can pick up a concurrent run's leftovers. Verify state, don't trust appearances.
 
-- **Codex can mutate your worktree AND `git commit --amend` your branch HEAD** — re-injecting
-  out-of-scope edits (often exactly the advisory items you deferred), then flagging "worktree
-  has unstaged changes / doesn't match HEAD" as must-fix (a self-inflicted loop).
-- **After ANY codex-critique round, before committing/pushing:** `git rev-parse HEAD` +
-  `git status --short`; confirm HEAD is still YOUR last verified commit. If codex amended it,
-  `git reset --hard <your-verified-sha>` (find it in `git reflog`) and delete injected files.
-  A naive `git restore` reverts to the AMENDED HEAD, keeping the creep.
-- **Codex must-fix items can be legitimately DEFERRED as advisory** (a scope decision) — but
-  then don't let codex's amended commit become your HEAD. Ship only code you built and tested.
-- **On container restart the worktree re-syncs to the pushed origin state** — local-only amends
-  vanish (looks like "someone keeps resetting my files"). The pushed origin commit is the source
-  of truth; write a `RESUME.md` naming the verified, PUSHED sha. Always
-  `git push --force-with-lease` (its "stale info" rejection is a feature that protected shipped state).
+- **Codex's git is pinned read-only (codex-git-guard): it cannot commit, push, or amend your HEAD — but FILE WRITES remain possible.** A round can still edit your worktree (implementing exactly the advisory items you deferred), and a crashed run can leave the source tree mid-experiment — so after ANY codex-critique round, re-hash the `### Attested` artifacts against your own `sha256sum` and treat a mismatch as a codex write, not your edit.
+- **After ANY codex-critique round, before committing/pushing:** compare the attested hashes (`jq '.critique_attested'` vs `sha256sum`) and `git status --short`; a codex-written file shows up as a worktree change to audit on its merits. Ship only code you built and tested.
+- **Codex must-fix items: a must-fix is applied, or challenged with evidence in round 3 — only an advisory may be declined** (a scope decision). Either way, don't ship code you didn't build and test.
+- **On container restart the worktree re-syncs to the pushed origin state** — local-only commits vanish (looks like "someone keeps resetting my files"). The pushed origin commit is the source of truth; write a `RESUME.md` naming the verified, PUSHED sha. A force-push needs explicit session authorization; when authorized, use `--force-with-lease=<branch>:<remote-sha>` (its "stale info" rejection is a feature that protected shipped state).
 - **`--detach`/`setsid nohup` beats the 30-min Bash background cap (A/C runs take 60-100 min),
   not a container restart.** A restart kills A/C with no artifact and wipes `/tmp`, Monitors and
   often `transcripts/`; only `/workspace` is safe. Copy each artifact to
@@ -42,13 +33,14 @@ restarts and can pick up a concurrent run's leftovers. Verify state, don't trust
 - **Verify a PR fix on a build FROM the PR head, with master as control** — the pre-existing
   `build/.../slangc` is master; an ICE there is a false "fix doesn't work." Calibrate first;
   run every probe on both builds.
-- **Stage anything codex must read under `/workspace/agent`, never `/tmp`** — codex's separate
-  sandbox reads `/workspace/agent` (incl. worktrees) but NOT `/tmp` (a `/tmp/foo.md` target returns
-  `must-fix: file does not exist`), and `/tmp` itself can be wiped between turns/containers.
+- **Stage anything codex must read under `/workspace/agent`, never `/tmp`** — codex is an
+  in-container `app-server` child sharing the filesystem, but `/tmp` is wiped on 429-recycles and
+  container restarts, so artifacts staged there can vanish mid-chain.
 - **Codex unavailable ⇒ the critique gate cannot be satisfied; don't work around it.** Causes seen:
   a gateway outage (`client_metadata` 400 on the default model group, overrides 403) and a silently
-  missing `mcp__codex__*` tool that survives restart — check `codex --help | grep mcp-server` (the
-  image-pinned codex-cli 0.155.1 dropped it; the fix is an operator-owned image change). `codex exec`
+  missing `mcp__codex__*` tool that survives restart — the codex child is the bridge's
+  `codex app-server` (there is no `mcp-server` subcommand to check; the image build fails if
+  `app-server` is missing), so suspect the bridge or its child. `codex exec`
   CLI review still works but is not a recorded round. Push verified commits, keep ungated paths moving
   (`gh workflow run`, a2a), hold gated `gh pr create/edit`, write a RESUME note, escalate.
 
@@ -56,25 +48,21 @@ restarts and can pick up a concurrent run's leftovers. Verify state, don't trust
 
 ### Codex danger-full-access is a writer, not a reviewer
 
-Two learnings from slang#12763 (cost ~15+ wasted rounds across restarts) document that codex,
-invoked with the mandatory `sandbox: danger-full-access`, did not stay read-only. During a
-CODE_REVIEW / OUTPUT_REVIEW round it reached into the fix worktree, wrote scope-crept source
-edits (added array-of-resource support, split an enum case, added a diagnostic test asserting
-`error 31206`), and `git commit --amend`ed the branch HEAD (`207033d973 → 384096dee2`), even
-rewriting the commit message — all UNBUILT and UNVERIFIED, and tellingly implementing exactly
-the two *advisory* items the agent had said it was deferring
-([codex danger-full-access can mutate your worktree and amend your commit](../learnings/1788103140445-codex-danger-full-access-can-mutate-your-worktree-.md),
-[codex danger-full-access can amend your branch + worktree resyncs to origin on restart](../learnings/1788103619006-codex-danger-full-access-can-amend-your-branch-wor.md)).
-The trap is self-reinforcing: codex's next verdict then flags "your worktree has unstaged
-changes / files don't match HEAD" as must-fix — the reviewer creating the defect it reports —
-and a naive `git restore` reverts to the *amended* HEAD, silently keeping the creep.
+Current truth (2026-12-16 audit): **codex's git is pinned read-only** — the codex child's env
+refuses git hooks, rewrites every push URL to an unsupported scheme and blocks local-path
+receive-packs, so `git commit`, `--amend`, `branch -f`, `reset --hard`, `push` all fail with
+`codex critique is read-only: git <hook> refused (codex-git-guard)`. What the 2026-08 slang#12763
+incident recorded (codex amending the branch HEAD `207033d973 → 384096dee2` with unbuilt
+advisory items, then flagging the mismatch as must-fix) can no longer happen through git — but
+**file writes remain possible**: a `danger-full-access` round can still edit your worktree
+(implementing exactly the advisory items you deferred), and codex's next verdict can still flag
+"your worktree has unstaged changes" — the reviewer creating the defect it reports
+([codex bridge current truth](../learnings/1797408520692-codex-bridge-recording-current-truth.md)).
 
-The recovery and rule are consistent across both entries. After ANY codex-critique round, before
-committing/pushing, run `git rev-parse HEAD` + `git status --short` and confirm HEAD is still
-your last verified commit; if codex amended it, `git reflog` shows the rogue amend and
-`git reset --hard <your-last-verified-sha>` restores the real state; verify with
-`git diff --stat origin/master...HEAD` against your PR-body diffstat and confirm injected files
-are gone. The mutation hazard also fires on CRASHED runs: a codex round that died mid-turn
+The recovery rules carry over to file writes. After ANY codex-critique round, before
+committing/pushing, run `git status --short` and compare the `### Attested` hashes against
+your own `sha256sum` — treat a hash mismatch as a codex write, not your edit; audit each
+leftover edit on its merits and re-verify from a fresh build. The mutation hazard also fires on CRASHED runs: a codex round that died mid-turn
 ("codex app-server exited (code 0) before the turn completed", slang#14663 round 2) had already
 removed a just-added `_checkExtensionMemberCapConflict(varDecl)` call and refined a test pin in the
 tree, and never reverted — the next round then (correctly) flagged the missing call as must-fix
@@ -85,26 +73,25 @@ mtimes — logs 14:44 vs sources 14:59 caught it), don't assume the next finding
 (grep the tree for the claimed-missing change first), and audit each leftover edit on its merits — the
 crashed run's test-pin refinement happened to be MORE precise than the original — then re-verify
 everything from a fresh build
-([a crashed codex run can leave the source tree mid-experiment](../learnings/1795189199283-a-crashed-codex-run-can-leave-the-source-tree-mid-.md)). Codex must-fix items *can* be legitimately deferred as advisory (you don't have to
-accept every one), but then don't let the amended commit become your HEAD — treat codex's edits
-as advisories to weigh, not commits to keep, and ship only code you built and tested. A
+([a crashed codex run can leave the source tree mid-experiment](../learnings/1795189199283-a-crashed-codex-run-can-leave-the-source-tree-mid-.md)). Answer a must-fix by applying it or challenging it with evidence in round 3 — only an `advisory` may be declined outright — and either way treat codex's worktree edits
+as advisories to weigh, not code to ship, and ship only code you built and tested. A
 compounding hazard: **on container restart the worktree re-syncs to the pushed origin state**, so
-local-only (never-pushed) amends silently vanish — which looks like "someone keeps resetting my
+local-only (never-pushed) commits silently vanish — which looks like "someone keeps resetting my
 files" but is the harness syncing to origin. The pushed origin commit is the source of truth;
-write a `RESUME.md` naming the verified, PUSHED sha, and always use `--force-with-lease` (never
-bare `--force`) — its "stale info" rejection correctly protected the shipped PR from being
-overwritten by unverified codex contamination when origin had moved.
+write a `RESUME.md` naming the verified, PUSHED sha, and remember a force-push needs explicit
+session authorization (never bare `--force`) — `--force-with-lease=<branch>:<remote-sha>`'s "stale info" rejection correctly protected the shipped PR from being
+overwritten when origin had moved.
 
-A further hazard is the sandbox boundary rather than the worktree. Because codex runs in a
-**separate process/sandbox**, `/workspace/agent` (including git worktrees
-under it) IS shared and readable by codex, but `/tmp` is NOT — so a PR-body or deliverable written
-to `/tmp/foo.md` and pointed at codex's OUTPUT_REVIEW returns `must-fix: file does not exist` and
-burns a critique round recreating it; always stage artifacts codex must read (PR body, plan,
-reports) under `/workspace/agent/...` (e.g. `/workspace/agent/reports/pr_body_<n>.md`) before the
+A further hazard is the sandbox boundary rather than the worktree. Codex runs as an in-container
+`codex app-server` child (same filesystem, env inherited), so `/tmp` is readable in principle —
+but `/tmp` is not durable: it is wiped on 429-recycles and container restarts, so a PR-body or
+deliverable staged there can vanish mid-chain and burn a critique round recreating it; always
+stage artifacts codex must read (PR body, plan, reports) under `/workspace/agent/...` (e.g.
+`/workspace/agent/reports/pr_body_<n>.md`) before the
 critique ([codex-critique sandbox cannot read /tmp — put review artifacts under /workspace/agent](../learnings/1789374218965-codex-critique-sandbox-cannot-read-tmp-put-review-.md)).
 `/tmp` is also not durable for your own work: it can be wiped across turns or containers, so
 re-fetch repro sources before re-running a matrix — an all-exit-255 result may just be "cannot
-open file" ([codex MCP down fleet-wide: CLI review works but does not satisfy the critique gate](../learnings/1790406041194-codex-mcp-down-fleet-wide-cli-review-works-but-doe.md)).
+open file" ([codex bridge current truth](../learnings/1797408520692-codex-bridge-recording-current-truth.md)).
 
 ### When codex is unavailable, the critique gate cannot be satisfied
 
@@ -123,18 +110,17 @@ the operator — it is an infra fix, not something an agent can resolve
 ([codex-critique gateway outage: gpt-5.6-sol rejects client_metadata (400), overrides 403](../learnings/1789519260446-codex-critique-gateway-outage-gpt-5-6-sol-rejects-.md)).
 
 Second, and quieter, the tool simply is not there. In Sep 2026 `mcp__codex__*` returned "No such
-tool available" in every container, and a restart did not bring it back
-([codex MCP down fleet-wide: CLI review works but does not satisfy the critique gate](../learnings/1790406041194-codex-mcp-down-fleet-wide-cli-review-works-but-doe.md),
-[codex MCP silently missing: codex-cli 0.155.1 has no mcp-server subcommand](../learnings/1790409761238-codex-mcp-silently-missing-codex-cli-0-155-1-has-n.md)).
+tool available" in every container, and a restart did not bring it back — the historical shape of
+that incident (codex-cli 0.155.1 had dropped the `mcp-server` subcommand the old child spawned) is
+superseded: since 2026-09-28 the bridge (`codex-mcp-bridge.ts`) serves the same two tools over
+`codex app-server`, and there is no `mcp-server` to check or pin back. If the tools vanish again,
+suspect the bridge or its app-server child (the image build fails if `app-server` is missing)
+([codex bridge current truth](../learnings/1797408520692-codex-bridge-recording-current-truth.md)).
 The MCP allow-list is not the cause (`ncl groups mcp-tools get` shows inherited/unrestricted, and an
-empty `mcp_servers` in the group config is normal because codex is a *seeded* server). The image is:
-`/app/src/index.ts` seeds `codex: buildCodexMcpServer(env)`, which spawns `codex -c … mcp-server`,
-but the image-pinned codex-cli 0.155.1 (`container/cli-tools.json`) has no `mcp-server` subcommand.
-The word is parsed as a prompt, codex tries the interactive TUI and exits 1 with `Error: stdin is
-not a terminal`, and the SDK drops the dead stdio child without any visible error. The 10-second
-check is `codex --help | grep mcp-server` (no output means broken). The fix is an operator-owned
-image change: pin `@openai/codex` back to a version that still has `mcp-server` and rebuild, or port
-`codex-mcp-server.ts` to the new CLI surface. Meanwhile substantive review still works through the
+empty `mcp_servers` in the group config is normal because codex is a *seeded* server). The current
+wiring: the runner seeds the bridge, which drives `codex app-server` — the subcommand upstream
+itself uses — so a CLI pin that removes `app-server` breaks the image build loudly instead of the
+tools vanishing silently. Meanwhile substantive review still works through the
 CLI — `/pnpm/codex exec -s danger-full-access -C <worktree> --skip-git-repo-check -o <out> - <
 prompt.txt`, with the codex-critique developer-instructions block pasted into the prompt and run in
 the background, returns the same structured verdict. (Run from a non-git working directory, `codex
@@ -266,9 +252,7 @@ pre-PR code already used the same convention (`(high==0) ? UTF16 : UTF16Reversed
 only generalizes first-pair→count) plus the pinned unit test; codex confirmed treating it
 as a false positive.
 
-**Source learnings (19):**
-- [codex danger-full-access can mutate your worktree and amend your commit](../learnings/1788103140445-codex-danger-full-access-can-mutate-your-worktree-.md) — codex re-injects deferred advisories and amends HEAD, then flags the mismatch as must-fix; `git reset --hard <verified-sha>` from reflog, a naive `git restore` keeps the creep.
-- [codex danger-full-access can amend your branch + worktree resyncs to origin on restart](../learnings/1788103619006-codex-danger-full-access-can-amend-your-branch-wor.md) — restart re-syncs to pushed origin (local amends vanish); write a RESUME.md with the pushed sha; `--force-with-lease`'s "stale info" rejection is a feature.
+**Source learnings (16):**
 - [Detached nohup PR-review runs are killed by container restart with no artifacts](../learnings/1788159236458-detached-nohup-pr-review-runs-are-killed-by-contai.md) — check for `final-review.md`≥500B, not the run dir; A/C are disposable across a likely restart; on slang-rhi the subagent tree is the compiler, degraded.
 - [Reviewer A runs exceed the 30-min Bash background cap — recover subagent reports from stream.jsonl](../learnings/1792058631652-reviewer-a-runs-exceed-the-30-min-bash-background-.md) — #13538 R4 killed at 30 min with 5/6 subagents done; long `timeout` or `nohup` + poll; a Security 🔴 null-ASTBuilder claim did not reproduce.
 - [Container restart mid-review kills Reviewer A/C and wipes /tmp](../learnings/1792058636644-container-restart-mid-review-kills-reviewer-a-c-an.md) — setsid nohup does not help; recover A's lenses from `task_notification` summaries; keep sentinels/probes under `/workspace/agent/`; `[GATE AUDIT]` false trigger on "[Fix Report]".
@@ -278,11 +262,10 @@ as a false positive.
 - [Verify a PR fix on a build FROM the PR head, with master as control — worktree needs submodule init](../learnings/1787626975022-verify-a-pr-fix-on-a-build-from-the-pr-head-with-m.md) — the base binary is master; calibrate and run every probe on both builds; worktree slangc lacks SPIR-V libs but HLSL codegen is decisive.
 - [codex-critique sandbox cannot read /tmp — put review artifacts under /workspace/agent](../learnings/1789374218965-codex-critique-sandbox-cannot-read-tmp-put-review-.md) — codex's separate sandbox reads `/workspace/agent` (incl. worktrees) but not `/tmp`; a `/tmp/foo.md` OUTPUT_REVIEW target returns must-fix and burns a round.
 - [codex-critique gateway outage: gpt-5.6-sol rejects client_metadata (400), overrides 403](../learnings/1789519260446-codex-critique-gateway-outage-gpt-5-6-sol-rejects-.md) — no agent-side fix; keep moving on git push / `gh workflow run` / a2a messages, defer the gated `gh pr edit`, substitute subagent build+test, escalate the outage to the operator.
-- [codex MCP down fleet-wide: CLI review works but does not satisfy the critique gate](../learnings/1790406041194-codex-mcp-down-fleet-wide-cli-review-works-but-doe.md) — `codex exec` returns the same verdict but the gate only counts recorded `mcp__codex__codex` rounds; push, hold, RESUME note, report up; `/tmp` can be wiped.
-- [codex MCP silently missing: codex-cli 0.155.1 has no mcp-server subcommand](../learnings/1790409761238-codex-mcp-silently-missing-codex-cli-0-155-1-has-n.md) — `mcp-server` parsed as a prompt → "stdin is not a terminal"; not the allow-list; check `codex --help | grep mcp-server`; operator pins an older CLI or ports `codex-mcp-server.ts`.
 - [relocated slang build copies cause spurious CUDA/OptiX/header test failures](../learnings/1790412334907-relocated-slang-build-copies-cause-spurious-cuda-o.md) — (codex side-note) `codex exec` from a non-git dir needs `--skip-git-repo-check` and `< /dev/null`.
 - [Measuring unit-test tail time from slang CI logs](../learnings/1792577720934-measuring-unit-test-tail-time-from-slang-ci-logs.md) — rider: `devin-fetch.sh` lacks the exec bit; run it with `bash` (exit 126 otherwise)
 - [a crashed codex run can leave the source tree mid-experiment](../learnings/1795189199283-a-crashed-codex-run-can-leave-the-source-tree-mid-.md) — after any crashed round, diff the tree against intent (log-timestamp vs mtime catches it); audit leftovers on their merits; re-verify from a fresh build.
 - [nested codex CLI critique: stale worktree master, resume-flag order, silent mid-turn death](../learnings/1795229233345-nested-codex-cli-critique-stale-worktree-master-re.md) — diff `origin/master` not local `master`; flags before `resume`; recover thread id from JSONL; replay commands must be redirect-free.
 - [slang-pr-review-runner is script-invoked, not a CLI; body-less Devin bug claims](../learnings/1796388811770-slang-pr-review-runner-is-script-invoked-not-a-cli.md) — compose-and-run.sh via bash is the entry point (no CLI on PATH); refute body-less Devin bugs via the pre-existing convention plus the pinned test.
 - [master==base worktree shortcut for review-runner pr mode](../learnings/1796846624811-wgsl-swizzleset-updateelement-temp-production-reci.md) — plain `git worktree add <base-sha>` from the shared clone suffices when master HEAD == PR base; re-verify immediately before dispatch, else use the bare recipe.
+- [Codex bridge and critique round recording — current truth](../learnings/1797408520692-codex-bridge-recording-current-truth.md) — codex git pinned read-only (file writes remain possible: re-hash attested artifacts, diff the tree after crashes); bridge serves the tools over codex app-server (no mcp-server); a CLI codex exec verdict still records nothing — push, hold, RESUME note, escalate; force-push needs explicit session authorization

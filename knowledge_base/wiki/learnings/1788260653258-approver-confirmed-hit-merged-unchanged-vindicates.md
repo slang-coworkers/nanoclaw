@@ -3,6 +3,7 @@ title: "[approver/confirmed-hit] merged-unchanged vindicates the 'prove emit rea
 type: learning
 topic: review-approval
 source: learnings/1788260653258-approver-confirmed-hit-merged-unchanged-vindicates.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-hit] merged-unchanged vindicates the "prove emit reachability before BLOCK" reachability check

@@ -3,6 +3,7 @@ title: "[approver/calibration] Maintainer merged over an ABSTAIN on a single low
 type: learning
 topic: review-approval
 source: learnings/1783676779766-approver-calibration-maintainer-merged-over-an-abs.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Maintainer merged over an ABSTAIN on a single low-severity robustness gap (slang #12037)

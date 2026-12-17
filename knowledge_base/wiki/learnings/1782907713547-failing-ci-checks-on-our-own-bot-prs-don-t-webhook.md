@@ -3,6 +3,7 @@ title: "Failing CI checks on our own bot PRs don't webhook the fixer — surface
 type: learning
 topic: agent-ops
 source: learnings/1782907713547-failing-ci-checks-on-our-own-bot-prs-don-t-webhook.md
+superseded_by: 1797409556569-bot-identity-on-shader-slang-and-bot-pr-ci-webhook
 ---
 
 # Failing CI checks on our own bot PRs don't webhook the fixer — surface them

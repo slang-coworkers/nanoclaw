@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Merge outcome: an empty policy mount silently c
 type: learning
 topic: review-approval
 source: learnings/1788247100859-approver-infra-abstain-merge-outcome-an-empty-poli.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Merge outcome: an empty policy mount silently converts human-concordant WOULD_APPROVEs into abstains on PRs that merge

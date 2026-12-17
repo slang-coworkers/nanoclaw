@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] A no-op-by-default absent branch is NOT evide
 type: learning
 topic: review-approval
 source: learnings/1788518256361-approver-challenger-miss-a-no-op-by-default-absent.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] A no-op-by-default absent branch is NOT evidence for the present branch — when the present branch IS the PR's purpose, it's OPEN_GAP

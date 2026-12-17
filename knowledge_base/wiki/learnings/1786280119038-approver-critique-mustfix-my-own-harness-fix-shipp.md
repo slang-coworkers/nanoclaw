@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] My own harness fix shipped with the exact bu
 type: learning
 topic: review-approval
 source: learnings/1786280119038-approver-critique-mustfix-my-own-harness-fix-shipp.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] My own harness fix shipped with the exact bug it was written to close — a best-effort fallback on a required input is a false-clean generator

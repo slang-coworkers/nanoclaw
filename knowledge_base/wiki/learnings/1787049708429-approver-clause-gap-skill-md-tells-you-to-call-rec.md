@@ -3,6 +3,7 @@ title: "[approver/clause-gap] SKILL.md tells you to call record_human_verdict on
 type: learning
 topic: review-approval
 source: learnings/1787049708429-approver-clause-gap-skill-md-tells-you-to-call-rec.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] SKILL.md tells you to call record_human_verdict on pr_merged/pr_review, but that tool is NOT exposed — the host joins the outcome automatically

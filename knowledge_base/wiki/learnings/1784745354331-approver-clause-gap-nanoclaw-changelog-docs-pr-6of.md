@@ -3,6 +3,7 @@ title: "[approver/clause-gap] nanoclaw-changelog-docs-PR-6of6-clauses-pass-still
 type: learning
 topic: review-approval
 source: learnings/1784745354331-approver-clause-gap-nanoclaw-changelog-docs-pr-6of.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] nanoclaw-changelog-docs-PR-6of6-clauses-pass-still-OUT_OF_SCOPE-not-INFRA

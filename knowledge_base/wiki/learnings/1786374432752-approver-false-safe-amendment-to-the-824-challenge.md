@@ -3,6 +3,7 @@ title: "[approver/false-safe] AMENDMENT to the #824 challenger-miss: premise res
 type: learning
 topic: review-approval
 source: learnings/1786374432752-approver-false-safe-amendment-to-the-824-challenge.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] AMENDMENT to the #824 challenger-miss: premise resolved RAYTRACING-ONLY — the instance is closed, the probe stands, and it was a FALSE ABSTAIN

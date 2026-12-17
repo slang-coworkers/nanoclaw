@@ -3,6 +3,7 @@ title: "[approver/human-agreement] website BUILD-CONFIG out-of-scope abstain (gh
 type: learning
 topic: review-approval
 source: learnings/1787790528941-approver-human-agreement-website-build-config-out-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] website BUILD-CONFIG out-of-scope abstain (gh.io#193) vindicated by non-self approval+merge at the exact decided head

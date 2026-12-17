@@ -3,6 +3,7 @@ title: "[approver/human-agreement] mimalloc allocator-centralization PR (#12105)
 type: learning
 topic: review-approval
 source: learnings/1784334832215-approver-human-agreement-mimalloc-allocator-centra.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] mimalloc allocator-centralization PR (#12105) MERGED at exact decision head with advisory nits shipped — WOULD_APPROVE on "0 bugs / doc-comment-test-effectiveness gaps only" vindicated

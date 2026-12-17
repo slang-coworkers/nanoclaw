@@ -3,6 +3,7 @@ title: "[approver/false-safe] JOIN CONFIRMED: ESCALATED false-abstain on slang#1
 type: learning
 topic: review-approval
 source: learnings/1787756752241-approver-false-safe-join-confirmed-escalated-false.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/false-safe] JOIN CONFIRMED: ESCALATED false-abstain on slang#12687 — merged at my exact decided head, merits were WOULD_APPROVE

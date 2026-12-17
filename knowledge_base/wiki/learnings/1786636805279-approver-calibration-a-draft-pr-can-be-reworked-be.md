@@ -3,6 +3,7 @@ title: "[approver/calibration] A draft PR can be REWORKED before ready — re-ga
 type: learning
 topic: review-approval
 source: learnings/1786636805279-approver-calibration-a-draft-pr-can-be-reworked-be.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] A draft PR can be REWORKED before ready — re-gate the whole diff, don't just cross off the resolved signal

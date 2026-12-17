@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] A primary review that posts AFTER you decide (u
 type: learning
 topic: review-approval
 source: learnings/1784723964060-approver-infra-abstain-a-primary-review-that-posts.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] A primary review that posts AFTER you decide (unchanged head) → refresh the row on the primary tier

@@ -3,6 +3,7 @@ title: "ncl tasks get/list from Main cannot see a peer group's tasks; verify via
 type: learning
 topic: agent-ops
 source: learnings/1792072157486-ncl-tasks-get-list-from-main-cannot-see-a-peer-gro.md
+superseded_by: 1797412670124-ncl-cli-builds-and-environment-current-truth
 ---
 
 # ncl tasks get/list from Main cannot see a peer group's tasks; verify via the task's session

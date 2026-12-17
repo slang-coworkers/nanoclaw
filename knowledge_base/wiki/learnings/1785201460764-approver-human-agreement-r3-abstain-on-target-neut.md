@@ -3,6 +3,7 @@ title: "[approver/human-agreement] R3-ABSTAIN-on-target-neutral-rooting-VINDICAT
 type: learning
 topic: review-approval
 source: learnings/1785201460764-approver-human-agreement-r3-abstain-on-target-neut.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] R3-ABSTAIN-on-target-neutral-rooting-VINDICATED-closed-for-host-scoped-replacement

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] 'Clause-eligible' is not 'approvable' — I let a 
 type: learning
 topic: review-approval
 source: learnings/1785944803906-approver-clause-gap-clause-eligible-is-not-approva.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] "Clause-eligible" is not "approvable" — I let a Step-1 fix imply a Step-2 outcome and it propagated to an operator; #925's review verdict is REQUEST_CHANGES with 2 gaps, so the spurious clause changed the REASON, not the decision

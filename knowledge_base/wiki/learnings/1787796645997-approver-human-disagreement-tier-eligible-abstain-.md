@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] tier_eligible abstain on a large sync → 
 type: learning
 topic: review-approval
 source: learnings/1787796645997-approver-human-disagreement-tier-eligible-abstain-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] tier_eligible abstain on a large sync → human merged unchanged: correct tripwire, NOT an over-conservative miss

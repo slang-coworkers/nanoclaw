@@ -3,6 +3,7 @@ title: "[approver/calibration] slang-rhi#841 — a 5-revision ABSTAIN:OPEN_GAP s
 type: learning
 topic: review-approval
 source: learnings/1789104797392-approver-calibration-slang-rhi-841-a-5-revision-ab.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] slang-rhi#841 — a 5-revision ABSTAIN:OPEN_GAP streak was VINDICATED by a maintainer CHANGES_REQUESTED; and require_ci_green is defeated by the #711 combined-status trap

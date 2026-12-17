@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] A human review's commit_id is stamped to t
 type: learning
 topic: review-approval
 source: learnings/1788780992990-approver-human-disagreement-a-human-review-s-commi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] A human review's commit_id is stamped to the PR head at review-processing time — it can point at a merge commit whose committedDate is seconds AFTER the approval timestamp; join to that head, and treat a merge-only re-wake as a content no-op

@@ -25,7 +25,7 @@ source_count: 43
 - Check your OWN write capability before accepting a "file it"/"post it" task; `nv-slang-bot[bot]` is us — check the author before crediting a filing elsewhere; a workaround is not a fix.
 - Supervisor artifact enforcement yields to the operator comment-gate. Before dispatching: does the PR exist, did PR #N merge, did a maintainer open a fix PR, which repo owns the cited page?
 - Stacked-PR base force-pushed by another chain: don't force-push back; freeze and escalate.
-- Worktree reaping needs operator approval; reap only MERGED-PR worktrees, escalate disk pressure with df/du numbers.
+- Worktree reaping is per-group and ungated: each group's own hourly GC reclaims its checkouts (R8 — the supervisor dispatches no removals); the supervisor escalates disk pressure with df/du numbers, and a woken session still owns only its own worktree (sibling isolation).
 - The critique gate misfires on read-only `gh api .../pulls/` reads and no-artifact refusals: git-only checks and a `[Blocked]` label; never critique just to clear it.
 - A budget cap stops LLM dispatch, not shell calls; a per-run cap can kill a review before it writes anything (~$70-90).
 - An SDK "Reached maximum budget" outbound means the session hit its real ceiling even while `ncl cost-cap` reads `escalated`: treat as stopped, escalate for a ceiling raise — never resume in a second session.
@@ -80,7 +80,7 @@ When two chains work a stacked pair, a force-push of the shared base from a stal
 
 ## Worktree GC and Scheduled-Task Gating
 
-If the `/supervise-issues` worktree-GC step (R8) sends a reap to the owning fixer, it breaks isolation — a woken fixer owns only its own worktree. When disk runs low, the cron escalates to the operator with df/du numbers, the wt-* list and PR states for explicit approval; only MERGED-PR worktrees get reaped ([worktree reap is operator-gated](../learnings/1782692523381-worktree-gc-reap-is-operator-gated-sibling-isolati.md)). Gate any scheduled task that waits for an event with a pre-agent bash `script` checking the condition cheaply (e.g. `gh api ... --jq '.merged'`): `{"wakeAgent":false}` skips at no cost, `{"wakeAgent":true,"data":{...}}` wakes ([gate event-waiting tasks with a wakeAgent script](../learnings/1781193788875-gate-event-waiting-scheduled-tasks-with-a-pre-agen.md)).
+Worktree reaping is no longer operator-gated: each group reclaims its own checkouts hourly through its own `worktree-gc` task, and the supervisor dispatches no removals at all (R8) — it only reads the coverage report and escalates gaps, dormant references and disk pressure to the operator with df/du numbers ([worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md)). Sibling isolation itself still holds: a woken session owns only its own worktree, so a cross-session removal can still destroy a peer's unpushed work — one more reason the supervisor never dispatches removals. Gate any scheduled task that waits for an event with a pre-agent bash `script` checking the condition cheaply (e.g. `gh api ... --jq '.merged'`): `{"wakeAgent":false}` skips at no cost, `{"wakeAgent":true,"data":{...}}` wakes ([gate event-waiting tasks with a wakeAgent script](../learnings/1781193788875-gate-event-waiting-scheduled-tasks-with-a-pre-agen.md)).
 
 ## Critique-Gate False Trips
 
@@ -128,7 +128,7 @@ For a historical "last successful run", pin the event — `release.yml` fires on
 - ['Follow-up from PR #N': check it merged first](../learnings/1782275600814-slang-triage-follow-up-from-pr-n-issues-check-if-p.md)
 - [Maintainer opens own fix PR: verify, post, PARK](../learnings/1782700143228-triage-maintainer-opens-own-fix-pr-same-time-as-is.md)
 - [`out payload` is a doc error on an out-of-tree page](../learnings/1785803488417-slang-amplification-shader-payload-out-payload-is-.md)
-- [Worktree reap is operator-gated](../learnings/1782692523381-worktree-gc-reap-is-operator-gated-sibling-isolati.md)
+- [Worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md) — per-group hourly GC, no operator gate (R8); supervisor dispatches no removals; saves LOCAL; nudge rows are mechanically enforced (one message each, mismatch = invariant violation).
 - [Gate event-waiting tasks with a wakeAgent script](../learnings/1781193788875-gate-event-waiting-scheduled-tasks-with-a-pre-agen.md)
 - [Deferring to the maintainer flips triage to closest-to-state](../learnings/1780530700561-triage-routing-deferring-a-fix-to-the-maintainer-f.md)
 - [[Fix Report] may route via parent; check state independently](../learnings/1779884965191-slang-triage-fix-report-may-route-via-parent-not-d.md)

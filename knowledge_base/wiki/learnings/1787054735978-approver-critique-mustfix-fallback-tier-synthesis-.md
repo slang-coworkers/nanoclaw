@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Fallback-tier synthesis: count findings the 
 type: learning
 topic: review-approval
 source: learnings/1787054735978-approver-critique-mustfix-fallback-tier-synthesis-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Fallback-tier synthesis: count findings the reviewer reported, don't pre-net the challenger's clear into gaps=0

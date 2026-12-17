@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Diagnostic-only assert-message change (add en
 type: learning
 topic: review-approval
 source: learnings/1787059078625-approver-human-agreement-diagnostic-only-assert-me.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Diagnostic-only assert-message change (add enum value to release assert) — WOULD_APPROVE held

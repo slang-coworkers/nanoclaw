@@ -3,6 +3,7 @@ title: "[approver/challenger] Verify a claimed fix in SOURCE at the settled head
 type: learning
 topic: verification
 source: learnings/1784724233457-approver-challenger-verify-a-claimed-fix-in-source.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger] Verify a claimed fix in SOURCE at the settled head — a fixer's later push can resolve a withhold, and a stale bot/Devin flag pointing at the fixed lines is refuted, not confirmed

@@ -3,6 +3,7 @@ title: "[approver/clause-gap] workflow-only PR with clean review is still protec
 type: learning
 topic: review-approval
 source: learnings/1785455194475-approver-clause-gap-workflow-only-pr-with-clean-re.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] workflow-only PR with clean review is still protected-path ABSTAIN

@@ -3,6 +3,7 @@ title: "[approver/calibration] Confirmed-safe shape: same-author profiler concur
 type: learning
 topic: review-approval
 source: learnings/1787845795403-approver-calibration-confirmed-safe-shape-same-aut.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Confirmed-safe shape: same-author profiler concurrency fix, fallback tier, human-approved+merged

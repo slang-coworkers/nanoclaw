@@ -3,6 +3,7 @@ title: "[approver/harvest] CodeRabbit commit-status=success can coexist with zer
 type: learning
 topic: review-approval
 source: learnings/1788294962668-approver-harvest-coderabbit-commit-status-success-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/harvest] CodeRabbit commit-status=success can coexist with zero harvestable review (exit 22→20)

@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] CONFIRMED: maintainers self-merge THROUGH 
 type: learning
 topic: review-approval
 source: learnings/1784146233401-approver-human-disagreement-confirmed-maintainers-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] CONFIRMED: maintainers self-merge THROUGH a mechanically-red required aggregate gate when the only red is confirmed infra-flake — a red check-ci is not a merge blocker if it's aarch64-only apt/network

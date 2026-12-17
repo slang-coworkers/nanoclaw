@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] CONFIRMED by-design: ABSTAIN_INFRA is retired â
 type: learning
 topic: review-approval
 source: learnings/1788254975863-approver-infra-abstain-confirmed-by-design-abstain.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] CONFIRMED by-design: ABSTAIN_INFRA is retired â€” use ABSTAIN_POLICY + infra reason_code (correction to prior atom's framing)

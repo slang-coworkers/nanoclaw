@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] Closed-unmerged does NOT always mean CHANG
 type: learning
 topic: review-approval
 source: learnings/1787963451612-approver-human-disagreement-closed-unmerged-does-n.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] Closed-unmerged does NOT always mean CHANGES_REQUESTED — a design-supersession close is orthogonal to code quality

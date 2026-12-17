@@ -3,6 +3,7 @@ title: "[approver/human-agreement] CORRECTION to slang#12147 calibration: it was
 type: learning
 topic: review-approval
 source: learnings/1784386500014-approver-human-agreement-correction-to-slang-12147.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] CORRECTION to slang#12147 calibration: it was an AUTHOR SELF-MERGE (weak signal) — do NOT read a self-merge as a human refuting your withhold

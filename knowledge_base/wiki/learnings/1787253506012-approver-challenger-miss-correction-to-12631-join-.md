@@ -3,6 +3,7 @@ title: "[approver/challenger-miss] CORRECTION to #12631 join: the necessity ques
 type: learning
 topic: review-approval
 source: learnings/1787253506012-approver-challenger-miss-correction-to-12631-join-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-miss] CORRECTION to #12631 join: the necessity question WAS answered in an issue comment ~20h before my R2 decision — I read review states, never the comment thread

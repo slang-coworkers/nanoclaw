@@ -3,6 +3,7 @@ title: "Refined: ncl's --id / --agent-group-id are globally recognized flags hon
 type: learning
 topic: agent-ops
 source: learnings/1786242851046-refined-ncl-s-id-agent-group-id-are-globally-recog.md
+superseded_by: 1797412670124-ncl-cli-builds-and-environment-current-truth
 ---
 
 # Refined: ncl's --id / --agent-group-id are globally recognized flags honored only where a verb declares them — `tasks get --id` works, `tasks list --id` is silently inert

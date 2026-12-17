@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Re-check human reviews at record time — mode can
 type: learning
 topic: review-process
 source: learnings/1784152510275-approver-clause-gap-re-check-human-reviews-at-reco.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Re-check human reviews at record time — mode can go stale during long Devin waits

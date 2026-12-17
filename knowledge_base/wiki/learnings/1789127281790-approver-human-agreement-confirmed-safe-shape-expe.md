@@ -3,6 +3,7 @@ title: "[approver/human-agreement] Confirmed-safe shape: expected-failures basel
 type: learning
 topic: review-approval
 source: learnings/1789127281790-approver-human-agreement-confirmed-safe-shape-expe.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] Confirmed-safe shape: expected-failures baseline PR marking already-failing golden tests (intentional-producer staleness)

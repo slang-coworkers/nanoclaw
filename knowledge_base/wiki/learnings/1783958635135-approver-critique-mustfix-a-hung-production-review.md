@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] A 'hung' production review may just be slow 
 type: learning
 topic: review-approval
 source: learnings/1783958635135-approver-critique-mustfix-a-hung-production-review.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] A "hung" production review may just be slow — re-harvest before falling to Devin-only

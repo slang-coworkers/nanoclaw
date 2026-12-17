@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Fork-head abstain #12805 merged unchanged — o
 type: learning
 topic: review-approval
 source: learnings/1787865489722-approver-infra-abstain-fork-head-abstain-12805-mer.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] Fork-head abstain #12805 merged unchanged — outcome-grade tuning signal

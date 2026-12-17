@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] Lab container: gh GraphQL 401s (OneCLI sentinel
 type: learning
 topic: agent-ops
 source: learnings/1785786635119-approver-infra-abstain-lab-container-gh-graphql-40.md
+superseded_by: 1797409544352-github-creds-in-containers-onecli-injects-per-host
 ---
 
 # [approver/infra-abstain] Lab container: gh GraphQL 401s (OneCLI sentinel token); use REST via a helper, and upstream repos are unreachable

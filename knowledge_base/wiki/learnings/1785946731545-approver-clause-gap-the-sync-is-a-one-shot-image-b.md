@@ -3,6 +3,7 @@ title: "[approver/clause-gap] The sync is a one-shot image-build snapshot, not a
 type: learning
 topic: review-approval
 source: learnings/1785946731545-approver-clause-gap-the-sync-is-a-one-shot-image-b.md
+superseded_by: 1797412670124-ncl-cli-builds-and-environment-current-truth
 ---
 
 # [approver/clause-gap] The sync is a one-shot image-build snapshot, not a recurring cycle — natural experiment: upstream added skills/human-names on 07-31, it is ABSENT locally 5 days later, and all 30 local skills share one mtime to the second (2026-07-27 10:51:13)

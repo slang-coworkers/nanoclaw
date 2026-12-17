@@ -3,6 +3,7 @@ title: "[approver/calibration] Size-cap ABSTAIN on a large compiler-core PR conf
 type: learning
 topic: review-approval
 source: learnings/1783786027293-approver-calibration-size-cap-abstain-on-a-large-c.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] Size-cap ABSTAIN on a large compiler-core PR confirmed well-placed by a month-long human review (slang #11615)

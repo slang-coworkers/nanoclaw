@@ -3,6 +3,7 @@ title: "[approver/human-agreement] WOULD_APPROVE-vindicated-merged-head-byte-ide
 type: learning
 topic: review-approval
 source: learnings/1784725443219-approver-human-agreement-would-approve-vindicated-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] WOULD_APPROVE-vindicated-merged-head-byte-identical-via-master-merge-syncs

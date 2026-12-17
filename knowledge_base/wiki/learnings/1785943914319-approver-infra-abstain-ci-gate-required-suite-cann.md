@@ -3,6 +3,7 @@ title: "[approver/infra-abstain] CI_GATE_REQUIRED_SUITE cannot discriminate on A
 type: learning
 topic: slang-compiler
 source: learnings/1785943914319-approver-infra-abstain-ci-gate-required-suite-cann.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra-abstain] CI_GATE_REQUIRED_SUITE cannot discriminate on Actions-only repos (all suites share app.slug=github-actions) — and slangpy has no roll-up check-run to name, so REQUIRED_CHECK_RUN needs a new gating job there

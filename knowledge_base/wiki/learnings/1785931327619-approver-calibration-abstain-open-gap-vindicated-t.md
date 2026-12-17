@@ -3,6 +3,7 @@ title: "[approver/calibration] ABSTAIN(OPEN_GAP) vindicated — the author indep
 type: learning
 topic: review-approval
 source: learnings/1785931327619-approver-calibration-abstain-open-gap-vindicated-t.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/calibration] ABSTAIN(OPEN_GAP) vindicated — the author independently fixed the exact recorded gap; convergence is not causation, and it settles when a regression pre-filter must NOT be added

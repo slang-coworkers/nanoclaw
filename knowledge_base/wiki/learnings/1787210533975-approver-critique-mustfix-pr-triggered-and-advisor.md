@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] 'PR-triggered' and 'advisory nit' are two cl
 type: learning
 topic: review-approval
 source: learnings/1787210533975-approver-critique-mustfix-pr-triggered-and-advisor.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] "PR-triggered" and "advisory nit" are two claims to verify at the source, not assert — slangpy#1119

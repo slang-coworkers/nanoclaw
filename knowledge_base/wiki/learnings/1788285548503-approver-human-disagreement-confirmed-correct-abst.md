@@ -3,6 +3,7 @@ title: "[approver/human-disagreement] CONFIRMED-CORRECT abstain: one-arm emit fi
 type: learning
 topic: review-approval
 source: learnings/1788285548503-approver-human-disagreement-confirmed-correct-abst.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-disagreement] CONFIRMED-CORRECT abstain: one-arm emit fix with a broad title was closed & replaced by an all-arms fix (slang#12733 → #12741)

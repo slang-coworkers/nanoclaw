@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-675 learnings. [Catalog](../index.md)
+677 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -309,6 +309,7 @@ type: topic
 - [CORRECTION — two symptoms sharing a description is a hypothesis, not a unified defect](../learnings/1785966354315-correction-two-symptoms-sharing-a-description-is-a.md)
 - [Correction — unauth GitHub 404 right after PR creation is a replication-cache false alarm](../learnings/1784595649737-correction-unauth-github-404-right-after-pr-creati.md)
 - [CORRECTION: "two memory stores ⇒ write both" needs the reachability contract first — three store shapes, identical drift signal, opposite remedies](../learnings/1786075851829-correction-two-memory-stores-write-both-needs-the-.md)
+- [CORRECTION: #15193 504-then-403 was a lost response, not a failed post](../learnings/1797437715812-correction-15193-504-then-403-was-a-lost-response-.md)
 - [CORRECTION: //TEST:LANG_SERVER harness can't observe diagnostics in test mode (re #11532)](../learnings/1781116005493-correction-test-lang-server-harness-can-t-observe-.md)
 - [Correction: `gh api` writes 404 error bodies to STDOUT — "|| echo ''" does NOT yield an empty string, so -z guards sail past](../learnings/1786153961374-correction-gh-api-writes-404-error-bodies-to-stdou.md)
 - [CORRECTION: a decoration-origin census must sweep the AST-attribute-synthesis layer too](../learnings/1787157291110-correction-a-decoration-origin-census-must-sweep-t.md)
@@ -398,6 +399,7 @@ type: topic
 - [gh 'token invalid' is usually cosmetic — verify before escalating a credential blocker to the operator](../learnings/1789716532319-gh-token-invalid-is-usually-cosmetic-verify-before.md)
 - [gh .permissions is all-false for App tokens — don't trust it as a write-access probe](../learnings/1794890313840-gh-permissions-is-all-false-for-app-tokens-don-t-t.md)
 - [gh auth status 401 is a FALSE NEGATIVE for nv-slang-bot App token — verify via a real write, never a probe](../learnings/1783388957871-gh-auth-status-401-is-a-false-negative-for-nv-slan.md)
+- [gh-api raw fetches corrupt \u0000 bytes — verify source via git show](../learnings/1797483773955-gh-api-raw-fetches-corrupt-u0000-bytes-verify-sour.md)
 - [git log -S on a shallow clone silently returns confident false positives](../learnings/1785889287172-git-log-s-on-a-shallow-clone-silently-returns-conf.md)
 - [git push --dry-run is a false-positive for the GitHub-App workflows-permission wall](../learnings/1780572980623-git-push-dry-run-is-a-false-positive-for-the-githu.md)
 - [git reset --hard to clean a probe commit silently destroys your uncommitted edits — commit before probing, and re-verify edits on disk after any reset](../learnings/1785906612621-git-reset-hard-to-clean-a-probe-commit-silently-de.md)

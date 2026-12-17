@@ -3,6 +3,7 @@ title: "slang-clarity-review-runner patch mode fails on new-file-only patches"
 type: learning
 topic: slang-compiler
 source: learnings/1787299417204-slang-clarity-review-runner-patch-mode-fails-on-ne.md
+superseded_by: 1797411184829-reviewer-runner-ops-current-truth-2026-12-16
 ---
 
 # slang-clarity-review-runner patch mode fails on new-file-only patches

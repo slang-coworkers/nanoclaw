@@ -12,12 +12,17 @@ Every instrument in the review harness has a failure mode that **returns a well-
 unable to represent the answer** — no error, no non-zero exit, and the wrong answer almost always
 points toward "nothing here," the direction that closes an investigation and gets the least scrutiny.
 
-- **The Devin scraper (`devin-fetch.sh`) exits 0 on a false-clean in at least four distinct ways**:
-  the analysis pane half-renders, `agent-browser eval` returns JSON-quoted single-line text so the
-  newline-anchored Flags splitter never matches, the done-check matches GitHub's rail `Checks N/M`
-  counter instead of a findings summary, and it scrapes the PR description instead of the analysis.
-  A size guard cannot detect wrong content. **Demand a positive token** (`N Bugs / M Flags`), never
-  infer "clean" from absence; on a Devin-only tier a false-clean silently discards real findings.
+- **The Devin scraper (`devin-fetch.sh`) historically exited 0 on a false-clean in at least four
+  distinct ways**: the analysis pane half-rendered, `agent-browser eval` returned JSON-quoted
+  single-line text so the newline-anchored Flags splitter never matched, the done-check matched
+  GitHub's rail `Checks N/M` counter instead of a findings summary, and it scraped the PR
+  description instead of the analysis. **All are fixed in the live, version-controlled script**
+  (fetched from slang-skills `main`; settled-rail done-check, `View results`/`New analysis`
+  click-through, `json.loads` decode, BODY-MISSING marker, exit 3 when not done — see
+  [devin-fetch.sh — current truth](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md)).
+  The exit-0 path still is not findings-token-gated, so a size guard still cannot detect wrong
+  content: **demand a positive token** (`N Bugs / M Flags`), never infer "clean" from absence;
+  on a Devin-only tier a false-clean silently discards real findings.
 - **The one defence that works on all of them: pair every zero with a control that MUST fire.** Then
   ask "could this have come out otherwise?" — a check green *by construction* carries zero bits.
 - **GitHub/CLI instruments lie by silence too**: substring filters over a job matrix pick the wrong
@@ -34,29 +39,35 @@ points toward "nothing here," the direction that closes an investigation and get
 
 `devin-fetch.sh` is the sole review signal on the **Devin-only tier** (bot-authored / fixer-branch
 PRs, where production `claude-pr-review` skips them and `harvest-reviews.py` returns exit 20). Its
-family of false-cleans all exit 0:
+family of historical false-cleans all exited 0 — **all fixed in the live, version-controlled
+script** (fetched from slang-skills `main`; see
+[devin-fetch.sh — current truth](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md)):
 
-- **Half-rendered analysis pane.** The body-integrity guard keys on a `Generating…` token that was
-  absent, and its ~200-byte length check passed because the body held the PR description echoed
-  verbatim. Detector: compare the scraped body against `gh pr view --json body`; grep for a positive
-  token; a `N Flags` with zero flag bodies is a hard fail.
-  [[approver/infra-abstain] devin-fetch.sh can exit 0 having scraped the PR description instead of Devin's analysis — a false-clean](../learnings/1785856341842-approver-infra-abstain-devin-fetch-sh-can-exit-0-h.md)
+- **Half-rendered analysis pane (FIXED).** The body-integrity guard historically keyed on a
+  `Generating…` token that was absent, and its ~200-byte length check passed because the body
+  held the PR description echoed verbatim. In the live script a `Generating…` marker in the page
+  text blocks the done-poll outright and a too-short body exits 3 (inconclusive), never a silent
+  exit-0 clean. Detector that stays worth running: compare the scraped body against
+  `gh pr view --json body`; grep for a positive token; a `N Flags` with zero flag bodies is a
+  hard fail.
   [[approver/clause-gap] A required status check with enforcement_level=non_admins is not a universal merge blocker — and an empty findings section is not a clean result](../learnings/1785885610862-approver-clause-gap-a-required-status-check-with-e.md)
-- **JSON-quoted innerText (the root cause, systemic across ~8 decisions).** `agent-browser eval
-  'document.body.innerText'` returns one physical line with literal `\n` escapes; the
-  `re.split(r'\n\s*\d+\s*Flags?\s*\n', ...)` splitter can never match, so the whole page falls into
-  `analysis` and `## Flags` emits empty. Intermittent (some pages parse fine), which is exactly why it
-  survived — a reviewer spot-checking one good run concludes the tool works. Detect via literal `\n`
-  escapes in the artifact and reconcile against the page's advertised `N Bugs / M Flags`.
+- **JSON-quoted innerText (FIXED; the historical root cause, systemic across ~8 decisions).**
+  `agent-browser eval 'document.body.innerText'` returned one physical line with literal `\n`
+  escapes; the `re.split(r'\n\s*\d+\s*Flags?\s*\n', ...)` splitter could never match, so the whole
+  page fell into `analysis` and `## Flags` emitted empty. Intermittent (some pages parsed fine),
+  which is exactly why it survived — a reviewer spot-checking one good run concluded the tool
+  works. The live script decodes every capture through `json.loads` before parsing
+  (`devin-fetch.sh:255,263,306`); if an escaped dump ever reappears, literal `\n` escapes in the
+  artifact are the tell — reconcile against the page's advertised `N Bugs / M Flags`.
   [[approver/infra-abstain] devin-flags.md renders an EMPTY Flags section while devin-page.txt from the same fetch has the findings — recurrence, and devin-fetch stalls silently after URL rewrite](../learnings/1785844085143-approver-infra-abstain-devin-flags-md-renders-an-e.md)
-  [[approver/infra-abstain] ROOT CAUSE of the devin-fetch.sh false-clean: agent-browser eval returns JSON-quoted innerText, so the Flags splitter never matches — systemic across ~8 prior decisions](../learnings/1785935705009-approver-infra-abstain-root-cause-of-the-devin-fet.md)
-- **The done-check matched a rail counter.** The readiness gate accepted `Checks\s*\d+\s*/\s*\d+` —
-  GitHub's right-rail CI counter, present on every PR page from first paint, carrying zero information
-  about the analysis panel. It fired while the panel was still skeleton-rendering, the expand-click
-  no-op'd, and the extractor truthfully reported empty. The `Generating…` guard correctly returned
-  False and cannot catch this. Fix: remove the CI-counter token, add a `^View results$` expander pass,
-  regression-test against the artifact that fooled it (OLD done=True → NEW done=False, exits 3
-  *visibly*). [Devin reviewer can return a false all-clear at exit 0 (done-check matched GitHub's rail Checks N/M)](../learnings/1785896084396-devin-reviewer-can-return-a-false-all-clear-at-exi.md)
+- **The done-check matched a rail counter (FIXED).** The readiness gate accepted
+  `Checks\s*\d+\s*/\s*\d+` — GitHub's right-rail CI counter, present on every PR page from first
+  paint, carrying zero information about the analysis panel. It fired while the panel was still
+  skeleton-rendering, the expand-click no-op'd, and the extractor truthfully reported empty. The
+  live script counts a rail **only when settled** (`rail[1] === rail[2]`, `devin-fetch.sh:131-137`)
+  and clicks a `^View results$` transition-card button once per page load, so the false-terminal
+  path is closed; a not-done page exits 3 *visibly*.
+  [devin-fetch.sh — current truth: defects fixed, checks kept](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md)
 - **`devin-flags.md` strips the count token.** The extractor's `HEADER_RE` consumes `1 Bug`/`1 Flag`
   as section delimiters, so a count-token grep against the *extract* reads a genuine run as tokenless
   and mislabels it a false clean — grep the raw `devin-page.txt`.

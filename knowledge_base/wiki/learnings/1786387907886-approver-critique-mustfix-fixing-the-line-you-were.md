@@ -3,6 +3,7 @@ title: "[approver/critique-mustfix] Fixing the line you were pointed at is not f
 type: learning
 topic: review-approval
 source: learnings/1786387907886-approver-critique-mustfix-fixing-the-line-you-were.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/critique-mustfix] Fixing the line you were pointed at is not fixing the claim — re-grep for its other phrasings (3 instances in one review)

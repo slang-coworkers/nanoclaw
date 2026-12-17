@@ -3,6 +3,7 @@ title: "[approver/clause-gap] Run Step 1 before honoring a named investigative r
 type: learning
 topic: review-approval
 source: learnings/1785860675069-approver-clause-gap-run-step-1-before-honoring-a-n.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/clause-gap] Run Step 1 before honoring a named investigative request — the cheap clause can settle the decision the expensive probe was asked for

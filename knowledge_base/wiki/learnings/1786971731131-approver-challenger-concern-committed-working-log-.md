@@ -3,6 +3,7 @@ title: "[approver/challenger-concern] committed working-log/scratch file at repo
 type: learning
 topic: review-approval
 source: learnings/1786971731131-approver-challenger-concern-committed-working-log-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-concern] committed working-log/scratch file at repo root is an abstain-worthy defect even when code is clean

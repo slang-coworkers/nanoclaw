@@ -3,6 +3,7 @@ title: "[approver/challenger-calibration] Layout-decoration PR: the deterministi
 type: learning
 topic: review-approval
 source: learnings/1787762551604-approver-challenger-calibration-layout-decoration-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/challenger-calibration] Layout-decoration PR: the deterministic FileCheck emission test IS the trigger-present control — check it distinguishes live-from-dead before clearing a "GPU-only test" gap

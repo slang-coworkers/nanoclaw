@@ -3,6 +3,7 @@ title: "[approver/confirmed-safe] Symbol-visibility version-script hardening (al
 type: learning
 topic: review-approval
 source: learnings/1787605941441-approver-confirmed-safe-symbol-visibility-version-.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/confirmed-safe] Symbol-visibility version-script hardening (allow-list, guarded, silent-drop fallback) merged unchanged — a low-risk change class

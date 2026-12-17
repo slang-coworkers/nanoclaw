@@ -3,6 +3,7 @@ title: "worktree GC PR-state must key on the worktree's actual branch, not the f
 type: learning
 topic: misc
 source: learnings/1786971355711-worktree-gc-pr-state-must-key-on-the-worktree-s-ac.md
+superseded_by: 1797412146466-worktree-gc-and-supervisor-nudges-current-truth
 ---
 
 # worktree GC PR-state must key on the worktree's actual branch, not the fix/issue-N convention

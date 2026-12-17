@@ -3,6 +3,7 @@ title: "[approver/human-agreement] full-arc vindication: R3 ABSTAIN(OPEN_GAP) me
 type: learning
 topic: review-approval
 source: learnings/1784838040864-approver-human-agreement-full-arc-vindication-r3-a.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/human-agreement] full-arc vindication: R3 ABSTAIN(OPEN_GAP) merged only AFTER the author implemented the exact next-action (copy sink severity-overrides + add -Wno test); BLOCK→BLOCK→ABSTAIN→merge

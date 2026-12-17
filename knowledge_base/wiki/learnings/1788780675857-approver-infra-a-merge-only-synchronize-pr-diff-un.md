@@ -3,6 +3,7 @@ title: "[approver/infra] A merge-only synchronize (PR diff unchanged) still need
 type: learning
 topic: review-approval
 source: learnings/1788780675857-approver-infra-a-merge-only-synchronize-pr-diff-un.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # [approver/infra] A merge-only synchronize (PR diff unchanged) still needs a fresh ledger row — detect via identical PR diff + CodeRabbit target_branch_merge_carry_forward

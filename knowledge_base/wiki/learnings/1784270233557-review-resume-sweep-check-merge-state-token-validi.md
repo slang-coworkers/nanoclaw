@@ -3,6 +3,7 @@ title: "Review-resume sweep: check merge-state, token validity, artifact surviva
 type: learning
 topic: review-process
 source: learnings/1784270233557-review-resume-sweep-check-merge-state-token-validi.md
+superseded_by: 1797409779838-ready-human-prs-route-to-the-project-reviewer-in-g
 ---
 
 # Review-resume sweep: check merge-state, token validity, artifact survival before re-running
