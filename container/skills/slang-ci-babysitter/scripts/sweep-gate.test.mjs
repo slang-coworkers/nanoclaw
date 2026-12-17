@@ -3,7 +3,7 @@
 // helpers with fixture payloads shaped like the entries the sweep emits.
 //
 // Run with: node --test 'container/skills/slang-ci-babysitter/scripts/*.test.mjs'
-import test from 'node:test';
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -208,11 +208,13 @@ test('error path wakes and carries the message', () => {
 // --- CI triage decision (shadow) -------------------------------------------
 
 // A stand-in for hooks/lib/decide.sh: `--mode` prints `mode`; a call appends
-// its arguments and its stdin to files in `dir` after `delay` seconds.
-const fakeDecide = (mode, delay = 0) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-triage-'));
+// its arguments and its stdin to files in `dir`.
+const fakeRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'ci-triage-'));
+after(() => fs.rmSync(fakeRoot, { recursive: true, force: true }));
+const fakeDecide = (mode) => {
+  const dir = fs.mkdtempSync(path.join(fakeRoot, 'decide-'));
   const script = path.join(dir, 'decide.sh');
-  fs.writeFileSync(script, `if [ "$1" = --mode ]; then echo ${mode}; exit 0; fi\nsleep ${delay}\n` +
+  fs.writeFileSync(script, `if [ "$1" = --mode ]; then echo ${mode}; exit 0; fi\n` +
     `echo "$*" >> ${dir}/args\ncat >> ${dir}/stdin\necho >> ${dir}/stdin\n`);
   return { dir, script, calls: () => (fs.existsSync(dir + '/args') ? fs.readFileSync(dir + '/args', 'utf8').trim().split('\n') : []) };
 };
