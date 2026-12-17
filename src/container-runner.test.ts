@@ -26,6 +26,7 @@ import {
   assertComposedDocUsable,
   CLAUDE_MD_GUARD_CMD,
   composeSessionSpec,
+  decisionFlagsEnv,
   migrateStandingInstructions,
   normalizeRotateAgeDays,
   ONECLI_STUB_GUARD_CMD,
@@ -1415,5 +1416,21 @@ describe('composeSessionSpec applies the per-group model policy', () => {
         instanceId: 'test-instance-id',
       }),
     ).rejects.toThrow('Model policy refuses to start group "ag-policy-claude"');
+  });
+});
+
+describe('decisionFlagsEnv', () => {
+  const host = { NANOCLAW_DECISIONS: ' shadow ', NANOCLAW_DECISIONS_ACT: 'router,post-guard', OTHER: 'x' };
+
+  it('forwards the install decision flags to a coworker container', () => {
+    expect(decisionFlagsEnv(false, host)).toEqual({
+      NANOCLAW_DECISIONS: 'shadow',
+      NANOCLAW_DECISIONS_ACT: 'router,post-guard',
+    });
+    expect(decisionFlagsEnv(false, { NANOCLAW_DECISIONS: '  ' })).toEqual({});
+  });
+
+  it('gives an eval sandbox no decision flags, so its trial conditions stay fixed', () => {
+    expect(decisionFlagsEnv(true, host)).toEqual({});
   });
 });

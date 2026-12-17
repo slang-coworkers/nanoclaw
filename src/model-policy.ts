@@ -70,11 +70,13 @@ export const MODEL_POLICY_ENV_KEYS = [
   'CODEX_MODEL',
   'DEFAULT_AGENT_PROVIDER',
   'NANOCLAW_CLOSED_DECISION_MODEL',
+  'NANOCLAW_CLOSED_DECISIONS_URL',
   'INTENT_ROUTER_OPENAI_MODEL',
   'NANOCLAW_DEFAULT_MODEL',
   'NANOCLAW_DEFAULT_WEIGHTS',
   'NANOCLAW_OPEN_CRITIC_MODEL',
   'NANOCLAW_OPEN_DECISION_MODEL',
+  'NANOCLAW_OPEN_DECISIONS_URL',
   'NANOCLAW_OPEN_MODEL',
   'NANOCLAW_OPEN_ROUTER_MODEL',
   'NANOCLAW_OPEN_SMALL_MODEL',
@@ -105,6 +107,7 @@ const OPEN_WEIGHTS_PREFIXES = [
   'nvidia/meta/',
   'nvidia/mistralai/',
   'nvidia/nvidia/',
+  'nvidia/nemotron-deciffusion/',
 ];
 
 // The model an OpenCode turn moves to when its main model still returns a
@@ -347,19 +350,35 @@ function openWeightsClaudeCodeEnv(resolved: ResolvedModels, env: Env): Record<st
   };
 }
 
-// Decision models answer typed questions (yes/no, one of N, a score) through
-// OpenRouter's /api/v1/decisions, instead of a chat model writing prose. They
-// follow the group's weights like every other role: an open-weights group gets
-// an open-weights decision model.
-const DECISION_MODELS: Record<'open' | 'closed', { env: string; id: string }> = {
-  open: { env: 'NANOCLAW_OPEN_DECISION_MODEL', id: 'nvidia/nemotron-3.5-decision-8b' },
-  closed: { env: 'NANOCLAW_CLOSED_DECISION_MODEL', id: 'openai/gpt-6-luna-decisions' },
+// Decision models answer typed questions (yes/no, one of N, a score) instead of
+// a chat model writing prose. They follow the group's weights like every other
+// role: an open-weights group gets an open-weights decision model. Each model
+// is served at its own endpoint, both taking the same request shape, so the
+// model and its endpoint are chosen together. The open model is served on the
+// NVIDIA inference API and the closed one on OpenRouter's decisions API.
+type DecisionSetting = Record<'open' | 'closed', { env: string; value: string }>;
+const DECISION_MODELS: DecisionSetting = {
+  open: { env: 'NANOCLAW_OPEN_DECISION_MODEL', value: 'nvidia/nemotron-deciffusion/nemotron-deciffusion-8b' },
+  closed: { env: 'NANOCLAW_CLOSED_DECISION_MODEL', value: 'openai/gpt-6-luna-decisions' },
 };
+const DECISION_URLS: DecisionSetting = {
+  open: { env: 'NANOCLAW_OPEN_DECISIONS_URL', value: 'https://inference-api.nvidia.com/v1/systemone' },
+  closed: { env: 'NANOCLAW_CLOSED_DECISIONS_URL', value: 'https://openrouter.ai/api/v1/decisions' },
+};
+
+function decisionSetting(table: DecisionSetting, weights: ModelWeights, env: Env): string {
+  const pick = table[weights === 'open' ? 'open' : 'closed'];
+  return env[pick.env]?.trim() || pick.value;
+}
 
 /** The decision model for a group of these weights; the install's .env may replace each default. */
 export function decisionModel(weights: ModelWeights, env: Env = process.env): string {
-  const pick = DECISION_MODELS[weights === 'open' ? 'open' : 'closed'];
-  return env[pick.env]?.trim() || pick.id;
+  return decisionSetting(DECISION_MODELS, weights, env);
+}
+
+/** The endpoint that serves decisionModel(weights); the install's .env may replace each default. */
+export function decisionsUrl(weights: ModelWeights, env: Env = process.env): string {
+  return decisionSetting(DECISION_URLS, weights, env);
 }
 
 /**
@@ -370,6 +389,7 @@ export function modelPolicyEnv(resolved: ResolvedModels, env: Env = process.env)
   const out: Record<string, string> = {
     NANOCLAW_MODEL_WEIGHTS: resolved.weights,
     NANOCLAW_DECISION_MODEL: decisionModel(resolved.weights, env),
+    NANOCLAW_DECISIONS_URL: decisionsUrl(resolved.weights, env),
   };
   const { provider, weights, main, small, router, critic } = resolved;
   if (critic) out.NANOCLAW_CRITIC_MODEL = critic;
