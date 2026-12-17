@@ -30,6 +30,7 @@ import {
 import { inboundDbPath, outboundDbPath } from './mailbox/sqlite/paths.js';
 import { initTestDb, closeDb, runMigrations, createAgentGroup } from './db/index.js';
 import { createSession } from './db/sessions.js';
+import { isUniqueViolation } from './db/errors.js';
 import type { Session } from './types.js';
 
 const TEST_DIR = '/tmp/nanoclaw-test-write-outbound';
@@ -233,6 +234,22 @@ describe('writeSessionMessage re-provisions a deleted session folder', () => {
     await closeDb();
   });
 
+  const message = (id: string) => ({
+    id,
+    kind: 'system' as const,
+    timestamp: new Date().toISOString(),
+    content: JSON.stringify({ type: 'question_response', questionId: 'q-1' }),
+  });
+
+  it('refuses a second message with the same id as a unique violation', async () => {
+    await writeSessionMessage(AG, SESS, message('qr-q-1'));
+    const second = await writeSessionMessage(AG, SESS, message('qr-q-1')).then(
+      () => undefined,
+      (err: unknown) => err,
+    );
+    expect(isUniqueViolation(second)).toBe(true);
+  });
+
   it('re-creates the folder + inbound.db and does not throw when the row still exists', async () => {
     // Operator resets a stuck session by deleting its folder; the row survives.
     fs.rmSync(sessionDir(AG, SESS), { recursive: true, force: true });
@@ -255,12 +272,79 @@ describe('writeSessionMessage re-provisions a deleted session folder', () => {
     const db = new Database(inboundDbPath(AG, SESS), { readonly: true });
     try {
       const row = db.prepare('SELECT id, content FROM messages_in WHERE id = ?').get('after-reset-1') as
-        | { id: string; content: string }
-        | undefined;
+        { id: string; content: string } | undefined;
       expect(row?.id).toBe('after-reset-1');
       expect(JSON.parse(row!.content).text).toBe('still here?');
     } finally {
       db.close();
     }
+  });
+});
+
+describe('writeSessionMessage writes only mailboxes a reader will find', () => {
+  const OTHER_AG = 'ag-other';
+
+  beforeEach(async () => {
+    const db = await initTestDb();
+    await runMigrations(db);
+    for (const id of [AG, OTHER_AG]) {
+      await createAgentGroup({ id, name: id, folder: id, agent_provider: null, created_at: new Date().toISOString() });
+    }
+    await createSession({
+      id: SESS,
+      agent_group_id: AG,
+      messaging_group_id: null,
+      thread_id: null,
+      agent_provider: null,
+      status: 'active',
+      container_status: 'stopped',
+      last_active: null,
+      created_at: new Date().toISOString(),
+    });
+  });
+
+  afterEach(async () => {
+    await closeDb();
+  });
+
+  // The interactive module writes an ask_user_question answer exactly like
+  // this: a system row, no trigger flag. The runner's poll loop never reads a
+  // system row, so as a trigger it stayed due forever once the asking tool had
+  // timed out (prod: 47 days in the Orchestrator session).
+  it('stores a system row as a non-trigger, so it never counts as due work', async () => {
+    await writeSessionMessage(AG, SESS, {
+      id: 'qr-q-late',
+      kind: 'system',
+      timestamp: new Date().toISOString(),
+      content: JSON.stringify({ type: 'question_response', questionId: 'q-late', selectedOption: 'B' }),
+    });
+
+    const count = await withMailboxSession(AG, SESS, (mailbox) => mailbox.countDueMessages());
+    expect(count).toBe(0);
+    const db = new Database(inboundDbPath(AG, SESS), { readonly: true });
+    try {
+      expect(db.prepare('SELECT trigger, status FROM messages_in WHERE id = ?').get('qr-q-late')).toEqual({
+        trigger: 0,
+        status: 'pending',
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  // prod: `ncl groups restart --id <other group> --message …` from an agent
+  // wrote its on-wake notice into v2-sessions/<other group>/<caller session>/,
+  // a mailbox no sweep, wake or mount ever opens.
+  it('refuses a session that belongs to another agent group, and provisions nothing there', async () => {
+    await expect(
+      writeSessionMessage(OTHER_AG, SESS, {
+        id: 'restart-1',
+        kind: 'chat',
+        timestamp: new Date().toISOString(),
+        content: JSON.stringify({ text: 'Resume' }),
+        onWake: true,
+      }),
+    ).rejects.toThrow(`session ${SESS} belongs to agent group ${AG}, not ${OTHER_AG}`);
+    expect(fs.existsSync(sessionDir(OTHER_AG, SESS))).toBe(false);
   });
 });

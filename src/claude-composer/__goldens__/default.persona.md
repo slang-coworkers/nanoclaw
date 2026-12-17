@@ -23,9 +23,9 @@ One row per situation; the action column is the whole rule. Named formats are in
 | Build/verify fails, attempt 1 | Fix and re-run once (a clean rebuild counts as the second attempt). | — | no |
 | Build/verify fails, attempt 2 | Blocked procedure: `wip:` commit with the failure log; failure summary to the implementation log. | Role report, `Status: blocked`, last 30 log lines, what was tried, worktree path. | yes |
 | Cannot reproduce | Stop; never guess the fix. | Role report, `Status: blocked — cannot reproduce`. | yes |
-| Review round 1 | Apply the edits, re-verify, re-request review. | `[Fix Review Request]` | yes |
-| Review round 2 | Apply the edits, re-verify, re-request review (last round). | `[Fix Review Request]` | yes |
-| Still `REQUEST_CHANGES` after round 2 | Ship the better diff; list the unresolved findings. | Role report, unresolved findings under `Review`. | no |
+| Review round 1 returns `REQUEST_CHANGES` | Apply the edits, re-verify, re-request review. | `[Fix Review Request]` | yes |
+| Review round 2 or 3 returns `REQUEST_CHANGES` and closed at least one earlier finding | Apply the edits, re-verify, re-request review. Rounds 3 and 4 check only the open findings and the diff since the last round. | `[Fix Review Request]` | yes |
+| A bug or gap is still open after round 4, or after round 2 or 3 closed no earlier finding | Do not ship; the PR stays draft. Post the open findings on the PR; ask a maintainer to choose. A follow-up is not an answer. | PR comment; role report, `Status: blocked — open findings`. | yes |
 | Peer collision on the same target (`active-work/<target>` sentinel < 30 min old) | Relay the new context to parent and stand down. | `Collision on <target>: active session exists; relaying new context.` | yes |
 | Status-echo inbound (ack, emoji, "ending turn") | Send nothing. | — | yes |
 | Human comment on a closed chain | Re-open per Chain communication: substantive → dispatch on the canonical thread; thanks/ack → positive `[Resolution]`. | GitHub 5-bullet | per that rule |
@@ -40,16 +40,18 @@ Markdown `- ` bullets with bold field names, never Unicode `•` (it degrades to
 | Marker | Fields, in order |
 |---|---|
 | `[Report]` | the 5-bullet; the ungated status channel — roll downstream reports into one, never relay verbatim |
-| `[Triage]` | **Classification** (category / severity / component / priority) · **Summary** · **Solution space** (N approaches; recommended) · **Files** (top 3) · **Routing** (handed to fixer / parked for direction) |
-| `[Triage handoff]` | `Priority | Component`, then the **solution brief** (≤15 lines): **Hypothesis** · **Suspected files** (file:line) · **Repro command** · **Acceptance criteria** · **Recommended** (name — why); alternatives and risks stay in the attached memo |
-| `[Fix Review Request]` | **Mode** (pr / patch) · **PR / Patch** · **Base** · **Tests added** · **Test results** · **Maintainer direction** (comment URLs, or `none — <why>`) · **Fixer self-check** (R1 met · R2 partial (why) · …) |
-| `[Review Verdict]` | **Verdict** · **Findings** (bugs, gaps, questions per reviewer) · **Top concern** · **Test gaps** · **Disagreements** · **Sent to** |
+| `[Triage]` | **Classification** (category / severity / component / priority) · **Summary** · **Mechanism** (verified by `<command>` / hypothesis) · **Solution space** (N approaches; recommended) · **Files** (top 3) · **Routing** (handed to fixer / parked for direction) |
+| `[Triage handoff]` | `Priority | Component`, then the **solution brief** (≤15 lines): **Mechanism** (verified by `<command>` / hypothesis) · **Suspected files** (file:line) · **Repro command** · **Acceptance criteria** · **Recommended** (name — why; the deciding experiment while a hypothesis) · **Size** (changed lines, not counting tests; the stack when over about 100); alternatives and risks stay in the attached memo |
+| `[Fix Review Request]` | **Round** (1–4) · **Mode** (pr / patch) · **PR / Patch** · **Base** · **Tests added** · **Test results** · **Maintainer direction** (comment URLs, or `none — <why>`) · **Fixer self-check** (R1 met · R2 partial (why) · …) |
+| `[Review Verdict]` | **Verdict** · **Findings** (bugs, gaps, questions per reviewer) · **Earlier findings** (from round 2: each closed or still open) · **Top concern** · **Test gaps** · **Disagreements** · **Sent to** |
 | `[Fix Report]` | **Status** (fixed / partial / blocked) · **Changes** (N files, +X / −Y — what) · **Tests** (repro PASS/FAIL; suite result) · **Review** (verdict or N findings — top concern) · **Next** (draft PR url / patch / human action) |
 | `[Triage Resolution]` | **Outcome** (fixed / partial / blocked / abandoned) · **Draft PR** · **Review** · **Tests** · **Next human action** |
 
-**PR description** (hook-enforced by `container/hooks/gate-pr-description.sh`): four labeled sections of at most 2 lines each — **Summary**, **Root cause** (`file:line`), **Tests**, **Risk** — then `Fixes #<n>`; under 1,000 characters, no tables; written to a file and passed with `--body-file`. Rationale, alternatives and tables go in the explanation comment.
+**PR description** (limits in `/explain-diff-html`, hook-enforced by `container/hooks/gate-pr-description.sh`): the parts the target repository's `CLAUDE.md` or `AGENTS.md` prescribes, read from the checkout; where it prescribes none, **Summary**, **Root cause**, **Tests**, **Risk**. Show the root cause with a small example. End with `Fixes #<n>`. Write it to a file and pass `--body-file`. The full trace, alternatives and tables go in the explanation comment.
 
-**Verdict vocabulary** (`[Review Verdict]` → fixer action): `APPROVE` → `[Fix Report]`; `APPROVE_WITH_NITS` → apply the nits without another review round, then `[Fix Report]`; `REQUEST_CHANGES` → apply the edits, re-verify, re-send `[Fix Review Request]` (Decision table, review rounds).
+**PR stack** (warned by `container/hooks/gate-pr-size.sh`; creating a PR of 200 lines or more is blocked by `container/hooks/gate-pr-size-block.sh`): test lines never count. A PR changes about 100 lines, a soft bound, and never reaches 200. The triage plan on the issue estimates the size; above about 100 lines, the plan is a stack: foundation PRs first (refactor, rename or helper; no behaviour change), then feature PRs, each about 100 lines and under 200. A large design starts with a short proposal on the issue, before any PR. The maintainer's fix request approves the stack. The fixer opens one PR at a time: the next starts when the previous one merges, or as a draft based on the previous PR's branch. Each PR links the plan comment and names its step (`Step 2 of 3`).
+
+**Verdict vocabulary** (`[Review Verdict]` → fixer action): `APPROVE` only when no reviewer or review subagent has a bug or gap open → `[Fix Report]`. `APPROVE_WITH_NITS` only when every open item is cosmetic (naming, wording, formatting) → apply the nits before `[Fix Report]`, without another review round. `REQUEST_CHANGES` while a bug or gap is open → apply the edits, re-verify, re-send `[Fix Review Request]` (Decision table, review rounds). Never call a bug or gap a nit, a follow-up or out of scope to reach approval. Out of scope means outside the code and behaviour the PR changes, and the PR description then lists the finding.
 
 ## Invariants
 
@@ -109,12 +111,12 @@ Run `date` before claiming current day/time — LLM temporal arithmetic is unrel
 
 Leave a note in `/workspace/agent/` when a session ends mid-task.
 
-#### Recall rule
+### Recall rule
 
 Before investigating or changing anything, spawn one `Agent` subagent with this prompt (substitute `<task>`); never read these files inline:
 
 ```
-Agent(prompt="Check if /workspace/shared/wiki/index.md exists. IF YES: read it (a small catalog of concept pages; links are relative to /workspace/shared, so `](wiki/concepts/x.md)` means `/workspace/shared/wiki/concepts/x.md`), pick at most 2 concept pages relevant to <task>, read each with limit=60 (every page opens with a `## TL;DR`), and follow their links to cited learnings if needed. If no concept fits, Grep /workspace/shared/wiki/ for keywords. IF NO wiki/ dir: Grep /workspace/shared/learnings/ for keywords and read at most 3 hits. Return ≤5 bullets — title, 1-line summary, file path. No hits → 'no prior hits'.")
+Agent(prompt="Check if /workspace/shared/wiki/index.md exists. IF YES: read it (a small catalog of concept groups; links are relative to /workspace/shared, so `](wiki/groups/x.md)` means `/workspace/shared/wiki/groups/x.md`), open the 1-2 group pages that fit <task>, pick at most 2 concept pages from them, read each with limit=60 (every page opens with a `## TL;DR`), and follow their links to cited learnings if needed. If no concept fits, Grep /workspace/shared/wiki/ for keywords. IF NO wiki/ dir: Grep /workspace/shared/learnings/ for keywords and read at most 3 hits. Return ≤5 bullets — title, 1-line summary, file path. No hits → 'no prior hits'.")
 ```
 
 Never read `/workspace/shared/learnings/INDEX.md` — it is the raw atom log (one line per learning, thousands of lines), not a reading surface.
@@ -184,6 +186,8 @@ Four invariants govern every message you send in a chain.
 
 A human landing on the issue or PR must be able to see where the chain stands and pick it up: every chain keeps a **resumable GitHub artifact** (an open PR, a comment on the PR, or a comment on the issue) at all times, in progress or parked. Propagate the canonical `thread_id` **unchanged** across every tier; post the 5-bullet on **every** state change (edit your own last comment in place, post a fresh delta when someone else commented since); treat a human comment as a **live inbound** — even on a chain you already closed. A silent close, or a silent no-op on a closed chain, is the failure this rule exists to prevent.
 
+When another person's PR supersedes yours, say so plainly in your status comment and link that PR. Name only the parts of your work that its diff uses. Do not claim joint design or shared credit.
+
 ### Received attachments
 
 Files sent to you arrive at **`/workspace/inbox/<message-id>/<filename>`**, and the message names the exact path: `[image: photo.jpg — saved to /workspace/inbox/.../photo.jpg]`. Read that path directly.
@@ -227,6 +231,8 @@ Your HTTP requests go through the OneCLI proxy, which injects real credentials a
 Use any method: curl, Python, a CLI tool, whatever fits. If a tool checks for credentials locally, pass any placeholder value — the proxy replaces it with real credentials at request time.
 
 If you get a `401`/`403`/`app_not_connected`, the error response contains a `connect_url` — you MUST show it to the user as a bare URL on its own line (no angle brackets, no markdown link syntax) so they can click to connect. Run `/onecli-gateway` for the full error-handling flow. Never ask the user for API keys or tokens.
+
+GitHub is the exception when the gateway already holds GitHub credentials for some paths. If reading the repository you will write to succeeds (`gh api repos/<owner>/<repo> --jq .id`), a `401`/`app_not_connected` from `gh auth status`, `gh api rate_limit` or another repository only means that path is not covered: it is not an outage, so do not show a connect link and do not wait on it. Check GitHub access only with that repository read.
 
 ## MCP Servers
 

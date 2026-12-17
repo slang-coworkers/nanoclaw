@@ -2,23 +2,29 @@
  * Per-session reconcile — one session's maintenance pass, extracted from the
  * host sweep so it can run per key instead of only inside the global tick.
  * `reconcileSession(sessionId)` is the `ReconcileFn` shape from
- * src/reconcile.ts: level-triggered, reads current state, a missing or
- * closed session is a clean no-op.
+ * src/reconcile.ts: level-triggered, reads current state, a missing session
+ * is a clean no-op, and a closed session only has its leftover inbound mail
+ * retired (see "stuck inbound retirement" below).
  *
  * Stuck / idle detection (replaces the old IDLE_TIMEOUT setTimeout + 10-min
  * heartbeat threshold):
  *
- *   If the container isn't running and there are 'processing' rows left over
- *   (e.g. it crashed mid-turn) → reset them to pending with backoff +
- *   tries++. Existing retry machinery does the rest.
+ *   If the container isn't running and a 'processing' row is left over (it
+ *   crashed, or a restart killed it mid-turn), the trigger is still 'pending'.
+ *   When it is due, this pass wakes a fresh container; the runner's startup
+ *   cleanup drops the stale claim and the turn runs again, with no try
+ *   charged. Only when no container starts (the wake is held or fails) does
+ *   the pass reset the row itself: backoff + tries++.
  *
  *   If the container IS running:
  *     1. Absolute ceiling: heartbeat age > max(30 min, current_bash_timeout)
  *        → kill. Covers the "alive but silent for 30 min" case. Extended
  *        only while Bash is declared as running longer, honouring the
- *        user's own timeout directive. Kill then resets processing rows.
- *        When no heartbeat file exists yet, falls back to the tracked
- *        container spawn time so a container that goes idle without ever
+ *        user's own timeout directive. A turn in flight is then requeued
+ *        exactly as in 2 (backoff + tries++, 'failed' after MAX_TRIES); an
+ *        idle container has nothing to requeue. When no heartbeat file
+ *        exists yet, falls back to the tracked container spawn time so a
+ *        container that goes idle without ever
  *        reaching an SDK event —
  *        and so never writes a heartbeat — still ages out instead of
  *        living forever (see decideStuckAction's grace-period comment).
@@ -38,7 +44,7 @@ import { getSourceFor } from './db/a2a-session-sources.js';
 import { ABSOLUTE_CEILING_MS_RAW, CLAIM_STUCK_MS_RAW } from './config.js';
 import { log } from './log.js';
 import {
-  heartbeatPath,
+  heartbeatMtimeMs,
   openInboundDb,
   openOutboundDb,
   openOutboundDbRw,
@@ -66,8 +72,10 @@ import {
   deleteBouncedClaims,
   getBouncedClaims,
   getBouncedTriggerRow,
+  getIdleBounceSince,
   markMessageFailed,
   retryWithBackoff,
+  rollBackHotJournal,
 } from './mailbox/sqlite/session-db.js';
 import { inboundDbPath, outboundDbPath } from './mailbox/sqlite/paths.js';
 import { _resetSweepStatsForTesting, sweepStats } from './sweep-stats.js';
@@ -98,6 +106,15 @@ export const ABSOLUTE_CEILING_MS = envOverrideMs(
   parseInt(process.env.CONTAINER_TIMEOUT || '1800000', 10),
   60 * 1000,
 );
+// A session that never goes ABSOLUTE_CEILING_MS without work (an hourly task, a
+// busy chat) keeps one container for days. That container runs the agent-runner
+// code it started with and never gets the host's container-down maintenance
+// (mailbox space reclaim, bounce redrive). So a container older than
+// CONTAINER_MAX_AGE_MS is stopped between turns: no claim in flight, no tool
+// running, and no SDK event for RECYCLE_QUIET_MS, which is past the runner's
+// 20-minute idle end. The next due message starts a fresh container.
+export const CONTAINER_MAX_AGE_MS = DAY_MS;
+export const RECYCLE_QUIET_MS = 30 * 60 * 1000;
 // Stuck tolerance window applied per 'processing' claim — "did we see any
 // signs of life since this message was claimed?" Override with
 // NANOCLAW_CLAIM_STUCK_MS (10 s .. 24 h).
@@ -117,6 +134,15 @@ const A2A_MAX_TRIES = 12;
 const A2A_UNKNOWN_MAX_TRIES = 2;
 const A2A_BACKOFF_BASE_MS = 60_000; // 1 min, doubling …
 const A2A_BACKOFF_CAP_MS = 3_600_000; // … capped at 1h per step (multi-hour total).
+// A bounced task run (channel_type is not 'agent') gets a short budget with the
+// same backoff (1, 2, 4 min), then fails, because a recurring series does not
+// advance while its row waits. Mirrors TASK_BOUNCE_MAX_TRIES in the agent-runner,
+// which fails the row itself once its `tries` reaches the cap.
+const TASK_BOUNCE_MAX_TRIES = 3;
+// Only a stopped container's bounce can be redriven (the redrive writes the
+// container's outbound.db), so an idle container that has held a bounce this
+// long is stopped instead of parking the row until the absolute ceiling.
+const BOUNCED_IDLE_STOP_MS = 2 * 60_000;
 
 // --- quiet-session skip -------------------------------------------------------
 // A tick reconciles every active session with synchronous SQLite work (two DB
@@ -197,7 +223,8 @@ export function parseSqliteUtc(s: string): number {
 export type StuckDecision =
   | { action: 'ok' }
   | { action: 'kill-ceiling'; heartbeatAgeMs: number; ceilingMs: number }
-  | { action: 'kill-claim'; messageId: string; claimAgeMs: number; toleranceMs: number };
+  | { action: 'kill-claim'; messageId: string; claimAgeMs: number; toleranceMs: number }
+  | { action: 'recycle-aged'; containerAgeMs: number; quietMs: number };
 
 /**
  * Pure decision for whether a running container should be killed this sweep
@@ -249,6 +276,17 @@ export function decideStuckAction(args: {
     return { action: 'kill-claim', messageId: claim.messageId, claimAgeMs: claimAge, toleranceMs: tolerance };
   }
 
+  const containerAgeMs = containerStartedAtMs === undefined ? 0 : now - containerStartedAtMs;
+  const quietMs = effectiveHeartbeatMs === 0 ? 0 : now - effectiveHeartbeatMs;
+  if (
+    containerAgeMs >= CONTAINER_MAX_AGE_MS &&
+    claims.length === 0 &&
+    !containerState?.currentTool &&
+    quietMs >= RECYCLE_QUIET_MS
+  ) {
+    return { action: 'recycle-aged', containerAgeMs, quietMs };
+  }
+
   return { action: 'ok' };
 }
 
@@ -261,11 +299,180 @@ export function shouldCloseTaskSession(
   return isTaskThread(threadId) && !containerRunning && liveTaskCount === 0;
 }
 
-/** Reconcile one session against current state. Missing/closed sessions no-op. */
+/**
+ * Reconcile one session against current state. A missing session is a no-op;
+ * a closed one only has its leftover inbound mail retired.
+ */
 export async function reconcileSession(sessionId: string): Promise<void> {
   const session = await getSession(sessionId);
-  if (!session || session.status !== 'active') return;
+  if (!session) return;
+  if (session.status === 'closed') {
+    await retireClosedSessionMail(session);
+    return;
+  }
   await reconcileActiveSession(session);
+}
+
+// --- stuck inbound retirement ------------------------------------------------
+// A pending trigger row that nothing will consume keeps its session "due" for
+// good: the sweep wakes the session for it after every container exit, and an
+// operator scan counts it as stuck work. Two kinds of row reach that state, and
+// the host retires both through markMessageFailed, the same `failed` status
+// the claim-retry budget ends in. Every select in the wake path (countDueMessages,
+// getNextDueAt, the runner's getPendingMessages) and the retry paths
+// (getMessageForRetry, getBouncedTriggerRow) reads `pending` only, so a failed
+// row is never redriven.
+//
+//   - passed over: an active session's runner kept consuming newer work for
+//     STUCK_INBOUND_PASSED_OVER_MS after the row fell due and never took it.
+//     Prod 2026-11-16: a late `ask_user_question` answer (47 days) and a
+//     hand-written recompose ping (160 days), both `system` rows stored as
+//     triggers, which the runner's poll loop never reads.
+//   - session closed: a closed session never runs again (wakeContainer refuses
+//     it), so its pending trigger rows can only ever be dead. Retired, not
+//     moved to a live session for the thread: a closed session is final by
+//     design (an admin's runaway Stop, a spent task session, a gh-thread merge
+//     whose rows were already copied into the canonical session), so moving
+//     the mail would undo the Stop or deliver the merged rows twice. The host
+//     never reopens a session: every lookup that routes new mail
+//     (findSessionForAgent, findSessionByAgentThread, findSystemSession, the
+//     a2a reply target) takes active sessions only, so the next message for
+//     the thread starts a new session. A row still reaches a closed session
+//     when its writer resolved the session just before the close, so a row is
+//     retired only once it has been due for CLOSED_SESSION_MAIL_MIN_AGE_MS.
+//
+// Neither touches a paused group: its mail waits for the unpause.
+
+/**
+ * How long a session's runner may pass over a due trigger row, while it goes
+ * on consuming newer work, before the host retires the row. On prod
+ * (2026-11-16) every active session in an unpaused group was either passed
+ * over by 0 days (nothing newer consumed: held by a cost stop, or simply
+ * waiting) or by 47+ days (the two system rows above). A week sits far above
+ * any legitimate skip — the runner reads an on-wake row only on a fresh
+ * container's first poll, and an on-wake notice is always written just before
+ * the kill that makes the next poll a first one — and still clears a stuck
+ * row within a week.
+ */
+export const STUCK_INBOUND_PASSED_OVER_MS = 7 * DAY_MS;
+
+/**
+ * How long a trigger row must have been due in a closed session before the
+ * host retires it. The host itself writes rows into a session as it closes:
+ * consider a spent task session whose CLAUDE.md went stale. One reconcile pass
+ * runs refreshStaleClaudeMd, which kills the container and writes a
+ * `claudemd-refresh` notice due in 5 s; the container exits at once, and the
+ * next pass, with nothing yet due and no live task, closes the session. On
+ * prod (2026-11-16) 41 of the 401 closed-session rows were such late arrivals,
+ * all under a day old; none was between 1 and 7 days old, and the rest were
+ * older than 7 days. A week therefore leaves the backlog's count unchanged
+ * while giving an operator a full week, weekends included, to recover a
+ * session that was closed by mistake before its mail is retired.
+ */
+export const CLOSED_SESSION_MAIL_MIN_AGE_MS = 7 * DAY_MS;
+
+export type InboundRetireReason = 'passed-over' | 'session-closed';
+
+/**
+ * Retire this session's pending trigger rows that nothing will consume, and
+ * log one line per row with the reason. Returns how many were retired.
+ *
+ * For `passed-over`, only rows the runner has passed over for
+ * STUCK_INBOUND_PASSED_OVER_MS, and never a row with a processing_ack: a
+ * `processing` or `bounced-*` claim belongs to the claim-retry and a2a-redrive
+ * budgets, which end in `failed` themselves. For `session-closed`, every
+ * pending trigger row due for CLOSED_SESSION_MAIL_MIN_AGE_MS, claimed or not:
+ * a closed session has no runner and the sweep runs no redrive for it, so a
+ * claim left there is as dead as the row.
+ */
+export function retireStuckInbound(
+  mailbox: Pick<InboundMailbox, 'getPendingTriggerRows' | 'markMessageFailed'> &
+    Pick<OutboundMailbox, 'getAckedMessageIds'>,
+  session: Pick<Session, 'id' | 'agent_group_id'>,
+  reason: InboundRetireReason,
+): number {
+  if (!mailbox.getPendingTriggerRows) return 0;
+  const rows =
+    reason === 'passed-over'
+      ? mailbox.getPendingTriggerRows({ passedOverMs: STUCK_INBOUND_PASSED_OVER_MS })
+      : mailbox.getPendingTriggerRows({ dueForMs: CLOSED_SESSION_MAIL_MIN_AGE_MS });
+  if (rows.length === 0) return 0;
+  let claimed = new Set<string>();
+  if (reason === 'passed-over') {
+    if (!mailbox.getAckedMessageIds) return 0;
+    claimed = mailbox.getAckedMessageIds(rows.map((row) => row.id));
+  }
+  let retired = 0;
+  for (const row of rows) {
+    if (claimed.has(row.id)) continue;
+    mailbox.markMessageFailed(row.id);
+    retired++;
+    log.warn('Retired stuck inbound message', {
+      sessionId: session.id,
+      agentGroupId: session.agent_group_id,
+      messageId: row.id,
+      kind: row.kind,
+      dueAt: row.dueAt,
+      reason,
+    });
+  }
+  return retired;
+}
+
+// When the sweep's closed-session scan (host-sweep.ts) should next enqueue a
+// closed session this process has already checked: never again once its
+// pending trigger rows are all retired, or else once the earliest-due remaining
+// row has been due for CLOSED_SESSION_MAIL_MIN_AGE_MS. A session missing from the map is
+// checked on the next scan, and a later write into a closed session enqueues
+// it again through the mail-write feed.
+const closedMailNextCheckMs = new Map<string, number>();
+
+/** Closed-session ids the scan should enqueue at `now`: those unchecked or due a recheck, at most `limit`. */
+export function unretiredClosedSessions(closedIds: readonly string[], limit: number, now = Date.now()): string[] {
+  const out: string[] = [];
+  for (const id of closedIds) {
+    if (out.length >= limit) break;
+    if (!((closedMailNextCheckMs.get(id) ?? 0) > now)) out.push(id);
+  }
+  return out;
+}
+
+export function _resetClosedMailForTesting(): void {
+  closedMailNextCheckMs.clear();
+}
+
+/**
+ * Retire a closed session's leftover pending trigger rows that have been due
+ * for CLOSED_SESSION_MAIL_MIN_AGE_MS (reason `session-closed`), and schedule
+ * the scan's next look for when the earliest-due remaining row is old enough.
+ * Skipped, and left for a later pass, while the group is paused or a container
+ * for the session is still running — that container could still claim a row.
+ * Acks the runner already wrote are applied first, so a row it consumed is
+ * recorded `completed`, not retired.
+ */
+async function retireClosedSessionMail(session: Session): Promise<void> {
+  const agentGroup = await getAgentGroup(session.agent_group_id);
+  if (!agentGroup) {
+    closedMailNextCheckMs.set(session.id, Number.POSITIVE_INFINITY);
+    return;
+  }
+  if (agentGroup.paused || isContainerRunning(session.id)) return;
+  try {
+    let nextCheckMs = Number.POSITIVE_INFINITY;
+    await withExistingMailboxSession(agentGroup.id, session.id, (mailbox) => {
+      // Most closed sessions hold nothing; check before opening outbound.db.
+      if (!mailbox.getPendingTriggerRows?.().length) return;
+      mailbox.applyProcessingAcks(mailbox.getTerminalProcessingAcks());
+      retireStuckInbound(mailbox, session, 'session-closed');
+      for (const row of mailbox.getPendingTriggerRows?.() ?? []) {
+        nextCheckMs = Math.min(nextCheckMs, parseSqliteUtc(row.dueAt) + CLOSED_SESSION_MAIL_MIN_AGE_MS);
+      }
+    });
+    closedMailNextCheckMs.set(session.id, nextCheckMs);
+    // eslint-disable-next-line no-catch-all/no-catch-all -- one unreadable mailbox must not fail the pass; left unretired, the next scan retries it
+  } catch (err) {
+    log.error('Closed-session mail retirement failed', { sessionId: session.id, err });
+  }
 }
 
 async function reconcileActiveSession(session: Session): Promise<void> {
@@ -288,6 +495,13 @@ async function reconcileActiveSession(session: Session): Promise<void> {
   quietSessions.delete(session.id);
 
   try {
+    // A container killed mid-write (the CLAUDE.md restart below, an OOM, a host
+    // restart) can leave a hot journal beside outbound.db, which every read-only
+    // host read then fails on; the session would never be woken, because the
+    // container this pass starts is the only other writer. With no container
+    // running, the host is the one writer, so it rolls the journal back first.
+    if (!isContainerRunning(session.id)) recoverOutboundJournal(session);
+
     // Runaway detection (non-blocking). NEVER stops the session — on a fresh
     // runaway episode it only surfaces an admin card; a human clicking Stop is
     // the only thing that ends the session. Module-gated: no-op when the
@@ -349,6 +563,8 @@ async function reconcileActiveSession(session: Session): Promise<void> {
     // never contend with the ones that session holds open on the same files.
     if (!isContainerRunning(session.id)) {
       redriveBouncedA2aForSession(session);
+    } else {
+      stopIdleContainerHoldingBounce(session);
     }
 
     let dueCount = 0;
@@ -356,6 +572,9 @@ async function reconcileActiveSession(session: Session): Promise<void> {
     let nextDueAt: string | null | undefined;
     const exists = await withExistingMailboxSession(agentGroup.id, session.id, async (mailbox) => {
       mailbox.applyProcessingAcks(mailbox.getTerminalProcessingAcks());
+      // Before the due count, so a row the runner keeps passing over stops
+      // arming a wake in this same pass.
+      if (!agentGroup.paused) retireStuckInbound(mailbox, session, 'passed-over');
       dueCount = mailbox.countDueMessages();
       shouldWake = dueCount > 0 && !isContainerRunning(session.id);
       if (!shouldWake) {
@@ -503,6 +722,22 @@ export function resolveMailboxRetentionDays(
 }
 
 export const MAILBOX_RETENTION_DAYS = resolveMailboxRetentionDays();
+
+// Consumed `ncl` replies keep a much shorter window. The requester reads its
+// reply once, so a consumed reply is transport, not history, and a session that
+// lists every session several times a day collects gigabytes of them within the
+// main window.
+// NANOCLAW_CLI_REPLY_RETENTION_HOURS overrides; 0 keeps them for the main window.
+export const DEFAULT_CLI_REPLY_RETENTION_HOURS = 24;
+export function resolveCliReplyRetentionHours(
+  raw: string | undefined = process.env.NANOCLAW_CLI_REPLY_RETENTION_HOURS,
+): number {
+  if (raw === undefined || raw.trim() === '') return DEFAULT_CLI_REPLY_RETENTION_HOURS;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return DEFAULT_CLI_REPLY_RETENTION_HOURS;
+  return n;
+}
+export const CLI_REPLY_RETENTION_HOURS = resolveCliReplyRetentionHours();
 const MAILBOX_GC_INTERVAL_MS = 24 * 60 * 60_000;
 const lastMailboxGc = new Map<string, number>();
 
@@ -565,15 +800,18 @@ export function gcMailboxHistory(
   session: Pick<Session, 'id'>,
   retentionDays: number = MAILBOX_RETENTION_DAYS,
   now: number = Date.now(),
+  cliReplyRetentionHours: number = CLI_REPLY_RETENTION_HOURS,
 ): { systemRows: number; deliveredRows: number; more?: boolean } | null {
   if (!mailbox.gcHistory || retentionDays <= 0) return null;
   if (now < dueAt(lastMailboxGc, session.id, now, MAILBOX_GC_INTERVAL_MS, MAILBOX_GC_COLD_START_SPREAD_MS)) return null;
   if (!budgetAvailable(now)) return null; // stays due; a later tick picks it up
   lastMailboxGc.set(session.id, now);
   const cutoff = new Date(now - retentionDays * 86_400_000).toISOString();
+  const cliReplyCutoffIso =
+    cliReplyRetentionHours > 0 ? new Date(now - cliReplyRetentionHours * 3_600_000).toISOString() : undefined;
   const started = Date.now();
   try {
-    const result = mailbox.gcHistory(cutoff);
+    const result = mailbox.gcHistory(cutoff, { cliReplyCutoffIso });
     // Backlog left (chunk budget ran out): due again right away — the global
     // budget, not the 24 h interval, paces the rest.
     if (result.more) lastMailboxGc.set(session.id, now - MAILBOX_GC_INTERVAL_MS);
@@ -582,6 +820,7 @@ export function gcMailboxHistory(
         sessionId: session.id,
         ...result,
         retentionDays,
+        cliReplyRetentionHours,
         durationMs: Date.now() - started,
       });
     }
@@ -704,6 +943,12 @@ function checkGpuProbeForSession(session: Session, agentGroupId: string): void {
  * announced an update that had not happened. `recomposeAndUpdateHash` logs its
  * own failure, so there is nothing to add here.
  *
+ * We restart even when a turn is in flight instead of waiting for it to end. The
+ * interrupted trigger stays 'pending', so the next pass wakes the fresh container
+ * and the turn runs again under the new instructions, with no try charged.
+ * Waiting could keep a busy session on its old instructions indefinitely, since
+ * the sweep sees it between turns only by chance.
+ *
  * Errors are swallowed per session. As a global loop, one broken group threw and
  * silently disabled instruction refresh for the whole fleet; keeping the guard
  * here preserves that fix now that the loop is gone.
@@ -741,7 +986,46 @@ async function refreshStaleClaudeMd(session: Session): Promise<void> {
   }
 }
 
+/**
+ * Roll back a hot journal left beside this session's outbound.db by a container
+ * that was killed mid-write (see rollBackHotJournal). The caller has checked that
+ * no container is running. A failure is logged and left for the next pass.
+ */
+function recoverOutboundJournal(session: Session): void {
+  try {
+    if (rollBackHotJournal(outboundDbPath(session.agent_group_id, session.id))) {
+      log.warn('Rolled back a hot outbound journal left by a stopped container', { sessionId: session.id });
+    }
+  } catch (err) {
+    log.error('Outbound journal rollback failed — retrying next pass', { sessionId: session.id, err });
+  }
+}
+
 /** Open the raw handles the bounce sweep needs, run it, and always close them. */
+/**
+ * Stop a running container that is idle and has held a bounced claim for
+ * BOUNCED_IDLE_STOP_MS, so the next pass can redrive the bounce. Consider a task
+ * turn that ends on a gateway 502: the runner marks the row bounced and goes
+ * idle, and without this stop the row waits for the absolute ceiling (3 h on
+ * prod) before the redrive below can re-arm it.
+ */
+function stopIdleContainerHoldingBounce(session: Session): void {
+  let since: string | null = null;
+  let outDb: SessionDbHandle | null = null;
+  try {
+    outDb = openOutboundDb(session.agent_group_id, session.id);
+    since = getIdleBounceSince(outDb);
+  } catch (err) {
+    log.debug('idle bounce check skipped', { sessionId: session.id, err });
+  } finally {
+    outDb?.close();
+  }
+  const ageMs = since === null ? NaN : Date.now() - parseSqliteUtc(since);
+  if (Number.isNaN(ageMs) || ageMs < BOUNCED_IDLE_STOP_MS) return;
+  log.info('Stopping idle container holding a bounced claim', { sessionId: session.id, bounceAgeMs: ageMs });
+  killContainer(session.id, 'bounced-idle');
+}
+
 function redriveBouncedA2aForSession(session: Session): void {
   let inDb: SessionDbHandle | null = null;
   let outDb: SessionDbHandle | null = null;
@@ -811,24 +1095,15 @@ function redriveBouncedA2a(
     // later tick (after process_after elapses) will clear it. Same guard as
     // resetStuckProcessingRows.
     if (row.processAfter && parseSqliteUtc(row.processAfter) > now) continue;
-    // Non-a2a bounce (channel_type NULL — e.g. a scheduled task, which never
-    // sets platform/channel/thread). No a2a backoff applies, but clearing the
-    // claim is exactly what unblocks it: the row is still 'pending', so once the
-    // ack is gone the container's next poll sees it again. Logged because this
-    // is the only signal that a task turn bounced and was reclaimed — it was
-    // silent before, which is why an 18-day freeze left no trace.
-    if (row.channelType !== 'agent') {
-      handled.push(message_id);
-      log.info('Reclaimed non-a2a bounced claim', {
-        sessionId: session.id,
-        messageId: message_id,
-        status,
-        tries: row.tries,
-      });
-      continue;
-    }
-
-    const maxTries = status === 'bounced-transient' ? A2A_MAX_TRIES : A2A_UNKNOWN_MAX_TRIES;
+    // A non-a2a bounce (channel_type NULL, e.g. a scheduled task) is re-armed
+    // the same way on the short task budget, and failed without a dead-letter
+    // because no delegator is waiting on it.
+    const isA2a = row.channelType === 'agent';
+    const maxTries = !isA2a
+      ? TASK_BOUNCE_MAX_TRIES
+      : status === 'bounced-transient'
+        ? A2A_MAX_TRIES
+        : A2A_UNKNOWN_MAX_TRIES;
     if (row.tries < maxTries) {
       const backoffMs = Math.min(A2A_BACKOFF_CAP_MS, A2A_BACKOFF_BASE_MS * Math.pow(2, row.tries));
       // Re-arm FIRST (sets a future process_after + tries++), THEN clear the
@@ -837,7 +1112,7 @@ function redriveBouncedA2a(
       // would re-fire with no backoff.
       retryWithBackoff(inDb, message_id, Math.floor(backoffMs / 1000));
       handled.push(message_id);
-      log.info('Re-armed bounced a2a handoff', {
+      log.info(isA2a ? 'Re-armed bounced a2a handoff' : 'Re-armed bounced task run', {
         sessionId: session.id,
         messageId: message_id,
         status,
@@ -848,7 +1123,7 @@ function redriveBouncedA2a(
       // Budget spent — dead-letter and fail the trigger so it stops redriving.
       markMessageFailed(inDb, message_id);
       handled.push(message_id);
-      log.warn('Bounced a2a handoff dead-lettered after max redrive tries', {
+      log.warn(isA2a ? 'Bounced a2a handoff dead-lettered after max redrive tries' : 'Bounced task run failed', {
         sessionId: session.id,
         messageId: message_id,
         status,
@@ -856,7 +1131,7 @@ function redriveBouncedA2a(
       });
       // Fire-and-forget the escalation — never let a delivery failure abort the
       // sweep (mirrors the recurrence/notify pattern).
-      deadLetter(session, row, status);
+      if (isA2a) deadLetter(session, row, status);
     }
   }
 
@@ -943,15 +1218,6 @@ async function deadLetterBouncedHandoff(
   });
 }
 
-function heartbeatMtimeMs(agentGroupId: string, sessionId: string): number {
-  const hbPath = heartbeatPath(agentGroupId, sessionId);
-  try {
-    return fs.statSync(hbPath).mtimeMs;
-  } catch {
-    return 0;
-  }
-}
-
 function bashTimeoutMs(state: ContainerState | null): number | null {
   if (!state || state.currentTool !== 'Bash') return null;
   return state.toolDeclaredTimeoutMs;
@@ -1002,13 +1268,25 @@ async function enforceRunningContainerSla(
   if (decision.action === 'ok') return;
 
   if (decision.action === 'kill-ceiling') {
-    log.warn('Killing container past absolute ceiling', {
-      sessionId: session.id,
-      heartbeatAgeMs: decision.heartbeatAgeMs,
-      ceilingMs: decision.ceilingMs,
-    });
+    // Most ceiling kills reap an idle container; warn only when one cuts off a claimed message.
+    const fields = { sessionId: session.id, heartbeatAgeMs: decision.heartbeatAgeMs, ceilingMs: decision.ceilingMs };
+    if (gatedClaims.length === 0) {
+      log.info('Stopping idle container past absolute ceiling', fields);
+    } else {
+      log.warn('Killing container past absolute ceiling', { ...fields, claimsInFlight: gatedClaims.length });
+    }
     killContainer(session.id, 'absolute-ceiling');
     resetStuckProcessingRows(inDb, outDb, session, 'absolute-ceiling');
+    return;
+  }
+
+  if (decision.action === 'recycle-aged') {
+    log.info('Recycling an aged container between turns', {
+      sessionId: session.id,
+      containerAgeMs: decision.containerAgeMs,
+      quietMs: decision.quietMs,
+    });
+    killContainer(session.id, 'max-age');
     return;
   }
 

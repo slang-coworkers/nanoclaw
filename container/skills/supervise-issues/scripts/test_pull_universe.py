@@ -12,11 +12,15 @@ and discarded the whole batch. gh_graphql must now SALVAGE the data.
 Run: python3 test_pull_universe.py
 """
 
+import json
+import os
 import re
+import subprocess
 import sys
 import types
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 SCRIPT = Path(__file__).resolve().parent / "pull-universe.sh"
 
@@ -40,18 +44,18 @@ def load_gh_graphql():
     return mod
 
 
-def load_cost_status():
-    """Extract cost_status() from pull-universe.sh's Step 1b heredoc (the
-    per-session cost-cap stamping step) into a module with a controllable
-    `subprocess`, mirroring load_gh_graphql()'s extraction style."""
+def load_stopped_session_ids():
+    """Extract stopped_session_ids() from pull-universe.sh's Step 1b heredoc (the
+    cost-cap stamping step) into a module with a controllable `subprocess`,
+    mirroring load_gh_graphql()'s extraction style."""
     src = SCRIPT.read_text()
-    start = src.index("def cost_status(session_id):")
-    end = src.index("stopped = 0")
+    start = src.index("def stopped_session_ids():")
+    end = src.index("stopped_ids = stopped_session_ids()")
     mod = types.ModuleType("pu_cost_status")
     # json is a real import the function relies on.
     import json as _json
     mod.json = _json
-    exec(compile(src[start:end], "cost_status", "exec"), mod.__dict__)  # noqa: S102
+    exec(compile(src[start:end], "stopped_session_ids", "exec"), mod.__dict__)  # noqa: S102
     return mod
 
 
@@ -115,57 +119,59 @@ class GraphqlSalvage(unittest.TestCase):
 
 
 class CostStatusStamping(unittest.TestCase):
-    """Step 1b stamps `cost_status` onto every gh-issue session via `ncl
-    cost-cap status`, so scan.py can distinguish a session that's merely idle
-    from one deliberately `stopped` pending a human cost decision (see
-    scan.py::any_session_cost_stopped). The live ncl round-trip needs a
-    running container (covered by the skill's own smoke run); these tests pin
-    the pure parsing/fallback logic — every non-clean-success path must
-    degrade to 'unknown', never raise — plus the wiring order structurally."""
+    """Step 1b stamps `cost_status` onto every gh-issue session from ONE `ncl
+    cost-cap stopped` call, so scan.py can distinguish a session that's merely
+    idle from one deliberately `stopped` pending a human cost decision (see
+    scan.py::any_session_cost_stopped). A per-session `ncl cost-cap status` loop
+    costs one mailbox round-trip per session (over an hour on prod). These tests
+    pin the parsing/fallback logic — every non-clean-success path must degrade
+    to None (every session 'unknown'), never raise — plus the wiring order."""
+
+    STOPPED = ('{"ok": true, "data": {"count": 2, "stopped": ['
+               '{"session_id": "sess-1", "status": "stopped"},'
+               '{"session_id": "sess-2", "status": "stopped"}]}}')
 
     def setUp(self):
-        self.mod = load_cost_status()
+        self.mod = load_stopped_session_ids()
+        self.calls = []
 
     def _patch(self, completed=None, raises=None):
-        if raises is not None:
-            def run(*_a, **_k):
+        def run(cmd, *_a, **_k):
+            self.calls.append(cmd)
+            if raises is not None:
                 raise raises
-            self.mod.subprocess = types.SimpleNamespace(run=run)
-        else:
-            self.mod.subprocess = types.SimpleNamespace(run=lambda *a, **k: completed)
+            return completed
+        self.mod.subprocess = types.SimpleNamespace(run=run)
 
-    def test_stopped_status_is_reported(self):
-        self._patch(FakeCompleted(0, '{"data": {"status": "stopped"}}'))
-        self.assertEqual(self.mod.cost_status("sess-1"), "stopped")
+    def test_stopped_set_is_read_from_one_call(self):
+        self._patch(FakeCompleted(0, self.STOPPED))
+        self.assertEqual(self.mod.stopped_session_ids(), {"sess-1", "sess-2"})
+        self.assertEqual(self.calls, [["ncl", "cost-cap", "stopped", "--json"]])
 
-    def test_ok_status_is_reported(self):
-        self._patch(FakeCompleted(0, '{"data": {"status": "ok"}}'))
-        self.assertEqual(self.mod.cost_status("sess-1"), "ok")
+    def test_empty_stopped_set(self):
+        self._patch(FakeCompleted(0, '{"data": {"count": 0, "stopped": []}}'))
+        self.assertEqual(self.mod.stopped_session_ids(), set())
 
-    def test_nonzero_returncode_is_unknown(self):
+    def test_nonzero_returncode_is_none(self):
         self._patch(FakeCompleted(1, ""))
-        self.assertEqual(self.mod.cost_status("sess-1"), "unknown")
+        self.assertIsNone(self.mod.stopped_session_ids())
 
-    def test_empty_stdout_is_unknown(self):
+    def test_empty_stdout_is_none(self):
         self._patch(FakeCompleted(0, "   "))
-        self.assertEqual(self.mod.cost_status("sess-1"), "unknown")
+        self.assertIsNone(self.mod.stopped_session_ids())
 
-    def test_unparseable_json_is_unknown(self):
+    def test_unparseable_json_is_none(self):
         self._patch(FakeCompleted(0, "not json"))
-        self.assertEqual(self.mod.cost_status("sess-1"), "unknown")
+        self.assertIsNone(self.mod.stopped_session_ids())
 
-    def test_missing_status_field_is_unknown(self):
+    def test_missing_stopped_list_is_none(self):
         self._patch(FakeCompleted(0, '{"data": {}}'))
-        self.assertEqual(self.mod.cost_status("sess-1"), "unknown")
+        self.assertIsNone(self.mod.stopped_session_ids())
 
-    def test_missing_data_field_is_unknown(self):
-        self._patch(FakeCompleted(0, '{"ok": true}'))
-        self.assertEqual(self.mod.cost_status("sess-1"), "unknown")
-
-    def test_subprocess_exception_is_unknown(self):
+    def test_subprocess_exception_is_none(self):
         # e.g. a subprocess.TimeoutExpired — must degrade, never crash the pull.
         self._patch(raises=RuntimeError("boom"))
-        self.assertEqual(self.mod.cost_status("sess-1"), "unknown")
+        self.assertIsNone(self.mod.stopped_session_ids())
 
     def test_step1b_runs_before_thread_grouping_and_feeds_final_payload(self):
         # Structural assertion: Step 1b reassigns GH_SESSIONS with cost_status
@@ -238,6 +244,139 @@ class DispositionRehydration(unittest.TestCase):
         state_write = src.index('printf \'%s\' "$STATE" > "$TMPD/state.json"')
         self.assertLess(state_write, step4b,
                         "state.json must be written before Step 4b for rehydration")
+
+
+
+class FailedTurnSessionFacts(unittest.TestCase):
+    """scan.py skips the failed-turn nudge when the session that wrote the newest
+    outbound is in a paused agent group, so the pull names that session and stamps
+    every session with its group's paused flag."""
+
+    def test_step1_stamps_group_paused(self):
+        src = SCRIPT.read_text()
+        head = "GH_SESSIONS=$(GROUPS_JSON=\"$ALL_GROUPS\" python3 -c '"
+        start = src.index(head) + len(head)
+        code = src[start:src.index("' <<<\"$ALL_SESSIONS\")", start)]
+        groups = {"data": [{"id": "ag-approver", "folder": "slang-pr-approver", "paused": 1},
+                           {"id": "ag-fixer", "folder": "slang-fixer", "paused": 0}]}
+        sessions = {"data": [{"id": f"s-{g}", "thread_id": "gh-issue-o/r-1", "agent_group_id": g}
+                             for g in ("ag-approver", "ag-fixer", "ag-gone")]}
+        r = subprocess.run([sys.executable, "-c", code], input=json.dumps(sessions), text=True,
+                           capture_output=True, env={**os.environ, "GROUPS_JSON": json.dumps(groups)},
+                           check=True)
+        stamped = {s["id"]: s["group_paused"] for s in json.loads(r.stdout)}
+        self.assertEqual(stamped, {"s-ag-approver": True, "s-ag-fixer": False, "s-ag-gone": False})
+
+    def _load(self, name, end, **globals_):
+        src = SCRIPT.read_text()
+        start = src.index(f"def {name}(")
+        mod = types.ModuleType(name)
+        mod.__dict__.update(globals_)
+        exec(compile(src[start:src.index(end, start)], name, "exec"), mod.__dict__)  # noqa: S102
+        return getattr(mod, name)
+
+    READS: ClassVar = {"s-fixer": ("2026-09-18T02:11:13Z", "Confirmed both refs are live."),
+                       "s-approver": ("2026-11-16T06:47:41Z", "Sorry, something went wrong")}
+
+    def test_full_pull_names_the_newest_outbound_session(self):
+        ncl_last_outbound = self._load(
+            "ncl_last_outbound", "def session_last_outbound",
+            session_last_outbound=lambda sid: (*self.READS[sid], "chat"))
+        self.assertEqual(ncl_last_outbound(["s-fixer", "s-approver"]),
+                         ("2026-11-16T06:47:41Z", "Sorry, something went wrong", "s-approver"))
+
+    def test_cached_pull_names_the_newest_outbound_session(self):
+        cache = types.SimpleNamespace(cached_outbound=self.READS.get, outbound_is_current=lambda s: True)
+        cached_chain_outbound = self._load(
+            "cached_chain_outbound", "# --- Step 4b", cache=cache, sessions_by_id={}, outbound_read=set())
+        self.assertEqual(cached_chain_outbound(["s-approver", "s-fixer"]),
+                         ("2026-11-16T06:47:41Z", "Sorry, something went wrong", "s-approver", False))
+
+
+def load_chain_bot_pr():
+    """Extract FIXES_REF, pr_closes_issue() and chain_bot_pr() from the Step-4
+    heredoc, with the script's bot_logins."""
+    src = SCRIPT.read_text()
+    start = src.index("FIXES_REF = re.compile")
+    end = src.index("# --- Step 4a")
+    mod = types.ModuleType("pu_bot_pr")
+    mod.re = re
+    mod.bot_logins = {"nv-slang-bot[bot]", "nv-slang-bot"}
+    exec(compile(src[start:end], "chain_bot_pr", "exec"), mod.__dict__)  # noqa: S102
+    return mod
+
+
+class BotPrBinding(unittest.TestCase):
+    """A chain binds the live bot PR that closes it even when the PR's branch
+    names another issue, so the gate's cached pull agrees with the tick's."""
+
+    chain_bot_pr = staticmethod(load_chain_bot_pr().chain_bot_pr)
+
+    @staticmethod
+    def _pr(n, head="", body="", closes=(), state="OPEN", author="nv-slang-bot"):
+        return {"number": n, "state": state, "isDraft": False, "body": body,
+                "headRefName": head, "author": author, "closes": list(closes)}
+
+    def test_fix_issue_branch_still_wins(self):
+        a = self._pr(20, head="fix/issue-13061")
+        b = self._pr(30, head="fix/issue-13011", body="Fixes #13061")
+        self.assertIs(self.chain_bot_pr({"prs": [b, a]}, 13061), a)
+
+    def test_body_fixes_on_another_issues_branch_binds(self):
+        pr = self._pr(14096, head="fix/issue-13011", body="Fixes #13061")
+        self.assertIs(self.chain_bot_pr({"prs": [pr]}, 13061), pr)
+
+    def test_closing_reference_without_body_binds(self):
+        pr = self._pr(1080, head="dev/slangpy-fixer/1079", closes=[1079])
+        self.assertIs(self.chain_bot_pr({"prs": [pr]}, 1079), pr)
+
+    def test_open_preferred_over_merged_then_newest(self):
+        merged = self._pr(50, body="Fixes #7", state="MERGED")
+        old = self._pr(60, body="Fixes #7")
+        new = self._pr(70, body="Fixes #7")
+        self.assertIs(self.chain_bot_pr({"prs": [merged, old, new]}, 7), new)
+
+    def test_closed_human_or_unrelated_pr_does_not_bind(self):
+        prs = [self._pr(1, body="Fixes #7", state="CLOSED"),
+               self._pr(2, body="Fixes #7", author="someone"),
+               self._pr(3, body="Fixes #77"),
+               self._pr(4, body="see #7")]
+        self.assertIsNone(self.chain_bot_pr({"prs": prs}, 7))
+
+    def test_self_pr_wins(self):
+        own = {"number": 9, "state": "OPEN", "body": "", "headRefName": "x"}
+        other = self._pr(10, body="Fixes #9")
+        self.assertIs(self.chain_bot_pr({"self_pr": own, "prs": [other]}, 9), own)
+
+
+class LinkedPrs(unittest.TestCase):
+    """Every chain, open or closed, carries the PRs that name its issue, each marked ours or
+    not, so scan.py can tell that a PR that is not ours superseded our work."""
+
+    linked_prs = staticmethod(load_chain_bot_pr().linked_prs)
+
+    @staticmethod
+    def _pr(n, state, head="", body="", author="nv-slang-bot", closes=()):
+        return {"number": n, "state": state, "body": body, "headRefName": head,
+                "author": author, "closes": list(closes), "closedAt": "2026-12-15T01:16:00Z"}
+
+    def test_our_closed_pr_and_their_closing_pr(self):
+        ours = self._pr(14874, "CLOSED", head="fix/issue-14872", body="Fixes #14872")
+        theirs = self._pr(15154, "MERGED", author="maintainer", closes=[14872])
+        unrelated = self._pr(9, "OPEN", author="someone", body="see #14872")
+        got = self.linked_prs({"prs": [ours, theirs, unrelated, dict(ours)]}, 14872)
+        self.assertEqual([(p["number"], p["state"], p["ours"], p["closes"]) for p in got],
+                         [(14874, "CLOSED", True, True), (15154, "MERGED", False, True)])
+
+    def test_our_branch_counts_even_without_a_closing_reference(self):
+        got = self.linked_prs({"prs": [self._pr(5, "CLOSED", head="fix/issue-7", author="x")]}, 7)
+        self.assertEqual([(p["ours"], p["closes"]) for p in got], [(True, False)])
+
+    def test_closed_stub_and_open_chain_both_carry_linked_prs(self):
+        src = SCRIPT.read_text()
+        step4b = src[src.index("# --- Step 4b"):]
+        stub = step4b.index("if not is_open and not include_closed:")
+        self.assertLess(step4b.index('"linked_prs": linked_prs(idata, issue)'), stub)
 
 
 if __name__ == "__main__":

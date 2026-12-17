@@ -18,6 +18,7 @@
  * `channel_type === 'agent'` check. When the module is absent the check in
  * core throws with a "module not installed" message so retry → mark failed.
  */
+import { GITHUB_WEBHOOK_BOT_MENTION, ISSUE_FIX_REQUEST_LABEL } from '../../config.js';
 import { AnchoredDir, copyRegularFile } from '../../anchored-dir.js';
 import { fenceForCard, quoteForCard } from '../../card-text.js';
 import { MAX_CARD_QUESTION_LENGTH } from '../../channels/ask-question.js';
@@ -39,8 +40,15 @@ import { GuardDenyError, guard } from '../../guard/index.js';
 import type { PendingApproval, Session } from '../../types.js';
 import { readSessionCostCapStatus } from '../../cli/session-cost-cap.js';
 import { notifyAgent, requestApproval } from '../approvals/index.js';
-import { evaluateEchoDrop, extractText } from '../runaway/echo-drop.js';
-import { A2A_MESSAGE_GATE_ACTION, ITEM_OWNER_DENY_PREFIX, a2aSend } from './guard.js';
+import { mayDeliverInto, sessionPrivilegeOf } from '../session-privilege/index.js';
+import { evaluateEchoDrop, extractText, type EchoDropDecision, type EchoDropScope } from '../runaway/echo-drop.js';
+import {
+  A2A_MESSAGE_GATE_ACTION,
+  ITEM_OWNER_DENY_PREFIX,
+  NO_FIX_REQUEST_DENY_PREFIX,
+  UNKNOWN_GH_THREAD_DENY_PREFIX,
+  a2aSend,
+} from './guard.js';
 import { findItemOwnerConflict } from './item-ownership.js';
 
 /**
@@ -400,6 +408,39 @@ async function resolvePinnedTarget(
 const findAncestorRoute = findAncestorSource;
 
 /**
+ * Echo-drop decision for one a2a delivery, on either path (peer/fresh in
+ * routeAgentMessageOnce, child-to-ancestor in deliverAncestorReply). A message
+ * that carries files is never a no-op: `send_file` writes an empty text body when
+ * the caller passes none, which is exactly echo-drop's no-op pattern (see the note
+ * at the peer call site). Call once per delivered message: the loop detector
+ * records it.
+ */
+function decideEchoDrop(
+  msg: RoutableAgentMessage,
+  targetSessionId: string,
+  sourceSessionId: string,
+  scope: EchoDropScope,
+): EchoDropDecision {
+  const { files } = parseMessageContent(msg.content);
+  return files.length > 0
+    ? { drop: false, reason: '' }
+    : evaluateEchoDrop(targetSessionId, sourceSessionId, extractText(msg.content), Date.now(), scope);
+}
+
+/** Audit a dropped echo (mirrors the no_agent_engaged drop path). */
+async function recordEchoDrop(session: Session, targetAgentGroupId: string, reason: string): Promise<void> {
+  await recordDroppedMessage({
+    channel_type: 'agent',
+    platform_id: session.agent_group_id,
+    user_id: null,
+    sender_name: session.agent_group_id,
+    reason: `echo_drop:${reason}`,
+    messaging_group_id: null,
+    agent_group_id: targetAgentGroupId,
+  });
+}
+
+/**
  * Deliver an a2a outbound as a reply into the ancestor session identified
  * by `route` (a row from `a2a_session_sources`). Mirrors the previous
  * direct-parent reply handler — same stale-source / self-loop guards,
@@ -459,6 +500,17 @@ async function deliverAncestorReply(
     return;
   }
 
+  // A session never mixes privileges: an open session cannot write into a closed
+  // ancestor. See src/modules/session-privilege.
+  if (!mayDeliverInto(session, ancestorSession)) {
+    log.warn('a2a ancestor reply dropped: an open session cannot write into a closed one', {
+      msgId: msg.id,
+      sessionId: session.id,
+      ancestorSessionId: ancestorSession.id,
+    });
+    return;
+  }
+
   const a2aReplyId = `a2a-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const forwardedReplyContent = forwardFileAttachments(
     msg,
@@ -467,6 +519,13 @@ async function deliverAncestorReply(
     ancestorSession.agent_group_id,
     ancestorSession.id,
   );
+  // Echo-drop on the ancestor walk too. A report that no peer route matched (a
+  // grandchild reporting straight to the root, say) lands here, and before this
+  // every such message woke the ancestor, however empty. The `ancestor` scope
+  // drops only explicit no-response notes and loop repeats: a bare "ok" can be a
+  // real result here, and its loop history is kept apart from the peer path's.
+  // A drop is stored as context (trigger 0) and audited, exactly as on the peer path.
+  const echo = decideEchoDrop(msg, ancestorSession.id, session.id, 'ancestor');
   await writeSessionMessage(ancestorSession.agent_group_id, ancestorSession.id, {
     id: a2aReplyId,
     kind: 'chat',
@@ -476,6 +535,8 @@ async function deliverAncestorReply(
     threadId: route.source_thread_id,
     content: injectA2aSourceThread(forwardedReplyContent, session.thread_id),
     sourceSessionId: session.id,
+    // writeSessionMessage defaults trigger to 1, so this MUST be explicit.
+    trigger: !echo.drop,
   });
   log.info('Agent reply routed back to ancestor session', {
     from: session.agent_group_id,
@@ -485,7 +546,12 @@ async function deliverAncestorReply(
     threadId: route.source_thread_id,
     a2aMsgId: a2aReplyId,
     forwardedFileCount: countForwardedFiles(forwardedReplyContent),
+    echoDropped: echo.drop ? echo.reason : undefined,
   });
+  if (echo.drop) {
+    await recordEchoDrop(session, ancestorSession.agent_group_id, echo.reason);
+    return;
+  }
   const freshAncestor = await getSession(ancestorSession.id);
   if (freshAncestor) await requestWake(freshAncestor, 'inbound-message');
 }
@@ -583,6 +649,16 @@ async function routeAgentMessageOnce(
       await refuseSecondItemSession(msg, session, targetAgentGroupId, routeThread);
       return true;
     }
+    if (decision.reason.startsWith(UNKNOWN_GH_THREAD_DENY_PREFIX)) {
+      // Deterministic too: the same thread id is refused on every retry.
+      await refuseUnknownGhThread(msg, session, targetAgentGroupId, decision.reason);
+      return true;
+    }
+    if (decision.reason.startsWith(NO_FIX_REQUEST_DENY_PREFIX)) {
+      // Deterministic until a maintainer acts, which a retry cannot cause.
+      await refuseUnrequestedFix(msg, session, targetAgentGroupId, decision.reason);
+      return true;
+    }
     throw new GuardDenyError(decision.reason);
   }
 
@@ -647,6 +723,62 @@ async function refuseSecondItemSession(
     `${item} already has a ${targetName} session ${owners.join('; ')}. ` +
       'A second session for the same item is not allowed. ' +
       'Send to that session (target_session_id) or ask the operator to raise its ceiling.',
+  );
+}
+
+/**
+ * The sender addressed a fresh session on a GitHub thread id that is malformed
+ * or names a repo no GitHub event has come from (gh-thread-check.ts). Tell the
+ * sender once, with the reason, so it can resend on the item's canonical thread
+ * instead of starting a session outside the chain.
+ */
+async function refuseUnknownGhThread(
+  msg: RoutableAgentMessage,
+  session: Session,
+  targetAgentGroupId: string,
+  reason: string,
+): Promise<void> {
+  const targetName = (await getAgentGroup(targetAgentGroupId))?.name ?? targetAgentGroupId;
+  const detail = reason.slice(UNKNOWN_GH_THREAD_DENY_PREFIX.length).trim();
+  log.warn('a2a fresh session on an unknown GitHub thread refused', {
+    from: session.agent_group_id,
+    to: targetAgentGroupId,
+    msgId: msg.id,
+    reason: detail,
+  });
+  await notifyAgent(
+    session,
+    `Your message to ${targetName} was not delivered: ${detail}. ` +
+      "Resend it on the item's canonical thread, gh-issue-<owner>/<repo>-<number> as the webhook writes it, " +
+      'or leave thread_id empty to stay on your own thread.',
+  );
+}
+
+/**
+ * The sender asked a fixer to start on an issue that no maintainer asked to have
+ * fixed (fix-request-gate.ts). Tell the sender once how a maintainer asks, so it
+ * reports the triage on the issue and waits instead of retrying the handoff.
+ */
+async function refuseUnrequestedFix(
+  msg: RoutableAgentMessage,
+  session: Session,
+  targetAgentGroupId: string,
+  reason: string,
+): Promise<void> {
+  const targetName = (await getAgentGroup(targetAgentGroupId))?.name ?? targetAgentGroupId;
+  const detail = reason.slice(NO_FIX_REQUEST_DENY_PREFIX.length).trim();
+  log.info('a2a fixer session without a fix request refused', {
+    from: session.agent_group_id,
+    to: targetAgentGroupId,
+    msgId: msg.id,
+    reason: detail,
+  });
+  await notifyAgent(
+    session,
+    `Your message to ${targetName} was not delivered: ${detail}. ` +
+      `A fix starts only when a maintainer asks for one: the ${ISSUE_FIX_REQUEST_LABEL} label on the issue, ` +
+      `or a comment "${GITHUB_WEBHOOK_BOT_MENTION} fix". Post the triage on the issue, say how to ask for a fix, ` +
+      'and stop; the request reaches the chain as a GitHub event.',
   );
 }
 
@@ -843,6 +975,7 @@ export async function performAgentRoute(
       a2aMgId,
       threadId,
       threadId ? 'per-thread' : 'shared',
+      sessionPrivilegeOf(session),
     ));
 
     // L2 same-session guard — the host-side last line of defense against
@@ -878,6 +1011,24 @@ export async function performAgentRoute(
     });
   }
 
+  // A fresh delegation gets a session of the sender's privilege. A reply, or a
+  // message pinned to a session by id, can still name a session of another
+  // privilege, and an open session must not write into a closed one.
+  if (!mayDeliverInto(session, targetSession)) {
+    log.warn('a2a message dropped: an open session cannot write into a closed one', {
+      msgId: msg.id,
+      sessionId: session.id,
+      targetSessionId: targetSession.id,
+      targetAgentGroupId,
+    });
+    await notifyAgent(
+      session,
+      `Your message to session ${targetSession.id} was not delivered: that session may use closed models, ` +
+        'and this session may not. Send it without naming that session, and it goes to a session of your own privilege.',
+    );
+    return true;
+  }
+
   const a2aMsgId = `a2a-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
   // If the source message references files (via `send_file`), forward the
@@ -901,11 +1052,7 @@ export async function performAgentRoute(
   // gets silently classified as a no-op and never wakes the recipient — the one
   // artifact the target actually needed. A message carrying files is never a
   // no-op regardless of how its text reads.
-  const { files: sourceFiles } = parseMessageContent(msg.content);
-  const echo =
-    sourceFiles.length > 0
-      ? { drop: false, reason: '' }
-      : evaluateEchoDrop(targetSession.id, session.id, extractText(msg.content));
+  const echo = decideEchoDrop(msg, targetSession.id, session.id, 'peer');
 
   await writeSessionMessage(targetAgentGroupId, targetSession.id, {
     id: a2aMsgId,
@@ -932,16 +1079,8 @@ export async function performAgentRoute(
   });
 
   if (echo.drop) {
-    // Audit the drop (mirrors the no_agent_engaged drop path) and skip the wake.
-    await recordDroppedMessage({
-      channel_type: 'agent',
-      platform_id: session.agent_group_id,
-      user_id: null,
-      sender_name: session.agent_group_id,
-      reason: `echo_drop:${echo.reason}`,
-      messaging_group_id: null,
-      agent_group_id: targetAgentGroupId,
-    });
+    // Audit the drop and skip the wake.
+    await recordEchoDrop(session, targetAgentGroupId, echo.reason);
     return true;
   }
 

@@ -797,6 +797,81 @@ class ClosedIssueArchival(unittest.TestCase):
         )
 
 
+class SupersededPostmortem(unittest.TestCase):
+    """scan.py lists a chain in `postmortems` when a PR that is not ours superseded our work,
+    from the pull's fresh `linked_prs`, not from stale snapshot fields. The shapes follow a
+    real chain: our PR on fix/issue-N closed unmerged at 01:16, the maintainer's PR that
+    closes the issue merged at 05:27, and the issue closed with it."""
+
+    T = "gh-issue-o/r-14872"
+    NOW = "2026-12-15T09:00:00Z"
+    OURS: ClassVar[dict] = {"number": 14874, "state": "CLOSED", "closedAt": "2026-12-15T01:16:00Z",
+            "closes": True, "ours": True}
+    THEIRS: ClassVar[dict] = {"number": 15154, "state": "MERGED", "closedAt": "2026-12-15T05:27:00Z",
+              "closes": True, "ours": False}
+
+    def _chain(self, prs, issue_open=False, closed_at="2026-12-15T05:27:00Z"):
+        return {"repo": "o/r", "issue": 14872, "sessions": [], "our_last_outbound": None,
+                "pr": None, "issue_open": issue_open, "comments": [],
+                "issue_closed_at": None if issue_open else closed_at, "linked_prs": prs}
+
+    def _postmortems(self, chain, state=None):
+        out = run_scan({"now": self.NOW, "state": state or {}, "sessions": [],
+                        "chains": {self.T: chain}})
+        return out["postmortems"]
+
+    def test_closed_issue_superseded_by_their_merged_pr_fires(self):
+        # The snapshot still says lastPrState OPEN: scan.py must not read it.
+        state = {self.T: {"lastPrState": "OPEN", "lastState": "terminal"}}
+        pm = self._postmortems(self._chain([self.OURS, self.THEIRS]), state)
+        self.assertEqual(pm, [{"thread": self.T, "repo": "o/r", "issue": 14872, "pr": None,
+                               "superseded_by": 15154}])
+
+    def test_open_issue_our_pr_closed_while_theirs_open_fires(self):
+        theirs = dict(self.THEIRS, state="OPEN", closedAt=None)
+        pm = self._postmortems(self._chain([self.OURS, theirs], issue_open=True))
+        self.assertEqual([p["superseded_by"] for p in pm], [15154])
+
+    def test_our_pr_closed_with_no_other_pr_does_not_fire(self):
+        self.assertEqual(self._postmortems(self._chain([self.OURS], issue_open=True)), [])
+
+    def test_our_pr_merged_does_not_fire(self):
+        ours = dict(self.OURS, state="MERGED")
+        self.assertEqual(self._postmortems(self._chain([ours, self.THEIRS])), [])
+
+    def test_close_before_the_cutoff_does_not_fire(self):
+        old = self._chain([dict(self.OURS, closedAt="2026-09-01T00:00:00Z"), self.THEIRS],
+                          closed_at="2026-09-02T00:00:00Z")
+        self.assertEqual(self._postmortems(old), [])
+        open_old = self._chain([dict(self.OURS, closedAt="2026-09-01T00:00:00Z"),
+                                dict(self.THEIRS, state="OPEN")], issue_open=True)
+        self.assertEqual(self._postmortems(open_old), [])
+
+    def test_postmortem_done_does_not_fire(self):
+        done = {"done": True, "supersededByPr": 15154}
+        chain = self._chain([self.OURS, self.THEIRS])
+        self.assertEqual(self._postmortems(chain, {self.T: {"postmortem": done}}), [])
+        self.assertEqual(self._postmortems(chain, {"_archived": {self.T: {"postmortem": done}}}), [])
+
+    def test_postmortem_recorded_on_a_closed_chain_moves_to_its_archive(self):
+        done = {"done": True, "supersededByPr": 15154}
+        out = run_scan({"now": self.NOW, "sessions": [],
+                        "state": {self.T: {"postmortem": done},
+                                  "_archived": {self.T: {"reason": "issue closed"}}},
+                        "chains": {self.T: self._chain([self.OURS, self.THEIRS])}})
+        self.assertNotIn(self.T, out["state"])
+        self.assertEqual(out["state"]["_archived"][self.T]["postmortem"], done)
+        self.assertEqual(out["postmortems"], [])
+
+    def test_string_note_entry_in_state_does_not_crash(self):
+        state = {"gh-issue-o/r-12432_note": "free-form note", self.T: "also a string"}
+        open_chain = dict(self._chain([], issue_open=True), sessions=[])
+        out = run_scan({"now": self.NOW, "state": state, "sessions": [],
+                        "chains": {self.T: open_chain}})
+        self.assertEqual(out["state"]["gh-issue-o/r-12432_note"], "free-form note")
+        self.assertEqual(row_for(out, self.T)["delta"], "new")
+
+
 class ReadOnlyRolePark(unittest.TestCase):
     """A chain held ONLY by a read-only role (slang-pr-approver) records its verdict
     in the approval ledger, never on GitHub, so ball=='ours' ('human commented last,
@@ -1402,6 +1477,254 @@ class Replay13073(unittest.TestCase):
         # we_owe_next_step (fixer, CLOSED PR is no artifact, silent) can wake it.
         first = self._check(replay_13073(drop_comment_at="2026-09-16T20:17:38Z"))
         self.assertEqual(first["ball"], "human")
+
+
+
+FAILED_NOTICE = ("Sorry, something went wrong and I couldn't answer. "
+                 "Please try again in a moment.")
+
+
+class FailedTurnRetry(unittest.TestCase):
+    """A chain whose newest outbound is the runner's failed-turn notice is ours to
+    retry: the park a tick wrote because of the failure does not hold it, and a
+    failed turn newer than our nudge re-arms the cooldown."""
+
+    ADVISORY = "advisory:operator-decision — provider failure, hold until capacity"
+
+    def _failed(self, issue, disp, text=FAILED_NOTICE):
+        thread, payload = _fixer_bot_last(issue, disp, prior={"disposition": disp})
+        payload["chains"][thread]["last_outbound_text"] = text
+        return thread, payload
+
+    def test_failed_turn_under_advisory_park_is_nudged(self):
+        thread, payload = self._failed(601, self.ADVISORY)
+        r = row_for(run_scan(payload), thread)
+        self.assertEqual(r["state"], "awaiting_us")
+        self.assertTrue(r["needs_nudge"])
+        self.assertEqual(r["action"], "nudge")
+        self.assertIn("couldn't answer", r["nudge_reason"])
+
+    def test_failed_turn_with_no_disposition_is_nudged(self):
+        thread, payload = self._failed(602, None)
+        self.assertTrue(row_for(run_scan(payload), thread)["needs_nudge"])
+
+    def test_closed_by_us_after_the_failure_still_parks(self):
+        # We closed the chain (06-22) after the failed turn (06-21): it stays closed.
+        disp = "closed-by-us: audit found no change needed"
+        thread, payload = self._failed(603, disp)
+        payload["state"][thread]["dispositionAt"] = "2026-06-22T00:00:00Z"
+        r = row_for(run_scan(payload), thread)
+        self.assertFalse(r["needs_nudge"])
+        self.assertEqual(r["action"], "none")
+
+    def test_reply_that_mentions_a_status_code_is_not_a_failure(self):
+        # last_outbound_error_class matches "503" in normal prose; the failed-turn
+        # check reads only the runner's notice, so the advisory park holds.
+        thread, payload = self._failed(605, self.ADVISORY,
+                                       text="CI returned HTTP 503 twice; rerunning the job.")
+        r = row_for(run_scan(payload), thread)
+        self.assertEqual(r["state"], "awaiting_human")
+        self.assertFalse(r["needs_nudge"])
+
+    def test_recent_failed_turns_count_the_last_hour_only(self):
+        payload = {"state": {}, "sessions": [], "chains": {}}
+        for issue, at in ((611, "2026-06-26T11:40:00Z"), (612, "2026-06-26T11:10:00Z"),
+                          (613, "2026-06-26T09:00:00Z")):
+            thread, one = _fixer_bot_last(issue, None, our_out=at)
+            one["chains"][thread]["last_outbound_text"] = FAILED_NOTICE
+            one["sessions"][0]["id"] = f"s{issue}"
+            one["chains"][thread]["sessions"] = [f"s{issue}"]
+            payload["sessions"] += one["sessions"]
+            payload["chains"].update(one["chains"])
+        summary = run_scan(payload)["summary"]
+        self.assertEqual(summary["recent_failed_turns"], 2)
+        self.assertEqual(summary["first_recent_failure_at"], "2026-06-26T11:10:00Z")
+
+    def test_no_failures_count_zero(self):
+        _thread, payload = _fixer_bot_last(614, None)
+        summary = run_scan(payload)["summary"]
+        self.assertEqual((summary["recent_failed_turns"], summary["first_recent_failure_at"]), (0, None))
+
+    def _nudged(self, issue, nudged_at, failed_at):
+        thread = f"gh-issue-o/r-{issue}"
+        payload = NudgeCooldown()._awaiting_us(
+            issue, dict(NudgeCooldown._QUIET, nudgedAt=nudged_at),
+            comment_at="2026-06-21T00:00:00Z", our_out=failed_at)
+        payload["chains"][thread]["last_outbound_text"] = FAILED_NOTICE
+        return thread, payload
+
+    def test_failure_after_nudge_rearms_cooldown(self):
+        # Nudged 06-22; the woken turn failed 06-25 -> the nudge did not land.
+        thread, payload = self._nudged(606, "2026-06-22T00:00:00Z", "2026-06-25T00:00:00Z")
+        out = run_scan(payload)
+        r = row_for(out, thread)
+        self.assertTrue(r["needs_nudge"])
+        self.assertEqual(out["summary"]["nudge_cooldown"], 0)
+
+    def test_failure_before_nudge_stays_cooled_down(self):
+        # The failure (06-20) predates our nudge (06-22): wait for the nudged turn.
+        thread, payload = self._nudged(607, "2026-06-22T00:00:00Z", "2026-06-20T00:00:00Z")
+        r = row_for(run_scan(payload), thread)
+        self.assertFalse(r["needs_nudge"])
+        self.assertEqual(r["non_nudge_reason"], "nudge-cooldown")
+
+
+class TickVerdictIsDisposition(unittest.TestCase):
+    """A tick's verdict on a flagged chain reaches scan.py only as a disposition.
+    lastState is scan.py's own snapshot, rewritten every run, so a tick that judged
+    a chain to be waiting on a human but saved only lastState='awaiting_human' left
+    it flagged, and the hourly gate woke a tick for it again and again. Replays the
+    two shapes seen on prod: a fixer chain whose last fix turn went quiet or failed,
+    and an issue bound to a stale bot draft PR that a maintainer is assigned to."""
+
+    NOW = "2026-12-10T10:00:00Z"
+    VERDICT = "advisory:maintainer-driving — draft assigned to a maintainer"
+
+    def _payload(self, issue, chain):
+        thread = f"gh-issue-shader-slang/slang-{issue}"
+        chain = {"repo": "shader-slang/slang", "issue": issue, "sessions": ["s1"], **chain}
+        return thread, {
+            "now": self.NOW,
+            # What the tick saved instead of a disposition.
+            "state": {thread: {"lastState": "awaiting_human"}},
+            "sessions": [{"id": "s1", "thread_id": thread, "container_status": "stopped",
+                          "group_folder": "slang-fixer"}],
+            "chains": {thread: chain},
+        }
+
+    def _draft_pr(self, issue, disp):
+        # Bot draft PR closing several issues; the assigned maintainer spoke last
+        # months ago, so scan reads the ball as ours.
+        return self._payload(issue, {
+            "our_last_outbound": "2026-08-17T00:00:00Z", "disposition": disp,
+            "pr": {"number": 12602, "state": "OPEN", "isDraft": True,
+                   "fixes_issue": 12587, "body_has_fixes": True},
+            "comments": [{"author": "maintainer", "at": "2026-08-18T00:00:00Z", "is_bot": False}],
+        })
+
+    def _fixer(self, issue, disp, text="Posted the analysis; the API choice is the maintainers' call."):
+        # No PR, the bot spoke last a day ago: the fixer carve-out reads a promise we owe.
+        return self._payload(issue, {
+            "our_last_outbound": "2026-12-09T08:05:00Z", "last_outbound_text": text,
+            "pr": None, "disposition": disp,
+            "comments": [{"author": "nv-slang-bot[bot]", "at": "2026-12-09T08:00:00Z", "is_bot": True}],
+        })
+
+    def test_last_state_alone_leaves_the_chain_flagged(self):
+        for thread, payload in (self._draft_pr(12588, None), self._fixer(13001, None)):
+            with self.subTest(thread):
+                self.assertEqual(row_for(run_scan(payload), thread)["action"], "nudge")
+
+    def test_disposition_parks_the_chain_on_this_and_the_next_run(self):
+        for thread, payload in (self._draft_pr(12589, self.VERDICT), self._fixer(13002, self.VERDICT)):
+            with self.subTest(thread):
+                out = run_scan(payload)
+                r = row_for(out, thread)
+                self.assertEqual((r["action"], r["non_nudge_reason"]),
+                                 ("none", "human-owned:maintainer-driving"))
+                saved = out["state"][thread]
+                self.assertEqual((saved["disposition"], saved["dispositionAt"]), (self.VERDICT, self.NOW))
+                # Next gate run: pull-universe.sh copies the saved disposition onto the chain.
+                payload["state"] = out["state"]
+                payload["chains"][thread]["disposition"] = saved["disposition"]
+                payload["now"] = "2026-12-10T11:00:00Z"
+                self.assertEqual(row_for(run_scan(payload), thread)["action"], "none")
+
+    def test_failed_turn_needs_the_nudge_then_the_disposition_holds(self):
+        thread, payload = self._fixer(13003, self.VERDICT, text=FAILED_NOTICE)
+        out = run_scan(payload)
+        self.assertEqual(row_for(out, thread)["action"], "nudge")
+        # The tick nudges and records it; the retried turn answers.
+        payload["state"] = out["state"]
+        payload["state"][thread]["nudgedAt"] = [self.NOW]
+        payload["chains"][thread].update(our_last_outbound="2026-12-10T10:05:00Z",
+                                         last_outbound_text="Still waiting on the maintainers' call.")
+        payload["now"] = "2026-12-10T12:00:00Z"
+        r = row_for(run_scan(payload), thread)
+        self.assertEqual((r["action"], r["non_nudge_reason"]), ("none", "human-owned:maintainer-driving"))
+
+
+class FailedTurnInPausedGroup(unittest.TestCase):
+    """A failed turn in a session whose agent group is paused is not ours to retry:
+    the host starts no container for a paused group. Replays the prod gate payload
+    of 2026-12-11 15:00Z, where 9 of 10 nudge flags were 2026-11-16 failed turns of
+    slang-pr-approver sessions, a group the owner had paused; slang-13383's failed
+    turn was in the orchestrator's own (active) session and stays flagged."""
+
+    NOW = "2026-12-11T15:00:00Z"
+    APPROVER = "sess-1789474853813-221nuz"
+
+    def _slang_12563(self, paused=True, failing=APPROVER):
+        # Reviewer and fixer worked the PR in September; the bot spoke last on 10-18;
+        # the approver's turn failed on 11-16 and is the chain's newest outbound.
+        thread = "gh-issue-shader-slang/slang-12563"
+        sessions = [
+            {"id": "sess-1789680062326-r2h68j", "group_folder": "slang-reviewer", "group_paused": False},
+            {"id": "sess-1789673789843-icglu2", "group_folder": "slang-fixer", "group_paused": False},
+            {"id": self.APPROVER, "group_folder": "slang-pr-approver", "group_paused": paused},
+        ]
+        for s in sessions:
+            s.update(thread_id=thread, container_status="stopped", cost_status="ok")
+        return thread, {
+            "now": self.NOW,
+            "state": {thread: {"lastState": "awaiting_us", "lastPrState": "OPEN"}},
+            "sessions": sessions,
+            "chains": {thread: {
+                "repo": "shader-slang/slang", "issue": 12563, "issue_open": True,
+                "sessions": [s["id"] for s in sessions],
+                "our_last_outbound": "2026-11-16T06:47:41.974Z", "our_last_push": "2026-11-18T08:26:49Z",
+                "last_outbound_text": FAILED_NOTICE, "last_outbound_session": failing,
+                "pr": {"number": 12563, "state": "OPEN", "isDraft": False,
+                       "fixes_issue": 12563, "body_has_fixes": True},
+                "comments": [
+                    {"author": "jvepsalainen-nv", "at": "2026-09-16T09:24:29Z", "is_bot": False, "kind": "review"},
+                    {"author": "nv-slang-bot", "at": "2026-10-18T05:36:37Z", "is_bot": True, "kind": "comment"},
+                ],
+            }},
+        }
+
+    def test_failed_turn_in_paused_group_is_not_nudged(self):
+        thread, payload = self._slang_12563()
+        out = run_scan(payload)
+        r = row_for(out, thread)
+        self.assertEqual((r["action"], r["non_nudge_reason"]), ("none", "paused-group"))
+        self.assertEqual(r["state"], "awaiting_human")
+        self.assertEqual(out["summary"]["must_nudge"], 0)
+
+    def test_unpaused_group_gets_the_failed_turn_nudge_back(self):
+        thread, payload = self._slang_12563(paused=False)
+        r = row_for(run_scan(payload), thread)
+        self.assertEqual(r["action"], "nudge")
+        self.assertIn("couldn't answer", r["nudge_reason"])
+
+    def test_the_failing_session_decides_not_a_paused_sibling(self):
+        # slang-13383 shape: a paused session sits on the chain, but the failed turn
+        # is an active session's.
+        thread, payload = self._slang_12563(failing="sess-1789673789843-icglu2")
+        self.assertEqual(row_for(run_scan(payload), thread)["action"], "nudge")
+
+    def test_payload_without_the_stamps_still_nudges(self):
+        thread, payload = self._slang_12563()
+        del payload["chains"][thread]["last_outbound_session"]
+        self.assertEqual(row_for(run_scan(payload), thread)["action"], "nudge")
+
+    def test_closed_by_us_reads_as_closed_not_paused(self):
+        thread, payload = self._slang_12563()
+        disp = "closed-by-us: superseded by #13164"
+        payload["chains"][thread]["disposition"] = disp
+        payload["state"][thread].update(disposition=disp, dispositionAt="2026-11-20T00:00:00Z")
+        r = row_for(run_scan(payload), thread)
+        self.assertEqual((r["action"], r["non_nudge_reason"]), ("none", "human-owned:closed-by-us"))
+
+    def test_paused_failure_does_not_rearm_another_nudge(self):
+        # The maintainer spoke last and we nudged the fixer on 11-01; the paused
+        # approver's later failure is not news for the fixer, so the cooldown holds.
+        thread, payload = self._slang_12563()
+        payload["chains"][thread]["comments"].append(
+            {"author": "jvepsalainen-nv", "at": "2026-10-20T00:00:00Z", "is_bot": False, "kind": "comment"})
+        payload["state"][thread]["nudgedAt"] = "2026-11-01T00:00:00Z"
+        r = row_for(run_scan(payload), thread)
+        self.assertEqual((r["action"], r["non_nudge_reason"]), ("none", "nudge-cooldown"))
 
 
 if __name__ == "__main__":

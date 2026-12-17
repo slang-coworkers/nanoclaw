@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
-# PreToolUse hook (matcher: mcp__nanoclaw__send_message|Bash):
-# refuse delivery / handoff / PR-create operations until at least one
-# /codex-critique round has been recorded for this session.
+# Critique delivery gate: refuse delivery / handoff / PR-create operations
+# until at least one /codex-critique round has been recorded for this session.
+#
+# Two callers, one implementation:
+#   - the PreToolUse hook on Bash (matcher: Bash), for PR creation and comments;
+#   - the runner's delivery-gate.ts, for every message door: the send_message
+#     and send_file tools, <message> blocks and the plain-text shortcut. It
+#     passes tool_name mcp__nanoclaw__send_message or mcp__nanoclaw__send_file.
 #
 # Symmetric opt-in (Model A): only fires for coworkers whose overlays
 # include `critique-gate`. The composer materializes the marker file at
@@ -9,7 +14,7 @@
 # and exits 0 (no-op) when absent. Coworkers without the overlay can
 # still emit [Fix Report] etc. without enforcement — opt-in by design.
 #
-# Delivery markers (text-prefix on send_message):
+# Delivery markers (text-prefix on send_message / send_file text):
 #   [Fix Report] [Resolution] [Triage Resolution] [Review Verdict] [handoff]
 #   [Approval Decision] (PR-approver types; see delivery_markers in their yaml)
 # PR commands (Bash):
@@ -76,12 +81,28 @@ STATE="${WORKFLOW_STATE_FILE:-/workspace/.claude/workflow-state.json}"
 # shellcheck source=lib/explain-diff-owed.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib/explain-diff-owed.sh"
 
+# A verdict line: a labelled verdict ("- **Verdict:** APPROVE", "Decision:
+# must-fix", "### Verdict: REQUEST_CHANGES") or a verdict token alone on its
+# line ("LGTM", "**APPROVE**"). A mid-sentence mention, a quoted relay ("> ...")
+# and a heading such as "### Must fix" are not verdict lines.
+VERDICT_TOKENS='APPROVE_WITH_NITS|APPROVED|APPROVE|REQUEST_CHANGES|CHANGES_REQUESTED|MUST[-_ ]?FIX|LGTM'
+VERDICT_LABEL='^[[:space:]]*([-*+][[:space:]]+|[0-9]+[.)][[:space:]]+|#{1,6}[[:space:]]+)?(\*\*|__)?(review[[:space:]]+)?(verdict|decision)[[:space:]]*(\*\*|__)?[[:space:]]*(:|=|-|–|—)[[:space:]]*(\*\*|__|`)?[[:space:]]*'
+VERDICT_LABELED="${VERDICT_LABEL}(${VERDICT_TOKENS})([^[:alnum:]_]|\$)"
+VERDICT_BARE='^[[:space:]]*([-*+][[:space:]]+)?(\*\*|__|`)?('"$VERDICT_TOKENS"')[.!]?(\*\*|__|`)?[[:space:]]*[.!]?[[:space:]]*$'
+verdict_line() {
+  grep -qiE "$VERDICT_LABELED" <<< "$1" || grep -qiE "$VERDICT_BARE" <<< "$1"
+}
+
 # ── Long public comments need a reviewed body file ──────────────────────────
 # A fixer posted a 2,214-char restatement of a maintainer's design 8 s after
 # being asked, before the fidelity check that found ~11 misses in it: comment
-# commands never matched BASH_PATTERNS. Design statements run 2–14k chars,
-# status notes 0.4–0.9k, so the line sits at CRITIQUE_COMMENT_MIN_CHARS
-# (default 1000). At or above it the body must be a file whose sha256 an
+# commands never matched BASH_PATTERNS. Over 30 days every 5-bullet status
+# comment the bot posted had 519+ bytes (median 1.7k); its acks had a median of
+# 390 and two thirds were under 500. So the line sits at
+# CRITIQUE_COMMENT_MIN_CHARS (default 500).
+# A body with a verdict field (VERDICT_LABEL, e.g. "**Verdict:**") is a status
+# comment: it needs the review at any size, so trimming it does not skip it.
+# A comment that needs the review is posted from a file whose sha256 an
 # OUTPUT_REVIEW attested, with that stage's last verdict approve. The size is
 # the larger of the body file and the whole command: a command that writes the
 # body file and posts it in one go carries the text itself, and an existing
@@ -149,8 +170,8 @@ if [ "$TOOL" = "Bash" ] && [ "${CRITIQUE_COMMENT_GATE:-1}" != "0" ]; then
 fi
 
 if [ -n "$COMMENT_WHAT" ]; then
-  COMMENT_MIN="${CRITIQUE_COMMENT_MIN_CHARS:-1000}"
-  case "$COMMENT_MIN" in '' | *[!0-9]*) COMMENT_MIN=1000 ;; esac
+  COMMENT_MIN="${CRITIQUE_COMMENT_MIN_CHARS:-500}"
+  case "$COMMENT_MIN" in '' | *[!0-9]*) COMMENT_MIN=500 ;; esac
   CMD_BYTES=$(printf '%s' "$TEXT" | wc -c | tr -d '[:space:]')
   HOOK_CWD=$(echo "$INPUT" | jq -r '.cwd // ""' 2>/dev/null || true)
   CMD_CD=""
@@ -176,7 +197,13 @@ if [ -n "$COMMENT_WHAT" ]; then
   fi
   SIZE=$CMD_BYTES
   [ "$BODY_BYTES" -gt "$SIZE" ] && SIZE=$BODY_BYTES
-  if [ -z "$COMMENT_DENY" ] && [ "$SIZE" -ge "$COMMENT_MIN" ]; then
+  STATUS_FORM=""
+  if [ -n "$BODY_PATH" ]; then
+    grep -qiE "$VERDICT_LABEL" "$BODY_PATH" && STATUS_FORM=1
+  else
+    grep -qiE "$VERDICT_LABEL" <<< "$TEXT" && STATUS_FORM=1
+  fi
+  if [ -z "$COMMENT_DENY" ] && { [ "$SIZE" -ge "$COMMENT_MIN" ] || [ -n "$STATUS_FORM" ]; }; then
     if [ -z "$BODY_PATH" ]; then
       COMMENT_DENY="it carries ~$SIZE bytes of body text inline (--body / -f body= / heredoc / a file this same command writes), not a reviewed file"
     elif [ "$CMD_BYTES" -ge "$COMMENT_MIN" ]; then
@@ -198,8 +225,8 @@ if [ -n "$COMMENT_WHAT" ]; then
     cat >&2 << EOF
 PUBLIC COMMENT REVIEW REQUIRED before this $COMMENT_WHAT: $COMMENT_DENY.
 
-Public comments of $COMMENT_MIN+ characters are posted only from a file an
-OUTPUT_REVIEW approved:
+Status comments (a Verdict field) and public comments of $COMMENT_MIN+ characters
+are posted only from a file an OUTPUT_REVIEW approved:
   1. Write the body to a file in its own step
      (e.g. /workspace/agent/reports/comments/<n>-<slug>.md).
   2. Run /codex-critique with STAGE: OUTPUT_REVIEW and list that file under
@@ -207,8 +234,8 @@ OUTPUT_REVIEW approved:
   3. On approve, post the file unchanged with a short command:
      gh issue comment <n> --body-file <file>   (gh api: -F body=@<file>)
 
-Status notes under $COMMENT_MIN characters need no review. This denial does not
-count toward the delivery gate's denial cap.
+Short notes under $COMMENT_MIN characters with no Verdict field need no review.
+This denial does not count toward the delivery gate's denial cap.
 EOF
     exit 2
   fi
@@ -217,8 +244,9 @@ fi
 HIT=""
 EXPLAIN_HIT=""
 RR_HIT=""
+VERDICT_HIT=""
 case "$TOOL" in
-  mcp__nanoclaw__send_message)
+  mcp__nanoclaw__send_message | mcp__nanoclaw__send_file)
     # Anchored to line start (the chain protocol emits markers as message /
     # line prefixes). Unanchored matching burned a denial — and one of the
     # session's 3 soft-cap strikes — every time an agent merely MENTIONED a
@@ -228,6 +256,24 @@ case "$TOOL" in
     # a silent gate bypass.
     if grep -qE "^[[:space:]]*\[($MSG_MARKERS)\]" <<< "$TEXT"; then
       HIT="delivery/handoff message"
+    fi
+    # A verdict sent without any marker. Leaving the marker out must not skip
+    # the critique: the requirement is about the verdict, and the marker is
+    # only how a delivery is detected. So a verdict line in a message with no
+    # bracketed marker counts as a hit, and the refusal asks for the marker as
+    # well. A message under another marker is left alone: the [Report] status
+    # format has its own **Verdict:** field. CRITIQUE_VERDICT_LINE_GATE=0
+    # disables the check; =shadow records would-be refusals in
+    # critique-verdict-line.jsonl next to the state file and refuses nothing.
+    if [ -z "$HIT" ] && [ "${CRITIQUE_VERDICT_LINE_GATE:-1}" != "0" ] \
+      && ! grep -qE '^[[:space:]]*\[[A-Za-z][A-Za-z0-9 _-]*\]' <<< "$TEXT" && verdict_line "$TEXT"; then
+      if [ "${CRITIQUE_VERDICT_LINE_GATE:-1}" = "shadow" ]; then
+        jq -nc --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg tool "$TOOL" --arg text "${TEXT:0:500}" \
+          '{at: $at, tool: $tool, text: $text}' >> "$(dirname "$STATE")/critique-verdict-line.jsonl" 2>/dev/null || true
+      else
+        HIT="verdict without its delivery marker"
+        VERDICT_HIT=1
+      fi
     fi
     # A fix report / review request presents the PR to a reviewer, who reads
     # its description first — so it waits until that describes the pushed head.
@@ -251,17 +297,25 @@ case "$TOOL" in
     if grep -qE "($BASH_PATTERNS)" <<< "$TEXT"; then
       HIT="PR creation"
     fi
-    # gate-pr-description.sh runs in parallel on the same Bash call. When it
-    # refuses the description, step aside: this denial must not be counted (or
-    # escalate) for a command that is already refused for its description.
-    if [ -n "$HIT" ] && [ "${PR_DESCRIPTION_GATE:-1}" != "0" ] && command -v python3 >/dev/null 2>&1; then
-      PR_DESC_LIB="$(dirname "${BASH_SOURCE[0]}")/lib/pr_description.py"
-      if [ -f "$PR_DESC_LIB" ]; then
+    # gate-pr-description.sh and gate-github-comment-body.sh run in parallel on
+    # the same Bash call. When either refuses the description, step aside: this
+    # denial must not be counted (or escalate) for a command that is already
+    # refused for its description.
+    if [ -n "$HIT" ] && command -v python3 >/dev/null 2>&1; then
+      HOOK_LIB="$(dirname "${BASH_SOURCE[0]}")/lib"
+      if [ "${PR_DESCRIPTION_GATE:-1}" != "0" ] && [ -f "$HOOK_LIB/pr_description.py" ]; then
         set +e
-        printf '%s' "$INPUT" | python3 "$PR_DESC_LIB" --quiet >/dev/null 2>&1
+        printf '%s' "$INPUT" | python3 "$HOOK_LIB/pr_description.py" --quiet >/dev/null 2>&1
         pr_desc_rc=$?
         set -e
         [ "$pr_desc_rc" = "2" ] && exit 0
+      fi
+      if [ "${GITHUB_COMMENT_BODY_GATE:-1}" != "0" ] && [ -f "$HOOK_LIB/github_comment_body.py" ]; then
+        set +e
+        printf '%s' "$INPUT" | python3 "$HOOK_LIB/github_comment_body.py" >/dev/null 2>&1
+        body_rc=$?
+        set -e
+        [ "$body_rc" = "2" ] && exit 0
       fi
     fi
     ;;
@@ -278,7 +332,7 @@ esac
 # mislabelling a WOULD_APPROVE as an abstain is decline to approve. Matched on
 # the decision token in the delivered message, anchored so a mid-sentence
 # mention of the word doesn't trip it. CRITIQUE_ABSTAIN_FASTPATH=0 disables.
-if [ "$TOOL" = "mcp__nanoclaw__send_message" ] && [ -z "$EXPLAIN_HIT" ] && [ -z "$RR_HIT" ] \
+if [ "$TOOL" != "Bash" ] && [ -z "$EXPLAIN_HIT" ] && [ -z "$RR_HIT" ] \
   && [ "${CRITIQUE_ABSTAIN_FASTPATH:-1}" != "0" ]; then
   if grep -qE '\b(ABSTAIN_POLICY|ABSTAIN_INFRA)\b' <<< "$TEXT" \
      && ! grep -qE '\b(WOULD_APPROVE|BLOCK)\b' <<< "$TEXT"; then
@@ -398,6 +452,12 @@ fi
 # critique first. Like the comment rule it leaves the denial counter alone: the
 # remedy is an upsert, not a critique round, and the escalation path (retracted
 # only by a new critique round) would card a human for nothing.
+# The markers a verdict may go under, for the refusal text: [Resolution], [handoff], ...
+MARKER_LIST="[${MSG_MARKERS//|/], [}]"
+if [ -n "$VERDICT_HIT" ] && [ -n "$DENIAL_REASON" ]; then
+  DENIAL_REASON="$DENIAL_REASON; also send the verdict under its delivery marker (one of $MARKER_LIST)"
+fi
+
 GATE_TITLE="CRITIQUE REQUIRED"
 REMEDY="Run /codex-critique for the stage named above"
 if [ -z "$DENIAL_REASON" ] && [ -n "$EXPLAIN_HIT" ]; then
@@ -487,6 +547,14 @@ review_request_problem() {
     }
   ' <<< "$body"
 }
+
+# The critique ran, but the verdict still has no marker. Downstream gates and
+# readers find a delivery by its marker, so the verdict goes out only under it.
+# Like the format checks, this refusal does not count toward the escalation.
+if [ -z "$DENIAL_REASON" ] && [ -n "$VERDICT_HIT" ]; then
+  echo "VERDICT WITHOUT ITS MARKER: this message carries a verdict line but does not start with a delivery marker. Resend it starting with its marker (one of $MARKER_LIST), for example [Review Verdict]; a status update goes under [Report]. This does not count toward the critique escalation (CRITIQUE_VERDICT_LINE_GATE=0 disables)." >&2
+  exit 2
+fi
 
 if [ -z "$DENIAL_REASON" ] && [ -n "$RR_HIT" ]; then
   RR_PROBLEM=$(review_request_problem "$TEXT")

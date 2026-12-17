@@ -42,6 +42,7 @@ import {
 import { findSessionForAgent, getRecentConversationSessions, isTaskThread } from '../../db/sessions.js';
 import { log } from '../../log.js';
 import { withExistingMailboxSession } from '../../session-manager.js';
+import { mayDeliverInto, sessionPrivilegeOf, type SessionPrivilege } from '../session-privilege/index.js';
 import type { AgentGroup, MessagingGroup, Session } from '../../types.js';
 import {
   ECHO_CHANNEL_TYPE,
@@ -53,6 +54,7 @@ import {
   HOT_SESSION_LIMIT,
 } from './config.js';
 import { mapConcurrent } from './parallel.js';
+import { isThreadScoped } from './scope.js';
 
 /** Surface values that appear on the wire in echo.{surface}: the sibling-
  *  thread marker and the task-delivery marker (backfill's timeline surfaces
@@ -187,13 +189,21 @@ export async function loadHotCandidates(
   return topLevel ? [...recent, topLevel] : recent;
 }
 
-function parseContent(raw: string): { text: string; sender: string | null; senderId: string | null } {
+interface ParsedEchoContent {
+  text: string;
+  sender: string | null;
+  senderId: string | null;
+  id?: string;
+}
+
+function parseContent(raw: string): ParsedEchoContent {
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     return {
       text: typeof parsed.text === 'string' ? parsed.text : '',
       sender: typeof parsed.sender === 'string' ? parsed.sender : null,
       senderId: typeof parsed.senderId === 'string' ? parsed.senderId : null,
+      ...(typeof parsed.id === 'string' && parsed.id.length > 0 ? { id: parsed.id } : {}),
     };
   } catch {
     return { text: raw, sender: null, senderId: null };
@@ -203,10 +213,13 @@ function parseContent(raw: string): { text: string; sender: string | null; sende
 interface EchoFanInput {
   agentGroupId: string;
   sourceSessionId: string;
+  /** Privilege of the source session. An echo never reaches a closed session from an open one. */
+  sourcePrivilege: SessionPrivilege;
   /** Messaging group of the conversation the message appeared in — the ONLY
    *  conversation whose sessions are targets. */
   sourceMessagingGroupId: string | null;
   origMessageId: string;
+  platformMessageId?: string;
   timestamp: string;
   surface: EchoWireSurface;
   label: string;
@@ -249,8 +262,15 @@ async function writeEcho(input: EchoFanInput, targetSessionId: string, content: 
 
 async function fanEcho(input: EchoFanInput): Promise<number> {
   if (input.sourceMessagingGroupId === null) return 0;
+  // Source and targets share the agent group: a thread-scoped group copies nothing.
+  if (await isThreadScoped(input.agentGroupId)) return 0;
   const candidates = await loadHotCandidates(input.agentGroupId, input.sourceMessagingGroupId);
-  const targets = selectEchoTargets(candidates, input.sourceSessionId, input.sourceMessagingGroupId);
+  // A session never mixes privileges: an echo copies a person's words into the
+  // target's context, so an open session's words do not reach a closed sibling.
+  const source = { privilege: input.sourcePrivilege };
+  const targets = selectEchoTargets(candidates, input.sourceSessionId, input.sourceMessagingGroupId).filter((t) =>
+    mayDeliverInto(source, t),
+  );
   if (targets.length === 0) return 0;
 
   const content = JSON.stringify({
@@ -258,6 +278,7 @@ async function fanEcho(input: EchoFanInput): Promise<number> {
     sender: input.sender,
     senderId: input.senderId,
     ...(input.self ? { self: true } : {}),
+    ...(input.platformMessageId ? { platformMessageId: input.platformMessageId } : {}),
     echo: { surface: input.surface, label: input.label },
   });
 
@@ -311,6 +332,8 @@ export function fanInboundMessage(args: {
   mg: MessagingGroup;
   /** The id the source row was written with (post agent-group namespacing). */
   messageId: string;
+  /** The platform's id for it, kept on the echo so a platform read can skip it. */
+  platformMessageId?: string;
   kind: string;
   /** channel_type as written on the source row. */
   channelType: string;
@@ -332,11 +355,14 @@ async function fanInbound(args: Parameters<typeof fanInboundMessage>[0]): Promis
     if (!parsed.text) return 0;
     // Targets are always sibling threads of the conversation the message
     // arrived on, so every echo is sibling-flavored.
+    const platformMessageId = args.platformMessageId ?? parsed.id;
     return await fanEcho({
       agentGroupId: session.agent_group_id,
       sourceSessionId: session.id,
+      sourcePrivilege: sessionPrivilegeOf(session),
       sourceMessagingGroupId: mg.id,
       origMessageId: args.messageId,
+      ...(platformMessageId ? { platformMessageId } : {}),
       timestamp: args.timestamp,
       surface: ECHO_SIBLING_SURFACE,
       label: buildSiblingEchoLabel(mg, parsed.sender),
@@ -369,6 +395,8 @@ export function fanOutboundMessage(
     platform_id: string | null;
     channel_type: string | null;
     content: string;
+    /** The platform's id for the delivered message, when the adapter reported one. */
+    platform_message_id?: string | null;
   },
   session: Session,
   agentGroup: AgentGroup,
@@ -405,8 +433,10 @@ async function fanOutbound(
     return await fanEcho({
       agentGroupId: session.agent_group_id,
       sourceSessionId: session.id,
+      sourcePrivilege: sessionPrivilegeOf(session),
       sourceMessagingGroupId: mg.id,
       origMessageId: msg.id,
+      ...(msg.platform_message_id ? { platformMessageId: msg.platform_message_id } : {}),
       timestamp: new Date().toISOString(),
       surface: isTaskSource ? ECHO_TASK_SURFACE : ECHO_SIBLING_SURFACE,
       label:

@@ -30,7 +30,7 @@
  * injected via OneCLI.
  */
 import {
-  APPROVER_CI_GATE,
+  REVIEW_QUIET_GATE,
   INSTANCE_FORWARD_TARGETS,
   INSTANCE_SLUG,
   INTERNAL_REGISTER_SECRET,
@@ -41,6 +41,7 @@ import {
 } from './config.js';
 import { getAdminAgentGroup } from './db/agent-groups.js';
 import { getDb } from './db/connection.js';
+import { recordFixRequest } from './db/fix-requests.js';
 import { recordGhThreadOrigin } from './db/gh-thread-origin.js';
 import { openInboundDb, insertMessage } from './mailbox/sqlite/session-db.js';
 import {
@@ -54,9 +55,10 @@ import { log } from './log.js';
 import { getDecisionSessionsForPr, recordHumanVerdict } from './modules/approval-ledger/store.js';
 import { forwardWebhookToPeer } from './modules/pr-mapping/forward.js';
 import { prMappingExists } from './modules/pr-mapping/store.js';
-import { deleteParked, parkReviewable } from './modules/pending-reviewable/store.js';
+import { deleteParked, findNextRelease, markParkReleased, parkReviewable } from './modules/pending-reviewable/store.js';
 import { getAgentGroup } from './db/agent-groups.js';
 import { inboundDbPath } from './mailbox/sqlite/paths.js';
+import type { SessionPrivilege } from './modules/session-privilege/index.js';
 import { initSessionFolder } from './session-manager.js';
 import type { AgentGroup, Session } from './types.js';
 
@@ -74,6 +76,40 @@ export interface GitHubMentionEvent {
   eventType?: string;
   /** GitHub delivery id, propagated to peer on forward (idempotency tag). */
   deliveryId?: string;
+  /**
+   * The privilege of the account that triggered the event (src/modules/session-privilege):
+   * `closed` for an approved person, `open` for any other person. Absent for an
+   * automated sender, whose event follows the session that already exists.
+   */
+  privilege?: SessionPrivilege;
+  /**
+   * Set to the commenter's login when the comment is a maintainer's fix request
+   * on an issue (`@<bot> fix`, see requestsFix). The delivery records the request
+   * before the orchestrator sees the comment (src/db/fix-requests.ts).
+   */
+  fixRequestedBy?: string;
+}
+
+/**
+ * A maintainer added the fix label to an issue: a request that a fixer
+ * coworker open a PR for it (src/modules/agent-to-agent/fix-request-gate.ts).
+ */
+export interface GitHubFixRequestEvent {
+  repo: string;
+  issueNumber: number;
+  issueUrl: string;
+  title: string;
+  /** The issue's author, recorded as the thread origin when this event starts the chain. */
+  author: string;
+  /** The login that added the label. */
+  requestedBy: string;
+  /** Raw webhook body, preserved for forwarding to a peer when ROUTE_ISSUES_TO is set. */
+  rawBody?: string;
+  /** GitHub event type header, propagated to peer on forward. */
+  eventType?: string;
+  /** GitHub delivery id: the request's identity and the messages_in row id. */
+  deliveryId: string;
+  privilege?: SessionPrivilege;
 }
 
 /**
@@ -105,6 +141,12 @@ export interface GitHubPrEvent {
    * solely on the mapping row.
    */
   mentionsBot?: boolean;
+  /**
+   * The privilege of the account that triggered the event (src/modules/session-privilege):
+   * `closed` for an approved person, `open` for any other person. Absent for an
+   * automated sender, whose event follows the session that already exists.
+   */
+  privilege?: SessionPrivilege;
 }
 
 export interface GitHubIssueOpenedEvent {
@@ -123,6 +165,12 @@ export interface GitHubIssueOpenedEvent {
   deliveryId?: string;
   /** True when this delivery is an `issues.labeled` event that added the bot-ok label, handing a newcomer-labeled issue to the bot. */
   botOkLabeled?: boolean;
+  /**
+   * The privilege of the account that triggered the event (src/modules/session-privilege):
+   * `closed` for an approved person, `open` for any other person. Absent for an
+   * automated sender, whose event follows the session that already exists.
+   */
+  privilege?: SessionPrivilege;
 }
 
 /**
@@ -147,9 +195,19 @@ export interface GitHubPrReviewableEvent {
   /** GitHub delivery id — propagated on forward AND used in the rowId so each
    * reviewable event (flip / push) re-fires while same-delivery retries dedup. */
   deliveryId?: string;
-  /** PR head sha. Required to park under the CI gate (the head CI must pass on)
-   * and to key the parked row's debounce. Empty when unknown (gate skipped). */
+  /** PR head sha. Required to park under the quiet-period gate, where it names
+   * the parked head. Empty when unknown (gate skipped). */
   headSha?: string;
+  /** `pull_request.updated_at` as `Date#toISOString()`. Required to park: it
+   * orders this event against the one already parked for the PR, so a late or
+   * redelivered older event cannot replace a newer head. Empty when unknown. */
+  prUpdatedAt?: string;
+  /**
+   * The privilege of the account that triggered the event (src/modules/session-privilege):
+   * `closed` for an approved person, `open` for any other person. Absent for an
+   * automated sender, whose event follows the session that already exists.
+   */
+  privilege?: SessionPrivilege;
 }
 
 /**
@@ -164,6 +222,7 @@ export type DeliveryOutcome =
   | 'no-session'
   | 'no-admin-group'
   | 'parked'
+  | 'superseded'
   | 'released';
 
 /**
@@ -201,6 +260,7 @@ async function deliverToOrchestrator(args: {
   mintPerThread?: boolean;
   displayTitle?: string;
   origin?: { kind: 'issue' | 'pr'; author: string };
+  privilege?: SessionPrivilege;
 }): Promise<DeliveryOutcome> {
   const group: AgentGroup | undefined = await getAdminAgentGroup();
   if (!group) {
@@ -214,8 +274,8 @@ async function deliverToOrchestrator(args: {
 
 /**
  * Write an event payload into a specific agent group's inbound.db. Shared by
- * deliverToOrchestrator (admin group) and deliverGitHubPrReadyForReview (the
- * named slang-pr-approver group). Session selection and the idempotency guard
+ * deliverToOrchestrator (admin group) and any caller that targets a named
+ * group. Session selection and the idempotency guard
  * are identical to the orchestrator path — see deliverToOrchestrator's doc
  * comment for the mint-per-thread / display-title rationale.
  */
@@ -230,18 +290,21 @@ async function deliverToAgentGroup(
     mintPerThread?: boolean;
     displayTitle?: string;
     origin?: { kind: 'issue' | 'pr'; author: string };
+    privilege?: SessionPrivilege;
   },
 ): Promise<DeliveryOutcome> {
   let session: Session | undefined;
   let minted = false;
+  // A thread holds one session per privilege. An event with no privilege (an
+  // automated sender) finds whichever session exists, and mints an open one.
   if (args.mintPerThread && args.threadId) {
-    session = await findSessionByAgentThread(group.id, args.threadId);
+    session = await findSessionByAgentThread(group.id, args.threadId, args.privilege);
     if (!session) {
-      session = await mintOrchestratorSession(group.id, args.threadId);
+      session = await mintOrchestratorSession(group.id, args.threadId, args.privilege ?? 'open');
       minted = true;
     }
   } else {
-    session = await findSessionByAgentGroup(group.id);
+    session = await findSessionByAgentGroup(group.id, args.privilege);
   }
 
   if (!session) {
@@ -324,7 +387,11 @@ async function deliverToAgentGroup(
  * row stays empty; the agent's outbound messages route by their explicit
  * `<message to=...>` destinations, not by the session's default channel.
  */
-async function mintOrchestratorSession(agentGroupId: string, threadId: string): Promise<Session> {
+async function mintOrchestratorSession(
+  agentGroupId: string,
+  threadId: string,
+  privilege: SessionPrivilege,
+): Promise<Session> {
   const id = `sess-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const session: Session = {
     id,
@@ -335,6 +402,7 @@ async function mintOrchestratorSession(agentGroupId: string, threadId: string): 
     title_source: null,
     title_updated_at: null,
     agent_provider: null,
+    privilege,
     status: 'active',
     container_status: 'stopped',
     last_active: null,
@@ -365,6 +433,7 @@ async function deliverMappedPrEvent(args: {
   rawBody?: string;
   eventType?: string;
   deliveryId?: string;
+  privilege?: SessionPrivilege;
 }): Promise<DeliveryOutcome | null> {
   try {
     const centralDb = getDb();
@@ -413,14 +482,31 @@ async function deliverMappedPrEvent(args: {
 
     // Local owner — deliver to the mapped session.
     const mappedSession = await getSession(mapping.session_id);
+    // A session never mixes privileges. Consider a PR whose owner session is closed
+    // (an approved maintainer started it) and a comment from someone who is not
+    // approved: it must not reach that session. It goes to the open session of the
+    // same coworker on the same thread, created if needed. An automated sender has
+    // no privilege and follows the owner session.
+    if (mappedSession && args.privilege && (mappedSession.privilege ?? 'open') !== args.privilege) {
+      const group = await getAgentGroup(mapping.agent_group_id);
+      if (!group || !mapping.thread_id) return 'dropped';
+      return await deliverToAgentGroup(group, {
+        repo: args.repo,
+        issueNumber: args.prNumber,
+        rowId: args.rowId,
+        threadId: mapping.thread_id,
+        eventContent: args.eventContent,
+        mintPerThread: true,
+        privilege: args.privilege,
+      });
+    }
     if (mappedSession) {
       const dbPath = inboundDbPath(mapping.agent_group_id, mapping.session_id);
       const db = openInboundDb(dbPath);
       try {
         // Idempotency guard — see deliverToOrchestrator for rationale.
         const existing = db.prepare('SELECT 1 FROM messages_in WHERE id = ?').get(args.rowId) as
-          | { 1: number }
-          | undefined;
+          { 1: number } | undefined;
         if (existing) {
           log.info('github-webhook: duplicate delivery — already seen, skipping', {
             rowId: args.rowId,
@@ -476,6 +562,7 @@ export async function deliverGitHubMention(event: GitHubMentionEvent): Promise<D
     comment_url: event.commentUrl,
     commenter: event.commenter,
     body: event.body,
+    ...(event.fixRequestedBy ? { fix_requested: true, fix_requested_by: event.fixRequestedBy } : {}),
   });
 
   // Dev-route comments on plain issues (not PRs) to a peer when configured.
@@ -515,6 +602,19 @@ export async function deliverGitHubMention(event: GitHubMentionEvent): Promise<D
     return 'dropped';
   }
 
+  // A maintainer's fix request is recorded before any session sees the comment,
+  // so the triager's handoff that follows passes the fix gate. The peer that
+  // receives a forwarded comment records it there instead.
+  if (event.fixRequestedBy && !event.isPr) {
+    await recordFixRequest({
+      repo: event.repo,
+      issueNumber: event.issueNumber,
+      deliveryId: event.deliveryId || `comment-${event.commentId}`,
+      requestedBy: event.fixRequestedBy,
+      source: 'comment',
+    });
+  }
+
   // Check PR→session mapping first — routes webhooks to the session that
   // created the PR (foreign owner → forward; local owner → mapped session).
   // Returns null only when there's no usable mapping, in which case we fall
@@ -527,6 +627,7 @@ export async function deliverGitHubMention(event: GitHubMentionEvent): Promise<D
     rawBody: event.rawBody,
     eventType: event.eventType,
     deliveryId: event.deliveryId,
+    privilege: event.privilege,
   });
   if (mapped) return mapped;
 
@@ -554,6 +655,7 @@ export async function deliverGitHubMention(event: GitHubMentionEvent): Promise<D
     eventContent,
     mintPerThread: true,
     displayTitle: `${event.repo} #${event.issueNumber}`,
+    privilege: event.privilege,
   });
 }
 
@@ -653,6 +755,72 @@ export async function deliverGitHubIssueOpened(event: GitHubIssueOpenedEvent): P
       ? `${event.repo} #${event.issueNumber}: ${event.title}`
       : `${event.repo} #${event.issueNumber}`,
     origin: { kind: 'issue', author: event.author },
+    privilege: event.privilege,
+  });
+}
+
+/**
+ * Record a maintainer's fix label and deliver it to the orchestrator as a
+ * `github.fix_requested` event on the issue's canonical thread, or forward it to
+ * a peer when ROUTE_ISSUES_TO dev-routes issues there (the peer then records it).
+ * The orchestrator relays the request to the issue's triager, whose handoff to
+ * the fixer now passes the fix gate.
+ */
+export async function deliverGitHubFixRequested(event: GitHubFixRequestEvent): Promise<DeliveryOutcome> {
+  if (ROUTE_ISSUES_TO && INSTANCE_SLUG && ROUTE_ISSUES_TO !== INSTANCE_SLUG) {
+    const target = INSTANCE_FORWARD_TARGETS[ROUTE_ISSUES_TO];
+    if (target && event.rawBody && INTERNAL_REGISTER_SECRET) {
+      forwardWebhookToPeer({
+        url: target,
+        secret: INTERNAL_REGISTER_SECRET,
+        rawBody: event.rawBody,
+        event: event.eventType ?? 'issues',
+        delivery: event.deliveryId,
+      });
+      log.info('github-webhook: dev-routed fix request to peer', {
+        repo: event.repo,
+        issue: event.issueNumber,
+        peer: ROUTE_ISSUES_TO,
+      });
+      return 'forwarded';
+    }
+    log.warn('github-webhook: ROUTE_ISSUES_TO set but cannot forward fix request — dropping', {
+      repo: event.repo,
+      issue: event.issueNumber,
+      peer: ROUTE_ISSUES_TO,
+    });
+    return 'dropped';
+  }
+
+  await recordFixRequest({
+    repo: event.repo,
+    issueNumber: event.issueNumber,
+    deliveryId: event.deliveryId,
+    requestedBy: event.requestedBy,
+    source: 'label',
+  });
+
+  const threadId = `gh-issue-${event.repo}-${event.issueNumber}`;
+  return await deliverToOrchestrator({
+    repo: event.repo,
+    issueNumber: event.issueNumber,
+    rowId: `gh-fixreq-${event.deliveryId}`,
+    threadId,
+    eventContent: JSON.stringify({
+      event: 'github.fix_requested',
+      repo: event.repo,
+      issue_number: event.issueNumber,
+      issue_url: event.issueUrl,
+      title: event.title,
+      requested_by: event.requestedBy,
+      source: 'label',
+    }),
+    mintPerThread: true,
+    displayTitle: event.title
+      ? `${event.repo} #${event.issueNumber}: ${event.title}`
+      : `${event.repo} #${event.issueNumber}`,
+    origin: { kind: 'issue', author: event.author },
+    privilege: event.privilege,
   });
 }
 
@@ -707,20 +875,25 @@ export async function deliverGitHubPrReviewable(event: GitHubPrReviewableEvent):
     return 'dropped';
   }
 
-  // CI gate: park instead of deliver. A reviewable event does not mint an
-  // approver session until a required CI check_suite reports success for this
-  // head (see the check_suite success handler → releaseParkedReviewable). The
-  // parked row is keyed on (repo, pr) with last-writer-wins, so a burst of
-  // synchronize pushes collapses to one decision on the settled+green head —
-  // this is the debounce that replaces the per-push re-fire (delivery-id rowId).
-  // Requires a head sha to know which CI to wait on; without one we fall through
-  // to immediate delivery rather than park a PR we could never release.
-  if (APPROVER_CI_GATE && event.headSha) {
-    await parkReviewable(getDb(), {
+  // Review gate: park instead of deliver. A reviewable event does not mint a
+  // review session at once; the host sweep releases it once the PR has had no
+  // newer push for its quiet period (releaseQuietReviewables). The parked row is
+  // keyed on (repo, pr) and the newest event by updated_at wins, so a burst of
+  // synchronize pushes collapses to one review of the settled head, and a late
+  // or redelivered older event cannot move the park back to an older head
+  // (parkReviewable). CI status is not a condition: a PR whose CI fails still
+  // needs a review.
+  // The head sha identifies the parked push and the PR's updated_at orders the
+  // event; GitHub sends both on every pull_request event. Without either we
+  // fall through to immediate delivery rather than park a PR we could not
+  // order.
+  if (REVIEW_QUIET_GATE && event.headSha && event.prUpdatedAt) {
+    const parked = await parkReviewable(getDb(), {
       repo: event.repo,
       prNumber: event.prNumber,
       headSha: event.headSha,
       reason: event.reason,
+      prUpdatedAt: event.prUpdatedAt,
       rawEventJson: JSON.stringify({
         repo: event.repo,
         prNumber: event.prNumber,
@@ -734,7 +907,9 @@ export async function deliverGitHubPrReviewable(event: GitHubPrReviewableEvent):
         headSha: event.headSha,
       }),
     });
-    return 'parked';
+    // A failed park write is logged by parkReviewable; the event is neither
+    // parked nor delivered.
+    return parked === 'failed' ? 'dropped' : parked;
   }
 
   const eventContent = JSON.stringify({
@@ -746,7 +921,7 @@ export async function deliverGitHubPrReviewable(event: GitHubPrReviewableEvent):
     pr_url: event.prUrl,
     title: event.title,
     author: event.author,
-    task: `PR ${event.repo}#${event.prNumber} is ready for review (${event.reason}). Route it to the project's *-pr-approver coworker (never a reviewer/fixer).`,
+    task: `PR ${event.repo}#${event.prNumber} is ready for review (${event.reason}). Route it as the slang-github-webhook skill's Reviewable PR events section says.`,
   });
 
   // Always to the orchestrator on the PR's canonical thread. Delivery id in the
@@ -761,16 +936,16 @@ export async function deliverGitHubPrReviewable(event: GitHubPrReviewableEvent):
     mintPerThread: true,
     displayTitle: event.title ? `${event.repo} #${event.prNumber}: ${event.title}` : `${event.repo} #${event.prNumber}`,
     origin: { kind: 'pr', author: event.author },
+    privilege: event.privilege,
   });
 }
 
 /**
- * Release a PR parked by the CI gate: reconstruct the reviewable event from the
- * stored JSON and deliver it now (CI has gone green for its head). Called from
- * the check_suite success handler with the parked row. The reconstructed event
- * carries no headSha, so re-entering deliverGitHubPrReviewable does NOT re-park
- * — it flows straight to the orchestrator delivery, minting the one fresh
- * approver session for this settled+green head.
+ * Release a parked PR: reconstruct the reviewable event from the stored JSON
+ * and deliver it now. The reconstructed event carries no headSha, so
+ * re-entering deliverGitHubPrReviewable does not park it again; it flows
+ * straight to the orchestrator delivery, minting one approver session for the
+ * settled head.
  */
 export async function releaseParkedReviewable(rawEventJson: string): Promise<DeliveryOutcome> {
   let saved: Record<string, unknown>;
@@ -793,12 +968,25 @@ export async function releaseParkedReviewable(rawEventJson: string): Promise<Del
     eventType: typeof saved.eventType === 'string' ? saved.eventType : undefined,
     deliveryId: typeof saved.deliveryId === 'string' ? saved.deliveryId : undefined,
   });
-  log.info('ci-gate: released parked reviewable PR after CI green', {
+  log.info('ci-gate: released parked reviewable PR after its quiet period', {
     repo: String(saved.repo ?? ''),
     pr: Number(saved.prNumber ?? 0),
     outcome,
   });
   return outcome === 'local' ? 'released' : outcome;
+}
+
+/**
+ * Release the parked PR that findNextRelease picks at `nowMs`, if any: at most
+ * one per tick, and none within the release spacing. The host sweep calls this
+ * once per tick. A row is marked released only at the head that was delivered,
+ * so a push that lands during the release keeps waiting.
+ */
+export async function releaseQuietReviewables(nowMs = Date.now()): Promise<void> {
+  const next = await findNextRelease(getDb(), nowMs);
+  if (!next) return;
+  await releaseParkedReviewable(next.rawEventJson);
+  await markParkReleased(getDb(), next.repo, next.prNumber, next.headSha);
 }
 
 /**
@@ -949,11 +1137,8 @@ export async function deliverGitHubPrEvent(event: GitHubPrEvent): Promise<Delive
   // addition to the fixer routing below. Independent side-channel.
   if (event.event === 'github.pr_merged' || event.event === 'github.pr_closed') {
     await notifyApproverOfTerminalPr(event, eventContent);
-    // GC the CI-gate park slot. A parked reviewable row is released only by a
-    // later check_suite=success for its head — which a finished PR will never
-    // emit — so without this the row is immortal. Prod 2026-08-05 had 112 parked
-    // rows of which 74 (71 merged, 3 closed) could never fire again; the table
-    // only ever grew. Terminal is the one moment we know the wait is pointless.
+    // GC the park slot: a finished PR needs no review, and its parked row would
+    // otherwise still take a release slot.
     try {
       await deleteParked(getDb(), event.repo, event.prNumber);
     } catch (err) {
@@ -973,6 +1158,7 @@ export async function deliverGitHubPrEvent(event: GitHubPrEvent): Promise<Delive
     rawBody: event.rawBody,
     eventType: event.eventType,
     deliveryId: event.deliveryId,
+    privilege: event.privilege,
   });
   if (mapped) return mapped;
 
@@ -1010,6 +1196,7 @@ export async function deliverGitHubPrEvent(event: GitHubPrEvent): Promise<Delive
       eventContent,
       mintPerThread: true,
       displayTitle: `${event.repo} #${event.prNumber}`,
+      privilege: event.privilege,
     });
   }
 

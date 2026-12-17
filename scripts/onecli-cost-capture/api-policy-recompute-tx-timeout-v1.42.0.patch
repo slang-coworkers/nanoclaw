@@ -1,0 +1,31 @@
+diff --git a/packages/api/src/services/policy-oss-bridge.ts b/packages/api/src/services/policy-oss-bridge.ts
+index 3f1138e..987a6a6 100644
+--- a/packages/api/src/services/policy-oss-bridge.ts
++++ b/packages/api/src/services/policy-oss-bridge.ts
+@@ -249,6 +249,17 @@ export const readOssEquipment = async (
+   }));
+ };
+ 
++/**
++ * Interactive-transaction limits for `rematerializeOssScope`. The transaction
++ * re-creates every derived rule and then publishes the whole rule set row by
++ * row, so its duration grows with the rule count; a project with about 900
++ * rules outlasts Prisma's default 5 s timeout, and then every recompute fails
++ * and the gateway keeps an old generation. We use the ceiling the backfill in
++ * `policy-service.ts` already uses; the per-scope advisory lock serializes
++ * writers, so a slow run delays the next one rather than racing it.
++ */
++const REMATERIALIZE_TX_OPTIONS = { timeout: 60_000, maxWait: 10_000 };
++
+ /**
+  * Re-derive one project's bridge-owned rules from the current old model.
+  * Gated on the project's own published generation — the OSS cutover marker
+@@ -342,7 +353,7 @@ export const rematerializeOssScope = async (scope: {
+         publishedCustomPriorities: publishPlan.customPriorities,
+       },
+     );
+-  });
++  }, REMATERIALIZE_TX_OPTIONS);
+ };
+ 
+ /** The OSS edition's coherence-bridge DI implementation. */

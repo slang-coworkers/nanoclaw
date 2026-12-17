@@ -1,14 +1,14 @@
 ---
 name: supervise-issues
 license: MIT
-description: Periodic supervisor for in-flight GitHub issue chains. Lists active issue sessions, computes stuck-time, nudges silent chains, checks each PR's CI and nudges the fixer to rebase master when a run is stale or behind, verifies a resumable GitHub artifact exists for every chain, and escalates blockers to the operator. Self-scheduled on a 12-hour cron via `ncl tasks`.
+description: Periodic supervisor for in-flight GitHub issue chains. Lists active issue sessions, computes stuck-time, nudges silent chains, checks each PR's CI and nudges the fixer to rebase master when a run is stale or behind, verifies a resumable GitHub artifact exists for every chain, and escalates blockers to the operator. Runs from one hourly `ncl tasks` cron whose zero-token gate wakes it when a chain needs a nudge or an escalation, and at least every 12 hours for the full pass.
 ---
 
 # /supervise-issues — Issue chain supervisor
 
 You are the orchestrator (or a coworker it delegated supervision to). Every tick, walk all
-in-flight issue chains, find the stuck ones, and nudge or escalate. Designed to run on a recurring
-`ncl tasks create` (suggested recurrence `0 */12 * * *`; each tick is a fresh session).
+in-flight issue chains, find the stuck ones, and nudge or escalate. It runs from one hourly gated
+task (see *Scheduling*); each tick is a fresh session.
 
 Lookup tables, command snippets, and the rationale behind each rule live in
 [reference.md](./reference.md). This file is the rules and the procedure.
@@ -59,10 +59,11 @@ These hold across every step below; the steps reference them by number rather th
 - **R7 — Deliver once, `to="orchestrator-dashboard"`, verbatim from the on-disk tracker.** One
   session, one complete board, posted as the last step. Inline board first, file second. (A
   delegated supervisor uses `to="parent"`.) See reference.md → *Delivery*.
-- **R8 — Never remove worktrees or builds from the supervisor session.** Each tier reclaims its
-  own through its hourly `worktree-gc` task (`scripts/worktree-gc-run.sh`, zero tokens). You read
-  the reports and escalate; you do not dispatch removals and never reap on the `prunable` flag
-  your read-only mount shows.
+- **R8 — Never remove worktrees or builds from the supervisor session.** Every group that holds
+  checkouts reclaims its own through its hourly `worktree-gc` task (`scripts/worktree-gc-run.sh`,
+  zero tokens); the host gives that task to every such group and repairs it. You read the
+  coverage and escalate; you do not dispatch removals, never create or edit the task, and never
+  reap on the `prunable` flag your read-only mount shows.
 - **R9 — Read CI yourself; nudge the fixer to rebase, never re-dispatch CI.** The orchestrator
   computes each PR-bearing chain's CI from its own container (`gh` works there) — no dependency on
   the babysitter, which keeps its own separate rerun/eviction job. Our PRs sit in draft and drive
@@ -73,8 +74,8 @@ These hold across every step below; the steps reference them by number rather th
 - **R10 — Never schedule a recurring task for a single issue/PR.** R1's scan and GitHub webhooks
   already cover state changes, and a per-issue cron never self-cancels — it wakes a fresh container
   forever. For a one-time future check use `--process-after` (no `--recurrence`); for a human blocker,
-  escalate (R7). The only recurrences you schedule are this skill's own 12h cron and the hourly
-  `task-hygiene` gate (below).
+  escalate (R7). The only recurrences you schedule are this skill's own hourly gated task and the
+  hourly `task-hygiene` gate (below).
 - **R11 — A re-chase is structured and capped.** Before scheduling a one-shot re-chase/re-check
   for a parked chain, run `python3 /app/skills/supervise-issues/scripts/task-hygiene.py next
   <thread_id>` (it reserves the slot — run it only when about to schedule; reuse the name on a
@@ -90,18 +91,27 @@ These hold across every step below; the steps reference them by number rather th
 
 **Use `scripts/pull-universe.sh` (preferred).** It exhaustively enumerates all `gh-issue-*` sessions
 via `ncl --limit 10000`, fetches PR/comments/outbound for each chain via `gh`/`ncl`, stamps each
-session's live cost-cap status via `ncl cost-cap status` (so `scan.py` can tell a session that's
+session's live cost-cap status from one `ncl cost-cap stopped` call (so `scan.py` can tell a session that's
 merely idle apart from one deliberately `stopped` pending a human cost decision — see Step 2), filters
 out closed issues (skips expensive fetches), and pipes the result directly into `scan.py`:
 
 ```bash
-bash scripts/pull-universe.sh --state memory/supervisor-state.json \
-  | python3 scripts/scan.py > scan-out.json
+flock .supervise-gate/lock bash scripts/pull-universe.sh --state memory/supervisor-state.json \
+  --cache-dir .supervise-gate/cache > payload.json
+python3 scripts/scan.py < payload.json > scan-out.json
 ```
 
-The output `scan-out.json` contains `{rows, summary, state}` — read `rows` for the board, write
-`state` back to `memory/supervisor-state.json`. Closed issues appear with minimal data
-(`issue_open: false`) so scan.py can archive them; active issues get full PR/comments/outbound.
+The tick pulls through the hourly gate's cache, under the gate's lock, with no time budget. The
+cache refetches only what changed since the gate's last run, so the pull takes minutes, not the
+full pull's hour, and the tick reads every chain from the same data the gate flagged it from. No
+other pull replaces this one, whatever a memory runbook says: a pull with its own cache of last
+outbounds misses a turn that failed after the cache was built, so its scan reads that chain as
+waiting on a human while the gate's scan, correctly, reads it as a failed turn to nudge.
+
+The output `scan-out.json` contains `{rows, postmortems, summary, state}` — read `rows` for the
+board, write `state` back to `memory/supervisor-state.json`. Keep `payload.json`: Step 3 records declined nudges
+in it and scans again. Closed issues appear with minimal data (`issue_open: false`) so scan.py can
+archive them; active issues get full PR/comments/outbound.
 Report **total** (all chains) and **active** (open issues) counts in the board header.
 
 **Fallback (manual assembly):** if the script fails, discover the universe live (R1) and dedup
@@ -184,8 +194,47 @@ tick narrated it as dispatched; and the #12097 miss: a bounced handoff parked as
 — it does not, unless the host redrive is deployed). The board row and the nudge are not
 alternatives — write the row **and** send the nudge; a dead session wakes on the inbound.
 
+**Declining a nudge row means recording a disposition.** When you judge an `action='nudge'` row to
+be waiting on a human, do not nudge it: write that verdict as the chain's disposition in the scan
+input and scan again. Record the verdict nowhere else.
+
+```bash
+jq --arg t '<thread>' --arg d '<disposition>' '.chains[$t].disposition = $d' payload.json \
+  > payload.tmp && mv payload.tmp payload.json
+python3 scripts/scan.py < payload.json > scan-out.json
+```
+
+Write `<disposition>` as `<label>:<token> — <reason>` (tokens: reference.md → *No-PR chain
+dispositions*; PR-bearing chains take the same ones). Use a human-owner token (`maintainer-driving`,
+`external-pr`, `human-debate`) only when a named human is driving, for example
+`advisory:maintainer-driving — draft #<pr> is assigned to <login>`; it holds until a tick replaces
+it. Otherwise use a self-stop token (`awaiting-pickup`, `stood-down`): it lapses the next time we act
+on the chain. The new row must read `action='none'` with `non_nudge_reason: human-owned:<token>`;
+if it does not, nudge it. scan.py stamps the disposition into `state`, and `pull-universe.sh`
+carries it into every later pull, the hourly gate's included. Never record a verdict in `lastState`:
+scan.py rewrites it from its own classification on every run. A failed-turn row stays
+`action='nudge'` whatever its disposition: nudge it, and the disposition parks the chain once the
+retried turn answers.
+
+**A provider failure is a reason to nudge, never to park.** A session whose last turn ended on a
+model error (a 429 "Model capacity reached", or the "Sorry, something went wrong and I couldn't
+answer" notice) gets its nudge every time scan.py flags it. Do not wait for an operator report that
+capacity is back: the nudge is the probe. If the model still fails, the session fails again and the
+next flag nudges it again; once it answers, the chain resumes with no human step. scan.py flags such
+a chain whatever disposition a prior tick recorded (only `closed-by-us` holds it), and flags it again
+only when the nudged turn fails too. The one exception is a turn that failed in a paused agent
+group: the host starts no container for that group, so a nudge cannot retry it. Its row reads
+`non_nudge_reason: paused-group`, the other rules classify the chain, and scan.py flags the failed
+turn again once the operator unpauses the group. A memory note or learning that says to hold a
+chain "until provider capacity is restored" does not apply. The gate reads such a row from the
+session's outbound table, so an outbound cache carried from an earlier tick cannot clear it: check
+it with `ncl sessions messages <session> --reverse --limit 1` (the first row is the newest) and nudge
+when that row is the notice. When `summary.recent_failed_turns` is 5 or more, open the board with
+one line, "Model failing fleet-wide: N chains failed in the last hour, first at HH:MM UTC" (from
+`first_recent_failure_at`), so the operator sees one cause; the nudges still go out.
+
 **[MUST] Fails-loudly reconciliation.** After the nudge pass, count the nudges you actually sent this
-tick and compare to `summary.must_nudge` from `scan.py`. If `sent_nudges != must_nudge`, the tick is
+tick and compare to the last scan's `summary.must_nudge`. If `sent_nudges != must_nudge`, the tick is
 **NOT clean**: emit a `[SUPERVISOR INVARIANT VIOLATION]` line naming every `action='nudge'` thread
 that did not receive a nudge, and escalate via `ask_user_question`. This is the hard backstop that
 makes "never suppress a nudge row" checkable instead of a request the LLM can rationalize around
@@ -280,76 +329,71 @@ chain is a full row in `reports/issue-chain-tracker.md`; collapsing happens only
 
 ### 7. Superseded-PR postmortem
 
-When an issue is closed by a PR that isn't ours, capture the learning — someone solved what we were
-working on, possibly better. Fires once per chain. Detect command, gap analysis, `append_learning`,
-and draft-close steps are in reference.md → *Superseded-PR postmortem*. Skip for our own merged PRs
-and for `not_planned` closes without a PR.
+Our work is superseded when a PR that is not ours closes the issue, or when our PR closes unmerged
+while another PR, open or merged, names the issue. scan.py lists these chains in `postmortems`; run
+the postmortem once for each. Write the lesson from the maintainer's own words, send it to each
+coworker on the chain for its own memory, retire a shared learning that misled the chain, and raise
+a rule that three postmortems share to the operator. A superseded PR is never a match or a draw.
+Steps: reference.md → *Superseded-PR postmortem*.
 
 ### 8. Worktree GC check
 
-Each tier reclaims its own worktrees hourly (R8). Your job is the readout:
+Every group that holds checkouts reclaims its own hourly (R8). Your job is the readout:
 
-1. Read `/workspace/extra/ephemeral/prod-groups/*/.worktree-gc/last-run.json`.
-2. Put `worktree-vol: <N>GB free` (`df -BG --output=avail /workspace/extra/ephemeral`) and the
-   per-tier counts (`reaped`, `build_reclaimed`, `left_for_next_run`) in the rollup.
-3. Escalate to the operator when less than 10% of the volume is free, when a tier's report is
-   older than 24 h or missing (its task is not firing: `ncl tasks list --group <tier>`), or when a
-   report lists `errors`. Below 10%, name the operator-only docker reclaim (reference.md →
-   *Worktree GC*).
+1. Read `/workspace/shared/worktree-gc/coverage.json`, the host's view of every group directory
+   (most are not mounted here). Its fields and statuses are in reference.md → *Worktree GC*.
+2. Put `worktree-vol: <N>GB free` (`df -BG --output=avail /workspace/extra/ephemeral`, and the
+   `free_gb` the root-volume groups report), the per-group `status` counts, and the reference
+   clones (count and total `size_gb`) in the rollup; name every group whose report lists
+   `report_skipped` (a tree that holds work the GC cannot save) and every `residue` folder.
+3. Escalate to the operator each folder in `gaps`, with its status; each entry of
+   `dormant_references`, with its size and idleness (reference clones are never removed
+   automatically, so only the operator can reclaim one); and the file itself when it is missing
+   or the current time is past its `stale_after` (the host's coverage pass stopped).
+   Below 10% free, name the operator-only docker reclaim (reference.md → *Worktree GC*).
 
 Never dispatch removals to coworkers and never delete anything yourself.
 
 ## Scheduling
 
-On first run, schedule yourself. Three cost levers keep ticks cheap: the **12-hour cadence** (issue
-chains move on the scale of hours), the **fresh session per tick** (each tick starts clean — all durable
-state is in `supervisor-state.json`, which is exactly why live rediscovery per R1 is mandatory),
-and the **wake gate** (a tick with nothing stuck is a no-op). A tick that does wake reports only
-the delta (Step 1).
+One recurring task drives the supervisor: an hourly cron whose pre-task gate,
+`scripts/supervise-gate.py`, decides with zero model tokens whether a tick is needed. The gate runs
+inside your container before you wake: it pulls the chain universe incrementally
+(`pull-universe.sh --cache-dir`), classifies it with `scan.py`'s own `run()`, and answers
+`wakeAgent: true` only when
 
-The gate runs as **bash inside your container** (the agent-runner runs the task `script` via
-`bash`, reads the last stdout line as JSON, and wakes the agent only when `wakeAgent` is `true`).
-So it uses **`ncl`** (on `PATH` at `/usr/local/bin/ncl`), not a dashboard HTTP endpoint. Do **not**
-fetch `http://…:3000/api/sessions/in-flight`: that endpoint does not exist and `:3000` is not the
-dashboard port (it varies per instance via `DASHBOARD_PORT`), so the old fetch always failed → the
-gate degraded to "wake every tick" (no saving). `ncl sessions list --json` needs no port and no auth.
+- a chain newly needs a nudge or an escalation (`action == 'nudge'` or `escalate`) — one the gate has
+  not already shown a tick;
+- 12 hours have passed since the last tick (the full discovery pass), or
+- three gate runs in a row could not pull (`data.degraded`).
+
+A woken tick runs the whole procedure above, whatever the reason. `data.reasons` says why it woke
+and `data.nudge` / `data.escalate` name the chains that tripped the gate; each must come out of this
+tick's scan with the same action. If one does not, this tick's payload did not come from Step 1's
+pull: pull again as Step 1 says. A gate flag is never a false positive because another pull reads
+the chain differently; the tick nudges it or records a disposition for it (Step 3). When
+`data.degraded` is set, put it in the summary's **Blocker** line. Three cost levers
+keep the supervisor cheap: the gate (an hour with nothing new stuck costs no tokens), the 12-hour
+full pass, and the fresh session per tick (all durable state is in `supervisor-state.json`, which is
+why live rediscovery per R1 is mandatory). The rules behind the gate — the presented-flag dedup, the
+cold chains, the time box — are in reference.md → *Hourly gate*.
+
+Create the task once on the orchestrator (host shell; inside the orchestrator container drop
+`--group`). An existing 12-hour task is converted in place with `ncl tasks update --id <series>`
+and the same `--recurrence`, `--script` and `--prompt`, so its session and history carry over:
 
 ```bash
-# Each tick is a fresh session by default — nothing to opt into.
-ncl tasks create --name "supervise issues" \
-  --prompt '/supervise-issues' \
-  --recurrence '0 */12 * * *' \
-  --script "$(cat <<'GATE'
-    # Wake only when a gh-issue chain has been silent (by us) for >60 min.
-    # ncl is in-container; --json returns {id,ok,data:[...]}. ncl ignores unknown
-    # flags silently — there is NO --thread-prefix; filter client-side.
-    # --limit: the generic list default is 200 rows, so without it a supervisor
-    # silently stops seeing the chains it is meant to supervise. 10000 per R-limit
-    # above.
-    ncl sessions list --limit 10000 --json 2>/dev/null | python3 -c "
-import json, sys, datetime
-now = datetime.datetime.now(datetime.timezone.utc)
-payload = json.load(sys.stdin)
-# A failed call must not read as 'nothing is stale' — that would suppress
-# supervision indefinitely and look identical to a quiet fleet.
-if payload.get('ok') is not True or not isinstance(payload.get('data'), list):
-    sys.exit(1)
-data = payload['data']
-def stale(s):
-    la = s.get('last_active')
-    if not la: return True
-    t = datetime.datetime.fromisoformat(la.replace('Z', '+00:00'))
-    return (now - t).total_seconds() > 3600
-gh = [s for s in data if (s.get('thread_id') or '').startswith('gh-issue-')]
-st = [s for s in gh if stale(s)]
-print(json.dumps({'wakeAgent': len(st) > 0, 'data': {'gh_chains': len(gh), 'stale': len(st)}}))
-"
-GATE
-)"
+ncl tasks create --group <orchestrator-ag-id> --name "supervise issues" \
+  --recurrence '0 * * * *' \
+  --script $'# nanoclaw-task-timeout: 300\nexec python3 /app/skills/supervise-issues/scripts/supervise-gate.py --gate' \
+  --prompt '/supervise-issues
+
+The hourly supervise gate woke you: data.reasons says why. Run the full tick either way.'
 ```
 
-(On a `ncl`/`python3` error the script exits non-zero → the agent-runner fail-closes and skips the
-tick rather than burning a model tick on a broken gate; the next cron fire retries.)
+Preview a decision with `python3 /app/skills/supervise-issues/scripts/supervise-gate.py --dry-run`
+inside the orchestrator container (it refreshes the pull cache and writes nothing else). Each run
+is recorded in `/workspace/agent/.supervise-gate/{last-run.json,history.log}`.
 
 ### Re-chase one-shots (`task-hygiene` gate)
 
@@ -397,9 +441,12 @@ Per chain (`threadId` key):
 - `nudgedAt: [iso, …]`, `escalatedAt`, `lastObservedActivity` — nudge/escalation bookkeeping.
 - `githubCommentRequestedAt`, `githubCommentUrl` — Step 5 enforcement.
 - `postmortem: {done, supersededByPr, learningTitle, at}` — Step 7, once per chain.
-- `disposition`, `dispositionAt`, `githubArtifactUrl` — no-PR chains (R3). `dispositionAt` is
-  stamped by `scan.py`; an expired self-stop disposition is dropped (don't re-add it). Terminal
+- `disposition`, `dispositionAt`, `githubArtifactUrl` — the tick's verdict on a parked chain, with
+  or without a PR (R3, Step 3). Set a disposition through scan.py's input (Step 3), which stamps
+  `dispositionAt`; an expired self-stop disposition is dropped (don't re-add it). Terminal
   (`closed-by-us`) chains move to `_archived` with the URL + reason.
+- `lastState`, `lastActivityAt`, `lastPrState` — scan.py's snapshot for the next delta, rewritten
+  every run. Never edit them.
 - `ci: {cell, latestRunId}` — Step 2b. `latestRunId` is the last CI run's `databaseId`; "stale" =
   a bad conclusion on the *same* id next tick (nobody re-dispatched).
 

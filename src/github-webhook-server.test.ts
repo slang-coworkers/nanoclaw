@@ -10,9 +10,13 @@ vi.mock('./config.js', () => ({
   INSTANCE_SLUG: 'prod',
   ROUTE_ISSUES_TO: 'lego',
   INTERNAL_REGISTER_SECRET: 'trust-secret',
+  ISSUE_BOT_OK_LABEL: 'bot-ok',
+  ISSUE_FIX_REQUEST_LABEL: 'bot-fix',
+  REVIEW_REPOS: ['org/repo'],
 }));
 
 vi.mock('./webhook-github.js', () => ({
+  deliverGitHubFixRequested: vi.fn(),
   deliverGitHubMention: vi.fn(),
   deliverGitHubIssueOpened: vi.fn(),
   deliverGitHubPrReviewable: vi.fn(),
@@ -39,7 +43,7 @@ vi.mock('./env.js', () => ({
 }));
 
 import { postEyesReaction, startGitHubWebhookServer } from './github-webhook-server.js';
-import { deliverGitHubMention, deliverGitHubPrReviewable } from './webhook-github.js';
+import { deliverGitHubFixRequested, deliverGitHubMention, deliverGitHubPrReviewable } from './webhook-github.js';
 import { prMappingExists } from './modules/pr-mapping/store.js';
 
 describe('postEyesReaction', () => {
@@ -324,16 +328,63 @@ describe('webhook handler: 👀 ack + own-bot gate', () => {
     expect(readyMock.mock.calls[0][0]).toMatchObject({ prNumber: 322, reason: 'opened' });
   });
 
-  it('routes synchronize on a non-draft PR as reviewable (all sources, no bot filter)', async () => {
+  it('routes synchronize on a non-draft PR as reviewable', async () => {
     const json = await postPullRequest({
       action: 'synchronize',
       repository: { full_name: 'org/repo' },
-      pull_request: { number: 323, draft: false, user: { login: 'nv-slang-bot[bot]' } },
+      pull_request: { number: 323, draft: false, user: { login: 'a-human' } },
       sender: { login: 'nv-slang-bot[bot]' },
     });
     expect(json).toMatchObject({ outcome: 'forwarded' });
     expect(readyMock).toHaveBeenCalledTimes(1);
     expect(readyMock.mock.calls[0][0]).toMatchObject({ prNumber: 323, reason: 'synchronize' });
+  });
+
+  it.each(['nv-slang-bot[bot]', 'nv-slang-bot'])('neither parks nor delivers a PR authored by %s', async (login) => {
+    const json = await postPullRequest({
+      action: 'synchronize',
+      repository: { full_name: 'org/repo' },
+      pull_request: { number: 324, draft: false, head: { sha: 'abc' }, user: { login } },
+    });
+    expect(json).toMatchObject({ skipped: true, reason: 'bot-authored PR' });
+    expect(readyMock).not.toHaveBeenCalled();
+  });
+
+  it('neither parks nor delivers a PR in a repo outside REVIEW_REPOS', async () => {
+    const json = await postPullRequest({
+      action: 'opened',
+      repository: { full_name: 'org/other' },
+      pull_request: { number: 325, draft: false, head: { sha: 'abc' }, user: { login: 'a-human' } },
+    });
+    expect(json).toMatchObject({ skipped: true, reason: 'repo not reviewed' });
+    expect(readyMock).not.toHaveBeenCalled();
+  });
+
+  it("passes the head sha and the PR's updated_at, normalized, for the CI-gate park", async () => {
+    await postPullRequest({
+      action: 'synchronize',
+      repository: { full_name: 'org/repo' },
+      pull_request: {
+        number: 325,
+        draft: false,
+        updated_at: '2026-11-15T18:51:44Z',
+        head: { sha: '888aced9e4' },
+        user: { login: 'a-human' },
+      },
+    });
+    expect(readyMock.mock.calls[0][0]).toMatchObject({
+      headSha: '888aced9e4',
+      prUpdatedAt: '2026-11-15T18:51:44.000Z',
+    });
+  });
+
+  it('passes an empty updated_at when the payload has none, so the event is not parked', async () => {
+    await postPullRequest({
+      action: 'synchronize',
+      repository: { full_name: 'org/repo' },
+      pull_request: { number: 326, draft: false, head: { sha: '888aced9e4' }, user: { login: 'a-human' } },
+    });
+    expect(readyMock.mock.calls[0][0]).toMatchObject({ headSha: '888aced9e4', prUpdatedAt: '' });
   });
 
   it('does NOT route opened/synchronize while the PR is still a draft', async () => {
@@ -406,5 +457,72 @@ describe('webhook handler: 👀 ack + own-bot gate', () => {
     expect(json).toMatchObject({ outcome: 'forwarded' });
     expect(readyMock).toHaveBeenCalledTimes(1);
     expect(readyMock.mock.calls[0][0]).toMatchObject({ repo: 'org/repo', prNumber: 654 });
+  });
+
+  // A maintainer asks for a fix with `@bot fix` on an issue, or with the bot-fix label.
+  const fixComment = (association: string, body = '@bot fix', extra: Record<string, unknown> = {}) => ({
+    action: 'created',
+    repository: { full_name: 'org/repo' },
+    issue: { number: 42, ...extra },
+    comment: { id: 900, body, user: { login: 'maint' }, author_association: association },
+  });
+
+  it('marks an `@bot fix` comment from a member, owner or collaborator as a fix request', async () => {
+    for (const association of ['MEMBER', 'OWNER', 'COLLABORATOR']) {
+      deliverMock.mockClear();
+      await postComment('issue_comment', fixComment(association));
+      expect(deliverMock.mock.calls[0][0]).toMatchObject({ issueNumber: 42, fixRequestedBy: 'maint' });
+    }
+  });
+
+  it('delivers `@bot fix` from anyone else as an ordinary mention, without a request', async () => {
+    for (const association of ['CONTRIBUTOR', 'FIRST_TIME_CONTRIBUTOR', 'NONE']) {
+      deliverMock.mockClear();
+      await postComment('issue_comment', fixComment(association));
+      expect(deliverMock.mock.calls[0][0].fixRequestedBy).toBeUndefined();
+    }
+  });
+
+  it('never reads `@bot fix` on a PR or in a quote as a fix request', async () => {
+    await postComment('issue_comment', fixComment('MEMBER', '@bot fix', { pull_request: { url: 'x' } }));
+    await postComment('issue_comment', fixComment('MEMBER', '> @bot fix\n\n@bot why?'));
+    expect(deliverMock.mock.calls.map((c) => c[0].fixRequestedBy)).toEqual([undefined, undefined]);
+  });
+
+  it('delivers the bot-fix label as a fix request from the person who added it', async () => {
+    const fixMock = vi.mocked(deliverGitHubFixRequested).mockReset().mockResolvedValue('local');
+    const json = await postComment('issues', {
+      action: 'labeled',
+      label: { name: 'Bot-Fix' },
+      sender: { login: 'maint' },
+      repository: { full_name: 'org/repo' },
+      issue: {
+        number: 42,
+        title: 'Crash',
+        html_url: 'https://github.com/org/repo/issues/42',
+        user: { login: 'reporter' },
+      },
+    });
+    expect(json).toMatchObject({ outcome: 'local' });
+    expect(fixMock.mock.calls[0][0]).toMatchObject({
+      repo: 'org/repo',
+      issueNumber: 42,
+      author: 'reporter',
+      requestedBy: 'maint',
+      deliveryId: 'test-delivery',
+    });
+  });
+
+  it('ignores the bot-fix label when the bot added it', async () => {
+    const fixMock = vi.mocked(deliverGitHubFixRequested).mockReset();
+    const json = await postComment('issues', {
+      action: 'labeled',
+      label: { name: 'bot-fix' },
+      sender: { login: 'nv-slang-bot[bot]' },
+      repository: { full_name: 'org/repo' },
+      issue: { number: 42, user: { login: 'reporter' } },
+    });
+    expect(json).toMatchObject({ skipped: true, reason: 'fix label not added by a person' });
+    expect(fixMock).not.toHaveBeenCalled();
   });
 });

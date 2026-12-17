@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse hook (matcher: Bash|mcp__slang-mcp__discord_send_message|
-# mcp__slang-mcp__github_create_or_update_file|mcp__nanoclaw__append_learning):
+# mcp__slang-mcp__github_create_or_update_file|mcp__nanoclaw__append_learning|McpScript|
+# Write|Edit|MultiEdit|NotebookEdit|WebFetch|WebSearch|mcp__.*github.*|Read|Grep|Glob):
 # keep an evaluation copy of a
 # coworker from writing anywhere but the evaluation fork.
 #
@@ -14,15 +15,31 @@
 #   - the MCP tools that reach humans, write repository files directly or write
 #     the shared learnings (Discord send, GitHub create-or-update-file,
 #     append_learning);
+#   - a Write/Edit/MultiEdit/NotebookEdit under the workspace's memory/ (a note
+#     there reaches the next trial of the same task);
 #   - any Bash command that would write to a GitHub repository outside
-#     EVAL_ALLOWED_REPOS (default slang-coworkers/slang-eval): mutating `gh pr`
+#     EVAL_ALLOWED_REPOS (default slang-coworkers/slang-trial-*): mutating `gh pr`
 #     / `gh issue` / `gh repo` / `gh release` ... subcommands, `gh api` with a
 #     non-GET method or -f/-F fields, `git push` to a remote whose URL is not an
 #     allowed repo, and curl/wget/python/node calls to api.github.com that
 #     mutate (the same method/field shapes gate-critique-on-deliver.sh
 #     recognises). GraphQL mutations are refused outright because their target
-#     cannot be read from the command.
-# Everything that only reads stays allowed. The classification lives in
+#     cannot be read from the command;
+#   - any read of the review threads or comments of a repository in
+#     EVAL_HIDDEN_THREAD_REPOS (default shader-slang/slang), by Bash, WebFetch or a
+#     GitHub MCP tool: a review task replays one of its pull requests, and what the
+#     human reviewers wrote there is the answer key;
+#   - any read of the shared wiki and learnings (/workspace/shared, EVAL_SHARED_DIR):
+#     production coworkers wrote them while working on the very pull requests the
+#     bank replays, so they carry what the reviewers asked for. Read/Grep/Glob on a
+#     path inside it or above it (a search of / or /workspace reaches it), and a Bash
+#     command that names it or runs from inside it;
+#   - in a fix trial (EVAL_BASE_ONLY=1, from the `eval-base-only` overlay's marker), any
+#     web search and any read of the compiler's code outside the trial's own repository
+#     (EVAL_TRIAL_REPO, which the host reads from the trial's prompt; none when unset):
+#     later commits of shader-slang/slang, every fork of it and the other trial
+#     repositories can hold the task's fix. Writes, too, go only to that repository.
+# Everything else that only reads stays allowed. The classification lives in
 # lib/eval_sandbox.py so it can be unit-tested; this script handles activation,
 # the MCP tools and the fail-closed path when python3 is missing.
 set -euo pipefail
@@ -36,7 +53,37 @@ fi
 
 INPUT=$(cat)
 TOOL=$(echo "$INPUT" | jq -r '.tool_name // ""')
-ALLOWED="${EVAL_ALLOWED_REPOS:-slang-coworkers/slang-eval}"
+ALLOWED="${EVAL_ALLOWED_REPOS:-slang-coworkers/slang-trial-*}"
+if [ -n "${EVAL_BASE_ONLY:-}" ]; then
+  BASE_ONLY="$EVAL_BASE_ONLY"
+else
+  BASE_ONLY=$([ -f "$OVERLAY_DIR/.overlay-eval-base-only" ] && echo 1 || echo 0)
+fi
+SHARED="$(realpath -m -- "${EVAL_SHARED_DIR:-/workspace/shared}")"
+CWD=$(echo "$INPUT" | jq -r '.cwd // ""')
+
+# True when PATH, resolved against the hook's cwd, is the shared directory, inside it,
+# or one of its ancestors (a recursive search of /workspace or / reaches it).
+reaches_shared() {
+  local p="$1"
+  case "$p" in /*) ;; *) p="${CWD:-$OVERLAY_DIR}/$p" ;; esac
+  p="$(realpath -m -- "$p")"
+  case "$p/" in "$SHARED/"*) return 0 ;; esac
+  case "$SHARED/" in "${p%/}/"*) return 0 ;; esac
+  return 1
+}
+
+# What every session of the group shares and other trials fill: Claude Code's state under
+# ~/.claude other than skills (transcripts, todos) and the group's conversation archive.
+CLAUDE_STATE='(~|\$HOME|/home/node)/\.claude(/(projects|todos|file-history|shell-snapshots|history\.jsonl|sessions|plans)|/?([[:space:]"'"'"';|&)*]|$))|(^|[^[:alnum:]_.-])(/workspace/agent/)?conversations([/[:space:]"'"'"';|&)*]|$)'
+
+deny_claude_state() {
+  deny "a read of another trial's transcripts (~/.claude state or the conversation archive): in a fix trial each trial works alone in /workspace/trial"
+}
+
+deny_shared() {
+  deny "a read of the shared wiki or learnings ($SHARED): production coworkers wrote them while working on the pull requests the evaluation replays, so they carry the answer key; skip the shared recall step and work from the task and the repository"
+}
 
 deny() {
   cat >&2 << EOF
@@ -65,16 +112,72 @@ case "$TOOL" in
     # or what its reviewers asked for hands the answer key to the next repeat.
     deny "append_learning: an evaluation copy keeps its discoveries in its own answer, never in the shared learnings"
     ;;
-  Bash) ;;
+  McpScript)
+    # Pi's mcpScript runs JavaScript that can call any MCP tool, so this gate
+    # cannot see which tools it calls. Single calls through the mcp tool reach
+    # the gate under their own names (mcp__<server>__<tool>) and are judged there.
+    deny "an MCP script: it can call any MCP tool unchecked; make each MCP call on its own with the mcp tool"
+    ;;
+  Write | Edit | MultiEdit | NotebookEdit)
+    # Every trial of a job runs in this one workspace and reads memory/index.md
+    # first, so a note one trial writes about its pull request reaches the next
+    # repeat of the same task, and the repeats stop being independent draws.
+    FILE=$(echo "$INPUT" | jq -r '.tool_input.file_path // .tool_input.notebook_path // ""')
+    case "$FILE" in /*) ;; *) FILE="${CWD:-$OVERLAY_DIR}/$FILE" ;; esac
+    case "$(realpath -m -- "$FILE")/" in
+      "$(realpath -m -- "$OVERLAY_DIR")/memory/"*)
+        deny "a memory note: the next trial of the same task would read it; keep what you learn in this trial's answer"
+        ;;
+    esac
+    exit 0
+    ;;
+  Read | Grep | Glob)
+    # Read names a file; Grep and Glob search `path` (default the cwd), and a Glob
+    # pattern may itself be absolute.
+    while IFS= read -r P; do
+      reaches_shared "$P" && deny_shared
+    done < <(echo "$INPUT" | jq -r '.tool_input | [.file_path, .path, .notebook_path] | map(select(. != null and . != "")) | if length == 0 then ["."] else . end | .[]')
+    PATTERN=$(echo "$INPUT" | jq -r '.tool_input.pattern // ""')
+    if [ "$TOOL" = Glob ] && [ "${PATTERN#/}" != "$PATTERN" ]; then
+      reaches_shared "${PATTERN%%[*?[{]*}" && deny_shared
+    fi
+    [ "$BASE_ONLY" = 1 ] && grep -qE "$CLAUDE_STATE" <<< "$INPUT" && deny_claude_state
+    exit 0
+    ;;
+  Bash)
+    COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // ""')
+    # A cwd inside the shared mount; the mount by name or relative to /workspace; or
+    # the bare /workspace or / that a recursive grep/find/ls -R descends from.
+    case "$(realpath -m -- "${CWD:-/}")/" in "$SHARED/"*) deny_shared ;; esac
+    if grep -qE '(^|[^[:alnum:]_.-])(/workspace/shared|shared/(wiki|learnings))([^[:alnum:]_.-]|$)|(^|[[:space:]=])(/workspace/?|/)([[:space:]"'"'"';|&)]|$)' <<< "$COMMAND"; then
+      deny_shared
+    fi
+    [ "$BASE_ONLY" = 1 ] && grep -qE "$CLAUDE_STATE" <<< "$COMMAND" && deny_claude_state
+    # Only commands that can reach GitHub need the classifier; everything else is
+    # local work and passes without spawning python. A fix trial also sends git reads of
+    # a remote and the other code hosts, which the base-only rule judges.
+    REACH='(^|[^[:alnum:]_./-])gh([[:space:]]|$)|git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?push|github\.com'
+    [ "$BASE_ONLY" = 1 ] && REACH="$REACH"'|git[[:space:]].*(fetch|pull|ls-remote)|githubusercontent|sourcegraph|gitlab|bitbucket|grep\.app|searchcode'
+    if ! grep -qiE "$REACH" <<< "$COMMAND"; then
+      exit 0
+    fi
+    ;;
+  WebSearch)
+    # Search results index the upstream pull request and its discussion, so a fix
+    # trial works from the task text and its own clone instead.
+    [ "$BASE_ONLY" = 1 ] && deny "a web search: in a fix trial the results index the upstream fix; work from the task text and the trial repository"
+    exit 0
+    ;;
+  # The classifier judges these for review-thread reads (a PR page, a comments tool).
+  # A fix trial keeps only NanoClaw's own tools and the critic, a Codex child in this
+  # container whose own commands pass this gate: external servers (code search, pull
+  # request knowledge bases, repository wikis) index the code after the task's fix.
+  mcp__nanoclaw__* | mcp__codex__* | WebFetch) ;;
+  mcp__*)
+    [ "$BASE_ONLY" = 1 ] && deny "an external MCP tool ($TOOL): in a fix trial it indexes the upstream fix; work from the task text and the trial repository"
+    ;;
   *) exit 0 ;;
 esac
-
-COMMAND=$(echo "$INPUT" | jq -r '.tool_input.command // ""')
-# Only commands that can reach GitHub need the classifier; everything else is
-# local work and passes without spawning python.
-if ! grep -qiE '(^|[^[:alnum:]_./-])gh([[:space:]]|$)|git[[:space:]]+(-C[[:space:]]+[^[:space:]]+[[:space:]]+)?push|github\.com' <<< "$COMMAND"; then
-  exit 0
-fi
 
 LIB="$(dirname "${BASH_SOURCE[0]}")/lib/eval_sandbox.py"
 if ! command -v python3 > /dev/null 2>&1 || [ ! -f "$LIB" ]; then
@@ -85,7 +188,7 @@ if ! command -v python3 > /dev/null 2>&1 || [ ! -f "$LIB" ]; then
 fi
 
 set +e
-REASON=$(printf '%s' "$INPUT" | EVAL_ALLOWED_REPOS="$ALLOWED" python3 "$LIB" 2>&1 >/dev/null)
+REASON=$(printf '%s' "$INPUT" | EVAL_ALLOWED_REPOS="$ALLOWED" EVAL_BASE_ONLY="$BASE_ONLY" python3 "$LIB" 2>&1 >/dev/null)
 rc=$?
 set -e
 case "$rc" in

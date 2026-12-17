@@ -51,7 +51,7 @@ vi.mock('./request-wake.js', () => ({
 }));
 
 vi.mock('./session-manager.js', () => ({
-  heartbeatPath: () => '/nonexistent/heartbeat',
+  heartbeatMtimeMs: () => 0,
   openInboundDb: vi.fn(() => {
     order.push('redrive:open-inbound');
     return { close: vi.fn() };
@@ -85,6 +85,7 @@ vi.mock('./mailbox/sqlite/session-db.js', () => ({
   deleteBouncedClaims: vi.fn(() => 0),
   getBouncedClaims: vi.fn(() => []),
   getBouncedTriggerRow: vi.fn(() => undefined),
+  getIdleBounceSince: vi.fn(() => null),
   markMessageFailed: vi.fn(),
   retryWithBackoff: vi.fn(),
 }));
@@ -95,6 +96,8 @@ vi.mock('./modules/critique-escalation/index.js', () => ({ checkCritiqueEscalati
 vi.mock('./modules/scheduling/recurrence.js', () => ({ handleRecurrence: vi.fn() }));
 vi.mock('./modules/cross-session-context/index.js', () => ({ pruneEchoBacklog: vi.fn(() => 0) }));
 
+import { killContainer } from './container-runner.js';
+import { getIdleBounceSince } from './mailbox/sqlite/session-db.js';
 import { reconcileSession } from './reconcile-session.js';
 
 describe('reconcileSession duty ordering', () => {
@@ -112,6 +115,28 @@ describe('reconcileSession duty ordering', () => {
     expect(redrive, 'redrive must run — a dead container is its only window').toBeGreaterThanOrEqual(0);
     expect(wake, 'a due message must still arm the wake').toBeGreaterThanOrEqual(0);
     expect(redrive).toBeLessThan(wake);
+  });
+
+  // Consider a task turn that ended on a gateway 502: the runner marked the row
+  // bounced and went idle. Only a stopped container's bounce can be redriven, so
+  // the host stops it once the bounce is 2 minutes old instead of waiting for the
+  // absolute ceiling.
+  it('stops an idle live container whose bounce is older than 2 minutes', async () => {
+    containerRunning = true;
+    vi.mocked(killContainer).mockClear();
+    vi.mocked(getIdleBounceSince).mockReturnValueOnce(new Date(Date.now() - 3 * 60_000).toISOString());
+    await reconcileSession('s-1');
+    expect(killContainer).toHaveBeenCalledWith('s-1', 'bounced-idle');
+  });
+
+  it('leaves a live container alone while its bounce is fresh or absent', async () => {
+    containerRunning = true;
+    vi.mocked(killContainer).mockClear();
+    vi.mocked(getIdleBounceSince).mockReturnValueOnce(new Date(Date.now() - 30_000).toISOString());
+    await reconcileSession('s-1');
+    vi.mocked(getIdleBounceSince).mockReturnValueOnce(null);
+    await reconcileSession('s-1');
+    expect(killContainer).not.toHaveBeenCalledWith('s-1', 'bounced-idle');
   });
 
   it('skips the redrive entirely while the container is alive (single-writer gate)', async () => {

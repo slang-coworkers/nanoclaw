@@ -11,7 +11,7 @@ metadata:
 
 # Codex agent provider
 
-> Shortcut: `pnpm exec tsx setup/index.ts --step provider-auth codex` performs this whole install (barrels, CLI manifest entry, image rebuild) plus auth in one command. The steps below are the same operations, for agent-driven or manual application.
+> Shortcut: `pnpm exec tsx setup/index.ts --step provider-auth codex` performs this whole install (barrels, CLI manifest entry, image rebuild, host rebuild and restart) plus auth in one command. The steps below are the same operations, for agent-driven or manual application.
 
 NanoClaw resolves each group's agent backend through three tiers — `sessions.agent_provider` → `agent_groups.agent_provider` → `container_configs.provider` → `claude` (see **Use it** below). This fork carries the Codex payload in trunk, so this skill wires and authenticates rather than fetching: confirm the payload, append one import to each of the three provider barrels, add the pinned Codex CLI to the container manifest (`container/cli-tools.json`), rebuild, then run the vault auth walk-through.
 
@@ -96,15 +96,15 @@ import './codex.js';
 The agent's global Node CLIs install from `container/cli-tools.json` (a json-merge seam), not hand-edited Dockerfile layers. Add Codex by appending one entry — idempotent on `name`, so a re-run is a no-op. `@openai/codex` has no native postinstall (its published `scripts` are empty), so no `onlyBuilt`. Both `container/Dockerfile` and `container/Dockerfile.derived` install every manifest entry via pinned `pnpm install -g`; no Dockerfile edit is needed.
 
 ```nc:json-merge into:container/cli-tools.json key:name
-{ "name": "@openai/codex", "version": "0.160.0" }
+{ "name": "@openai/codex", "version": "0.169.0" }
 ```
 
-The version (`0.160.0`, published 2026-10-01) is the canonical pin — this SKILL.md is the source of truth, and `container/cli-tools.json` must agree with it.
+The version (`0.169.0`, published 2026-11-13) is the canonical pin — this SKILL.md is the source of truth, and `container/cli-tools.json` must agree with it.
 
 Two things to know before bumping it:
 
 - **The pin is the whole supply-chain control.** Codex briefly escaped the manifest into a hand-written `pnpm install -g` layer duplicated across both Dockerfiles, and `0.146.1` reached the image roughly 14.6 hours after it was published. Keep it here.
-- **The release-age quarantine is ENFORCED on this install path**, not merely documented. `container/install-cli-tools.sh` writes `minimum-release-age=4320` into `/root/.npmrc` — the config a global install actually reads — and proves at build time that pnpm is honouring it. A pin younger than three days fails the image build with `ERR_PNPM_NO_MATURE_MATCHING_VERSION`. So check the publish time before bumping (`pnpm view @openai/codex@<version> time`) and choose a version that has already matured rather than the newest tag — `0.160.0` was 154 hours old when it was adopted here. Do **not** reach for `minimumReleaseAgeExclude` — it needs explicit human sign-off, and every entry is a permanent hole unless someone prunes it.
+- **The release-age quarantine is ENFORCED on this install path**, not merely documented. `container/install-cli-tools.sh` writes `minimum-release-age=4320` into `/root/.npmrc` — the config a global install actually reads — and proves at build time that pnpm is honouring it. A pin younger than three days fails the image build with `ERR_PNPM_NO_MATURE_MATCHING_VERSION`. So check the publish time before bumping (`pnpm view @openai/codex@<version> time`) and choose a version that has already matured rather than the newest tag — `0.169.0` was about 110 hours old when it was adopted here. Do **not** reach for `minimumReleaseAgeExclude` — it needs explicit human sign-off, and every entry is a permanent hole unless someone prunes it.
 
 Codex 0.156.0 and later look up the login's workspace id before any model request, so a ChatGPT login needs the credential gateway skill from the same NanoClaw release, which puts that id in the agent's stand-in login. `/update-nanoclaw` refreshes both together; do not refresh this skill alone on an older gateway.
 
@@ -137,7 +137,9 @@ The same walk-through fresh installs get from the setup picker: ChatGPT subscrip
 
 ## Use it
 
-Per group:
+After applying the steps above by hand on a running NanoClaw host, restart it first so it loads the Codex registration: `bash setup/lib/restart.sh`. The provider-auth shortcut already did this. A host still on the old build doesn't know Codex, and Codex groups fail on their first message.
+
+Then, per group:
 
 ```bash
 ncl groups config update --id <group-id> --provider codex
