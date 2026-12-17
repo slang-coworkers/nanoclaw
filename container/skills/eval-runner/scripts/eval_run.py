@@ -48,8 +48,9 @@ How a trial runs:
              this container.
   budget     `ncl cost-cap status --session <id> --json` gives `spent_usd` per eval
              session when the caller may run the cost-cap CLI; a session without a cost
-             row counts at `--fallback-cost-usd`. Dispatch stops when known + estimated
-             spend would pass `--budget-usd`.
+             row counts at `--fallback-cost-usd`. When known + estimated spend would
+             pass `--budget-usd`, dispatch waits while trials run and stops when none
+             runs.
 
 Per task the report carries mean reward, pass@k (k = repeats), min and max over the
 repeats, and a `low-signal` flag when the repeats disagree. `--compare` pairs each task
@@ -1472,6 +1473,7 @@ class EvalJob:
     def run_all(self) -> list[Trial]:
         queue = self.queue()
         in_flight: list[tuple[Task, Trial]] = []
+        waiting_for_budget = False
         self.started_at = self.clock()
         by_id = {t.id: t for t in self.tasks}
         for row in self.resumed:
@@ -1495,6 +1497,14 @@ class EvalJob:
                     self.budget.refresh(running.session_id)
                 ok, why = self.budget.can_dispatch()
                 drift = self.guard() if ok and self.guard else None
+                if not ok and in_flight:
+                    # A running trial holds at least the estimate, and its hold drops to
+                    # its real cost when it ends, so the refusal can clear: wait for it.
+                    if not waiting_for_budget:
+                        self.log(f"{why}; waiting for a running trial to end")
+                    waiting_for_budget = True
+                    break
+                waiting_for_budget = False
                 if not ok or drift:
                     why = drift or why
                     self.log(f"{why}; not dispatching the remaining {len(queue)} trial(s)")

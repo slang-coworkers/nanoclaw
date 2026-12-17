@@ -1037,6 +1037,23 @@ class JobTest(unittest.TestCase):
         self.assertEqual([t.status for t in trials], [er.SCORED, er.SCORED, er.SKIPPED])
         self.assertEqual(er.write_job(self.cfg(concurrency=3, repeats=1), job)["cost_usd"], 10.0)
 
+    def test_a_budget_refusal_waits_for_running_trials_instead_of_skipping(self):
+        for i in range(1, 4):
+            write_task(self.bank, f"slang-{i}", "triage")
+        tasks = er.load_bank(self.bank, "triage")
+        dispatcher = FakeDispatcher(lambda t, k: self.write_answer(
+            t.id, k, {"subsystem": "parser", "severity": "s", "next_step": "n", "labels": []}))
+        logs: list[str] = []
+        # Cap 10 with a 4 USD estimate: two running trials hold 8, so the third waits. Each
+        # trial really costs 1 USD; once the two end they hold 2 and the third runs.
+        job = er.EvalJob(self.cfg(concurrency=3, repeats=1), tasks, dispatcher, er.Budget(10.0, lambda s: 1.0, 4.0),
+                         clock=self.clock, sleep=self.clock.sleep, log=logs.append)
+        trials = job.run_all()
+        self.assertEqual([c[0] for c in dispatcher.calls], ["slang-1#r1", "slang-2#r1", "slang-3#r1"])
+        self.assertEqual([t.status for t in trials], [er.SCORED] * 3)
+        self.assertFalse(job.stopped_for_budget)
+        self.assertEqual(sum("waiting for a running trial" in line for line in logs), 1)
+
     def test_fixer_job_scores_each_repeat_from_the_forks_check_runs(self):
         for tid in ("slang-1", "slang-2"):
             write_task(self.bank, tid, "fixer", timeout=500)
