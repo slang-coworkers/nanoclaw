@@ -1,7 +1,8 @@
 # Grafana unified-alerting provisioning for the NanoClaw host (Grafana 13, file provisioning).
 # Deployed to /etc/grafana/provisioning/alerting/nanoclaw-alerts.yaml; Grafana reads it at start (and on
-# `systemctl restart grafana-server`). Every rule reads the `nanoclaw_host` measurement written by
-# ops/metrics/nanoclaw-metrics.py every 60 s. Thresholds come from the 2026-09-26 outage
+# `systemctl restart grafana-server`). The nanoclaw-host rules read the `nanoclaw_host` measurement written by
+# ops/metrics/nanoclaw-metrics.py every 60 s; the nanoclaw-work rules read `nanoclaw_turn_failures` and
+# `nanoclaw_supervisor` from the same collector. Thresholds come from the 2026-09-26 outage
 # (reports/prod-outage-2026-09-26-postmortem.html): each rule would have fired hours before a human noticed.
 #
 # Liveness rules read `host_up_n` (integer 1/0), NEVER `host_up`: host_up is a boolean field, and Grafana's
@@ -14,13 +15,49 @@
 # (noDataState: Alerting); those rules set noDataState: OK so one cause does not page several times as
 # DatasourceNoData. The other rules keep Grafana's default (NoData).
 #
-# Notifications: none yet (see below). Rules still evaluate and show as Firing on the dashboard's
-# "Firing NanoClaw alerts" panel and under Alerting → Alert rules.
+# Notifications: every rule goes to the Orchestrator's main session through the NanoClaw dashboard chat API
+# (POST 127.0.0.1:3737/api/chat/send, group "main"), so the supervisor that keeps the fleet green also hears
+# when the fleet is not. Brev has no Slack. The dashboard routes by group, so the message reaches whichever
+# main session is live. The API needs no credential while DASHBOARD_SECRET is empty; if one is set, add
+# authorization_scheme/authorization_credentials to the receiver or every notification fails with 401.
+# A "host down" alert cannot arrive this way (the dashboard forwards through the host); it still shows on the
+# dashboard's "Firing NanoClaw alerts" panel.
 apiVersion: 1
 
-# Contact point / policy: add them when a Slack webhook exists — a Slack receiver with an empty url makes Grafana's
-# provisioning module FAIL AT START (observed 2026-09-28 08:18Z: 'recipient must be specified when using the Slack chat API').
-# Until then rules use the default receiver and are visible on the dashboard's alert-list panel.
+templates:
+  - orgId: 1
+    name: nanoclaw-orchestrator
+    template: |
+      {{ define "nanoclaw.chat.text" -}}
+      [Grafana alert] {{ .Status | toUpper }}
+      {{ range .Alerts }}- {{ .Labels.alertname }} ({{ .Labels.severity }}, {{ .Status }}): {{ .Annotations.summary }}
+      {{ end -}}
+      This is an automated alert from the NanoClaw Grafana dashboard. Record it on your board. If an alert names an Action, do it. If it says the issue supervisor has not completed a tick, run /supervise-issues now. Otherwise check the cause; if you cannot fix it, tell the operator with ask_user_question.
+      {{- end }}
+      {{ define "nanoclaw.chat.payload" -}}
+      {{ coll.Dict "group" "main" "content" (tmpl.Exec "nanoclaw.chat.text" .) | data.ToJSON }}
+      {{- end }}
+
+contactPoints:
+  - orgId: 1
+    name: nanoclaw-orchestrator
+    receivers:
+      - uid: nc-orchestrator-chat
+        type: webhook
+        disableResolveMessage: false
+        settings:
+          url: http://127.0.0.1:3737/api/chat/send
+          httpMethod: POST
+          payload:
+            template: '{{ template "nanoclaw.chat.payload" . }}'
+
+policies:
+  - orgId: 1
+    receiver: nanoclaw-orchestrator
+    group_by: ['grafana_folder', 'alertname']
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 6h
 
 groups:
   - orgId: 1
@@ -349,3 +386,98 @@ groups:
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: B, conditions: [ { evaluator: { type: lt, params: [1] } } ] }
+  - orgId: 1
+    name: nanoclaw-work
+    folder: NanoClaw
+    interval: 1m
+    rules:
+      # A model out of capacity fails every turn while the host, the containers and the sweep stay healthy,
+      # so none of the host rules above fire. These two read the work itself.
+      - uid: nc-turn-failures
+        title: NanoClaw turns failing (couldn't answer)
+        condition: C
+        for: 10m
+        labels: { team: nanoclaw, severity: critical }
+        annotations:
+          summary: '{{ $values.B }} "couldn''t answer" notices in the last hour, fleet-wide.'
+          runbook: 'Find the cause in a failing session trace: groups/<folder>/.opencode-trace/session-<id>.events.jsonl, type session.error. A 429 "Model capacity reached" means the model pool is empty: probe the main and fallback models from a coworker container, move the default in src/model-policy.ts by PR.'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: PF3A0F3054C0DA367
+            model: { refId: A, rawQuery: true, resultFormat: time_series, query: 'SELECT last("failure_notices") FROM "nanoclaw_turn_failures" WHERE ("scope" = ''fleet'') AND $timeFilter' }
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, settings: { mode: dropNN } }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: B, conditions: [ { evaluator: { type: gt, params: [5] } } ] }
+      - uid: nc-supervisor-stale
+        title: NanoClaw issue supervisor has not completed a tick in 4 hours
+        condition: C
+        for: 5m
+        labels: { team: nanoclaw, severity: warning }
+        annotations:
+          summary: 'Last supervise-issues tick saved {{ $values.B }} s ago. Stalled issue chains are not being nudged.'
+          runbook: 'groups/main/.supervise-gate/history.log shows whether the gate wakes; the tick session trace shows why the tick died. The gate shows unseen flags again after 3 h (UNSEEN_AFTER_S).'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: PF3A0F3054C0DA367
+            model: { refId: A, rawQuery: true, resultFormat: time_series, query: 'SELECT last("last_tick_age_s") FROM "nanoclaw_supervisor" WHERE $timeFilter' }
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, settings: { mode: dropNN } }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: B, conditions: [ { evaluator: { type: gt, params: [14400] } } ] }
+      # A released PR review that never posts fails silently: the host, the sweep and the reviewer session
+      # all stay healthy. nanoclaw_review_overdue has one point per PR released for review more than 3 h ago
+      # with no bot review since, tagged pr=<owner/repo>#<n>, so each PR is its own alert instance and the
+      # Orchestrator receives the PR in the summary. No overdue PR means no series, which is the OK state.
+      - uid: nc-review-overdue
+        title: NanoClaw PR review overdue
+        condition: C
+        for: 0m
+        noDataState: OK
+        labels: { team: nanoclaw, severity: warning }
+        annotations:
+          summary: >-
+            {{ $labels.pr }} was released for review {{ $values.B }} min ago and nv-slang-bot has posted no review.
+            Action: ask slang-reviewer whether its review of {{ $labels.pr }} is running. If it is not running and the PR is
+            still open, non-draft and without the no-bot label, dispatch it again with the "Reviewable PR events" message
+            (reason: overdue); the reviewer resumes from its state file.
+          runbook: 'The release time is pending_reviewable_prs.last_released_at on the host; the reviewer runs live under groups/<slang-reviewer folder>/runs/.'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: PF3A0F3054C0DA367
+            model: { refId: A, rawQuery: true, resultFormat: time_series, query: 'SELECT last("age_min") FROM "nanoclaw_review_overdue" WHERE $timeFilter GROUP BY "pr"' }
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, settings: { mode: dropNN } }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: B, conditions: [ { evaluator: { type: gt, params: [180] } } ] }
+      - uid: nc-review-overdue-24h
+        title: NanoClaw PR review overdue for a day
+        condition: C
+        for: 0m
+        noDataState: OK
+        labels: { team: nanoclaw, severity: critical }
+        annotations:
+          summary: >-
+            {{ $labels.pr }} has waited {{ $values.B }} min for its review after release; re-dispatching has not helped.
+            Action: tell the operator with ask_user_question, naming the PR and what the reviewer reported.
+          runbook: 'Same data as nc-review-overdue; this rule fires after 24 h.'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: PF3A0F3054C0DA367
+            model: { refId: A, rawQuery: true, resultFormat: time_series, query: 'SELECT last("age_min") FROM "nanoclaw_review_overdue" WHERE $timeFilter GROUP BY "pr"' }
+          - refId: B
+            datasourceUid: __expr__
+            model: { refId: B, type: reduce, expression: A, reducer: last, settings: { mode: dropNN } }
+          - refId: C
+            datasourceUid: __expr__
+            model: { refId: C, type: threshold, expression: B, conditions: [ { evaluator: { type: gt, params: [1440] } } ] }

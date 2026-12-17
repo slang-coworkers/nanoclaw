@@ -31,8 +31,8 @@ docker build -f docker/Dockerfile -t onecli-cost:latest .   # Rust build; ~10-15
 Point the OneCLI compose `onecli` service at `image: onecli-cost:latest` and add:
 
 ```yaml
-    environment:
-      ONECLI_CAPTURE_RESPONSE_HEADERS: x-litellm-response-cost-original,x-litellm-call-id,x-litellm-model-id,x-litellm-key-spend
+environment:
+  ONECLI_CAPTURE_RESPONSE_HEADERS: x-litellm-response-cost-original,x-litellm-call-id,x-litellm-model-id,x-litellm-key-spend
 ```
 
 Then `docker compose up -d onecli`. **Health-check + auto-rollback recommended** (verify the container is Up + the API answers 200, else restore the stock image).
@@ -72,7 +72,7 @@ non-streamed rows carry the real cost, streamed rows carry `0.0` while `x-litell
 The token usage IS in the body — in the final SSE event(s).
 
 **What it does.** `apps/gateway/src/gateway/usage_tap.rs` (new, shared) + `hooks.rs`: the response body
-stream is wrapped in a pass-through that *observes* each chunk (bytes forwarded unchanged, never buffered
+stream is wrapped in a pass-through that _observes_ each chunk (bytes forwarded unchanged, never buffered
 whole, never delayed), keeps only a small typed usage snapshot, and emits the telemetry event once the
 body has ended (or the client disconnected), so the end-of-stream usage lands in `extra_data`.
 `telemetry.rs`: `update_batch` (approved requests) now MERGES captured data instead of dropping it.
@@ -88,17 +88,17 @@ without `:port`, or `*`). Unset = the header-only behaviour above.
 
 **Keys written to `request_logs.extra_data` (flat, beside the captured headers):**
 
-| key | meaning |
-|---|---|
-| `usage_source` | `sse` \| `json` \| `none` \| `unavailable-compressed` \| `unavailable-oversize` \| `unavailable-parse` \| `unsupported-content-type` |
-| `usage_api` | `anthropic_messages_v1` \| `openai_responses_v1` \| `openai_chat_completions_v1` |
-| `usage_model` | model id reported IN the body (keep litellm's `x-litellm-model-id` header separate) |
-| `usage_input_tokens`, `usage_output_tokens` | **OpenAI input INCLUDES cached tokens; Anthropic input EXCLUDES cache read/creation** |
-| `usage_cache_read_input_tokens` | Anthropic `cache_read_input_tokens` / OpenAI `cached_tokens` |
-| `usage_cache_creation_input_tokens` | Anthropic aggregate; `usage_cache_creation_{5m,1h}_input_tokens` are its breakdown (never sum both) |
-| `usage_reasoning_output_tokens`, `usage_total_tokens` | OpenAI |
-| `usage_complete` | a terminal usage event was seen (false = client disconnected mid-stream) |
-| `usage_body_ms`, `usage_observed_at_ms`, `usage_parse_errors` | diagnostics |
+| key                                                           | meaning                                                                                                                              |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `usage_source`                                                | `sse` \| `json` \| `none` \| `unavailable-compressed` \| `unavailable-oversize` \| `unavailable-parse` \| `unsupported-content-type` |
+| `usage_api`                                                   | `anthropic_messages_v1` \| `openai_responses_v1` \| `openai_chat_completions_v1`                                                     |
+| `usage_model`                                                 | model id reported IN the body (keep litellm's `x-litellm-model-id` header separate)                                                  |
+| `usage_input_tokens`, `usage_output_tokens`                   | **OpenAI input INCLUDES cached tokens; Anthropic input EXCLUDES cache read/creation**                                                |
+| `usage_cache_read_input_tokens`                               | Anthropic `cache_read_input_tokens` / OpenAI `cached_tokens`                                                                         |
+| `usage_cache_creation_input_tokens`                           | Anthropic aggregate; `usage_cache_creation_{5m,1h}_input_tokens` are its breakdown (never sum both)                                  |
+| `usage_reasoning_output_tokens`, `usage_total_tokens`         | OpenAI                                                                                                                               |
+| `usage_complete`                                              | a terminal usage event was seen (false = client disconnected mid-stream)                                                             |
+| `usage_body_ms`, `usage_observed_at_ms`, `usage_parse_errors` | diagnostics                                                                                                                          |
 
 **Build (both patches, in order):**
 
@@ -172,3 +172,67 @@ carry `usage_source` = `json` with the token counts.
 API and push-probe 200 from a coworker container; oracle call `7bc32ef2-…` captured with
 `usage_input_tokens: 14`, `usage_output_tokens: 4`, cost header `0.000136`; `ncl cost-cap coworkers`
 unchanged. Prod (`onecli-cost:v2`, 1.41.0) not yet swapped.
+
+## Model rule (`onecli-cost:v5`)
+
+`gateway-model-rule-v1.42.0.patch` applies on top of `gateway-body-usage-tap-v1.42.0.patch` and the header capture. It lets a gateway rule read the `model` of a request body or of the URL query string, and it matches rules against the canonical path. The nanoclaw open sessions use it to refuse closed models (see `docs/session-privilege.md`).
+
+What it changes:
+
+- `apps/gateway/src/condition_match.rs` evaluates `body` and `query` conditions with the operators `in` and `not_in`. The value is a comma-separated list of globs, and `*` matches any run of characters. The matcher reads POST, PUT and PATCH bodies up to 32 MiB. A body that repeats the key, in any ASCII case, counts as unreadable. A `query` condition holds only when the parameter is present: `not_in` holds when some copy of it matches no glob. The same file holds `canonical_path`.
+- `apps/gateway/src/policy.rs` matches every rule against the canonical path. The path is decoded until it stops changing, empty and `.` segments are dropped, and `..` is resolved. Without this, `/%6Dodel/info` and `//model/info` passed a rule on `/model/*`, and the inference server routed them to `/model/info`.
+- `apps/gateway/src/policy_engine/enforce.rs` asks the matcher whether a v2 rule needs the body. Before, the v2 engine never buffered a body.
+- `packages/api/src/validations/policy-rule.ts` accepts the two new operators and the `query` target.
+
+`not_in` holds when the field is missing, is not a string, or matches no glob. A block rule with `not_in` therefore fails closed. A condition the matcher does not understand holds, as every condition did before this patch.
+
+Build and test:
+
+```bash
+cd onecli-src   # v1.42.0 with the two patches above applied
+git apply /path/to/gateway-model-rule-v1.42.0.patch
+docker run --rm -v "$PWD/apps/gateway":/build -w /build rust:1-alpine sh -c \
+  'apk add --no-cache musl-dev pkgconfig openssl-dev openssl-libs-static && cargo test --release'
+docker build -f docker/Dockerfile -t onecli-cost:v5 .   # about 20 minutes with a cold cache
+```
+
+A rule is written through the v2 policy API, and it ends with a publish:
+
+```bash
+curl -X POST "$ONECLI/v1/policy/rules" -H 'Content-Type: application/json' -d '{
+  "name": "open-models-only", "action": "block",
+  "identities": [{"type": "agent", "id": "<agent id>"}],
+  "targets": [{"kind": "network", "hostPattern": "inference-api.nvidia.com", "method": "POST"}],
+  "conditions": [{"target": "body", "key": "model", "operator": "not_in", "value": "nvidia/zai-org/*,openai/nvidia/zai-org/*"}]}'
+curl -X POST "$ONECLI/v1/policy/publish" -H 'Content-Type: application/json' -d '{}'
+```
+
+Nanoclaw writes the rules itself for each open agent: a body rule, a routes rule and a query rule. Verified on lego with a proxy test: a closed model and a body without a model are refused for the agent with the rule, and an open model passes. The same closed model passes for an agent without the rule. The script `scripts/onecli-cost-capture/model-rule-drills.sh` sends 69 bypass attempts and checks through a side gateway.
+
+## Policy recompute timeout (`onecli-cost:v6`)
+
+`api-policy-recompute-tx-timeout-v1.42.0.patch` changes only `packages/api/src/services/policy-oss-bridge.ts`. It gives the one interactive transaction in `rematerializeOssScope` a 60 s timeout and a 10 s `maxWait`, the same limits that the 1.42.0 backfill in `policy-service.ts` uses.
+
+Why: OneCLI recomputes the full v2 rule set of a project when an agent, secret or blocklist entry changes, and when the container starts. It deletes and re-creates the derived draft rules and then writes a new published generation, one row at a time, in one transaction. Prisma stops an interactive transaction after 5 s by default. With about 900 rules the work takes a little more than 5 s. Each recompute then fails with `The timeout for this transaction was 5000 ms, however 5001 ms passed`, the API logs `policy coherence bridge failed`, and the gateway keeps enforcing the last generation that succeeded.
+
+Build (v5 source plus this patch, in this order):
+
+```bash
+git clone --depth 1 --branch v1.42.0 https://github.com/onecli/onecli onecli-src && cd onecli-src
+git apply /path/to/gateway-response-header-capture-v1.42.0.patch
+git apply /path/to/gateway-body-usage-tap-v1.42.0.patch
+git apply /path/to/gateway-model-rule-v1.42.0.patch
+git apply /path/to/api-policy-recompute-tx-timeout-v1.42.0.patch
+docker build -f docker/Dockerfile -t onecli-cost:v6 \
+  --build-context node:22-alpine=docker-image://docker.io/library/node:22-alpine@sha256:1314fb30ec37592d5845e5a160d522c0e680972aa534549940b8d73bde88481a \
+  --build-context rust:1-alpine=docker-image://docker.io/library/rust:1-alpine@sha256:2cccd8b212b37dad15a555589c1b6787da4ab913fe24d8a9b2d99d3498869409 .
+```
+
+The two `--build-context` pins are the base images that v5 was built from (Node 22.23.5 on Alpine 3.24.4, Rust 1.100.0). Without them the build takes the current `node:22-alpine` and `rust:1-alpine` tags, and the image differs from v5 in more than this patch. With them, the gateway binary of v6 is byte-identical to v5's.
+
+Verify after the swap: the boot sweep logs `[policy-oss-cutover] done: ... 0 failed` with no `bridge sweep ... failed` line, and, when the rule set changed since the last generation that succeeded, `policy_rules_v2` has a newer published generation:
+
+```sql
+SELECT generation, status, count(*) FROM policy_rules_v2
+WHERE generation >= <old max> GROUP BY 1, 2 ORDER BY 1, 2;
+```

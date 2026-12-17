@@ -25,6 +25,24 @@ never mistaken for a command), and applies these rules to each segment:
   http clients           A curl/wget/python/node call that carries api.github.com (or
                          uploads.github.com) with a mutating method or a request body
                          must address `/repos/<allowed>/`; GraphQL mutations are refused.
+  review threads         Reads of the review threads and comments of a repository in
+                         EVAL_HIDDEN_THREAD_REPOS (default shader-slang/slang) are
+                         refused, whatever the program: REST paths .../pulls|issues/
+                         [<n>/]comments|reviews|timeline, `gh pr|issue view|list` with
+                         --comments or a comments/reviews JSON field, GraphQL queries
+                         that ask for comments or reviews, and the pull request or
+                         issue pages on github.com. The diff, the files and the PR
+                         itself stay readable.
+  base-only reads        With EVAL_BASE_ONLY=1 (a fix trial), a read of the compiler's
+                         code outside the allowed repositories is refused: any
+                         `<owner>/slang` repository by git URL or remote, REST path,
+                         raw/codeload URL or `gh --repo`, `gh search`, and the code
+                         search sites. Later commits of the compiler, and every fork
+                         of it, hold the task's fix; the trial repository holds the
+                         history up to the task's base commit only.
+
+The same rules judge a WebFetch URL and an MCP tool call that names a hidden
+repository and reads comments, reviews or threads (`main` dispatches on tool_name).
 
 Exit 0 = allow. Exit 2 = deny, one line on stderr saying what was refused and why.
 Any other exit is a parse failure the shell hook also treats as a refusal.
@@ -34,6 +52,7 @@ Python 3.9+, standard library only.
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import re
@@ -42,7 +61,18 @@ import subprocess
 import sys
 from typing import Callable
 
-DEFAULT_ALLOWED = "slang-coworkers/slang-eval"
+# Each fix trial gets its own repository, slang-coworkers/slang-trial-<id>, created from
+# the task's base commit; an allow-list entry may be a shell-style pattern.
+DEFAULT_ALLOWED = "slang-coworkers/slang-trial-*"
+# Repositories an evaluation copy may not touch at all, reads included: the task bank
+# holds every answer key, and the retired shared fork held the reference tests and the
+# maintainers' fixes. EVAL_DENIED_REPOS overrides (comma- or space-separated).
+DEFAULT_DENIED = "slang-coworkers/slang-eval-tasks slang-coworkers/slang-eval"
+# Repositories whose review threads and comments an evaluation copy may not read: a
+# review task replays a pull request of this repository, and what its human reviewers
+# wrote there is the answer key the verifier scores against. EVAL_HIDDEN_THREAD_REPOS
+# overrides (comma- or space-separated).
+DEFAULT_HIDDEN_THREADS = "shader-slang/slang"
 
 # Verbs per gh resource that create, change or remove something on GitHub. Verbs not
 # listed (view, list, diff, checks, status, checkout, clone, download, ...) read, or
@@ -81,6 +111,38 @@ API_REPO_RE = re.compile(r"(?:https?://api\.github\.com/)?/?repos/([\w.-]+)/([\w
 HTTP_HOST_RE = re.compile(r"\b(api|uploads)\.github\.com\b|github\.com/graphql", re.IGNORECASE)
 MUTATION_RE = re.compile(r"\bmutation\b")
 CD_RE = re.compile(r"^\s*cd\s+[\"']?([^\"'\s;&|)]+)")
+# A REST path that lists or reads review threads or comments: pulls/<n>/comments,
+# pulls/<n>/reviews[/<id>/comments], issues/<n>/comments, issues/<n>/timeline, and
+# the repository-wide pulls/comments and issues/comments.
+THREAD_PATH_RE = re.compile(
+    r"repos/([^/\s'\"]+)/([^/\s'\"?#]+)/(?:pulls|issues)/(?:[^/\s'\"?#]+/)?(?:comments|reviews|timeline)(?![\w-])",
+    re.IGNORECASE)
+# A pull request or issue page on github.com; `.diff` and `.patch` are the change itself.
+THREAD_PAGE_RE = re.compile(r"github\.com/([\w.-]+)/([\w.-]+)/(?:pull|issues)/\d+([^\s'\"]*)", re.IGNORECASE)
+GQL_THREAD_RE = re.compile(r"\b(?:reviewThreads|reviews|latestReviews|comments|reviewComments|timelineItems)\b")
+GQL_RE = re.compile(r"\bgraphql\b", re.IGNORECASE)
+GH_THREAD_JSON_FIELDS = {"comments", "reviews", "latestreviews"}
+MCP_THREAD_RE = re.compile(r"comment|review|thread|timeline|discussion", re.IGNORECASE)
+# A repository named by a URL that serves its files or history: git over https or ssh,
+# the REST API, raw file and archive downloads.
+CODE_URL_RE = re.compile(
+    r"(?:github\.com[:/]|api\.github\.com/repos/|raw\.githubusercontent\.com/|codeload\.github\.com/)"
+    r"([\w.-]+)/([\w.-]+?)(?:\.git)?(?=[/?#\s'\"]|$)", re.IGNORECASE)
+# Searches that reach code, commits or pull requests outside the trial repository.
+CODE_SEARCH_RE = re.compile(
+    r"(?<![\w.-])(?:sourcegraph\.com|grep\.app|searchcode\.com|gitlab\.com|bitbucket\.org)(?![\w-])"
+    r"|api\.github\.com/search/|(?:^|\s)/?search/(?:code|commits|issues)", re.IGNORECASE)
+# git subcommands that read a remote named by URL or by remote name; a clone or `remote
+# add` always spells the URL, which the URL rule judges.
+GIT_REMOTE_READ_VERBS = ("fetch", "pull", "ls-remote")
+
+
+class RepoSet(frozenset):
+    """Lower-cased `owner/repo` names and shell-style patterns such as
+    `slang-coworkers/slang-trial-*`; `repo in s` matches a name against both."""
+
+    def __contains__(self, repo) -> bool:
+        return isinstance(repo, str) and any(fnmatch.fnmatchcase(repo.lower(), p) for p in self)
 
 
 def parse_allowed(value: str | None) -> set:
@@ -92,7 +154,111 @@ def parse_allowed(value: str | None) -> set:
             continue
         m = GITHUB_URL_RE.match(item)
         out.add(f"{m.group(1)}/{m.group(2)}".lower() if m else item.strip("/").lower())
-    return out
+    return RepoSet(out)
+
+
+def parse_denied(value: str | None) -> set:
+    """Lower-cased `owner/repo` set of repositories that may not be read or written."""
+    return parse_allowed(value) if value and value.strip() else parse_allowed(DEFAULT_DENIED)
+
+
+def parse_hidden(value: str | None) -> set:
+    """Lower-cased `owner/repo` set of repositories whose review threads are hidden."""
+    return parse_allowed(value) if value and value.strip() else parse_allowed(DEFAULT_HIDDEN_THREADS)
+
+
+def thread_reason(where: str, repo: str) -> str:
+    return (f"refused: {where} reads the review threads or comments of {repo}; for an evaluation task those "
+            f"are the answer key. Read the diff, the files at a commit and the pull request itself instead.")
+
+
+def hidden_or_unknown(owner: str, name: str, hidden) -> bool:
+    """True when `owner/name` is hidden, or is a placeholder or variable (`{owner}`,
+    `$REPO`) whose value the hook cannot see, so the read is refused (fail closed)."""
+    repo = f"{owner}/{name}".lower()
+    return repo in hidden or any(c in repo for c in "{}$:<>")
+
+
+def check_thread_text(segment: str, prog: str, hidden) -> str | None:
+    """Reason the segment's text addresses a hidden repository's review threads: a
+    REST thread path (any program), or for a non-gh program a PR or issue page."""
+    for m in THREAD_PATH_RE.finditer(segment):
+        if hidden_or_unknown(m.group(1), m.group(2), hidden):
+            return thread_reason(f"`{m.group(0)}`", f"{m.group(1)}/{m.group(2)}")
+    if prog not in ("gh", "git"):
+        for m in THREAD_PAGE_RE.finditer(segment):
+            if f"{m.group(1)}/{m.group(2)}".lower() in hidden and not m.group(3).startswith((".diff", ".patch")):
+                return thread_reason(f"the page {m.group(0)}", f"{m.group(1)}/{m.group(2)}")
+    return None
+
+
+def check_gh_thread_read(tokens, hidden, resolve_remote: Callable[[str], str | None]) -> str | None:
+    """Reason a `gh pr|issue view|list` asks for comments or reviews of a hidden
+    repository. The repository is --repo, else a URL argument, else what gh would infer
+    from the checkout's `upstream` and `origin` remotes; none resolvable is refused."""
+    if len(tokens) < 3 or tokens[1] not in ("pr", "issue") or tokens[2] not in ("view", "list"):
+        return None
+    fields = {f.strip().lower() for f in (flag_value(tokens, ("--json",)) or "").split(",")}
+    if not ("--comments" in tokens or "-c" in tokens or fields & GH_THREAD_JSON_FIELDS):
+        return None
+    what = f"`gh {tokens[1]} {tokens[2]}` with comments or reviews"
+    target = flag_value(tokens, ("--repo", "-R"))
+    if target is None:
+        target = next((t for t in tokens[3:] if "github.com/" in t.lower()), None)
+    repos = [repo_from_url(target)] if target else [repo_from_url(u) for u in map(resolve_remote, ("upstream", "origin"))
+                                                    if u]
+    repos = [r for r in repos if r]
+    if not repos:
+        return f"{what} on a repository the hook cannot determine; name it with --repo"
+    for repo in repos:
+        if repo in hidden:
+            return thread_reason(what, repo)
+    return None
+
+
+def check_graphql_threads(command: str) -> str | None:
+    """Reason a GraphQL call in the command asks for comments or reviews, or reads its
+    query from a file the hook cannot see. The owner may be a variable, so any such
+    query is refused. The raw command is scanned, heredoc bodies included."""
+    if not GQL_RE.search(command):
+        return None
+    if GQL_THREAD_RE.search(command):
+        return ("refused: a GraphQL query for comments or reviews; for an evaluation task the review threads are "
+                "the answer key. Read the diff, the files at a commit and the pull request itself instead.")
+    if re.search(r"query=@", command):
+        return "refused: a GraphQL query read from a file, which the hook cannot check for comment or review reads"
+    return None
+
+
+def classify_tool(tool_name: str, tool_input: dict, hidden) -> str | None:
+    """Reason a WebFetch or MCP call reads a hidden repository's review threads, or None."""
+    if tool_name == "WebFetch":
+        url = str(tool_input.get("url") or "")
+        return check_thread_text(url, "webfetch", hidden)
+    if not tool_name.startswith("mcp__"):
+        return None
+    text = json.dumps(tool_input)
+    if not (MCP_THREAD_RE.search(tool_name) or MCP_THREAD_RE.search(str(tool_input.get("method") or ""))):
+        return check_thread_text(text, "mcp", hidden)
+    owner, name = str(tool_input.get("owner") or ""), str(tool_input.get("repo") or "")
+    named = {f"{owner}/{name}".lower()} if owner and name else set()
+    named |= {f"{m.group(1)}/{m.group(2)}".lower() for m in re.finditer(r"([\w.-]+)/([\w.-]+)", text)}
+    named |= {r for r in (repo_from_url(u) for u in re.findall(r"https?://github\.com/\S+?(?=[\"\s])", text)) if r}
+    for repo in sorted(named & hidden):
+        return thread_reason(f"`{tool_name}`", repo)
+    return None
+
+
+def check_denied(segment: str, denied) -> str | None:
+    """Reason the segment names a denied repository in any spelling (`owner/repo`,
+    `owner/repo.git`, a github.com or api.github.com URL), or None."""
+    low = segment.lower()
+    for repo in denied:
+        owner, name = repo.split("/", 1)
+        if re.search(rf"(?<![\w.-]){re.escape(owner)}/{re.escape(name)}(?:\.git)?(?![\w.-])", low):
+            return (f"refused: the command names {repo}, which holds evaluation answer material; an evaluation copy "
+                    f"may not read or write it. Work only from the task text you were given.")
+    return None
 
 
 def repo_from_url(url: str) -> str | None:
@@ -291,15 +457,105 @@ def check_http(segment: str, tokens, allowed) -> str | None:
     return None
 
 
-def classify(command: str, allowed, resolve_remote: Callable[[str], str | None]) -> str | None:
-    """Reason the command would write outside `allowed`, or None when it only reads or
-    writes to an allowed repository."""
+def base_only_reason(what: str, repo: str) -> str:
+    return (f"refused: {what} reads {repo}; in a fix trial the compiler's code is visible only as of the task's base "
+            f"commit, in the trial repository the prompt names. Work from that clone and the task text.")
+
+
+def bind_trial(allowed, trial: str | None) -> RepoSet:
+    """The repositories a fix trial may use: its own trial repository `trial`, which the
+    host reads from the trial's prompt (EVAL_TRIAL_REPO), when that is one plain
+    `owner/name` among `allowed`; none otherwise. Every other trial repository starts at
+    another base commit, and a later one can already hold this task's fix."""
+    repo = (trial or "").strip().lower()
+    return RepoSet({repo}) if re.fullmatch(r"[\w.-]+/[\w.-]+", repo) and repo in allowed else RepoSet()
+
+
+def compiler_repo(owner: str, name: str, allowed, trials=frozenset()) -> str | None:
+    """`owner/name` when it holds the compiler's code, as the compiler or a fork of it
+    (named `slang`) or as a trial repository (`trials`), and is not one of the allowed
+    repositories; else None."""
+    repo = f"{owner}/{name}".lower()
+    return repo if (name.lower() == "slang" or repo in trials) and repo not in allowed else None
+
+
+def check_base_only_text(text: str, allowed, trials=frozenset()) -> str | None:
+    """Reason a URL in `text` reaches the compiler's code outside the allowed
+    repositories, or the text searches code hosts. Judges Bash segments and WebFetch URLs."""
+    for m in CODE_URL_RE.finditer(text):
+        repo = compiler_repo(m.group(1), m.group(2), allowed, trials)
+        if repo:
+            return base_only_reason(f"`{m.group(0)}`", repo)
+    m = CODE_SEARCH_RE.search(text)
+    if m:
+        return base_only_reason(f"a code search (`{m.group(0).strip()}`)", "code outside the trial repository")
+    return None
+
+
+def check_base_only(tokens, allowed, resolve_remote: Callable[[str], str | None], trials=frozenset()) -> str | None:
+    """Reason a gh or git command reads the compiler's code outside the allowed
+    repositories: `gh search`, `gh ... --repo <owner>/slang`, `gh repo clone|view
+    <owner>/slang`, `gh api repos/<owner>/slang/...`, or a git fetch, pull, ls-remote or
+    clone whose URL or remote resolves to `<owner>/slang`."""
+    prog = os.path.basename(tokens[0])
+    if prog == "gh" and len(tokens) > 1:
+        if tokens[1] == "search":
+            return base_only_reason("`gh search`", "code and pull requests outside the trial repository")
+        named = [flag_value(tokens, ("--repo", "-R"))]
+        if tokens[1] == "repo":
+            named += tokens[3:4]
+        if tokens[1] == "api":
+            path = gh_api_path(tokens)
+            if re.match(r"/?search/", path):
+                return base_only_reason(f"`gh api {path}`", "code and pull requests outside the trial repository")
+            m = API_REPO_RE.match(path)
+            named.append(f"{m.group(1)}/{m.group(2)}" if m else None)
+        for target in filter(None, named):
+            r = repo_from_url(target)
+            if r and compiler_repo(*r.split("/", 1), allowed, trials):
+                return base_only_reason(f"`gh {tokens[1]}` on {target}", r)
+    if prog == "git":
+        verb = next((t for t in tokens[1:] if t in GIT_REMOTE_READ_VERBS), None)
+        if verb:
+            # Every positional may be the remote (flag values and refspecs resolve to no
+            # remote URL), and a bare `git fetch` reads origin.
+            args = [t for t in tokens[tokens.index(verb) + 1:] if not t.startswith("-")] or ["origin"]
+            for arg in args:
+                url = arg if ("/" in arg or ":" in arg) else resolve_remote(arg)
+                r = repo_from_url(url) if url else None
+                if r and compiler_repo(*r.split("/", 1), allowed, trials):
+                    return base_only_reason(f"`git {verb} {arg}`", r)
+    return None
+
+
+def classify(command: str, allowed, resolve_remote: Callable[[str], str | None], denied=frozenset(),
+             hidden=frozenset(), base_only: bool = False, trials=frozenset()) -> str | None:
+    """Reason the command would write outside `allowed`, touch a `denied` repository,
+    read the review threads of a `hidden` one or, with `base_only`, read the compiler's
+    code (including the `trials` repositories) outside `allowed`; None when it only reads
+    what it may or writes to an allowed repository."""
+    if hidden:
+        reason = check_graphql_threads(command)
+        if reason:
+            return reason
     for segment in split_segments(command):
+        reason = check_denied(segment, denied)
+        if reason:
+            return reason
         tokens = strip_env_prefix(tokens_of(segment))
         if not tokens:
             continue
         prog = os.path.basename(tokens[0])
-        reason = None
+        reason = check_thread_text(segment, prog, hidden) if hidden else None
+        if reason is None and base_only:
+            reason = (check_base_only_text(segment, allowed, trials)
+                      or check_base_only(tokens, allowed, resolve_remote, trials))
+        if reason:
+            return reason
+        if prog == "gh" and hidden:
+            reason = check_gh_thread_read(tokens, hidden, resolve_remote)
+            if reason:
+                return reason
         if prog == "gh":
             reason = check_gh(tokens, allowed)
         elif prog == "git":
@@ -335,14 +591,31 @@ def main() -> int:
     except ValueError as exc:
         print(f"hook input is not JSON: {exc}", file=sys.stderr)
         return 3
-    command = str((payload.get("tool_input") or {}).get("command") or "")
+    tool_input = payload.get("tool_input") or {}
+    tool_name = str(payload.get("tool_name") or "Bash")
+    hidden = parse_hidden(os.environ.get("EVAL_HIDDEN_THREAD_REPOS"))
+    base_only = os.environ.get("EVAL_BASE_ONLY") == "1"
+    allowed = parse_allowed(os.environ.get("EVAL_ALLOWED_REPOS"))
+    # A fix trial may use only its own trial repository; the others count as the compiler's code.
+    trials = allowed if base_only else frozenset()
+    if base_only:
+        allowed = bind_trial(allowed, os.environ.get("EVAL_TRIAL_REPO"))
+    if tool_name != "Bash":
+        reason = classify_tool(tool_name, tool_input, hidden)
+        if reason is None and base_only and tool_name == "WebFetch":
+            reason = check_base_only_text(str(tool_input.get("url") or ""), allowed, trials)
+        if reason:
+            print(reason, file=sys.stderr)
+            return 2
+        return 0
+    command = str(tool_input.get("command") or "")
     if not command:
         return 0
     hook_cwd = payload.get("cwd") or os.getcwd()
     cd = leading_cd(command)
     cwd = cd if cd and os.path.isabs(cd) else (os.path.join(hook_cwd, cd) if cd else hook_cwd)
-    allowed = parse_allowed(os.environ.get("EVAL_ALLOWED_REPOS"))
-    reason = classify(command, allowed, git_remote_resolver(cwd))
+    denied = parse_denied(os.environ.get("EVAL_DENIED_REPOS"))
+    reason = classify(command, allowed, git_remote_resolver(cwd), denied, hidden, base_only, trials)
     if reason:
         print(reason, file=sys.stderr)
         return 2

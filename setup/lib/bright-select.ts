@@ -14,7 +14,7 @@
  * Not a full clack-feature clone: no search, no maxItems paging, no custom
  * bar characters. Just the bits the NanoClaw setup menus actually use.
  */
-import { SelectPrompt } from '@clack/core';
+import { SelectPrompt, type CANCEL_SYMBOL } from '@clack/core';
 import { isCancel } from '@clack/prompts';
 import { styleText } from 'node:util';
 
@@ -115,7 +115,7 @@ class AbortableSelect<T> extends SelectPrompt<Option<T>> {
  * the result through `ensureAnswer(...)` the same way they do for
  * `p.select`.
  */
-export async function brightSelect<T>(opts: BrightSelectOptions<T>): Promise<T | symbol> {
+export async function brightSelect<T>(opts: BrightSelectOptions<T>): Promise<T | typeof CANCEL_SYMBOL> {
   const { message, options, initialValue, signal, abortedLabel } = opts;
 
   await flushStdin();
@@ -161,7 +161,7 @@ export async function brightSelect<T>(opts: BrightSelectOptions<T>): Promise<T |
     },
   });
   const abort = (): void => prompt.abort();
-  const answer = prompt.prompt() as Promise<T | symbol>;
+  const answer = prompt.prompt() as Promise<T | typeof CANCEL_SYMBOL>;
   // Closing through clack resolves to its own cancel symbol, which isCancel knows.
   if (signal?.aborted) abort();
   else signal?.addEventListener('abort', abort, { once: true });

@@ -4,6 +4,7 @@ import path from 'path';
 
 import { readEnvFile } from './env.js';
 import { getContainerImageBase, getDefaultContainerImage, getInstallSlug } from './install-slug.js';
+import { installDefaultProvider } from './model-policy.js';
 import { isValidTimezone } from './timezone.js';
 
 // Read config values from .env (falls back to process.env).
@@ -30,23 +31,27 @@ const envConfig = readEnvFile([
   'ROUTE_ISSUES_TO',
   'ISSUE_NEWCOMER_LABELS',
   'ISSUE_BOT_OK_LABEL',
+  'ISSUE_FIX_REQUEST_LABEL',
+  'ISSUE_FIX_REQUEST_REPOS',
   'ROUTE_READY_PRS_TO',
-  'APPROVER_CI_GATE',
+  'REVIEW_QUIET_GATE',
+  'REVIEW_REPOS',
   'APPROVAL_LEDGER_WRITERS',
-  'CI_GATE_REQUIRED_SUITE',
-  'CI_GATE_REQUIRED_CHECK_RUN',
   'DEFAULT_AGENT_PROVIDER',
+  'NANOCLAW_DEFAULT_WEIGHTS',
   'NANOCLAW_DEFAULT_MODEL',
   'NANOCLAW_FAST_MODE',
   'CONTAINER_CPU_LIMIT',
   'CONTAINER_MEMORY_LIMIT',
   'CONTAINER_PIDS_LIMIT',
+  'CONTAINER_BUILD_JOBS',
   'NANOCLAW_EGRESS_LOCKDOWN',
   'NANOCLAW_EGRESS_NETWORK',
   'WEBHOOK_PORT',
   'WEBHOOK_HOST',
   'NANOCLAW_ABSOLUTE_CEILING_MS',
   'NANOCLAW_CLAIM_STUCK_MS',
+  'MAX_BUSY_CONTAINERS',
 ]);
 
 /**
@@ -56,16 +61,18 @@ const envConfig = readEnvFile([
  */
 export const ASSISTANT_NAME = process.env.ASSISTANT_NAME || envConfig.ASSISTANT_NAME || 'Andy';
 
-// Instance-wide default agent provider for newly created groups. `claude` (the
-// built-in provider) when unset, so existing installs are unaffected on upgrade.
-// Applied only at group-creation time (stamped onto the config row) — never in
-// provider resolution — so existing groups are never retroactively flipped.
-// Per-group `ncl groups config update --provider` still overrides it.
-export const DEFAULT_AGENT_PROVIDER = (
-  process.env.DEFAULT_AGENT_PROVIDER ||
-  envConfig.DEFAULT_AGENT_PROVIDER ||
-  'claude'
-).toLowerCase();
+// Instance-wide default agent provider: the provider of every group that names
+// none of its own, decided in one place (installDefaultProvider in
+// model-policy.ts) from DEFAULT_AGENT_PROVIDER and NANOCLAW_DEFAULT_WEIGHTS.
+// With neither set it is OpenCode on open-weights models. Provider resolution
+// reads the same function at spawn; this constant is the setup wizard's copy,
+// read once with the .env file as fallback because setup does not run under
+// the host's systemd environment. Existing groups were pinned to what they ran
+// on before the default changed (migration 952), so it never moves them.
+export const DEFAULT_AGENT_PROVIDER = installDefaultProvider({
+  DEFAULT_AGENT_PROVIDER: process.env.DEFAULT_AGENT_PROVIDER || envConfig.DEFAULT_AGENT_PROVIDER,
+  NANOCLAW_DEFAULT_WEIGHTS: process.env.NANOCLAW_DEFAULT_WEIGHTS || envConfig.NANOCLAW_DEFAULT_WEIGHTS,
+});
 
 // Instance-wide default model for agent containers, applied when the group has
 // no model of its own. Unset means the provider SDK's own default, which is
@@ -184,12 +191,65 @@ export function validateContainerTimeouts(
   }
   return { ok: true };
 }
-export const MAX_CONCURRENT_CONTAINERS = Math.max(1, parseInt(process.env.MAX_CONCURRENT_CONTAINERS || '5', 10) || 5);
+/**
+ * Busy agent containers allowed before a wake that needs a new container waits
+ * for the next sweep tick (see `src/spawn-admission.ts`). 0 turns the limit off.
+ *
+ * The default of 32 comes from prod on 2026-11-16, after its coworkers moved to
+ * OpenCode on the NVIDIA endpoint. Per minute, the OpenCode sessions with a
+ * model request in the trailing two minutes were 8 at the median and 29 at the
+ * 90th percentile. The endpoint's per-IP limit returned 429 whenever that count
+ * stayed above about 30 for a few minutes (33 to 37 at 07:14–07:18 and
+ * 07:25–07:29) and during the replay burst (124 to 265 at 06:46–06:51). At
+ * 10:14 there were 89 running containers and 5 had a heartbeat in the last
+ * minute, so the limit leaves normal traffic alone and holds a burst near the
+ * point where the endpoint starts refusing.
+ */
+export const DEFAULT_MAX_BUSY_CONTAINERS = 32;
+export const MAX_BUSY_CONTAINERS = parseBusyContainerLimit(
+  process.env.MAX_BUSY_CONTAINERS ?? envConfig.MAX_BUSY_CONTAINERS,
+);
+
+/** Parse `MAX_BUSY_CONTAINERS`: a whole number ≥ 0, else `DEFAULT_MAX_BUSY_CONTAINERS`. */
+export function parseBusyContainerLimit(raw: string | undefined): number {
+  const value = raw === undefined || raw.trim() === '' ? NaN : Number(raw);
+  return Number.isInteger(value) && value >= 0 ? value : DEFAULT_MAX_BUSY_CONTAINERS;
+}
 // Per-container resource caps, passed through to `docker run`. Default empty =
 // no flag added = today's unbounded behavior (don't OOM existing OSS workloads).
 // Operators opt in: CONTAINER_CPU_LIMIT=2, CONTAINER_MEMORY_LIMIT=8g.
 export const CONTAINER_CPU_LIMIT = process.env.CONTAINER_CPU_LIMIT || envConfig.CONTAINER_CPU_LIMIT || '';
 export const CONTAINER_MEMORY_LIMIT = process.env.CONTAINER_MEMORY_LIMIT || envConfig.CONTAINER_MEMORY_LIMIT || '';
+
+/**
+ * Every build gets this share of the host's cores: four concurrent builds fill
+ * the host, and a fifth or sixth only queues a little.
+ */
+export const BUILD_JOBS_HOST_SHARE = 4;
+
+/**
+ * Return the job count for `cmake --build` inside an agent container, which the
+ * container receives as `CMAKE_BUILD_PARALLEL_LEVEL`, or undefined to leave that
+ * variable unset.
+ *
+ * Every container sees all host cores, and ninja's default is the core count
+ * plus two jobs per build. So coworkers that build at the same time oversubscribe
+ * the host: four slang builds on a 64-core host start about 264 compile jobs, and
+ * the load average reached 594. We give each build a fair share instead, the core
+ * count divided by `BUILD_JOBS_HOST_SHARE` and at least 2: 16 jobs on 64 cores.
+ * A build that passes its own `-j` keeps it. `CONTAINER_BUILD_JOBS` sets the
+ * count explicitly, `0` leaves the variable unset (the build tool's default), and
+ * any other value that is not a whole number falls back to the share.
+ */
+export function resolveContainerBuildJobs(raw: string | undefined, hostCpus: number): number | undefined {
+  const value = raw === undefined || raw.trim() === '' ? NaN : Number(raw);
+  if (Number.isInteger(value) && value >= 0) return value === 0 ? undefined : value;
+  return Math.max(2, Math.floor(hostCpus / BUILD_JOBS_HOST_SHARE));
+}
+export const CONTAINER_BUILD_JOBS = resolveContainerBuildJobs(
+  process.env.CONTAINER_BUILD_JOBS ?? envConfig.CONTAINER_BUILD_JOBS,
+  os.availableParallelism(),
+);
 
 // Fork-bomb backstop. cgroups v2 counts THREADS, not processes, and Chromium is
 // thread-hungry — a browsing agent with several tabs open runs into the high
@@ -353,11 +413,28 @@ export const ISSUE_BOT_OK_LABEL = (process.env.ISSUE_BOT_OK_LABEL || envConfig.I
   .trim()
   .toLowerCase();
 
-// Dev-route PR `ready_for_review` (draft→ready) events to a peer instance,
-// which hands them to a PR-approver coworker. Same trust-channel mechanism as
-// ROUTE_ISSUES_TO: set to a slug that ALSO appears in INSTANCE_FORWARD_TARGETS.
-// Empty/unset = handle locally (deliver to the local slang-pr-approver group,
-// or warn-and-drop if that group is absent).
+// A fixer coworker opens a PR for an issue only when a maintainer asks for one:
+// the maintainer adds ISSUE_FIX_REQUEST_LABEL or comments `<bot mention> fix`
+// (src/db/fix-requests.ts). ISSUE_FIX_REQUEST_REPOS lists the repos where a2a.send
+// refuses a fresh fixer session on an issue thread without such a request:
+// `*` (the default) for every repo, `none` for no repo, or a comma-separated
+// list of `owner/repo` names. Names are case-insensitive.
+export const ISSUE_FIX_REQUEST_LABEL = (
+  process.env.ISSUE_FIX_REQUEST_LABEL ||
+  envConfig.ISSUE_FIX_REQUEST_LABEL ||
+  'bot-fix'
+)
+  .trim()
+  .toLowerCase();
+export const ISSUE_FIX_REQUEST_REPOS = (process.env.ISSUE_FIX_REQUEST_REPOS || envConfig.ISSUE_FIX_REQUEST_REPOS || '*')
+  .split(',')
+  .map((s) => s.trim().toLowerCase())
+  .filter(Boolean);
+
+// Dev-route reviewable PR events (ready, opened, new push) to a peer instance,
+// whose orchestrator hands them to the reviewer coworker. Same trust-channel
+// mechanism as ROUTE_ISSUES_TO: set to a slug that ALSO appears in
+// INSTANCE_FORWARD_TARGETS. Empty/unset = deliver to the local orchestrator.
 //
 // Example on prod:
 //   INSTANCE_FORWARD_TARGETS=lego=http://127.0.0.1:3843/webhook/github
@@ -366,17 +443,24 @@ export const ISSUE_BOT_OK_LABEL = (process.env.ISSUE_BOT_OK_LABEL || envConfig.I
 // On lego (the consumer), leave unset so it delivers locally.
 export const ROUTE_READY_PRS_TO = (process.env.ROUTE_READY_PRS_TO || envConfig.ROUTE_READY_PRS_TO || '').trim();
 
-// Host-side CI gate for PR-approver delivery. When on, a reviewable PR
+// Host-side quiet-period gate for PR reviews. When on, a reviewable PR
 // (ready_for_review / opened / synchronize) is PARKED (pending_reviewable_prs)
-// instead of immediately minting an approver session; it is released only when
-// a required CI check_suite reports success for the parked head. This both
-// debounces synchronize bursts (one decision on the settled head) and defers
-// the (expensive) approver run until CI is actually green — replacing the
-// in-session `ci_green_on_sha` self-check that was blind to Actions check-runs.
+// instead of immediately minting a review session; the host sweep releases
+// it once the PR has had no newer push for a quiet period that doubles with
+// each push in a burst (src/modules/pending-reviewable/store.ts). A burst of
+// pushes therefore gets one review, on the settled head.
 // Default OFF so existing installs are unaffected until explicitly enabled.
-export const APPROVER_CI_GATE = /^(1|true|yes|on)$/i.test(
-  (process.env.APPROVER_CI_GATE || envConfig.APPROVER_CI_GATE || '').trim(),
+export const REVIEW_QUIET_GATE = /^(1|true|yes|on)$/i.test(
+  (process.env.REVIEW_QUIET_GATE || envConfig.REVIEW_QUIET_GATE || '').trim(),
 );
+
+// Repos whose reviewable PRs get a bot review, as comma-separated owner/name;
+// `*` (the default) is every repo. A reviewable PR in any other repo is neither
+// parked nor delivered, so it never takes a review slot.
+export const REVIEW_REPOS = (process.env.REVIEW_REPOS || envConfig.REVIEW_REPOS || '*')
+  .split(',')
+  .map((s) => s.trim().toLowerCase())
+  .filter(Boolean);
 
 /**
  * Cost-cap escalation APPROVAL CARD (NanoClaw #1 cost cap, Option 2) — staged rollout.
@@ -420,43 +504,6 @@ export function approvalLedgerWriters(): string[] {
     .map((s) => s.trim())
     .filter(Boolean);
 }
-
-// Which check_suite must be green to RELEASE a parked PR. Matches the suite's
-// GitHub App slug (check_suite.app.slug) or, as a fallback, a substring of the
-// app name — case-insensitive. This guards against the documented false-safe
-// where a trivial suite (CLA/lint/CodeRabbit) goes green while the real build
-// never dispatched: only the named build suite counts as "CI passed". When
-// unset, ANY successful check_suite releases (loosest; not recommended for a
-// repo with multiple suites). Example: CI_GATE_REQUIRED_SUITE=github-actions
-export const CI_GATE_REQUIRED_SUITE = (process.env.CI_GATE_REQUIRED_SUITE || envConfig.CI_GATE_REQUIRED_SUITE || '')
-  .trim()
-  .toLowerCase();
-
-// Optional precise gate: a PER-REPO check-RUN name that must be green before a
-// parked PR for that repo releases (e.g. slang's `check-ci` aggregate build/test
-// roll-up). The check_suite=success webhook wakes the host, but on repos where
-// every Actions workflow shares one app slug, the suite alone can't distinguish
-// the real build from a trivial green; check_run events aren't delivered (only
-// check_suite is). So for a listed repo the host queries `gh` for the named
-// check-run's conclusion at the head and releases only if it's green.
-//
-// Format: comma-separated `owner/repo=check-name` pairs (check names are
-// case-exact and repo-specific — slang uses `check-ci`, nanoclaw uses `ci`).
-// A repo NOT listed here falls back to the suite-slug gate (CI_GATE_REQUIRED_SUITE)
-// — so leaving a repo out never wedges its PRs. Requires the host's `gh` CLI to
-// be authenticated (read-only). Unset = suite-slug gate for all repos.
-// Example: CI_GATE_REQUIRED_CHECK_RUN=shader-slang/slang=check-ci
-export const CI_GATE_REQUIRED_CHECK_RUN: Record<string, string> = Object.fromEntries(
-  (process.env.CI_GATE_REQUIRED_CHECK_RUN || envConfig.CI_GATE_REQUIRED_CHECK_RUN || '')
-    .split(',')
-    .map((pair) => pair.trim())
-    .filter(Boolean)
-    .map((pair) => {
-      const i = pair.indexOf('=');
-      return i > 0 ? [pair.slice(0, i).trim(), pair.slice(i + 1).trim()] : ['', ''];
-    })
-    .filter(([repo, name]) => repo && name),
-);
 
 // Global overrides for the host sweep's two stuck-container timers (see
 // src/reconcile-session.ts). Raw strings: parsed and range-checked where they

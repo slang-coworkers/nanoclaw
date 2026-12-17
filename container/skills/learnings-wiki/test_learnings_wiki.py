@@ -613,15 +613,19 @@ class TestVocabularyIsConfigurable(WikiV2):
         # Replaced, not merged: the Slang keywords are not this KB's vocabulary.
         self.assertIn("topic: misc", self.frontmatter(OLD))
 
-    def test_an_unknown_group_still_gets_its_own_index_heading(self):
-        # The fold may extend the vocabulary mid-run by filing a page under a new group. A
-        # page whose group the builder has never heard of must still be reachable from the
-        # index, or the fold's own extension silently hides it.
+    def test_an_unknown_group_is_reachable_and_reported(self):
+        # A page under a group the builder has never heard of must still be reachable from
+        # the index, or it is hidden; and it is reported, because `ci` next to `ci-tooling`
+        # splits one theme across two group pages.
         self.build()
         self.concept("hermes-plugin-doctor", "hermes-plugins", NEW)
-        self.finalize()
-        self.assertIn("### hermes-plugins", self.index())
-        self.assertIn("(wiki/concepts/hermes-plugin-doctor.md)", self.index())
+        self.concept("slang-backends-metal", "slang-backends", OLD)
+        out = self.finalize()
+        self.assertIn("](wiki/groups/hermes-plugins.md) (1 pages)", self.index())
+        self.assertIn("(wiki/concepts/hermes-plugin-doctor.md)",
+                      Path(self.kb, "wiki", "groups", "hermes-plugins.md").read_text(encoding="utf-8"))
+        self.assertIn("GROUP-UNDECLARED wiki/concepts/hermes-plugin-doctor.md group=hermes-plugins", out)
+        self.assertNotIn("GROUP-UNDECLARED wiki/concepts/slang-backends-metal.md", out)
 
     def test_a_malformed_config_falls_back_to_the_defaults(self):
         # Unlike .lineage.json the config holds no unique state -- every value in it is in
@@ -652,6 +656,47 @@ class TestShapeReports(WikiV2):
         self.assertIn("NUMBERED-SPLIT wiki/concepts/review-pr-practices-2.md", out)
         self.assertNotIn("NUMBERED-SPLIT wiki/concepts/review-pr-head-binding.md", out)
         self.assertNotIn("NUMBERED-SPLIT wiki/concepts/ci-tooling-glibc-2-34.md", out)
+
+    def test_the_index_lists_groups_and_each_group_page_lists_its_concepts(self):
+        # One line per concept outgrew a reader's first 100 lines, so recall never saw most
+        # groups. The index holds one line per group; the group page holds the concepts.
+        self.build()
+        self.concept("slang-backends-metal", "slang-backends", OLD)
+        self.concept("slang-backends-spirv", "slang-backends", NEW)
+        out = self.finalize()
+        # The index's own path note must not read as a link: finalize counts every
+        # `](wiki/....md)`, and a fold told to reach 0 dangling cannot fix a generated page.
+        self.assertIn("| dangling 0", out)
+        self.assertIn("- [Slang backends](wiki/groups/slang-backends.md) (2 pages)", self.index())
+        self.assertNotIn("wiki/concepts/", self.index().split("## Concepts", 1)[1])
+        page = Path(self.kb, "wiki", "groups", "slang-backends.md").read_text(encoding="utf-8")
+        self.assertIn("- [slang-backends-metal](wiki/concepts/slang-backends-metal.md)", page)
+        self.assertIn("- [slang-backends-spirv](wiki/concepts/slang-backends-spirv.md)", page)
+        # A group whose last page was retagged loses its page, or the old list stays readable.
+        Path(self.kb, "wiki", "concepts", "slang-backends-metal.md").unlink()
+        self.concept("slang-backends-spirv", "slang-tooling", NEW)
+        self.finalize()
+        self.assertFalse(Path(self.kb, "wiki", "groups", "slang-backends.md").exists())
+        self.assertTrue(Path(self.kb, "wiki", "groups", "slang-tooling.md").exists())
+
+    def test_shard_split_and_overlapping_concepts_are_reported(self):
+        self.build()
+        self.concept("review-a-approver-procedure", "review-process", NEW)
+        self.concept("review-c-approver-procedure", "review-process", NEW)
+        self.concept("misc-f0909b2-challenger-probes", "misc", NEW)
+        self.concept("misc-f0909b7-challenger-probes", "misc", NEW)
+        self.concept("ci-tooling-reading-github-ci-state", "ci-tooling", NEW)
+        self.concept("ci-tooling-reading-github-ci-state-rules", "ci-tooling", NEW)
+        # Named for what they are: a single letter or a hex-looking word that is not a
+        # shard or batch infix must not pair the page with anything.
+        self.concept("slang-backends-metal-facade-bugs", "slang-backends", OLD)
+        self.concept("slang-backends-metal-bugs", "slang-backends", OLD)
+        out = self.finalize()
+        self.assertIn("SHARD-SPLIT review-a-approver-procedure review-c-approver-procedure", out)
+        self.assertIn("SHARD-SPLIT misc-f0909b2-challenger-probes misc-f0909b7-challenger-probes", out)
+        self.assertIn("CONCEPT-OVERLAP ci-tooling-reading-github-ci-state ~ "
+                      "ci-tooling-reading-github-ci-state-rules (jaccard=", out)
+        self.assertNotIn("SHARD-SPLIT slang-backends-metal", out)
 
     def test_the_lists_are_bounded_and_say_what_was_cut(self):
         # A report that prints 900 lines is a report nobody reads; one that silently prints

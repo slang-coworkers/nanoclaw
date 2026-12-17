@@ -17,7 +17,7 @@
 # own runner). Source-only changes never require an image rebuild.
 
 # Pinned by digest so a rebuild cannot reuse a cached older base; bump tag and digest together.
-FROM node:22.23.4-slim@sha256:de170b39439eb0e5a3444ad7d60b015614a381e10fecae2e30ec9e735122f38d
+FROM node:22.23.5-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee
 
 # ---- Build-time arguments ----------------------------------------------------
 # Pass --build-arg ENABLE_GPU=1 for CUDA/Vulkan GPU support
@@ -252,8 +252,14 @@ ENV PATH="$PNPM_HOME/bin:$PNPM_HOME:$PATH"
 # silently skips claude-code's native-binary postinstall and agent-browser's
 # bin chmod — the agent then crashes at runtime with "native binary not
 # installed". Keep this in lockstep with package.json's `packageManager`.
-ARG PNPM_VERSION=10.34.5
+ARG PNPM_VERSION=10.34.9
 RUN corepack enable && corepack prepare pnpm@${PNPM_VERSION} --activate
+
+# The npm in node:22-slim (10.x) bundles libraries that lag their security
+# releases; npm 11.21.2 bundles the patched ones. Drop this pin once the
+# base image's npm has caught up.
+ARG NPM_VERSION=11.21.2
+RUN npm install -g npm@${NPM_VERSION}
 
 # Global Node CLIs the agent invokes at runtime live in cli-tools.json so a
 # skill can add one with a json-merge instead of editing this Dockerfile.
@@ -318,6 +324,18 @@ RUN chmod +x /app/entrypoint.sh
 RUN mkdir -p /workspace/agent /workspace/shared /workspace/extra && \
     chown -R node:node /workspace && \
     chmod 777 /home/node
+
+# OpenCode installs @opencode-ai/plugin into its config directory before it
+# loads any plugin, and its server API does not answer until that install ends:
+# about 90 s with registry access, and never offline. The OpenCode hook bridge
+# (agent-runner/src/providers/opencode-hook-bridge.ts) is such a plugin, so the
+# image ships the package at the CLI's exact version, and the install that
+# OpenCode starts finds nothing to do. ~/.config is not a mount, so this copy is
+# what every container sees.
+RUN v="$(opencode --version)" && mkdir -p /home/node/.config/opencode && cd /home/node/.config/opencode \
+    && printf '{"dependencies":{"@opencode-ai/plugin":"%s"}}\n' "$v" > package.json \
+    && npm install --no-audit --no-fund --ignore-scripts \
+    && chown -R node:node /home/node/.config
 
 # Drop setuid-root from the binaries Debian ships (mount, su, passwd, ...). The
 # agent runs unprivileged and needs none of them.

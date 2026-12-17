@@ -18,15 +18,15 @@
 import fs from 'fs';
 import path from 'path';
 
+import { AnchoredDir } from '../anchored-dir.js';
 import { mcpServerPluginOwner, resolveGroupTimezone, type McpServerConfig } from '../container-config.js';
 import { getAgentGroup, getAllAgentGroups } from '../db/agent-groups.js';
 import { getContainerConfig, updateContainerConfigJson } from '../db/container-configs.js';
-import { findTaskSessions } from '../db/sessions.js';
 import { resolveGroupFolderPath } from '../group-folder.js';
 import { PERSONA_PREPEND_FILE, readGroupPersona } from '../group-persona.js';
 import { log } from '../log.js';
 import { createScheduledTask, taskNameSlug } from '../modules/scheduling/create.js';
-import { parseTaskContent } from '../modules/scheduling/task-content.js';
+import { findTaskSeriesBySlug, planTaskSeries, updateTaskSeries } from '../modules/scheduling/series.js';
 import { withExistingMailboxSession } from '../session-manager.js';
 import type { AgentGroup } from '../types.js';
 import { groupSkillsOverlayDir, markPluginServers } from './create-agent.js';
@@ -35,7 +35,7 @@ import { parsePluginManifest, PLUGIN_MANIFEST_FILE } from './manifest.js';
 import { pluginDataCwdSubpaths } from './mcp.js';
 import { readForkExtension } from './fork-extension.js';
 import { parseTemplate, type Template } from './parse.js';
-import { copyPluginDir } from './plugin-dir.js';
+import { copyPluginDir, walkPluginDir } from './plugin-dir.js';
 import { prepareTemplateTasks } from './tasks.js';
 
 export interface RestampChange {
@@ -144,9 +144,7 @@ export async function restampAgentFromTemplate(
     });
     ops.push(() => {
       copyPluginDir(tpl.dir, oldPluginDir);
-      // plugin-data sits in the container-RW group mount (unlike plugins/,
-      // which is its own RO mountpoint) — same symlink rules as every write.
-      mkdirRealWithin(groupDir, path.join(groupDir, 'plugin-data', tpl.name));
+      withWritableDir(groupDir, ['plugin-data', tpl.name], () => {});
     });
   }
 
@@ -154,10 +152,12 @@ export async function restampAgentFromTemplate(
   // when plugins/<name> is byte-identical. An engine upgrade changes what the
   // same template ref stamps (a cwd server the old engine skipped appears on
   // restamp with no plugin-file diff), and the dir may also have been deleted
-  // since the last stamp. Idempotent; mkdirRealWithin creates parents.
+  // since the last stamp. Missing parents are created through pinned directories.
   ops.push(() => {
     for (const sub of pluginDataCwdSubpaths(tpl.mcpServers)) {
-      mkdirRealWithin(groupDir, path.join(groupDir, 'plugin-data', tpl.name, sub));
+      // The cwd validator accepts a trailing root slash and current-directory segments.
+      const segments = sub.split('/').filter((segment) => segment !== '' && segment !== '.');
+      withWritableDir(groupDir, ['plugin-data', tpl.name, ...segments], () => {});
     }
   });
 
@@ -165,7 +165,6 @@ export async function restampAgentFromTemplate(
   const livePersona = readGroupPersona(groupDir);
   const oldPersona = old.instructions?.trim() || undefined;
   const newPersona = tpl.instructions?.trim() || undefined;
-  const personaFile = path.join(groupDir, PERSONA_PREPEND_FILE);
   if (newPersona !== undefined) {
     if (livePersona === newPersona) {
       changes.push({ surface: 'persona', name: PERSONA_PREPEND_FILE, action: 'unchanged' });
@@ -177,11 +176,10 @@ export async function restampAgentFromTemplate(
         ...(livePersona !== null && livePersona !== oldPersona ? { customized: true } : {}),
       });
       ops.push(() => {
-        // rm-then-exclusive-write: the rm removes a planted symlink itself
-        // (never its target), and `wx` makes a link re-planted in the race
-        // window a loud failure instead of a write-through.
-        fs.rmSync(personaFile, { force: true });
-        fs.writeFileSync(personaFile, `${tpl.instructions!.trimEnd()}\n`, { flag: 'wx' });
+        withWritableDir(groupDir, [], (dir) => {
+          dir.remove(PERSONA_PREPEND_FILE);
+          dir.writeNewFile(PERSONA_PREPEND_FILE, Buffer.from(`${tpl.instructions!.trimEnd()}\n`));
+        });
       });
     }
   } else if (oldPersona !== undefined && livePersona !== null) {
@@ -191,7 +189,7 @@ export async function restampAgentFromTemplate(
       action: 'remove',
       ...(livePersona !== oldPersona ? { customized: true } : {}),
     });
-    ops.push(() => fs.rmSync(personaFile, { force: true }));
+    ops.push(() => withWritableDir(groupDir, [], (dir) => dir.remove(PERSONA_PREPEND_FILE)));
   }
 
   // --- context extras ------------------------------------------------------
@@ -199,6 +197,8 @@ export async function restampAgentFromTemplate(
   const newContext = new Map(tpl.contextExtras.map((e) => [e.name, e.content]));
   for (const name of new Set([...oldContext.keys(), ...newContext.keys()])) {
     const target = contextTarget(groupDir, name);
+    const segments = name.split('/');
+    const leaf = segments.pop()!;
     const live = fs.existsSync(target) && fs.statSync(target).isFile() ? fs.readFileSync(target, 'utf-8') : undefined;
     const wanted = newContext.get(name);
     if (wanted !== undefined) {
@@ -213,9 +213,10 @@ export async function restampAgentFromTemplate(
         ...(live !== undefined && live !== oldContext.get(name) ? { customized: true } : {}),
       });
       ops.push(() => {
-        mkdirRealWithin(groupDir, path.dirname(target));
-        fs.rmSync(target, { force: true });
-        fs.writeFileSync(target, wanted, { flag: 'wx' });
+        withWritableDir(groupDir, segments, (dir) => {
+          dir.remove(leaf);
+          dir.writeNewFile(leaf, Buffer.from(wanted));
+        });
       });
     } else if (live !== undefined) {
       changes.push({
@@ -224,21 +225,29 @@ export async function restampAgentFromTemplate(
         action: 'remove',
         ...(live !== oldContext.get(name) ? { customized: true } : {}),
       });
-      ops.push(() => {
-        mkdirRealWithin(groupDir, path.dirname(target));
-        fs.rmSync(target, { force: true });
-      });
+      ops.push(() => withWritableDir(groupDir, segments, (dir) => dir.remove(leaf)));
     }
   }
 
   // --- skills overlay ------------------------------------------------------
   const overlayRoot = groupSkillsOverlayDir(group.id);
-  // The overlay's parent (.claude-shared) is host-provisioned, but the
-  // container can replace `skills` itself with a symlink — verify before
-  // every apply-phase write under it.
-  const ensureOverlayRoot = (): void => {
-    fs.mkdirSync(path.dirname(overlayRoot), { recursive: true });
-    mkdirRealWithin(path.dirname(overlayRoot), overlayRoot);
+  // .claude-shared is host-owned; open the writable skills child through it.
+  const copySkill = (srcDir: string, name: string): void => {
+    const files = walkPluginDir(srcDir);
+    const source = AnchoredDir.open(srcDir, []);
+    if (!source) throw new Error(`Skill source disappeared: ${srcDir}`);
+    try {
+      withWritableDir(path.dirname(overlayRoot), ['skills'], (dir) => {
+        dir.remove(name, true);
+        dir.copyFiles(
+          source,
+          name,
+          files.map((file) => file.rel),
+        );
+      });
+    } finally {
+      source.close();
+    }
   };
   const oldSkills = new Map(old.skills.map((s) => [s.name, s.srcDir]));
   const newSkills = new Map(tpl.skills.map((s) => [s.name, s.srcDir]));
@@ -252,10 +261,7 @@ export async function restampAgentFromTemplate(
         action: 'create',
         ...(oldSrc !== undefined ? { customized: true, note: 'was removed locally; recreated' } : {}),
       });
-      ops.push(() => {
-        ensureOverlayRoot();
-        copyPluginDir(srcDir, overlay);
-      });
+      ops.push(() => copySkill(srcDir, name));
     } else if (dirsEqual(overlay, srcDir)) {
       changes.push({ surface: 'skill', name, action: 'unchanged' });
     } else {
@@ -265,10 +271,7 @@ export async function restampAgentFromTemplate(
         action: 'update',
         ...(oldSrc === undefined || !dirsEqual(overlay, oldSrc) ? { customized: true } : {}),
       });
-      ops.push(() => {
-        ensureOverlayRoot();
-        copyPluginDir(srcDir, overlay);
-      });
+      ops.push(() => copySkill(srcDir, name));
     }
   }
   for (const [name, oldSrc] of oldSkills) {
@@ -281,10 +284,7 @@ export async function restampAgentFromTemplate(
       action: 'remove',
       ...(!dirsEqual(overlay, oldSrc) ? { customized: true } : {}),
     });
-    ops.push(() => {
-      ensureOverlayRoot();
-      fs.rmSync(overlay, { recursive: true, force: true });
-    });
+    ops.push(() => withWritableDir(path.dirname(overlayRoot), ['skills'], (dir) => dir.remove(name, true)));
   }
 
   // --- MCP servers (by ownership marker) -----------------------------------
@@ -339,11 +339,9 @@ export async function restampAgentFromTemplate(
   const oldTasks = new Map(old.tasks.map((t) => [taskNameSlug(t.name), t]));
   for (const task of tpl.tasks) {
     const prepared = preparedTasks.get(task.name)!;
-    const match = await findTaskSeriesBySlug(group.id, taskNameSlug(task.name));
+    const plan = await planTaskSeries(group.id, task.name, prepared);
     const oldTask = oldTasks.get(taskNameSlug(task.name));
-    // A dead series (no live row, nothing armed to re-arm) is history, not a
-    // task — a fresh series is created alongside it.
-    if (match === undefined || (!match.live && match.recurrence === null)) {
+    if (plan.action === 'create') {
       changes.push({
         surface: 'task',
         name: task.name,
@@ -357,10 +355,8 @@ export async function restampAgentFromTemplate(
       });
       continue;
     }
-    if (!match.live) {
-      // Completed row with a recurrence: the sweep re-arms it within a minute.
-      // Updating history rows would falsify what actually ran, so ask for a
-      // retry instead of writing through the window.
+    const match = plan.match;
+    if (plan.action === 'rearming') {
       changes.push({
         surface: 'task',
         name: task.name,
@@ -369,9 +365,7 @@ export async function restampAgentFromTemplate(
       });
       continue;
     }
-    const changed =
-      match.prompt !== prepared.prompt || match.script !== prepared.script || match.recurrence !== prepared.recurrence;
-    if (!changed) {
+    if (plan.action === 'unchanged') {
       changes.push({ surface: 'task', name: task.name, action: 'unchanged', note: `series ${match.seriesId}` });
       continue;
     }
@@ -388,15 +382,7 @@ export async function restampAgentFromTemplate(
       note: `series ${match.seriesId}; status "${match.status}" kept`,
     });
     ops.push(async () => {
-      await withExistingMailboxSession(group.id, match.sessionId, (mailbox) =>
-        mailbox.updateTask(match.seriesId, {
-          prompt: prepared.prompt,
-          script: prepared.script,
-          ...(match.recurrence !== prepared.recurrence
-            ? { recurrence: prepared.recurrence, processAfter: prepared.processAfter }
-            : {}),
-        }),
-      );
+      await updateTaskSeries(group.id, match, prepared);
     });
   }
   for (const [slug, oldTask] of oldTasks) {
@@ -415,11 +401,11 @@ export async function restampAgentFromTemplate(
     });
   }
 
-  // coworker_type is CREATION-ONLY: restamp does not own it, because changing a
-  // live group's type changes its mirrored skill scope — the destructive path
-  // #1646 had to fix — and doing that implicitly inside a plugin update is the
-  // wrong place for it. But silently dropping a template's changed intent is
-  // also wrong, so say so and name the deliberate migration step.
+  // restamp does not own coworker_type: changing a live group's type changes its
+  // mirrored skill scope (group-init prunes what the new scope drops), so it is a
+  // deliberate operator step with its own plan (`ncl groups coworker-type set`,
+  // coworker-type-switch.ts), not a side effect of a plugin update. Silently
+  // dropping a template's changed intent is also wrong, so say so and name it.
   const forkExt = readForkExtension(tpl.extensions);
   const notices = [...tpl.report, ...forkExt.report];
   const declaredType = forkExt.defaultCoworkerType;
@@ -427,7 +413,7 @@ export async function restampAgentFromTemplate(
     notices.push(
       `template declares coworker type "${declaredType}" but this group is ` +
         `${group.coworker_type === null ? 'untyped' : `"${group.coworker_type}"`}; ` +
-        'restamp does not change it (creation-only) — migrate the type deliberately if you want it',
+        'restamp does not change it — switch it deliberately with `ncl groups coworker-type set` if you want it',
     );
   }
 
@@ -496,21 +482,15 @@ function listFilesRecursive(root: string): Map<string, string> {
   return out;
 }
 
-/**
- * Create `dir` (under trusted, existing `base`) for an apply-phase write. The
- * group dir and skills overlay are container-writable, so an agent-planted
- * symlink could redirect a host-side write anywhere: the deepest EXISTING
- * ancestor must resolve inside `base` before the rest is created (freshly
- * created components cannot be symlinks).
- */
-function mkdirRealWithin(base: string, dir: string): void {
-  let existing = dir;
-  while (!fs.existsSync(existing)) existing = path.dirname(existing);
-  const rel = path.relative(fs.realpathSync(base), fs.realpathSync(existing));
-  if (rel.startsWith('..') || path.isAbsolute(rel)) {
-    throw new Error(`refusing to write through "${dir}": it resolves outside the agent's own directories`);
+/** Pin writable descendants of a stable root for the entire operation. */
+function withWritableDir(root: string, segments: string[], action: (dir: AnchoredDir) => void): void {
+  const dir = AnchoredDir.open(root, segments, true);
+  if (!dir) throw new Error(`Restamp directory disappeared: ${path.join(root, ...segments)}`);
+  try {
+    action(dir);
+  } finally {
+    dir.close();
   }
-  fs.mkdirSync(dir, { recursive: true });
 }
 
 /**
@@ -529,44 +509,4 @@ function dirsEqual(a: string, b: string): boolean {
     if (!fs.readFileSync(absA).equals(fs.readFileSync(absB))) return false;
   }
   return true;
-}
-
-interface TaskSeriesMatch {
-  sessionId: string;
-  seriesId: string;
-  /** A pending/paused row exists — the series can be updated in place. */
-  live: boolean;
-  status: string;
-  recurrence: string | null;
-  prompt: string;
-  script: string | null;
-}
-
-/**
- * Find the task series a named task produced. Task rows don't store the name —
- * the id embeds its slug as `<slug>-<4hex>`, so match that shape across the
- * group's task sessions. Oldest session first: the stamped series predates any
- * same-named task created later, so a user's own task never shadows it. Rows
- * match in ANY state — a recurring series between a run completing and the
- * sweep re-arming it (≤60s) has only completed rows but is still alive.
- */
-async function findTaskSeriesBySlug(agentGroupId: string, slug: string): Promise<TaskSeriesMatch | undefined> {
-  if (!slug) return undefined;
-  for (const session of [...(await findTaskSessions(agentGroupId))].reverse()) {
-    const row = await withExistingMailboxSession(agentGroupId, session.id, (mailbox) =>
-      mailbox.findTaskBySeriesSlug(slug),
-    );
-    if (!row?.seriesId) continue;
-    const content = parseTaskContent(row.content);
-    return {
-      sessionId: session.id,
-      seriesId: row.seriesId,
-      live: row.status === 'pending' || row.status === 'paused',
-      status: row.status,
-      recurrence: row.recurrence,
-      prompt: content.prompt,
-      script: content.script,
-    };
-  }
-  return undefined;
 }

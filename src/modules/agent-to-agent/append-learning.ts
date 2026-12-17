@@ -163,6 +163,10 @@ export async function handleAppendLearning(content: Record<string, unknown>, ses
 
   fs.writeFileSync(path.join(sharedDir, 'INDEX.md'), renderLearningsIndex(sharedDir) + '\n');
 
-  await notifyAgent(session, `Learning saved: ${title}`);
+  // No "Learning saved" notice. The append_learning tool already told the agent
+  // the learning was submitted, so the notice added nothing, and it woke the
+  // agent: often after its final reply, starting a second turn that agents
+  // answered with a second, reworded reply, outside the session's thread (the
+  // notice has none). A refused learning above still notifies.
   log.info('Shared learning appended', { title, file: relPath, agentGroup: session.agent_group_id });
 }

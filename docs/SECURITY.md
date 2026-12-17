@@ -121,6 +121,7 @@ private_key, .secret
 - The real path is rejected if it matches a blocked pattern, and rejected unless it sits under one of `allowedRoots`.
 - The container path is validated: relative, non-empty, no `..`, no leading `/`, no `:` (blocks Docker `-v` option injection). It is mounted under `/workspace/extra/`.
 - **Read-write is granted only when the mount requests it (`readonly: false`) *and* the matched root has `allowReadWrite: true`.** Otherwise the mount is forced read-only.
+  Both halves are expressible from the CLI: `ncl groups config add-mount --rw` records `readonly: false` (omitting it, or passing `--ro`, keeps the mount read-only), and the root gate still decides whether that request is honored.
 
 ### 3. Session Isolation
 
@@ -267,6 +268,7 @@ agent is not throttled unless the operator configures a limit:
 | --- | --- | --- |
 | `CONTAINER_CPU_LIMIT` | *(empty — unbounded)* | Passed to `--cpus` when set (e.g. `2`). |
 | `CONTAINER_MEMORY_LIMIT` | *(empty — unbounded)* | Passed to `--memory` when set (e.g. `8g`). |
+| `CONTAINER_BUILD_JOBS` | *(empty — host cores ÷ 4, at least 2)* | Set in each container as `CMAKE_BUILD_PARALLEL_LEVEL`, the job count for every `cmake --build` that passes no `-j`; `0` leaves it unset. |
 
 Only `--memory` is a container-level cap; whether it's a *hard* cap depends on
 the host having no swap (a deployment concern). On a swapless host a runaway is

@@ -265,7 +265,7 @@ SDK message (so the idle timer stays honest) and maps recognized messages to `Pr
 - **PreToolUse hook** records the current tool + its declared timeout to `container_state` (so the host sweep widens its stuck tolerance while a long Bash runs) and, as defense-in-depth, blocks any `SDK_DISALLOWED_TOOLS` call that slips through. It does **not** sanitize bash env vars — there is no such hook.
 - **PostToolUse / PostToolUseFailure** hooks clear the in-flight tool
 - **PreCompact** hook archives the transcript to `conversations/` before compaction
-- `maybeRotateContinuation` drops an oversized/aged transcript (default caps 12 MB / 14 days, both operator-overridable) so a cold container isn't killed reloading days of `.jsonl` before the host idle ceiling; `isSessionInvalid` clears a continuation whose transcript is gone
+- `maybeRotateContinuation` drops a continuation whose transcript is gone (Claude Code deletes transcripts after `cleanupPeriodDays`, 30 by default) or oversized/aged (default caps 12 MB / 14 days, both operator-overridable), so a cold container neither resumes into a deleted transcript nor is killed reloading days of `.jsonl` before the host idle ceiling; `isSessionInvalid` clears a continuation whose resume still fails
 - `additionalDirectories` for multi-directory access
 
 ### Codex Provider
@@ -424,6 +424,8 @@ class OpenCodeProvider implements AgentProvider {
 - MCP config format translation (`type: 'local'`, `command: [cmd, ...args]`, `environment`)
 - System prompt injected via `<system>` prefix in prompt text
 - No resume support (sessions are always new or reused by ID)
+- Retryable model errors (`opencode-retry.ts`): OpenCode retries a failed model call itself (5 times, about 70 s). When it gives up on a 429 or an `isRetryable` error, the provider waits (15–30 s, doubling to 2–4 min, or the server's `retry-after`) and sends a short note asking the model to continue the request; it does not resend the prompt, so completed steps are not repeated. It stops 10 min after the first failure and the turn fails as before. While it waits it yields `activity`. The turn still ends in one `result` and one `usage`, which charges every attempt. Knobs: `OPENCODE_MODEL_RETRY_BUDGET_MS` (0 = off), `OPENCODE_MODEL_RETRY_BASE_MS`.
+- Cut-off steps (`opencode-output-limit.ts`): OpenCode ends a turn on a step whose finish reason is `length` (the response budget ran out), often with no text. The provider then sends a fixed note asking the model to continue where it was cut off, in the same session and without resending the prompt, at most `MAX_OUTPUT_LIMIT_CONTINUES` (3) times per turn. This mirrors Claude Code's own output-limit recovery. The turn still ends in one `result` and one `usage` that charges every step. A turn still cut off after the last continue ends as before.
 
 ## Agent-Runner Core
 
@@ -764,7 +766,9 @@ admin approval, applied host-side):
 
 - **`install_packages`** — `{ apt?: string[], npm?: string[], reason?: string }`. Package
   names are validated at the tool boundary and re-validated on the host. On approval the
-  host rebuilds the per-agent image and restarts the container.
+  host rebuilds the per-agent image and restarts the container. When the shared agent image
+  changes later (an update or a manual rebuild), the host rebuilds the per-agent image on top
+  of it at the next start or spawn (`refreshStaleGroupImage`).
 - **`add_mcp_server`** — `{ name, command, args?, env? }`. Wires an existing third-party MCP
   server into the agent's `container.json`; on approval the host updates the config and
   restarts (no rebuild — Bun runs the TS directly).
@@ -837,9 +841,10 @@ The agent-runner tracks a single opaque `continuation` token per provider:
 
 Because it lives in the session folder's `outbound.db`, the continuation survives container
 teardown and restart — a fresh container reads it back and resumes. `/clear` deletes the row
-to start a clean session. Before resuming, `maybeRotateContinuation` may archive and drop an
-oversized/aged transcript (so a cold container isn't killed reloading it), and
-`isSessionInvalid` clears a continuation whose backing transcript has gone missing.
+to start a clean session. Before resuming, `maybeRotateContinuation` drops a continuation whose
+transcript is gone (so the turn starts fresh instead of failing with "No conversation found"),
+and may archive and drop an oversized/aged transcript (so a cold container isn't killed
+reloading it). `isSessionInvalid` clears a continuation whose resume still fails.
 
 ### Container Startup
 

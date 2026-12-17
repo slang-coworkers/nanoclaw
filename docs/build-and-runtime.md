@@ -37,16 +37,16 @@ Both are committed. CI and the Dockerfile run `--frozen-lockfile` variants — a
 
 ## Image build surface
 
-`container/Dockerfile` is a single-stage build on `node:22.23.4-slim`:
+`container/Dockerfile` is a single-stage build on `node:22.23.5-slim`:
 
 - **Pinned base** — tag and multi-arch digest, bumped together, at or above the minimum in `setup/lib/node-version.sh`.
-- **Pinned ARGs** — `BUN_VERSION`, `PNPM_VERSION`, `INSTALL_CJK_FONTS`. Bump deliberately in PRs. Global CLI versions (`@anthropic-ai/claude-code`, `agent-browser`, `vercel`) are pinned separately in `container/cli-tools.json`, not as ARGs.
+- **Pinned ARGs** — `BUN_VERSION`, `PNPM_VERSION`, `NPM_VERSION`, `INSTALL_CJK_FONTS`. Bump deliberately in PRs. Global CLI versions (`@anthropic-ai/claude-code`, `agent-browser`, `vercel`) are pinned separately in `container/cli-tools.json`, not as ARGs.
 - **CJK fonts** — `ARG INSTALL_CJK_FONTS=false`. `container/build.sh` reads `INSTALL_CJK_FONTS` from `.env` and passes it through. Default build saves ~200MB; opt in when the user works with Chinese/Japanese/Korean content.
 - **BuildKit cache mounts** — `/var/cache/apt`, `/var/lib/apt`, `/root/.bun/install/cache`, `/root/.cache/pnpm`. Rebuilds where `package.json`/`bun.lock` haven't changed are fast. Requires BuildKit (default on Docker 23+, Apple Container-compat).
 - **`tini` as init** — reaps Chromium zombies, forwards signals so in-flight `outbound.db` writes finalize on SIGTERM.
 - **`entrypoint.sh`** (extracted) — `exec bun run /app/src/index.ts` under tini. Readable and diffable.
 - **No compiled `/app/dist`** — Bun runs TS directly. The host mounts `container/agent-runner/src/` over `/app/src` at session start, read-only and shared by every group, so an edit there takes effect without rebuilding the image and reaches every group on its next container start. (A restart IS required — bun already has the old modules loaded.)
-- **Derived images follow the base, not automatically** — a group that ran `install_packages` is pinned to `nanoclaw-agent-v2-<slug>:<agent-group-id>`, built `FROM` the base at that moment and labelled `dev.nanoclaw.derived-from=<base id>`. A base rebuild leaves that pin and image in place, so the group keeps the previous agent-runner until the derived image is rebuilt. `pnpm run rebuild:derived-images` rebuilds every stale pinned image on the current base and re-points the tag without restarting anything (`-- --dry-run` reports FRESH/STALE/MISSING; `-- --force` rebuilds fresh ones too). Run it after every base rebuild on an install with derived images; `ncl groups restart --rebuild --id <id>` remains the one-group variant that also restarts.
+- **Derived images follow the base, not automatically** — a group that ran `install_packages` is pinned to `nanoclaw-agent-v2-<slug>:<agent-group-id>`, built `FROM` the base at that moment and labelled `dev.nanoclaw.derived-from=<base id>`. A base rebuild leaves that pin and image in place, so the group keeps the previous agent-runner until the derived image is rebuilt. `pnpm run rebuild:derived-images` rebuilds every stale or missing pinned image on the current base and re-points the tag without restarting anything (`-- --dry-run` reports FRESH/STALE/MISSING; `-- --force` rebuilds fresh ones too). Run it after every base rebuild on an install with derived images; `ncl groups restart --rebuild --id <id>` remains the one-group variant that also restarts. A pinned derived image that is missing altogether (an image prune, a disk cleanup) is rebuilt by the host itself: the group's next wake fails in `driver.prepare` with `image-unavailable`, the host queues a rebuild in the background, and the sweep's first wake after the build spawns from it. Repairs build one at a time and leave the group's pin as it is. A failed rebuild is tried again 15 minutes after the attempt started (`src/derived-image-repair.ts`).
 
 ## Session wake (two paths)
 
@@ -57,17 +57,18 @@ Both paths end with Bun running the same source file from `/app/src/index.ts`.
 
 ## CI shape
 
-`.github/workflows/ci.yml` installs both Node (with pnpm cache) and Bun, then runs in order:
+`.github/workflows/ci.yml` runs independent jobs side by side, so a failure in one does not stop the others:
 
-1. `pnpm install --frozen-lockfile` (host)
-2. `bun install --frozen-lockfile` in `container/agent-runner/` (container)
-3. `pnpm run format:check`
-4. `pnpm exec tsc --noEmit` (host typecheck)
-5. `pnpm exec tsc -p container/agent-runner/tsconfig.json --noEmit` (container typecheck)
-6. `pnpm exec vitest run` (host tests)
-7. `bun test` in `container/agent-runner/` (container tests)
+- **`checks`** installs host deps (`pnpm install --frozen-lockfile`) and container deps (`bun install --frozen-lockfile` in `container/agent-runner/`), then runs these checks. Each one runs even when an earlier one failed, so one run reports every problem:
+  1. `pnpm run format:check`
+  2. `pnpm exec tsc --noEmit` (host typecheck)
+  3. `pnpm exec tsc -p container/agent-runner/tsconfig.json --noEmit` (container typecheck)
+  4. `pnpm run lint` (ESLint over `src/`; rules set to `error` fail the run, warnings do not)
+- **`test`** runs the host tests (`pnpm exec vitest run`) in shards, on each supported Node version.
+- **`container-test`** runs `bun run test` in `container/agent-runner/` (`bun test --isolate`).
+- **`iron-front`** and **`skill-pins`** check the front proxy and the skill pin mirror.
 
-Any failure fails the PR.
+The `ci` and `gate` jobs pass only when every job above passed. Any failure fails the PR.
 
 ## Key invariants
 

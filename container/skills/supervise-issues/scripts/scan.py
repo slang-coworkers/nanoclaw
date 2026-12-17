@@ -28,9 +28,10 @@ INPUT (stdin), a JSON object:
   "state": { ...prior supervisor-state.json... },        # last tick; {} on first run
   "sessions": [                              # ncl sessions list --json -> .data
      {"id","thread_id","container_status","last_active","agent_group_id","group_folder"?,
-      "cost_status"?}                        # 'ok'|'warn'|'escalated'|'stopped'|'unknown';
-                                              # stamped by pull-universe.sh via `ncl cost-cap
-                                              # status --session <id>`. Absent/'unknown' means
+      "group_paused"?,                       # the agent group's `paused` flag (ncl groups list)
+      "cost_status"?}                        # 'stopped'|'ok' (or 'warn'|'escalated')|'unknown';
+                                              # stamped by pull-universe.sh from one `ncl
+                                              # cost-cap stopped` call. Absent/'unknown' means
                                               # no signal — NOT treated as cost_stopped.
   ],
   "chains": {                                # per gh-issue-<owner>/<repo>-<num> thread, what the agent fetched
@@ -38,6 +39,8 @@ INPUT (stdin), a JSON object:
         "repo": "shader-slang/slang", "issue": 11487,
         "sessions": ["sess-..."],                         # session ids on this thread
         "our_last_outbound": "2026-06-20T..Z"|null,       # newest outbound BY US on any of those sessions
+        "last_outbound_text": "..."|null,                 # its text
+        "last_outbound_session": "sess-..."|null,         # the session that wrote it
         "pr": {"number":1234,"state":"OPEN","isDraft":true,"fixes_issue":11487,"body_has_fixes":true}|null,
         "issue_open": true,
         "comments": [                                      # issue+PR comments/reviews, any order
@@ -46,7 +49,7 @@ INPUT (stdin), a JSON object:
         ],
         "our_last_push": "2026-06-20T..Z"|null,           # newest commit/push on the PR branch BY US
         "pending_ask_user": false,                        # an open ask_user_question for this thread?
-        "disposition": "active:human-debate"|...|null     # agent-supplied for no-PR chains (§1a), optional
+        "disposition": "active:human-debate"|...|null     # the tick's verdict (SKILL.md Step 3), optional
      }, ...
   }
 }
@@ -75,7 +78,7 @@ OUTPUT (stdout), a JSON object:
   # action = 'nudge' iff needs_nudge else 'none' (strict 1:1; no 'suppress').
   # non_nudge_reason = enum-like token on 'none' rows (human-owned:<disp> |
   #   pr-open | running | fresh-dispatch | awaiting-human | cost-stopped |
-  #   terminal), else null.
+  #   paused-group | terminal), else null.
   # state can be 'cost_stopped': a session on the chain hit its Tier-2 cost
   #   ceiling and is hard-blocked pending a human Continue/Stop decision (the
   #   dashboard's cost-approval card) — see any_session_cost_stopped. This
@@ -87,8 +90,11 @@ OUTPUT (stdout), a JSON object:
   #   reuses the same delta/lastState-transition tracking already computed for
   #   the board's 🆕/🔼/• tags, so it re-arms correctly across a
   #   resume-then-re-stop cycle with no extra bookkeeping.
+  "postmortems": [ {thread,repo,issue,pr,superseded_by} ],   # open or closed chains a PR
+  #   not ours superseded, with no postmortem.done yet (see superseded_by())
   "summary": {"in_flight","new","updated","same","awaiting_us","silent",
-              "needs_nudge","must_nudge","escalate","closed","cost_stopped"},
+              "needs_nudge","must_nudge","escalate","closed","cost_stopped",
+              "recent_failed_turns","first_recent_failure_at"},
   "state": { ...next supervisor-state.json (merged, snapshots refreshed)... }
 }
 
@@ -115,6 +121,9 @@ ESCALATE_S = 4 * 60 * 60
 NO_PROGRESS_ESCALATE_S = 24 * 60 * 60
 
 DEFAULT_BOT_LOGINS = ["nv-slang-bot[bot]", "nv-slang-bot"]
+# The superseded-PR postmortem fires only for work superseded at or after this time, so
+# chains superseded earlier never fire.
+POSTMORTEM_SINCE = "2026-12-15T00:00:00Z"
 
 
 def parse_ts(value):
@@ -337,6 +346,54 @@ HUMAN_OWNED_DISPOSITION = (
 # maintainer-driving / advisory) name a human owner and never expire.
 SELF_STOP_DISPOSITION = ("stood-down", "closed-by-us", "awaiting-pickup")
 
+# The notice the agent runner sends in place of an answer when a turn fails
+# (container/agent-runner/src/formatter.ts), matched in lower case.
+FAILED_TURN_NOTICE = "something went wrong and i couldn't answer"
+
+# A failed turn this recent counts toward summary.recent_failed_turns, the
+# fleet-outage signal the tick reports as one board line (SKILL.md).
+RECENT_FAILURE_S = 3600
+
+# The one disposition that ends a chain (reference.md: terminal -> _archived); a
+# failed turn from before we closed it does not reopen it.
+CLOSED_DISPOSITION = "closed-by-us"
+
+
+def last_turn_failed(chain):
+    """True iff our newest outbound on this chain is the runner's failed-turn notice.
+
+    The notice is the runner's own text for a turn that ended on an error (a 429
+    at model capacity, a provider outage), so unlike last_outbound_error_class,
+    which also matches a normal reply that mentions "503", it never fires on work
+    that succeeded. Consider a triager whose turn hit "Model capacity reached":
+    the user got "Sorry, something went wrong and I couldn't answer", the issue
+    got nothing, and the chain stays failed until a later turn of that session
+    answers and replaces the notice as the newest outbound.
+    """
+    return FAILED_TURN_NOTICE in (chain.get("last_outbound_text") or "").lower()
+
+
+def failed_turn_in_paused_group(chain, sessions_by_id):
+    """True iff our last turn failed in a session whose agent group is paused.
+
+    pull-universe.sh names the session that wrote the newest outbound
+    (`last_outbound_session`) and stamps each session with its group's `paused`
+    flag (`group_paused`). The host starts no container for a paused group, so a
+    nudge cannot retry the turn; the retry waits on whoever unpauses the group.
+    Consider an approver group its owner paused after one of its turns failed:
+    the notice stays that chain's newest outbound for weeks, and once the group
+    is unpaused this returns False and the failed turn is nudged as usual. A
+    session without the stamp counts as not paused, so a missing signal still
+    nudges.
+    """
+    session = sessions_by_id.get(chain.get("last_outbound_session")) or {}
+    return last_turn_failed(chain) and session.get("group_paused") is True
+
+
+def failed_turn_to_retry(chain, sessions_by_id):
+    """True iff our last turn failed and a nudge can wake its session to retry it."""
+    return last_turn_failed(chain) and not failed_turn_in_paused_group(chain, sessions_by_id)
+
 
 def disposition_expired(chain, last_by_us):
     """True iff the chain's disposition is a self-stop park that our own later
@@ -426,15 +483,16 @@ def acted_and_quiet(marker_ts, newest_material_ts):
     marker.
 
     `newest_material_ts` is the max observation time of the events a human could be
-    waiting on: a fresh non-bot comment/review, a coarse PR-state transition, or a
-    cost-cap episode (see run()). It is a DURABLE, level comparison against the marker
+    waiting on: a fresh non-bot comment/review, a coarse PR-state transition, a
+    cost-cap episode, or a failed turn of ours after the marker (see run()). It is
+    a DURABLE, level comparison against the marker
     — not an edge comparison to the previous tick — so a re-arm survives ticks on
     which the LLM took no action (the round-3 permanent-suppression bug). It
     deliberately excludes the classified `state` and last_activity_by_us: both are
     functions of our own clock (a nudge advances our_last_outbound, and `state` is
     derived from silent_age), so keying re-arm on either lets a sent nudge re-trigger
-    itself with no external change — the self-rearm bug. None of the three material
-    events is advanced by our own action, so a marker set after them stays quiet."""
+    itself with no external change — the self-rearm bug. None of the material events
+    is advanced by a nudge that lands, so a marker set after them stays quiet."""
     if marker_ts is None:
         return False
     return newest_material_ts is None or newest_material_ts <= marker_ts
@@ -482,6 +540,8 @@ def compute_non_nudge_reason(chain, sessions_by_id, ball, state, needs_nudge):
 
     Tokens:
       cost-stopped        a session hit its cost ceiling; awaiting human decision
+      paused-group        our last turn failed in a paused agent group; its
+                          unpause re-arms the failed-turn nudge
       human-owned:<disp>  human-owned disposition genuinely owns the next step
       read-only-role      chain held only by a read-only role (approver); verdict
                           is a ledger decision, not a GitHub post — nothing to nudge
@@ -496,6 +556,9 @@ def compute_non_nudge_reason(chain, sessions_by_id, ball, state, needs_nudge):
     if state == "cost_stopped":
         return "cost-stopped"
     disp = (chain.get("disposition") or "").lower()
+    # Same order as classify(): closed-by-us holds a failed turn, paused or not.
+    if CLOSED_DISPOSITION not in disp and failed_turn_in_paused_group(chain, sessions_by_id):
+        return "paused-group"
     for tok in HUMAN_OWNED_DISPOSITION:
         if tok in disp:
             return f"human-owned:{tok}"
@@ -553,6 +616,21 @@ def classify(now, chain, sessions_by_id, bot_logins):
     # does a self-stop disposition our later activity expired (run() strips it
     # first; see disposition_expired).
     disp = (chain.get("disposition") or "").lower()
+
+    # failed turn — our newest outbound is the runner's failed-turn notice, so the
+    # last thing a session of ours tried did not happen. That is ours to retry
+    # whatever a prior tick recorded: a park written because of the failure
+    # ("advisory:operator-decision — provider failure") would otherwise hold the
+    # chain until a human acts, and the nudge itself is the capacity probe.
+    # Checked before the human-owned park for that reason; closed-by-us still wins
+    # (a later failed turn has already expired it in run()). The run() cooldown
+    # re-arms the nudge when the nudged turn fails again, at most once per gate run.
+    # A failed turn in a paused group is not retried: the chain is classified by
+    # the rules below until the group is unpaused.
+    if failed_turn_to_retry(chain, sessions_by_id) and CLOSED_DISPOSITION not in disp:
+        return ("awaiting_us", ball, last_by_us, True,
+                "our last turn failed (couldn't answer); wake the session to retry")
+
     if any(tok in disp for tok in HUMAN_OWNED_DISPOSITION):
         return ("awaiting_human", ball, last_by_us, False, "")
 
@@ -649,6 +727,39 @@ def mis_threaded(chain):
     return fixes is not None and fixes != chain.get("issue")
 
 
+def snapshot(state, key):
+    """The dict stored under `key` in a supervisor state, or {} when it is absent or not a
+    dict. The state also holds free-form entries, such as a string note under a key
+    `gh-issue-<owner>/<repo>-<num>_note`."""
+    value = state.get(key) if isinstance(state, dict) else None
+    return value if isinstance(value, dict) else {}
+
+
+def superseded_by(chain):
+    """The number of the PR that superseded our work on the chain, or None.
+
+    Our work is superseded when a PR that is not ours closes the issue (merged), or names it
+    while our PR closed unmerged (open or merged), at or after POSTMORTEM_SINCE. Consider an
+    issue where our PR on fix/issue-7 closes unmerged and a maintainer's PR "Fixes #7"
+    merges: that maintainer PR is returned. Our own merged PR is never superseded.
+    `linked_prs` comes from pull-universe.sh, fresh each pull."""
+    prs = [p for p in chain.get("linked_prs") or [] if isinstance(p, dict)]
+    if any(p.get("ours") and p.get("state") == "MERGED" for p in prs):
+        return None
+    if chain.get("issue_open") is False:
+        theirs = [p for p in prs if not p.get("ours") and p.get("closes") and p.get("state") == "MERGED"]
+        when = parse_ts(chain.get("issue_closed_at"))
+    else:
+        theirs = [p for p in prs if not p.get("ours") and p.get("closes")
+                  and p.get("state") in ("OPEN", "MERGED")]
+        closed = [t for p in prs if p.get("ours") and p.get("state") == "CLOSED"
+                  and (t := parse_ts(p.get("closedAt"))) is not None]
+        when = max(closed, default=None)
+    if not theirs or when is None or when < parse_ts(POSTMORTEM_SINCE):
+        return None
+    return min(theirs, key=lambda p: (p.get("state") != "MERGED", -int(p.get("number") or 0)))["number"]
+
+
 def run(payload):
     now = parse_ts(payload.get("now"))
     if now is None:
@@ -666,11 +777,14 @@ def run(payload):
     # `--thread-prefix` is silently ignored by ncl — see SKILL.md note).
     live_keys = set(chains.keys())
     archived = prior_state.get("_archived", {}) if isinstance(prior_state, dict) else {}
-    journaled_keys = {k for k in prior_state if k.startswith("gh-issue-")}
+    journaled_keys = {k for k in prior_state if k.startswith("gh-issue-") and snapshot(prior_state, k)}
     archived_keys = {k for k in archived if k.startswith("gh-issue-")}
     new_keys = live_keys - journaled_keys - archived_keys
 
     rows = []
+    # Chains, open or closed, whose work a PR that is not ours superseded and that have no
+    # recorded postmortem yet (SKILL.md Step 7).
+    postmortems = []
     next_state = dict(prior_state)  # shallow copy; we refresh per-chain snapshots
     counts = {
         "in_flight": 0, "new": 0, "updated": 0, "same": 0,
@@ -690,10 +804,21 @@ def run(payload):
         # (see the action-cooldown block below). Surfaced so the board can show
         # "already-nudged, unchanged" chains distinctly from never-actionable ones.
         "nudge_cooldown": 0,
+        # recent_failed_turns = chains whose newest outbound is the failed-turn
+        # notice and is under RECENT_FAILURE_S old; first_recent_failure_at is
+        # the oldest of those. Many at once means one cause (a model or
+        # provider outage), not many stuck chains.
+        "recent_failed_turns": 0,
+        "first_recent_failure_at": None,
     }
 
     for thread in sorted(live_keys):
         chain = chains[thread]
+        theirs = superseded_by(chain)
+        if theirs is not None and not (snapshot(snapshot(prior_state, thread), "postmortem").get("done")
+                                       or snapshot(snapshot(archived, thread), "postmortem").get("done")):
+            postmortems.append({"thread": thread, "repo": chain.get("repo"), "issue": chain.get("issue"),
+                                "pr": (chain.get("pr") or {}).get("number"), "superseded_by": theirs})
 
         # We only supervise OPEN issues. A chain whose issue is CLOSED
         # (pull-universe emits it as a minimal stub with issue_open:false) is
@@ -706,8 +831,8 @@ def run(payload):
             archived_map = next_state.get("_archived")
             if not isinstance(archived_map, dict):
                 archived_map = dict(archived) if isinstance(archived, dict) else {}
-            if thread not in archived_map:
-                prior_snap = prior_state.get(thread, {}) if isinstance(prior_state, dict) else {}
+            prior_snap = snapshot(prior_state, thread)
+            if not isinstance(archived_map.get(thread), dict):
                 archived_map[thread] = {
                     "issue": chain.get("issue"),
                     "repo": chain.get("repo"),
@@ -715,12 +840,15 @@ def run(payload):
                     "archivedAt": now.isoformat().replace("+00:00", "Z"),
                     "githubArtifactUrl": prior_snap.get("githubArtifactUrl"),
                 }
+            # A postmortem recorded on the chain's entry stays with the archived chain.
+            if prior_snap.get("postmortem"):
+                archived_map[thread]["postmortem"] = prior_snap["postmortem"]
             next_state["_archived"] = archived_map
             next_state.pop(thread, None)  # drop the live top-level snapshot
             counts["closed"] += 1
             continue
 
-        prior = prior_state.get(thread, {}) if isinstance(prior_state, dict) else {}
+        prior = snapshot(prior_state, thread)
 
         # Disposition stamp: carry the prior `dispositionAt` in only while the text
         # is unchanged; a new/changed/legacy disposition is stamped at this tick
@@ -799,12 +927,13 @@ def run(payload):
         # `snap = dict(prior)` below carries them forward untouched.
         #
         # We suppress only while the newest EXTERNAL, human-observable event on the
-        # chain is not newer than the marker. Three such events, each recorded with a
+        # chain is not newer than the marker. Four such events, each recorded with a
         # DURABLE observation timestamp (carried forward in the snapshot, so a re-arm
         # survives ticks the LLM skipped — the round-3 permanent-suppression fix):
         #   * a fresh non-bot comment/review        (newest_inbound_ts, from the payload)
         #   * a coarse PR-state transition           (pr_state_changed_at)
         #   * a cost-cap episode (stop/resume)       (cost_stopped_at)
+        #   * a failed turn after our nudge          (failed_turn_at, see below)
         # None is advanced by our own nudge (unlike last_activity_by_us / the
         # silent_age-derived `state`), so a sent nudge cannot re-arm itself. A genuine
         # ball-flip arrives WITH a new comment, so it re-arms via newest_inbound. A
@@ -828,9 +957,15 @@ def run(payload):
         if state == "cost_stopped":
             cost_stopped_at = now_iso
 
+        # A failed turn newer than our nudge means the nudge did not land (the woken
+        # turn failed too), so it re-arms like an external event. A nudge that lands
+        # produces a normal outbound, never the notice, so this cannot self-rearm.
+        failed_turn_at = (parse_ts(chain.get("our_last_outbound"))
+                          if failed_turn_to_retry(chain, sessions_by_id) else None)
+
         newest_material_ts = max(
             (t for t in (newest_inbound_ts, parse_ts(pr_state_changed_at),
-                         parse_ts(cost_stopped_at)) if t is not None),
+                         parse_ts(cost_stopped_at), failed_turn_at) if t is not None),
             default=None,
         )
 
@@ -900,6 +1035,8 @@ def run(payload):
         # Refresh the durable snapshot — preserve prior bookkeeping fields
         # (nudgedAt, postmortem, etc.) the LLM/other steps maintain.
         snap = dict(prior)
+        # lastState only feeds the next delta. A tick's verdict reaches scan.py as
+        # `disposition`; lastState is never read as one, so it is always overwritten.
         snap["lastState"] = state
         snap["lastActivityAt"] = last_by_us
         snap["lastPrState"] = (chain.get("pr") or {}).get("state")
@@ -938,12 +1075,19 @@ def run(payload):
             counts["nudge_cooldown"] += 1
         if escalate:
             counts["escalate"] += 1
+        failed_at = parse_ts(chain.get("our_last_outbound")) if last_turn_failed(chain) else None
+        if failed_at is not None and (now - failed_at).total_seconds() < RECENT_FAILURE_S:
+            counts["recent_failed_turns"] += 1
+            first = parse_ts(counts["first_recent_failure_at"])
+            if first is None or failed_at < first:
+                counts["first_recent_failure_at"] = chain.get("our_last_outbound")
 
     # Sort: 🆕 new + 🔼 updated first, then awaiting_us / silent, then same.
     order = {"new": 0, "updated": 1, "same": 2}
     rows.sort(key=lambda r: (order.get(r["delta"], 3), 0 if r["needs_nudge"] else 1, str(r["thread"])))
 
-    return {"now": payload.get("now"), "rows": rows, "summary": counts, "state": next_state}
+    return {"now": payload.get("now"), "rows": rows, "postmortems": postmortems, "summary": counts,
+            "state": next_state}
 
 
 def main():

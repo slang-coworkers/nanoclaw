@@ -131,8 +131,33 @@ describe('composed-document byte parity', () => {
       // Moved a tenth time when base-common gained the `invariants/gpu.md`
       // fragment (the standing GPU fact; the live measurement arrives as the
       // runner's `Environment:` system-prompt line).
-      'base-common': '42da875582235947',
-      'base-common.persona': '5fbde05b0437b53b',
+      //
+      // Moved an eleventh time when the Recall rule left `workspace.md` for its
+      // own `context/recall.md`, so the flat `main` type can list it too. The
+      // fragment is authored at `##`, so typed composition re-levels it to
+      // `### Recall rule`, a sibling of `### Workspace` (it was `####`, nested
+      // under Workspace). That heading is the only line that changed here.
+      //
+      // Moved a twelfth time when the resident `/onecli-gateway` instruction gained
+      // its GitHub partial-coverage paragraph (two lines in every composed doc).
+      //
+      // Moved a thirteenth time when Report formats gained the `PR stack` rule and
+      // the `[Triage handoff]` brief its `Size` field.
+      //
+      // Moved a fourteenth time when the Decision table split its post-round-2 row:
+      // a finding against the approach does not ship at the round cap.
+      //
+      // Moved a fifteenth time when chain-reporting's GitHub section gained the
+      // rule for a status comment on a PR that another person's PR superseded.
+      //
+      // Moved a sixteenth time when the review rounds became four with an early stop
+      // (an open bug or gap at the cap goes to a maintainer), the Verdict vocabulary
+      // defined each verdict, and the PR description deferred to the repository's rules.
+      //
+      // Moved a seventeenth time when the Recall rule read the wiki index as a catalog
+      // of concept groups.
+      'base-common': '34a53d4b48433c14',
+      'base-common.persona': 'fa74119cd07b7e52',
       // `main`/`main.persona` are absent by design, not omission: their bytes depend
       // on sibling-branch skills under CI's composed-state merge (header). The
       // standalone values the content phase produced — a107cc5eae0f5a3b and
@@ -140,8 +165,8 @@ describe('composed-document byte parity', () => {
       // the emitted `Connecting external accounts` section — are
       // preserved as the goldens on disk and asserted by `anchor-retarget.test.ts`,
       // which compares golden to golden and so holds in both states.
-      default: 'e92237bc9e1a2177',
-      'default.persona': 'a9ebdeb27db2dc58',
+      default: 'd6099d49482f6197',
+      'default.persona': 'a1f482fec537f1dc',
     };
 
     const actual: Record<string, string> = {};

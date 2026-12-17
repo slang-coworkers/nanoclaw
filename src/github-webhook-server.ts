@@ -9,9 +9,6 @@ import crypto from 'crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'http';
 
 import {
-  APPROVER_CI_GATE,
-  CI_GATE_REQUIRED_SUITE,
-  CI_GATE_REQUIRED_CHECK_RUN,
   GITHUB_WEBHOOK_BOT_MENTION,
   GITHUB_WEBHOOK_OWNER_ALLOWLIST,
   GITHUB_WEBHOOK_OWNER_DENYLIST,
@@ -21,12 +18,17 @@ import {
   INSTANCE_SLUG,
   INTERNAL_REGISTER_SECRET,
   ISSUE_BOT_OK_LABEL,
+  ISSUE_FIX_REQUEST_LABEL,
+  REVIEW_REPOS,
   ROUTE_ISSUES_TO,
 } from './config.js';
 import { getDb } from './db/connection.js';
 import { issueSessionExists } from './db/sessions.js';
 import { acceptWebhookDelivery, completeWebhookDelivery, failWebhookDelivery } from './db/webhook-inbox.js';
 import { readEnvFile } from './env.js';
+import { mentionsHandle, requestsFix } from './github-mention.js';
+import { scheduleGitHubObservation } from './modules/input-gate/index.js';
+import { privilegeForGitHubSender } from './modules/session-privilege/index.js';
 import { log } from './log.js';
 import {
   TRUST_SIGNATURE_HEADER,
@@ -35,15 +37,13 @@ import {
   verifyTrustedSignature,
 } from './modules/pr-mapping/register-client.js';
 import { handleRegisterPr } from './modules/pr-mapping/register-endpoint.js';
-import { requiredCheckRunGreen } from './modules/pending-reviewable/ci-check.js';
-import { deleteParked, findParkedByHead } from './modules/pending-reviewable/store.js';
 import { prMappingExists } from './modules/pr-mapping/store.js';
 import {
+  deliverGitHubFixRequested,
   deliverGitHubIssueOpened,
   deliverGitHubMention,
   deliverGitHubPrEvent,
   deliverGitHubPrReviewable,
-  releaseParkedReviewable,
 } from './webhook-github.js';
 
 const MAX_BODY_SIZE = 512 * 1024; // 512 KB
@@ -78,6 +78,13 @@ const BOT_LOGINS = new Set(['nv-slang-bot[bot]', 'nv-slang-bot']);
 function isBotLogin(login: string): boolean {
   return BOT_LOGINS.has(login);
 }
+
+/**
+ * Comment author associations that may ask the bot for a fix: the repo's owner,
+ * members of its organization, and collaborators. GitHub sets
+ * `author_association` on every comment, so the check needs no API call.
+ */
+const FIX_REQUEST_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 function loginOf(obj: unknown): string {
   const user = (obj as Record<string, unknown> | undefined)?.user as Record<string, unknown> | undefined;
@@ -252,8 +259,26 @@ export interface GitHubDeliveryInput {
  * (src/webhook-inbox-drain.ts) both call this, so a replayed delivery is
  * routed exactly like a fresh one. Throws propagate to the caller, which
  * records the failure for retry.
+ *
+ * The input gate observes each routed delivery in shadow mode (decide and
+ * log, block nothing). It is scheduled after routing returns and never awaited
+ * here, so turning it on cannot change, delay or stop any delivery.
  */
 export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise<WebhookResult> {
+  const result = await routeGitHubDelivery(input);
+  const outcome = result.body.outcome;
+  scheduleGitHubObservation({
+    eventType: input.eventType,
+    rawBody: input.rawBody,
+    deliveryId: input.deliveryId,
+    botMention: GITHUB_WEBHOOK_BOT_MENTION,
+    selfLogins: BOT_LOGINS,
+    currentOutcome: typeof outcome === 'string' ? outcome : null,
+  });
+  return result;
+}
+
+async function routeGitHubDelivery(input: GitHubDeliveryInput): Promise<WebhookResult> {
   const { eventType, rawBody, deliveryId, isPeerForward } = input;
   let payload: Record<string, unknown>;
   try {
@@ -264,6 +289,12 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
 
   const repository = payload.repository as Record<string, unknown> | undefined;
   const repoFullName = typeof repository?.full_name === 'string' ? repository.full_name : '';
+
+  // The privilege the sender's session needs (src/modules/session-privilege). Only
+  // events that carry a person's words pass it on: an issue, a ready PR, a review
+  // and a mention. State events (merged, closed, CI failed, a thread resolved) follow
+  // the session that owns the PR, so a merge does not wake a second session.
+  const privilege = privilegeForGitHubSender(payload);
 
   // Owner filter (both trust paths): a delivery for a repo owner this
   // install does not serve is acknowledged and dropped here, before any
@@ -287,6 +318,36 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
         ? String((payload.label as Record<string, unknown>).name).toLowerCase()
         : '';
     const botOkLabeled = payload.action === 'labeled' && labeledName === ISSUE_BOT_OK_LABEL;
+    // The fix label is a maintainer's request that a fixer open a PR for the
+    // issue (src/modules/agent-to-agent/fix-request-gate.ts). Adding a label
+    // needs triage access to the repo, so the label itself shows who may ask;
+    // the bot's own label is never a request.
+    if (payload.action === 'labeled' && labeledName === ISSUE_FIX_REQUEST_LABEL) {
+      const sender = (payload.sender as Record<string, unknown> | undefined)?.login;
+      const requestedBy = typeof sender === 'string' ? sender : '';
+      if (!requestedBy || isBotLogin(requestedBy)) {
+        return { status: 200, body: { ok: true, skipped: true, reason: 'fix label not added by a person' } };
+      }
+      const issue = payload.issue as Record<string, unknown> | undefined;
+      const issueNumber = typeof issue?.number === 'number' ? issue.number : 0;
+      if (!repoFullName || !issueNumber || !deliveryId) {
+        log.warn('github-webhook: malformed fix-label payload', { repo: repoFullName, issueNumber, deliveryId });
+        return { status: 400, body: { error: 'malformed payload' } };
+      }
+      const outcome = await deliverGitHubFixRequested({
+        repo: repoFullName,
+        issueNumber,
+        issueUrl: typeof issue?.html_url === 'string' ? issue.html_url : '',
+        title: typeof issue?.title === 'string' ? issue.title : '',
+        author: loginOf(issue),
+        requestedBy,
+        rawBody,
+        eventType: String(eventType),
+        deliveryId,
+        privilege,
+      });
+      return { status: 200, body: { ok: true, outcome } };
+    }
     if (payload.action !== 'opened' && !botOkLabeled) {
       return { status: 200, body: { ok: true, skipped: true, reason: 'issues action not opened' } };
     }
@@ -319,6 +380,7 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
       eventType: String(eventType),
       deliveryId: deliveryId,
       botOkLabeled,
+      privilege,
     });
     return { status: 200, body: { ok: true, outcome } };
   }
@@ -336,7 +398,7 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
     //   • ready_for_review       — draft → ready
     //   • opened      && !draft  — opened directly non-draft
     //   • synchronize && !draft  — new commits pushed to a ready PR
-    // No sender filter: all sources (human or bot) are treated the same.
+    // PRs the bot authored are skipped: their fix chain reviews them.
     const reviewablePr = payload.pull_request as Record<string, unknown> | undefined;
     const isDraft = reviewablePr?.draft === true;
     const isReviewable =
@@ -353,18 +415,41 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
         });
         return { status: 400, body: { error: 'malformed payload' } };
       }
+      const reviewableAuthor = loginOf(reviewablePr);
+      if (isBotLogin(reviewableAuthor)) {
+        log.info('github-webhook: skipped reviewable PR authored by the bot', {
+          repo: repoFullName,
+          pr: reviewablePrNumber,
+          author: reviewableAuthor,
+        });
+        return { status: 200, body: { ok: true, skipped: true, reason: 'bot-authored PR' } };
+      }
+      if (!REVIEW_REPOS.includes('*') && !REVIEW_REPOS.includes(repoFullName.toLowerCase())) {
+        log.info('github-webhook: skipped reviewable PR outside REVIEW_REPOS', {
+          repo: repoFullName,
+          pr: reviewablePrNumber,
+        });
+        return { status: 200, body: { ok: true, skipped: true, reason: 'repo not reviewed' } };
+      }
       const reviewableHead = (reviewablePr?.head as Record<string, unknown> | undefined) ?? {};
+      // The PR's updated_at orders this event for the quiet-period park. A
+      // redelivery keeps the original payload, so this is the event's own time
+      // even when it arrives hours late. Normalized so stored keys compare as
+      // strings.
+      const updatedAtMs = Date.parse(String(reviewablePr?.updated_at ?? ''));
       const outcome = await deliverGitHubPrReviewable({
         repo: repoFullName,
         prNumber: reviewablePrNumber,
         prUrl: typeof reviewablePr?.html_url === 'string' ? reviewablePr.html_url : '',
         title: typeof reviewablePr?.title === 'string' ? reviewablePr.title : '',
-        author: loginOf(reviewablePr),
+        author: reviewableAuthor,
         reason: String(payload.action),
         rawBody,
         eventType: String(eventType),
         deliveryId: deliveryId,
         headSha: typeof reviewableHead.sha === 'string' ? reviewableHead.sha : '',
+        prUpdatedAt: Number.isNaN(updatedAtMs) ? '' : new Date(updatedAtMs).toISOString(),
+        privilege,
       });
       return { status: 200, body: { ok: true, outcome } };
     }
@@ -455,10 +540,11 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
       // A review whose body @-mentions the bot is first contact even on a PR
       // with no mapping yet — let deliverGitHubPrEvent fall back to the
       // orchestrator instead of dropping.
-      mentionsBot: reviewBody.toLowerCase().includes(GITHUB_WEBHOOK_BOT_MENTION.toLowerCase()),
+      mentionsBot: mentionsHandle(reviewBody, GITHUB_WEBHOOK_BOT_MENTION),
       rawBody,
       eventType: String(eventType),
       deliveryId: deliveryId,
+      privilege,
     });
     return { status: 200, body: { ok: true, outcome } };
   }
@@ -506,12 +592,8 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
     return { status: 200, body: { ok: true, outcome } };
   }
 
-  // check_suite — CI run completed. Two live paths (the App IS subscribed and
-  // the Checks permission IS granted in prod — the failure path below has been
-  // delivering for a while):
-  //   • failure / timed_out → route `github.ci_failed` to the owning fixer.
-  //   • success (+ APPROVER_CI_GATE) → RELEASE a reviewable PR parked pending
-  //     CI, if this suite is the required build suite for the parked head.
+  // check_suite — CI run completed. A failure or timeout routes
+  // `github.ci_failed` to the owning fixer; other conclusions are skipped.
   if (eventType === 'check_suite') {
     if (payload.action !== 'completed') {
       return { status: 200, body: { ok: true, skipped: true, reason: 'check_suite action not completed' } };
@@ -519,59 +601,6 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
     const suite = payload.check_suite as Record<string, unknown> | undefined;
     const conclusion = typeof suite?.conclusion === 'string' ? suite.conclusion.toLowerCase() : '';
     const headSha = typeof suite?.head_sha === 'string' ? suite.head_sha : '';
-
-    // --- CI-green release: the approver CI gate's release trigger ----------
-    if (conclusion === 'success' && APPROVER_CI_GATE && repoFullName && headSha) {
-      // Guard the documented false-safe: a trivial suite (CLA/lint/CodeRabbit)
-      // can go green while the real build never dispatched. Only the required
-      // build suite releases. Match on the suite's App slug or name substring;
-      // when CI_GATE_REQUIRED_SUITE is unset, any success releases (loosest).
-      const app = (suite?.app as Record<string, unknown> | undefined) ?? {};
-      const appSlug = String(app.slug ?? '').toLowerCase();
-      const appName = String(app.name ?? '').toLowerCase();
-      const req_ = CI_GATE_REQUIRED_SUITE;
-      const suiteMatches = !req_ || appSlug === req_ || appName.includes(req_);
-      if (!suiteMatches) {
-        return {
-          status: 200,
-          body: {
-            ok: true,
-            skipped: true,
-            reason: `check_suite success but not required suite (${appSlug || appName || 'unknown'})`,
-          },
-        };
-      }
-      const parked = await findParkedByHead(getDb(), repoFullName, headSha);
-      if (!parked) {
-        return {
-          status: 200,
-          body: { ok: true, skipped: true, reason: 'check_suite success but no PR parked at this head' },
-        };
-      }
-      // Precise gate: if this repo has a required check-RUN configured, the
-      // suite going green isn't enough — query gh for that specific run (e.g.
-      // slang's `check-ci` build roll-up) and only release if it's green. Any
-      // github-actions suite finishing fires this handler; we keep the parked
-      // row and wait for the one where the named run is actually done. Repos
-      // not in the map fall through on the suite-slug gate above.
-      const requiredRun = CI_GATE_REQUIRED_CHECK_RUN[repoFullName];
-      if (requiredRun) {
-        const green = await requiredCheckRunGreen(repoFullName, headSha, requiredRun);
-        if (!green) {
-          return {
-            status: 200,
-            body: {
-              ok: true,
-              skipped: true,
-              reason: `check_suite success but required check-run ${requiredRun} not green yet`,
-            },
-          };
-        }
-      }
-      const outcome = await releaseParkedReviewable(parked.rawEventJson);
-      await deleteParked(getDb(), repoFullName, parked.prNumber);
-      return { status: 200, body: { ok: true, outcome, released: { pr: parked.prNumber, head: headSha } } };
-    }
 
     if (conclusion !== 'failure' && conclusion !== 'timed_out') {
       return {
@@ -640,7 +669,7 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
 
   // Does this comment address the bot directly? Computed once and reused
   // by both the mention gate and the 👀-reaction decision below.
-  const mentionsBot = commentBody.toLowerCase().includes(GITHUB_WEBHOOK_BOT_MENTION.toLowerCase());
+  const mentionsBot = mentionsHandle(commentBody, GITHUB_WEBHOOK_BOT_MENTION);
 
   // Mention gate, with three ownership-based exemptions. The default is to
   // drop a comment that doesn't @-mention the bot (otherwise we'd react to
@@ -697,20 +726,28 @@ export async function processGitHubDelivery(input: GitHubDeliveryInput): Promise
     return { status: 400, body: { error: 'malformed payload' } };
   }
 
+  // A maintainer's `@<bot> fix` on an issue is a fix request. Anyone may write
+  // the words; only the owner, an org member or a collaborator makes a request.
+  const commenter = loginOf(comment);
+  const association = typeof comment?.author_association === 'string' ? comment.author_association : '';
+  const fixRequestedBy =
+    !isPr && FIX_REQUEST_ASSOCIATIONS.has(association) && requestsFix(commentBody, GITHUB_WEBHOOK_BOT_MENTION)
+      ? commenter
+      : undefined;
+
   const outcome = await deliverGitHubMention({
     repo: repoFullName,
     issueNumber,
     commentId,
     commentUrl: typeof comment?.html_url === 'string' ? comment.html_url : '',
-    commenter:
-      typeof (comment?.user as Record<string, unknown> | undefined)?.login === 'string'
-        ? String((comment!.user as Record<string, unknown>).login)
-        : '',
+    commenter,
     body: commentBody,
     isPr,
     rawBody,
     eventType: String(eventType),
     deliveryId: deliveryId,
+    privilege,
+    fixRequestedBy,
   });
 
   // 👀 ack — only on comments the bot is actually going to work on, i.e.

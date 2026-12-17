@@ -1005,15 +1005,21 @@ def render_markdown(doc):
     return "".join(ln + "\n" for ln in lines)
 
 
+REPORT_MODE = 0o644
+
+
 def write_atomic(path, text):
     """Temp file, fsync, rename. The dashboard and the metrics collector read these
     files on their own schedule; a half-written file would parse as corrupt exactly
-    when it is read."""
+    when it is read. The collector runs as another user (telegraf on prod), and
+    mkstemp creates the file with mode 0600, so we set REPORT_MODE before the
+    rename makes the file visible."""
     d = os.path.dirname(os.path.abspath(path))
     os.makedirs(d, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=d, prefix=".practices-check.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            os.fchmod(fh.fileno(), REPORT_MODE)
             fh.write(text)
             fh.flush()
             os.fsync(fh.fileno())

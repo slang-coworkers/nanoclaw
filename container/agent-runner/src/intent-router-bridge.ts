@@ -17,7 +17,16 @@ import { spawn } from 'child_process';
 import { existsSync } from 'fs';
 
 const HOOK_PATH = '/app/hooks/intent-router.sh';
-const TIMEOUT_MS = 4000;
+/**
+ * How long the hook may run before the prompt goes on unrouted: 8 s for every
+ * provider, the same timeout the host gives the script as a Claude Code
+ * UserPromptSubmit hook for the first prompt (src/container-runner.ts). The
+ * script's own HTTP limits (5 s for Haiku, 7.5 s through the gateway) fit
+ * inside it, so a slow answer still routes and the script exits on its own.
+ * A shorter budget for Claude (it was 4 s) killed the script while its 5 s
+ * Haiku call was still waiting: lego measured Haiku at up to 3.9 s.
+ */
+export const HOOK_TIMEOUT_MS = 8000;
 
 function log(msg: string): void {
   console.error(`[intent-router-bridge] ${msg}`);
@@ -50,11 +59,12 @@ function runHook(prompt: string): Promise<string> {
     });
     let stdout = '';
     let stderr = '';
+    const timeoutMs = HOOK_TIMEOUT_MS;
     let timer: NodeJS.Timeout | null = setTimeout(() => {
       timer = null;
       child.kill('SIGTERM');
-      reject(new Error(`hook timed out after ${TIMEOUT_MS}ms`));
-    }, TIMEOUT_MS);
+      reject(new Error(`hook timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
 
     child.stdout.on('data', (b) => {
       stdout += b.toString();

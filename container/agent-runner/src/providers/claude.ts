@@ -4,7 +4,8 @@ import path from 'path';
 
 import { query as sdkQuery, type HookCallback, type PreCompactHookInput } from '@anthropic-ai/claude-agent-sdk';
 
-import { clearContainerToolInFlight, setContainerToolInFlight } from '../db/container-state.js';
+import { detectIssueClose, issueCloseRefusal } from '../issue-close.js';
+import { clearContainerToolInFlight, declaredToolTimeoutMs, setContainerToolInFlight } from '../db/container-state.js';
 import { BUILTIN_MCP_SERVER, isMcpToolAllowed, parseMcpPolicy, type McpPolicy } from '../mcp-policy.js';
 import type { MemorySessionHookRegistration } from '../memory/session-hook.js';
 import { resolveEnvInherit } from './codex-app-server.js';
@@ -29,10 +30,23 @@ import {
 import {
   archiveClaudeTranscript,
   claudeConfigDirectory,
+  findClaudeTranscript,
   readRestoredModelUsage,
   rotateClaudeContinuation,
 } from './claude-history.js';
 import { cleanCount } from '../claude-usage.js';
+import {
+  clearRefusalRecovery,
+  HISTORY_REFUSED_NOTICE,
+  isResumeRejectedText,
+  isSafeguardRefusalText,
+  loadRefusalRecovery,
+  planRefusalResume,
+  RESUME_REJECTED_NOTICE,
+  SAFEGUARD_REFUSAL_NOTICE,
+  saveRefusalRecovery,
+  type PendingRefusalRecovery,
+} from './claude-refusal.js';
 import { registerProvider } from './provider-registry.js';
 import type {
   AgentProvider,
@@ -568,6 +582,11 @@ interface SDKUserMessage {
   message: { role: 'user'; content: string };
   parent_tool_use_id: null;
   session_id: string;
+  /**
+   * Client uuid. Claude Code stores it as the transcript entry's uuid and
+   * reports it as `refused_user_message_uuid`, so a refused turn can be
+   * found in the transcript and rewound (#4625).
+   */
   uuid: ReturnType<typeof randomUUID>;
 }
 
@@ -582,6 +601,10 @@ export class MessageStream {
   private unconsumed: string[] = [];
 
   push(text: string): void {
+    // A closed stream never reaches the SDK. Throwing keeps the caller from
+    // acking a message nobody will answer (the follow-up poller leaves it
+    // claimed, and the host sweep releases it to the next query).
+    if (this.done) throw new Error('Query input is closed');
     const uuid = randomUUID();
     this.unconsumed.push(uuid);
     this.queue.push({
@@ -615,6 +638,10 @@ export class MessageStream {
     this.waiting?.();
   }
 
+  get closed(): boolean {
+    return this.done;
+  }
+
   async *[Symbol.asyncIterator](): AsyncGenerator<SDKUserMessage> {
     while (true) {
       while (this.queue.length > 0) {
@@ -627,39 +654,6 @@ export class MessageStream {
       this.waiting = null;
     }
   }
-}
-
-/**
- * Detect a Bash command that would CLOSE a GitHub issue. Closing a
- * contributor's issue (even a genuine duplicate of a maintainer-owned issue)
- * is a maintainer privilege — coworkers triage and comment, they do not close.
- * This is a deterministic backstop for the instruction-level guardrail: the
- * #11719 regression closed an issue as a duplicate after the prose guardrail
- * (scoped to "PRs", not issues) let it through and the orchestrator authorized
- * it. We block the command's *content* because the close rides inside a Bash
- * `gh` / GraphQL call, which the SDK's tool-name `disallowedTools` can't see.
- *
- * Covers the two paths observed in the wild:
- *   - REST:    gh issue close … / gh api … issues/<n> -f state=closed / state_reason=…
- *   - GraphQL: a `closeIssue(` mutation (used because REST state_reason 403s for the App token)
- *
- * Deliberately does NOT match `gh pr close` or `closePullRequest` — PR close is
- * a separate surface the fixer/reviewer legitimately use. Returns the matched
- * fragment (for the block message) or null.
- */
-export function detectIssueClose(command: string | undefined): string | null {
-  if (!command || typeof command !== 'string') return null;
-  // GraphQL mutation: closeIssue( … ). PR equivalent is closePullRequest, which
-  // won't match this because of the trailing `(` boundary after "Issue".
-  if (/\bcloseIssue\s*\(/i.test(command)) return 'GraphQL closeIssue mutation';
-  // REST via gh CLI: `gh issue close <n>` (allow flags/`-R` between).
-  if (/\bgh\s+issue\s+close\b/i.test(command)) return 'gh issue close';
-  // REST via gh api: a PATCH to issues/<n> that sets state=closed or any
-  // state_reason. Require an issues path so we don't catch PR endpoints.
-  if (/\bgh\s+api\b/i.test(command) && /\/issues\/\d+/i.test(command) && /\bstate(_reason)?=/i.test(command)) {
-    return 'gh api issues state change';
-  }
-  return null;
 }
 
 /**
@@ -692,23 +686,14 @@ function createPreToolUseHook(policy: McpPolicy): HookCallback {
     // boundary regardless of what the model was told or authorized. Opt-out is a
     // per-group env flag (unset everywhere today) so a future maintainer-grade
     // group can be granted the capability via container config, not a code change.
-    if (toolName === 'Bash' && process.env.NANOCLAW_ALLOW_ISSUE_CLOSE !== '1') {
-      const match = detectIssueClose(i.tool_input?.command as string | undefined);
-      if (match) {
-        return {
-          decision: 'block',
-          stopReason:
-            `Closing a GitHub issue (${match}) is a maintainer-only action — coworkers triage and comment, they do not close. ` +
-            `Post your duplicate/wontfix verdict as an issue comment and leave the close to a human maintainer.`,
-        } as unknown as ReturnType<HookCallback>;
+    if (toolName === 'Bash') {
+      const refusal = issueCloseRefusal(i.tool_input?.command as string | undefined);
+      if (refusal) {
+        return { decision: 'block', stopReason: refusal } as unknown as ReturnType<HookCallback>;
       }
     }
-    // Bash exposes its timeout via the tool_input.timeout field (ms). Any other
-    // tool: no declared timeout.
-    const declaredTimeoutMs =
-      toolName === 'Bash' && typeof i.tool_input?.timeout === 'number' ? (i.tool_input.timeout as number) : null;
     try {
-      setContainerToolInFlight(toolName, declaredTimeoutMs);
+      setContainerToolInFlight(toolName, declaredToolTimeoutMs(toolName, i.tool_input));
     } catch (err) {
       log(`PreToolUse: failed to record container_state: ${err instanceof Error ? err.message : String(err)}`);
     }
@@ -792,6 +777,9 @@ const CLAUDE_CODE_AUTO_COMPACT_WINDOW = getAutoCompactWindow();
 const STALE_SESSION_RE = /no conversation found|ENOENT.*\.jsonl|session.*not found/i;
 
 export class ClaudeProvider implements AgentProvider {
+  // Fork: the SDK runs the settings.json Stop hooks itself (see stop-hooks.ts).
+  readonly runsSettingsStopHooks = true;
+  readonly reportsTurnAccounting = true;
   private assistantName?: string;
   private mcp: ReturnType<typeof resolveClaudeMcpServers>;
   private inference: ReturnType<typeof resolveClaudeInference>;
@@ -806,6 +794,8 @@ export class ClaudeProvider implements AgentProvider {
   // Kept as a field: upstream's inference resolver has no fallbackModel.
   private fallbackModel?: string;
   private memorySessionHook?: MemorySessionHookRegistration;
+  /** Set when a turn ended on a safeguard refusal; consumed by the next query (#4625). */
+  private pendingRefusal?: PendingRefusalRecovery;
 
   /**
    * `configuration` is the contract's configuration as resolved by core
@@ -967,6 +957,36 @@ export class ClaudeProvider implements AgentProvider {
     // reads transcripts of this session.
     let querySessionId: string | undefined;
 
+    // A refused turn poisons the session: resume just before it, or start fresh.
+    let resume = input.continuation;
+    let resumeSessionAt: string | undefined;
+    let resumeDropsTurn: string | undefined;
+    // In memory, or saved on disk by a container that has since restarted.
+    const configDirectory = claudeConfigDirectory();
+    // Kept in memory and on disk until the SDK starts (init), so a query that
+    // fails before then retries the same recovery.
+    const pending =
+      this.pendingRefusal ?? (resume ? (loadRefusalRecovery(configDirectory, resume) ?? undefined) : undefined);
+    const applied = pending && resume === pending.sessionId ? pending : undefined;
+    if (applied) {
+      const plan = planRefusalResume(applied, findClaudeTranscript(applied.sessionId));
+      if (plan.kind === 'rewind') {
+        resumeSessionAt = plan.resumeSessionAt;
+        // Claude Code refuses the rewind if it would drop anything but the refused turn.
+        resumeDropsTurn = plan.dropsTurn;
+        // Counted before the query starts and saved, so a rewind that never
+        // reaches init, however it fails, is given up after a few tries.
+        applied.rewindAttempts = (applied.rewindAttempts ?? 0) + 1;
+        // Also in memory when it came from disk: the save is best effort.
+        this.pendingRefusal ??= applied;
+        saveRefusalRecovery(configDirectory, applied);
+        log(`Safeguard refusal recovery: resuming ${resume} at ${resumeSessionAt}, before the refused turn`);
+      } else {
+        log(`Safeguard refusal recovery: starting a fresh session (${plan.reason})`);
+        resume = undefined;
+      }
+    }
+
     const sdkResult = sdkQuery({
       prompt: stream,
       options: {
@@ -974,7 +994,9 @@ export class ClaudeProvider implements AgentProvider {
         pathToClaudeCodeExecutable: claudeExecutable,
         cwd: input.cwd,
         additionalDirectories: this.additionalDirectories,
-        resume: input.continuation,
+        resume,
+        resumeSessionAt,
+        resumeDropsTurn,
         // The append (agent name + destinations) is rebuilt at every container
         // start. Left to the SDK default, Claude Code records the prompt on a
         // session's first request and resends that record on every resume, so
@@ -1058,11 +1080,29 @@ export class ClaudeProvider implements AgentProvider {
     });
 
     let aborted = false;
+    const configuredModel = this.inference.model;
+    // Keep the first refusal of a session: a later one (a follow-up the
+    // poisoned session took in) sits after it, and rewinding there would
+    // keep the first refused exchange.
+    const setPendingRefusal = (value: PendingRefusalRecovery, replace = false) => {
+      if (!replace && this.pendingRefusal?.sessionId === value.sessionId) return;
+      this.pendingRefusal = value;
+      saveRefusalRecovery(configDirectory, value);
+    };
+    const clearPendingRefusal = (value: PendingRefusalRecovery) => {
+      if (this.pendingRefusal === value) this.pendingRefusal = undefined;
+    };
 
     async function* translateEvents(): AsyncGenerator<ProviderEvent> {
       let messageCount = 0;
       let lastStreamActivityAt = 0;
       const streamHeads: StreamHeads = new Map();
+      let sessionId = resume;
+      let started = false;
+      // A turn of this query got an answer.
+      let answered = false;
+      // A main-thread refusal seen in the current turn, until its result.
+      let refusal: { refusedUserMessageUuid: string | null; category: string | null; fellBack: boolean } | null = null;
       for await (const message of sdkResult) {
         if (aborted) return;
         while (pendingUsage.length > 0) yield pendingUsage.shift()!;
@@ -1087,9 +1127,42 @@ export class ClaudeProvider implements AgentProvider {
         messageCount++;
         yield { type: 'activity' };
 
-        if (message.type === 'system' && message.subtype === 'init') {
+        const subtype = (message as { subtype?: string }).subtype;
+        if (message.type === 'system' && subtype === 'init') {
           querySessionId = message.session_id;
+          sessionId = message.session_id;
+          started = true;
           yield { type: 'init', continuation: message.session_id };
+          // The SDK has acted on the recovery, and the poll loop has stored the
+          // new continuation; until now a restart redoes the recovery.
+          if (applied) {
+            clearPendingRefusal(applied);
+            clearRefusalRecovery(configDirectory, applied.sessionId);
+          }
+        } else if (
+          message.type === 'system' &&
+          (subtype === 'model_refusal_fallback' || subtype === 'model_refusal_no_fallback')
+        ) {
+          const r = message as {
+            scope?: 'session' | 'local';
+            fallback_model?: string;
+            api_refusal_category?: string | null;
+            refused_user_message_uuid?: string | null;
+          };
+          // 'local': a subagent fell back; the session model is unchanged.
+          if (r.scope !== 'local') {
+            const fellBack = subtype === 'model_refusal_fallback';
+            refusal = {
+              refusedUserMessageUuid: r.refused_user_message_uuid ?? null,
+              category: r.api_refusal_category ?? null,
+              fellBack,
+            };
+            log(
+              `Safeguard refusal (${r.api_refusal_category ?? 'uncategorized'})${
+                fellBack ? `, retrying on ${r.fallback_model}` : ', no fallback'
+              }`,
+            );
+          }
         } else if (message.type === 'assistant') {
           // Surface each assistant message's text as it streams in. The final
           // `result` event only carries the LAST assistant text — a wrapped
@@ -1184,6 +1257,91 @@ export class ClaudeProvider implements AgentProvider {
           };
           const unansweredInputs = stream.settleEcho(m.user_message_uuids, m.user_message_uuid);
           const isError = m.is_error === true;
+          // Per-turn accounting, whenever the result carries EITHER the main-loop
+          // `usage` or the cumulative `modelUsage` (an error result can have only
+          // the latter, and its billed calls must still be settled). It rides on
+          // the `result` itself so the consumer settles it before any delivery
+          // step can throw; the `usage` event after it is the log line.
+          const accounting = resultAccounting(message as SdkResultShape, isError);
+          // Every result settles its spend and its input count, the refusal
+          // ends below included: a refused turn's billed calls still count.
+          const settled = {
+            ...(unansweredInputs !== undefined ? { unansweredInputs } : {}),
+            ...(accounting ? { accounting } : {}),
+          };
+          const resumeRejected =
+            resumeDropsTurn !== undefined &&
+            (message as { subtype?: string }).subtype === 'error_during_execution' &&
+            (isResumeRejectedText(m.result) || !!m.errors?.some((e) => isResumeRejectedText(e)));
+          if (resumeRejected) {
+            // Claude Code refused the rewind: the session took in more than
+            // the refused turn. The refusal is final, so start fresh next time.
+            log('Safeguard refusal recovery: rewind refused by Claude Code; the next query starts a fresh session');
+            if (resume) setPendingRefusal({ sessionId: resume, refusedUserMessageUuid: null, category: null }, true);
+            stream.end();
+            yield { type: 'result', text: null, isError: true, error: RESUME_REJECTED_NOTICE, ...settled };
+            if (accounting) yield { type: 'usage', ...accounting };
+            continue;
+          }
+          // A rewind that failed before the session started, in a shape not
+          // recognised above. Close the query: a follow-up pushed into it
+          // would go nowhere, and only a new query counts the failed try.
+          if (resumeDropsTurn !== undefined && !started && isError) {
+            log('Safeguard refusal recovery: the rewind failed before the session started; closing the query');
+            stream.end();
+          }
+          const refusedByText =
+            isError && (isSafeguardRefusalText(m.result) || !!m.errors?.some((e) => isSafeguardRefusalText(e)));
+          // A refusal with no fallback ends the turn even when the result is
+          // not marked as an error, so it is rewound the same way.
+          const endedOnRefusal = (isError && (refusal || refusedByText)) || (refusal !== null && !refusal.fellBack);
+          if (endedOnRefusal) {
+            // The refused exchange stays in the transcript and fails every
+            // later turn. Close this query so nothing more lands in it; the
+            // next query resumes before the refused turn.
+            log(
+              `WARNING: turn ended on a safeguard refusal (${refusal?.category ?? 'uncategorized'}); ` +
+                'closing the query so the next one starts before the refused turn',
+            );
+            // Refused again in the first turn after a rewind: dropping the
+            // refused turn was not enough, so the kept history is refused too.
+            const historyRefused = resumeSessionAt !== undefined && !answered;
+            if (historyRefused) {
+              log('Safeguard refusal recovery: refused again right after the rewind; the next query starts fresh');
+            }
+            if (sessionId) {
+              setPendingRefusal(
+                {
+                  sessionId,
+                  refusedUserMessageUuid: refusal?.refusedUserMessageUuid ?? null,
+                  category: refusal?.category ?? null,
+                  ...(historyRefused ? { historyRefused: true } : {}),
+                },
+                historyRefused,
+              );
+            }
+            refusal = null;
+            stream.end();
+            yield {
+              type: 'result',
+              text: m.result ?? null,
+              isError: true,
+              error: historyRefused ? HISTORY_REFUSED_NOTICE : SAFEGUARD_REFUSAL_NOTICE,
+              ...settled,
+            };
+            if (accounting) yield { type: 'usage', ...accounting };
+            continue;
+          }
+          if (!isError) answered = true;
+          if (!isError && refusal?.fellBack) {
+            // The fallback answered. Claude Code keeps the session on the
+            // fallback model from here; put it back on the configured one.
+            refusal = null;
+            log(`Fallback model answered the refused turn; restoring ${configuredModel ?? 'the default model'}`);
+            sdkResult.setModel(configuredModel).catch((err: unknown) => {
+              log(`Failed to restore the model: ${err instanceof Error ? err.message : String(err)}`);
+            });
+          }
           // Some failures (e.g. an invalid API key) leave errors[] empty and put
           // the SDK's own notice in `result`. Other result text can echo upstream
           // bodies, so only exact fixed notices are reused; the rest stay generic.
@@ -1191,12 +1349,6 @@ export class ClaudeProvider implements AgentProvider {
           // Notice first, hint on its own line: setup's ping shows only the first line.
           const hint = SDK_NOTICES.get(candidate);
           const resultAsError = hint ? `${candidate}\n${hint}` : '';
-          // Per-turn accounting, whenever the result carries EITHER the main-loop
-          // `usage` or the cumulative `modelUsage` (an error result can have only
-          // the latter, and its billed calls must still be settled). It rides on
-          // the `result` itself so the consumer settles it before any delivery
-          // step can throw; the `usage` event after it is the log line.
-          const accounting = resultAccounting(message as SdkResultShape, isError);
           yield {
             type: 'result',
             text: resultAsError ? null : (m.result ?? null),
@@ -1205,8 +1357,7 @@ export class ClaudeProvider implements AgentProvider {
             // The SDK's structured max-budget stop; the poll-loop stops pushing into this query.
             ...(m.subtype === 'error_max_budget_usd' ? { maxBudgetExceeded: true } : {}),
             // Exact count from the SDK's uuid echo; coalesced sends settle together.
-            ...(unansweredInputs !== undefined ? { unansweredInputs } : {}),
-            ...(accounting ? { accounting } : {}),
+            ...settled,
           };
           if (accounting) yield { type: 'usage', ...accounting };
         } else if (message.type === 'system' && (message as { subtype?: string }).subtype === 'api_retry') {
@@ -1284,6 +1435,9 @@ export class ClaudeProvider implements AgentProvider {
     return {
       push: (msg) => stream.push(msg),
       end: () => stream.end(),
+      get closed() {
+        return stream.closed;
+      },
       events: translateEvents(),
       drainPendingUsage: () => pendingUsage.splice(0),
       abort: () => {
@@ -1308,3 +1462,6 @@ registerProvider('claude', (opts, configuration) => {
   }
   return new ClaudeProvider(opts, configuration);
 });
+
+// Shared with the OpenCode hook bridge (providers/opencode-hook-bridge.ts).
+export { detectIssueClose };

@@ -16,29 +16,69 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 const SCRIPT = path.resolve(process.cwd(), 'container', 'hooks', 'pr-auto-map.sh');
 
+// A fake `gh` first on PATH, for every test, so no test reaches GitHub. It logs each call to
+// $FAKE_GH/log and serves one PR's comments from $FAKE_GH/comments.json: `--jq` filters them,
+// `-f body=…` appends one. Every call
+// fails when $FAKE_GH/fail exists, and each call first sleeps $FAKE_GH_DELAY seconds.
+// `gh pr list` prints $FAKE_GH/prs.json, or no PRs.
+const FAKE_GH = `#!/usr/bin/env bash
+printf '%s\\n' "$*" >> "$FAKE_GH/log"
+sleep "\${FAKE_GH_DELAY:-0}"
+[ -f "$FAKE_GH/fail" ] && { echo 'HTTP 502: Bad Gateway' >&2; exit 1; }
+[ "$1 $2" = "pr list" ] && { cat "$FAKE_GH/prs.json" 2>/dev/null || echo '[]'; exit; }
+comments="$FAKE_GH/comments.json" filter=. body=
+[ -f "$comments" ] || echo '[]' > "$comments"
+while [ $# -gt 0 ]; do
+  case "$1" in --jq) filter="$2"; shift ;; -f) body="\${2#body=}"; shift ;; esac
+  shift
+done
+if [ -n "$body" ]; then
+  jq --arg b "$body" '. + [{id: (length + 1), body: $b}]' "$comments" > "$comments.tmp" && mv "$comments.tmp" "$comments"
+else
+  jq -r "$filter" "$comments"
+fi
+`;
+
 let tmpRoot: string;
 let receiptsFile: string;
+let fakeGh: string;
+let testPath: string;
 
 beforeEach(() => {
   tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'pr-auto-map-test-'));
   receiptsFile = path.join(tmpRoot, 'claude', 'explain-diff-state.json');
+  fakeGh = path.join(tmpRoot, 'fake-gh');
+  fs.mkdirSync(path.join(fakeGh, 'bin'), { recursive: true });
+  fs.writeFileSync(path.join(fakeGh, 'bin', 'gh'), FAKE_GH, { mode: 0o755 });
+  testPath = `${path.join(fakeGh, 'bin')}${path.delimiter}${process.env.PATH || ''}`;
 });
 
 afterEach(() => {
-  fs.rmSync(tmpRoot, { recursive: true, force: true });
+  // A background review request may still be writing its gh log.
+  fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 5 });
 });
 
-function hook(command: string, stdout: string, stderr: string): string {
+function runHook(command: string, stdout: string, stderr: string, env: Record<string, string> = {}) {
   const payload = {
     tool_name: 'Bash',
     tool_input: { command },
     tool_response: { stdout, stderr, interrupted: false },
   };
-  const proc = spawnSync('bash', [SCRIPT], {
+  return spawnSync('bash', [SCRIPT], {
     input: JSON.stringify(payload),
-    env: { PATH: process.env.PATH || '', EXPLAIN_DIFF_STATE_FILE: receiptsFile },
+    env: {
+      PATH: testPath,
+      FAKE_GH: fakeGh,
+      OVERLAY_MARKER_DIR: tmpRoot,
+      EXPLAIN_DIFF_STATE_FILE: receiptsFile,
+      ...env,
+    },
     encoding: 'utf-8',
   });
+}
+
+function hook(command: string, stdout: string, stderr: string, env: Record<string, string> = {}): string {
+  const proc = runHook(command, stdout, stderr, env);
   expect(proc.status).toBe(0);
   const out = (proc.stdout ?? '').trim();
   return out ? JSON.parse(out).hookSpecificOutput.additionalContext : '';
@@ -160,6 +200,20 @@ describe('pr-auto-map.sh — receipts for the explanation comment refresh gates'
     hook('gh pr create -H "$BR" --fill', 'https://github.com/o/r/pull/8\n', '');
     expect(receipts().prs?.['o/r#7'].branch).toBeNull();
     expect(receipts().prs?.['o/r#8'].branch).toBeNull();
+  });
+
+  it('PR create piped through tail, its URL lost: the PR on its --head branch is recorded', () => {
+    fs.writeFileSync(
+      path.join(fakeGh, 'prs.json'),
+      JSON.stringify([{ url: 'https://github.com/o/r/pull/12', headRepositoryOwner: { login: 'me' } }]),
+    );
+    const ctx = hook(
+      'gh pr create -R o/r --head me:fix/y --fill 2>&1 | tail -2',
+      '  - See `gh event listen --help` for other event types.\n  - Event subscriptions are in preview.\n',
+      '',
+    );
+    expect(ctx).toContain('report_pr_created(repo="o/r", pr_number=12)');
+    expect(receipts().prs?.['o/r#12']).toMatchObject({ repo: 'o/r', number: 12, branch: 'fix/y' });
   });
 
   it('push: records head and time for repo:branch', () => {
@@ -285,7 +339,7 @@ describe('pr-auto-map.sh — receipts for the explanation comment refresh gates'
         tool_input: { command: 'gh pr create --fill' },
         tool_response: { stdout: 'https://github.com/o/r/pull/1\n', stderr: '' },
       }),
-      env: { PATH: process.env.PATH || '', EXPLAIN_DIFF_STATE_FILE: custom },
+      env: { PATH: testPath, FAKE_GH: fakeGh, EXPLAIN_DIFF_STATE_FILE: custom },
       encoding: 'utf-8',
     });
     expect(proc.status).toBe(0);
@@ -303,7 +357,7 @@ describe('pr-auto-map.sh — receipts for the explanation comment refresh gates'
           tool_input: { command: 'gh pr create --fill' },
           tool_response: { stdout: 'https://github.com/o/r/pull/1\n', stderr: '' },
         }),
-        env: { PATH: process.env.PATH || '', EXPLAIN_DIFF_STATE_FILE: path.join(ro, 'sub', 'r.json') },
+        env: { PATH: testPath, FAKE_GH: fakeGh, EXPLAIN_DIFF_STATE_FILE: path.join(ro, 'sub', 'r.json') },
         encoding: 'utf-8',
       });
       expect(proc.status).toBe(0);
