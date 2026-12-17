@@ -80,7 +80,8 @@ class ResetTest(unittest.TestCase):
 
     def dirty(self) -> None:
         for rel in ("memory/howto/probes.md", "eval/slang-pr-1-abc/r1/answer.json", "wt-slang-pr-1-abc-r1/a.c",
-                    "conversations/2026-11-17.md", ".claude-trace/s.jsonl", "tasks/eval-review-slang-pr-1.md"):
+                    "conversations/2026-11-17.md", ".claude-trace/s.jsonl", "tasks/eval-review-slang-pr-1.md",
+                    "runs/A-slang-pr-1-r1/final-review.md"):
             write_file(os.path.join(self.group, rel), "x")
         for rel in ("projects/-workspace-agent/s1.jsonl", "projects/-workspace-agent/s1/subagents/a.jsonl",
                     "projects/-workspace-agent/memory/MEMORY.md", "tasks/s1/1.json", "todos/s1.json",
@@ -101,6 +102,7 @@ class ResetTest(unittest.TestCase):
         rc, out = self.run_reset()
         self.assertEqual(rc, 1)
         for want in ("groups/eval-slang-reviewer/memory/howto", "groups/eval-slang-reviewer/eval/slang-pr-1-abc",
+                     "groups/eval-slang-reviewer/runs/A-slang-pr-1-r1",
                      "data/v2-sessions/ag-eval-1/.claude-shared/projects/-workspace-agent/s1.jsonl",
                      ".claude-shared/projects/-workspace-agent/memory", ".claude-shared/backups/.claude.json.backup.1",
                      "data/shared/learnings/ag-eval-1",
@@ -125,7 +127,7 @@ class ResetTest(unittest.TestCase):
         with open(os.path.join(self.slang, "CLAUDE.md")) as fh:
             self.assertEqual(fh.read(), "rules v1\n")
         stamp = er.reset_stamp(self.group)
-        self.assertEqual((stamp["quarantine"], stamp["moved"]), (quarantine, 13))
+        self.assertEqual((stamp["quarantine"], stamp["moved"]), (quarantine, 14))
 
     def test_a_fix_trial_group_keeps_only_its_seed(self):
         # The eval-base-only overlay marks a group whose trials clone their own repository,
