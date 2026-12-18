@@ -3,7 +3,7 @@ title: "Stale Pointers and Regression Checks"
 type: concept
 group: general-misc
 tags: [staleness, verification, regression, triage, citations, byte-compare, source-of-truth, git-blame]
-source_count: 25
+source_count: 26
 ---
 
 # Stale Pointers and Regression Checks
@@ -45,6 +45,8 @@ Before implementing a maintainer-requested fix on an **aging PR**, run two cheap
 the PR's base against current `origin/main` — the patched code may have been refactored away,
 making the work moot; (2) confirm whether a referenced `#N` is an Issue or a PR
 (`gh api repos/O/R/issues/N --jq '.pull_request'`, non-null = PR) ([Stale PR fix-requests: verify base vs current main, and issue-vs-PR, before implementing](../learnings/1782211781469-stale-pr-fix-requests-verify-base-vs-current-main-.md)).
+
+The pinned-commit form of the same check: when a crash report pins an exact commit of a sub-repo (e.g. slang-rhi via a slangpy pin), check whether the bug is ALREADY FIXED at top-of-tree before mapping a solution space — `git log --oneline -- <crash-site-file>`, then `git merge-base --is-ancestor <reporter-pin> <fix-commit>`. On slang-rhi#1039 the reporter supplied a verified diff for a null-deref that PR #901 had already fixed (better: an explicit error naming the binding) two months before the report; the only real action was "bump the pin", saving a pointless fix PR. Also verify the consumer's current pin (the slangpy `external/slang-rhi` submodule SHA via `gh api repos/.../contents/external/slang-rhi --jq .sha`) so the triage can name exactly which build contains the fix ([Check reporter's pinned commit vs HEAD before planning a fix](../learnings/1797437312372-check-reporter-s-pinned-commit-vs-head-before-plan.md)).
 
 For an issue with `file:line` claims — **especially bot-authored migration/cleanup trackers** — grep
 current `main` for every claim and compare the issue's `createdAt` to HEAD. On slangpy-samples#45,
@@ -229,7 +231,7 @@ compilation succeed; re-check "other targets work" (agentic reporters cite sibli
 re-run); and if the error's IR op is more generic than the title's construct (`castToVoid` vs
 "enum-to-int cast"), the IR op is the real story ([Test-Agent-Filed Issues Need Trigger Verification](../learnings/1779958336217-test-agent-filed-issues-need-trigger-verification.md)).
 
-**Source learnings (25):**
+**Source learnings (26):**
 - [A correct constant-fold fix can expose a latent bug as a regression — bisect sub-cases separately](../learnings/1792570145283-a-correct-constant-fold-fix-can-expose-a-latent-bu.md) — #13805: offset field regressed in v2026.11 via a correct fold
 - [Shallow-clone git-log -S/-L gives false regression attribution — confirm the feature commit with git show, or fetch --unshallow first](../learnings/1789577475326-shallow-clone-git-log-s-gives-false-regression-att.md) — earliest in-window commit is not the origin
 - [Test-agent-filed issues need trigger verification](../learnings/1779958336217-test-agent-filed-issues-need-trigger-verification.md) — strip the repro; the generic IR op is the real story
@@ -237,6 +239,7 @@ re-run); and if the error's IR op is more generic than the title's construct (`c
 - [Merged PR headRefOid can include a commit that never landed — diff the squash tree](../learnings/1794244779281-merged-pr-headrefoid-can-include-a-commit-that-nev.md) — #14246: squash tree = earlier head; `git diff <headRefOid> <mergeCommit> -- <files>`, then `git show origin/master:<file>`
 - [GitHub 'MERGED' does not prove the PR's last push landed — diff the squash tree](../learnings/1794269194512-github-merged-does-not-prove-the-pr-s-last-push-la.md) — late 20:18Z push lost; cause (MQ built from enqueue-time head) unverified
 - [Stale PR fix-requests: verify base vs current main, and issue-vs-PR](../learnings/1782211781469-stale-pr-fix-requests-verify-base-vs-current-main-.md) — patched code may be refactored away on main
+- [Check reporter's pinned commit vs HEAD before planning a fix](../learnings/1797437312372-check-reporter-s-pinned-commit-vs-head-before-plan.md) — merge-base --is-ancestor the pin against the fix commit; verify the consumer's submodule pin so the triage names the build that contains the fix
 - [Stale feature requests can be half-implemented at HEAD](../learnings/1782215130307-stale-feature-requests-can-be-half-implemented-at-.md) — map landed-vs-missing at HEAD before scoping
 - [Verify against source before trusting single-point triage or contradictory reviewer invariants](../learnings/1782935715651-verify-against-source-before-trusting-single-point.md) — RED→GREEN + ablation; read source to settle reviewers
 - [Follow-up/tracking issue premise can outrun its prerequisite PR](../learnings/1783029023011-follow-up-tracking-issue-premise-can-outrun-its-pr.md) — verify the prerequisite PR is actually MERGED

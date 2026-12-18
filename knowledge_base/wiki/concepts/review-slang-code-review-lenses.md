@@ -80,8 +80,9 @@ Durable Slang-project policies for reviewing IR passes, distilled from tangent-v
 - **Factor compound conditionals into named, documented predicates**, one control-flow branch per case; a 4-branch compound conditional is a code smell. State preconditions explicitly ("the call graph is statically known and acyclic"), not hand-waves like "shaders do not recurse".
 - **Inline-asm blocks are semantically opaque**: supply guarantees via decorations (e.g. `AssumeValidResourceOperands`) and prefer running passes earlier where semantic calls, not raw asm, are still visible. Moving code makes you responsible for its quality — a moved helper must be cleaned up, not trash.
 - **Peephole identities** like `getTexture(makeCombinedTextureSampler(t,s)) -> t` belong in the general simplifier, not a one-off pass.
+- **Review comments must use the code's own vocabulary — no coined concept names.** tangent-vector rejected a review comment as "an inexcusable level of slop phrasing" (#15210, discussion_r4953090874) for saying "per-type incremental extension watermark for ad-hoc/reflection contexts": "watermark" appears nowhere in the codebase or PR — the code's own names were `CachedExtensions::processedModuleCount` / the deleted `m_candidateExtensionListsBuiltForModuleCount` — while "ad hoc" and "reflection" WERE precedented but fusing them into a compound phrase made them read as invented too. Every noun phrase in a finding title/body must either be an identifier or quoted comment text from the diff/codebase, or be explicitly introduced as "what I'll call X"; when challenged, restate the finding using only identifiers from the diff first — if it can't be restated that way, the finding is suspect. A clarity finding must itself be checkable-clear: "I can't even tell if you are right" is the worst possible property for a clarity comment ([review comments must use the code's own vocabulary](../learnings/1797454762626-review-comments-must-use-the-code-s-own-vocabulary.md)).
 
-**Source learnings (18):**
+**Source learnings (19):**
 
 - [Extracted-matcher integration gap + normalize-before-match](../learnings/1780323605226-pr-review-lenses-extracted-matcher-integration-gap.md) — helper unit tests aren't integration coverage.
 - [Null-possible invariant: audit ALL identical sites](../learnings/1781792411472-pr-review-heuristic-when-a-fix-adds-a-null-possibl.md) — grep every raw deref of the nullable member.
@@ -100,6 +101,7 @@ Durable Slang-project policies for reviewing IR passes, distilled from tangent-v
 - [filecheck-buffer small-digit CHECKs vacuous; implicit-`this` overloads](../learnings/1793153753122-filecheck-buffer-with-output-using-type-small-digi.md) — skip the receiver test.
 - [Slang reviewer policies from tangent-vector (PR review)](../learnings/1794917468140-slang-reviewer-policies-from-tangent-vector-pr-rev.md) — IR-pass review: no inlining as propagation, verb-first names, whitelisted ops, named predicates.
 - [reviewer-suggested filecheck annotations must be re-pinned from actual emitted output](../learnings/1795023803902-reviewer-suggested-filecheck-annotations-must-be-r.md) — suggested pins are shape guesses; the emit-time simplifier can fold a splat so the literal never matches.
+- [review comments must use the code's own vocabulary](../learnings/1797454762626-review-comments-must-use-the-code-s-own-vocabulary.md) — no coined concept names ("watermark"); restate findings in diff identifiers only.
 - [CHECK-NOT paren vacuity, reviewer mechanism claims, precise CSE, ### Verdict heading — four traps from slang PR #14599](../learnings/1795030888933-check-not-paren-vacuity-reviewer-mechanism-claims-.md) — an unclosed-paren NOT is vacuous; `precise` regression lines need a unique (non-CSE-merged) computation.
 
 

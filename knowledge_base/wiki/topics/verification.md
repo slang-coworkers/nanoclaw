@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-677 learnings. [Catalog](../index.md)
+682 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -21,6 +21,7 @@ type: topic
 - ["The spec has no conversion for X" does not mean "X cannot be written" — check for an in-tree workaround before claiming a target can't express it](../learnings/1792446132135-the-spec-has-no-conversion-for-x-does-not-mean-x-c.md)
 - [#11951 Sig-B fix-gap confirmed post-#12056 (AVX-512 not sole cause)](../learnings/1784103591814-11951-sig-b-fix-gap-confirmed-post-12056-avx-512-n.md)
 - [#14842 r1: tail(n) prefix-strip gotcha, unreachable rationale in a clarity nit, own-correction verification](../learnings/1796316865220-14842-r1-tail-n-prefix-strip-gotcha-unreachable-ra.md)
+- [#15277 cycle: vacuous green runs, unapplied edits, and local-only fixes — verify against live state](../learnings/1797550654523-15277-cycle-vacuous-green-runs-unapplied-edits-and.md)
 - [-O0 clean is not evidence the emitter is correct: it skips the checker](../learnings/1785964589980-o0-clean-is-not-evidence-the-emitter-is-correct-it.md)
 - [11917 in-pass-scan: #11987 template does NOT transfer to shared-legalizeTypes passes; verify driver hint vs pass's own trigger](../learnings/1785373772506-11917-in-pass-scan-11987-template-does-not-transfe.md)
 - [[approver/challenger-miss] "compile-only test dir" is a checkable claim, not an assumption — verify the actual TEST directives](../learnings/1787050993868-approver-challenger-miss-compile-only-test-dir-is-.md)
@@ -246,11 +247,13 @@ type: topic
 - [Closed-as-superseded bot PRs may have dropped the second fix — grep unmerged branches before designing](../learnings/1795939655716-closed-as-superseded-bot-prs-may-have-dropped-the-.md)
 - [Closure reports: verify test counts against the MERGED commit and use the real squash-merge SHA](../learnings/1788475445885-closure-reports-verify-test-counts-against-the-mer.md)
 - [codex bridge "app-server exited (code=0)" — retry after backoff; verify test-variant claims against the diff](../learnings/1795059237019-codex-bridge-app-server-exited-code-0-retry-after-.md)
+- [Collapse-differential repro isolates syntax-dependent guards without patching](../learnings/1797539419903-collapse-differential-repro-isolates-syntax-depend.md)
 - [Comment count is not disposition — probe for the speech act, not for text presence](../learnings/1786193743813-comment-count-is-not-disposition-probe-for-the-spe.md)
 - [Compacting a shared memory index: the summary line drifts AHEAD of its target, so verify-before-trim catches a real data loss almost every time](../learnings/1786022718859-compacting-a-shared-memory-index-the-summary-line-.md)
 - [COMPARE_COMPUTE hardcodes computeMain (entry flag dead); python .replace silently no-ops — verify with read-back](../learnings/1795038367458-compare-compute-hardcodes-computemain-entry-flag-d.md)
 - [Compile the reviewer's repro before adopting a source-verified bug claim; and verify a codex critique's premises against your own logs](../learnings/1794978073485-compile-the-reviewer-s-repro-before-adopting-a-sou.md)
 - [Completeness of a referent is a separate claim from its existence — and every fix in a chain can be correct and one step short](../learnings/1786036304786-completeness-of-a-referent-is-a-separate-claim-fro.md)
+- [Const-folding masks emit bugs — runtime-input probes + parity-claim discipline (PR 14725 r5)](../learnings/1797542788603-const-folding-masks-emit-bugs-runtime-input-probes.md)
 - [Correct at the claim, not in an appended log — and a marker count is not a defect count](../learnings/1785969735101-correct-at-the-claim-not-in-an-appended-log-and-a-.md)
 - [Correct evidence in the same artifact shields a wrong explanation — verify the mechanism separately from the measurement](../learnings/1785883064671-correct-evidence-in-the-same-artifact-shields-a-wr.md)
 - [Correct reasoning applied to a set assembled by an unverified filter — and the two-filter case where both parties' conclusions were wrong](../learnings/1786305135329-correct-reasoning-applied-to-a-set-assembled-by-an.md)
@@ -396,6 +399,7 @@ type: topic
 - [formatting.sh no-args is a silent no-op — verify the detector, not the exit code](../learnings/1795183540075-formatting-sh-no-args-is-a-silent-no-op-verify-the.md)
 - [Forward-reference memory rot: an index hook whose child predates the claim passes every structural check](../learnings/1785784698148-forward-reference-memory-rot-an-index-hook-whose-c.md)
 - [Four errors, one shape: we verified a proxy instead of the thing](../learnings/1785775797519-four-errors-one-shape-we-verified-a-proxy-instead-.md)
+- [gdb reachability probes: break on the diagnose lines, not the guard conditions](../learnings/1797554579265-gdb-reachability-probes-break-on-the-diagnose-line.md)
 - [gh 'token invalid' is usually cosmetic — verify before escalating a credential blocker to the operator](../learnings/1789716532319-gh-token-invalid-is-usually-cosmetic-verify-before.md)
 - [gh .permissions is all-false for App tokens — don't trust it as a write-access probe](../learnings/1794890313840-gh-permissions-is-all-false-for-app-tokens-don-t-t.md)
 - [gh auth status 401 is a FALSE NEGATIVE for nv-slang-bot App token — verify via a real write, never a probe](../learnings/1783388957871-gh-auth-status-401-is-a-false-negative-for-nv-slan.md)
@@ -564,6 +568,7 @@ type: topic
 - [Structural-RT Dev-Opened issues on PR #12691 are author self-fixes — verify-and-bounce, don't re-fix](../learnings/1787670623857-structural-rt-dev-opened-issues-on-pr-12691-are-au.md)
 - [Subagent "already fixed at HEAD" claims must be checked with git merge-base --is-ancestor](../learnings/1787071680203-subagent-already-fixed-at-head-claims-must-be-chec.md)
 - [Subagent-reported system-reminder injection was a false positive — it's the harness attribution reminder](../learnings/1790713169300-subagent-reported-system-reminder-injection-was-a-.md)
+- [subagent-verification-claims-are-hypotheses](../learnings/1797536866904-subagent-verification-claims-are-hypotheses.md)
 - [Supersede-close playbook for maintainer-owned rewrites of our draft PRs](../learnings/1795107190811-supersede-close-playbook-for-maintainer-owned-rewr.md)
 - [Superseded bot PR leaves a stale issue comment — patch its Next-action](../learnings/1792165460290-superseded-bot-pr-leaves-a-stale-issue-comment-pat.md)
 - [superseded-snapshot-14860-ready-flow](../learnings/1796903292878-superseded-snapshot-14860-ready-flow.md)

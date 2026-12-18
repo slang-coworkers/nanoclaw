@@ -3,7 +3,7 @@ title: "Slang variadic packs: expand, each, pack queries and where they fold (AS
 type: concept
 group: slang-language-core
 tags: [slang, variadic-generics, type-pack, value-pack, expand, each, countof, ExpandType, ExpandTypeOrVal, kIROp_Expand, lowerExpandType, maybeSpecializeCountOf, getPackBranchCardinality, maybeSpecializeExpand, visitEachExpr, tryConstantFoldExpr, EachIntVal, ExpandIntValPack, __trimFirst, __trimLast, __packBranch, getPackCardinalityFromStructure, E30105, E39999]
-source_count: 9
+source_count: 10
 ---
 
 # Slang variadic packs: expand, each, pack queries and where they fold (AST vs IR)
@@ -24,7 +24,7 @@ empty-pack inference (#11210) is on [[wiki/concepts/slang-language-core-f0909b0-
 
 - **Find the layer first.** Dump `-dump-ir` and read the first `### LOWER-TO-IR` block. If the pack query is already a constant there (`specialize(%IntConst, 2)`, `countOf(tuple_type(Int))`), the front end decided it and no IR-list change can fix it.
 - **Front-end folders:** `__packBranch`, `__trimFirst`/`__trimLast` and `__first`/`__last` fold in `ASTBuilder` and in `getPackCardinalityFromStructure` (`slang-syntax.h`).
-- **Recurring AST root cause:** helpers count positional operands as pack elements. A `ConcreteTypePack` of `ExpandType`s counts as NonEmpty, `getTrimFirstPack`/`getTrimLastPack` drop a whole leading/trailing `expand`, and `getPackCardinalityFromStructure` ignores `ExpandType` elements.
+- **Recurring AST root cause:** helpers count positional operands as pack elements. A `ConcreteTypePack` of `ExpandType`s counts as NonEmpty, `getTrimFirstPack`/`getTrimLastPack` drop a whole leading/trailing `expand`, and `getPackCardinalityFromStructure` ignores `ExpandType` elements. The eager-fold variant: `CountOfIntVal::tryFoldOrNull`'s `ConcreteIntValPack` branch and the `getFirstElement`/`getLastElement`/`getTrim*Pack` projections fold/query without an abstractness guard, so an `ExpandIntValPack` element is silently counted as ONE element — check the `isAbstractTypePack`/`isAbstractValuePack` guard first when triaging countof/pack-query miscounts (#15234 family).
 - **IR rule:** `lowerExpandType` runs right after lowering and turns every `ExpandTypeOrVal` into `kIROp_Expand`. Any "still abstract, do not fold" op list that names `kIROp_ExpandTypeOrVal` but not `kIROp_Expand` is wrong (`maybeSpecializeCountOf` had this gap, #14297; `getPackBranchCardinality` has it too).
 - **`expand each T` is not a real Expand.** `ASTBuilder::getExpandType` reduces it to bare `T`. Only `expand G<each T>` keeps an Expand, so test with a wrapped pattern.
 - **`countof(Tuple<expand G<each T>>)` returned 1 for every pack size on master 3da6f63c0 (#14297).** Do not use it to check other pack fixes; use `countof(expand G<...>)` without `Tuple`, or a value-pack sum such as `sum<expand (each S) * 2>()`.
@@ -51,7 +51,17 @@ the bug is in the AST. On #14313 (2026-11-04) all three reviewers asked for `kIR
 counts a `ConcreteTypePack` of `ExpandType`s as NonEmpty. The same root cause recurs across the AST
 helpers, which count positional operands as elements: `getTrimFirstPack`/`getTrimLastPack` drop a
 whole leading or trailing `expand`, and `getPackCardinalityFromStructure` ignores `ExpandType`
-elements. Side tip: `slangi` has no `-I` flag and loads `import foo;` from `foo.slang-module` in the
+elements. The #15234 countof instance adds the eager-fold variant of the same family: `CountOfIntVal::tryFoldOrNull`'s
+`ConcreteIntValPack` branch (slang-ast-val.cpp:2948) folds `countof` to the pack's stored operand count with no
+abstractness guard — while its `ConcreteTypePack` sibling (:2928) guards via `isAbstractTypePack` and the IR side
+(`maybeSpecializeCountOf`, the #14297 fix) guards too — so an `ExpandIntValPack` element inside a `ConcreteIntValPack`
+is silently counted as one element, and the count bakes into the checked AST type at check time, so no IR pass can
+repair it (dump check: the wrong literal appears in the first LOWER-TO-IR block). The same unguarded
+`Concrete*Pack` projection pattern lives in `ASTBuilder::getFirstElement`/`getLastElement`/`getTrimFirstPack`/`getTrimLastPack`
+for both `Val*` (slang-ast-builder.cpp:1315-1375) and `Type*` (:1128-1206) — `getLastElement` on `(A, expand …)` returns the
+`ExpandIntValPack` itself. When triaging countof/pack-query miscounts (#14318, #14296, #14320, #15233 family), check the fold guard
+first and cite `isAbstractValuePack` (slang-ast-val.cpp:3395) as the existing helper the fix should reuse
+([countof/pack-query eager-fold bug family — check the abstract-pack guard first](../learnings/1797412073270-countof-pack-query-eager-fold-bug-family-check-the.md)). Side tip: `slangi` has no `-I` flag and loads `import foo;` from `foo.slang-module` in the
 cwd, so to test the precompiled path compile `slangc foo.slang -o foo.slang-module` and move
 `foo.slang` aside [check LOWER-TO-IR before blaming an IR pack-cardinality list](../learnings/1793819033261-slang-variadic-packs-check-lower-to-ir-before-blam.md).
 
@@ -164,8 +174,9 @@ The working shapes are `expand` as a map; a fold through a local accumulator ins
 interface (otherwise `rest.sum()` is E30027). The type-recursion form was verified in slangi (`6.5`)
 [head/tail recursion over pack values is blocked](../learnings/1794154848910-slang-packs-head-tail-recursion-over-pack-values-i.md).
 
-**Source learnings (9):**
+**Source learnings (10):**
 - [Slang variadic packs: check LOWER-TO-IR before blaming an IR pack-cardinality list](../learnings/1793819033261-slang-variadic-packs-check-lower-to-ir-before-blam.md) — #14313: AST folds `__packBranch`/trims first; positional-operand counting in AST helpers; slangi `.slang-module` tip
+- [countof/pack-query eager-fold bug family — check the abstract-pack guard first](../learnings/1797412073270-countof-pack-query-eager-fold-bug-family-check-the.md) — #15234: unguarded `ConcreteIntValPack` countof fold + unguarded `getFirst/getLast/getTrim*Pack` projections; count bakes into the AST; reuse `isAbstractValuePack`
 - [IR countOf folds TupleType(Expand) early — bail-out lists must include kIROp_Expand](../learnings/1793810978051-ir-countof-folds-tupletype-expand-early-bail-out-l.md) — #14297: `lowerExpandType` → `kIROp_Expand`; `expand each T` reduces to `T`; compare around `specializeModule`
 - [Value-pack `each` only handles a bare DeclRefExpr operand (#14296)](../learnings/1793811048051-value-pack-each-only-handles-a-bare-declrefexpr-op.md) — `visitEachExpr` + `tryConstantFoldExpr` limits; E30105/E39999; worktree submodule tip
 - [Value-pack `each` capture: a local that holds a pack does not constant-fold](../learnings/1793815993642-value-pack-each-capture-a-local-that-holds-a-pack-.md) — PR #14314 keeps the declref capture fallback for `let p = S`

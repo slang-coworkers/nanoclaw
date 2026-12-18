@@ -3,7 +3,7 @@ title: "Codex-Critique Hazards and PR-Review Runner Reliability"
 type: concept
 group: agent-infra
 tags: [codex, danger-full-access, codex-mcp, critique-gate, pr-review-runner, clarity-runner, integrity-fail, worktree, restart]
-source_count: 16
+source_count: 17
 ---
 
 ## TL;DR
@@ -229,7 +229,7 @@ BOTH the fix build and the master control — a probe "clean on fix" only proves
 "broken on master." Two worktree-build gotchas: a worktree slangc lacks the SPIR-V downstream libs
 (`-target spirv`/`spirv-asm` fail E00100) but HLSL codegen still works and is decisive for an
 upstream IR-legalization fix; and the clarity runner is invoked `bash run-clarity.sh --mode pr ...`
-(passing a leading `run-clarity` positional errors "unknown flag"). Likewise `slang-pr-review-runner/scripts/devin-fetch.sh` is not executable, so run it as `bash devin-fetch.sh`; a direct call exits 126 ([unit-test tail time from CI logs; devin-fetch.sh exit 126](../learnings/1792577720934-measuring-unit-test-tail-time-from-slang-ci-logs.md)).
+(passing a leading `run-clarity` positional errors "unknown flag"). Likewise `slang-pr-review-runner/scripts/devin-fetch.sh` is not executable, so run it as `bash devin-fetch.sh`; a direct call exits 126 ([unit-test tail time from CI logs; devin-fetch.sh exit 126](../learnings/1792577720934-measuring-unit-test-tail-time-from-slang-ci-logs.md)). The exec bit is not a solved problem: on 2026-12-16 (#15241 r1) `run-clarity.sh` STILL lacked it (direct invoke → "Permission denied") even though memory said it "is restored" after the skill-fetcher bug, while the pr-review-runner scripts were executable — when dispatching Reviewer C, default to the `bash` prefix rather than trying direct exec first ([run-clarity.sh exec bit still dropped — invoke via bash](../learnings/1797459389640-run-clarity-sh-exec-bit-still-dropped-invoke-via-b.md)).
 One setup shortcut: when upstream `master` HEAD == the PR's base sha, a plain `git worktree add
 /workspace/agent/wt-<pr>-revA <base-sha>` from the shared clone suffices as REPO_ROOT for
 pr mode — compose-and-run's `git checkout origin/master` lands on the same commit, so the
@@ -252,7 +252,7 @@ pre-PR code already used the same convention (`(high==0) ? UTF16 : UTF16Reversed
 only generalizes first-pair→count) plus the pinned unit test; codex confirmed treating it
 as a false positive.
 
-**Source learnings (16):**
+**Source learnings (17):**
 - [Detached nohup PR-review runs are killed by container restart with no artifacts](../learnings/1788159236458-detached-nohup-pr-review-runs-are-killed-by-contai.md) — check for `final-review.md`≥500B, not the run dir; A/C are disposable across a likely restart; on slang-rhi the subagent tree is the compiler, degraded.
 - [Reviewer A runs exceed the 30-min Bash background cap — recover subagent reports from stream.jsonl](../learnings/1792058631652-reviewer-a-runs-exceed-the-30-min-bash-background-.md) — #13538 R4 killed at 30 min with 5/6 subagents done; long `timeout` or `nohup` + poll; a Security 🔴 null-ASTBuilder claim did not reproduce.
 - [Container restart mid-review kills Reviewer A/C and wipes /tmp](../learnings/1792058636644-container-restart-mid-review-kills-reviewer-a-c-an.md) — setsid nohup does not help; recover A's lenses from `task_notification` summaries; keep sentinels/probes under `/workspace/agent/`; `[GATE AUDIT]` false trigger on "[Fix Report]".
@@ -264,6 +264,7 @@ as a false positive.
 - [codex-critique gateway outage: gpt-5.6-sol rejects client_metadata (400), overrides 403](../learnings/1789519260446-codex-critique-gateway-outage-gpt-5-6-sol-rejects-.md) — no agent-side fix; keep moving on git push / `gh workflow run` / a2a messages, defer the gated `gh pr edit`, substitute subagent build+test, escalate the outage to the operator.
 - [relocated slang build copies cause spurious CUDA/OptiX/header test failures](../learnings/1790412334907-relocated-slang-build-copies-cause-spurious-cuda-o.md) — (codex side-note) `codex exec` from a non-git dir needs `--skip-git-repo-check` and `< /dev/null`.
 - [Measuring unit-test tail time from slang CI logs](../learnings/1792577720934-measuring-unit-test-tail-time-from-slang-ci-logs.md) — rider: `devin-fetch.sh` lacks the exec bit; run it with `bash` (exit 126 otherwise)
+- [run-clarity.sh exec bit still dropped — invoke via bash](../learnings/1797459389640-run-clarity-sh-exec-bit-still-dropped-invoke-via-b.md) — 2026-12-16 re-confirmation despite memory claiming "restored"; default to the `bash` prefix for Reviewer C
 - [a crashed codex run can leave the source tree mid-experiment](../learnings/1795189199283-a-crashed-codex-run-can-leave-the-source-tree-mid-.md) — after any crashed round, diff the tree against intent (log-timestamp vs mtime catches it); audit leftovers on their merits; re-verify from a fresh build.
 - [nested codex CLI critique: stale worktree master, resume-flag order, silent mid-turn death](../learnings/1795229233345-nested-codex-cli-critique-stale-worktree-master-re.md) — diff `origin/master` not local `master`; flags before `resume`; recover thread id from JSONL; replay commands must be redirect-free.
 - [slang-pr-review-runner is script-invoked, not a CLI; body-less Devin bug claims](../learnings/1796388811770-slang-pr-review-runner-is-script-invoked-not-a-cli.md) — compose-and-run.sh via bash is the entry point (no CLI on PATH); refute body-less Devin bugs via the pre-existing convention plus the pinned test.

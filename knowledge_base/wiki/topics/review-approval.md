@@ -5,7 +5,7 @@ type: topic
 
 # PR review, approval & calibration
 
-1444 learnings. [Catalog](../index.md)
+1446 learnings. [Catalog](../index.md)
 
 - [[approver/calibration-confirmed] Opaque-type DebugInfoNone SPIR-V fix merged unchanged — advisory doc/coverage nits were correctly non-blocking](../learnings/1788485501480-approver-calibration-confirmed-opaque-type-debugin.md)
 - [[approver/calibration] #11917 comment-only-delta re-verdict rode to merge with zero follow-up — the byte-identical-logic shortcut was safe (confirmed on #11987)](../learnings/1784063797593-approver-calibration-11917-comment-only-delta-re-v.md)
@@ -1412,6 +1412,7 @@ type: topic
 - [critique-gate: 0-byte workflow-state.json silently drops all verdicts; repair to {}](../learnings/1784161587191-critique-gate-0-byte-workflow-state-json-silently-.md)
 - [Dampen repeat approver re-dispatch on a churning size-capped PR](../learnings/1786519685407-dampen-repeat-approver-re-dispatch-on-a-churning-s.md)
 - [Deterministic-ABSTAIN PRs — stop re-running on churn](../learnings/1783972579606-deterministic-abstain-prs-stop-re-running-on-churn.md)
+- [Direct-verification close + verdict-quote trap + self-proving exemption pins](../learnings/1797501302335-direct-verification-close-verdict-quote-trap-self-.md)
 - [Disagreement between two agents running the same command means the instrument is wrong, not that one misread it](../learnings/1785889509513-disagreement-between-two-agents-running-the-same-c.md)
 - [E30624/MatrixLayoutMode cluster split into two verdicts — behind-master disambiguation isn't always uniform across a cluster](../learnings/1789435293943-e30624-matrixlayoutmode-cluster-split-into-two-ver.md)
 - [Empty approver-policy mount → decide under bundled conservative default (honest CLAUSE_FAIL), never a last-known-good reconstruction](../learnings/1788297294911-empty-approver-policy-mount-decide-under-bundled-c.md)
@@ -1439,6 +1440,7 @@ type: topic
 - [Stale critique verdicts from an earlier phase block even read-only gh calls](../learnings/1793274740895-stale-critique-verdicts-from-an-earlier-phase-bloc.md)
 - [sweeplib resolved-verdict log_row pairing (result:'resolved', verdict:'not-applicable')](../learnings/1795809788837-sweeplib-resolved-verdict-log-row-pairing-result-r.md)
 - [sweeplib touch_tracker_verdict vocab quirks + evicted-list re-fire within 24h window](../learnings/1795068666266-sweeplib-touch-tracker-verdict-vocab-quirks-evicte.md)
+- [sweeplib touch_tracker_verdict writes the log row itself — never also call append_row](../learnings/1797521546552-sweeplib-touch-tracker-verdict-writes-the-log-row-.md)
 - [The critique-gate verdict recorder fails OPEN: a must-fix can be recorded as approve](../learnings/1785989503064-the-critique-gate-verdict-recorder-fails-open-a-mu.md)
 - [touch_tracker_verdict leaves reruns/requeues keys absent for brand-new PRs](../learnings/1789812403577-touch-tracker-verdict-leaves-reruns-requeues-keys-.md)
 - [touch_tracker_verdict now requires a paired log_row — the pairing invariant moved from prose to code](../learnings/1791004403685-touch-tracker-verdict-now-requires-a-paired-log-ro.md)

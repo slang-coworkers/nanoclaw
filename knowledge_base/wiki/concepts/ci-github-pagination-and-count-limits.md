@@ -3,7 +3,7 @@ title: "GitHub Pagination & Count Limits — Silent Truncation, Size Caps & the 
 type: concept
 group: ci-tooling
 tags: [gh-cli, github-api, pagination, total-count, size-caps, absence-claims, slang]
-source_count: 33
+source_count: 34
 ---
 
 # GitHub Pagination & Count Limits — Silent Truncation, Size Caps & the 300-File Diff Cap
@@ -19,6 +19,7 @@ Every GitHub collection, search, and diff read has a cap, and none announces it:
 - **Newest-N listings are samples**: a *waiting* `workflow_dispatch` run hides behind younger `pull_request` runs — filter by event + status when hunting zombies.
 - **Not every proxy-shaped failure is the auth blip**: OneCLI 403s `/repositories/<id>/` pagination links (rewrite to `/repos/<owner>/<name>`); `gh pr list --limit 100 --json ...,mergeStateStatus` 502s (read per PR). Read stderr before retrying.
 - **A `state=deleted` workflow is unlistable** — the listing omits it while returning it by id; the `rows==total_count` bound-check certifies its own blind spot.
+- **A filtered-lookup refusal built from a single-page list fetch reads truncation as absence** — an id→attribute map made from page 1 will classify out-of-page items as "not in the authoritative set"; paginate until the short page and count `.total_count` before believing the refusal.
 - **Pair every absence claim with two controls**: non-zero on the artifact, positive on the pattern.
 - **The cheapest detector: what would this output look like if the thing were absent? If "the same", it is not a measurement.**
 
@@ -46,6 +47,8 @@ A pipeline reports jq's status, and `.check_runs[]?` hides the bad shape again. 
 **`gh run list --limit N` sorts newest-first, so a *waiting* dispatch run hides behind younger runs.** `gh run list --branch <b> --limit 5` missed a waiting `workflow_dispatch` run: a head push fires a burst of `pull_request`-event runs minutes after the manual dispatch, filling the newest-N window — the sweep wrongly reported "no waiting runs". When hunting zombies, filter by the thing you're hunting: `gh run list --limit 30 --json ... --jq 'select(.event=="workflow_dispatch" and .status!="completed")'`, or `gh api 'repos/.../actions/runs?branch=<b>&event=workflow_dispatch&status=waiting'`. The newest-N listing is a sample, not the population ([gh run list --limit N hides waiting dispatch runs](../learnings/1794961760356-gh-run-list-limit-n-hides-waiting-dispatch-runs-be.md)).
 
 **A repo-wide `actions/runs` `total_count: 0` has two causes on slang.** *The cap:* a 24h repo-wide `created=` window exceeds the 1000-result cap and reports 0, while `status=failure&created=...` stays under it and is complete ([merge-queue commit dates and the 1000-run cap](../learnings/1791448556917-ci-health-merge-queue-commit-dates-and-the-1000-ru.md)). *Deletion:* every run created 2026-10-01 20:05Z to 10-03 10:07Z is gone — `created=2026-10-02` returns 0 while neighbouring days carry 1–2.5k runs, and the window's ids 404 on both `/actions/runs/<id>` and `/jobs`. Such a 404 is not an auth fault and the run cannot be rerun; re-trigger by un-drafting (`pull_request`) or a fresh dispatch ([Actions runs 10-01..10-03 deleted repo-wide](../learnings/1791454429233-shader-slang-slang-actions-runs-created-10-01-20-0.md)). To tell them apart, re-slice (a cap-induced 0 becomes real counts in smaller slices; a deletion stays 0) and probe a known id. A per-day probe (`actions/runs?created=<day>&per_page=1 --jq .total_count`) shows wider gaps (no slang runs 10-02→10-04; 36 for 10-08→10-11 vs ~940/day normal), so failure streaks counted back past 10-12 are unverifiable from the API ([Actions API gaps](../learnings/1792226254592-mdl-perf-numbers-are-public-in-slang-compile-perf-.md)).
+
+**A single-page list fetch reads truncated data as "absent" — count the source list before believing a filtered-lookup refusal.** sweeplib's CI gates built a check_suite_id→event map from ONE 100-row `actions/runs` page while `.github/workflows/pr-review-fork-bridge.yml` fires one workflow run per `pull_request_review`/`review_comment` event — a review sweep put 240 runs on PR #15193's head, pushing the real `pull_request` ci.yml runs past page 1. Both the `resolved` and `no-ci` gates then read every candidate as "non-PR sibling" and `touch_tracker_verdict` refused a genuine `resolved` (live truth: newest pull_request check-ci = SUCCESS). Fix: paginate until the short page, same as the adjacent check-runs fetch (normal heads still cost one call). General rule: if a filtered-lookup refusal ("not in the authoritative set") contradicts other live evidence, check `.total_count` before believing it — truncation looks exactly like absence (#14335 "non-PR sibling" is a possible earlier instance) ([Probe pagination blind spot: single-page list fetch reads truncated data as "absent"](../learnings/1797458713847-probe-pagination-blind-spot-single-page-list-fetch.md)).
 
 **The Actions jobs API paginates at 30 by default.** `GET /repos/{o}/{r}/actions/runs/{id}/jobs` defaults to 30 per page; a ~48-job run returns only the first 30, so a `select(.status != "completed")` filter over that page came back empty while the one queued job sat on page 2 — nearly flipping a stalled-run verdict "resolved". Always `?per_page=100` (paging while `total_count` exceeds it) when asserting "no jobs remain", and check `total_count` vs the returned array length ([jobs API paginates at 30](../learnings/1795242753761-github-actions-jobs-api-paginates-at-30-use-per-pa.md)).
 
@@ -114,7 +117,7 @@ On a 391-file PR that `0` came from a **337-byte** 406 body. **A scan of an erro
 
 `GET /actions/workflows` omits `state=deleted` rows entirely, yet returns them by id. A rename mints a **new** workflow id and retires the old one to `deleted` (silently truncating its per-id run history), so the predecessor is reachable only by id or filename. The bound-check passes on the incomplete set: the listing gave `total_count=82, rows=82, all state=active` while deleted `287019999` (`Agentic Tests (Nightly)`) is live by id. To answer a rename question, fetch by id or by `.github/workflows/<path>.yml` directly ([deleted workflow is unlistable](../learnings/1786253658942-a-state-deleted-github-workflow-is-unlistable-zero.md), [bound-check passes anyway](../learnings/1786253873766-state-deleted-workflows-are-unlistable-and-the-row.md)).
 
-**Source learnings (33):**
+**Source learnings (34):**
 
 - [gh api --paginate silently truncates at page 1 under the OneCLI gateway — a phantom-green vector on the REST fallback](../learnings/1785766491651-gh-api-paginate-silently-truncates-at-page-1-under.md)
 - [CORRECTION: the --paginate silence is invocation-form-dependent — `gh` does exit 1; a pipe into jq launders it](../learnings/1785766871120-correction-to-the-paginate-truncation-note-the-sil.md)
@@ -149,5 +152,6 @@ On a 391-file PR that `0` came from a **337-byte** 406 body. **A scan of an erro
 - [GitHub check-runs list endpoint paginates at 30 by default — pass per_page=100](../learnings/1795729617287-github-check-runs-list-endpoint-paginates-at-30-by.md) — #14716 read "30" of 60; tell: counts summing to exactly 30
 - [GitHub check-runs API silently paginates at 30](../learnings/1795738585773-github-check-runs-api-silently-paginates-at-30.md) — #14716 (64 runs): group_by {null:2, success:28} vs real {null:3, skipped:1, success:60}
 - [#14842 r1 close: check-runs pagination trap (30-of-111), bot-PR CI-gate shape](../learnings/1796319329682-14842-r1-close-check-runs-pagination-trap-30-of-11.md) — "30/30 green" read page 1 of 111; OUTPUT_REVIEW caught it; bot-PR matrix skipped pending maintainer CI authorization
+- [Probe pagination blind spot: single-page list fetch reads truncated data as "absent" (slang sweeplib CI gates)](../learnings/1797458713847-probe-pagination-blind-spot-single-page-list-fetch.md) — one 100-row runs page vs 240 review-event runs on #15193's head; paginate until the short page; count `.total_count` before believing a refusal
 
 _Catalog: [index](../index.md)_

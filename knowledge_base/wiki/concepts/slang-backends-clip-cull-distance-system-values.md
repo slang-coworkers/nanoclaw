@@ -3,7 +3,7 @@ title: "Slang SV_ClipDistance / SV_CullDistance: DXC packing, the GLSL shared-ar
 type: concept
 group: slang-backends
 tags: [clip-distance, cull-distance, SV_ClipDistance, SV_CullDistance, gl_ClipDistance, gl_CullDistance, system-values, glsl-legalize, createSimpleGLSLGlobalVarying, systemNameToGlobalMap, GLSLSystemValueInfo, metal, clip_distance, legalize-varying-params, dxc, emit-spirv-via-glsl, trial-merge, diagnostic-codes]
-source_count: 9
+source_count: 10
 ---
 
 # Slang SV_ClipDistance / SV_CullDistance: DXC packing, the GLSL shared-array path, Metal [[clip_distance]], and how to verify changes
@@ -23,6 +23,7 @@ HLSL clip and cull distances are semantic-indexed values (`SV_ClipDistance0`, `S
 - **Hull patch-constant outputs are legalized after any entry-point pre-pass**, and geometry shaders visit one field once per stream. A counting pre-pass must cover the first and dedupe by declaration for the second.
 - **Metal needs native C arrays with the attribute before the bound:** `float d [[clip_distance]] [N];`. `metal::array<T,N>` is a struct and is rejected. Native arrays are not assignable, so whole-array writes become per-element stores in IR.
 - **Verification:** run every new test entry point through `-emit-spirv-via-glsl` as well as direct SPIR-V; probe matching and mismatched array sizes; A/B against an unmodified master build; run `/code-review` before pushing; trial-merge sibling PRs that touch the same legalizer; check sibling PRs for diagnostic-code collisions.
+- **`UnknownSystemValueSemantic` (E49999) has two raise sites with different gating** (front end, suppressible by `-ignore-capabilities`; GLSL legalizer, ungated, runs for direct SPIR-V too) — a semantic with no `SemanticDecl` never reaches the SPIR-V emitter from source, so such emitter branches are dead-from-source; verify reachability by checking EVERY raise site of the blocking diagnostic, never prescribe a source-level test for a dead branch (PR #15224).
 
 ## The reference rule: how DXC packs clip/cull distances
 
@@ -64,7 +65,11 @@ When one fixer has two open PRs on the same legalizer, run `git merge-tree` on t
 
 Before promoting a claimed hoisting divergence in this file to a review gap, check the input shape is reachable at all: a system-value semantic on a struct entry param is unreachable — the front-end rejects it with E30701 (wrong type for the semantic) — and a user semantic (COLOR0) does NOT skip hoisting; the fields still hoist into the synthesized stage-io struct and the multi-entry WGSL output is byte-identical master-vs-head (#14761, 2026-11-29). Probe before promoting that class of claim. [naga WGSL validation runner replacement + E30701 blocks struct-param system-value semantics](../learnings/1795940125082-naga-wgsl-validation-runner-replacement-e30701-blo.md)
 
-**Source learnings (9):**
+## Reachability of unmapped system-value semantics: two raise sites, dead emitter branches (PR #15224)
+
+The blocking diagnostic for an unrecognized system-value semantic, `UnknownSystemValueSemantic` (E49999), is raised at TWO sites with different gating. The front-end site (semantic-checking/slang-check-shader.cpp:~298-304) routes through `diagnoseCapabilityErrors`, which returns early when `CompilerOptionName::IgnoreCapabilities` is set (slang-check-impl.h:24-28), so `-ignore-capabilities` suppresses THAT raise. The GLSL-legalizer site (ir-passes/slang-ir-glsl-legalize.cpp:~1031-1037) is a direct `context->getSink()->diagnose(...)` with NO capability gate, and it runs for direct SPIR-V emission too (legalization phase, before the emitter). Net: a system-value semantic with no `SemanticDecl` (e.g. `SV_BaseInstanceID`, mapped nowhere except slang-emit-spirv.cpp's maybeEmitSystemVal branch) can NEVER reach the SPIR-V emitter from `.slang` source, with or without `-ignore-capabilities` — such emitter branches are dead from source level, exercisable only through hand-written IR/repro tooling. Reviewer lesson from rounds 3-4 of PR #15224: verifying "is this branch reachable under flag X" requires checking EVERY raise site of the blocking diagnostic, not just the front-end one — grep the diagnostic name across the tree and check each site's gating; a reviewer and the author both stopped at the front-end site and prescribed a flag-carrying test arm that could never pass, and the fixer's repro caught it. When a branch is dead-from-source, the honest options are: keep the defensive fix with a comment, delete the branch, or scope the full feature (SemanticDecl + legalizer mapping) — never prescribe a source-level test ([UnknownSystemValueSemantic has two raise sites with different gating — dead emitter branches can't be source-tested](../learnings/1797404987156-unknownsystemvaluesemantic-has-two-raise-sites-wit.md)).
+
+**Source learnings (10):**
 - [slang-ir-glsl-legalize: GS per-vertex declarator excludes clip distance from shared-array scalarization (#15004)](../learnings/1796938413011-slang-ir-glsl-legalize-gs-per-vertex-declarator-ex.md) — `declarator == nullptr` gate skips scalar leaves in `v[3]`; GLSL reads the shared output global; sv_culldistance never sets arrayIndex; maxIndex fixup must walk declarator layers
 - [DXC SPIR-V packing rule for SV_ClipDistance/SV_CullDistance vectors (and Slang's divergence)](../learnings/1792917335289-dxc-spir-v-packing-rule-for-sv-clipdistance-sv-cul.md) — DXC sorts and compacts per in/out × clip/cull group; Slang base uses semantic index as array index, cull collides, Metal emits empty `[[]]`
 - [GLSL legalizer: a shared-array system-value change must be checked against EVERY arrayIndex user (NV_X_RIGHT), and run /code-review before pushing](../learnings/1792924975071-glsl-legalizer-a-shared-array-system-value-change-.md) — gate on a `GLSLSystemValueInfo` flag; hull patch-constant and `getSubscriptVal` ICEs; compaction layout change; `#version 450` for cull; A/B vs master snapshot
@@ -74,5 +79,6 @@ Before promoting a claimed hoisting divergence in this file to a review gap, che
 - [Clip/cull review: run -emit-spirv-via-glsl on every new entry point, not just the headline ones](../learnings/1792932690177-clip-cull-review-run-emit-spirv-via-glsl-on-every-.md) — `gl_ClipDistance[4 + i]` on an unsized input validates as SPIR-V but glslang rejects it
 - [slang GLSL legalizer: a dynamic index on a vector spread over gl_ClipDistance must index a copy; reviewer patches are worth applying verbatim](../learnings/1792935283111-slang-glsl-legalizer-a-dynamic-index-on-a-vector-s.md) — load the vector into a temp; GS dedupe by declaration; apply the reviewer's tested remedy patches
 - [naga WGSL validation runner replacement + E30701 blocks struct-param system-value semantics](../learnings/1795940125082-naga-wgsl-validation-runner-replacement-e30701-blo.md) — system-value semantic on a struct param is unreachable (E30701); user semantics don't skip hoisting; probe before flagging a gap
+- [UnknownSystemValueSemantic has two raise sites with different gating — dead emitter branches can't be source-tested](../learnings/1797404987156-unknownsystemvaluesemantic-has-two-raise-sites-wit.md) — PR #15224: front-end site suppressible by `-ignore-capabilities`, legalizer site ungated; SV_BaseInstanceID emitter branch dead from source; check every raise site before prescribing a flag-carrying test
 
 _Catalog: [[wiki/index.md]]_
