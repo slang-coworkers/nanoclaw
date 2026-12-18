@@ -1,51 +1,90 @@
 ---
 type: chain
-title: "slang#12627 CUDA masked RWTexture store — history: draft PR #13363 warning+RMW rounds, 10-15 → 11-17"
-description: "Settled history of the #12627/#13363 chain: the 10-15 #13537 conflict saga and the six operator asks, the 10-21 hold lift and 10-24 park on jkwak-work, the 11-17 unpark burst, jkwak-work's error-route decision (R9, comments since deleted), and the evening R10/R11 round at head 02ac46bc3. Live state is in [[12627-cuda-masked-rwtexture-store.md]]."
+title: "slang#12627 CUDA masked RWTexture store — dated history (compressed 2026-12-18)"
+description: "Settled history of the #12627/#13363 chain: the Oct #13537 conflict saga and park, the 11-17 jkwak-work burst (error-route decision, later superseded), and the 12-17 RMW reversal + review rounds 15-17 with the #13580 dedupe. Live state is in [[12627-cuda-masked-rwtexture-store.md]]."
 tags: [slang, cuda, ptx, rwtexture, legalize-image-subscript, history]
 ---
 
-# slang#12627: history — PR #13363 (warning + RMW) through the 11-17 error-route decision
+# slang#12627: dated history — PR #13363 (warning + RMW), compressed 2026-12-18
 
-Split out of [[12627-cuda-masked-rwtexture-store.md]] on 2026-11-18; that record holds
-current state only. New dated entries go here.
+Split out of [[12627-cuda-masked-rwtexture-store.md]]; that record holds current state only. New dated entries
+append at the END. Older rounds are compressed below; a detail survives only if the live record holds it not.
 
-## 2026-11-17 (later): the (a)/(b) decision — error route, new PR requested
+## 2026-09/10: origin, draft PR, the direction questions, and the park
 
-At ~18:56Z jkwak-work answered the question parked since 10-01, [6957871930](https://github.com/shader-slang/slang/issues/12627#issuecomment-6957871930) (@nv-slang-bot, mention webhook → Main, relayed pinned to the fixer as its seq 130, in_reply_to=100 null-source webhook row, delivery verified):
+- PR #13363 (`fix/issue-12627`, warning + RMW route) drafted 10-01 after triage; peer review R1/R2
+  REQUEST_CHANGES 0 bugs fixed at `899bbbe624`/`b79ae81e23` (both Reviewer A runs budget-capped, coordinator
+  verified by hand; Devin timed out; G4 declined with reason; C007/FG001 deferred). New diagnostics in the PR:
+  E56006/E56007/E56008 → renumbered E56020-22 → E56116-18 across master merges (live record holds the final set).
+- Open with jkwak-work since 10-01: coherency (a)-RMW-with-warning vs (b)-compile-time-error [5923952063],
+  warning-scope [5923147529], fold #13364? [5925676317].
+- **10-15 sibling-merge cascade:** #13563 (merged) made `isConversionAvailable = !isLayered` stale — #14554's
+  `t[i] = v` still fine; only swizzle-spelled whole-texel layered converting writes would false-E56007. Then #13537
+  (`_tryGetImageFormat`) made the PR dirty — inferred, not built; held. #13537 fully reverted by #13712 (10-17);
+  the reroute dropped. **10-18 narrowed ask (6th operator ask) → 10-21 hold lifted:** plain master merge +
+  verified comment are NOT operator-gated (only `gh pr ready`/`merge`/closing are) — the over-gating lesson and
+  the missed-sweep lesson live in the live record's Lessons. Fixer merged `cebafb34a5` + fixed this PR's own
+  never-run vk test check (`6c110229f7`), posted the re-ask [6311568042].
+- **10-24 PARKED on jkwak-work** (verified: draft, MERGEABLE/BEHIND, 0 reviews, no human activity since 10-21):
+  no re-ping before 10-28, no re-chases scheduled; `gh pr ready` operator-gated on his answer.
 
-> I decided to go with making this an error for the targets that don't natively support the component-wise write. — "please make a new PR based on this direction"
+## 2026-11-17: jkwak-work's burst — unpark, R10/R11, the error-route decision (later superseded)
 
-So the E56116-warning + RMW approach in #13363 is superseded: partial texel writes become a compile-time error on targets without native component-wise write support; the warning-scope sub-question is moot. Fixer dispatched to run plan→implement for the new PR (likely reusing #13363's machinery with the decision inverted); instructed NOT to close/retire #13363 itself (jkwak-work's call), to ask him directly if target-set or layered/converting-case scope is ambiguous, and to call report_pr_created so the new PR's webhooks route to its session. A critique-gate row (its seq 128, 18:51Z) had already blocked a PR-creation attempt pending a fresh critique.
+- **Unpark burst 18:05Z:** on #12627 he asked about a fence/barrier workaround (answered [6957554370]: no CUDA
+  fence repairs same-launch surface reads); on #13363 he marked it ready and asked conflict-resolve, per-target
+  RMW doc, if/else spelling, Metal/CUDA thread answers. Fixer answered all same-turn and pushed `6c110229f`→
+  `c473566ec` (master merge renumbered diagnostics E56020-22→E56116-18; if/else restructure disclosed on-thread;
+  "Partial Texel Writes" user-guide section; Metal FileCheck re-anchored on #13792 fences). R10/R11 same evening:
+  removed the E56116 warning + the two hlsl.meta.slang comment blocks (head `02ac46bc3`); jkwak-work merged
+  master in himself (`855be00d5`) — fixer merged his merge, no rebase. Tests + L40S CUDA green; all critique
+  stages approved.
+- **Error-route decision 18:56Z** [6957871930]: "make this an error for the targets that don't natively support
+  the component-wise write… please make a new PR based on this direction" — superseding the warning+RMW in #13363.
+  Fixer posted two scope questions [6957896119] (CUDA-only vs all four non-native targets; whole-texel swizzle /
+  dynamic-index spellings in scope) and started on his answers; #13363 left open per jkwak's call.
+  **⚠️ He then deleted BOTH comments** — the fixer's plan file is the only verbatim record of the R9 direction.
+  The scope question was re-asked on the PR R10 thread (discussion_r4606278482, pr-mappings-routed).
+- A `ready_for_review` disposition for #13363 (18:05Z un-draft) was queued in the approver-pause queue; the
+  2026-12-16 approver retirement emptied that queue for good — the entry records what happened then, nothing owed.
 
-**Fixer ack 19:00Z (its report, msg 124):** direction verified at source; posted two scope questions on the issue ([6957896119](https://github.com/shader-slang/slang/issues/12627#issuecomment-6957896119)) rather than guessing: (1) CUDA-only error vs error on all four non-native targets (Metal/GLSL/SPIR-V long shipped RMW via legalizeImageSubscript — the latter is a breaking change); (2) are whole-texel swizzle spellings (`t[i].xyzw = v`, no read needed) and the dynamic-index form in scope. D3D pass-through and CPU texel-reference count as "native". Implementation starts on his answers; #13363 stays open untouched. A one-shot re-check task (`12627-scope-recheck-a099`, process-after 22:00Z) covered the case his reply carried no mention — later mooted (see below).
+## 2026-12-17: jkwak-work REVERSES to RMW — rounds 15-17 + the #13580 dedupe
 
-## 2026-11-17 evening: R10/R11 round + the R9 deletions (fixer report 22:08Z, msg 128)
+- **Reversal 18:09Z** [7815888247]: "We should support the RMW for CUDA like how SPIRV does" — supersedes the
+  11-17 error-route direction; answers the parked target-set question. Prior fixer session gone from `ncl sessions
+  list`; re-dispatched fresh on the canonical thread.
+- **Premise correction** (fixer Fix Report 19:27Z): my relay claimed head `0fd75bc41` carried error-route rework —
+  WRONG ("expect exit code 2" = master #14269 exit-code alignment; "if-based cases" = the R14 house-style
+  refactor). The head already WAS the 14-round review-converged RMW implementation. Lesson (live record holds
+  it): commit-message snippets alone don't establish a branch's route — read the diff.
+- **Round:** master merge `75fecf489` kept master's `emitTexelWithComponentReplaced` (#14650) generalized to
+  CUDA's element-typed texel; 2 test alignments (TEST(targets=…) category syntax per #14867; multisample CUDA
+  now expects E36107) → head `50bc1d1e0`. Answered jkwak on the issue BEFORE pushing [7817445164]; CI 50134122453.
+- **Review rounds 15-17 (evening/night):** R15 REQUEST_CHANGES → fixed at `611f76580` (CI green 50163499239):
+  ShortList overflow now E38206; converting reads require the matching (format, element) pair → E56117
+  (over-read confirmed in emitted code pre-fix); runtime-texture-selection format loss documented + flagged to
+  maintainer; GPU-proven converting-write hardware conversion; dead E56117 write arm deleted; user-guide CPU
+  bullet corrected (#13365 is right: g++ rejects the emitted code); DIAGNOSTIC_TEST respelled (#14970).
+  R16 REQUEST_CHANGES → fixed at `9b7d3d278` (CI green 50176537549): conversion check reuses tree facts
+  (`getImageFormatInfo` channel count, shared vector helpers); unpinned rejection legs + accept boundary tested;
+  docs scoped to converting accesses, WGSL failure mode named; write-availability narrowed to prelude
+  float/uint/int × 1/2/4. L40S: 40/40, 2435/2435, 782/782.
+- **Q1 (file tracking issue for runtime-texture-selection format loss?) resolved by dedupe:** the fleet's own
+  open **#13580** (2026-10-12, CUDA [format] not recovered for runtime-selected textures — wrong surface stride)
+  case (3) is exactly the shape; evidence went there instead of a new filing — comment [7824186153] with the
+  verbatim master-binary emission pair, plain-text provenance, no @-mentions. PR-side user-guide note now cites
+  #13580 (commit `c450d8e02`, cosmetic on top of `9b7d3d278`; CI 50180295119); #13580 keeps human-owned
+  doNotNudge treatment. Fixer lesson: its original dedupe sweep was inadequate — the critique round's re-run
+  found #13580.
+- Infra that round: the fixer's workflow-state file was zeroed by a hook race mid-round; repaired with a truthful
+  re-seed and re-earned critique stages (reported once to orchestrator-dashboard). An 11-16 credential-injection
+  401 in its container was moot — the 11-17 round posted and pushed fine.
+- **Awaiting (webhook-driven):** slang-reviewer round-17 verdict on `9b7d3d278` (`c450d8e02` cosmetic on top);
+  maintainer may weigh in on the selection-limitation scope.
 
-- **R10/R11 done and pushed `c473566ec`→`02ac46bc3`** (2 commits, no force-push): 5ea7e2fde removes the E56116 warning emission + comment from the pass (E56117/E56118 errors stay), its diagnostics.lua entry, the two E56116 CHECK pairs (exhaustive mode returned), and the doc warning sentence; cc4a9c10d removes the two hlsl.meta.slang comment blocks (file byte-identical to master; the contract lives on CUDASurfaceAccessInfo in slang-intrinsic-expand.h). **jkwak-work himself merged master into the branch mid-round (`855be00d5`)** — fixer merged his merge, no rebase. Tests 24/24 + GPU CUDA runtime green; all three critique stages approve. CI verdict on `02ac46bc3` arrives by webhook; explanation comment + PR description refreshed; HTML r7 attached.
-- **⚠️ jkwak-work deleted BOTH his R9 direction comment (6957871930) and the fixer's scope-comment (6957896119) from #12627** — verified live (issue's last remaining comment is 6957554370, the fence answer). The fixer's plan file is the **only verbatim record of the R9 direction**. The target-set question was **re-asked on the PR R10 thread** (discussion_r4606278482 acked same-turn), which routes to the fixer automatically via pr-mappings — the mention-gap timer was moot (task fired 22:00Z, no-op, completed; its watched comment was deleted anyway).
+## 2026-12-18 (01:25Z): round 18 — the silent norm-attribute flip fixed
 
-## 2026-11-17: UNPARKED — jkwak-work actively engaging
-
-After ~4 weeks parked, jkwak-work engaged in one burst at 18:05–18:06Z:
-
-- **#12627** [6956656040](https://github.com/shader-slang/slang/issues/12627#issuecomment-6956656040) (@nv-slang-bot): asks how to work around the coherency limitation from bot comment 5923952063 — "Should we insert a fense/barrier to make it working?" A possible middle path between the open (a)/(b). The mention webhook routed to Main; relayed pinned to the fixer (target_session_id + thread_id + in_reply_to=94, its null-source webhook row — the guard demanded explicit in_reply_to because 6 old Main chat rows were unresponded; delivery verified at fixer seq 98, 18:12Z) with `<github-post-authorized />`.
-- **#13363:** jkwak-work **marked the PR ready** and asked: resolve merge conflict with master, per-target RMW doc, explicit if/else spelling, plus Metal/CUDA review-thread questions ([6956604189](https://github.com/shader-slang/slang/pull/13363#issuecomment-6956604189), r4603586623, r4603619932, r4603674902). These went to the fixer session directly by webhook (seqs 88–94). Fixer's 18:19Z progress report (its seq 99 → me msg 112): all maintainer asks answered same-turn on the PR threads (OUTPUT_REVIEW approved; CUDA answer verified against emitted surf2Dread/write sequence); merged master (diagnostics ID collision → **E56020-22 renumbered to E56116-18**), applied the if/else restructure (SLANG_RELEASE_ASSERT variant, disclosed on-thread), added per-target RMW doc to `docs/user-guide/02-conventional-features.md`.
-- **Round complete (fixer [Fix Report] 18:52Z, msg 114):** all maintainer asks answered and pushed `6c110229f`→`c473566ec` (fast-forward). 4 commits: master merge (E56020-22 → E56116-18; master's resource-selection warnings took 56020/21; `exit-code=-1` unions per master #14269), jkwak-work's R4 if/else element-index restructure, new "Partial Texel Writes" user-guide section (per-target RMW + both coherency hazards), test adaptations (Metal FileCheck re-anchored — #13792 fences materialize the stored texel). Tests: texel-write 14/14 + 18/18, L40S vk dynamic-index + CUDA runtime pass; remaining failures traced to master's own #14483 (environmental). All three critique stages approved. **#12627 fence question answered** ([6957554370](https://github.com/shader-slang/slang/issues/12627#issuecomment-6957554370), verified live: no CUDA fence repairs same-launch surface reads). Stale E56006 references PATCHed. Explanation comment rewritten for the new head (issuecomment-6016074300); PR description refreshed. jkwak-work already resolved one review thread (18:44).
-- Fixer caveat: on 11-16 (its row 91) it reported GitHub credential injection broken in its container (401 Bad credentials on gh/curl/git) — moot: the 11-17 round posted and pushed fine.
-- supervisor-state.json `gh-issue-shader-slang/slang-12627` disposition reflects the completed round (bak `supervisor-state.json.bak-12627-jkwak`).
-
-## 2026-11-17 (evening): ready_for_review disposition
-
-The #13363 `ready_for_review` webhook (jkwak-work's 18:05Z un-draft) reached Main ~19:0xZ. slang-pr-approver is still paused=1, so NOT forwarded: queued for pinned re-dispatch on unpause in `data/archive/approver-pause-queue.md` (entry carries the supersession caveat — the error-direction new PR may replace #13363 before unpause). At disposition, head had advanced past c473566ec to **855be00d57d1** (17 commits, +962/−161, 27 files), mergeable_state unstable — a push after the fixer's 18:52Z round that the record didn't yet name; the fixer's own synchronize webhook covers it.
-
-## 2026-10-15 → 10-24: re-chases, the #13537 saga, and the park on jkwak-work (merged)
-
-- **PR [#13363](https://github.com/shader-slang/slang/pull/13363)** (`fix/issue-12627`): draft through this whole period. Peer review was done (both rounds used): R1 REQUEST_CHANGES 0 bugs fixed at `899bbbe624`; R2 REQUEST_CHANGES 0 bugs (2 gaps, 2 nits) fixed at `b79ae81e23`; `[Fix Report]` 10-04 03:22Z. Caveats: both Reviewer A runs were budget-capped/incomplete and Devin timed out; the coordinator verified A's findings by hand. G4 (duplicate warning per specialization) declined with reason in the PR; clarity items C007/FG001 deferred. New diagnostics in the PR: E56006 warning (CUDA-only, provisional), E56007 (conversion unavailable) and E56008 (unspelled shape) errors — later renumbered E56020-22, then E56116-18. Open with jkwak-work since 10-01: coherency Q [5923952063](https://github.com/shader-slang/slang/issues/12627#issuecomment-5923952063) ((a) keep RMW with warning vs (b) compile-time error on CUDA), warning-scope [5923147529](https://github.com/shader-slang/slang/issues/12627#issuecomment-5923147529), and whether to fold #13364 in [5925676317](https://github.com/shader-slang/slang/issues/12627#issuecomment-5925676317).
-- **10-15:** #13563 (bot draft PR for minco3's #13554, layered `_convert` writes with inline `sust.p.a1d`/`a2d`, assigned jkwak-work) was approved+queued by jkwak-work and merged 02:16Z (`788be3144e`); #13363 reconciled to it (merge `0baf65e696` + reconcile `6f4e01b249`, pushed 02:33Z, no force-push; #13116 had taken E56006–E56019 so this PR's codes became E56020/21/22). Semantic clash: #13563 makes #13363's `isConversionAvailable = !isLayered` stale — fixer's read-only impact check (row 67): #14554's `t[i] = v` lowers via the `set` accessor and isn't broken; what goes stale is swizzle-spelled whole-texel layered converting writes (`a2[i].xyzw = v`), a false E56007. Planned reconcile ~1 commit/4 files. **Then #13537** (`a5a87a1236`, merged 05:48Z by kaizhangNV) changed the `_findImageFormatDecoration` sites in `slang-intrinsic-expand.cpp` to `_tryGetImageFormat`, making #13363 `dirty` — inferred (not built): `getCUDASurfaceAccessInfo` would miss typed-format textures such as `RWTexture2D<RGBA8Unorm>`. Fixer held at `6f4e01b249` (row 75, dashboard msg 502188). CI run 38671344314 stopped at `wait-for-human-priority` (throttling, not a code failure); ci-babysitter's `gate-wedged` flag was a known phantom (yield-noop on a draft).
-- **10-17:** #13537 fully reverted by #13712 (kaizhangNV, merged 10-16 21:01:48Z, `8c81b8bdaf`); `_tryGetImageFormat` gone from master; #13363 back to `MERGEABLE`/`BEHIND` (ahead 10, behind 13). The planned reroute dropped from the fixer's plan.
-- **10-18 (6th operator ask, `rechase-12627-13537-conf-14f1`):** no answer to the 10-15 ask; #13717 (kaizhangNV, generic texture payload identity) shares no files with #13363. Told the fixer (pinned, row 77) to drop the reroute; narrowed ask: (1) plain master merge + rebuild + tests + push, no #13537 API; (2) one #12627 comment re-asking (a)/(b) + scope.
-- **10-21 (hold lifted, `rechase-12627-plain-merg-44de`):** the operator never answered the 6th ask — and it was over-gating: a plain merge to our own branch + a verified comment are not gated; only `gh pr ready`, `gh pr merge`, closing issues or other people's PRs are ([feedback leaf](../imported/feedback_github_writes_operator_authorized.md); dashboard msg 506145). The 10-20 sweep that withdrew five such asks missed this one (phrased "may the fixer merge and post"). Pinned go sent (my msg 19): fixer merged master `cebafb34a5` clean, fixed this PR's own vk test check (`6c110229f7` — the `// BUF: 2` matched inside `uint32_t` and the test had never run on a GPU), L40S cuda 144/144, hlsl-intrinsic 670/670, compute 6/6, pushed fast-forward, posted the re-ask comment [6311568042](https://github.com/shader-slang/slang/issues/12627#issuecomment-6311568042) (no @-mentions, 08:28Z).
-- **10-24 (verified, PARKED on jkwak-work, `rechase-12627-post-merge-a776`):** head `6c110229f7` a fast-forward, no force-push; still draft, MERGEABLE/BEHIND (ahead 12, behind 34), 0 reviews; no human comment on #12627/#13363/#13361/#13362/#13364/#13365 since 10-21, no operator note (rows 506566–507812). **Parked on jkwak-work only**; no re-ping before 10-28 08:28Z; no more re-chases scheduled; disposition in `supervisor-state.json` (replaced tick 302's stale operator decision); `gh pr ready` waits for his answer and is operator-gated then.
-
-**2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.
+- R17 REQUEST_CHANGES addressed at head `3489a7062` (4 commits); CI dispatched (run 50199340697); review round 18 dispatched with ledger.
+- **Behavior gap caught:** the R17 refactor silently flipped norm-attributed texels from accepted → E56117 — `as<>` casts unwrap attributed types by default and the shared vector helpers read the raw opcode. Restored with `dropNormAttributes` before the helpers (the file's own idiom), verified live both directions (E56117 before, correct `convert<float2>` emission after), and pinned with a new accepted test leg so the boundary can't flip silently again.
+- Wording/comment items: E56117 presents accepted (format, element) pairs as the rule; write-side comment states the half4-on-r16f consequence (pre-existing hole, fails later in the CUDA toolchain); constant-count/fold/test comments per clarity items; FG001 third site aligned.
+- L40S: 10/10 affected targeted, 1487/1487 cuda+diagnostics+texel, 970/970 compute, 782/782 hlsl-intrinsic; clang-format clean.
+- Master advanced past the merge-base: if R18 lands clean, a master merge + CI cycle follows before maintainer handoff.

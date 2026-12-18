@@ -1,7 +1,7 @@
 ---
 type: chain
 title: "slang#14727 — Compound shift assignment (<<=, >>=) rejects enum-typed shift counts"
-description: Bot-filed 11-25 by the #14722/PR #14725 chain as a residual-gap follow-up; FILED-ONLY, self-echo on issue_opened — no triage dispatch; fixer start gates on operator/maintainer
+description: Bot-filed 11-25 by the #14722/PR #14725 chain as a residual-gap follow-up; FILED-ONLY until 12-17 maintainer direction (jkwak-work/csyonghe) re-opened it — extension of PR #14725 in flight via the owning fixer session
 tags: [slang, enum, compound-assignment, shift-operators, filed-only]
 ---
 
@@ -35,5 +35,26 @@ policy](../orchestrator/filing-verified-issues-policy.md). Coordination note for
 GOes it: PR #14725 was still unmerged at filing time — check its merge state first; the
 maintainer may prefer extending its scope over a second PR in the same `core.meta.slang`
 section. Related: #14401 (generic ILogical shifts), #13075 (unscoped enum conversions).
+
+**Re-opened by maintainer direction (12-17 18:41Z).** jkwak-work (MEMBER; discussed with
+@csyonghe) replied directly to the #14725 chain's 12-16 disposition comment
+([cmt 7816826365](https://github.com/shader-slang/slang/issues/14727#issuecomment-7816826365),
+**no literal @nv-slang-bot mention** — verified live, unedited; no host `fix_requested`):
+"Discussed with @csyonghe — This seems to be oversight and we should support this".
+Routed to the owning fixer session (sess-…-m0glpq, thread `gh-issue-shader-slang/slang-14722`,
+pin+thread recipe, delivery verified by its 18:54Z GitHub reply) per the bot-filed-issue owner
+rule, with posting authorization on the #14433 precedent (maintainer's direct reply to the bot's
+own disposition on a bot-filed issue authorizes the chain to answer there). The fixer read
+"this" as the pinned enum-left-operand boundary, posted its plan (C++-style tag-shift semantics
+written back through the enum lvalue; E30047 pin → positive coverage) and is extending open
+PR #14725. The "can be closed as fixed by #14725" framing is superseded.
+
+**Formal fix request + delivery (12-17 evening).** 20:22Z: host recorded `github.fix_requested`
+(jkwak-work added the `bot-fix` label) — I forwarded it to the same owner fixer session (pin
+recipe, msg id 71). By 19:58Z that session had already delivered the maintainer-directed
+extension: head `77221a476` on PR #14725 (two `__EnumType`-constrained compound overloads,
+C++-style tag-shift written back through the enum lvalue), round-5 peer review dispatched to
+slang-reviewer, CI run 5014436619x in flight. The host gate is satisfied — #14727 can close as
+fixed by #14725 once the round-5 verdict lands and the PR merges.
 
 Reported to the operator (dashboard) 11-25 with the filed-only disposition.

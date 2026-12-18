@@ -1,7 +1,7 @@
 ---
 type: chain
 title: slangpy#1332 — wgpu: forced GLSL scalar layout emits invalid WGSL for struct-typed uniform entry-point params
-description: Human-filed 12-16 (albertrodriguezclo). Triaged same day — bug/medium/P2, SGL layer, wgpu only; host marshalling verified reflection-driven (safe). PARKED awaiting maintainer fix request. Upstream prior art slang#13704 fixed by PR #13706 (Slang ignores the flag on WGSL) — pinned Slang 2026.16.1 predates it.
+description: Human-filed 12-16 (albertrodriguezclo). Triaged same day — bug/medium/P2, SGL layer; main already fixed via Slang pin (v2026.24 carries upstream slang#13704 fix). Maintainer question answered (cmt 7781436739). TERMINAL 12-17: reporter confirmed fixed on main, closed the issue.
 tags: [wgsl, wgpu, layout, slangpy, parked]
 ---
 
@@ -70,5 +70,14 @@ tags: [wgsl, wgpu, layout, slangpy, parked]
   direction** (gate vs layout-aware PR vs wgpu-as-experimental docs). Watch: TensorViewData-on-
   WGSL (std140) unverified on a real wgpu device; reporter's ComputeKernel.dispatch report
   still unfiled.
-- **Watch:** the reporter's promised **"separate report" on ComputeKernel.dispatch** — route its
-  `issue_opened` to slangpy-triager on its own canonical thread when it lands.
+- **2026-12-17 07:48Z — TERMINAL.** Reporter confirmed fixed on main (`6fdae031`): repro prints
+  "OK 42" on Dawn's Vulkan and D3D12 backends (cmt 7799078315) and closed the issue (state
+  verified live: closed 2026-12-17T07:48:17Z, 4 comments). Reporter's note: SlangPy still sets
+  `forceGLSLScalarBufferLayout` for every target but from Slang 2026.23.1 (slangpy main pins
+  2026.24) the WGSL target ignores it for uniform data and emits std140; SlangPy's
+  reflection-driven cursor writes land at the right offsets. No bot post owed (self-contained
+  closing thanks); no fixer chain ever dispatched. The ComputeKernel.dispatch "separate report"
+  watch expires with this chain — if it is ever filed, its own webhook routes it fresh. Durable
+  lessons live in shared learnings (check slangpy's Slang pin vs the upstream fix's release).
+
+(End of chain record)

@@ -108,3 +108,18 @@ d30ceb400) all trace to `REUSE Compliance Check` failing on a Docker Hub 429 pul
 19:56 push was green; a foreign branch's 20:34 push hit it too). 2 of 3 allowed reruns used; one-shot gated task reruns at 21:35 UTC
 if still red (no recurrence). Main run 49896870183 at the normal `wait-for-human-priority` gate — standing procedure, no action;
 retry-yielded-bot-ci owns that. R4 peer review still in flight.
+
+**12-17 10:09Z Fix Report — fix stage complete (head + draft + label live-verified; CI/test figures are the fixer's receipts).**
+Rework delivered per the maintainer's direction at head **c34fdb9ea** (9 files, +435/−11): fold machinery fully reverted (reader
+master-exact), shared `tryGetReflectedFloatAttributeArgValue` helper, **E31011** diagnostic in `validateAttribute` with a per-argument
+error-count guard, `_hasFloatingPointElementType` classification, `_getScalarTypeOverride` null overrides on
+DifferentialPairType/DifferentialPtrPairType (a DifferentialPair attribute field aborted compiles via base SLANG_UNEXPECTED — found
+and fixed during review), 2 test files. Reporter's repro shapes now error E31011 by design; reflection 58/58, diagnostics 945/945,
+unit 655/655 (SLANG_RUN_SPIRV_VALIDATION=1). Eight peer-review rounds, final **APPROVE_WITH_NITS** with the nit (over-broad
+"always a constructor call" clause) applied at c34fdb9ea; reviewer's own build reproduced everything; all critique gates approve.
+CI re-triggered on the head (run 50025750595, still `waiting`/priority-gate when I checked 10:15Z; earlier head runs cancelled
+without signal). Still a draft, `pr: non-breaking`. **Awaiting maintainer (jhelferty-nv):** review of the draft, the label question
+(new error on previously-compiling code, as he directed — his call), and gray-zone sign-off (negation operator, cross-precision
+literals, float-literal splats) — all listed on the PR; his other option (erroring float literals too) remains a small change.
+**When it leaves draft:** merge master (branch ~376 commits behind; standing rule — merge, not rebase) to catch 310xx diagnostic-ID
+drift. Recorded ready-flip pending on the weekly un-draft list (confirm run 50025750595 green at final head before listing).

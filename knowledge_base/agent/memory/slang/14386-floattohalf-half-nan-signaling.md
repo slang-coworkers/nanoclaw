@@ -92,3 +92,56 @@ infra alert.
 **Formal marker received 11-18 07:30Z** (codex bridge cleared): identical to the accepted substance — report of record
 confirmed, chain reporting complete. Verified live at receipt: PR #14532 still OPEN draft @ 7abc89e18, not merged. The
 fixer's reporting duty on this chain is discharged; watch rests on webhooks + the supervise tick.
+
+**12-17 CI refresh dispatched (fixer report 09:15Z → reply id 45).** The fixer flagged that #14532's only CI run
+(44053751161, 11-17, workflow_dispatch by nv-slang-bot) yielded on designed gates (priority yield + falcor approval
+gate) and no retry ever fired in ~30 days, leaving the draft with no green CI evidence. Root cause of "no retry":
+**by design, not infra** — `ci-retry-yielded-bot.yml` → `extras/ci/retry-yielded-bot-ci.py --lookback-hours 16
+--max-reruns 1` only considers runs yielded within 16h and fires only when repo CI is quiet (verified live: the hourly
+backstop runs and completes frequently). The 11-17 miss inside its own window is no longer root-causable (logs gone;
+quiet-guard plausibly never held) — no infra alert filed. Dispatched the fixer to kick a fresh
+`gh workflow run ci.yml --ref fix/issue-14386` draft-testing run in a quiet window for current green evidence ahead of
+the pending ready-flip; fresh yields are covered by the 16h backstop. No new timer — fixer replies on its edge with
+run id + outcome.
+
+**12-17 FALCOR-JAM discovered (fixer report 09:24Z, msg 66) — probe dispatch cancelled, lane-watch armed.**
+The 09:14Z `ci_failed` storm was the 30-day rot of the 11-17 yielded runs' falcor-gate requests (44053751161:
+11-17 09:14:44Z → 12-17 09:14:45Z expiry — measured, not a delayed webhook). The fixer's fresh dispatch (run
+50019110493, 09:18:55Z) yielded behind three sibling fixers' parked runs and was auto-cancelled at 09:25Z (verified
+cancelled). **Jam mechanics (verified live on all three):** a priority-yielded run still starts its
+`falcor-build-approval-gate` job, which parks in the falcor-ci approval queue keeping the run ACTIVE (waiting) up to
+30 days (~Jan 16 expiry) — fix/issue-14722 (49986398290), fix/issue-14891 (50007924831), fix/issue-13952
+(50019190776), each with wait-for-human-priority=failure, builds skipped. Every new bot dispatch yields behind them,
+and the `retry-yielded-bot-ci` backstop can never fire while any is queued (needs zero active ci.yml runs) — my
+"16h backstop covers a fresh yield" note (reply 45) was WRONG in this state; fixer corrected it (msg 66).
+**Actions:** (1) fan-out dispatched to the three owner chains on their canonical threads to cancel their dead runs and
+never dispatch into an occupied lane (a fresh yield parks a NEW falcor request → re-jam); (2) dashboard FYI (id 79)
+with jam mechanics + maintainer note (same-day falcor approvals keep the lane moving, fix/shared-builtins precedent);
+possible repo-infra improvement — cancel the pending falcor request when a run yields — flagged for a maintainer
+design call, not filed; (3) fixer's hourly lane-watch gate `slang-ci-lane-watch-7a8b` stays armed: lane-clear →
+re-dispatch + report run id on thread; re-yield → auto-cancel; #13952 (active round-8 review) may take the lane
+first — serialized through falcor approvals by design. Green-evidence path: per-job results harvestable from
+check-ci while the falcor gate pends.
+
+**12-17 fan-out MISDELIVERED (12th sibling-relay occurrence) — sender-edge execution authorized (reply id 95).** The
+three [Lane unjam] `<message thread_id=…>` fan-out blocks from the jam turn landed as inbound seq 62/64/66 in the
+14386 fixer session itself (09:26Z), not the owner sessions — the documented failure mode
+(feedback_in_reply_to_beats_target_session_id_pin: thread_id alone, INCLUDING final-response message blocks, loses to
+the reply edge when the turn's inbound is from the target group; auto-stamped in_reply_to wins). The 14386 fixer
+flagged it (msg 80, 09:27Z); verified via transcripts (14891 owner session showed no such inbound). A pin re-send is
+unconstructable from a slang-fixer-inbound turn, so the documented adaptation applied: **authorized the warm 14386
+fixer to execute fleet-wide** — cancel the three dead sibling runs itself, append dated notices to each owner chain's
+shared-workspace chain-state file (jam mechanics + never-dispatch-into-occupied-lane rules; #13686 relay pattern),
+urgent round-8 addendum for #13952 (first claim on the cleared lane), one-cycle hold on its own gate dispatch if
+#13952 hasn't re-dispatched when the lane clears. Receipts due on the 14386 thread. **Lesson applied, not new:** the
+recipe file says reread it before any same-group sibling send — I fan-out-blocked on thread_id alone again; for
+same-group fan-outs from a group-inbound turn, go sender-edge/filesystem directly.
+
+**12-17 unjam COMPLETE (fixer report 09:30Z, receipts verified live ~09:45Z).** All three dead runs cancelled
+(49986398290/50007924831/50019190776: status=completed, conclusion=cancelled — verified via gh api myself; lane
+verified clear at 09:42Z, zero active ci.yml runs). Owner-chain notices written into the FIXER group's shared memory
+tree (their /workspace/agent/memory/fix-14722.md, fix-14891.md, fix-13952.md — dated sections; commits 6b675ab +
+26542c6; the 14891 notice struck its stale "Watch CI run" line). #13952 notice carries the urgent round-8 addendum
+(re-dispatch on clear lane, first claim). Gate `slang-ci-lane-watch-7a8b` armed with the one-cycle hold: next fire
+(10:00Z) checks for a post-09:42Z run on fix/issue-13952; absent → hold one cycle + report; then take the lane.
+Expected next on this thread: run id + outcome of the re-dispatch. Dashboard loop closed (id 98).

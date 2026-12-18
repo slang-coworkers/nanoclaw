@@ -86,5 +86,43 @@ CPU-reflection one, ptr-full-name.slang + full-name.slang pins, 6 clarity items.
 cpp-resource-reflection.slang.32.expected stale (32-bit-host golden testing broken) +
 replayContextTypeReflectionBasic crash (above).
 
-**Awaiting:** reviewer r2 verdict → [Fix Report] → triager's [Triage Resolution]. Ready-flip →
-weekly undraft list (no per-PR operator ask).
+**2026-12-17 review r2: REQUEST_CHANGES** — all 7 r1 findings closed; 1 NEW bug (confirmed in
+source): the Cpp→JSON escape switch decodes high bytes as UTF-8, but Slang string literals legally
+carry raw bytes via `\xNN` (slang-lexer.cpp:1926) — `[Attr("\xC3")]` via emitUserAttributeJSON
+(:363) / hashedStrings (:1595) hits `SLANG_ASSERT(!"Can't decode")` (slang-string-escape-util.cpp:813)
+→ debug crash / release UB; lone `\x80` → silent `\u0000` (hashed key mismatch). Fix must land in
+this PR (the switch introduced the vector): validate UTF-8 before decode, deterministic encoding for
+invalid bytes, preserve hashed-string bytes or document Unicode-only. Gap: zero tests pin the
+escape switch — one escaping test (é + trailing lead byte + lone continuation) closes both. r2
+clarity: 13 items.
+
+**2026-12-17 r2 applied — round 3.** Head f35ced5e2 (fe37ba198 + f35ced5e2, no force-push): JSON
+handler decodes only strict well-formed UTF-8 (RFC-3629), any other byte escaped as its value (old
+asserting decoder deleted); new tests/reflection/json-escaping.slang (5 pins); 13 clarity items
+applied. tests/reflection/ 66/66. r3 dispatched; CI run 49978834122. Infra notes (fixer
+observations, relayed to operator dashboard 12-17): explain-diff upsert convergence-race;
+PreToolUse hook false-positive on read-only gh api pulls.
+
+**2026-12-17 review r3: REQUEST_CHANGES** — no bugs; both r2 findings CLOSED (decoder verified
+rejecting every malformed class, byte emitted as `\u00XX`; escaping test pins the exact crash
+vector); A's question (ptr-full-name rename) DISPROVEN by reviewer. One open gap: decoder
+rejection branches untested (malformed continuation, overlongs, >4 leads, surrogate,
+>U+10FFFF, per-byte fan-out; encodeUnicodePointToUTF16 has no range guard) — one unit block in
+unit-test-string-escape.cpp suffices, pin code ready in combined-review.md. Convergence trend:
+r1 3 bugs → r2 1 bug → r3 0 bugs/1 gap.
+
+**2026-12-17 r3 applied — round 4.** Head 7af611f9c (3 commits, no force-push): 8 malformed-UTF-8 rejection branches pinned in the string-escape unit test (PLAN_REVIEW caught first draft missing 3/4-byte overlongs); 10 clarity items (comment/naming only). Unit + tests/reflection 66/66 green; upsert convergence race recurred (content confirmed). r4 dispatched — open findings only; if still open after r4, PR stays draft with items posted for a maintainer call.
+
+**2026-12-17 review r4: APPROVE_WITH_NITS** — r3 gap CLOSED (8 decoder rejection-branch unit pins, triple-verified); 0 bugs, 0 test gaps. Three comment-wording nits to apply before the completion report (escape-util :802 ASCII causality; reflection-json :779 state structural invariant not "only places"; getTypeFullName antecedent). No further review round. Non-blocking on record: raw \x80 and U+0080 both escape to "\u0080"-family — adversarial hashed-string keys could collide in JSON text (distinct hashes preserved); schema strings are text.
+
+**2026-12-17 CHAIN COMPLETE bot-side, PARKED on maintainer choice ([Fix Report] in).** 13
+commits @ 7af611f9c, CI green; review trend r1 3 bugs → r2 1 → r3 0/1 gap → r4 0 bugs/3
+comment-wording nits with suggested texts. Fixer's 4-round budget spent → per its spine it parked
+(rather than relabel gaps as nits or iterate a 5th time) and posted the maintainer choice on the PR
+(comment 7803209841): apply the 3 rewordings / waive / other. PR stays DRAFT; parked register
+entry added (`state.json` key shader-slang/slang#14891, refs #14891+#15245); NO re-chase timer —
+webhooks deliver the maintainer reply (R10/#14759 lesson). Operator notified 12-17 (dashboard msg
+55). Note: reviewer r4 read as APPROVE_WITH_NITS ("apply before completion report"), fixer's
+Decision table read the same items as open gaps at budget end — the divergence is moot since the
+posted maintainer choice includes "apply as suggested". Ready-flip → weekly undraft list once the
+maintainer answers. Awaiting: triager [Triage Resolution].

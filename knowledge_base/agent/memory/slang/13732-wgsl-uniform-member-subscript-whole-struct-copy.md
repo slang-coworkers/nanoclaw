@@ -37,19 +37,21 @@ re-verified 11-22: pure rebase onto 56dd72555 over the source-reorg, content ide
   [6278114155](https://github.com/shader-slang/slang/issues/13732#issuecomment-6278114155)
   (follow-up, edited in place at each verify; newest, names caf4c9c96 after the 11-22 PATCH).
 
-**State (last verified 2026-12-07 15:00Z):** PR #13734 OPEN, head `caf4c9c964177d784e0d7b8dc3ee91466f07088c`
+**State (last verified 2026-12-17 15:00Z):** PR #13734 OPEN, head `caf4c9c964177d784e0d7b8dc3ee91466f07088c`
 (unchanged since the 11-19 force-push; re-verified clean 11-22 — pure rebase, all claims re-hold; comment
-6278114155 remains updated 11-22 15:39:41Z and names the head). `mergeable_state` behind. jkwak-work still the
+6278114155 remains updated 11-22 15:39:41Z and names the head). `mergeable_state` dirty (turned behind →
+dirty by 12-17 — merge conflicts with master; a merge needs a reporter rebase). jkwak-work still the
 requested reviewer; no human maintainer review or comment; no issue/PR/review comments or PR timeline events
-since 12-03 15:00Z; issue #13732 OPEN, assigned jkwak-work.
+since 12-10 15:00Z (PR updated_at 2026-12-15T21:32:33Z is a GitHub recompute, no events); issue #13732 OPEN,
+assigned jkwak-work.
 **Parked on maintainer review; watch-only until merge or another head move; weekly dashboard rows — next
-12-10 (11-26 + 12-03 rows sent; 12-07 one-shot = no change, off-cadence no row; successor one-shot scheduled 2026-12-10T15:00Z, weekly-row fire).**
+12-24 (12-10 and 12-17 rows sent; successor one-shot scheduled 2026-12-24T15:00Z, weekly-row fire).**
 
 **Side finding, unfiled, operator call:** on master, struct `storeCoherent<16, MemoryScope::Device>`
 through a `Big*` splits into member `OpStore`s with only `Aligned` — the coherent flags are lost (a
 scalar store keeps them). Pre-existing, unrelated to #13734. Probe: `scratch-13732/store-coh2.slang` in the
 triager's workspace. Asked the operator twice (10-29 seq 65, 11-05 seq 511348), still no answer as of
-2026-11-26 15:00Z — do not ask again, leave it to the operator.
+2026-12-17 15:00Z (full dashboard scan 511350–522228) — do not ask again, leave it to the operator.
 
 Dated re-chase readings and decision rows live in [[13732-history-rechases.md]] — new dated entries go
 there, never here.

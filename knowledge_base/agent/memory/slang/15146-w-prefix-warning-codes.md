@@ -6,10 +6,17 @@ description: Feature-request park record; maintainer owns the A/B/C convention c
 
 # slang#15146 — Print a `W` prefix for warning codes instead of `E`
 
-**Status:** TRIAGED + PARKED 12-14 — awaiting maintainer direction. No fix request → no fixer.
-**Thread:** `gh-issue-shader-slang/slang-15146` · **Digest posted:** [issue comment 7715125382](https://github.com/shader-slang/slang/issues/15146#issuecomment-7715125382)
-**Supervisor disposition:** `human-debate` (journaled 12-14 in supervisor-state.json; backup `.bak-15146-park`).
+**Status:** DIRECTION-LANDED + RE-PARKED 12-17 — maintainers agreed to proceed, low priority; unstaffed, awaiting an explicit fix request.
+**Thread:** `gh-issue-shader-slang/slang-15146` · **Triage digest:** [issue comment 7715125382](https://github.com/shader-slang/slang/issues/15146#issuecomment-7715125382) · **Direction-delta comment:** [issue comment 7819916035](https://github.com/shader-slang/slang/issues/15146#issuecomment-7819916035)
+**Supervisor disposition:** `awaiting-pickup` (re-journaled 12-17; backup `.bak-15146-direction`).
 **Timer:** triager one-shot re-check `recheck-15146`, 2027-01-11.
+
+## Direction (received 12-17)
+
+jkwak-work (author), relaying a discussion with @tangent-vector and @csyonghe ([cmt 7819870786](https://github.com/shader-slang/slang/issues/15146#issuecomment-7819870786)):
+"We agreed to proceed on it as a low priority." No option (A/B/C) named — presumably A. Not a fix
+request (no `bot-fix` / `@nv-slang-bot fix`), so the chain stays unstaffed. Triager's delta comment
+flags the remaining TSV first-field design call and names the pickup trigger.
 
 ## Triage summary (slang-triager, 12-14)
 
@@ -30,7 +37,7 @@ Key verified facts (full digest in [triage memo](triage-memos/triage-15146.md)):
   externally documented — external TSV parsers break under approach A.
 - Corpus: 79 test files match `warning[E`; ~15 unit-test assertions pin the format.
 
-## Decision (owner: Slang maintainer)
+## Decision (owner: Slang maintainer) — resolved 12-17: proceed, low priority
 
 - **A** full W/E split by declared severity (`error[W41000]` under `-warnings-as-errors`) — ~40 code
   lines + mechanical sweep; TSV contract breaks → release note.

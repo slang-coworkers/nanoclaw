@@ -26,6 +26,17 @@ tags: [slang, perf-regression, lexer, parse, tot-scan, filed-only, 14846]
 - **12-14 update:** jkwak-work assigned the issue to **tangent-vector** "because this seems to be a
   regression from" #14846 (comment 7708702832) — maintainer + PR author are driving; no `fix_requested`
   flag, no bot action owed. Supervisor disposition re-tokened to `maintainer-driving`.
+- **12-17 update (persistence + scan dedupe):** the 12-15 Compile-perf nightly (run
+  [49469534437](https://github.com/shader-slang/slang/actions/runs/49469534437), window
+  `ca892bb4ab..b6450d487e`) reports the SAME regression again — `parse/parseTranslationUnit` 1.98x
+  (24.2→48.0 ms), parse family coherent. jkwak-work's analysis (comment 7805592225): #14846 predates
+  the new window, the window has no lexer change (only parser PR #15103, too small to double parse
+  time), and the trailing-7 median still sits at the old ~24 ms because only 3 of 7 nights carry the
+  regression — **so the nightly will keep re-reporting this step until the median catches up or the
+  regression is fixed. No new issue is needed.**
+  ⚠ **TOT-scan dedupe rule:** any nightly red on `parse/parseTranslationUnit` (or the parse family:
+  `parse frontEndExecute`, `parse compileInner`) at ~1.1–2.0x with these magnitudes maps to **#15086** —
+  do NOT file a duplicate; at most note the new run id on #15086.
 - **Journaling note:** the TOT-scan filing chain hadn't journaled the canonical thread at webhook time
   (grep races the webhook), so Main journaled the filed-only entry into `supervisor-state.json` directly
   (the #15083 false-positive-tick failure mode).

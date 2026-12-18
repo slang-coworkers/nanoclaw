@@ -44,3 +44,17 @@ only if the tests are retargeted to run), its PR must revert the 3 retargets
 back to `targets=all` per those TODOs.** Chain #14837 verified pre-fix state on
 a fresh slang-test build (14:16, master f09b2bbfef): the 3 `(glsl)` legs fail
 E99999 exactly as this issue describes; `(cuda)`/`(vk)` pass.
+
+**Umbrella + BFloat16 scope (12-17, maintainer skiminki-nv, bot-mention):** he
+filed umbrella **#15257** (capability `[require]` on fp8/bf16 types not
+enforced) plus per-target **#15258** (HLSL), **#15259** (C++/CPU), **#15260**
+(docs), then mentioned the bot here noting `BFloat16` also ICEs on `glsl` —
+consistent with the umbrella-chain repro at master `24b858e17`. Dispatched
+**slang-triager** on the canonical thread (first triager session on this
+issue — owner) to acknowledge + record the scope extension; family fix brief
+(strict CUDA-only feature aliases at `core.meta.slang:1785/1801/1817`) lives in
+the umbrella chain. Fix layer stays with jkwak-work (standing comment 7253434950);
+informational only — no fixer dispatched. Triager ack posted 11:24
+(comment 7804343963, verified live): BFloat16-GLSL E99999 confirmed with
+one-type repro (`StructuredBuffer<BFloat16>`, `slang-emit-glsl.cpp:3866`),
+scope extended, chain parked `advisory:maintainer-driving`.

@@ -1,7 +1,7 @@
 ---
 type: project
 title: "slang#14474 — SLANG_DISABLE_EXCEPTIONS: fatal diagnostics kill the embedding process"
-description: "Human (lujinwangnv) 11-16, explicit triage-and-fix ask. PR #14501 (AbortCompilationEscape setjmp/longjmp, 7 recovery boundaries) RESTING on maintainer review @ 55ef7859e; full dated log in the _history sibling."
+description: "Human (lujinwangnv) 11-16, explicit triage-and-fix ask. PR #14501 (AbortCompilationEscape setjmp/longjmp, 7 recovery boundaries) CLOSED UNMERGED 12-17 after the crash-after-print contract pivot + jkwak-work's callback-design fork; issue open, awaiting maintainer go for any rework. Full dated log in the _history sibling."
 ---
 
 # slang#14474 — exceptions-disabled build: fatal diagnostic → handleSignal() breakpoint/exit, no failure return
@@ -82,12 +82,24 @@ Version v2026.22, Windows reported; Linux L40S box verified with
   break-only-under-debugger proposal; per-abort leak acceptance.
 - **Human-apply item**: no-exc CI lane YAML ready-to-apply at PR cmt 6920727925
   (bot token cannot push `.github/workflows/`, #14037 pattern).
-- **READY-FLIP PENDING** — weekly maintainer list, no per-PR ask.
+- ~~READY-FLIP PENDING~~ moot — PR closed unmerged 12-17.
 - jkwak-work's direction (comment out the `SLANG_BREAKPOINT` in handleSignal's
   no-exc fallback) applied at 55ef7859e: defined −2 exit code instead of
   SIGILL/STATUS_BREAKPOINT. Supersedes original triage acceptance criterion 4
   ("internal errors still trap").
 - Worktree wt-slang-14474 retained until the PR resolves.
+- **TERMINAL for the PR (12-17 23:2xZ, fixer report msg 138)**: PR #14501
+  CLOSED (unmerged) — follows the 11-20 contract change (lujinwangnv: expected
+  behavior is now "print out the error messages and then crash") and
+  jkwak-work's pivot to the callback-based design (sketched in cmt 7047352135,
+  never built; no maintainer mechanism-pick landed). Maintainer-side
+  resolution by close, not a code failure. Worktree force-removed,
+  active-work sentinel removed; fixer memory fix-14474.md updated. Branch +
+  commits remain on origin (head 55ef7859e).
+- **Issue #14474 remains OPEN, parked on the maintainer**: pursuing the
+  callback rework needs a maintainer answer on the issue first (ask before
+  re-investing, per the workaround-supersedes rule). Chain state = awaiting
+  human; resumable artifact = the issue thread.
 
 **New dated entries go to the `_history` sibling, not here** — this record
 holds current state only.

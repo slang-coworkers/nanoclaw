@@ -1,0 +1,50 @@
+---
+type: chain-record
+title: "#9177 — findEntryPoint module/link semantics: docs PR ask, parked awaiting bot-fix trigger"
+description: Triage chain for shader-slang/slang#9177 (Entry points not found in imported modules) — maintainer-directed docs+tests ask with no fix_requested flag; parked awaiting explicit trigger; triager one-shot re-check 2026-12-24.
+tags: [slang, triage, docs, host-api, parked]
+---
+
+# #9177 — findEntryPoint module/link semantics (docs problem)
+
+## Status
+
+PARKED awaiting maintainer fix request (bot-fix label or `@nv-slang-bot fix`) since 2026-12-17.
+Chain owned by **slang-triager** (session `sess-1797538813189-pzj2jb`, canonical thread
+`gh-issue-shader-slang/slang-9177`). Triager one-shot re-check `i9177-recheck` fires 2026-12-24
+(Main scheduled NO duplicate re-check — #15273 lesson). Supervisor disposition
+`awaiting-pickup:maintainer-fix-request`.
+
+## Origin
+
+Webhook `github.pr_mention` 2026-12-17: jkwak-work (MEMBER) comment 7819543832 —
+"@nv-slang-bot this appears to be a documentation problem. Make a PR as described by Yong"
+(linking csyonghe's comment 7816726743). **No `fix_requested` flag** — the host's triggers are the
+`bot-fix` label or an exact `@nv-slang-bot fix` comment, so a fixer chain cannot start from the
+mention alone; routed to slang-triager as an ordinary comment.
+
+## Triage result (triager, verified by code read of top-of-tree 3e68cd487; no runtime repro)
+
+- Classification: documentation (API semantics) / low / docs + modules (host API) / P3. Not a dupe.
+- **Claim 1 (module-side) matches by design**: `Module::findEntryPointByName`
+  (source/slang/slang-module.cpp:105-114) searches only the module's own `m_entryPoints`.
+- **Claim 2 (linked-program side) is NOT current behavior**: `Module::getEntryPointCount()` returns
+  0 (slang-module.h:358); `CompositeComponentType` unions only children' `getEntryPointCount`
+  (slang-linkable-impls.cpp:59-67); `findEntryPointByName` doesn't exist on `IComponentType` —
+  linked programs expose only explicitly composed `IEntryPoint` components, so they discover NO
+  module-defined entry points (not even the caller module's own).
+- Solution space: (A, recommended) docs + new slang-unit-test pinning current semantics — doc
+  comments slang.h:5853-5884, user-guide 08-compiling.md:946+, test modeled on
+  unit-test-binary-module-dependency-path.cpp; (B) implement cross-module discovery on linked
+  programs per csyonghe's claim 2 — ABI-sensitive API addition, maintainer decision; (C) docs-only
+  rejected (Yong asked for pinning tests).
+- Factual reply posted: comment 7819797538 (module-side matches by design; claim-2 gap flagged;
+  bot-fix pointer given to jkwak-work).
+- Triager memo: `/workspace/agent/../<triager-group>/memory/issues/triage-9177.md` (triager's own workspace).
+
+## Next
+
+- If a `github.fix_requested` webhook arrives → route to the triager's session on the canonical
+  thread (fixer handoff per its [Triage handoff], approach A unless maintainer picks B).
+- If the claim-2 gap is confirmed as desired behavior by maintainers, that half is a separate
+  feature/API decision — do not fold into the docs PR.
