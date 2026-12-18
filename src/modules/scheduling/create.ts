@@ -195,6 +195,8 @@ export async function createScheduledTask(
   agentGroupId: string,
   task: PreparedScheduledTask,
   options?: { status?: 'pending' | 'paused'; originSessionId?: string | null },
+  /** The chat and thread it was asked from: its replies to that chat go back into that thread. */
+  origin?: { threadId?: string | null; messagingGroupId?: string | null },
 ): Promise<{ session: { id: string; agent_group_id: string }; row: ScheduledTaskRow }> {
   const id = makeTaskId(task.name);
   const { session } = await resolveTaskSession(agentGroupId, id);
@@ -209,6 +211,8 @@ export async function createScheduledTask(
         prompt: task.prompt,
         script: task.script,
         originSessionId: options?.originSessionId ?? null,
+        ...(origin?.threadId ? { originThreadId: origin.threadId } : {}),
+        ...(origin?.messagingGroupId ? { originMessagingGroupId: origin.messagingGroupId } : {}),
       }),
       status: options?.status ?? 'pending',
     });
