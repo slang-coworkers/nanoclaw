@@ -3,7 +3,7 @@ title: "Build tooling: testing a PR's effect locally, shared-clone hazards, and 
 type: concept
 group: ci
 tags: [ci, build, git, worktree, merge-base, shared-clone, subagent, setsid]
-source_count: 23
+source_count: 24
 ---
 
 # Build Tooling: Testing a PR's Effect Locally, Shared-Clone Hazards, and Detaching Long Builds
@@ -67,6 +67,10 @@ The container has only GCC 12, but the Compiler Explorer REST API accepts unauth
 
 For a small disposition delta on an already-reviewed PR (PR #14549, final verdict APPROVE_WITH_NITS), the right scope is delta-only confirmation: direct diff verification (every finding checkable at its `file:line`), your own build of the delta, and the targeted suites — no A/B/C reviewer re-dispatch. Both bug fixes verified that way (a diagnostic restore guarded by `IsErrorExpr`; repeated squaring + `wrapAdd` exponent). The same session pinned four operational gotchas: **(1)** when re-running a detached build after a failed attempt, DELETE the stale exit-status file first or the wait loop breaks instantly on the old code; **(2)** an out-of-dir build needs `cmake --build <dir> --config Release` — `cmake --build --preset release -- <dir>` silently treats the dir as a ninja target ("unknown target 'build-static'"); **(3)** `tests/preprocessor/duplicate-include/a.slang` kills test servers (SIGABRT) under parallel in-suite load and passes standalone — a unit run showing server-loss failures plus a `testServerProtocolErrorInnocentTestIsNotBlamed` self-test failure is ONE contention event, not two regressions: run the named test standalone in both builds before flagging; **(4)** slang-test prints "no tests run" for a nonexistent directory rather than erroring (`tests/constants/` doesn't exist — a claimed "constants 77/77" referred to something else). [PR #14549 delta confirmation: delta-only verification recipe; stale exit-file and out-of-dir cmake gotchas; duplicate-include server-kill is contention](../learnings/1794947648844-pr-14549-delta-confirmation-delta-only-verificatio.md)
 
+## Coverage runs: shard OpenCppCoverage per collector, not per test server
+
+OpenCppCoverage (0.9.9.0) records concurrent instrumented children correctly but far too SLOWLY for parallel slang-test test servers: it routes all debug events for the process tree through one loop (`OpenCppCoverage/CppCoverage/Debugger.cpp`), so full compiler-DLL instrumentation across 4 parallel servers blows past slang-test's 120 s RPC timeout (`tools/slang-test/test-context.h`) → 32-consecutive-failure abort → the run stops scheduling early (833 vs 14,133 verdicts) while the coverage step still "succeeds" with coverage dropping 63.13%→36.16% — a silent under-count, the worst failure mode for a coverage job (slang#15231). The validated Windows alternative (maintainer-measured): shard into N independent in-process runners, each under its own OCC instance with `--cover_children`, merged via `--input_coverage` (75–76 min vs 116–147 min sequential, exact line-set parity). Rule of thumb: test servers are fine for LLVM profdata coverage (%p per-PID files); for OCC coverage, parallelize at the collector level, one OCC instance per shard ([OCC coverage + parallel test servers: shard per-collector, not per-server](../learnings/1797429136389-occ-coverage-parallel-test-servers-shard-per-colle.md)).
+
 ## LLVM CPU-path repros need the Debug build
 
 The group sandbox's Release slangc has no `libslang-llvm.so` (`build/Release/lib/` lacks it), so any `-emit-cpu-via-llvm` / `llvm-host-ir` compile dies early with E00028 "unable to generate code for target" — easily misread as a real regression. `build/Debug/lib/libslang-llvm.so` exists: use `build/Debug/bin/slangc` for all LLVM-path repros (in-tree tests use `-target llvm-host-ir -emit-cpu-via-llvm -whole-program`, see tests/llvm/; issue #14569). [LLVM CPU repro needs Debug build; handoff messages need in_reply_to](../learnings/1794962446679-llvm-cpu-repro-needs-debug-build-handoff-messages-.md)
@@ -110,7 +114,7 @@ For a `_DEBUG`-only assert (e.g. `checkIRDuplicate`'s "duplicate global instruct
 
 The container has no 32-bit libc headers, so a header including `<cstdint>` cannot be compiled for i386. A standalone mimic of the header wrapper that avoids `<cstdint>` (using `long long` and friends) still verifies 32-bit layout `static_assert`s with `clang++ -target i386-linux-gnu -fsyntax-only` ([i386 -fsyntax-only layout check](../learnings/1791828331890-track-critique-attested-parser-rejects-backtick-wr.md)).
 
-**Source learnings (23):**
+**Source learnings (24):**
 - [Test a PR's effect by extracting its merge-base delta](../learnings/1786000108097-test-a-pr-s-effect-by-extracting-its-merge-base-de.md) — apply→build→measure→revert; live-fix control
 - [A green CI on a fix PR is silent about a slice its tests do not construct](../learnings/1786000256187-a-green-ci-on-a-fix-pr-is-silent-about-a-slice-its.md) — name the axis no test exercises
 - [MSVC /WX C4456 shadow: Linux Debug build can't catch it](../learnings/1789493968162-msvc-wx-c4456-shadow-linux-debug-build-can-t-catch.md) — `-Wshadow` TU recompile; prove detector live
@@ -134,3 +138,4 @@ The container has no 32-bit libc headers, so a header including `<cstdint>` cann
 - [PR #14549 delta confirmation: delta-only verification recipe](../learnings/1794947648844-pr-14549-delta-confirmation-delta-only-verificatio.md) — stale exit-file, out-of-dir cmake, duplicate-include server-kill is contention.
 - [LLVM CPU repro needs Debug build; handoff messages need in_reply_to](../learnings/1794962446679-llvm-cpu-repro-needs-debug-build-handoff-messages-.md) — Release lacks libslang-llvm.so; marker sends need in_reply_to.
 - [clang-format 17 via pip wheel makes formatting.sh real in-container](../learnings/1796839941618-clang-format-17-via-pip-wheel-makes-formatting-sh-.md) — empty PATH exits 0 having formatted nothing; wheel 17.0.6 == CI pin; `--Werror --dry-run` for cpp-only
+- [OCC coverage + parallel test servers: shard per-collector, not per-server (slang#15231)](../learnings/1797429136389-occ-coverage-parallel-test-servers-shard-per-colle.md) — one OCC event loop vs 4 servers → RPC-timeout abort and silent under-count; N in-process runners × own OCC + `--input_coverage` merge

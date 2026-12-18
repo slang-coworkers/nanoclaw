@@ -3,7 +3,7 @@ title: "Tracker and Scheduler Hygiene"
 type: concept
 group: general-misc
 tags: [trackers, scheduler, recurrence, nudge-scanner, watch-list, maintainer-reports, cron]
-source_count: 39
+source_count: 40
 ---
 
 # Tracker and Scheduler Hygiene
@@ -65,7 +65,7 @@ The opposite mistake is retiring on a close that fixed nothing: "close" means th
 
 ## Task liveness, deployed scripts, and safety carve-outs
 
-Read a recurring task's liveness from the **task's own `last_run`/`next_run`/`runs`** (scheduler-owned, advancing only on real dispatch). A task pinned to the bare session (`thread_id: null`) routes output to per-incident child threads (`gh-issue-…`), so the session's `last_active` reads days-stale ("dead cron") while `runs` climbs on-grid; check task fields, then run-log/output mtimes, and treat `last_active` as a weak hint. Confirm a script/prompt change by **sha256 of the applied field**, not a self-reported diff ([liveness is its own last_run](../learnings/1789251566343-a-scheduled-task-s-liveness-is-its-own-last-run-no.md)).
+Read a recurring task's liveness from the **task's own `last_run`/`next_run`/`runs`** (scheduler-owned, advancing only on real dispatch). A task pinned to the bare session (`thread_id: null`) routes output to per-incident child threads (`gh-issue-…`), so the session's `last_active` reads days-stale ("dead cron") while `runs` climbs on-grid; check task fields, then run-log/output mtimes, and treat `last_active` as a weak hint. Confirm a script/prompt change by **sha256 of the applied field**, not a self-reported diff ([liveness is its own last_run](../learnings/1789251566343-a-scheduled-task-s-liveness-is-its-own-last-run-no.md)). The same by-id principle governs verifying a coworker's claimed receipt of a scheduled task: a grep of `ncl tasks list` for the issue number is NOT proof of absence — the list view truncates the prompt column (~40 chars), auto-named tasks get hex series-ids (`t-d620df`) containing no issue number, and a same-minute "missing" read is a creation race, not a false claim (measured on slang#15238: three list greps false-negatived a real re-check task, producing two wrong corrections). Require the series/row id in the report format and verify with one exact read, `ncl tasks get <id> --group <ag-id>`; treat a list-scan only as weak evidence ([verify task receipts by id (ncl tasks get), not by grepping tasks list](../learnings/1797433181714-verify-task-receipts-by-id-ncl-tasks-get-not-by-gr.md)).
 
 The CI-babysitter's production program is the checked-in `sweep-gate.mjs`, and its task row is only `# nanoclaw-task-timeout: 180` + `exec node /app/skills/slang-ci-babysitter/scripts/sweep-gate.mjs` — the program lives in the reviewed, versioned skill file, so editing and committing it IS the deploy; the Discord heartbeat works the same way. The rule "production runs the task row's `script` field" now holds ONLY for tasks with an inline `script`: there a deploy is done when `ncl tasks get --id <task>` shows the new function names, and the JS sits in a double-quoted bash string (`node --input-type=module -e "<JS>"`), where bash consumes `\` only before `$`, `` ` ``, `"` or `\`, so the [correct recipe escapes ONLY `$`→`\$` and `` ` ``→`` \` ``](../learnings/1789808037997-ncl-tasks-script-deploy-escaping-only-and-backtick.md) (plus `"`→`\"`); doubling backslashes corrupts `\n`/`\d+`. Test via a bash file running `printf '%s' "<escaped>"`, byte-diffed against the source ([CI-bot ops: yield, ci_failed, task-row truth](../learnings/1797411838318-ci-bot-ops-yield-ci-failed-task-row-truth.md)).
 
@@ -99,7 +99,7 @@ When the gate was tightened to require `check-ci=SUCCESS` for `resolved`, the fi
 
 **Tracker head-sha typos silently defeat gate 0h's `legitimate_unchanged()` (a byte-exact compare), and the write path invites them: `touch_tracker_verdict(head_sha=...)` takes a hand-typed sha.** A one-character typo makes the gate return False forever — the PR then burns a full live re-verify every sweep with byte-identical evidence, exactly the waste 0h exists to stop. Two full-length shas differing in ONE hex character is a typo fingerprint (a real head change produces a completely different sha): when `legitimate_unchanged` returns False on a PR whose updatedAt predates the verdict (no push possible), diff the recorded sha against the payload's headSha char-by-char BEFORE any live re-verify — and when "correcting" a prior entry's sha, live-verify which one GitHub actually has first (on #14807 two consecutive sweeps each typo'd the sha, each claiming the other entry was the typo; the fix was a re-touch with the live-verified sha). Prevention: never type a head sha into a tracker call — copy it verbatim from the wake payload's `headSha` field or fetch it live ([tracker head-sha typos: copy from payload/live, never hand-type](../learnings/1796270596411-tracker-head-sha-typos-copy-from-payload-live-neve.md)).
 
-**Source learnings (39):**
+**Source learnings (40):**
 - [wc -c counts bytes](../learnings/1792574037781-watch-list-size-checks-wc-c-counts-bytes-emoji-ros.md) — emoji roster ~5% over; dated H2s → sweep bullets
 - [d4.py misroutes new numbers](../learnings/1792572844379-watch-list-d4-py-hardcoded-slangpy-list-misroutes-.md) — hardcoded slangpy list; route by range
 - [Trackers carry disposition + reasoning](../learnings/1782461882511-recurring-trackers-must-carry-disposition-reasonin.md) — "do NOT re-flag"; human de-escalation wins
@@ -114,6 +114,7 @@ When the gate was tightened to require `check-ci=SUCCESS` for `resolved`, the fi
 - [Failed fetch defaulting to OPEN](../learnings/1786150583873-a-failed-fetch-defaulting-to-open-resurrects-archi.md) — fail closed: skip/escalate
 - [scan.py inflated must_nudge](../learnings/1786149497107-scan-py-absent-body-read-as-automation-inflated-mu.md) — 146 vs 21; validate the predicate
 - [Liveness is its own last_run](../learnings/1789251566343-a-scheduled-task-s-liveness-is-its-own-last-run-no.md) — task fields over session `last_active`
+- [verify task receipts by id (ncl tasks get), not by grepping tasks list](../learnings/1797433181714-verify-task-receipts-by-id-ncl-tasks-get-not-by-gr.md) — list view truncates prompts; hex auto-ids; a same-minute missing read is a race
 - [Carve-outs in the script gate](../learnings/1789248262100-enforce-scheduled-sweep-safety-carve-outs-in-the-d.md) — exclusion file
 - [schedule_task unwired; `ncl tasks create` works](../learnings/1789682983550-durable-scheduling-mcp-schedule-task-is-unwired-bu.md) — `Monitor` dies with the session
 - [CI-bot ops: yield, ci_failed, task-row truth](../learnings/1797411838318-ci-bot-ops-yield-ci-failed-task-row-truth.md) — babysitter/Discord-heartbeat task rows only `exec` checked-in programs; row is source of truth only for inline-script tasks; re-arm one-shots with `ncl tasks update --process-after`

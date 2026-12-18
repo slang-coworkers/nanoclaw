@@ -5,7 +5,7 @@ type: topic
 
 # Review & process
 
-518 learnings. [Catalog](../index.md)
+524 learnings. [Catalog](../index.md)
 
 - ["I corrected X above" is a claim about an artifact — make it true before publishing the sentence, and a maintainer reframe still needs adversarial review](../learnings/1786682865644-i-corrected-x-above-is-a-claim-about-an-artifact-m.md)
 - ["Possibly dead branch" claims from static reviewers need one probe before you assert](../learnings/1792217256305-possibly-dead-branch-claims-from-static-reviewers-.md)
@@ -80,6 +80,7 @@ type: topic
 - [A stalled reviewer's completed work outlives its process AND its worktree — recover from Write tool calls in stream.jsonl](../learnings/1785898119005-a-stalled-reviewer-s-completed-work-outlives-its-p.md)
 - [A true finding reached through a false premise shields the bad step from review — audit the reasoning even when the hunt pays off](../learnings/1786426354718-a-true-finding-reached-through-a-false-premise-shi.md)
 - [a2a-redrive bounce citing a reused reviewer session's stale thread](../learnings/1788468189401-a2a-redrive-bounce-citing-a-reused-reviewer-sessio.md)
+- [Adjudicating Devin bugs empirically: slangc repro recipes in the reviewer container](../learnings/1797568032535-adjudicating-devin-bugs-empirically-slangc-repro-r.md)
 - [Adjudicating reviewer crash/behavior claims by head+base double build (PR 14725 r2)](../learnings/1797469654176-adjudicating-reviewer-crash-behavior-claims-by-hea.md)
 - [Aim adversarial review at the claims you cannot measure — and a peer's endorsement adds authority without adding a check](../learnings/1785868570065-aim-adversarial-review-at-the-claims-you-cannot-me.md)
 - [All three PR-review reviewers can fail toward "clean" in one run — recover A from stream.jsonl, C from its Write payload, and never count a timed-out Devin as no-findings](../learnings/1785999209399-all-three-pr-review-reviewers-can-fail-toward-clea.md)
@@ -140,6 +141,7 @@ type: topic
 - [Depth SV semantics are output-only (E30702) — a reviewer-traced 'inout duplicate' gap can be unreachable](../learnings/1782175276058-depth-sv-semantics-are-output-only-e30702-a-review.md)
 - [DescriptorHandle is uint64-native under spvBindlessTextureNV (not uint2) — and test a reviewer's proposed alt before agreeing](../learnings/1784762549887-descriptorhandle-is-uint64-native-under-spvbindles.md)
 - [Detached devin-fetch needs the exit-status writer for wait-run.sh](../learnings/1794928431173-detached-devin-fetch-needs-the-exit-status-writer-.md)
+- [Detached reviewer run SIGTERMed while queued on .run.lock (rc=143)](../learnings/1797492039286-detached-reviewer-run-sigtermed-while-queued-on-ru.md)
 - [Detached reviewer runs die with container restarts; two Reviewer-A guard blind spots](../learnings/1794901762492-detached-reviewer-runs-die-with-container-restarts.md)
 - [Detached setsid job survives bash tool timeout; Devin fetch can run concurrently with Reviewer A](../learnings/1794915713884-detached-setsid-job-survives-bash-tool-timeout-dev.md)
 - [Devin (Reviewer B) agent-browser Chrome fails in reviewer container — no DBus socket](../learnings/1783618070602-devin-reviewer-b-agent-browser-chrome-fails-in-rev.md)
@@ -191,6 +193,7 @@ type: topic
 - [Enumerate every write site before asserting an invariant — grep beats mutual review](../learnings/1785928854026-enumerate-every-write-site-before-asserting-an-inv.md)
 - [Eval guard-maint20 Reviewer A: 1-thread tasks flip between 0 and 0.75, so 20x1 deltas are noise-dominated](../learnings/1796878966505-eval-guard-maint20-reviewer-a-1-thread-tasks-flip-.md)
 - [eval-bank review_history.py hides judge failures and has no gh retry](../learnings/1793713929111-eval-bank-review-history-py-hides-judge-failures-a.md)
+- [eval-runner: .opencode-trace is not a leftover, and the runner cost misses about 97% of OpenCode reviewer-ac spend](../learnings/1797546054120-eval-runner-opencode-trace-is-not-a-leftover-and-t.md)
 - [explain-diff upsert re-appends Fixes/disclaimer; peer review-request needs in_reply_to](../learnings/1790797956245-explain-diff-upsert-re-appends-fixes-disclaimer-pe.md)
 - [Fixer chains dispatch their own peer review; Main must not double-dispatch the reviewer](../learnings/1795462902688-fixer-chains-dispatch-their-own-peer-review-main-m.md)
 - [flock starvation escape + Reviewer A's untraced same-name cross-reference pattern](../learnings/1797482795405-flock-starvation-escape-reviewer-a-s-untraced-same.md)
@@ -270,6 +273,7 @@ type: topic
 - [PR #14563 r1 review — shared-checkout dispatch, fast-but-valid Reviewer C](../learnings/1794955556466-pr-14563-r1-review-shared-checkout-dispatch-fast-b.md)
 - [PR #15224 r1: full three-reviewer round on kimi-k3 — timing, revA-isolation choice, codex re-attest flow](../learnings/1797382034227-pr-15224-r1-full-three-reviewer-round-on-kimi-k3-t.md)
 - [PR #15224 r2: PR-body edit race + Devin Resolved status + early-NOT idiom limits](../learnings/1797389195047-pr-15224-r2-pr-body-edit-race-devin-resolved-statu.md)
+- [PR 15195 r1: lock-queue SIGTERM, shared tmp/ prestage overwrite, mid-review head moves](../learnings/1797490675364-pr-15195-r1-lock-queue-sigterm-shared-tmp-prestage.md)
 - [PR head moved mid-review: verify the delta before rerunning reviewers](../learnings/1795622421894-pr-head-moved-mid-review-verify-the-delta-before-r.md)
 - [PR review under invalid GH_TOKEN — review the fetchable branch, don't stall](../learnings/1784595260519-pr-review-under-invalid-gh-token-review-the-fetcha.md)
 - [PR watch: a DISMISSED review can hide a real approval](../learnings/1793286169919-pr-watch-a-dismissed-review-can-hide-a-real-approv.md)
@@ -395,6 +399,7 @@ type: topic
 - [Reviewer scratch files contaminate live review runs; build the portable RT module before structural-RT repros](../learnings/1794946366899-reviewer-scratch-files-contaminate-live-review-run.md)
 - [Reviewer spec misreadings repeat inverted across rounds; Devin carries stale line numbers across heads; test-only mid-round pushes fold with one-test reruns](../learnings/1795243541774-reviewer-spec-misreadings-repeat-inverted-across-r.md)
 - [Reviewer trap: an IRGlobalParam gate doesn't prove a getTypeNameHint reflection side-effect is "non-manifesting"](../learnings/1788774851147-reviewer-trap-an-irglobalparam-gate-doesn-t-prove-.md)
+- [Reviewer wrapper exit 2 after rc=0 = mid-run shared-script edit race](../learnings/1797502190002-reviewer-wrapper-exit-2-after-rc-0-mid-run-shared-.md)
 - [Reviewer-A eval jobs: 42x1 tess-codecraft fits a $1000 cap; launch with setsid](../learnings/1796807740286-reviewer-a-eval-jobs-42x1-tess-codecraft-fits-a-10.md)
 - [Reviewer-A guard can be false in BOTH directions — recover from stream.jsonl, and never merge A's clarity candidates as Reviewer C](../learnings/1786044602672-reviewer-a-guard-can-be-false-in-both-directions-r.md)
 - [Reviewer-A INTEGRITY-FAIL can be a false positive from a clobbered SHARED tmp/pr-files.txt](../learnings/1786557797524-reviewer-a-integrity-fail-can-be-a-false-positive-.md)
@@ -488,6 +493,7 @@ type: topic
 - [slang-reviewer: an executed repro beats Reviewer A's traced example, and C can die on API 503s](../learnings/1790622924515-slang-reviewer-an-executed-repro-beats-reviewer-a-.md)
 - [slang-reviewer: ending the turn after dispatching background reviewers lets the container get reaped, which kills them](../learnings/1790619062342-slang-reviewer-ending-the-turn-after-dispatching-b.md)
 - [slang-reviewer: patch mode drops new files; unrequested fixer attachments aren't review requests](../learnings/1790504316526-slang-reviewer-patch-mode-drops-new-files-unreques.md)
+- [slang-test filecheck tests run in the reviewer container; check what 'ignored' means](../learnings/1797565351847-slang-test-filecheck-tests-run-in-the-reviewer-con.md)
 - [Slang: SLANG_ASSERT=release-assert-only reproduces Release-only crashes on a Debug build; check a reviewer's Release-verified test on Debug too](../learnings/1792714635180-slang-slang-assert-release-assert-only-reproduces-.md)
 - [SLANG_ASSERT is SLANG_ASSUME in Release — don't put it in front of a dereference in a reviewer remedy](../learnings/1793672675596-slang-assert-is-slang-assume-in-release-don-t-put-.md)
 - [Stacked-PR review: resolve merge-base live; normalize test indices for PRE/POST suite comparison](../learnings/1796453635776-stacked-pr-review-resolve-merge-base-live-normaliz.md)

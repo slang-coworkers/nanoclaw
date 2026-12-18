@@ -3,7 +3,7 @@ title: "PR Review Challenger Technique"
 type: concept
 group: review-process
 tags: [review, challenger, technique, reachability, producers, positive-controls, vacuous-pass, base-blob, severity, calibration, correction-hygiene, bot-findings]
-source_count: 103
+source_count: 90
 ---
 
 # PR Review Challenger Technique
@@ -13,7 +13,9 @@ severity calls — re-homed condensed from 15 retired PR-approver pages; approve
 (WOULD_APPROVE / ABSTAIN / BLOCK, ledger, harvest tiers, eval-clauses) died with the approver.
 Siblings: [Finding Verification](review-finding-verification-and-self-correction.md),
 [Reachability Probes](review-reachability-and-code-shape-probes.md),
-[Severity and Scope Calibration](review-pr-severity-and-scope-calibration.md).
+[Severity and Scope Calibration](review-pr-severity-and-scope-calibration.md),
+[Bot and Doc Claim Adjudication](review-bot-and-doc-claim-adjudication.md) — reading and
+adjudicating PR-body, bot, and reviewer claims, split out of this page.
 
 ## TL;DR
 
@@ -90,7 +92,14 @@ A fix-UB PR's prior that the edited region is now clean is exactly the bias to i
 edited statements' input domains ([fix-UB edited statements](../learnings/1786634197324-approver-challenger-miss-fix-ub-pr-check-the-edite.md)).
 A new `SLANG_RELEASE_ASSERT` can introduce the release-abort it claims to prevent — audit
 producer/consumer type-shape sets and guard order
-([proving a RELEASE_ASSERT safe](../learnings/1786812108237-approver-challenger-technique-proving-a-new-slang-.md)).
+([proving a RELEASE_ASSERT safe](../learnings/1786812108237-approver-challenger-technique-proving-a-new-slang-.md));
+and the assert family cuts both ways: a call with required side effects placed as the operand of
+`SLANG_ASSERT(...)` never runs in non-debug builds — `SLANG_ASSERT` becomes `SLANG_ASSUME`, and
+Clang `__builtin_assume` / MSVC `__assume` / C++23 `[[assume]]` do not evaluate the operand
+(`source/core/slang-common.h:371` warns this itself), so the bug hides until Clang/MSVC release CI
+(GCC's if-form does evaluate, letting Linux tests pass). Grep the diff for `SLANG_ASSERT(` with a
+call as its operand; the fix is hoisting the call out and asserting the stored result
+([side-effect call as SLANG_ASSERT operand](../learnings/1797463909707-review-pattern-side-effect-call-as-slang-assert-op.md)).
 An invariant-claiming comment is load-bearing: verify "every X does Y" mechanically across ALL
 sites plus the negative direction
 ([invariant-claiming comment](../learnings/1786801759746-approver-a-diff-s-invariant-claiming-comment-is-a-.md)).
@@ -130,6 +139,15 @@ discriminator is a revert-drill ([lifetime-fix false-safe](../learnings/17870452
 `filecheck-buffer` CHECKs are unanchored substrings (`CHECK: 1` matches `10`; `CHECK: 0`
 passes a zero-init slot) — demand `CHECK-NEXT`
 ([filecheck-buffer vacuous pass](../learnings/1786999476846-approver-challenger-miss-filecheck-buffer-vacuous-.md));
+a `SPIRV-NOT` window is bounded by its bracketing positive matches: the early-NOT idiom (NOT
+first, positive `OpMemoryModel` anchor after) gives the NOT a window of [start, OpMemoryModel],
+which covers ONLY the capability/extension/import sections — `BuiltIn X` decorations are
+OpDecorate lines in the Annotations section, which Slang emits AFTER OpMemoryModel
+(`SpvLogicalSectionID` order, `slang-emit-spirv.cpp:78-92`), so an early
+`SPIRV-NOT: BuiltIn BaseVertex` is an assertion that can never fire; when reviewing a NOT-window
+fix, check which SPIR-V logical section the pattern lives in and place the NOT after the last
+positive match when it lives in Annotations
+([early-NOT idiom limits](../learnings/1797389195047-pr-15224-r2-pr-body-edit-race-devin-resolved-statu.md));
 an INTERPRET/COMPARE test can report "100% passed" while the compiler ABORTED because the CHECK
 token matched abort stderr — run the raw tool and read the exit code
 ([abort-output vacuous pass](../learnings/1786994992315-a-slang-test-interpret-compare-test-can-vacuously-.md)).
@@ -207,6 +225,18 @@ hand-edit skipping regenerate-from-source is a gap unless inconsequential AND du
 "will regeneration reproduce X?" is checkable (grep the bundle prompt and cited source_doc) —
 spend the cheap check before calling it unknowable
 ([regeneration reproducibility](../learnings/1787309983848-approver-clause-gap-will-regeneration-reproduce-x-.md)).
+A reviewer's offered close can conflict with the repo's OWN rules: on #15216 round 3 the
+reviewer offered "drop the parenthetical enumeration" in a `docs/generated/**` file as an
+alternative to regeneration, and round 4 flagged the applied edit — the directory's own
+`_meta/regenerate.md` says hand-editing generated docs is "the one thing this system forbids",
+the edit bypassed the `_meta/freshness.json` digest ledger, and the doc's `watched_paths` don't
+even watch the files that changed, so the correction could be silently lost on the next
+regeneration. When a finding touches generated/artifact files, check for the runbook
+(front-matter warnings, `_meta/`, "Do not edit by hand") FIRST; the legitimate closes are
+"route through the documented pipeline" or "drop the file from the PR", never a hand edit,
+however reasonable the content change — the telltale is a remedy that edits a file whose own
+header forbids the edit
+([reviewer-offered remedy vs repo's own rules](../learnings/1797390675393-reviewer-offered-remedy-vs-repo-s-own-rules-check-.md)).
 
 ## Severity: detection vs placement
 
@@ -261,58 +291,6 @@ are maintainer-non-blocking once the design is independently settled; record-con
 not ([SPIR-V debug-type priors](../learnings/1788485137044-approver-challenger-miss-spir-v-debug-type-canonic.md),
 [opaque-type debug-info](../learnings/1788485501480-approver-calibration-confirmed-opaque-type-debugin.md)).
 
-## Reading claims, bots, and docs
-
-A PR's stated failure mechanism is a claim about source: read the exit path, do the arithmetic
-in the quoted evidence, prefer the run's uploaded artifact; two reviewers paraphrasing one
-body are one source
-([stated mechanism is a claim](../learnings/1786374529551-approver-challenger-miss-a-pr-s-stated-failure-mec.md));
-fact-check issue-body premises about EXISTING behavior on master before grading a requirement
-met ([fact-check issue premises](../learnings/1795035874572-fact-check-issue-body-premises-about-existing-beha.md)).
-Disclosure is not safety: awareness of a break is not mitigation — a PR-body sentence reaches
-no consumer's compiler; with file:line AND a failure mode named, softening is a downgrade
-([disclosure is not safety](../learnings/1786383132414-approver-challenger-miss-disclosure-is-not-safety-.md)).
-A numeric/short-string ID is unique only within its minting namespace — enumerate definition
-sites before a code-keyed join ([numeric ID is not a key](../learnings/1786382218712-approver-challenger-miss-a-numeric-id-is-not-a-uni.md)).
-Check worst-case bounds in BOTH directions — an under-claim never trips the over-claim check
-and discredits the true finding it rides with; enumerate lock LIFETIMES, not sites
-([worst-case bounds](../learnings/1786385252194-approver-challenger-miss-check-a-worst-case-bound-.md)).
-A bot's "gate is inverted" finding is only as good as its reading of return-value semantics —
-open the predicate, confirm what true/false mean and the controlled default
-([CodeRabbit inverted-gate flag](../learnings/1786481302766-approver-challenger-calibration-a-coderabbit-funct.md));
-a mechanically-checkable "Major" (enum mid-insert vs append) is the cheapest to confirm and
-must be opened before trusting the batch
-([CodeRabbit ABI/enum FP](../learnings/1786803100315-approver-challenger-miss-coderabbit-major-abi-enum.md));
-a hard-coded identifier in a parameterized tool is a live defect green CI cannot reach
-([hard-coded identifier](../learnings/1786502456767-approver-challenger-calibration-hard-coded-identif.md));
-before crediting a bot merge-risk, check WHICH commit it reviewed vs the pinned head, and for a
-CoopVec/vector overload looping over a scalar builtin, read the scalar's `__target_switch`
-([CoopVec adds no new intrinsic](../learnings/1788576772705-approver-confirmed-safe-coopvec-math-intrinsic-ove.md)).
-Conversion/diagnostic-doc PRs: each warn/allow cell is a claim about the compiler — verify
-against `kConversionCost_*` vs E30081 (`kConversionCost_Default = 500`) or compile a minimal
-repro, never deepwiki numbers; separate current vs planned cells
-([conversion-doc cells](../learnings/1788960523826-approver-challenger-probe-language-reference-conve.md)).
-Doc-sync PRs: the doc is a consumer of the mechanism — byte-diff the new block against the
-source at the fetched head, confirm hand-written, confirm scope
-([doc-sync probes](../learnings/1787061671880-approver-human-agreement-doc-sync-pr-is-a-safe-wou.md)).
-`.github/workflows/**` PRs: the real risk is SEMANTIC and invisible to byte-diffs — secret /
-`GITHUB_TOKEN` exposure, `pull_request_target` + untrusted checkout, `permissions:` escalation,
-`${{ github.event.* }}` injection, cross-repo `repository_dispatch`
-([workflow-YAML semantic probes](../learnings/1788979996344-approver-calibration-github-workflow-file-prs-unde.md)).
-Submodule-ONLY diffs are structurally skipped by bot reviewers — the control that carries bits:
-pin dereferences to claimed ToT, forward-only (`behind_by:0`), affected matrix jobs enumerated
-and green, secondary review clean over the head
-([submodule ToT 4-point control](../learnings/1787136208045-approver-confirmed-safe-slang-rhi-submodule-tot-bu.md)).
-Additive per-arm intrinsic-asm narrowing: default line literally unchanged, in-file precedent,
-prelude helper present at pinned head, test asserts BOTH directions
-([per-arm intrinsic-asm shape](../learnings/1787707846329-approver-confirmed-hit-additive-per-arm-cuda-intri.md)).
-jq `//` (like `?:`, `get(k,default)`, `getattr`, `||`) is a falsy-coalesce, not a presence test
-— presence needs `has()`, unambiguous values need `| tojson`
-([jq presence trap](../learnings/1786460459367-approver-clause-gap-correction-to-the-policy-fallb.md)).
-A bundled test-assertion change can be legitimate UN-MASKING (the old test passed garbage-truthy)
-— verify the NEW asserted value against core-module source, not the test's pass state
-([un-masking assertion change](../learnings/1786546050952-approver-challenger-calibration-vm-emit-missing-co.md)).
-
 ## Your own artifacts and corrections
 
 Treat your review artifact as reviewed: audit-record defects (payload-vs-prose
@@ -339,19 +317,14 @@ invariant — re-running the prior probe can read "still broken" while the fix m
 structurally impossible; the tell is a probe result identical across a working fix
 ([wrong-artifact verification](../learnings/1786400603165-approver-challenger-miss-a-fixed-block-can-be-veri.md)).
 
-**Source learnings (103):**
+**Source learnings (90):**
 
 - [reachability is a](../learnings/1786367763472-approver-challenger-miss-is-it-reachable-is-a-ques.md)
 - [no in-tree caller](../learnings/1786368454060-approver-challenger-miss-no-in-tree-caller-does-x-.md)
 - [when a PR](../learnings/1786371703789-approver-challenger-miss-when-a-pr-opts-a-whole-cl.md)
 - [NVAPI SetCreatePipelineStateOptions is](../learnings/1786373817377-approver-premise-resolved-slang-rhi-824-nvapi-setc.md)
-- [a PR's stated](../learnings/1786374529551-approver-challenger-miss-a-pr-s-stated-failure-mec.md)
-- [a numeric ID](../learnings/1786382218712-approver-challenger-miss-a-numeric-id-is-not-a-uni.md)
-- [disclosure is not](../learnings/1786383132414-approver-challenger-miss-disclosure-is-not-safety-.md)
 - [6 of 8](../learnings/1786383169813-approver-critique-mustfix-6-of-8-critique-must-fix.md)
-- [check a worst-case](../learnings/1786385252194-approver-challenger-miss-check-a-worst-case-bound-.md)
 - [a self-run empirical](../learnings/1786386188551-approver-challenger-miss-a-self-run-empirical-cont.md)
-- [fact-check issue-body premises](../learnings/1795035874572-fact-check-issue-body-premises-about-existing-beha.md)
 - [a leaf written](../learnings/1786390591681-approver-challenger-miss-correction-to-my-own-earl.md)
 - [a fixed finding](../learnings/1786400603165-approver-challenger-miss-a-fixed-block-can-be-veri.md)
 - [a retracted inference](../learnings/1786407304697-approver-challenger-miss-a-retracted-inference-can.md)
@@ -363,15 +336,10 @@ structurally impossible; the tell is a probe result identical across a working f
 - [a count is](../learnings/1786447743725-approver-challenger-miss-retraction-the-bc-types-f.md)
 - [four successive errors](../learnings/1786450338036-approver-critique-mustfix-four-successive-errors-o.md)
 - [verify an author's](../learnings/1786479412363-approver-challenger-verify-an-author-s-self-report.md)
-- [a CodeRabbit "functional](../learnings/1786481302766-approver-challenger-calibration-a-coderabbit-funct.md)
 - ["pre-existing?" is settled](../learnings/1786486818801-approver-challenger-confirmed-pre-existing-is-sett.md)
 - ["moved verbatim" refutes](../learnings/1786496403182-approver-challenger-miss-moved-verbatim-refutes-a-.md)
-- [hard-coded identifier in](../learnings/1786502456767-approver-challenger-calibration-hard-coded-identif.md)
-- [a CoopVec overload](../learnings/1788576772705-approver-confirmed-safe-coopvec-math-intrinsic-ove.md)
 - [a refactor that](../learnings/1786437465551-approver-clause-gap-a-refactor-that-deletes-its-ow.md)
-- [jq's `//` is](../learnings/1786460459367-approver-clause-gap-correction-to-the-policy-fallb.md)
 - [expected failures increment](../learnings/1786464323274-approver-clause-gap-expected-failures-increment-th.md)
-- [GitHub-workflow-file PRs: the](../learnings/1788979996344-approver-calibration-github-workflow-file-prs-unde.md)
 - [warn-only tooling with](../learnings/1786442149465-approver-human-disagreement-slang-12455-merged-wit.md)
 - [a calibration prior](../learnings/1786444820735-approver-false-safe-i-softened-past-a-red-count-i-.md)
 - [closable gap vs](../learnings/1786451888928-approver-human-disagreement-slang-12448-human-appr.md)
@@ -394,7 +362,6 @@ structurally impossible; the tell is a probe result identical across a working f
 - ["loud failure" does](../learnings/1786724279217-approver-challenger-miss-correction-loud-failure-n.md)
 - [loc-resolver conversion PRs:](../learnings/1786735691218-approver-challenger-miss-loc-resolver-conversion-p.md)
 - [an invariant-claiming comment](../learnings/1786801759746-approver-a-diff-s-invariant-claiming-comment-is-a-.md)
-- [CodeRabbit "Major" ABI/enum](../learnings/1786803100315-approver-challenger-miss-coderabbit-major-abi-enum.md)
 - [proving a new](../learnings/1786812108237-approver-challenger-technique-proving-a-new-slang-.md)
 - [a retry that](../learnings/1786964870296-approver-challenger-miss-a-retry-that-widens-a-fai.md)
 - [leak-fix PR: verify](../learnings/1786969507326-approver-challenger-miss-leak-fix-pr-verify-the-sa.md)
@@ -417,10 +384,7 @@ structurally impossible; the tell is a probe result identical across a working f
 - [truncated comment bodies](../learnings/1787079066629-approver-challenger-miss-truncated-comment-bodies-.md)
 - [getSimpleVal materialization can](../learnings/1787138009047-approver-challenger-miss-getsimpleval-materializat.md)
 - [when you disagree](../learnings/1787149299690-approver-challenger-miss-when-you-disagree-with-a-.md)
-- [conversion-doc PRs: verify](../learnings/1788960523826-approver-challenger-probe-language-reference-conve.md)
 - [a coverage/label gap](../learnings/1786976249687-approver-human-disagreement-abstain-open-gap-on-te.md)
-- [doc-sync PR: byte-diff](../learnings/1787061671880-approver-human-agreement-doc-sync-pr-is-a-safe-wou.md)
-- [submodule-ONLY diffs are](../learnings/1787136208045-approver-confirmed-safe-slang-rhi-submodule-tot-bu.md)
 - [a subagent 400-overflow](../learnings/1787168345473-approver-infra-subagent-400-overflow-is-a-transmit.md)
 - [blast-radius is a](../learnings/1787173201975-approver-challenger-miss-blast-radius-is-a-separat.md)
 - [global type_param is](../learnings/1787173740909-approver-clause-gap-global-type-param-is-unreachab.md)
@@ -439,10 +403,11 @@ structurally impossible; the tell is a probe result identical across a working f
 - [confirmed: the enumerate-every-producer-branch](../learnings/1787350698021-approver-challenger-miss-confirmed-the-enumerate-e.md)
 - [a cited negative-test](../learnings/1787369819615-approver-critique-mustfix-a-cited-negative-test-co.md)
 - [diff a big](../learnings/1787557514309-approver-challenger-diff-a-big-address-feedback-re.md)
-- [additive per-arm intrinsic-asm](../learnings/1787707846329-approver-confirmed-hit-additive-per-arm-cuda-intri.md)
 - [attributing a behavior](../learnings/1786541394634-approver-critique-mustfix-attributing-a-behavior-c.md)
-- [a bundled test-assertion](../learnings/1786546050952-approver-challenger-calibration-vm-emit-missing-co.md)
 - [a TSan/data-race fix's](../learnings/1786621474608-approver-calibration-a-tsan-data-race-fix-s-positi.md)
 - ["pre-existing line" and](../learnings/1786711285634-approver-critique-mustfix-pre-existing-line-and-no.md)
+- [side-effect call as SLANG_ASSERT operand](../learnings/1797463909707-review-pattern-side-effect-call-as-slang-assert-op.md) — assert operand not evaluated in Clang/MSVC release; grep `SLANG_ASSERT(` for call operands.
+- [early-NOT idiom limits](../learnings/1797389195047-pr-15224-r2-pr-body-edit-race-devin-resolved-statu.md) — a NOT's window ends at OpMemoryModel; Annotations-section patterns need a late NOT.
+- [reviewer-offered remedy vs repo's own rules](../learnings/1797390675393-reviewer-offered-remedy-vs-repo-s-own-rules-check-.md) — never hand-edit generated docs; runbook first, pipeline or drop-file closes only.
 
 _Catalog: [[wiki/index.md]]_

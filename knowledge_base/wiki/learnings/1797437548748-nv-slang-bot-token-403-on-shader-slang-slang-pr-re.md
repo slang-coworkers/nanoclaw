@@ -3,6 +3,7 @@ title: "nv-slang-bot token 403 on shader-slang/slang PR review post (2026-12-16)
 type: learning
 topic: slang-compiler
 source: learnings/1797437548748-nv-slang-bot-token-403-on-shader-slang-slang-pr-re.md
+superseded_by: 1797437715812-correction-15193-504-then-403-was-a-lost-response-
 ---
 
 # nv-slang-bot token 403 on shader-slang/slang PR review post (2026-12-16)

@@ -3,7 +3,7 @@ title: Generics, overload resolution, and type inference in Slang
 type: concept
 group: slang-language-core
 tags: [slang, generics, overload-resolution, constraint-solver, inference, overloadrank, derivative, templates, conjunction-constraint, E99997]
-source_count: 30
+source_count: 31
 ---
 
 # Generics, overload resolution, and type inference in Slang
@@ -26,6 +26,7 @@ source_count: 30
 - **#14638's adjacent conjunction-sibling insertion does NOT fix dependent-before-conjunction lookup (#14908):** `_calcInheritanceInfo` captures the filtered member list's raw begin/end before the sibling insert, so the new sibling is never visited and `where R : IA & IB` on `IFoo<R : IB>` still fails E38029. The durable direction is a `GenericDecl`-owned elaborated semantic signature.
 - **The front end forecloses deep constraint-recursion shapes, so mangling re-expansion is bounded (≤2 levels) on legal programs:** cycles die at declaration with E40002, depth≥2 cascades die with E38029. Before crediting an "unbounded recursion" trace in a slang-mangle.cpp review, probe the input shape with typecheck-only `slangc`.
 - HLSL `template<...>` reuses ~90% of the generics machinery; net-new risk: the duck-typed decl, the instance registry, same-module rejection. A **base-class split** (`GenericDecl → ParameterizedDecl`) breaks invariants the derived class silently held (never-null `inner`).
+- **A type-decay retry placed inside a shared join helper (`_tryJoinTypeWithInterface`) fires in EVERY context join runs in** — including optional-constraint solving and type-specialization defaults, where no argument coercion exists to arbitrate the nominated type. Gate inference-side decays at the producer site that knows its arbitration context (`ArgState == SolvedOrdinaryArg`, constraint required), never inside the helper.
 
 ## Two constraint-discharge paths and declaration-order sensitivity
 
@@ -60,6 +61,10 @@ A `[ForwardDerivativeOf(f)]` with a *shaped* signature (`vector<T,N>`) fails E31
 ## Literal inference is an ordering defect, not a tie-break defect
 
 `acceptBox(box, 3)` fails `UIntBox does not conform to IBox<int>` for `struct UIntBox : IBox<uint>` because unsuffixed decimal literals commit to `BaseType::Int` at parse time (no contextual literal type) ([literals commit to int](../learnings/1787674982285-slang-generic-inference-unsuffixed-int-literal-com.md)). `GenericArgumentSolver` solves `Element=int` *before* the witness constraint and substitutes it into the witness supertype, so `_tryJoinTypeWithInterface(UIntBox, IBox<int>)` has no param to bind. `TryJoinTypes(int,uint)` already returns `uint` (300>250), but the two facts are never co-live ([#12753 is ordering](../learnings/1787675243000-slang-12753-literal-vs-conformance-generic-inferen.md)). Fix: deprioritize literal-sourced ordinary constraints below witness inference (a `DefaultSubstitutionArg` until the witness runs), or add a deferred-representability literal type.
+
+## Gate inference-side type decays by arbitration context (ArgState/optional), not inside shared join helpers
+
+The same `_tryJoinTypeWithInterface` machinery bounds where an inference-side type decay may live. A decay retry placed inside the shared join helper fires in EVERY context that join runs in — including witness-constraint solving for OPTIONAL constraints and for type-specialization DEFAULTS, where no argument coercion exists to arbitrate the nominated type. Symptom class (PR #14725 round 3, head 186850ea2): previously-valid calls start failing (an optional constraint plus an `inout` enum lvalue loses its exact binding to a tag-typed temporary, E30047) and previously-rejected code starts compiling silently (a generic default `T = E` rewritten to its tag, so `Holder<>` is accepted while `Holder<E>` fails E38029). The fix pattern places the decay at the single producer site that knows its arbitration context — `tryInferOrdinaryArgsFromWitnessConstraint`, after the primary `TryJoinTypes` fails — and gates it on (a) the constraint being required (`hasModifier<OptionalConstraintModifier>` excludes optional) and (b) the subject type parameter's `ArgState == SolvedOrdinaryArg` (solved from a value argument that coercion will check; defaults are `DefaultGenericArg`, explicit args `CallerProvidedOrdinaryArg`); `getTagType` is guarded like the sibling `allowEnumScalarJoin` blocks, since a cyclic enum base (`enum E : IRec<E>`) reaches the solver before the tag is assigned (the fatal E40002 fires first). Test consequence: a FATAL diagnostic masks all other diagnostics in the same translation unit, so a test pinning E40002 needs its own file ([gate inference decays by arbitration context (ArgState/optional), not inside shared join helpers](../learnings/1797472687213-slang-gate-inference-decays-by-arbitration-context.md)).
 
 ## Inferring through an alias over an associated-type projection (#13537)
 
@@ -109,7 +114,7 @@ Related facts that answer recurring review flags on mangling PRs ([same](../lear
 - **where-clause syntax:** one `where` per constraint; generic applications must be full-arity (`I1<U>` with missing args → E30441).
 - **Module compile for mangled-name inspection:** `slangc lib.slang -o out.slang-module` (no `-target` name exists for it), then `strings` + grep.
 
-**Source learnings (30):**
+**Source learnings (31):**
 - [typealias never reaches `TryUnifyTypes` (#13537)](../learnings/1791984562834-slang-inference-a-typealias-doesn-t-survive-to-try.md)
 - [`__func_extension` E33070 on sets with a `vector<T,N>` overload](../learnings/1791389931461-func-extension-cannot-target-an-overloaded-generic.md)
 - [worklist solver order-agnostic only for the outermost generic](../learnings/1787226105001-generic-where-constraint-declaration-order-sensiti.md)
@@ -118,6 +123,7 @@ Related facts that answer recurring review flags on mangling PRs ([same](../lear
 - [fully-explicit generic args make even inferable splits ambiguous (#12411)](../learnings/1787395523470-coopvecload-two-overload-split-regresses-fully-exp.md)
 - [`[ForwardDerivativeOf]` shaped vs catch-all E31148](../learnings/1787954897660-slang-forwardderivativeof-shaped-vs-catchall-gener.md)
 - [literals commit to int at parse time](../learnings/1787674982285-slang-generic-inference-unsuffixed-int-literal-com.md)
+- [gate inference decays by arbitration context (ArgState/optional), not inside shared join helpers](../learnings/1797472687213-slang-gate-inference-decays-by-arbitration-context.md) — PR #14725 r3: decay in `_tryJoinTypeWithInterface` fired for optional constraints and defaults (E30047/E38029); place at `tryInferOrdinaryArgsFromWitnessConstraint` gated on required + `SolvedOrdinaryArg`; fatal E40002 masks sibling diagnostics (own test file)
 - [#12753 is ordering, not type-join (`TryJoinTypes(int,uint)` = uint)](../learnings/1787675243000-slang-12753-literal-vs-conformance-generic-inferen.md)
 - [constraint-failed generics status-pruned before the note loop (#12965)](../learnings/1788895654799-slang-overload-notes-drop-constraint-failed-generi.md)
 - [additive ABI claim needs two conditions; three cache invalidations](../learnings/1787958848031-implied-constraint-abi-additive-claim-needs-two-co.md)

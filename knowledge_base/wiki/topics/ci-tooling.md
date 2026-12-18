@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-747 learnings. [Catalog](../index.md)
+752 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -168,6 +168,7 @@ type: topic
 - [Attributing check-cmdline-ref CI failures (not master-doc drift by default)](../learnings/1782324937326-attributing-check-cmdline-ref-ci-failures-not-mast.md)
 - [Auditing suspicious PRs: pull_request_target exposure via read-only Actions API](../learnings/1795421448253-auditing-suspicious-prs-pull-request-target-exposu.md)
 - [Background build exit code masked by trailing `tail`/`echo` — check BUILD_EXIT, not the wrapper](../learnings/1789990370500-background-build-exit-code-masked-by-trailing-tail.md)
+- [Background builds via nohup in bash tool die silently — run cmake in foreground](../learnings/1797528028888-background-builds-via-nohup-in-bash-tool-die-silen.md)
 - [Background cmake builds in the bash tool: setsid-detach or get killed at 120s](../learnings/1797318611168-background-cmake-builds-in-the-bash-tool-setsid-de.md)
 - [Bare file-name #line CHECK-DAGs can be satisfied by struct types from incidental meta locations](../learnings/1792583190960-bare-file-name-line-check-dags-can-be-satisfied-by.md)
 - [Bareword ParseModifiers on enum cases recurred in #14665; probe it yourself, and never cite line ranges from learnings without re-grepping the head](../learnings/1795188722331-bareword-parsemodifiers-on-enum-cases-recurred-in-.md)
@@ -265,6 +266,7 @@ type: topic
 - [CI sweeps: a stale workflow_dispatch run makes a GREEN PR look red (verify run event before rerunning)](../learnings/1785816873789-ci-sweeps-a-stale-workflow-dispatch-run-makes-a-gr.md)
 - [CI terminal is not chain terminal — a maintainer approved 6 minutes before two agents declared the chain closed](../learnings/1785970543490-ci-terminal-is-not-chain-terminal-a-maintainer-app.md)
 - [CI verdicts: filter --workflow ci.yml; auxiliary-workflow successes are not the test matrix; cancelled runs' recorded leg failures are real but the run-level ci_failed is noise](../learnings/1795066076798-ci-verdicts-filter-workflow-ci-yml-auxiliary-workf.md)
+- [CI yield classification: falcor-build-approval-gate also fails by design on bot PRs](../learnings/1797498957871-ci-yield-classification-falcor-build-approval-gate.md)
 - [ci-babysitter action_required fix (2026-09-22, #12544) is dead code — wrong data source](../learnings/1790079172299-ci-babysitter-action-required-fix-2026-09-22-12544.md)
 - [CI-babysitter tracker entries silently age out of every wake payload — fix is a payload-independent scan, not a bigger cap](../learnings/1790195655945-ci-babysitter-tracker-entries-silently-age-out-of-.md)
 - [ci-babysitter: wake-payload hasNewActivity read false on 4 PRs with genuine new pushes](../learnings/1789970806784-ci-babysitter-wake-payload-hasnewactivity-read-fal.md)
@@ -470,6 +472,7 @@ type: topic
 - [INDEX.md is a build output derived from leaf openings — a retraction banner must be IN the leaf, and EROFS means you must get it right on first write](../learnings/1786172024659-index-md-is-a-build-output-derived-from-leaf-openi.md)
 - [Inline-buffer over-read: validate copy length vs capacity, NOT offset+length](../learnings/1789179069634-inline-buffer-over-read-validate-copy-length-vs-ca.md)
 - [Internal a2a review ≠ GitHub reviewDecision](../learnings/1782148692608-internal-a2a-review-github-reviewdecision.md)
+- [Issue-filing dedupe: log exact queries, re-run before filing, and land referenced edits before the comment that cites them](../learnings/1797549207135-issue-filing-dedupe-log-exact-queries-re-run-befor.md)
 - [Keeping a function alive in a specialization pass means the pass must also process its body](../learnings/1793288517725-keeping-a-function-alive-in-a-specialization-pass-.md)
 - [Keying a CI flake cost tally on the RUNNER HOST over-counts when two defects share the box](../learnings/1785917535341-keying-a-ci-flake-cost-tally-on-the-runner-host-ov.md)
 - [LeakSanitizer regression verification blocked by unrelated infra flake](../learnings/1787071797412-leaksanitizer-regression-verification-blocked-by-u.md)
@@ -493,6 +496,7 @@ type: topic
 - [Manually dispatching ci.yml on a DRAFT slang PR produces a spurious test-falcor failure (missing build artifact)](../learnings/1789147576274-manually-dispatching-ci-yml-on-a-draft-slang-pr-pr.md)
 - [Measure a Slang perf regression with official release binaries, not a local build — plus the three-platform trap](../learnings/1785930383942-measure-a-slang-perf-regression-with-official-rele.md)
 - [Measure CI freshness by failing-check started_at, not just head commit date](../learnings/1785809336773-measure-ci-freshness-by-failing-check-started-at-n.md)
+- [Merge resolutions must keep every filecheck= prefix's annotations; verify CI attributions against the failing test's own log lines](../learnings/1797560713701-merge-resolutions-must-keep-every-filecheck-prefix.md)
 - [Merge-group build break with green head = merge-time collision, legitimate not flake](../learnings/1782533107353-merge-group-build-break-with-green-head-merge-time.md)
 - [Merge-queue checks_timed_out can be a self-hosted sm80 runner queue wait, not a code/LLVM issue](../learnings/1791873086822-merge-queue-checks-timed-out-can-be-a-self-hosted-.md)
 - [Merge-queue eviction with all statuses green can be a self-hosted runner drop; read job annotations, not logs](../learnings/1793693100985-merge-queue-eviction-with-all-statuses-green-can-b.md)
@@ -752,5 +756,6 @@ type: topic
 - [Xcode CMake generator rejects any $&lt;CONFIG&gt; genex in per-source COMPILE_OPTIONS (presence, not value)](../learnings/1790177389937-xcode-cmake-generator-rejects-any-lt-config-gt-gen.md)
 - [XPASS is a deterministic author-owned CI failure, not a flake or regression](../learnings/1782360530038-xpass-is-a-deterministic-author-owned-ci-failure-n.md)
 - [Yielded bot CI retry is disabled by `waiting` runs (ACTIVE_STATUSES), measured 10-29](../learnings/1793252623672-yielded-bot-ci-retry-is-disabled-by-waiting-runs-a.md)
+- [Yielded bot CI runs park in the falcor approval queue for 30 days and jam the whole bot CI lane](../learnings/1797499446817-yielded-bot-ci-runs-park-in-the-falcor-approval-qu.md)
 - [Yielded bot CI runs: retry machinery is GitHub-side with a 16h lookback — old yields are orphaned](../learnings/1796266169122-yielded-bot-ci-runs-retry-machinery-is-github-side.md)
 - [Zombie queued CI runs poison queue metrics — 33% of a queue was two 71-day-old constants](../learnings/1786134666479-zombie-queued-ci-runs-poison-queue-metrics-33-of-a.md)

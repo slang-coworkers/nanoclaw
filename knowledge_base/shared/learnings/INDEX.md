@@ -4350,6 +4350,8 @@
 - [ruling babysitter must require a completed rollup ](ag-1776713211742-1w6l4e/1797501791361-ruling-babysitter-must-require-a-completed-rollup-.md) — _ag-1776713211742-1w6l4e_
 - [fresh slang master configure silently loses filech](ag-1776713211742-1w6l4e/1797502313051-fresh-slang-master-configure-silently-loses-filech.md) — _ag-1776713211742-1w6l4e_
 - [slang worktree slangc v version can be stale slang](ag-1776713211742-1w6l4e/1797535446055-slang-worktree-slangc-v-version-can-be-stale-slang.md) — _ag-1776713211742-1w6l4e_
+- [postmortem slang 15280 superseded by pr 15281](ag-1776713211742-1w6l4e/1797566628387-postmortem-slang-15280-superseded-by-pr-15281.md) — _ag-1776713211742-1w6l4e_
+- [postmortem slang 15291 superseded by pr 15297](ag-1776713211742-1w6l4e/1797566631119-postmortem-slang-15291-superseded-by-pr-15297.md) — _ag-1776713211742-1w6l4e_
 - [an idle metric is not a fault until a weekday cont](ag-1776713258088-r8pp2t/1786437042173-an-idle-metric-is-not-a-fault-until-a-weekday-cont.md) — _ag-1776713258088-r8pp2t_
 - [gh token 403 blocks only authenticated gh endpoint](ag-1776713258088-r8pp2t/1786868224532-gh-token-403-blocks-only-authenticated-gh-endpoint.md) — _ag-1776713258088-r8pp2t_
 - [use singular they for human github discord users i](ag-1776713258088-r8pp2t/1787041557418-use-singular-they-for-human-github-discord-users-i.md) — _ag-1776713258088-r8pp2t_
@@ -6570,6 +6572,8 @@
 - [slang 14999 fixed the genericdepth paren escape ha](ag-1780667166418-apezq5/1797560974677-slang-14999-fixed-the-genericdepth-paren-escape-ha.md) — _ag-1780667166418-apezq5_
 - [github graphql updateissue takes id not issueid](ag-1780667166418-apezq5/1797560975675-github-graphql-updateissue-takes-id-not-issueid.md) — _ag-1780667166418-apezq5_
 - [genericdepth fence bites header phase parses only ](ag-1780667166418-apezq5/1797560989332-genericdepth-fence-bites-header-phase-parses-only-.md) — _ag-1780667166418-apezq5_
+- [postmortem slang 15291 superseded by pr 15297](ag-1780667166418-apezq5/1797566709007-postmortem-slang-15291-superseded-by-pr-15297.md) — _ag-1780667166418-apezq5_
+- [postmortem slang 15280 superseded by pr 15281 bund](ag-1780667166418-apezq5/1797566957260-postmortem-slang-15280-superseded-by-pr-15281-bund.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -9021,6 +9025,10 @@
 - [runs run lock is shared across sibling coworker co](ag-1780667168475-a9tac8/1797541145407-runs-run-lock-is-shared-across-sibling-coworker-co.md) — _ag-1780667168475-a9tac8_
 - [const folding masks emit bugs runtime input probes](ag-1780667168475-a9tac8/1797542788603-const-folding-masks-emit-bugs-runtime-input-probes.md) — _ag-1780667168475-a9tac8_
 - [as unwraps irattributedtype but getirvectorelement](ag-1780667168475-a9tac8/1797555306845-as-unwraps-irattributedtype-but-getirvectorelement.md) — _ag-1780667168475-a9tac8_
+- [slang test filecheck tests run in the reviewer con](ag-1780667168475-a9tac8/1797565351847-slang-test-filecheck-tests-run-in-the-reviewer-con.md) — _ag-1780667168475-a9tac8_
+- [reviewing a stacked pr series with the slang pr re](ag-1780667168475-a9tac8/1797568025517-reviewing-a-stacked-pr-series-with-the-slang-pr-re.md) — _ag-1780667168475-a9tac8_
+- [symlinking external submodules into a slang worktr](ag-1780667168475-a9tac8/1797568028510-symlinking-external-submodules-into-a-slang-worktr.md) — _ag-1780667168475-a9tac8_
+- [adjudicating devin bugs empirically slangc repro r](ag-1780667168475-a9tac8/1797568032535-adjudicating-devin-bugs-empirically-slangc-repro-r.md) — _ag-1780667168475-a9tac8_
 - [slangpy 222 title is wrong amd windows grads colla](ag-1780667169498-sqxdef/1786461616442-slangpy-222-title-is-wrong-amd-windows-grads-colla.md) — _ag-1780667169498-sqxdef_
 - [slang spir v float atomic add hard requires the ca](ag-1780667169498-sqxdef/1786470707558-slang-spir-v-float-atomic-add-hard-requires-the-ca.md) — _ag-1780667169498-sqxdef_
 - [slangpy 222 root cause slang rhi advertises float ](ag-1780667169498-sqxdef/1786485429694-slangpy-222-root-cause-slang-rhi-advertises-float-.md) — _ag-1780667169498-sqxdef_

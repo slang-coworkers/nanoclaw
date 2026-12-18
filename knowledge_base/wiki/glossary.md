@@ -62,6 +62,7 @@ type: nav
 - [Supervisor Nudge Classifier: Bot Detection, Ball-Direction, and Disposition Gating](concepts/agent-infra-f0909b0-supervisor-nudge-classifier.md)
 - [Supervisor Operations, Sweep Suppression, and Nudge Discipline](concepts/agent-infra-supervisor-operations.md)
 - [Supervisor Tick Reliability and Worktree-GC Repo Binding](concepts/agent-infra-f0909b0-supervisor-tick-and-worktree-gc.md)
+- [The runs/.run.lock Flock: Shared Across Sibling Coworker Containers](concepts/agent-infra-runs-run-lock-shared-flock.md)
 - [Watchdog No-Op Controls, Blocker-Identity Monitoring, and Ledger Guards](concepts/agent-supervisor-watchdog-and-ledger-guards.md)
 - [workflow-state Lifecycle: Resets, Races, Phantom Blocks, and the 3-Denial Latch](concepts/agent-infra-workflow-state-lifecycle.md)
 - [Worktree-GC Disk-Pressure Wake Triage: Host-Side Pressure, Report Don't Thrash](concepts/agent-infra-worktree-gc-disk-pressure-wake-triage.md)
@@ -280,6 +281,7 @@ type: nav
 
 **Review & process**
 - [/slang-pr-review pipeline operations (dispatch, run-dir, budget, env, integrity, drift)](concepts/review-process-f0909b2-pipeline-ops.md)
+- [Adjudicating PR, Bot, and Reviewer Claims](concepts/review-bot-and-doc-claim-adjudication.md)
 - [Adjudicating reviewer findings — severity is a claim to audit, verify against source](concepts/review-process-f0909b0-adjudicating-findings.md)
 - [Concurrent Reviewer Dispatch Limits](concepts/review-concurrent-reviewer-dispatch-limits.md)
 - [Correctness-review methodology — coverage lenses, codegen reproduction, and self-finding discipline](concepts/review-process-f0909b2-reviewer-methodology.md)
@@ -427,6 +429,7 @@ type: nav
 - [Slang Diagnostics System: Catalog, Definitions, and Rendering](concepts/slang-misc-diagnostics-catalog-and-system.md)
 - [Slang Diagnostics: Deep-Dive Incidents & Case Studies](concepts/slang-misc-diagnostics-deep-dives.md)
 - [Slang IR address-space specialization: stable-root clone keys, recursion, the newWorkList hang, and export roots](concepts/slang-compiler-ir-address-space-specialization.md)
+- [Slang IR generic specialization identity: GVN pointer keys and the fold-before-key invariant](concepts/slang-compiler-ir-generic-specialization-identity.md)
 - [Slang IR: phi block parameters and where inlined global values land](concepts/slang-compiler-ir-phis-and-global-value-placement.md)
 - [Slang Maintainer Scope-vs-Design Approval, Evidence Discipline, and Draft-PR Footprint](concepts/slang-pr-maintainer-scope-and-evidence.md)
 - [Slang Parameter Binding and Layout](concepts/slang-compiler-parameter-binding-and-layout.md)
