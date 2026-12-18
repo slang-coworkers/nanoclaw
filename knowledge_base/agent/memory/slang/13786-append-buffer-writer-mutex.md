@@ -29,3 +29,12 @@ weekly undraft list.
 
 **Human actions remaining:** maintainer review; approve the falcor-CI gate or ready-flip.
 Resume on: fixer report (CI verdict), human review activity on PR #13818, or the weekly undraft pass.
+
+**12-17 15:07Z — ci_failed webhook handled; not a failure (fixer [Report]; Main-verified live).**
+The webhook fired because the run's `falcor-build-approval-gate`, started 11-17, finally **timed out
+today after 30 days** waiting for a human Falcor-build approval. Run **44110301585** at head
+`36b08c482` failed only `wait-for-human-priority` (the "Stop yielded bot CI" step) + downstream
+`check-ci`; every build/test job was skipped — priority yield, not a code failure. No rerun or edit
+made; `retry-yielded-bot-ci`/aging force-run own the next attempt. PR #13818 remains an open draft
+(Main-checked: `mergeable_state=behind`), a month old. Falcor coverage on this PR still needs a
+human falcor-build approval.

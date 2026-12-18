@@ -72,3 +72,4 @@ Triage outcome comment: https://github.com/shader-slang/slang/issues/14569#issue
 Raw triage memo preserved: [raw/triage-14569.md](raw/triage-14569.md).
 
 - 2026-12-09 re-check: PR #14470 still open (not merged); no maintainer comments since 11-18 19:02Z. Chain remains parked; next one-shot re-check 2026-12-16T10:00Z (task i14569-recheck-exprinfo-3f8e).
+- 2026-12-18: fixer classified a CI-fail webhook on #14575 as **priority-yield, not a failure** (run 44221870645 = month-old bot workflow_dispatch on intermediate sha 50b36741; only yield gates `wait-for-human-priority`/`falcor-build-approval-gate` + downstream check-ci failed, all build/test jobs skipped). Head still `9799acfab`, parked pending #14470; no action per yield policy — `retry-yielded-bot-ci` aging reruns automatically. Re-check task re-armed as `i14569-recheck-exprinfo-5bf0` (fires ~12-23).

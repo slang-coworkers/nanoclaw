@@ -27,3 +27,11 @@ review/ready-flip (weekly undraft list — fixer never flips). PR no longer BEHI
 
 Resume on: CI-outcome webhook, maintainer comment on the issue/PR, or the weekly undraft pass.
 (A 15:29Z "status echo" restating this report was absorbed silently.)
+
+**12-17 14:59Z — ci_failed webhook handled; not actionable (fixer [Report]; Main-verified live).**
+Run **44108603502** at head `2724a0975` failed only on the by-design yield gates
+(`wait-for-human-priority` with the explicit “Yielding to human/merge CI” log, zero-step
+`falcor-build-approval-gate`, `check-ci`); all real build/test jobs were skipped — no code failure.
+PR #13779 remains open draft (Main-checked: `mergeable_state=behind`), awaiting the maintainer
+(kaizhangNV assigned) on the parked SPIR-V/docs parts; `retry-yielded-bot-ci` reruns automatically
+once CI is quiet. No rebase or re-dispatch now.

@@ -1,7 +1,7 @@
 ---
 type: chain
 title: "slang#14468 — Fold vector and matrix arithmetic on constant operands in SCCP (jkwak-work's option-B proposal from #14330)"
-description: Human (jkwak-work) 11-16 08:46Z proposal to fold vector/matrix arithmetic on constant operands in SCCP — option-B follow-up to #14330. TRIAGED enhancement/P3 ready-for-fix (approach A: make-tree lattice values); comment POSTED 09:09Z (cmt 6912480246) after the auth outage; formal #14478 sub-issue; PARKED on jkwak-work: bot draft PR vs self-implement.
+description: Human (jkwak-work) 11-16 08:46Z proposal to fold vector/matrix arithmetic on constant operands in SCCP — option-B follow-up to #14330. TRIAGED enhancement/P3 ready-for-fix (approach A: make-tree lattice values); #14478 sub-issue. Direction confirmed by jkwak-work 12-17, bot-fix label added 20:23Z → [Triage handoff] sent, slang-fixer chain ACTIVE (sess-...344b54).
 tags: [slang, sccp, constant-folding, vector, matrix, optimization, jkwak-work, auth-outage]
 ---
 
@@ -96,3 +96,66 @@ draft attached 08:54Z.
 - **Parked on jkwak-work alone now** (implementer: bot draft PR vs self-implement). Reply arrives via
   webhook → Main first → on go-ahead, triager fires the [Triage handoff] to slang-fixer on this thread; if
   self-implement, close out as with #14330/#14467.
+
+## Re-engagement (2026-12-17 — direction confirmed, implementer still pending)
+
+- **jkwak-work commented 18:39Z** (comment 7816770260): "I discussed with @csyonghe. We should support
+  the constant folding for vector types like how scalar types do." Read as **direction confirmation**
+  (matches triage Approach A: SCCP component-wise folding) — names no implementer; no `bot-fix` label,
+  no `@nv-slang-bot fix` → host gate refuses fixer dispatch, correctly not attempted.
+- **Routed webhook → slang-triager** on the canonical thread (inbound seq 36 in sess-…9kaxsx; first
+  send refused on 6 stale unresponded inbound rows on that thread — cleared with `in_reply_to=28`).
+- **Triager replied on-thread 18:42Z** (comment 7816859986, gh-verified): confirmed alignment,
+  re-listed the 4 verified change sites (null-guards → getLatticeVal → fold gate → vector div-by-zero),
+  asked the implementer decision directly (bot draft PR via `bot-fix`/`@nv-slang-bot fix` vs
+  self-implement).
+- **One-shot re-check `i14468-implementer-reche-72a9` armed**, process-after 2026-12-24 19:00 UTC
+  (verified pending in tasks list; no recurrence).
+- **State: parked-but-engaged.** Any `github.fix_requested` or maintainer reply wakes the chain →
+  [Triage handoff] to slang-fixer on this thread; if self-implement, close out as with #14330/#14467.
+
+## Fix requested (2026-12-17 20:23Z) — handoff complete, fixer active
+
+- **`github.fix_requested` webhook (source: label — jkwak-work added `bot-fix`)** ≈20:23Z: the formal
+  trigger arrived; routed to slang-triager on the canonical thread ("send the [Triage handoff] now",
+  maintainer comment 7816770260 quoted verbatim, cancel the 12-24 re-check).
+- **Triager honored it within minutes:** [Triage handoff] → slang-fixer (send id 59, triager seq 63)
+  with the full Approach A brief — mechanism + verified file:line sites, repro command, acceptance
+  criteria, dependency order, **2-PR stack hint (null-guards PR first, folding PR second)** and the
+  triage memo attached. One-shot `i14468-implementer-reche-72a9` CANCELLED (task gone, verified via
+  tasks get → not found). GitHub state comment 7816859986 PATCHed in place (gh-verified 20:23Z):
+  "Triaged → handed to slang-fixer, fix incoming", 4-step plan + acceptance criteria visible.
+- **Chain now in triager step-10 wait:** fixer's [Fix Report] (30-60 min typical) triggers the
+  triager's [Triage Resolution] forwarding. Expect possibly TWO PRs from the stack hint —
+  each will need report_pr_created wiring.
+- **Fixer chain OPEN:** session `sess-1797539004776-344b54` (slang-fixer) active+running on
+  `gh-issue-shader-slang/slang-14468` since 20:23 — sole owner. Journal: "fixing (active)",
+  lastState awaiting_us. Next milestones land on this record as the fixer reports.
+- **23:14Z — 3-step PR stack open; explanation delivered (fixer message; Main-verified PR heads).**
+  Draft PRs: **#15294** "constant make trees in the lattice" @ `3f1b8691d` (step 1, foundation —
+  lattice holds make trees; null-guards; explicit result type), **#15295** "fold vector and matrix
+  arithmetic component-wise" @ `fca124f8e` (step 2, stacked; arithmetic/bit/shift), **#15296**
+  "composite div/rem, logical ops, comparisons, select, zero-divisor diagnostics" @ `ea6cbd4ba`
+  (step 3; zero-divisor E30002 handling). All open drafts (Main-checked). The fixer posted the same
+  HTML explanation on each PR and delivered
+  `/workspace/inbox/a2a-1797549287461-ctne43/2026-12-17-shader-slang-pr15294-15296-sccp-composite-folding.html`
+  to Main. Review state still pending; no action from Main yet.
+- **23:15Z — fix delivered; round-1 peer review dispatched (fixer [Report]; Main-verified live).**
+  Issue status comment [7824215816](https://github.com/shader-slang/slang/issues/14468#issuecomment-7824215816)
+  (nv-slang-bot, 23:14:27Z) reports the 3-step stack and the four maintainer items implemented:
+  scalar gate no longer blocks composites; element-wise evaluation runs through the existing scalar
+  evaluators; make trees are lattice constants; the four evaluators are null-guarded; zero-divisor
+  elements report E30002. Composite casts stay unfolded per the Limits (#13444). Notable finds:
+  member vs free `isEvaluableOpCode` are different lists (member is a superset — unifying them killed
+  module-scope constexpr reporting, caught by the array-size target-defined-shift battery); IR `mul`
+  on matrices is only the component-wise `*` (the `mul()` intrinsic lowers to a call). Codex gates
+  PLAN/CODE/OUTPUT_REVIEW all approve. CI triggered on each PR; slang-reviewer has the round-1 request
+  (~20–30 min; REQUEST_CHANGES → apply + re-verify; APPROVE → final [Fix Report]). jkwak-work can
+  review bottom-up once CI lands. **Current state: delivered, awaiting review verdict.**
+- **23:16Z — status correction + verification addendum (fixer echo of the stale build ETA;
+  no new action).** The build-ETA note was stale; the fix has fully landed as the 3-step stack and is
+  verified end-to-end: repro tests pass, tests/bugs **952/952**, tests/cuda **96/96**, the SCCP and
+  diagnostics batteries green; remaining local failures are baselined to unmodified master and are
+  environmental (missing slang-llvm/Tint, fp8 PTX-JIT). All three branch CI runs completed SUCCESS.
+  Codex gates PLAN/CODE/OUTPUT_REVIEW all approve. Round-1 peer review was dispatched to
+  slang-reviewer at 23:13Z; the verdict routes the next turn.

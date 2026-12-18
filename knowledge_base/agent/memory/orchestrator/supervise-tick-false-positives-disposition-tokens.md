@@ -35,3 +35,13 @@ the 11-17 requeue stamp itself was an unrecognized prefix (same writer class as 
 the triager's final re-check; re-tokenized in place to `advisory:maintainer-driving — …` preserving the text,
 and updated the chain memory page (memory/slang/14364-…md still said "held, nothing dispatched" from 11-05 —
 stale against the triager's posted nudges).
+
+**Filing-time journaling rule (tick 487, 2026-12-12):** when a filing chain lived on a NON-canonical thread
+(a TOT-scan or filing batch, not `gh-issue-<owner>/<repo>-<num>`), journal the canonical `gh-issue-…` key into
+`supervisor-state.json` AT FILING TIME with the disposition + `githubArtifactUrl` — else the hourly gate
+false-flags a silent chain it has no session row for. The journaled disposition must of course start with a
+recognized token (usually `advisory:filed-only — …`). Related: a bot-authored issue body that already carries
+verification results (master sha, repro status, root cause) is our own chain's Terminal filing — do NOT
+dispatch a triage chain on its `issue_opened`, even when the number-grep and session list are clean (the grep
+races the webhook); disposition filed-only + report to the operator
+([[orchestrator/filing-verified-issues-policy.md]], instance [[slang/14548-require-variables-unenforced.md]]).

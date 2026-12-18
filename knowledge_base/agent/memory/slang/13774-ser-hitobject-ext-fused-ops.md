@@ -26,3 +26,13 @@ congestion only. (14:49Z re-send of the 14:48Z report was a duplicate; absorbed.
 
 Resume on: fixer report (CI green / re-dispatch), human review activity on PR #13785, or the weekly
 undraft pass. Related family: #11997 HitObject ABI design (same subsystem, different chain).
+
+**12-17 14:44Z — month-late ci_failed webhook handled; no action (fixer [Report]; Main-verified
+live).** The webhook is a **month-late delivery for run 44106003672** (created 11-17, head
+`ad60f2120`). Live re-check: only the gate jobs failed (`wait-for-human-priority`,
+`falcor-build-approval-gate`, `check-ci`); every real build/test job was skipped, and there is no
+newer run on the head — the priority-yield signature, not a code failure. The CI lane is still
+congested today (`action_required`/`queued`), so no re-dispatch. PR #13785 remains open draft
+(Main-checked: `mergeable_state=behind`), held for the maintainer decision on #13774 (fallback vs
+EXT-only). When the maintainer responds, re-trigger `ci.yml --ref fix/issue-13774` and refresh the
+explanation comment.

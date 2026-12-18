@@ -6,13 +6,203 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang family chains
 
-> **🆕 #14722 (REWORK R3 PUSHED 12-17 — awaiting reviewer round-3):** enum-typed shift count
-> rejected by `<<`/`>>`. Draft PR #14725 at head `186850e`: after round-2 regressions
-> (optional-constraint inout, type-default bypass), enum→tag decay moved to
-> `tryJoinEnumSubjectWithTagType` — the witness-constraint join's only sound site, with pinned
-> regression tests; suites + SPIR-V green, CI re-run, slang-reviewer round 3 in flight.
-> Follow-up #14727 (compound `<<=` residual) filed-only, held for operator.
-> [record](14722-enum-shift-count-pr14725.md)
+> **✅ PR #15281 (CLOSED 12-18 — filing-only):** jkwak-work's own fix PR for
+> #15280 (half unary minus / Vector<half,N> ops, test tests/bugs/gh-15280.slang) — @nv-slang-bot
+> mention (cmt 4971974549, reply to CodeRabbit's render-features note) asked the bot to **file a
+> slang-rhi tracking issue and assign it to him**. **Filed slang-rhi#1045** (CPU device doesn't
+> advertise `Feature::Half` — render-feature reported incorrectly, cpu-device.cpp), assigned
+> jkwak-work, dedup clean, ack reply cmt 4972130276; no PR code changes. Supervisor-state row
+> journaled (`maintainer-driving`, doNotNudge) — **rhi#1045's `issue_opened` is self-echo, do not
+> triage**. jkwak-work owns the slang-rhi fix.
+> [record](15281-pr-rhi-cpu-half-feature-filing.md)
+
+> **🆕 #15291 (TRIAGED 12-17; PARKED for maintainer direction):** `__isFloat<T>()` folds via
+> `isFloatingType` (slang-ir-peephole.cpp:2091 — true for half/float/double) while `__isHalf` is
+> exact, so the #3525 scalar fma gate (`__isFloat||__isHalf → mad`, hlsl.meta.slang:12218) silently
+> misdispatches scalar `double` to `mad`. Verified on fresh master 3e68cd487 (non-constant arg,
+> constant-fold-masking trap avoided); `reproduced` + `regression` (double facet born #3525
+> 2024-02) + Type Bug applied. NOT a dupe of #13773 (SPIR-V facet). **Demonstrated repro fully
+> covered by reporter's own non-draft PR #15293 (adds `__isDouble`, inverts all three fma gates —
+> also fixes #15289's repro; human PR, reviews paused, nothing dispatched).** Remaining substance =
+> semantics-change ask (float-only `__isFloat` + `__isFloatingPoint` + 64-caller audit), which
+> reverses the standing #13773-class by-design verdict (sampled callers `all()`/`dot` rely on the
+> broad meaning) → parked for maintainer direction; triager recommends C (keep semantics + doc
+> comment + one-time audit sweep). PR #13779 superseded in spirit by #15293. Triager re-check
+> ~12-20. [record](15291-isfloat-semantics.md) · [triage memo](triage-memos/triage-15291.md)
+
+> **🆕 #15286 (TRIAGED 12-17; PARKED awaiting maintainer design decision):** Pre-202c missing
+> return in a non-void function: hlsl/cpp/cuda/metal get only warning E41010, and the emitted
+> body contains **no return at all** (`slang-emit-c-like.cpp:3768` default arm drops
+> `IRMissingReturn`) — FXC/DXC/MSVC reject it downstream; g++ 12 accepts. spirv/glsl/wgsl
+> already hard-error (E41009); `-std 202c` errors everywhere (#12264 intact, E40025).
+> `doesTargetAllowMissingReturns` (slang-ir-missing-return.cpp:18) gates only the diagnostic
+> and its Khronos/WebGPU-only list contradicts its own comment. Author jkwak-work (MEMBER,
+> same downstream-validation family as #15280/#15289) lists 5 options; triager recommends
+> **Option 4** (keep warning, legalize `IRMissingReturn` → `return defaultConstruct(resultType)`
+> on targets that allow it, ~50-100 lines, no emitter changes) — a design/policy call since
+> Option 5 would reverse #12264's deliberate version-gating. Triage comment 7823247293;
+> `reproduced` + Type Bug applied; re-check task `t-73672a` fires 12-24 09:00 (triager group).
+> Fix acceptance: remove the two `no-downstream-validation` opts in
+> `tests/diagnostics/missing-return-target.slang`. Related: #12264, #14738, #13555.
+> [record](15286-missing-return-design.md) · [triage memo](triage-memos/triage-15286.md)
+
+> **🆕 #15289 (TRIAGED 12-17; PARKED awaiting maintainer fix request):** `fma` on float/half
+> vectors and matrices emits the double-only HLSL `fma` intrinsic — FXC/DXC reject it and
+> slangc is silent. Scalar arm type-dispatches since #2200 (float/half→`mad`,
+> `hlsl.meta.slang:12208-12232`) but the vector (:12242) and matrix (:12261) arms emit bare
+> `fma` for every `T`. Triager-verified on master 3e68cd487 (emission dump: float4 gets
+> `fma(_S1,…)` while scalar control emits `mad`; no DXC/FXC in container — rejection follows
+> from HLSL's documented double-only `fma` overload set). Recommended approach A: mirror the
+> scalar `__isFloat/__isHalf → mad` dispatch in both arms (~6 lines + filecheck test; coopvec
+> `fma` already uses `mad` on HLSL — precedent). Nuance: `tests/metal/math-vector.slang:5-6`'s
+> `no-downstream-validation` TODO blames FXC `uint16_t`, not fma — do NOT remove it with this
+> fix. Triage comment 7822853526; `reproduced` + Type Bug applied. Event-driven park, no
+> re-check. Journaled `awaiting-pickup:maintainer-fix-request` in supervisor-state.json.
+> [triage memo](triage-memos/triage-15289.md)
+
+> **🆕 #15284 (TRIAGED 12-17; PARKED awaiting maintainer fix request):** Publish reference docs
+> for `slang.*` standard modules — public stdlib reference covers only the core module; `-doc`
+> is wired only to core compilation (`CompileCoreModuleFlag::WriteDocumentation` →
+> `writeCoreModuleDoc`, slang-global-session.cpp:311-339/:454-468), and standard modules are
+> compiled at build time into `.slang-module` blobs so no path extracts their markup (P2
+> feature-request, docs infra crossing CLI; author csyonghe — maintainer; labels `document`,
+> `Standard Modules`, Type Feature). Triager verified: `DocMarkdownWriter`/`ASTMarkupUtil`
+> already module-agnostic; `//@hidden:`/`@internal:` filtering exists. Recommended Approach A —
+> generalize `writeCoreModuleDoc` → per-module `writeModuleDoc` (per-module `config.txt`,
+> core stays at repo root so existing URLs keep working), then publishing changes
+> (`build_reference.ps1`, `stdlib-docgen.md`, release.yml — `.github/**` bot-unpushable) and
+> stdlib-reference repo content; a 3-PR stack. Triage comment posted with bot-fix ask; one-shot
+> re-check scheduled. Journaled `advisory:maintainer-driving` in supervisor-state.json.
+> [triage memo](triage-memos/triage-15284.md)
+
+> **🆕 #15282 (TRIAGED 12-17; PARKED for maintainer direction):** WGSL rejects fixed-size arrays
+> of buffers (and structs holding them) with E56105 (emit-time, slang-emit-wgsl.cpp:922) even
+> when every index is a compile-time constant — WGSL can express them as N separate bindings.
+> enhancement/medium/target-emit (WGSL) + IR legalization/P2, filed by albertrodriguezclo;
+> `reproduced` + Issue Type Feature. Triager-verified on master 3e68cd487 (cases 2/4 lose the
+> source loc: synthesized params carry nameHint only; texture/sampler arrays exempt via
+> binding_array). Recommended 4-step stack: E56105 diagnostic fix → constant-index split pass
+> (modeled on legalizeLocalResourceArrays, slang-emit.cpp:2636-2643 hook) → struct-wrapped
+> cases → texture-array follow-up. Parked: needs maintainer sign-off on the
+> one-binding-range-of-N reflection contract before a fixer burns hours; triager owns canonical
+> thread, re-check t-d5b56b fires 12-24. [record](15282-wgsl-flatten-constant-index-buffer-arrays.md) ·
+> [triage memo](triage-memos/triage-15282.md)
+
+> **🆕 #15280 (TRIAGED 12-17; PARKED awaiting maintainer fix request):** C++ target —
+> software `struct half` has no unary `-` (MSVC path) and `Vector<half,N>` has no
+> arithmetic/comparison operators on ANY compiler (`SLANG_FLOAT_VECTOR_OPS` only
+> instantiated for float/double, slang-cpp-types-core.h:344-372/396-407; software-half
+> ops slang-cpp-scalar-intrinsics.h:671-741). `slangc` accepts, emitted C++ fails
+> downstream compile. Author jkwak-work (found via PR #15279 downstream-validation
+> rollout; two tests carry `no-downstream-validation` opt-outs to remove when fixed).
+> Triager-verified both repros on fresh master 3e68cd487 (g++ + forced software-half
+> path matching MSVC C2678/C2676); `reproduced` label. Recommended Approach A: complete
+> `half` in the C++ prelude (~15 lines: software-half `operator-()`,
+> `SLANG_FLOAT_VECTOR_OPS(half)`/`MOD(half)`, `_slang_fmod(half,half)`); rejected B
+> capability-gate (regresses working gcc/clang scalar half), C IR legalization half→float
+> (numerics, #12042). Related: #15259/#15257 (bf16/fp8 same family), #12042, #10529.
+> Triager owns canonical thread `gh-issue-shader-slang/slang-15280`; event-driven, no
+> re-check timer. [record](15280-cpp-half-prelude-ops.md) ·
+> [triage memo](triage-memos/triage-15280.md)
+
+> **🆕 #15278 (TRIAGED 12-17; PARKED on maintainer hardware experiment):** Metal-only wrong
+> result for loops with BOTH `continue` and `break` (CI "Apple Paravirtual device" only;
+> cpu/vk correct; result flips with unrelated surrounding code). Filed by csyonghe from the
+> #15256 for-in CI run — that PR's for-in-continue-break.slang runs `targets=all-metal`
+> because of this. Triager exonerated Slang emission (emitted MSL byte-identical to the
+> issue snippet and computes 4/4 run as C++; only Metal-only IR divergence slang-emit.cpp:3113
+> can't matter since emitted text is correct) → hypothesis: Apple Metal toolchain on the
+> virtualized GPU miscompiles. Approach A recommended: csyonghe runs the emitted repro.metal
+> on a physical Apple GPU, files Apple Feedback if virtual-only; B = emitter workaround
+> (slang-ir-restructure.cpp:453-479 scheme) only if physical fails. No `reproduced` label
+> (no Metal device in fleet, noted on issue); no fixer chain; triager re-check 12-24.
+> [record](15278-metal-continue-break-miscompile.md) ·
+> [triage memo](triage-memos/triage-15278.md)
+
+> **🆕 #9177 (TRIAGED 12-17; PARKED awaiting maintainer fix request):** jkwak-work (MEMBER)
+> asked the bot via @nv-slang-bot mention (no `fix_requested` flag → ordinary-comment forward,
+> no fixer) to make the docs PR csyonghe described: module-scoped `findEntryPoint` (matches
+> current design, slang-module.cpp:105) vs linked-program discovery of all imported entry
+> points (**NOT current behavior** — linked programs expose only explicitly composed
+> IEntryPoint components; `findEntryPointByName` doesn't exist on `IComponentType`). Triager
+> verified on 3e68cd487, replied (cmt 7819797538) flagging the claim-2 gap + bot-fix pointer;
+> recommended approach A (docs + pinning unit test; B = ABI-sensitive API addition for
+> maintainer decision). Triager one-shot re-check `i9177-recheck` fires 12-24 (triager-owned;
+> no Main duplicate). Supervisor disposition `awaiting-pickup:maintainer-fix-request`.
+> [record](9177-findentrypoint-docs-triage.md)
+
+> **🆕 #15274 (TRIAGED 12-17; PARKED awaiting maintainer fix request):** optional conformance lost
+> through `extension<L : IScene, R : IScene> Pair<L, R> : IScene where L.Item == R.Item` — the
+> equality solves eagerly and collapses `Both<T>.Item` to the bare param T, then the MemberExpr
+> guard (slang-check-inheritance.cpp:1381, PR #6490) skips make's `where optional Both<T>.Item :
+> IExtra` when collecting T's inheritance frames → NoneWitness baked into make's IR (`1 0 0`;
+> direct construction emits 1). Verified by -dump-ir (`TCGP0..IExtra` + `witness_table %39 (Void)`)
+> + 3 reporter controls + 2 differentials on top-of-tree 3e68cd487-content; cmt 7819957805; labels
+> `reproduced`, Issue Type Bug. Approach A (make the skip semantic, ~10 lines) recommended; cousin
+> **#15273** possibly shared root cause, chains distinct; fixer should test both repros. No re-check
+> (event-driven). [record](15274-optional-conformance-extension-equality.md) ·
+> [triage memo](triage-memos/triage-15274.md)
+>
+> **🆕 #15273 (TRIAGED 12-17; PARKED awaiting maintainer fix request):** optional conformance
+> lost through `typealias Alias<T> = Probe<Wrapper<T>>` and factory `make<T> where optional T : IExtra`
+> when `Wrapper<T>` conforms via `extension<T : IExtra>`. TWO distinct AST body-check causes (not IR):
+> (1) #11226's `propagateOptionalConstraintsThroughTypealias` skips compound subjects
+> (slang-check-decl.cpp:14269-14277) → alias NoneWitness permanent; (2) extension's hard `T : IExtra`
+> rejects make's optional witness (slang-check-constraint.cpp:3046-3051) → NoneWitness baked into
+> Probe specialization (make(Yes())/make(No()) CSE together; E30019 type-identity side symptom).
+> Verified on master 8cbd5c05c; cmt 7818641936; sibling #15274, design #10185. Alias fix (A) ready
+> (~40-80 lines); factory half needs a maintainer design decision (B vs C). No fixer chain yet;
+> triager one-shot re-check t-d9a9f7 fires 12-31 (my duplicate 12-24 one canceled — messages
+> crossed; triager owns the chain and its re-check).
+> [record](15273-optional-conformance-alias-factory.md) ·
+> [triage memo](triage-memos/triage-15273.md)
+
+> **🆕 #13914 (TRIAGED 12-17; PARKED on maintainer decision — triager-owned):** WGSL emits
+> naga-only WGSL (u64/i64, atomic<f32>, atomic<u64>) with no diagnostic. Reporter
+> albertrodriguezclo added two bot-mentioned data points (SlangPy-on-Dawn: u64/i64
+> unresolved types; InterlockedAddF32 → invalid `atomicAdd` on non-atomic u32, plus
+> Atomic<float> CAS-lowering proposal). Triager verified on master 8cbd5c05c, replied
+> on-thread (cmt 7812013759); issue's actionable core narrowed to the 64-bit diagnostic
+> (error-at-use-site like E56103; Atomic<float> part owned by #13938, byte-address
+> atomic buffer question by #13915). Parked: bless "error now, naga-dialect opt-in
+> later" vs atom-first sequencing; one-shot re-check t-236451 fires 12-22; fixer only
+> on explicit request.
+> [record](13914-wgsl-naga-only-emission.md)
+
+> **🆕 slang-rhi#1040 (TRIAGED 12-17; parked on REPORTER'S OWN PR — external, no fixer):**
+> Dawn D3D12 rejects WGSL `enable subgroups;` ("extension not allowed in current environment")
+> — device never offers `WGPUFeatureName_Subgroups` because `getDawnTogglesDescriptor()`
+> (wgpu-utils.cpp:12-26) sets no Dawn toggles; nothing gates `enable subgroups;` emission when
+> `Feature::WaveOps` is missing, so the user sees bare `SLANG_FAIL`. Triaged bug/medium/wgpu/P2
+> (labels `bug`+`webgpu`, cmt 7810930667). **Maintainer skallweitNV (cmt 7812009392):** root
+> cause is Dawn binaries — `use_dxc` forced off unless Dawn is built with `DAWN_USE_BUILT_DXC`
+> (triager verified in Dawn source, `PhysicalDeviceD3D12.cpp`); A blocked on D3D12 becoming a
+> supported Dawn backend; B endorsed as robustness improvement. **Reporter (cmt 7815427858):
+> will open their own small PR implementing B** — no fixer dispatch; issue stays open as
+> tracking for A; retitle offer pending maintainer call. Supervisor disposition `external-pr`,
+> event-driven, doNotNudge. [triage memo](triage-memos/triage-rhi-1040.md)
+
+> **🆕 #15269 (TRIAGED + PARKED 12-17):** architectural contract tests proposal — core-team
+> author (jvepsalainen-nv) prototyped 4 test files / 13 checks and proposes a
+> `tests/architecture/` directory of cross-stage invariant tests inside the existing
+> slang-test suite; 4 design questions. Verified additive (walk-based discovery
+> slang-test-main.cpp:7917, CI runs full tests/ ci-slang-test.yml:165-268, all four
+> prototype mechanisms exist as //TEST: directives); contract framing genuinely new vs
+> opt-in ir-validate.cpp:497 + ~178 unit tests. feature-request/low/CI/P3, Issue Type
+> Feature, not a dupe. Triager posted evidence-based answers to Q1–Q4 (cmt 7808748143),
+> recommending adopt-as-pilot (C) + defer Q4 mandate; D (enable -validate-ir in test
+> runs) flagged as a separate decision. Parked for maintainer direction — no fixer
+> chain; implementation also needs operator go-ahead. Supervisor disposition
+> `human-debate`; triager one-shot re-check 12-24.
+> [record](15269-architecture-contract-tests.md) ·
+> [triage memo](triage-memos/triage-15269.md)
+
+> **🆕 #14722/#14727 (TERMINAL 12-17 — draft PR rests with maintainers):** enum operands in
+> shifts — PR #14725 head `d6039c752`, both review loops converged (r4 APPROVE original
+> scope: gated enum→tag decay in the witness-constraint join; r6 APPROVE extension:
+> `IArithmetic`-gated `__EnumType` compound overloads closing jkwak-work's #14727 ask and the
+> bool-tag hole). Body carries `Fixes #14722`+`Fixes #14727`. Ready-flip pending on the weekly
+> undraft list (confirm CI green at final head). [record](14722-enum-shift-count-pr14725.md)
 
 > **🆕 #14587 (RE-CHECK SERIES CLOSED 12-16 — maintainer-owned since 11-18):** CUDA `rsqrt`
 > (`::rsqrtf`, 2-ulp) vs C++ (`1.0f/sqrtf`) divergence under `-fp-mode precise` — prelude policy
@@ -237,14 +427,12 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > [record](15164-parser-stmt-keywords-syntaxdecl.md) ·
 > [triage memo](triage-memos/triage-15164.md)
 
-> **🆕 #15146 (TRIAGED + PARKED 12-14):** print a `W` prefix for warning codes instead of `E`
-> (feature-request, P3, diagnostics rendering; author jkwak-work). Verified: prefix written at 3
-> producer sites (rich text / VS format / TSV), 2 internal consumers hard-require literal `E`
-> (slang-test annotation parser + language server) and would silently drop `W` lines;
-> diagnostic-guidelines.md already sanctions `W00001`-style codes; TSV contract is externally
-> documented. A/B/C digest posted (cmt 7715125382). Decision owner: Slang maintainer (convention +
-> TSV-compat call). Fixer only after direction + `bot-fix`. Supervisor disposition `human-debate`;
-> triager re-check 2027-01-11. Operator notified 12-14.
+> **#15146 (DIRECTION-LANDED 12-17, RE-PARKED awaiting-pickup):** print a `W` prefix for warning
+> codes instead of `E` (feature-request, P3, diagnostics rendering; author jkwak-work). Maintainers
+> (@tangent-vector, @csyonghe) agreed 12-17 to proceed as low priority (cmt 7819870786) — not a fix
+> request, no option named (presumably A), so chain is unstaffed; triager delta comment cmt 7819916035
+> flags the remaining TSV first-field call and names the pickup trigger (`bot-fix` / `@nv-slang-bot fix`).
+> Supervisor disposition `awaiting-pickup`; triager re-check 2027-01-11.
 > [record](15146-w-prefix-warning-codes.md) · [triage memo](triage-memos/triage-15146.md)
 
 > **#15090 (TERMINAL 12-14 — closed by author):** second-repo CI-cache split (jkwak-work
@@ -286,13 +474,15 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > [record](15086-15087-14846-parse-perf-docs-links.md)
 
 
-> **🆕 #15086 (filed-only → maintainer-driving, 12-14):** MDL perf — `parse/parseTranslationUnit` regressed
-> 1.98x (23.7→46.8 ms) since 12-11, whole parse family coherent, nightly run 48935040396 triage verdict
-> real; attributed to PR #14846 ("Pool lexemes and tokens with trivia", merged 12-11 21:15Z — only lexer-infra
-> commit in the window). **12-14: jkwak-work assigned tangent-vector as the #14846 regression owner** —
-> maintainer+author driving, no fix_requested, no bot chain. Fixer GO held with the operator.
-> Main journaled the supervisor-state entry (filing chain raced the webhook, as in #15083).
-> [record](15086-mdl-perf-parse-regression-14846.md)
+> **🆕 #15086 (filed-only → maintainer-driving, 12-14; persists 12-15, 12-17 dedupe note):** MDL perf —
+> `parse/parseTranslationUnit` regressed 1.98x (23.7→46.8 ms) since 12-11, whole parse family coherent,
+> nightly run 48935040396 triage verdict real; attributed to PR #14846 ("Pool lexemes and tokens with
+> trivia", merged 12-11 21:15Z — only lexer-infra commit in the window). **12-14: jkwak-work assigned
+> tangent-vector as the #14846 regression owner** — maintainer+author driving, no fix_requested, no bot
+> chain. **12-17: jkwak-work confirmed the 12-15 nightly re-reports the same regression (median lag) —
+> nightly parse-family reds at ~1.1–2.0x map to #15086, TOT scan must NOT file duplicates.** Fixer GO
+> held moot (maintainer owns it). Main journaled the supervisor-state entry (filing chain raced the
+> webhook, as in #15083). [record](15086-mdl-perf-parse-regression-14846.md)
 
 > **🆕 #15170 (TRIAGED + PARKED 12-15):** HLSL `select` between two textures SIGSEGVs
 > slangc (0xC0000005, no output; spirv/metal/wgsl compile). Any composite select reaching
@@ -997,11 +1187,12 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > on fresh human/operator direction. [record](14893-sccp-unsettled-div-zero.md) ·
 > [triage memo](triage-memos/triage-14893.md)
 
-> **#14891 → draft PR #15245 (FIXER CHAIN 12-16, review pending):** Full type emission for
-> `-reflection-json` — 12-08 jhelferty-nv: "Tess says we should just add the full name" +
-> `@nv-slang-bot fix` → Approach A (uniform `fullName` + version 1.1→1.2) implemented, draft PR
-> #15245 (head e4fb18736) open; generic-args reflection split to bot-filed **#15244** (own
-> filing — no triage dispatch on its webhook); awaiting [Fix Report]. [record](14891-reflection-json-full-type-names.md)
+> **#14891 → draft PR #15245 (CHAIN COMPLETE bot-side 12-17, parked on maintainer choice):** Full
+> type emission for `-reflection-json` — 12-08 fix request (jhelferty-nv) → Approach A (uniform
+> `fullName` + version 1.2) implemented @ 7af611f9c, CI green, 4 review rounds converged to 0
+> bugs / 3 comment nits; fixer's budget spent → choice posted on the PR (apply/waive/other,
+> comment 7803209841); PR stays draft, resumes on maintainer reply (webhook; no re-chase timer);
+> generic-args split to bot-filed **#15244**. [record](14891-reflection-json-full-type-names.md)
 
 > **#14759 (MAINTAINER DIRECTION 12-07; C-only fixer handoff pending):** jhelferty-nv says full
 > Metal mesh lowering is non-trivial and welcomes an improved-diagnostic PR (comment 7492068913).
@@ -1407,7 +1598,7 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > to jkwak-work. Fixer verified PR still OPEN/draft + CI clean, posted no reply, holds for explicit direction.
 > Also side-filed off this chain (all bot filings, issue_opened = self-echo, no dispatch): **#14744**
 > (host-cpp empty capability profile — **CLOSED 12-03 by jkwak-work, "too early", reopen candidate**),
-> **#14817** (host-cpp + no explicit `-entry` hangs; my find, filed 12-02, OPEN; jkwak-work 12-07: host-cpp unofficial, warning/`-experimental-feature` gating to be discussed in a meeting; one-shot re-check `recheck-hostcpp-14817-14-8cfd` **consumed 12-12: no meeting outcome posted, jkwak-work self-assigned + `Office-Yong` label (office-hours queue, not a decision) — stays parked, no reschedule, resume path = substantive webhook**), and
+> **#14817** (host-cpp + no explicit `-entry` hangs; my find, filed 12-02; jkwak-work 12-07 "not officially supported, meeting later this week"; 12-12 re-check consumed, no outcome; **CLOSED 12-17 20:23Z by jkwak-work — "not ready to start fixing bugs for host-cpp yet", reopen candidate; terminal, closed-by-maintainer**), and
 > **#14820** (L1 split: host-cpp accepts/expects a device-style entry point; filed per tangent-vector's explicit
 > ask, cmt 7356108475 ack; OPEN — #14817/#14820 fix chains gate on csyonghe/maintainer direction).
 > [record](14738-target-switch-empty-body.md) · [triage memo](14738-triage-memo.md)
@@ -1571,6 +1762,51 @@ acting on a chain — these hold verified receipts (shas, job ids, log line numb
 decay and must be re-read, not remembered.
 
 ## Map
+- [slang#9148 — crash taking the address of a layout-converted buffer element](9148-layout-converted-buffer-element-address-diagnostic.md) —
+  human issue: `&buf[0]` on `RWStructuredBuffer<Foo>` with `uint64_t vals[64]` crashed E99997; maintainer
+  directed a clean error. **Draft PR #15292 @ `f50133f5a`** adds E30023
+  `address-of-buffer-element-requiring-layout-conversion` + poison replacement (3 diag tests pass, pointer
+  family 32/32; codex approve). **12-18: round-1 REQUEST_CHANGES fully applied; round-2 review pending;
+  CI 50194768017 waiting at the human gate.**
+- [slang#15285 — WGSL capability atom for subgroups (host can withhold wave ops)](15285-wgsl-subgroups-capability-atom.md) —
+  filed 12-17 by albertrodriguezclo (origin slang-rhi#1040), triaged same day: bare `wgsl` arm
+  in all 9 subgroup aliases makes `-target wgsl` vacuously satisfy wave-op requirements; add
+  `wgsl_subgroups` atom (approach A, non-breaking — implicit-upgrade path keeps bare target
+  silent). **PARKED on capabilities-owner direction** (backward-compat: silent default vs hard
+  opt-in); triage 5-bullet cmt 7822505353; author offered to implement; triager one-shot
+  re-check scheduled. feature-request/P2; touchpoint overlap with #14383.
+- [slang#15268 — rint ties-to-even broken on CUDA/CPU: fallback oddness check always false (triage memo)](15268-rint-ties-fallback-dead-branch.md) —
+  filed 12-17 by albertrodriguezclo, triaged same day: `(nearest/2)*2 != nearest` in the shared
+  `default:` fallback (hlsl.meta.slang:15906-15921) is always false, so rint degenerates to
+  ties-away `round` (CPU+CUDA GPU-verified). bug/P2, not a regression (born broken in #4118).
+  Fix: `nearest = T(2) * round(x * T(0.5))` tie step + cuda+cpu runtime test; note #14677 copies
+  the broken predicate into `__rintFallback`. Parked awaiting maintainer fix request.
+- [slang#15259 — C++/CPU: FloatE4M3/FloatE5M2/BFloat16 pass capability check and ICE the emitter (E99999)](15259-cpp-fp8-bf16-capability-ice.md) —
+  filed 12-17 by maintainer skiminki-nv (C++ instance of #15257). Triaged 12-17 (comment 7804257901):
+  cross-target `cuda_sm_8_x` alias arms include `cpp|metal|wgsl|llvm` baselines, so the OR-joined
+  requirement never fails and `CPPSourceEmitter::calcTypeName` (slang-emit-cpp.cpp:507) ICEs.
+  Recommended conjunction fix vs. #15257 chain's strict-alias fix — converge before dispatching a fixer;
+  triager recommends one PR serving #15257/#15258/#15259. Parked; journaled `advisory:maintainer-driving`.
+- [slang#15258 — HLSL FloatE4M3/FloatE5M2/BFloat16 pass capability check, emit undeclared `*Type` names](15258-hlsl-fp8-bf16-capability-emit.md) —
+  filed 12-17 by maintainer skiminki-nv (HLSL instance of #15257). Triaged 12-17 (comment 7804112192):
+  cross-target `cuda_sm_8_x` require aliases make the union satisfiable on HLSL → E36107 never fires.
+  Recommended conjunction fix vs. #15257 chain's strict-alias fix — converge before dispatching a fixer.
+  Parked on maintainer; journaled `advisory:maintainer-driving`.
+- [slang#15257 — Capability `[require]` on FloatE4M3/FloatE5M2/BFloat16 not enforced](15257-require-fp8-bf16-unenforced.md) —
+  filed 12-17 by maintainer skiminki-nv (shared-cause tracker; per-target symptoms #14766/#14159/#14186).
+  **Triage complete 12-17** (comment 7804126485): multiple `[require]` attrs OR-join
+  (slang-check-decl.cpp:23656) and public `cuda_sm_8_9`/`cuda_sm_8_0` version aliases are cross-target
+  equivalence classes, so the joined set never fails `isIncompatibleWith` (slang-capability.cpp:618).
+  Recommended fix A: strict CUDA-only feature aliases (~15 lines, capdef + core.meta.slang:1785/1801/1817),
+  experiment-proven E36107 on unsupported targets, spirv/cuda keep working. **Parked awaiting a fix
+  request** (disposition journaled in supervisor-state.json); fixer NOT dispatched. Memo = full chain record.
+- [slang#15229 — Metal: preserve physical parameter block types when pointer fields need no conversion](15229-metal-parameter-block-type-preservation.md) —
+  bot-filed 12-16; Metal pointer lowering discovery over-approximated while the leaf rule lowered
+  single-level `T*` under Uniform to identity, causing identity `Params_default` structs to be rebuilt
+  as `Params_default_default` with pack/unpack churn. **TERMINAL 12-17:** maintainer PR #15230 merged
+  04:26:50Z and closed the issue. Postmortem rule recorded: discovery-vs-conversion disagreement is a
+  bug class — thread one shared context through both rules; a skipped type keeps discovery's
+  bookkeeping; pin type preservation with direct identity-asserting unit tests, not golden output.
 - [PR #15210 — Share builtin module data across global sessions (review-only, human PR)](15210-share-builtin-module-data-pr-review.md) —
   pdeayton-nv human PR; round 1 reviewed 12-16 at head 006ec28, **REQUEST_CHANGES posted**
   (1 confirmed bug — precompile renames shared standard-module IR to the import name; 9 gaps,
@@ -1645,6 +1881,7 @@ decay and must be re-read, not remembered.
 - [slang#5667 — metal: re-enable Metal render tests (PR #14666)](5667-metal-render-tests.md) — maintainer-directed (jhelferty-nv). **LIVE: maintainer flipped PR ready; Metal rows pass except nointerpolation (genuinely fails, kept as expected-failure (mtl) row); CI re-running at head `2f634ea81`.** Webhook-driven; nointerpolation residual = follow-up candidate. Detail in the record.
 - [slang#14664 — Support [require] attributes on enum cases](14664-require-enum-cases-feature.md) — FIX COMPLETE 11-20 @ head 3166d2fa (PR #14665, repro 14/14, review clean); awaiting maintainer merge — re-approval is the one human action outstanding; merge-order watch with #14663 stands. Detail in the record.
 - [slang#14548 — [require] on variables is not enforced](14548-require-variables-unenforced.md) — PR #14663 (head 9bec847) review rounds complete; **PARKED 17:58Z on kaizhangNV's per-rule confirmation (cmt 7046802310)**; #14664 sibling-owned; webhook-parked on 69bclj. Detail in the record.
+- [slang#15255 — fresh-master configure silently loses FileCheck (unpublished slang-llvm tag)](15255-filecheck-silently-ignored.md) — **own Terminal filing 12-17, advisory:filed-only** (no triage dispatch on its issue_opened; self-echo rule). Found by the #13996/PR #14534 chain's merge-master rebuild; verified on master 24b858e17 + filed same day. Workaround for our builds: `-DSLANG_SLANG_LLVM_BINARY_URL=<last published asset>`; nonzero `ignored` count = red flag.
 - [slang#14652 — SPIR-V `ByteAddressBuffer.Load<float2>` validation failure with descriptor-heap BAB](14652-heap-fetch-bab-specialization.md) — HUMAN-filed 11-20 (pdeayton-nv), triaged+reproduced P2. **⭐ TERMINAL 11-21: PR #14654 MERGED** (`41541c017`; issue auto-closed, ~23.5 h E2E). Root cause + maintainer-directed rework + 3 peer rounds in the record. Related: #13074, #14646.
 - [slang#14451 — integer mad() lowers to multiply+add](14451-integer-mad-lower-mult-add.md) —
   **FULLY TERMINAL 11-20:** PR #14452 MERGED (`f4fc211`, pdeayton-nv; ready-flipped earlier at `fb3d9dc`,
@@ -1738,7 +1975,7 @@ decay and must be re-read, not remembered.
 - [slang#14512 — generic entry points bypass varying-type validation after specialization](14512-generic-entrypoint-varying-validation-bypass.md) — BOT-filed 11-16 (skiminki-nv find-or-file); **`issue_opened` needs NO dispatch** (echo of our own filing); filed-only, no fixer — waits on maintainer @mention / operator go. Detail in the record.
 - [PR #12896 (merged) → issue #14516 — maintainer-requested spvdb relocation](12896-spvdb-relocation-issue-request.md) — **TERMINAL on our side**: #14516 filed 11-16, assigned to jkwak-work, reply posted; do NOT re-dispatch #14516 or its webhooks; next action is jkwak-work's. Detail in the record.
 - [slang#14510 — TypeReflection function enumeration (feature, maintainer-gated)](14510-typereflection-function-enumeration.md) — human 11-16; TRIAGED feature/P2, rec approach A (append-only get_function_count/by_index at slang-reflection-api.cpp:553). PARKED on maintainer for API-surface policy; triager one-shot re-check armed; no fixer until approved.
-- [slang#14468 — Fold vector/matrix arithmetic on constant operands in SCCP](14468-sccp-vector-matrix-constant-folding.md) — TRIAGED enhancement/P3 ready-for-fix (make-tree lattice approach, sub-issue of #14478); PARKED on jkwak-work's reply (bot draft PR vs self-implement) — routes to Main first. Detail in the record.
+- [slang#14468 — Fold vector/matrix arithmetic on constant operands in SCCP](14468-sccp-vector-matrix-constant-folding.md) — TRIAGED enhancement/P3 (make-tree lattice approach, sub-issue of #14478); jkwak-work's self-implement question superseded by the fixer chain. **LIVE 12-17: 3-step draft-PR stack open** — #15294 `3f1b8691d` (make trees in lattice), #15295 `fca124f8e` (component-wise arithmetic/bit/shift), #15296 `ea6cbd4ba` (div/rem/logic/comparison/select + zero-divisor E30002); same HTML explanation posted on each PR; issue status cmt 7824215816; **round-1 peer review dispatched, codex gates approve, all three branch CI runs SUCCESS; verdict routes the next turn.** Detail in the record.
 - [slang#12443 — enum tag-type coercion source-order bug / PR #12479 (re-review round)](12443-enum-tag-coercion-pr12479.md) — merge-master complete 11-20 (`2b75fc823`, suites green; cmt 7036370634) — **RESTING ON HUMAN RE-REVIEW** (MERGEABLE, no re-request). Detail in the record.
 - [slang#14462 — `->` member write through read-only pointer](14462-readonly-ptr-arrow-member-write-no-dispatch.md) — NEEDS NO DISPATCH: skiminki-nv triaged personally (root cause slang-check-expr.cpp:712); reporter's fix PR #14495 in review; `->` writes warning-only in Slang 2026, pending tangent-vector confirm. Webhooks stood down. Detail in the record.
 - [slang#14466 — HLSL combined sampler GetDimensions/Load emit the sampler as an extra first arg](14466-hlsl-combined-sampler-getdimensions-load-dup.md) — TRIAGED dup of the #13737/#10522 family; rung-4 HOLD, no bot comment. `Fixes #14466` landed in the #13741 body 11-16, but **PR #13741 was closed unmerged 12-08** → #14466 is open & unfixed again; decision with the operator (see the #13737 entry). Detail in the record.
@@ -2399,7 +2636,7 @@ decay and must be re-read, not remembered.
   TERMINAL: superseded by kaizhangNV's PR #13798; design question held with tangent-vector/skiminki-nv. Lesson: check the timeline for a reporter PR before dispatching a fixer.
 - [slang#13387 — whole-helper specialization per conformance](13387-helper-per-conformance.md) —
   fork PR by jvepsalainen-nv; 10-24 saipraveenb25 asked the bot for an extension-based rework. The fixer's proposal is on slang-coworkers fix/issue-13387 (8c5bb99, 11 commits). Parked on Q1–Q5 to saipraveenb25; re-check task slang-13387-maintainer-r-c5d6 runs 10-27.
-- [slang#14038 — `a -= b` not synthesized from user `operator-`](14038-compound-assignment-from-binary-operator.md) — human-filed 10-29; feature/P3, rec A (diagnostic note); option-A PR #14246 MERGED 11-06 (squash 442487688; last head commit d959f7318 qualifier did NOT land); tangent-vector rejects synthesis, points to IAdditive; issue OPEN, report-only; next one-shot t-737169 11-16 17:15Z
+- [slang#14038 — `a -= b` not synthesized from user `operator-`](14038-compound-assignment-from-binary-operator.md) — **CLOSED by skiminki-nv 12-17: feature not planned as-requested; remaining opens → maintainer-filed #15267 (own live chain). TERMINAL, no dispatch owed.** History: option-A PR #14246 MERGED 11-06 (squash 442487688; d959f7318 qualifier did not land); rechecks stopped 11-23.
 - [slang#14033 — `-target cuh` host header](14033-target-cuh-host-header.md) — draft PR #14197 (A) ready-flip on weekly list; reporter asked for a maintainer decision on B/C 11-06; operator opt-in ping offered (dashboard 51); one-shot chase-14033-bc-maintaine-2e3c 11-13
 - [slang#14200 — body-less `__extern_cpp` entry point ICE](14200-bodyless-extern-cpp-entry.md) — draft PR #14202 Fix Report 11-03 (head 32859719b), parked on operator ready flip; G2 = #14213 (filed-only)
 - [slangpy#1250 — pyright/nodeenv breaks ci-latest-slang](slangpy-1250-pyright-nodeenv-alpha-index.md) — bot-filed 10-30; "SlangPy Tests" red on every Slang PR since 10-29 22:13Z (infra, not PR); **CLOSED 10-30 13:49Z** by maintainer PR slangpy#1253 (`pyright[nodejs]`); bot #1251 closed unmerged; Slang-side reruns left to babysitter
@@ -2515,5 +2752,5 @@ decay and must be re-read, not remembered.
  - [slang#15010 — constant-initialized function statics emit first-use guards](15010-function-static-first-use-guards.md) — human-filed (pdeayton-nv) 12-10, triaged same day (enhancement/low/IR-lowering, P3; confirmed on master 2c614dec6 — guard gated on initExpr presence, no constantness check at slang-lower-to-ir.cpp:11889). **PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); webhook resume.** (raw triage memo: [15010-triage-memo.md](15010-triage-memo.md))
  - [slang#15073 — Build and test universal macOS binaries for all four macOS CI variants](15073-macos-universal-ci-builds.md) — human-filed (jkwak-work) 12-11, triaged same day (CI-infra enhancement/low/P3; blocker = GCS cache capacity `gs://slang-ci-cache` 4.78 GB, infra-owner action). **PARKED awaiting maintainer direction — @jkiviluoto-nv named as decision owner (storage increase + per-variant vs universal LLVM prebuilts, triager recommends universal); no fix request → no fixer chain; one-shot re-check `t-285de0` fires 12-25; webhook resume.** (raw triage memo: [15073-triage-memo.md](15073-triage-memo.md))
   - [slang#15023 — GLSL: IsHelperLane() emits gl_HelperInvocation(), glslang rejects it](15023-ishelperlane-glsl-helper-invocation.md) — human-filed (jkwak-work) 12-10, triaged same day (bug/medium/GLSL target-emit, P2; reproduced on 2c614dec6 — `__intrinsic_asm "gl_HelperInvocation"` at hlsl.meta.slang:19808 gets auto-parens from the C-like emitter; extension line already emitted, glslang's `helperInvocationEXT()` gated on it). **PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); webhook resume.** Recommended fix: ~2 lines (spelling + `//GLSL:` check at tests/hlsl-intrinsic/helper-lane.slang:12). (raw triage memo: [15023-triage-memo.md](15023-triage-memo.md))
-  - [slangpy#1332 — wgpu: forced GLSL scalar layout emits invalid WGSL for struct uniform entry-point params](slangpy-1332-wgpu-forced-scalar-layout.md) — human-filed 12-16 (albertrodriguezclo), triaged same day (bug/medium/P2, SGL layer shader.cpp; host marshalling reflection-driven = safe). **Update 12-16 (triager, verified live): slangpy MAIN is already fixed — pins Slang v2026.24 (≥ v2026.21 = upstream slang#13704 fix PR #13706, merged 10-23); released v0.43.1 (pin v2026.16.1) still broken. Reporter's gate demoted to optional belt-and-braces. PARKED on maintainer choice (close vs gate); webhook resume.** Watch for the reporter's promised ComputeKernel.dispatch report.
- - [slang#8774 / PR #13897 — WGSL workgroup-uniform builtins via explicit-context pass](8774-wgsl-uniform-ctx-explicit-pass.md) — fixer chain; **TERMINAL bot-side 12-16 07:49Z: stacked drafts #15219 → #15220 (Fixes #8774) → #15221 APPROVE on all steps after 3 review rounds (heads ba6ec6f79/9ced7f3a4/af4b33497, sizes 199/199/152, all findings verified closed).** Awaiting human review (jkwak-work shepherds #15220/#15221, jhelferty-nv #15219); maintainer then closes #13897 in favor of the series; ready-flip pending (weekly list, verify CI green first — full matrix draft-gated on retry queue). Infra notes: NVML init fails fleet-wide (Vulkan fine), explanation-comment gate stale-cache defect — both reported to operator 12-15/16, do not re-post.
+  - [slangpy#1332 — wgpu: forced GLSL scalar layout emits invalid WGSL for struct uniform entry-point params](slangpy-1332-wgpu-forced-scalar-layout.md) — human-filed 12-16 (albertrodriguezclo), triaged same day; maintainer question (jhelferty-nv) answered 12-16 (cmt 7781436739: binding core reflection-driven = no fundamental dependence; 4 tight-stride raw-copy caveats; wgpu = experimental, zero slangpy CI coverage). **TERMINAL 12-17 07:48Z: reporter confirmed fixed on main (Slang pin v2026.24 ≥ upstream slang#13704 fix), closed the issue. No fixer chain; durable lesson in shared learnings (check slangpy's Slang pin vs upstream fix release).**
+ - [slang#8774 / PR #13897 + PR #15277 — WGSL uniformity: explicit-context series then maintainer-directed disable-pragma path](8774-wgsl-uniform-ctx-explicit-pass.md) — fixer chain. **12-17 jkwak-work direction change (with csyonghe): Slang unconditionally emits the uniformity-disable pragma → new draft PR #15277 (WGSL: disable the uniformity analysis module-wide, head f7e0b19bf, peer-APPROVE at round 3) awaiting maintainer review; ready-flip pending (weekly list, verify CI green first).** The earlier stacked series #15219 → #15220 (Fixes #8774) → #15221 also stands APPROVE but its hold-vs-close fate is jkwak-work's call (asked on the thread); #13897 awaits maintainer close in favor of whichever path lands. Gate-defect (cross-PR stale cache) + NVML failures with the operator (dashboard msg 137/151) — do not re-post without new failure modes.

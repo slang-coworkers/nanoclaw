@@ -158,3 +158,17 @@ New dated entries go **here**. When this file nears 12 KB, condense the oldest "
   cadence: dashboard row sent; successor one-shot scheduled 2026-12-17T15:00Z.
   Side finding re-checked (last 15 dashboard rows: alerts/task fires/tick
   boards only) — still no operator answer; not re-asked.
+- 12-17 15:00Z: no human change — PR #13734 OPEN at `caf4c9c96` (unchanged
+  since the 11-19 force-push), jkwak-work still the only requested reviewer,
+  no human maintainer review (latest review rows: author + coderabbitai,
+  10-28), no new issue/PR/review comments and no PR timeline events since
+  12-10 15:00Z. Comment 6278114155 remains updated 11-22 15:39:41Z and names
+  the current head. Two metadata deltas vs 12-10, both GitHub-recompute side
+  effects (PR `updated_at` 2026-12-15T21:32:33Z with no new events) and both
+  worth the weekly row: `mergeable_state` **behind → dirty** — the PR now has
+  merge conflicts with master, so a merge will need a reporter rebase; and
+  that master movement is what bumped updated_at. On weekly row cadence:
+  dashboard row sent; successor one-shot scheduled 2026-12-24T15:00Z. Side
+  finding re-checked — full dashboard scan seq 511350–522228 (the range
+  between the 11-05 ask and the newest rows): still no operator answer to
+  the 10-29/11-05 asks; not re-asked, not filed.
