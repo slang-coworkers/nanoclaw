@@ -6,15 +6,48 @@ For architectural context — spines, workflows, overlays, traits, bindings (the
 
 | Branch | Scope | Total merged |
 |---|---|---:|
-| `nv-main` | Host process, composer, base spines/workflows, CI | 1002 |
-| `nv-dashboard` | Pixel Office dashboard (standalone) | 342 |
-| `nv-slang` | slang project spine, skills, workflows | 260 |
-| `nv-slangpy` | slangpy project spine, skills, workflows | 156 |
-| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 131 |
+| `nv-main` | Host process, composer, base spines/workflows, CI | 1004 |
+| `nv-dashboard` | Pixel Office dashboard (standalone) | 344 |
+| `nv-slang` | slang project spine, skills, workflows | 263 |
+| `nv-slangpy` | slangpy project spine, skills, workflows | 158 |
+| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 133 |
 
 Cap: ≤10 bullets per branch per day; on busy days, related PRs are grouped or remaining ones are summarized as a tail line. Entry shape: `**#NNN** title`. Today's section uses richer bullets with one-line context per PR. Dates in Asia/Kolkata (IST), newest first.
 
 <!-- BEGIN AUTO -->
+
+## 📅 2026-12-19
+
+### nv-main (2 PRs)
+- **#2866** `Sync nv-main with upstream/main`
+- **#2854** `Keep the eval sandbox gate in nested OpenCode review runs`
+
+### nv-dashboard (1 PRs)
+- **#2868** `Sync nv-dashboard with upstream/main`
+
+### nv-slang (2 PRs)
+- **#2869** `Sync nv-slang with upstream/main`
+- **#2865** `Post at most three clarity items per review round`
+
+### nv-slangpy (1 PRs)
+- **#2870** `Sync nv-slangpy with upstream/main`
+
+### nv-nanoclaw (1 PRs)
+- **#2871** `Sync nv-nanoclaw with upstream/main`
+
+## 📅 2026-12-18
+
+### nv-dashboard (1 PRs)
+- **#2857** `Sync nv-dashboard with upstream/main`
+
+### nv-slang (1 PRs)
+- **#2858** `Sync nv-slang with upstream/main`
+
+### nv-slangpy (1 PRs)
+- **#2859** `Sync nv-slangpy with upstream/main`
+
+### nv-nanoclaw (1 PRs)
+- **#2860** `Sync nv-nanoclaw with upstream/main`
 
 ## 📅 2026-12-17
 
