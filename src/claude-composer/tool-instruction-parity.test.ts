@@ -86,7 +86,7 @@ const SHADOWS: Record<string, Shadow> = {
   },
   'scheduling.instructions.md': {
     fragments: ['scheduling.md'],
-    digest: '9b2315059c307465',
+    digest: '73f060e90ec44e1b',
     note:
       'Scheduling is `ncl tasks`; there is no scheduling MCP module in the barrel. Per-task delivery ' +
       'and run-log contract arrives with the task prompt, not the spine. The upstream file carries a ' +
