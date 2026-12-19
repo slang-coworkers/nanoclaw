@@ -29,6 +29,14 @@ Name candidates: `v2026.24` (matches the Slang release the commit pins) or descr
 needs a naming decision; ready-to-apply git/gh commands posted on the issue for skallweitNV or
 any maintainer. No fixer chain (nothing to PR).
 
+**RESOLVED 2026-12-18 21:3xZ → TERMINAL.** Maintainer jhelferty-nv (issue author) posted cmt 7853976284:
+tagged `pre-vulkan-1.3-baseline` (annotated, repo's first tag) on commit `3c1f0327cc24…` —
+exactly the triage-recommended commit (Approach A; descriptive name variant; no GitHub Release,
+no maintenance branch). Independently verified by Main: tag object c63990ae → commit 3c1f032,
+tagger James Helferty. Triager posted ack comment 7854002908 confirming the match, maintainer
+closed the issue, re-check `recheck-1037-tag-decisio-80cb` cancelled. Chain TERMINAL — no fixer
+chain ever opened (repo-write ask); supervisor-state entry archived.
+
 **Ownership.** Triager session on canonical thread `gh-issue-shader-slang/slang-rhi-1037`
 (dispatched 06:29Z). Triager one-shot re-check fires ~2026-12-23 (triager's group — invisible to
 `ncl tasks list` from Main). Register entry: `awaiting_human` in `memory/supervisor-state.json`.

@@ -38,3 +38,24 @@ Two comments dispatched to slang-triager (msg 13, canonical thread):
   fix request.
 
 Supervisor disposition (triager's register): human-debate / awaiting maintainer.
+
+## 2026-12-18 — reporter follow-up (cmt 7847659093, dispatched msg 23)
+
+SlangPy mystery resolved: not an API gap, 2026.23.1 has the check — a direct
+`InterlockedAddF32` gets E36107 through SlangPy too. What slips through is the call
+routed via an interface requirement (SlangPy's `IAtomicAddable` gradient path):
+`[require]` on the witness isn't propagated to the entry point (reporter links
+#13995) → compiles clean on 2026.23.1 AND current master, emits the invalid
+`atomicAdd` on plain `array<u32>`. Qualifies the earlier "InterlockedAddF32 already
+diagnosed" premise (not diagnosed via the generic path) and strengthens the
+emitter-should-guard-itself argument. With triager for verification + on-thread
+reply.
+
+**Triager verified + closed 12-18 17:11** (master b657bfa72 fresh rebuild): all
+reporter claims confirmed; premise-correction follow-up posted on #13914 (cmt
+7847727262); #13995 linkage confirmed (same root cause — impl capability
+requirements dropped on generic interface calls), shape recorded as #13995's
+FIFTH regression with confirmation comment (cmt 7847730588, useful to
+kaizhangNV's fix coverage; the SlangPy/Dawn path is the real-world consumer).
+No new issue. Chain still parked on the unchanged sequencing decision; re-check
+t-236451 fires 12-22.

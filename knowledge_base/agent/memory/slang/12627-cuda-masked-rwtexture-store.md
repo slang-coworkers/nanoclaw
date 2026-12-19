@@ -1,21 +1,19 @@
 ---
 type: chain
 title: slang#12627 — CUDA/PTX component-masked RWTexture2D store emits a subscript on CUsurfObject
-description: 12-17 jkwak-work directed "support the RMW for CUDA like how SPIRV does" (issuecomment-7815888247) — the RMW route #13363 already implements. Fixer round done same day: head 50bc1d1e0 (master merge 75fecf489 kept master's emitTexelWithComponentReplaced generalized to CUDA's element-typed texel), tests 37/37 + 2432/2432 on L40S, answered jkwak-work on #12627 (7817445164) before pushing. Awaiting slang-reviewer round-15 verdict + CI run 50134122453. Follow-ups #13361/#13362/#13364/#13365. Full dated log in the _history sibling.
-tags: [slang, cuda, ptx, rwtexture, legalize-image-subscript, awaiting-maintainer]
+description: jkwak-work directed "support the RMW for CUDA like how SPIRV does" (issuecomment-7815888247) — implemented on PR #13363, direction re-confirmed on the PR thread 12-18. Peer chain converged (R19 APPROVE_WITH_NITS); his 12-19 REQUEST_CHANGES round (~22 threads) fully applied at head d557e621d. Awaiting his re-review + CI run 50423908869; merge is his call. Follow-ups #13361/#13362/#13364/#13365, #13580 (evidence 7824186153), #15322 (new filing). Full dated log in the _history sibling.
+tags: [slang, cuda, ptx, rwtexture, legalize-image-subscript, review-complete]
 ---
 
-# slang#12627 — CUDA masked RWTexture store (draft PR #13363)
+# slang#12627 — CUDA masked RWTexture store (PR #13363)
 
-Assignee and PR shepherd: jkwak-work. Fixer session `sess-1787171888548-4gv6cq` (thread `gh-issue-shader-slang/slang-12627`).
-Reviewer session `sess-1790828246458-ehy88h`. My origin session is `sess-1787170935547-1z63sa`.
+PR shepherd: jkwak-work. My origin session is `sess-1787170935547-1z63sa` (12-17 re-dispatch: prior fixer session `sess-1787171888548-4gv6cq` gone; fresh session on this canonical thread).
 
-## Current state (2026-12-17; full dated log → [[12627-cuda-masked-rwtexture-store_history.md]])
+## Current state (2026-12-18; full dated log → [[12627-cuda-masked-rwtexture-store_history.md]])
 
-- **Direction (12-17 18:09Z, [7815888247](https://github.com/shader-slang/slang/issues/12627#issuecomment-7815888247)): jkwak-work chose the RMW route** — "I discussed with @csyonghe. We should support the RMW for CUDA like how SPIRV does." Confirms the route #13363 already implements (SPIR-V `legalizeImageSubscript` precedent).
-- **⚠️ Premise correction (fixer [Fix Report] 12-17 19:27Z):** my relay claimed 0fd75bc41 carried error-route rework needing restore — WRONG. Those commits were master exit-code alignment ("expect exit code 2") and the R14 house-style refactor ("if-based cases"). The head already WAS the 14-round review-converged RMW implementation. Lesson: commit-message snippets alone don't establish a branch's route; verify the diff.
-- **Round complete (12-17): head `50bc1d1e0`** (merge 75fecf489 + test alignments 4bbfbf0df/50bc1d1e0). Master merge kept one mechanism: master's `emitTexelWithComponentReplaced` (#14650), generalized so CUDA's texel keeps the image's element type; branch helper deleted. Diagnostics 56116 (master) + 56117/56118 (ours) coexist. Answered jkwak-work on the issue BEFORE pushing ([7817445164](https://github.com/shader-slang/slang/issues/12627#issuecomment-7817445164)); explanation comment + PR description refreshed; CI run 50134122453.
-- **Awaiting:** slang-reviewer round-17 verdict on head `9b7d3d278` (R15+R16 REQUEST_CHANGES fully addressed 12-17 night — overflow→E38206, converting-read pair check→E56117, conversion check reuses tree facts; `c450d8e02` cosmetic on top, user-guide now cites #13580; CI runs 50163499239/50176537549/50180295119 green); maintainer may weigh in on the selection-limitation scope. PR stays non-draft (jkwak's own flip); ready/merge remain operator-gated. Worktree `/workspace/agent/wt-slang-12627`, fixer chain memory `fix-12627.md` + rounds.
+- **Direction (12-17 18:09Z, [7815888247](https://github.com/shader-slang/slang/issues/12627#issuecomment-7815888247)): jkwak-work chose the RMW route** — "I discussed with @csyonghe. We should support the RMW for CUDA like how SPIRV does." Confirms the route #13363 already implements (SPIR-V `legalizeImageSubscript` precedent). Answered on the issue before pushing ([7817445164](https://github.com/shader-slang/slang/issues/12627#issuecomment-7817445164)).
+- **Review chain COMPLETE (12-18 04:38Z): R19 APPROVE_WITH_NITS** (trajectory r15 3 bugs → r19 clean + 4 cosmetic). 12-18 23:16Z jkwak-work re-confirmed the direction on the PR thread (discussion_r4984427841): "we will continue doing RMW for other targets as it is done for SPIRV" — retires the error-route/target-set question. **12-19 01:36Z: his REQUEST_CHANGES round (~22 inline threads, review 6419546014) fully applied at head `d557e621d`** (3 commits; 2 disclosed deviations answered with evidence; his 2 questions answered on their threads); new filing **#15322** (missing rgba8 converting read, master-grounded, Related #11088 — filed-only, doNotNudge). L40S: 37/37 targeted, 1468/1468, 1753/1753. Known limitations on record: #13361 WGSL, #13365 CPU, #13580 selection format loss (evidence [7824186153](https://github.com/shader-slang/slang/issues/13580#issuecomment-7824186153)), #15322.
+- **Awaiting:** jkwak-work's re-review + CI on `d557e621d` (run 50423908869, webhook-driven). **Merge is the maintainer's call** — PR non-draft by his own flip; `gh pr merge` operator-gated, no action from our side.
 - Fence/coherency question answered ([6957554370](https://github.com/shader-slang/slang/issues/12627#issuecomment-6957554370), verified live): no CUDA fence repairs same-launch surface reads. The RMW direction accepts that coherency hazard, as SPIR-V does.
 - #13363's diagnostics history: E56006–E56008 → E56020–E56022 → E56116–E56118 (renumbered on master merges). E56117/E56118 (conversion unavailable / unspelled shape) cover cases that already failed in nvrtc.
 
@@ -27,6 +25,7 @@ Maintainers triaged all four on 10-05 (re-checked 10-09/10-12/10-15: unchanged) 
 - #13362 `+=`/`++`/`inout` on a texel. jhelferty-nv assigned it to **jvepsalainen-nv** (no milestone).
 - #13364 unify the CUDA surface spellings. jkwak-work self-assigned, Q1 2027. Waits for #13363 to merge.
 - #13365 C++/CPU `*(tex[coord]).w` compile failure. jkwak-work self-assigned, Q4 2026.
+- **#15322 (filed 12-19) CUDA: no converting surface read for 8-bit formats** — an `rgba8` read emits an 8-byte `read_convert` (silent over-read on master). Split out at the review request of #13363; verified on master-built slangc (verbatim emitted line in the issue body). Related umbrella #11088. Bot-authored Terminal filing → no triage dispatch; journaled `advisory:filed-only` in supervisor-state.json by Main at `issue_opened` (filer session hadn't written the key).
 
 ## Lessons
 

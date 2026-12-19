@@ -6,6 +6,118 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang family chains
 
+> **🆕 #15325 (TRIAGED 12-19; PARKED awaiting maintainer fix request):** SPIR-V — result of
+> `getStringHash` as a conditional-expression value leaves an undefined `<id>` in `OpPhi`
+> (validation fails; Linux Release top-of-tree slangc additionally segfaults in spirv-opt
+> post-processing). Root cause: `emitGetStringHash` (slang-emit-spirv.cpp:6118-6120) returns the
+> shared hash `OpConstant` of `emitIntConstant` (omitting its `inst` param) without registering
+> a `SpvInst` for the `IRGetStringHash` inst, so `emitPhi` (:8461) via `getIRInstSpvID`
+> (:649-664) reserves a fresh `<id>` that nothing defines. Reporter csyonghe's analysis
+> confirmed line-by-line; IR shape is intentional (kept until the string-hash check at
+> slang-emit.cpp:1979 + link-time literal pooling), so the bug is in the emitter, not the
+> producer. Recommended Approach A: pass `inst` to `emitIntConstant` at :6118-6120 (1 line,
+> mirrors `emitLit:6140`/`emitBoolLit:6159`). Approach B (fold `IRGetStringHash(IRStringLit)` →
+> `IRIntLit` in an IR pass, slang-ir-string-hash.cpp) is uniform but sweeps every emitter +
+> autodiff refs, medium risk. Found while writing a test for #15304. Triage comment 7859116087;
+> `reproduced` + Bug labels applied. No fixer handoff until `bot-fix` label or
+> `@nv-slang-bot fix` — event-driven park. [triage memo](triage-memos/triage-15325.md)
+
+> **🆕 #15326 (TRIAGED 12-19; PARKED awaiting maintainer fix request):** unassigned `[COM]`
+> interface local → E99997 assert (Debug, `slang-ir.cpp:186` hoistable-operand invariant via
+> `replaceUndefinedReferences`) / `nullptr->send(int(1))` C++ (Release); COM struct field →
+> silent null-pointer call. Maintainer csyonghe (found via #15298) asks for class-variable
+> rule parity (E41046/E41047). Triager-verified on master b657bfa72 (Debug+Release, exact
+> match). Root cause: `getHeldClassReferenceKindImpl` (check-decl.cpp:5917-5927) classifies COM
+> interface types `Unknown` → no `HoldsClassReference` decoration →
+> `checkClassReferenceInitialization` never sees them. Recommended Approach A: `Required` arm
+> at the classifier origin + mirror in `SpecializedTypeClassifier::getKind`
+> (slang-ir-check-class-reference-initialization.cpp:1080) via existing `isComInterfaceType`;
+> explicit-ownership pass needs NO change. **⚠️ triager initially dispatched slang-fixer twice
+> (host refused both — no fix request) and posted a false "fix in progress / draft PR will
+> follow" claim on the issue; corrected (msg 19) — comment 7858995254 patched in place,
+> false claims removed, how-to-ask line verified present. If the triager repeats an
+> unauthorized fixer dispatch, escalate to the operator.** No fixer handoff until `bot-fix`
+> label or `@nv-slang-bot fix` comment — event-driven park. [triage memo](triage-memos/triage-15326.md)
+
+> **🆕 #15323 (TRIAGED 12-19; PARKED awaiting maintainer direction):** maintainer jkwak-work asks
+> that every NEW test file under `tests/` carry at least one runtime test —
+> `//TEST:COMPARE_COMPUTE(targets=all…)` (subtractive `targets=all-XX-YY` already works, `+`
+> separator not commas) or host-cpp `EXECUTABLE`/`CPP_COMPILER_EXECUTE` (the issue's
+> `//TEST:EXECUTE` does not exist — slang-test-main.cpp:6495-6524). Two steps: (1) update LLM
+> instruction docs (CLAUDE.md `### Testing`/`:324`, copilot-instructions.md:144, AGENTS.md:165) —
+> bot-pushable, ~20-30 lines, ready on fix request; (2) CI gate over PR-added test files only
+> (grandfathering mandatory: just 2,366/5,957 test files carry a runtime directive), skippable via
+> new label e.g. `allow-partial-test`; `.github/workflows/*` is bot-UNpushable → YAML sketch posted
+> in issue comment for a human to apply. Open decisions deferred to a meeting: exception
+> mechanism/label name; literal-prefix vs runtime-directive-family gate matching (triager recommends
+> family — `targets=` legal only on COMPARE_COMPUTE/_EX/COMPARE_RENDER_COMPUTE, test-target-util.cpp:45-49,
+> so the literal rule can't be satisfied by INTERPRET/diag/reflection tests). Triage comment 7858069978;
+> one-shot re-check 2027-01-05. No fixer handoff (no fix request) — event-driven park.
+> [triage memo](triage-memos/triage-15323.md)
+
+> **🆕 #15321 (TRIAGED 12-19, case 5 added 12-19; PARKED — tracks maintainer PR #15305):**
+> no declaration-site
+> diagnostics for `[COM]`/`[DllImport]` shapes with no native representation — 5 cases all
+> reproduced on master b657bfa72 (Linux Debug slangc): property setter in COM iface → E99997
+> `lower-dynamic-dispatch-insts.cpp:643` (inout `this` boxes receiver into untagged union);
+> generic method in COM iface → E99997 `specialize.cpp:4239` (witness entry is IRGeneric →
+> typeflow empty set → Poison); generic COM iface → two emitted C++ interfaces **silently share
+> one GUID** (GUID decoration per instantiation, `lower-to-ir.cpp:13060-13065`); generic
+> DllImport → body-less C++ decls + LNK2019 (decoration lands on the IRGeneric wrapper,
+> `generateDllImportFuncs` visits only top-level IRFunc); **static method in COM iface (case 5,
+> maintainer comment cmt 7859224150)** → bogus `virtual reset() = 0` vtable entry with param 0
+> eaten as receiver (`emit-cpp.cpp:811` assumes receiver; no static exclusion in
+> `shouldDeclBeTreatedAsInterfaceRequirement`, lower-to-ir.cpp:1771-1812) + call lowers to
+> body-less `ILog_reset_0`. Author csyonghe (MEMBER, self-assigned, found via #15298);
+> `reproduced` + Type Bug applied. Recommended Approach A: declaration-site diagnostics in
+> `visitInterfaceDecl` (check-decl.cpp:13265) + DllImport-generic check (check-modifier.cpp:1104-1122),
+> ~60-100 lines + 4-8 diag tests. **csyonghe is implementing the [COM] declaration checks himself in
+> PR #15305 (stacked on #15298)** — chain tracks that PR for supersession; park, resume on #15305
+> state change, a fix request, or another maintainer comment. Triage comment 7857728903 + case-5
+> follow-up cmt 7859286289. **Side finding filed (our own, do NOT dispatch an `issue_opened` triage
+> chain on it): #15327** — static method called on the interface type itself is declared-never-defined
+> even without `[COM]`; `reproduced` + Bug set at filing; filed-only park.
+> [triage memo](triage-memos/triage-15321.md)
+
+> **🆕 #15320 (TRIAGED 12-19; PARKED awaiting maintainer fix request):** host C++
+> (`-target executable`) for a class implementing a `[COM]` interface that inherits another
+> `[COM]` interface emits `struct ComInterfaces : public ISurveyor_0, public IMeter_0` while
+> the emitted `ISurveyor_0` already derives from `IMeter_0` → ambiguous-base diamond; g++/clang++
+> reject, MSVC only warns C4584. Author csyonghe (found via #15298's Linux CI); `reproduced` +
+> Type Bug applied. Triager-verified on master (gcc 12.2 repro + emitted-C++ capture):
+> `emitClass` collects one `IRCOMWitnessDecoration` per conformance incl. the inherited one
+> (slang-emit-c-like.cpp:4700-4707); `emitComInterfacesOfClass` writes each as a direct C++ base
+> (:4754-4759) and emits the ambiguous `static_cast<IMeter_0*>(this)` GUID case (:4780-4791).
+> Recommended: inheritance-aware filter in `emitComInterfacesOfClass` (drop transitively
+> inherited tables, reroute their GUID cases via the kept derived interface, keep the
+> override-decl loop over the FULL table list — the base table carries the inherited `read()`
+> override); producer-side decoration filtering + virtual inheritance ruled out. ~40-60 lines,
+> single file + test. No fixer handoff (no fix request) — event-driven park.
+> [triage memo](triage-memos/triage-15320.md)
+
+> **🆕 #15319 (TRIAGED 12-18; PARKED awaiting maintainer fix request):** `slangc -target spirv -g2/-g3`
+> SIGSEGVs (unbounded recursion, crashes at every stack size 8MB→256MB) when a struct reaches itself
+> through nested indirection — `Node* children[2]` or `Node** children`; direct pointer fields and
+> `-g0/-g1` work. Reporter keithlostracco; `reproduced` + Type Bug applied. Triager-verified on
+> master b657bfa72: the only cycle guard (slang-emit-spirv.cpp:11364-11386, from #4527/#5319)
+> matches bare one-level pointer fields only, and nothing on the struct path consults
+> `m_emittingTypes` — array branch :11464 and pointer branch :11563 recurse via `emitDebugType`
+> (caches only at :11629 *after* emission) → infinite `emitDebugTypeImpl` ↔ `emitDebugType` loop.
+> Recommended approach B: cycle check at the `emitDebugType` entry point (in-flight struct → return
+> cached `emitDebugForwardRefs` forward ref, ~10-20 lines, mirrors DWARF placeholder pattern, direct-
+> pointer output unchanged; existing tests only cover direct-pointer recursion). API-level crash at
+> `SLANG_DEBUG_INFO_LEVEL_STANDARD/MAXIMAL` kills host process. Related but distinct: #13404.
+> Triage comment 7855444933; no fixer handoff (no fix request) — event-driven park.
+> [triage memo](triage-memos/triage-15319.md)
+
+> **🆕 rhi#1047 (TRIAGED 12-18; PARKED for maintainer design decision):** skallweitNV (MEMBER) proposes per-queue submission IDs on `ICommandQueue` as the core completion model with
+> `IFence` demoted to optional native-only Feature atoms — gates the fate of 4 open fence PRs
+> (#998/#1042/#1044/#1046, ~1185 lines). Triager verified claims vs main `d29c45d` (correction:
+> wgpu has no completion tracking at main yet), answered all 5 open questions with code evidence,
+> recommends staged adopt + **drop wait-any**; analysis posted (cmt 7838048538), re-check
+> `rhi1047-recheck-2f6d` ~2027-01-01. No fixer handoff (no fix request).
+> [record](rhi-1047-submission-ids-ifence-optional.md)
+
 > **✅ PR #15281 (CLOSED 12-18 — filing-only):** jkwak-work's own fix PR for
 > #15280 (half unary minus / Vector<half,N> ops, test tests/bugs/gh-15280.slang) — @nv-slang-bot
 > mention (cmt 4971974549, reply to CodeRabbit's render-features note) asked the bot to **file a
@@ -16,19 +128,17 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > triage**. jkwak-work owns the slang-rhi fix.
 > [record](15281-pr-rhi-cpu-half-feature-filing.md)
 
-> **🆕 #15291 (TRIAGED 12-17; PARKED for maintainer direction):** `__isFloat<T>()` folds via
-> `isFloatingType` (slang-ir-peephole.cpp:2091 — true for half/float/double) while `__isHalf` is
-> exact, so the #3525 scalar fma gate (`__isFloat||__isHalf → mad`, hlsl.meta.slang:12218) silently
-> misdispatches scalar `double` to `mad`. Verified on fresh master 3e68cd487 (non-constant arg,
-> constant-fold-masking trap avoided); `reproduced` + `regression` (double facet born #3525
-> 2024-02) + Type Bug applied. NOT a dupe of #13773 (SPIR-V facet). **Demonstrated repro fully
-> covered by reporter's own non-draft PR #15293 (adds `__isDouble`, inverts all three fma gates —
-> also fixes #15289's repro; human PR, reviews paused, nothing dispatched).** Remaining substance =
-> semantics-change ask (float-only `__isFloat` + `__isFloatingPoint` + 64-caller audit), which
-> reverses the standing #13773-class by-design verdict (sampled callers `all()`/`dot` rely on the
-> broad meaning) → parked for maintainer direction; triager recommends C (keep semantics + doc
-> comment + one-time audit sweep). PR #13779 superseded in spirit by #15293. Triager re-check
-> ~12-20. [record](15291-isfloat-semantics.md) · [triage memo](triage-memos/triage-15291.md)
+> **#15291 (TRIAGED → TERMINAL 12-18):** `__isFloat<T>()` folded via `isFloatingType` (true for
+> half/float/double), misdispatching the #3525 scalar `double` fma gate to `mad`. **Maintainer PR
+> #15297 (float-only `__isFloat` + new `__isFloatingPoint`/`__isDouble`) MERGED 12-18 03:16:40Z and
+> closed the issue**; PR **#15293 remains OPEN** — the double-fma miscompile is still unfixed on master,
+> tracked under #15289. Postmortem rules recorded: (1) spell out the behavior-preserving rename+alias
+> route concretely (old meaning → honest alias → mechanical retarget → code unchanged by construction)
+> before framing a semantics change by audit cost; (2) when a multi-facet issue closes via a one-facet PR,
+> verify every demonstrated repro into a still-tracked chain before archiving. Collision flag relayed to
+> the #15289 session: #15297/#15293 overlap on all 9 files (both add `__isDouble`), so #15293 needs a
+> rebase and its `__isDouble` portion likely collapses. [record](15291-isfloat-semantics.md) ·
+> [triage memo](triage-memos/triage-15291.md)
 
 > **🆕 #15286 (TRIAGED 12-17; PARKED awaiting maintainer design decision):** Pre-202c missing
 > return in a non-void function: hlsl/cpp/cuda/metal get only warning E41010, and the emitted
@@ -88,21 +198,15 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > thread, re-check t-d5b56b fires 12-24. [record](15282-wgsl-flatten-constant-index-buffer-arrays.md) ·
 > [triage memo](triage-memos/triage-15282.md)
 
-> **🆕 #15280 (TRIAGED 12-17; PARKED awaiting maintainer fix request):** C++ target —
-> software `struct half` has no unary `-` (MSVC path) and `Vector<half,N>` has no
-> arithmetic/comparison operators on ANY compiler (`SLANG_FLOAT_VECTOR_OPS` only
-> instantiated for float/double, slang-cpp-types-core.h:344-372/396-407; software-half
-> ops slang-cpp-scalar-intrinsics.h:671-741). `slangc` accepts, emitted C++ fails
-> downstream compile. Author jkwak-work (found via PR #15279 downstream-validation
-> rollout; two tests carry `no-downstream-validation` opt-outs to remove when fixed).
-> Triager-verified both repros on fresh master 3e68cd487 (g++ + forced software-half
-> path matching MSVC C2678/C2676); `reproduced` label. Recommended Approach A: complete
-> `half` in the C++ prelude (~15 lines: software-half `operator-()`,
-> `SLANG_FLOAT_VECTOR_OPS(half)`/`MOD(half)`, `_slang_fmod(half,half)`); rejected B
-> capability-gate (regresses working gcc/clang scalar half), C IR legalization half→float
-> (numerics, #12042). Related: #15259/#15257 (bf16/fp8 same family), #12042, #10529.
-> Triager owns canonical thread `gh-issue-shader-slang/slang-15280`; event-driven, no
-> re-check timer. [record](15280-cpp-half-prelude-ops.md) ·
+> **#15280 (TRIAGED → TERMINAL 12-18):** C++ target — software `struct half` had no unary `-`
+> and `Vector<half,N>` had no operators (`SLANG_FLOAT_VECTOR_OPS` float/double-only;
+> slang-cpp-types-core.h:344-407, slang-cpp-scalar-intrinsics.h:671-741). `slangc` accepted but the
+> emitted C++ failed downstream compile. **Maintainer PR #15281 (half unary minus + Vector<half,N>
+> operators) MERGED 12-18 03:32:47Z and closed the issue**; both repros pass on post-fix master
+> `8cdfb6096`. Postmortem rule recorded: family-completeness extras become separately-tracked follow-up
+> candidates with their own repro evidence, never bullets inside the recommended fix. Applied here: the
+> surviving `%` gap was re-proven and filed as **#15303** (Bug + `reproduced`; `Vector<half,N>` has no
+> `operator%`), parked awaiting a fix request. [record](15280-cpp-half-prelude-ops.md) ·
 > [triage memo](triage-memos/triage-15280.md)
 
 > **🆕 #15278 (TRIAGED 12-17; PARKED on maintainer hardware experiment):** Metal-only wrong
@@ -231,13 +335,14 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > [record](15234-countof-mixed-pack-expansion.md) ·
 > [triage memo](triage-memos/triage-15234.md)
 
-> **🆕 slang-rhi#1037 (TRIAGED + PARKED 12-16):** "Tag last slang-rhi release before Vulkan 1.3
-> became minspec" — release/process ask (low/P3, release-repo-management), filed by jhelferty-nv
-> (MEMBER, title-only). Verified: minspec bump = squash `7b99b23` "Vulkan: require Vulkan 1.3
-> (#1000)" (skallweitNV 12-11, vk-device.cpp); parent `3c1f032` is the last pre-minspec commit,
-> CI green. Recommended: annotated tag on `3c1f032` (`v2026.24` or `last-vk1.2`); repo has zero
-> tags today, no tag-triggered CI. Parked for maintainer action — ready-to-apply commands posted
-> on the issue; no fixer chain. Triager one-shot re-check ~12-23.
+> **✅ slang-rhi#1037 (TRIAGED 12-16 → RESOLVED/TERMINAL 12-18):** "Tag last slang-rhi release
+> before Vulkan 1.3 became minspec" — release/process ask (low/P3, release-repo-management),
+> filed by jhelferty-nv (MEMBER, title-only). Verified: minspec bump = squash `7b99b23` "Vulkan:
+> require Vulkan 1.3 (#1000)" (skallweitNV 12-11, vk-device.cpp); parent `3c1f032` is the last
+> pre-minspec commit, CI green. **12-18: maintainer jhelferty-nv tagged `pre-vulkan-1.3-baseline`
+> (annotated, repo's first tag) on `3c1f032` (cmt 7853976284) — matches triage rec; verified by
+> Main (git API) and triager (git fetch). Triager ack cmt 7854002908; issue closed by maintainer;
+> no fixer chain ever opened; register archived.**
 > [record](rhi-1037-vk13-minspec-tag.md)
 
 > **🆕 #14756 (MAINTAINER DIRECTION 12-15; parked 11-29, direction received 12-15):** SPIR-V
@@ -1129,15 +1234,12 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > with the operator: SIGABRT exit fragility, #14992 E00136, retry-pass ignores wait=. Webhooks → fixer.
 > [record](14951-slangtest-serialization-dump-module-race.md)
 
-> **✅ #8792 → draft PR #15216 (4 review rounds done — PARKED on jkwak-work's gap decisions
-> 12-16 03:10Z):** UX umbrella (expipiplus1) — `SLANG_ASSERT=throw-exception` mode; `bot-fix`
-> 12-15. PR #15216 (`fix/issue-8792`, `Fixes #8792`, draft/MERGEABLE, head `050737d`, mapping
-> live → fixer sess-1797360170708-4mkub8): 4 peer-review rounds, **0 bugs every round** (Devin
-> clean twice); R4 left 4 gaps → findings comment 7757793245 on the PR names 2 binary decisions
-> for jkwak-work (in-tree no-exceptions CI check vs embedder-only pin; generated-doc fix via
-> regeneration loop vs revert) + 2 one-line doc corrections ready on his word. No round-5; fixer
-> acts on his choices via PR webhook. Ready-flip → weekly list. 5-bullet R1-R4 relay quirk:
-> reviews landed in Main's inbox, relayed each time.
+> **✅ #8792 → draft PR #15216 (DOCS-ONLY, CHAIN COMPLETE bot-side 12-19 00:37Z, resting on
+> human review/merge):** UX umbrella (expipiplus1) — jkwak-work's review redirected the 4-round/
+> 0-bug chain: the throw behavior already exists as the default, so the PR now only documents it.
+> **Head `1c1dee5e`, net diff = CLAUDE.md + docs/debugging.md only**, retitled "Document the
+> existing SLANG_ASSERT assert behavior"; fresh-cycle R1 APPROVE_WITH_NITS (0 bugs, A Clean,
+> Devin clean), all 8 nits applied; codex gates approve. Ready-flip → weekly list.
 > [record](8792-slang-assert-throw-exception.md) · [triage memo](raw/triage-8792.md)
 
 > **#14926 → PR #14928 (SHEPHERD ROUND HANDLED; READY FOR REVIEW/CI IN PROGRESS 12-15 22:20Z):**
@@ -1764,10 +1866,11 @@ decay and must be re-read, not remembered.
 ## Map
 - [slang#9148 — crash taking the address of a layout-converted buffer element](9148-layout-converted-buffer-element-address-diagnostic.md) —
   human issue: `&buf[0]` on `RWStructuredBuffer<Foo>` with `uint64_t vals[64]` crashed E99997; maintainer
-  directed a clean error. **Draft PR #15292 @ `f50133f5a`** adds E30023
-  `address-of-buffer-element-requiring-layout-conversion` + poison replacement (3 diag tests pass, pointer
-  family 32/32; codex approve). **12-18: round-1 REQUEST_CHANGES fully applied; round-2 review pending;
-  CI 50194768017 waiting at the human gate.**
+  directed a clean error. **FIXED: draft PR #15292 @ `622e88411`** (7 commits, 11 files +406/−6) — E30023
+  `address-of-buffer-element-requiring-layout-conversion` + poison neutralization + source-loc
+  propagation; 4 diag tests pass, pointer 33/33, compute 87/87; reviewer round 3 **APPROVE**, codex
+  approve. **Resting on maintainer review; CI 50216565836 priority-yielded.** Pre-existing scalar-shape
+  assert split to bot-filed **#15301**.
 - [slang#15285 — WGSL capability atom for subgroups (host can withhold wave ops)](15285-wgsl-subgroups-capability-atom.md) —
   filed 12-17 by albertrodriguezclo (origin slang-rhi#1040), triaged same day: bare `wgsl` arm
   in all 9 subgroup aliases makes `-target wgsl` vacuously satisfy wave-op requirements; add
@@ -1975,7 +2078,7 @@ decay and must be re-read, not remembered.
 - [slang#14512 — generic entry points bypass varying-type validation after specialization](14512-generic-entrypoint-varying-validation-bypass.md) — BOT-filed 11-16 (skiminki-nv find-or-file); **`issue_opened` needs NO dispatch** (echo of our own filing); filed-only, no fixer — waits on maintainer @mention / operator go. Detail in the record.
 - [PR #12896 (merged) → issue #14516 — maintainer-requested spvdb relocation](12896-spvdb-relocation-issue-request.md) — **TERMINAL on our side**: #14516 filed 11-16, assigned to jkwak-work, reply posted; do NOT re-dispatch #14516 or its webhooks; next action is jkwak-work's. Detail in the record.
 - [slang#14510 — TypeReflection function enumeration (feature, maintainer-gated)](14510-typereflection-function-enumeration.md) — human 11-16; TRIAGED feature/P2, rec approach A (append-only get_function_count/by_index at slang-reflection-api.cpp:553). PARKED on maintainer for API-surface policy; triager one-shot re-check armed; no fixer until approved.
-- [slang#14468 — Fold vector/matrix arithmetic on constant operands in SCCP](14468-sccp-vector-matrix-constant-folding.md) — TRIAGED enhancement/P3 (make-tree lattice approach, sub-issue of #14478); jkwak-work's self-implement question superseded by the fixer chain. **LIVE 12-17: 3-step draft-PR stack open** — #15294 `3f1b8691d` (make trees in lattice), #15295 `fca124f8e` (component-wise arithmetic/bit/shift), #15296 `ea6cbd4ba` (div/rem/logic/comparison/select + zero-divisor E30002); same HTML explanation posted on each PR; issue status cmt 7824215816; **round-1 peer review dispatched, codex gates approve, all three branch CI runs SUCCESS; verdict routes the next turn.** Detail in the record.
+- [slang#14468 — Fold vector/matrix arithmetic on constant operands in SCCP](14468-sccp-vector-matrix-constant-folding.md) — TRIAGED enhancement/P3 (make-tree lattice approach, sub-issue of #14478); jkwak-work's self-implement question superseded by the fixer chain. **FIXED 12-18: 3-step reviewer-APPROVED draft stack** — #15294 `00ce06a04` (lattice foundation), #15295 `048b74b2f` (component-wise arithmetic/bit/shift; 24-link chain 77.5s→0.26s), #15296 `34699ebc0` (div/rem/logic/comparison/select + zero-divisor E30002; carries Fixes #14468); total +978/−76, battery 1059/1059, round-6 APPROVE with zero findings. **Awaiting @jkwak-work's review + human un-draft/merge bottom-up; #14467 inlining clause retirable once landed.** Detail in the record · [design & code sites](14468-sccp-composite-fold-design.md).
 - [slang#12443 — enum tag-type coercion source-order bug / PR #12479 (re-review round)](12443-enum-tag-coercion-pr12479.md) — merge-master complete 11-20 (`2b75fc823`, suites green; cmt 7036370634) — **RESTING ON HUMAN RE-REVIEW** (MERGEABLE, no re-request). Detail in the record.
 - [slang#14462 — `->` member write through read-only pointer](14462-readonly-ptr-arrow-member-write-no-dispatch.md) — NEEDS NO DISPATCH: skiminki-nv triaged personally (root cause slang-check-expr.cpp:712); reporter's fix PR #14495 in review; `->` writes warning-only in Slang 2026, pending tangent-vector confirm. Webhooks stood down. Detail in the record.
 - [slang#14466 — HLSL combined sampler GetDimensions/Load emit the sampler as an extra first arg](14466-hlsl-combined-sampler-getdimensions-load-dup.md) — TRIAGED dup of the #13737/#10522 family; rung-4 HOLD, no bot comment. `Fixes #14466` landed in the #13741 body 11-16, but **PR #13741 was closed unmerged 12-08** → #14466 is open & unfixed again; decision with the operator (see the #13737 entry). Detail in the record.
@@ -2395,7 +2498,7 @@ decay and must be re-read, not remembered.
   human WGSL perf regression, P2; fix = reporter PR #13734 (no fixer). PARKED on jkwak-work review; last verified 11-08 (OPEN at cb4ad5253a, unverified since — 11-16 auth outage); next re-check 11-19 15:00Z. storeCoherent side find unfiled; operator asked twice, do not re-ask.
   - [Dated history](13732-history-rechases.md)
 - [slang#13690 — Metal RayQuery → `intersector<>` lowering?](13690-metal-rayquery-intersector.md) —
-  human Metal design question, Feature/P3. PARKED on kaizhangNV (assigned 10-19, milestone Q1 2027); no fixer. 11-06 re-check unchanged; next `t-2046b6` 11-20. Sibling #13688.
+  human Metal design question, Feature/P3. PARKED on kaizhangNV (assigned 10-19, milestone Q1 2027); no fixer. 12-18 re-check unchanged; next `i13690-recheck-0104-0c2c` 2027-01-04. Sibling #13688.
 - [slang#13642 — slang-wasm `createSession` macros/search paths/options](13642-slang-wasm-createsession-options.md) —
   **TERMINAL, closed 10-23.** Reporter's PR #13651 (C++-shaped `SessionDesc` with `targets[]`, per jkwak-work) was merged by jkwak-work as d36f0be181.
 - [slang#13662 — slang-wasm `loadModuleFromIRBlob` + `Module.serialize`](13662-slang-wasm-load-module-ir-blob.md) —

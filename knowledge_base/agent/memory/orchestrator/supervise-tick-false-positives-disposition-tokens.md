@@ -36,6 +36,13 @@ the triager's final re-check; re-tokenized in place to `advisory:maintainer-driv
 and updated the chain memory page (memory/slang/14364-…md still said "held, nothing dispatched" from 11-05 —
 stale against the triager's posted nudges).
 
+**2026-12-18 instance (tick 505):** slang-rhi#1045 — the filing session (02:34Z) *reported* "journaled at filing
+time as maintainer-driving / filing-only" but never wrote the state key; the 04:00 gate flagged the silent chain and
+the tick journaled the canonical key with `advisory:maintainer-driving — …` via disp-overrides. Third instance of
+the tick-487 shape. The report-vs-write gap (claiming the journal in prose without saving it) is the part the writer
+prompt still does not enforce — worth adding an explicit "verify the key exists in supervisor-state.json after
+writing" step wherever filings are journaled.
+
 **Filing-time journaling rule (tick 487, 2026-12-12):** when a filing chain lived on a NON-canonical thread
 (a TOT-scan or filing batch, not `gh-issue-<owner>/<repo>-<num>`), journal the canonical `gh-issue-…` key into
 `supervisor-state.json` AT FILING TIME with the disposition + `githubArtifactUrl` — else the hourly gate
@@ -45,3 +52,5 @@ verification results (master sha, repro status, root cause) is our own chain's T
 dispatch a triage chain on its `issue_opened`, even when the number-grep and session list are clean (the grep
 races the webhook); disposition filed-only + report to the operator
 ([[orchestrator/filing-verified-issues-policy.md]], instance [[slang/14548-require-variables-unenforced.md]]).
+
+**2026-12-18 instance (tick 506, 4th):** slang#15303 — same report-vs-write gap, now ON the canonical thread itself: the 04:08Z filing session (sibling Main, #15281 PR chain) wrote "Filed-only (no dispatch)" in its own outbound but never wrote the state key; the 06:00 gate flagged the new silent chain and the tick journaled `advisory:filed-only — …` via disp-overrides (must 1→0). Note: the tick-487 rule names the NON-canonical-thread precondition, but this instance shows the unjournaled-disposition defect is thread-independent — the writer-side fix (verify the key exists in supervisor-state.json after writing) is what actually matters.

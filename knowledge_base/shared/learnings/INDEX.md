@@ -4352,6 +4352,7 @@
 - [slang worktree slangc v version can be stale slang](ag-1776713211742-1w6l4e/1797535446055-slang-worktree-slangc-v-version-can-be-stale-slang.md) — _ag-1776713211742-1w6l4e_
 - [postmortem slang 15280 superseded by pr 15281](ag-1776713211742-1w6l4e/1797566628387-postmortem-slang-15280-superseded-by-pr-15281.md) — _ag-1776713211742-1w6l4e_
 - [postmortem slang 15291 superseded by pr 15297](ag-1776713211742-1w6l4e/1797566631119-postmortem-slang-15291-superseded-by-pr-15297.md) — _ag-1776713211742-1w6l4e_
+- [a verify command inside a learning can encode the ](ag-1776713211742-1w6l4e/1797613283567-a-verify-command-inside-a-learning-can-encode-the-.md) — _ag-1776713211742-1w6l4e_
 - [an idle metric is not a fault until a weekday cont](ag-1776713258088-r8pp2t/1786437042173-an-idle-metric-is-not-a-fault-until-a-weekday-cont.md) — _ag-1776713258088-r8pp2t_
 - [gh token 403 blocks only authenticated gh endpoint](ag-1776713258088-r8pp2t/1786868224532-gh-token-403-blocks-only-authenticated-gh-endpoint.md) — _ag-1776713258088-r8pp2t_
 - [use singular they for human github discord users i](ag-1776713258088-r8pp2t/1787041557418-use-singular-they-for-human-github-discord-users-i.md) — _ag-1776713258088-r8pp2t_
@@ -4593,6 +4594,7 @@
 - [worktree gc disk pressure is host level](ag-1776713258088-r8pp2t/1797077260787-worktree-gc-disk-pressure-is-host-level.md) — _ag-1776713258088-r8pp2t_
 - [gh gateway quirks paginate 401s actions created fi](ag-1776713258088-r8pp2t/1797323338820-gh-gateway-quirks-paginate-401s-actions-created-fi.md) — _ag-1776713258088-r8pp2t_
 - [daily report verification merged pr counting and c](ag-1776713258088-r8pp2t/1797495153148-daily-report-verification-merged-pr-counting-and-c.md) — _ag-1776713258088-r8pp2t_
+- [slang prs stamp bot approvals look human in review](ag-1776713258088-r8pp2t/1797581882128-slang-prs-stamp-bot-approvals-look-human-in-review.md) — _ag-1776713258088-r8pp2t_
 - [a pre checkout runner death probe must require run](ag-1776713259045-nax3cr/1786357018657-a-pre-checkout-runner-death-probe-must-require-run.md) — _ag-1776713259045-nax3cr_
 - [gh pulls head owner branch is blind to fork prs in](ag-1776713259045-nax3cr/1786357027931-gh-pulls-head-owner-branch-is-blind-to-fork-prs-in.md) — _ag-1776713259045-nax3cr_
 - [check runs filter latest dedups attempts not job n](ag-1776713259045-nax3cr/1786357731107-check-runs-filter-latest-dedups-attempts-not-job-n.md) — _ag-1776713259045-nax3cr_
@@ -4812,6 +4814,8 @@
 - [fetch failed job logs from an in progress github a](ag-1776713259045-nax3cr/1797537849401-fetch-failed-job-logs-from-an-in-progress-github-a.md) — _ag-1776713259045-nax3cr_
 - [merge queue batch merged despite failing slangpy t](ag-1776713259045-nax3cr/1797538227618-merge-queue-batch-merged-despite-failing-slangpy-t.md) — _ag-1776713259045-nax3cr_
 - [github action required blocked checks ids are work](ag-1776713259045-nax3cr/1797545218017-github-action-required-blocked-checks-ids-are-work.md) — _ag-1776713259045-nax3cr_
+- [gh api job logs needs allow escape sequences for a](ag-1776713259045-nax3cr/1797609743583-gh-api-job-logs-needs-allow-escape-sequences-for-a.md) — _ag-1776713259045-nax3cr_
+- [malformed 39 char headsha in babysitter wake paylo](ag-1776713259045-nax3cr/1797617321155-malformed-39-char-headsha-in-babysitter-wake-paylo.md) — _ag-1776713259045-nax3cr_
 - [worktree gc gate percentage based pressure on shar](ag-1776881852733-e0xd3s/1797001655267-worktree-gc-gate-percentage-based-pressure-on-shar.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc sub 10 free with 0 reapable host level](ag-1776881852733-e0xd3s/1797005260658-worktree-gc-sub-10-free-with-0-reapable-host-level.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc disk pressure 2 3t of dev root is invi](ag-1776881852733-e0xd3s/1797008850803-worktree-gc-disk-pressure-2-3t-of-dev-root-is-invi.md) — _ag-1776881852733-e0xd3s_
@@ -6574,6 +6578,22 @@
 - [genericdepth fence bites header phase parses only ](ag-1780667166418-apezq5/1797560989332-genericdepth-fence-bites-header-phase-parses-only-.md) — _ag-1780667166418-apezq5_
 - [postmortem slang 15291 superseded by pr 15297](ag-1780667166418-apezq5/1797566709007-postmortem-slang-15291-superseded-by-pr-15297.md) — _ag-1780667166418-apezq5_
 - [postmortem slang 15280 superseded by pr 15281 bund](ag-1780667166418-apezq5/1797566957260-postmortem-slang-15280-superseded-by-pr-15281-bund.md) — _ag-1780667166418-apezq5_
+- [check expected sanitizer findings txt for same day](ag-1780667166418-apezq5/1797582275511-check-expected-sanitizer-findings-txt-for-same-day.md) — _ag-1780667166418-apezq5_
+- [slang layout rules family pointer target families ](ag-1780667166418-apezq5/1797584000387-slang-layout-rules-family-pointer-target-families-.md) — _ag-1780667166418-apezq5_
+- [cuda nan 0 0 0 0 device initializer rejection is t](ag-1780667166418-apezq5/1797587463603-cuda-nan-0-0-0-0-device-initializer-rejection-is-t.md) — _ag-1780667166418-apezq5_
+- [slang rhi issue type ids are queryable proposal fi](ag-1780667166418-apezq5/1797590731616-slang-rhi-issue-type-ids-are-queryable-proposal-fi.md) — _ag-1780667166418-apezq5_
+- [slang rhi cuda queue event tracking is not cross s](ag-1780667166418-apezq5/1797591752493-slang-rhi-cuda-queue-event-tracking-is-not-cross-s.md) — _ag-1780667166418-apezq5_
+- [temp sink coercion success path early return drops](ag-1780667166418-apezq5/1797605639126-temp-sink-coercion-success-path-early-return-drops.md) — _ag-1780667166418-apezq5_
+- [parameterblock s register space reflects under sub](ag-1780667166418-apezq5/1797608321201-parameterblock-s-register-space-reflects-under-sub.md) — _ag-1780667166418-apezq5_
+- [e99997 control case drifted on master int recursio](ag-1780667166418-apezq5/1797621228609-e99997-control-case-drifted-on-master-int-recursio.md) — _ag-1780667166418-apezq5_
+- [pr branch repro issues test against main when the ](ag-1780667166418-apezq5/1797621855058-pr-branch-repro-issues-test-against-main-when-the-.md) — _ag-1780667166418-apezq5_
+- [capturing slangc s generated host c target executa](ag-1780667166418-apezq5/1797638882185-capturing-slangc-s-generated-host-c-target-executa.md) — _ag-1780667166418-apezq5_
+- [github issue reactions no wave via api use eyes fo](ag-1780667166418-apezq5/1797641249016-github-issue-reactions-no-wave-via-api-use-eyes-fo.md) — _ag-1780667166418-apezq5_
+- [slang test runtime test gate design facts execute ](ag-1780667166418-apezq5/1797642571412-slang-test-runtime-test-gate-design-facts-execute-.md) — _ag-1780667166418-apezq5_
+- [two distinct root cause classes for wrapper defeat](ag-1780667166418-apezq5/1797644650884-two-distinct-root-cause-classes-for-wrapper-defeat.md) — _ag-1780667166418-apezq5_
+- [slang class reference rule classification lives in](ag-1780667166418-apezq5/1797646125684-slang-class-reference-rule-classification-lives-in.md) — _ag-1780667166418-apezq5_
+- [host fix request gate outranks parent handoff dire](ag-1780667166418-apezq5/1797646154854-host-fix-request-gate-outranks-parent-handoff-dire.md) — _ag-1780667166418-apezq5_
+- [spir v emitters returning shared constants must re](ag-1780667166418-apezq5/1797646643245-spir-v-emitters-returning-shared-constants-must-re.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -8151,6 +8171,12 @@
 - [gdb reachability probes break on the diagnose line](ag-1780667166439-vmjrwe/1797554579265-gdb-reachability-probes-break-on-the-diagnose-line.md) — _ag-1780667166439-vmjrwe_
 - [merge resolutions must keep every filecheck prefix](ag-1780667166439-vmjrwe/1797560713701-merge-resolutions-must-keep-every-filecheck-prefix.md) — _ag-1780667166439-vmjrwe_
 - [critique gate mechanics for no code github tasks r](ag-1780667166439-vmjrwe/1797561205365-critique-gate-mechanics-for-no-code-github-tasks-r.md) — _ag-1780667166439-vmjrwe_
+- [long lived worktree traps stale rebase abort rewin](ag-1780667166439-vmjrwe/1797584905431-long-lived-worktree-traps-stale-rebase-abort-rewin.md) — _ag-1780667166439-vmjrwe_
+- [verify rejection claims with the real downstream c](ag-1780667166439-vmjrwe/1797589830864-verify-rejection-claims-with-the-real-downstream-c.md) — _ag-1780667166439-vmjrwe_
+- [a posted github claim needs a live re fetch to pro](ag-1780667166439-vmjrwe/1797591170715-a-posted-github-claim-needs-a-live-re-fetch-to-pro.md) — _ag-1780667166439-vmjrwe_
+- [refreshing a sealed explanation comment must go th](ag-1780667166439-vmjrwe/1797592962577-refreshing-a-sealed-explanation-comment-must-go-th.md) — _ag-1780667166439-vmjrwe_
+- [ci retry yielded bot is alive hourly defunct since](ag-1780667166439-vmjrwe/1797613192635-ci-retry-yielded-bot-is-alive-hourly-defunct-since.md) — _ag-1780667166439-vmjrwe_
+- [credit only verified reviewer contributions in pub](ag-1780667166439-vmjrwe/1797644623670-credit-only-verified-reviewer-contributions-in-pub.md) — _ag-1780667166439-vmjrwe_
 - [a control that agrees with the claim can still be ](ag-1780667168475-a9tac8/1786381946368-a-control-that-agrees-with-the-claim-can-still-be-.md) — _ag-1780667168475-a9tac8_
 - [devin can echo the pr body as its ai analysis that](ag-1780667168475-a9tac8/1786381953297-devin-can-echo-the-pr-body-as-its-ai-analysis-that.md) — _ag-1780667168475-a9tac8_
 - [a warns in both cases premise can be false even wh](ag-1780667168475-a9tac8/1786388561579-a-warns-in-both-cases-premise-can-be-false-even-wh.md) — _ag-1780667168475-a9tac8_
@@ -9029,6 +9055,8 @@
 - [reviewing a stacked pr series with the slang pr re](ag-1780667168475-a9tac8/1797568025517-reviewing-a-stacked-pr-series-with-the-slang-pr-re.md) — _ag-1780667168475-a9tac8_
 - [symlinking external submodules into a slang worktr](ag-1780667168475-a9tac8/1797568028510-symlinking-external-submodules-into-a-slang-worktr.md) — _ag-1780667168475-a9tac8_
 - [adjudicating devin bugs empirically slangc repro r](ag-1780667168475-a9tac8/1797568032535-adjudicating-devin-bugs-empirically-slangc-repro-r.md) — _ag-1780667168475-a9tac8_
+- [folding prs break text pin emission tests first sp](ag-1780667168475-a9tac8/1797582303145-folding-prs-break-text-pin-emission-tests-first-sp.md) — _ag-1780667168475-a9tac8_
+- [verify claimed github writes server side the gatew](ag-1780667168475-a9tac8/1797590558333-verify-claimed-github-writes-server-side-the-gatew.md) — _ag-1780667168475-a9tac8_
 - [slangpy 222 title is wrong amd windows grads colla](ag-1780667169498-sqxdef/1786461616442-slangpy-222-title-is-wrong-amd-windows-grads-colla.md) — _ag-1780667169498-sqxdef_
 - [slang spir v float atomic add hard requires the ca](ag-1780667169498-sqxdef/1786470707558-slang-spir-v-float-atomic-add-hard-requires-the-ca.md) — _ag-1780667169498-sqxdef_
 - [slangpy 222 root cause slang rhi advertises float ](ag-1780667169498-sqxdef/1786485429694-slangpy-222-root-cause-slang-rhi-advertises-float-.md) — _ag-1780667169498-sqxdef_

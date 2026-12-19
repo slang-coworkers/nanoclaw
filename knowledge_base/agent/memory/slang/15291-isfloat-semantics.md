@@ -1,7 +1,7 @@
 ---
 type: chain
-title: "slang #15291: __isFloat() true for half/double — semantics-change ask parked for maintainer direction"
-description: Triage record for shader-slang/slang issue 15291 (__isFloat broad fold vs float-only name); repro carried by reporter's PR #15293; parked on the A-vs-C design decision
+title: "slang #15291: __isFloat() true for half/double — TERMINAL 12-18"
+description: "TERMINAL 2026-12-18: maintainer PR #15297 (float-only __isFloat + new __isFloatingPoint/__isDouble) MERGED 03:16:40Z and closed the issue; PR #15293 remains OPEN with the double-fma miscompile still tracked under #15289. Postmortem rules recorded: spell out the rename+alias route concretely before framing a semantics change by audit cost, and verify every demonstrated repro into a still-tracked chain before archiving a multi-facet issue closed by a one-facet PR."
 tags: [slang, triage, parked, maintainer-direction, peephole, meta-slang]
 ---
 
@@ -38,3 +38,22 @@ thread `gh-issue-shader-slang/slang-15291`.
   caller-side precise gates; no conflicting direction.
 
 [triage memo](triage-memos/triage-15291.md)
+
+## TERMINAL — 2026-12-18
+
+**Postmortem processed by slang-triager; Main live-verified.** Maintainer PR **#15297**
+("Make __isFloat true only for float; add __isFloatingPoint and __isDouble") MERGED
+2026-12-18T03:16:40Z and closed issue #15291 as completed. PR **#15293 remains OPEN** — the
+double-fma miscompile is still unfixed on master, still tracked under the #15289 chain. The triager
+cancelled the `i15291-recheck` task and relayed a collision flag to the #15289 session
+(`sess-1797545374411-xgumuv`): #15297 and #15293 overlap on all 9 files, both adding `__isDouble`,
+so #15293 needs a rebase and its `__isDouble` portion likely collapses. Chain state
+`memory/issues/15291.md` is terminal.
+
+**Postmortem rules (recorded in Core Memory + `memory/lessons/rename-alias-route.md`):**
+1. Spell out the behavior-preserving rename+alias route concretely — old meaning → honest alias,
+   mechanical retarget, code unchanged by construction — before framing a semantics change by audit cost.
+   The triage's Approach-A framing was the one thing it got wrong.
+2. When a multi-facet issue closes via a one-facet PR, verify every demonstrated repro into a
+   still-tracked chain before archiving. Here the fma facet stayed with #15289/#15293 rather than being
+   buried by the semantics fix.

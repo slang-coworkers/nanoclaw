@@ -37,6 +37,12 @@ tags: [slang, perf-regression, lexer, parse, tot-scan, filed-only, 14846]
   ⚠ **TOT-scan dedupe rule:** any nightly red on `parse/parseTranslationUnit` (or the parse family:
   `parse frontEndExecute`, `parse compileInner`) at ~1.1–2.0x with these magnitudes maps to **#15086** —
   do NOT file a duplicate; at most note the new run id on #15086.
+- **12-18 update:** jhelferty-nv asked tangent-vector (comment 7851267281) whether someone else should
+  take the issue — "good candidate to be delegated." Not addressed to the bot, no `fix_requested`;
+  no bot action taken. If a maintainer later delegates to the bot (bot-fix label / `@nv-slang-bot fix`),
+  a triage handoff to slang-fixer starts per the normal fix-request flow. Dedupe guard relayed to the
+  slang-release-regression-check scan group 12-17 (persisted in their memory, lapses when #15086
+  closes or the nightly goes green in this family).
 - **Journaling note:** the TOT-scan filing chain hadn't journaled the canonical thread at webhook time
   (grep races the webhook), so Main journaled the filed-only entry into `supervisor-state.json` directly
   (the #15083 false-positive-tick failure mode).

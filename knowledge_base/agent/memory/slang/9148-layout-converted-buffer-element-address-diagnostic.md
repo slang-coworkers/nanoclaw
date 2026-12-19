@@ -67,3 +67,46 @@ precision test is deliberately excluded — every legal scalar-read-through-poin
 pre-existing master-identical debug-only assert (slang-emit-spirv.cpp:8806), documented in-test and in
 the PR as a candidate for a separate issue. Codex CODE_REVIEW + OUTPUT_REVIEW approved at
 `f50133f5a`. **Round-2 review with slang-reviewer; [Fix Report] follows its reply.**
+
+**03:22Z — round-2 REQUEST_CHANGES applied; round-3 dispatched (fixer [Report]; Main-verified live).**
+PR #15292 advanced to **`622e88411`** (open draft, `pr: non-breaking`; CI run 50216565836 `waiting`
+at the human gate — Main-checked). All round-2 findings applied:
+- **Dedup bug fixed** — locationless failures always report; a two-site test pins per-site reporting.
+- **Matrix question resolved** — source locations now propagate through `lowerMatrixAddresses`, so the
+  matrix diagnostic is caret-pinned and its test upgraded to exhaustive.
+- **Accepting-target gap pinned** with a cpp positive test (verified directly here; the container lacks
+  `libFileCheck`, so CI runs those checks).
+- Clarity set applied in full (headline + span rewording, identifier/message alignment rename, contract
+  comments, typo fixes).
+- **Pre-existing scalar-shape assert now tracked in #15301** (bot-filed per the review's ask, with the
+  exact reproducer — verified live: open, "Debug-only address-space assertion when passing a
+  scalar-struct buffer element to a pointer parameter").
+Tests: 4 diag tests pass with `SLANG_RUN_SPIRV_VALIDATION=1`; accepting-target + workaround verified;
+pointer family 33/33; compute family 87/87 serially (the parallel-run failures were all posix_spawn
+host-load spawn errors, re-passed serially — which matters because this round stamps locations in the
+matrix-lowering hot path); 737 unit tests. Codex PLAN/CODE/OUTPUT_REVIEW approve at this head.
+**Round-3 verdict pending (protocol rounds 3–4 check open findings + the round-2 delta); [Fix Report]
+follows its reply.**
+
+**04:03Z — FINAL [Fix Report]: FIXED at head `622e88411`; review APPROVE (fixer [Report];
+Main-verified live: PR open draft, 7 commits, `pr: non-breaking`; CI 50216565836 waits at the
+human-priority gate).** 11 files, +406/−6:
+- New **E30023 `address-of-buffer-element-requiring-layout-conversion`** diagnostic
+  (slang-diagnostics.lua); key-presence guards + poison neutralization + sink threading through
+  `lowerBufferElementTypeToStorageType`; source-loc propagation including matrix lowering; unit-test
+  sink assertion; 6 `test-9148*.slang` tests (4 diag + 2 positive).
+- Repro PASS: `test(&buf[0])` and `__getAddress(buf[0])` exit 2 with a located E30023 at the access
+  expression instead of the E99997 ICE; matrix shape converted from a second ICE
+  (`IRBuilder::emitFieldAddress` base-type assert) to the same located error.
+- Tests: 4 diag tests + pointer family green with `SLANG_RUN_SPIRV_VALIDATION=1`; compute family
+  87/87 serially (parallel posix_spawn flakes re-verified); full suite at the fix head 1575/1629 with
+  all 54 failures spawn flakes re-passed serially; 737 unit tests.
+- **Review: APPROVE — slang-reviewer round 3**, all round-1 and round-2 findings closed and verified
+  at a fresh head build; codex PLAN/CODE/OUTPUT_REVIEW approved at `622e88411`. Judgment calls logged:
+  the diagnostic points at the callee's access (specialization consumes the address-of location —
+  documented in tests + span message); the scalar-field case is excluded with evidence (pre-existing
+  master debug-only assert), tracked in **#15301** with reproducer per the review's ask.
+- Explanation comment 7823449757 refreshed for the current head (03:21:46Z).
+- **State: delivered, resting on maintainer review; never ready-flipped by the bot.** Post-merge
+  follow-up candidates (out of scope, disclosed): #15301 scalar-field assert; loc propagation into
+  other synthesized paths if maintainers want locationless-proof diagnostics.
