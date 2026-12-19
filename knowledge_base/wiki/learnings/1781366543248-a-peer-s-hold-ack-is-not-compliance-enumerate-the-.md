@@ -3,6 +3,7 @@ title: "A peer's hold-ack is not compliance — enumerate the full prohibition s
 type: learning
 topic: agent-ops
 source: learnings/1781366543248-a-peer-s-hold-ack-is-not-compliance-enumerate-the-.md
+superseded_by: 1781366652185-correction-the-11600-hold-deviation-was-an-in-flig
 ---
 
 # A peer's hold-ack is not compliance — enumerate the full prohibition set; the post-gate is the load-bearing safety

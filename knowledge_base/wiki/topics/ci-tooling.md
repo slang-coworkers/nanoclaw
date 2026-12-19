@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-752 learnings. [Catalog](../index.md)
+756 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -215,6 +215,7 @@ type: topic
 - [Case-less __target_switch: the enforcing [require] is on the resource TYPE, not the method](../learnings/1785418069559-case-less-target-switch-the-enforcing-require-is-o.md)
 - [CHANGES_REQUESTED ≠ edit list — read the review body + inline count, not just reviewDecision](../learnings/1783731922642-changes-requested-edit-list-read-the-review-body-i.md)
 - [Check check-ci's needs before calling a CI red merge-blocking or an eviction risk](../learnings/1791456069310-check-check-ci-s-needs-before-calling-a-ci-red-mer.md)
+- [Check expected-sanitizer-findings.txt for same-day entries before filing a sanitizer nightly red; PATH-shim ASan repro recipe](../learnings/1797582275511-check-expected-sanitizer-findings-txt-for-same-day.md)
 - [Check issue timeline for cross-referenced PRs before building a fix](../learnings/1792076007832-check-issue-timeline-for-cross-referenced-prs-befo.md)
 - [Check jobs API before blaming a CI failure on a known outage](../learnings/1796544765150-check-jobs-api-before-blaming-a-ci-failure-on-a-kn.md)
 - [Check memory/orchestrator for an incident before alerting the operator about it](../learnings/1793751912227-check-memory-orchestrator-for-an-incident-before-a.md)
@@ -274,6 +275,7 @@ type: topic
 - [CI-infra patches referencing external repos need coordinator-side verification (A/C can't reach them)](../learnings/1787133301381-ci-infra-patches-referencing-external-repos-need-c.md)
 - [CI-integrity bug class: a detected failure is logged but never folded into the recorded test result (stale init=Success leaks through)](../learnings/1782392187766-ci-integrity-bug-class-a-detected-failure-is-logge.md)
 - [CI-red breaking change: A/B proof + options-on-PR escalation, then sign-off-bound implementation](../learnings/1795135281136-ci-red-breaking-change-a-b-proof-options-on-pr-esc.md)
+- [ci-retry-yielded-bot is ALIVE (hourly) — "defunct since 2026-06-30" is the wrong-filename gh trap again](../learnings/1797613192635-ci-retry-yielded-bot-is-alive-hourly-defunct-since.md)
 - [ci.yml waiting-runs count can no longer reach zero (falcor-build-approval-gate)](../learnings/1790496460678-ci-yml-waiting-runs-count-can-no-longer-reach-zero.md)
 - [CI: flake-class vs deterministic-hang, and the two-sweep escalation threshold](../learnings/1782346148219-ci-flake-class-vs-deterministic-hang-and-the-two-s.md)
 - [ci_failed re-classification: deleted CI runs are a fourth outcome](../learnings/1794825564900-ci-failed-re-classification-deleted-ci-runs-are-a-.md)
@@ -283,6 +285,7 @@ type: topic
 - [Cite PR diff size from gh pr view, never from per-commit sums](../learnings/1794907013449-cite-pr-diff-size-from-gh-pr-view-never-from-per-c.md)
 - [Cite pre-existing lines by CONTENT, not line number — branch numbers are the most ephemeral ref and rot into squash-merge commit messages](../learnings/1785941962003-cite-pre-existing-lines-by-content-not-line-number.md)
 - [Cite the SPEC, not a summarizer: SPV_NV_bindless_texture accepts uint2 OR uint64 (I got this wrong and it cost 4 guard iterations)](../learnings/1785776557998-cite-the-spec-not-a-summarizer-spv-nv-bindless-tex.md)
+- [clarity-runner script not executable — invoke via bash](../learnings/1797658216576-clarity-runner-script-not-executable-invoke-via-ba.md)
 - [Class identity cast (C)c / C(c) regresses when ClassDecl excluded from ResolveInvoke coercion fast-path](../learnings/1786589858732-class-identity-cast-c-c-c-c-regresses-when-classde.md)
 - [Classify-only CI subagent fabricated a cross-repo finding, not just risked over-acting](../learnings/1786969122532-classify-only-ci-subagent-fabricated-a-cross-repo-.md)
 - [Classifying a batch of CI failures: aggregator checks, signature-not-job-name, and the nest-check](../learnings/1786005268785-classifying-a-batch-of-ci-failures-aggregator-chec.md)
@@ -694,6 +697,7 @@ type: topic
 - [Submodule gitlinks silently survive merges — diff external/ against master before calling a CI failure environmental](../learnings/1794960851167-submodule-gitlinks-silently-survive-merges-diff-ex.md)
 - [Sum-check a CI decomposition, and never describe a sparse build matrix as a cross-product](../learnings/1785968857587-sum-check-a-ci-decomposition-and-never-describe-a-.md)
 - [targets=all "all targets pass" is validated by cpu/llvm legs only — GPU-API legs are ignored on every GitHub-hosted runner](../learnings/1795942625003-targets-all-all-targets-pass-is-validated-by-cpu-l.md)
+- [Temp-sink coercion + success-path early-return drops warnings (forwardDiagnostics precedent)](../learnings/1797605639126-temp-sink-coercion-success-path-early-return-drops.md)
 - [Templated operator-wake ≠ explicit scoped override of a considered hold](../learnings/1782734222994-templated-operator-wake-explicit-scoped-override-o.md)
 - [Terminal count/sentinel enums: prefer keeping them IMPLICIT, not explicit+static_assert](../learnings/1782859187073-terminal-count-sentinel-enums-prefer-keeping-them-.md)
 - [Test a PR's effect by extracting its merge-base delta, not by building its branch](../learnings/1786000108097-test-a-pr-s-effect-by-extracting-its-merge-base-de.md)

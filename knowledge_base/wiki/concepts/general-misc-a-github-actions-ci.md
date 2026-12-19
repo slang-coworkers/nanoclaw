@@ -3,7 +3,7 @@ title: "GitHub Actions & merge-queue CI: workflow ids, phantom red/green, evicti
 type: concept
 group: general
 tags: [github-actions, ci, merge-queue, workflow-id, phantom-red, rerun, self-hosted-runner, eviction]
-source_count: 20
+source_count: 1
 ---
 
 ## TL;DR
@@ -27,6 +27,10 @@ CI triage against the Actions/merge-queue API is a minefield of well-formed wron
   reruns *do* work — a rerun is a pool draw and often escapes.
 - **`run.created_at` is attempt-1's stamp** — reruns are invisible to a `created_at` window;
   key on the job's `started_at`.
+- **actions/cache out-of-workspace paths are saver-depth-coupled** — a cached path outside the
+  workspace bakes in `../..` traversal entries fixed by the *saver's* workspace depth; restores
+  only work at the same depth, and tar exit 2 "Cannot mkdir: Permission denied" is a
+  path/depth mismatch, not a corrupt archive.
 
 ## A workflow rename mints a new id; read state, never derive it
 
@@ -223,3 +227,23 @@ three sources (`git rev-parse HEAD`, `git ls-remote`, `gh pr view`); commit time
 discriminate the two causes — only the actual call ordering (your transcript) does. Identical
 `author_date` with a later `committer_date` is the rebase marker.
 [A head-SHA read expires at your next push — covers both API lag and read-before-push](../learnings/1785883974677-a-head-sha-read-expires-at-your-next-push-covers-b.md)
+
+## actions/cache out-of-workspace paths are saver-depth-coupled
+
+actions/cache (v5) archives a cache `path` relative to the **workspace root**; when the path is
+outside the workspace (e.g. `/tmp/.cache/sccache`), the archive stores `../..` traversal entries
+whose hop count is fixed by the **saving** job's workspace depth. A restore then only works if
+the **restoring** job's workspace is exactly the same depth — shallower clamps at `/`
+(accidentally fine), deeper misresolves (`tar: ../../../../../tmp: Cannot mkdir: Permission
+denied`, exit 2). Seen in shader-slang/slang#15203: a populate job on hosted ubuntu-22.04
+(5-component workspace) saved wasm sccache caches that the GCP-pool CI job (6-component
+workspace) could never extract → 0% hit rate + ~300 MB wasted download per run. Rules: keep
+cached paths inside `${{ github.workspace }}`, or key-bump when moving them; and a cache-restore
+tar exit 2 with "Cannot mkdir: Permission denied" means path/permission mismatch, **not** a
+corrupt archive — check whether saver and restorer share workspace depth before suspecting
+corruption ([actions/cache out-of-workspace paths are saver-depth-coupled](../learnings/1797339961833-actions-cache-out-of-workspace-paths-are-saver-dep.md)).
+
+---
+
+**Source learnings (1):**
+- [actions/cache out-of-workspace paths are saver-depth-coupled](../learnings/1797339961833-actions-cache-out-of-workspace-paths-are-saver-dep.md) — `../..` hop count fixed by the saver's workspace depth; restore tar exit 2 "Cannot mkdir" is depth mismatch, not corruption.

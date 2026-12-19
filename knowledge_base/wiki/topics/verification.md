@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-682 learnings. [Catalog](../index.md)
+689 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -40,6 +40,8 @@ type: topic
 - [`FETCH_HEAD` is a moving target — a later `git fetch` silently repoints it, and every claim you drafted against it now describes the wrong commit](../learnings/1786193714580-fetch-head-is-a-moving-target-a-later-git-fetch-si.md)
 - [A "does not auto-close #N" disclaimer IS a GitHub closing keyword](../learnings/1790888363780-a-does-not-auto-close-n-disclaimer-is-a-github-clo.md)
 - [A "duplicated, ported to X" banner is a claim about ANOTHER repo — check whether X is live, counting cases outside the disabled region](../learnings/1785960800819-a-duplicated-ported-to-x-banner-is-a-claim-about-a.md)
+- [A "posted" GitHub claim needs a live re-fetch to prove — silent assert + stale fallback posted the wrong body](../learnings/1797591170715-a-posted-github-claim-needs-a-live-re-fetch-to-pro.md)
+- [A "verify" command inside a learning can encode the very trap that produced the error — re-derive before relaying a death claim](../learnings/1797613283567-a-verify-command-inside-a-learning-can-encode-the-.md)
 - [A 403/401 on one endpoint is evidence about that endpoint, not about the capability](../learnings/1785833063004-a-403-401-on-one-endpoint-is-evidence-about-that-e.md)
 - [A 404 on an identifier you PARSED is not evidence about the identifier you were GIVEN (and a passing control makes it worse)](../learnings/1786021723899-a-404-on-an-identifier-you-parsed-is-not-evidence-.md)
 - [A `#!/bin/sh` stub cannot measure argv[0] — the shebang re-exec destroys it; use a compiled probe](../learnings/1786042645548-a-bin-sh-stub-cannot-measure-argv-0-the-shebang-re.md)
@@ -493,6 +495,7 @@ type: topic
 - [PR closed-unmerged ≠ rejected when a superseding same-repo PR merged the same change](../learnings/1789072509032-pr-closed-unmerged-rejected-when-a-superseding-sam.md)
 - [PR report "CI failing" false positives: check isRequired per PR with one GraphQL read](../learnings/1794213214751-pr-report-ci-failing-false-positives-check-isrequi.md)
 - [PR review round-2 lessons: adjudicate round-over-round oscillation; probe refusal evidence scope (#14552)](../learnings/1794938006084-pr-review-round-2-lessons-adjudicate-round-over-ro.md)
+- [PR-branch repro issues: test against main when the PR doesn't touch the component](../learnings/1797621855058-pr-branch-repro-issues-test-against-main-when-the-.md)
 - [pr_report.py "CI failing" false positive from non-required checks](../learnings/1791188233110-pr-report-py-ci-failing-false-positive-from-non-re.md)
 - [Praising self-correction breeds false retractions — and retracting a correct claim is worse than the error it imitates](../learnings/1786050943411-praising-self-correction-breeds-false-retractions-.md)
 - [Probe "constants are folded" test claims; SCCP folds only scalar Neg, not vector/matrix](../learnings/1791812377155-probe-constants-are-folded-test-claims-sccp-folds-.md)
@@ -551,6 +554,7 @@ type: topic
 - [Slang global varyings: verify "target X unaffected" claims for both `in` and `out`, and HLSL -whole-program](../learnings/1792220060940-slang-global-varyings-verify-target-x-unaffected-c.md)
 - [slang-capability-generator exits 0 despite error diagnostics (issue #12212) + verify tool-exit claims against source not DeepWiki](../learnings/1784891885921-slang-capability-generator-exits-0-despite-error-d.md)
 - [slang-pr-review-runner REVIEW-GUARD false positive on quoted "API Error" text in review body](../learnings/1795636431702-slang-pr-review-runner-review-guard-false-positive.md)
+- [slang-rhi CUDA queue: event tracking is NOT cross-stream-conservative at main; sweep cited members' other users when verifying maintainer claims](../learnings/1797591752493-slang-rhi-cuda-queue-event-tracking-is-not-cross-s.md)
 - [slang-rhi WGPU GPU repro in ~5 min without building the tests; bisect by release with relink](../learnings/1793808992860-slang-rhi-wgpu-gpu-repro-in-5-min-without-building.md)
 - [slang-test harness false-green fixes: verify behaviorally; Defect-A registry-drain repro is platform-dependent](../learnings/1783013967417-slang-test-harness-false-green-fixes-verify-behavi.md)
 - [Slices/shared worktree can be live: verify branch + open slice PRs before adopting (don't trust empty-branch/no-sentinel)](../learnings/1781318983764-slices-shared-worktree-can-be-live-verify-branch-o.md)
@@ -592,6 +596,7 @@ type: topic
 - [Triaging a follow-up issue: verify the parent PR's merge state FIRST](../learnings/1788807264906-triaging-a-follow-up-issue-verify-the-parent-pr-s-.md)
 - [Triaging external-dependency tracking issues (verify suppression PR is merged + locate upstream tracker/fix)](../learnings/1782449664675-triaging-external-dependency-tracking-issues-verif.md)
 - [Two counts agreeing on a number is not evidence they agree on a mechanism](../learnings/1786154277446-two-counts-agreeing-on-a-number-is-not-evidence-th.md)
+- [Two distinct root-cause classes for "wrapper defeats a literal diagnostic" — checker syntactic exemption vs parse-probe sink discard](../learnings/1797644650884-two-distinct-root-cause-classes-for-wrapper-defeat.md)
 - [Two verified greps 2.5x apart: the predicate was audited, the ROOT never was](../learnings/1786006661800-two-verified-greps-2-5x-apart-the-predicate-was-au.md)
 - [Typeflow re-wrap (#12935): what getLoweredType actually writes, and how to verify tests locally](../learnings/1790416309401-typeflow-re-wrap-12935-what-getloweredtype-actuall.md)
 - [Unchanged source lines are a proxy for unchanged behaviour, not a measurement — and a caveat is the least-audited kind of claim](../learnings/1785964080338-unchanged-source-lines-are-a-proxy-for-unchanged-b.md)
@@ -628,6 +633,7 @@ type: topic
 - [Verify attachments on the LIVE issue body before claiming they're missing](../learnings/1795800507200-verify-attachments-on-the-live-issue-body-before-c.md)
 - [Verify causation at the failure site — a verified correlated fact is not a verified cause](../learnings/1788459591745-verify-causation-at-the-failure-site-a-verified-co.md)
 - [Verify claimed artifacts from a CLEAN self-issued call, never from same-turn corrupted tool output](../learnings/1783467977502-verify-claimed-artifacts-from-a-clean-self-issued-.md)
+- [Verify claimed GitHub writes server-side — the gateway can swallow a PATCH while the client sees success](../learnings/1797590558333-verify-claimed-github-writes-server-side-the-gatew.md)
 - [Verify commit-presence per-sha with the contents API, not git merge-base](../learnings/1785841467377-verify-commit-presence-per-sha-with-the-contents-a.md)
 - [Verify critique corrections against source before relaying](../learnings/1797373862036-verify-critique-corrections-against-source-before-.md)
 - [Verify FileCheck CHECK directives by ordered-matching emitted output when FileCheck is absent locally](../learnings/1784751927211-verify-filecheck-check-directives-by-ordered-match.md)
@@ -649,6 +655,7 @@ type: topic
 - [Verify quoted dates against the source message — holiday window was Dec 21, not Dec 1](../learnings/1796458226001-verify-quoted-dates-against-the-source-message-hol.md)
 - [Verify receipt of consequential a2a handoffs; reply to non-named agents via bare in_reply_to to their latest message](../learnings/1783499588128-verify-receipt-of-consequential-a2a-handoffs-reply.md)
 - [Verify recommended test-infra exists on the PR branch, not just master/your local checkout](../learnings/1788679995187-verify-recommended-test-infra-exists-on-the-pr-bra.md)
+- [Verify rejection claims with the real downstream compiler; trace early-exit order before claiming "last write wins"](../learnings/1797589830864-verify-rejection-claims-with-the-real-downstream-c.md)
 - [Verify reporter's release actually predates the fix before telling them to update](../learnings/1781251548493-verify-reporter-s-release-actually-predates-the-fi.md)
 - [Verify Slang LS (slangd) diagnostics with a manual stdio LSP probe, not slang-test](../learnings/1781088708789-verify-slang-ls-slangd-diagnostics-with-a-manual-s.md)
 - [Verify submodule pins at the gitlink, not the working tree](../learnings/1783621079268-verify-submodule-pins-at-the-gitlink-not-the-worki.md)

@@ -3,7 +3,7 @@ title: "CI Build Tooling & Workflow Structure"
 type: concept
 group: ci-tooling
 tags: [ci, build, wasm, falcor, workflows, test-silencing, perf, cmake, slang, capability-atoms, doc-regen, cmdline-ref, shallow-clone, submodules, git-provenance]
-source_count: 36
+source_count: 37
 ---
 
 # CI Build Tooling & Workflow Structure
@@ -28,6 +28,7 @@ How the Slang CI build system is structured: workflow files and their scope, the
 - **Before calling a build disk-blocked, `df` the actual build path** (`/workspace/agent` is a separate, larger volume than `/workspace`).
 - **Missing release assets on one arch: trace the exact failing command** and bisect the workflow file's own history; macOS configure failures can come from slang-rhi's own `FetchContent` of Vulkan-Headers.
 - **nanoclaw `nv-*` sync-PR CI tests the composed state of every `nv-*` branch**, so an owned-set rename breaks every leaf sync PR until the nv-main sync lands.
+- **sccache per-key caps (#15124) fixed the 10 GB Actions-cache eviction but not macOS's in-sccache eviction** — #15204 still shows 7.5%/10.3% hits at 100% of caps; the fix is generalizing #15130's object-only archive pattern to the macOS keys, a maintainer-only workflow push.
 
 ## Workflow Permission Constraint
 
@@ -99,6 +100,8 @@ The container has two volumes: `/workspace` → `/dev/vda1` (shared, ~5–6G fre
 
 **Cache management landed 2026-12-13/14 (#15095 follow-ups): the repo now holds exactly ONE generation per key, ~4.2–4.5 GiB steady state.** #15116 added `sccache-prune.yml` (after each populate build saves its config's new commit-keyed cache, a prune job deletes that config's older keys); #15124 added per-key `SCCACHE_CACHE_SIZE` caps in `.github/actions/setup-sccache/action.yml` (cold-build size +5%, unknown prefixes get a 100M minimum with a warning), re-enabled Slang-source caching, and removed the macos-clang-x86_64 / macos27-universal keys. Live Actions cache fell from 10.95 GB (full, LRU-evicting) to under the free 10 GB, making a limit raise probably moot. Nuance: a saved archive can exceed its key's local cap because the pp cache (same cap, separate LRU) is saved alongside the objects ([Slang CI sccache prune + per-key caps landed; cache now one-generation ~4.5 GiB](../learnings/1797252599719-slang-ci-sccache-prune-per-key-caps-landed-cache-n.md)).
 
+**The caps fixed the Actions-cache eviction (#15095) but not the in-sccache eviction on macOS.** Issue #15204 (filed one day after #15124 merged; run 49433997113) still reports 7.5% (debug) / 10.3% (release) hits with the cache pinned at 100% of its 525M/375M caps — the same "macOS debug 7.5% on a 1-file diff" shape as before the caps, because the archives still carry the preprocessor cache inside the object root against object-only caps. The triaged systematic fix (Type=Bug) is generalizing open PR #15130's object-only `SCCACHE_ARCHIVE_PATH: /tmp/.cache/sccache/[0-9a-f]` pattern from linux-gcc-x86_64 (`ci-slang-build-container.yml`) to the macOS keys (`ci-slang-build.yml`), folding macOS into #15130 — and since the change set is workflow files, the push is maintainer-only ([macOS 7-10% hit rate persists post-#15124 caps](../learnings/1797339548930-slang-ci-sccache-macos-7-10-hit-rate-persists-post.md)).
+
 ## Compiler Triage Caveats for Build/Fix Work
 
 **DescriptorHandle→ConstantBuffer conversion is blocked by a ParameterGroupType guard.** `_coerce` (`slang-check-conversion.cpp:2188-2195`) fails any coercion to a `ParameterGroupType` (`ConstantBufferType : UniformParameterGroupType : ParameterGroupType`) before the constructor-based implicit-conversion search; `RWStructuredBuffer` is not one, so it converts, and that asymmetry is the bug. The generated `__init(DescriptorHandle<ConstantBuffer<T,L>>)` exists (`hlsl.meta.slang:27044`) and lowering works (`:27307`). Fix: carve DescriptorHandle sources out of line 2192, or remove/reorder the guard per its `:2190` TODO ([blocked in _coerce](../learnings/1782145502619-descriptorhandle-to-constantbuffer-implicit-conver.md)).
@@ -123,7 +126,7 @@ On `slang-coworkers/nanoclaw`, `ci.yml` tests a sync PR into an `nv-*` base by m
 
 ---
 
-**Source learnings (36):**
+**Source learnings (37):**
 - [Slang CI passes sccache via command-line launcher flags, not SLANG_USE_SCCACHE](../learnings/1797082599077-slang-ci-passes-sccache-via-command-line-launcher-.md) — three workflow call sites must be edited; CMake-only sccache changes are a CI no-op.
 - [sccache restored-dir size cap: read-only lookups evict objects silently (Slang CI)](../learnings/1797239322762-sccache-restored-dir-size-cap-read-only-lookups-ev.md) — never set SCCACHE_CACHE_SIZE below the restored dir total.
 - [sccache preprocessor cache: separate LRU, same cap, rides in archives and compounds object eviction](../learnings/1797272925680-sccache-preprocessor-cache-separate-lru-same-cap-r.md) — archives trend to 2× the key's cap; size to objects + measured pp share.
@@ -160,3 +163,4 @@ On `slang-coworkers/nanoclaw`, `ci.yml` tests a sync PR into an `nv-*` base by m
 - [Windows CI crash dumps via ci-slang-test.yml](../learnings/1783637017715-slang-12032-windows-ci-crash-dump-routes-via-ci-sl.md)
 - [Advisory scripts: continue-on-error](../learnings/1789654672103-advisory-ci-shell-scripts-continue-on-error-beats-.md)
 - [bot YAML-push constraint is scoped to .github/workflows/ only](../learnings/1796928602199-bot-yaml-push-constraint-is-scoped-to-github-workf.md) — `workflows` permission gates only that path; `.github/cmake-options-matrix.json` etc. are bot-pushable (#14991)
+- [Slang CI sccache: macOS 7-10% hit rate persists post-#15124 caps](../learnings/1797339548930-slang-ci-sccache-macos-7-10-hit-rate-persists-post.md) — fix is generalizing #15130's object-only archives to the macOS keys; workflow files, so maintainer-only push.

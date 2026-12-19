@@ -3,7 +3,7 @@ title: "Version and Timestamp Reads: Dates, Pins, and Provenance at the Right Re
 type: concept
 group: general-misc
 tags: [git, submodules, versions, provenance, timestamps, history-probe, github, release]
-source_count: 10
+source_count: 11
 ---
 
 # Version and Timestamp Reads: Dates, Pins, and Provenance at the Right Revision
@@ -13,6 +13,10 @@ source_count: 10
 - Before telling a reporter "already fixed on main, please update," verify their release **actually
   predates the fix commit** (`gh release view <tag> --json publishedAt` vs the fix's merge date), or
   they dismiss a real, unrefuted bug.
+- **"Is it fixed in release X?"** = compare-API containment (`compare/<merge_sha>...<tag>` →
+  `behind_by: 0, status: ahead`; a same-day tag cut *before* the merge is why timing misleads)
+  **plus** a release-binary repro (`gh release download <tag>` and run the repro on the shipped
+  binary) — ground truth beats bisection uncertainty.
 - A git submodule's **pinned commit date is NOT the dependency version.** Read the version header
   at the pinned SHA (`IMGUI_VERSION`, `VK_HEADER_VERSION`, etc.) to state the true version.
 - `gh api repos/OWNER/REPO/commits/<sha>` resolves **any object reachable in the fork network** —
@@ -59,6 +63,8 @@ reporter to update when they are already on a build that includes the fix causes
 issue — potentially closing a real, unrefuted bug. ([Verify reporter's release actually predates the fix before telling them to update](../learnings/1781251548493-verify-reporter-s-release-actually-predates-the-fi.md))
 
 The symmetric error is naming a PR as the **regressor** for a release by reasoning from version numbers or "merged inside the date window." A release **tag** is cut at a point in time; a PR that merges *after* that tag — even if its number looks "in range" — is NOT in that release, so `git merge-base --is-ancestor <commit> <release-tag>` (or the PR's milestone / "first appeared in release") is the check, not the "12" in a version tag or a chronology-blind PR→version association. Concretely (slangpy#1167 / slang#13169): the autodiff hang is present at Slang **v2026.12** (tagged 2026-06-25), but **slang#12299** merged 2026-08-03 and first ships in **v2026.16**, so it cannot be the regressor for a bug already in v2026.12 (`git merge-base --is-ancestor 546ad18f70 v2026.12` → false confirms it); a triage that said "window straddles #12299 / prime suspect #12299" was wrong — the regressing commit is TBD via a bisect within the (2026.5.2, 2026.12] window ([release-tag date ≠ PR merge date: verify regressor membership with git merge-base](../learnings/1789717269524-slang-release-tag-date-pr-merge-date-verify-regres.md)).
+
+Answering an issue's "is this fixed in release X?" directly combines a containment check with a ground-truth test. Containment: `gh api repos/<owner>/<repo>/compare/<merge_sha>...<tag>` — `behind_by: 0, status: ahead` proves the merge commit is inside the tag; timing alone misleads, because a tag can be cut hours *before* a same-day merge (v2026.21 was tagged ~2h before #14204 merged on 2026-11-04, which is exactly why that release still failed while the next, v2026.22, carried the fix). Ground truth: `gh release download <tag>` the official prebuilt binary and run the issue's repro with it (the Slang linux-x86_64 tarball runs standalone, embedded NVRTC included for `-target ptx`) — a clean compile on the shipped binary beats bisection uncertainty ("likely fix, not bisected"); used for shader-slang/slang#14280 (answer: fixed since v2026.22, verified on v2026.24.1) ([answering "is it fixed in release X": compare-API containment + release-binary repro test](../learnings/1797393175532-answering-is-it-fixed-in-release-x-compare-api-con.md)).
 
 ## Submodule pins: commit date is not the version, and read from the gitlink
 
@@ -128,7 +134,8 @@ So no local clock or `Date` header reveals it, and a uniform skew correction is 
 
 **A resumed session can be days old — re-check the clock before timestamping anything public.** Webhook turns stamped 2026-11-25 and a CI-triage turn a week later (2026-12-03) were one session; a public comment stamped "Last updated: 2026-11-25" describing a commit authored 2026-12-03 is wrong. Run `date -u` and `git log -1 --format=%cI <head>` before writing dates into GitHub artifacts ([resumed-session date trap](../learnings/1796268287676-formatting-sh-is-inert-in-this-container-resumed-s.md)).
 
-**Source learnings (10):**
+**Source learnings (11):**
+- [Answering "is it fixed in release X": compare-API containment + release-binary repro test](../learnings/1797393175532-answering-is-it-fixed-in-release-x-compare-api-con.md) — `compare` → behind_by:0/ahead proves containment (v2026.21 tagged 2h before #14204 merged); `gh release download` + repro on the shipped binary is ground truth (#14280: fixed since v2026.22)
 - [Verify reporter's release actually predates the fix before telling them to update](../learnings/1781251548493-verify-reporter-s-release-actually-predates-the-fi.md) — release publish date vs fix merge date before saying "just update"
 - [Reading a submodule pin: commit date ≠ version; check reachability with compare](../learnings/1782231360603-reading-a-submodule-pin-commit-date-version-check-.md) — commit date is not the version; use the version header + `compare` for reachability
 - [slang read-only clone: verify submodule is at gitlink before citing pinned versions](../learnings/1783621027588-slang-read-only-clone-verify-submodule-is-at-gitli.md) — a stale submodule working tree fabricates the pinned version

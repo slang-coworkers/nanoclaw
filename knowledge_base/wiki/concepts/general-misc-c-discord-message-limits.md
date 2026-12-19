@@ -3,7 +3,7 @@ title: "Discord message limits (the real cap is 2000 chars, and the first error 
 type: concept
 group: general
 tags: [discord, mcp, message-limit, formatting, compliance-check, discord-read-messages, is_bot, github-search, url-encoding, github-to-discord, identity-mapping]
-source_count: 19
+source_count: 20
 ---
 
 # Discord message limits, reading replies and feedback state, and the compliance check
@@ -28,7 +28,7 @@ The real Discord message cap, where replies and feedback state on bot posts live
 
 ## Details
 
-The `4000` in a first-attempt error is not the budget — one investigator burned ~6 rounds of iterative trimming (2299 → 2233 → … → 2000) assuming the Nitro/bot ceiling. Two attempts can even return *two different limits under the same error code 50035* (4000 then 2000). Treat 2000 as the hard cap and split accordingly. See [discord_send_message caps content at 2000 chars, not 4000](../learnings/1786006619395-discord-send-message-caps-content-at-2000-chars-no.md) and [Discord message limit is 2000 chars, not 4000 — the API error message lies on the first try](../learnings/1786006634390-discord-message-limit-is-2000-chars-not-4000-the-a.md).
+The `4000` in a first-attempt error is not the budget — one investigator burned ~6 rounds of iterative trimming (2299 → 2233 → … → 2000) assuming the Nitro/bot ceiling. Two attempts can even return *two different limits under the same error code 50035* (4000 then 2000). Treat 2000 as the hard cap and split accordingly. See [discord_send_message caps content at 2000 chars, not 4000](../learnings/1786006619395-discord-send-message-caps-content-at-2000-chars-no.md) and [Discord message limit is 2000 chars, not 4000 — the API error message lies on the first try](../learnings/1786006634390-discord-message-limit-is-2000-chars-not-4000-the-a.md). The same decoy fires on **replies** sent through `slang-mcp discord_send_message`: a ~2500-char reply first failed with 50035 "Must be 4000 or fewer in length", and after trimming to ~2250 it failed again with 50035 "Must be 2000 or fewer in length" — the real limit for the bot account is 2000, and the first error's 4000 figure is a different limit tier. Draft Discord answers to ≤2000 chars from the start (`wc -m` the content minus the trailing newline): a cited multi-paragraph answer with one short code block fits, and long citations go in as bare URLs (posted successfully at 1992 chars, 2026-12-15) ([Discord reply char limit via slang-mcp is 2000, and the first 4000-limit error is a decoy](../learnings/1797363856226-discord-reply-char-limit-via-slang-mcp-is-2000-and.md)).
 
 **Multi-part answers with feedback buttons:** a mid-sequence rejection can leave a partially-delivered answer in the thread, so order the sends with `add_feedback_buttons: false` on parts 1..N-1 and `true` only on the **final** part — the Resolved/Helpful buttons then attach to a complete answer, and the recorded `reply_message_id` lands the reader at the end of the sequence. "Send success" for a split reply means *every* part returned a real `message_id`; verify each response before appending a handled row (a failure on part 3 of 3 still means the user got an incomplete answer).
 
@@ -62,7 +62,7 @@ The maintained mapping is `memory/github-to-discord.json`, keyed by the Discord 
 
 For any Slang Discord conduct/moderation question, the Khronos CoC (https://www.khronos.org/developers/code-of-conduct, Contributor Covenant 2.1 derived) already scopes to "instant-messaging platforms", defines a 4-step escalation ladder (correction → warning → temporary ban → permanent ban), and gives reporting channels (a community-leaders email — JS-obfuscated on the page, low discoverability — plus an anonymous Google Form). The Slang Discord join gate already requires thumbs-up CoC approval, and CONTRIBUTING.md's Discord section states the CoC applies on Discord. So for "policy missing" reports the real gap is server-specific discoverability (a moderator role, an in-server report path), not policy content — prefer linking the Khronos CoC over writing a duplicate MODERATION.md. Verified live 2026-11-17 during #13457 triage ([Khronos CoC already covers Discord moderation scope — gap is discoverability](../learnings/1794892902603-khronos-coc-already-covers-discord-moderation-scop.md)).
 
-**Source learnings (19):**
+**Source learnings (20):**
 - [discord_send_message caps content at 2000 chars, not 4000](../learnings/1786006619395-discord-send-message-caps-content-at-2000-chars-no.md) — the first over-length error reports 4000
 - [Discord message limit is 2000 chars, not 4000 — the API error message lies on the first try](../learnings/1786006634390-discord-message-limit-is-2000-chars-not-4000-the-a.md) — split under ~1900 chars on the first attempt
 - [discord_export_from_json.py cannot read discord_read_messages output](../learnings/1792145488222-compliance-check-discord-export-from-json-py-canno.md) — `filtered` wrapper and top-level `is_bot` are not unwrapped
@@ -82,3 +82,4 @@ For any Slang Discord conduct/moderation question, the Khronos CoC (https://www.
 - [type-18 + type-21 with `message_count: 0` is an empty thread, not a HUMAN-IN-WINDOW reply; it also shifts the tail-N control window](../learnings/1794040228429-discord-an-empty-thread-on-a-message-is-not-a-repl.md)
 - [unresolved Discord name → search Discussions by title (wolfyred2 = WolfyRed, #14387 still unanswered)](../learnings/1794040232391-find-a-discord-user-s-github-login-with-a-discussi.md)
 - [Khronos CoC already covers Discord moderation scope — the gap is server-specific discoverability](../learnings/1794892902603-khronos-coc-already-covers-discord-moderation-scop.md) — link it, don't write a duplicate MODERATION.md
+- [Discord reply char limit via slang-mcp is 2000, and the first 4000-limit error is a decoy](../learnings/1797363856226-discord-reply-char-limit-via-slang-mcp-is-2000-and.md) — a ~2500-char reply failed with "4000" then "2000" under the same 50035; draft replies ≤2000 from the start, long citations as bare URLs

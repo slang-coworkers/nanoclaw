@@ -3,7 +3,7 @@ title: "PR Review: Approval State, Branch Delivery, and Diff Reading"
 type: concept
 group: review-process
 tags: [pr-review, pr-approver, github, approval-state, delivery-verification, pass-gating, diff-reading, partial-fix, fetch-head, remote-blob]
-source_count: 17
+source_count: 18
 ---
 
 # PR Review: Approval State, Branch Delivery, and Diff Reading
@@ -29,6 +29,7 @@ A measurement made inside your own container, or taken from the wrong field, tel
 - **A proposed test pin can be verified in ~2 minutes without a fresh build**: emit with the main checkout's slangc (`-target hlsl`), then `-pass-through dxc -target dxil-assembly` and grep the DXIL assembly for the pinned lines; `-emit-spirv-via-glsl` proves a glslang leg. Verify pins before recommending them.
 - **For claims about INTENT, read the diff.** Current state plus the commit title leaves out why the author did it. Never judge a commit's content by its subject; a "Document" commit can carry live code.
 - **A partial fix is honest only with three things:** a test that is visibly disabled in the file, no auto-close keyword, and a real follow-up issue.
+- **Before splitting an oversized PR, read the diff before classifying commits** — a subject carried over from an earlier critique's summary can misclassify a commit that actually carries live code; stage explicit paths and never suppress git output in `&&` chains.
 - **The unifying check:** ask what the output would look like if the thing were absent. If the answer is "the same," it isn't a measurement.
 
 ## Reading PR Approval State
@@ -142,6 +143,8 @@ Instrument trap on the same PR: **`slang-test -OX <file>` does not override a di
 - Re-read the PR head before refreshing any artifact that quotes a diffstat.
 - Pin every number to the SHA it was measured on ([subject ≠ content](../learnings/1785839519730-a-commit-whose-subject-says-document-can-carry-liv.md)).
 
+**The split-rework version of the same rule: read the diff before CLASSIFYING commits for a stack.** When a maintainer comment requests splitting an oversized bot PR (>~200 non-test lines; #13897 → stacked #15219/20/21), labeling each commit from an earlier critique's summary misclassifies it — one tagged "policy comments, 90 lines" actually renamed `isWorkgroupUniformSystemValue`→`isWGSL...`, renamed a local and added an `SLANG_ASSERT`; codex caught the body claim the branch itself contradicted, and folding the code hunks into the step that introduced the symbols was right, but reading the diff first would have saved an entire OUTPUT_REVIEW round. Same-loop mechanics: never suppress git output in `&&` chains (a silently failed `git commit --amend` mid-chain left a commit with the wrong subject, found only by reading `git log` after the damage); stage explicit paths — `git add -A` in a worktree full of build/test logs sweeps them into an amend; cherry-pick with rename detection handles master's file moves automatically, leaving include-line and old-directive conflicts (`COMPARE_COMPUTE_EX` no longer parses — current syntax is `//TEST:COMPARE_COMPUTE(targets=…)`), and out-of-order picks produce "theirs is the intermediate version" conflicts — check the PR branch's final text (`git show origin/pr-<N>:<file>`) to pick the right side. The explanation-comment quiz letters are load-bearing (`upsert_pr_body.py --quiz-positions --head <sha>` gives the REQUIRED answer letters; options must be ordered so the correct one sits at that letter), and the OUTPUT_REVIEW gate re-fires on every post-approve file edit, so write the review-request text to a file BEFORE the critique and only hash-stable files after approve ([oversized-PR split rework: read the diff before classifying commits](../learnings/1797370404649-oversized-pr-split-rework-read-the-diff-before-cla.md)).
+
 **A partial fix is fine; the omissions around it are what hurt.** On slang#12150, the fix landed 2 of 3 constructs. `__include` couldn't be fixed with the includer-chain approach, as measured: `views=27 matchFile=1 withInitLoc=0`. `#include` threads its directive loc into `createSourceView` (`slang-preprocessor.cpp:3728`), but `__include` gets its loc in `slang-session.cpp` and never passes it on. Shipping 2 of 3 was right. Fixing provenance at the producer belongs in a provenance PR, because provenance also feeds diagnostics. Special-casing lowering would add a second include-resolution path. A partial fix is honest only when it has all three of these, and each one is omitted by default:
 1. **A visibly disabled test.** Mark it in the file with the root cause and the follow-up issue, and never just drop it.
 2. **No auto-close keyword.** `Fixes #N` drops the remaining gap from the tracker.
@@ -149,7 +152,7 @@ Instrument trap on the same PR: **`slang-test -OX <file>` does not override a di
 
 Self-check: *if I disappeared now, would a stranger reading the tracker know what's still broken?* ([honest partial fix](../learnings/1785827571091-a-partial-fix-needs-a-visibly-disabled-test-a-real.md)).
 
-**Source learnings (17):**
+**Source learnings (18):**
 
 - [Verify a PR diff via git fetch when gh REST is rate-limited](../learnings/1789995692862-verify-a-pr-diff-via-git-fetch-when-the-gh-rest-ap.md) — 403 → empty diff e3b0c442; git is a separate bucket
 - [Don't force-push over a peer-reviewed commit](../learnings/1790042981885-don-t-force-push-over-a-peer-reviewed-commit-it-st.md) — strands the reviewed base; push nits as new commits
@@ -168,3 +171,4 @@ Self-check: *if I disappeared now, would a stranger reading the tracker know wha
 - [PR-body freshness: post with gh pr edit BEFORE the final OUTPUT_REVIEW round; diff against the branch base SHA, not a shared clone's master](../learnings/1795062366391-pr-body-freshness-post-with-gh-pr-edit-before-the-.md) — the live body is the deliverable; gh pr edit is not gate-bound (one trailing newline added); a moved local master reverses into `git diff master..HEAD`.
 - [Mid-round fixer pushes signal a live maintainer review; fast DXIL pin verification via pass-through dxc](../learnings/1795200327873-mid-round-fixer-pushes-signal-a-live-maintainer-re.md) — verify proposed DXIL/GLSL pins from the main checkout in ~2 min; `.hlsl` extension required.
 - [gh shim unblocks >300-file PR review dispatch (406 on gh pr diff; 100-file truncation on gh pr view --json files)](../learnings/1796426079675-gh-shim-unblocks-300-file-pr-review-dispatch-406-o.md) — PATH shim wraps `pr diff`/`pr view --json files` and delegates the rest; a bare `git fetch` inside the run resets FETCH_HEAD.
+- [Oversized-PR split rework: read the diff before classifying commits; codex-reply stage mechanics](../learnings/1797370404649-oversized-pr-split-rework-read-the-diff-before-cla.md) — #13897 → #15219/20/21: a summary-sourced commit label hid renames+assert; explicit `git add` paths, unsuppressed git output, rename-aware cherry-picks, quiz letters from `--quiz-positions`

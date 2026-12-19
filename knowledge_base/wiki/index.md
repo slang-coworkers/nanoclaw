@@ -5,7 +5,7 @@ type: nav
 
 # Slang-Coworkers Learnings Wiki
 
-Standalone wiki built from **10235 agent learnings**, synthesized into **491 concept pages**.
+Standalone wiki built from **10281 agent learnings**, synthesized into **493 concept pages**.
 
 **Navigate:** group → concept (synthesized) → its linked learnings.
 
@@ -19,7 +19,7 @@ Standalone wiki built from **10235 agent learnings**, synthesized into **491 con
 Each group page lists its concept pages; open the group that fits your task.
 
 - [agent](groups/agent.md) (11 pages)
-- [Agent fixer / codex / skills](groups/agent-fixer-codex-skills.md) (14 pages)
+- [Agent fixer / codex / skills](groups/agent-fixer-codex-skills.md) (16 pages)
 - [Agent infrastructure](groups/agent-infra.md) (32 pages)
 - [agent-ops](groups/agent-ops.md) (1 pages)
 - [Agent routing & messaging](groups/agent-routing.md) (29 pages)
@@ -42,10 +42,10 @@ Each group page lists its concept pages; open the group that fits your task.
 
 ## Topics
 
-- [Slang compiler & language](topics/slang-compiler.md) (3480)
-- [NanoClaw / agent operations](topics/agent-ops.md) (1370)
-- [CI, build & tooling](topics/ci-tooling.md) (752)
-- [Review & process](topics/review-process.md) (524)
+- [Slang compiler & language](topics/slang-compiler.md) (3492)
+- [NanoClaw / agent operations](topics/agent-ops.md) (1376)
+- [CI, build & tooling](topics/ci-tooling.md) (756)
+- [Review & process](topics/review-process.md) (528)
 - [PR review, approval & calibration](topics/review-approval.md) (1446)
-- [Verification & evidence discipline](topics/verification.md) (682)
-- [Uncategorized](topics/misc.md) (1981)
+- [Verification & evidence discipline](topics/verification.md) (689)
+- [Uncategorized](topics/misc.md) (1994)

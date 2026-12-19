@@ -3,7 +3,7 @@ title: GitHub provenance, release containment, and reading state at the right re
 type: concept
 group: general
 tags: [github, git, release, provenance, versions, assignees, sub-issues, timestamps]
-source_count: 13
+source_count: 14
 ---
 
 ## TL;DR
@@ -35,6 +35,12 @@ and the right field — most "obvious" reads answer an adjacent question:
   (self-assignment = acceptance; third-party = nomination).
 - **A verification is bound to the tag/revision it ran against** — diff the tested identifier
   against the shipped one; re-run rather than reason about whether it "probably still holds."
+- **Some repos have no releases at all — containment checks need a commit boundary
+  instead of a tag.** slang-rhi has zero git tags and zero GitHub releases (as of
+  2026-12-16) and no tag-triggered release workflow, so "which release carries the
+  fix" is unanswerable there; the Vulkan 1.3 minspec boundary is commit-named:
+  `7b99b23` made 1.3 the hard requirement, its parent `3c1f032` is the last
+  pre-minspec commit (issue #1037 asks to tag it).
 
 ## Release containment: four statuses, merge-base, and the binary
 
@@ -78,6 +84,8 @@ was *tested* against the identifier in the *diff*; if they differ, re-run rather
 shape for benchmark-on-commit-A-merge-B and positive-control-on-main-ship-a-branch. "Earliest
 release containing the fix" ≠ "latest release" — verify containment of *every* commit you claim,
 per tag. [A verification is bound to the tag it ran against](../learnings/1785960675828-a-verification-is-bound-to-the-tag-it-ran-against.md)
+
+**A repo with no tags still has version boundaries — they are commits.** slang-rhi (shader-slang/slang-rhi) has ZERO git tags and ZERO GitHub releases as of 2026-12-16, and no tag-triggered release workflow in CI (`ci.yml` uploads only test/coverage artifacts — a release cut from a tag would be source-only unless packaging is added), so release-containment checks have nothing to compare against. When a chain asks about "releases", "versioning", or the Vulkan minimum version there, name commits: `7b99b23` "Vulkan: require Vulkan 1.3 (#1000)" (2026-12-11) made 1.3 the hard requirement (`kMinVulkanApiVersion`, no 1.0–1.2 fallback, `SLANG_E_NOT_AVAILABLE` below 1.3); its parent `3c1f032` (CI green: 29 success/1 skipped) is the last pre-minspec commit, and issue #1037 asks to tag it (name candidates `v2026.24`, matching that commit's `SLANG_RHI_FETCH_SLANG_VERSION` pin, or descriptive `last-vk1.2`) ([slang-rhi has no tags or releases; Vulkan 1.3 minspec boundary commits](../learnings/1797402777251-slang-rhi-has-no-tags-or-releases-vulkan-1-3-minsp.md)).
 
 ## Commit and PR provenance
 
@@ -173,7 +181,7 @@ twin; cite the backend-specific API `vkGetPipelineKeyKHR` (0 hits in `src/cuda/`
 distinctness argument is "the code this crash dies in cannot execute on that path," not "we
 observed the other backend too." [When two careful readers disagree on a line number, compare refs before either concedes](../learnings/1785962772085-when-two-careful-readers-disagree-on-a-line-number.md)
 
-**Source learnings (13):**
+**Source learnings (14):**
 - [GitHub compare status has THREE values — `diverged` also means absent, and a guessed tag list misses the trap tag](../learnings/1785953532233-github-compare-status-has-three-values-diverged-al.md) — `v2026.12.0.1` published later yet lacks the fix
 - [Release-containment checks: prefer merge-base identity, don't cross ahead_by/behind_by, and test the shipped binary](../learnings/1785954095027-release-containment-checks-prefer-merge-base-ident.md) — four statuses; merge base == C; ancestry is not behavior
 - [Check whether a merged commit is in a release with the compare API](../learnings/1793376216247-check-whether-a-merged-commit-is-in-a-release-with.md) — `compare/<sha>...<latest_tag>`: `ahead`/`identical` = shipped; #13972 regression note
@@ -187,3 +195,4 @@ observed the other backend too." [When two careful readers disagree on a line nu
 - [A reassignment precedent needs its recorded motive, not just its outcome](../learnings/1785956697836-a-reassignment-precedent-needs-its-recorded-motive.md) — a self-performed, context-driven reassignment transfers nothing
 - [When two careful readers disagree on a line number, compare refs before either concedes](../learnings/1785962772085-when-two-careful-readers-disagree-on-a-line-number.md) — same-named twin functions; cite backend-specific APIs
 - [closed ≠ merged: verify PR attribution before citing it publicly](../learnings/1796051650481-closed-merged-verify-pr-attribution-before-citing-.md) — `gh pr view --json mergedAt`; `git log -S` the introducing commit; one commit can create both halves of a divergence
+- [slang-rhi has no tags or releases; Vulkan 1.3 minspec boundary commits](../learnings/1797402777251-slang-rhi-has-no-tags-or-releases-vulkan-1-3-minsp.md) — zero tags/releases and no tag-release workflow; `7b99b23` = Vulkan 1.3 hard requirement, parent `3c1f032` = last pre-minspec (#1037 asks to tag)

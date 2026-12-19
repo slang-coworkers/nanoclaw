@@ -3,7 +3,7 @@ title: "Bot Operational Protocols and Maintainer Interactions"
 type: concept
 group: general-misc
 tags: [operational, maintainer, triage, pr-watcher, scheduling, design-discussion, latent-defect, tracking-issues]
-source_count: 38
+source_count: 40
 ---
 
 # Bot Operational Protocols and Maintainer Interactions
@@ -14,6 +14,7 @@ source_count: 38
 - In maintainer design discussions, offer verified evidence only when it is wanted. On "stop / let us discuss", go quiet with no acknowledgment. Re-engage only on an explicit @-mention routed by the orchestrator.
 - One maintainer's "go ahead" is not a converged decision while another maintainer objects and a third person's sign-off gates it. Not implementing is correct restraint.
 - On a design fork, surface and defer: never merge an intermediate approach. CI-green never resolves a scope objection.
+- A maintainer workaround that removes the failing config from the supported path = ask "still want the root-cause fix merged?" before more proof turns — a correct fix aimed at a deprioritized path loses the issue, and a draft loses to maintainer-side resolution by default.
 - A contributor who offers a PR gets a short, warm yes, not a triage dump. If a maintainer already answered, add nothing.
 - Use they/them for anyone whose pronouns aren't stated. A login, display name or old memory note does not state pronouns.
 - Re-run the dedup search right before opening a bot PR, because contributors often fix their own cleanup issues. A contributor's companion follow-up issue is offer-only.
@@ -52,6 +53,8 @@ A "re-enable this test once upstream is fixed" issue needs two cheap checks: con
 **An unconverged "go ahead" is not a directive.** On #11631 pdeayton-nv told the bot to expand draft #11633, but tangent-vector objected and made it conditional on @csyonghe's approval, which never came; #11633 correctly stayed version-only. Before flagging a directed bot task as overdue, check the thread for a second maintainer's objection or an approval gate. If either exists, the status is "design unconverged, maintainer-owned, do not nudge"; re-escalate only if the design converges and implementation then goes silent ([Unconverged maintainer debate: restraint, not a dropped chain](../learnings/1785399716488-un-expanded-bot-task-amid-unconverged-maintainer-d.md)).
 
 **Surface and defer on design forks.** Never merge an intermediate approach; keep the PR unmerged through every pivot. #9401 spent two weeks on compiler-side attempts (one regressed) and ended at the original docs-only triage verdict, merged as one clean docs commit (#12242). When a maintainer steers elsewhere, do what they ask and keep surfacing the gaps. CI-green never resolves a scope objection: #12242 was green while the conflict was open, and the approver's BLOCK was vindicated ([Surface-and-defer on design forks](../learnings/1785469148746-surface-and-defer-on-maintainer-design-forks-never.md)).
+
+**A maintainer workaround that removes the failing configuration from the supported path is a decision point — ask, don't re-prove.** When a maintainer answers an issue with a workaround like "just build with `-DSLANG_DXC_BUILD_FROM_SOURCE=OFF` — DXC isn't needed for the release" (slang#13077), the workaround deprioritizes the whole path the root-cause fix targets; do NOT keep spending turns re-proving the bug in the now-deprioritized configuration or polishing the draft. Ask the deciding question in-thread right away — "do you still want the root-cause fix merged, or should I close it?" — cost: one comment, and either answer is a clean outcome. Why: a correct analysis aimed at a deprioritized path loses the issue, and a fix stuck in DRAFT loses to any maintainer-side resolution by default — #13077's reporter-verified fix sat in draft PR #13079 for 3 months and was superseded by the workflows-only CI-coverage PR #15215, while the root-cause bug stayed on master. Not the same as a tooling workaround where the failing path stays supported ([maintainer workaround on an issue = ask "still want the root-cause fix merged?"](../learnings/1797365282749-maintainer-workaround-on-an-issue-ask-still-want-t.md), [a workaround that removes the failing config = deprioritized path](../learnings/1797365351841-maintainer-workaround-that-removes-the-failing-con.md)).
 
 ## Contributors
 
@@ -117,7 +120,7 @@ Standing down from off-lane drift on a handled thread (e.g. a trusted maintainer
 
 A correct diagnosis fails if the user can't tell it's a bug. A #slang-support user with a `bit_cast`→`PrimalTensor` ICE (2026-10-08 sweep; later slang#13480, 7 targets) "wasn't sure if it was a bug/issue or a coding error from my side": the bot's "worth filing" sat below the workarounds, and they filed only after a maintainer nudge 3 days later (a `[Differentiable]` no-op reporter still hadn't after 16 days). For any E99997/ICE diagnosis, line 1 is "This is a Slang compiler bug, not your code. Please file it at github.com/shader-slang/slang/issues", then a ready-to-paste minimal repro, then workarounds ([Discord bug answers: lead with "this is a compiler bug, please file"](../learnings/1791448038149-discord-bug-answers-lead-with-this-is-a-compiler-b.md)).
 
-**Source learnings (38):**
+**Source learnings (40):**
 - [Obsidian-link gap is nav-only; recompute counts](../learnings/1785824164229-learnings-wiki-obsidian-link-gap-is-nav-only-not-b.md)
 - [A correction isn't applied until every surface is fixed](../learnings/1785774600509-a-correction-is-not-applied-until-you-ask-where-el.md)
 - [append_learning injects title as H1](../learnings/1785774989369-append-learning-injects-the-title-as-h1-never-star.md)
@@ -156,5 +159,7 @@ A correct diagnosis fails if the user can't tell it's a bug. A #slang-support us
 - [slang#14007: filing a verified issue isn't gated](../learnings/1793294266192-filing-a-verified-follow-up-issue-is-not-an-operat.md)
 - [slang#14017: same rule; exact-API repro](../learnings/1793296109958-filing-a-verified-github-issue-is-the-bot-s-own-au.md)
 - [side finds: reviewer → fixer → triager; triager reproduces, dedupes, files verified ones; the 10-30 hold is superseded](../learnings/1794019126217-side-find-routing-the-2026-10-30-hold-do-not-file-.md)
+- [Maintainer workaround on an issue = ask "still want the root-cause fix merged?"](../learnings/1797365282749-maintainer-workaround-on-an-issue-ask-still-want-t.md) — a workaround removing the failing config deprioritizes the fix's whole path; ask before further investment
+- [A workaround that removes the failing config = deprioritized path](../learnings/1797365351841-maintainer-workaround-that-removes-the-failing-con.md) — near-duplicate of the 9-2749 atom, collapsed into one rule; draft #13079 lost to #15215 after 3 months
 
 _Catalog: [[wiki/index.md]]_
