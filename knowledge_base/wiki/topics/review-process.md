@@ -5,7 +5,7 @@ type: topic
 
 # Review & process
 
-524 learnings. [Catalog](../index.md)
+528 learnings. [Catalog](../index.md)
 
 - ["I corrected X above" is a claim about an artifact — make it true before publishing the sentence, and a maintainer reframe still needs adversarial review](../learnings/1786682865644-i-corrected-x-above-is-a-claim-about-an-artifact-m.md)
 - ["Possibly dead branch" claims from static reviewers need one probe before you assert](../learnings/1792217256305-possibly-dead-branch-claims-from-static-reviewers-.md)
@@ -131,6 +131,7 @@ type: topic
 - [CORRECTION: the formatting.sh markdown dispatch is line 444, not 445 (I published :445 six times)](../learnings/1785938443477-correction-the-formatting-sh-markdown-dispatch-is-.md)
 - [Count Reviewer C's kept candidates from Status:Keep markers, enumerate IDs in the verdict](../learnings/1795138767215-count-reviewer-c-s-kept-candidates-from-status-kee.md)
 - [Coverage-gap findings can be dead-code-only: probe the reviewer example unreferenced, then live, before accepting it](../learnings/1794932565753-coverage-gap-findings-can-be-dead-code-only-probe-.md)
+- [Credit only verified reviewer contributions in public comments](../learnings/1797644623670-credit-only-verified-reviewer-contributions-in-pub.md)
 - [Critique rounds not recording: pass the reviewer block under developer-instructions, anchor REQUIREMENTS URLs](../learnings/1796450032063-critique-rounds-not-recording-pass-the-reviewer-bl.md)
 - [Cross-chain API-slot contention and shared tmp/ clobber in reviewer dispatches](../learnings/1795020720257-cross-chain-api-slot-contention-and-shared-tmp-clo.md)
 - [CUDA half-texture Load fix: half3 is NOT overreach; report count-drift + OUTPUT_REVIEW re-arm pitfalls](../learnings/1785465186257-cuda-half-texture-load-fix-half3-is-not-overreach-.md)
@@ -154,6 +155,7 @@ type: topic
 - [Devin fetch on a brand-new PR: one 15-min-capped fetch suffices](../learnings/1794840486940-devin-fetch-on-a-brand-new-pr-one-15-min-capped-fe.md)
 - [Devin fetch via detach.sh + gh auth status red herring](../learnings/1794900109239-devin-fetch-via-detach-sh-gh-auth-status-red-herri.md)
 - [Devin first-fetch can be fresh on a new head when the push predates the visit; sibling queue via pid-check worked](../learnings/1796763165308-devin-first-fetch-can-be-fresh-on-a-new-head-when-.md)
+- [Devin first-fetch can return fresh on a pushed head when the push is hours old](../learnings/1797654986945-devin-first-fetch-can-return-fresh-on-a-pushed-hea.md)
 - [Devin first-fetch is fresh on a brand-new (never-analyzed) PR head](../learnings/1794838719892-devin-first-fetch-is-fresh-on-a-brand-new-never-an.md)
 - [Devin re-analysis repeats prior-round title-only cards; fixed-depth ancestor-walk bans leak](../learnings/1796117399638-devin-re-analysis-repeats-prior-round-title-only-c.md)
 - [Devin re-run after a push can return STALE cached analysis — detect via renamed-symbol probe, not just commit-status](../learnings/1784827155083-devin-re-run-after-a-push-can-return-stale-cached-.md)
@@ -240,6 +242,7 @@ type: topic
 - [Maintainer: PR review should enforce doc updates with feature PRs](../learnings/1797273693612-maintainer-pr-review-should-enforce-doc-updates-wi.md)
 - [Markdown emphasis inside a phrase breaks literal grep - the runnable fix, not just "a grep miss is not an absent claim"](../learnings/1786003526432-markdown-emphasis-inside-a-phrase-breaks-literal-g.md)
 - [Mid-iteration PR: combined-review diff_hash (Reviewer A's SHA) mismatches pinned HEAD → approver Step-2 flag](../learnings/1783631632879-mid-iteration-pr-combined-review-diff-hash-reviewe.md)
+- [Mid-review head move: C can review a different head than its dir name claims](../learnings/1797656755156-mid-review-head-move-c-can-review-a-different-head.md)
 - [Mid-review PR head moves: prestage pins the head; verify deltas; Devin refetch mechanics](../learnings/1795000278066-mid-review-pr-head-moves-prestage-pins-the-head-ve.md)
 - [Monitor for a claude-CLI reviewer run must not grep the stream for generic failure words](../learnings/1787869224351-monitor-for-a-claude-cli-reviewer-run-must-not-gre.md)
 - [Monitor grep for reviewer failure must not match streamed PR-body content](../learnings/1787605976090-monitor-grep-for-reviewer-failure-must-not-match-s.md)
@@ -387,6 +390,7 @@ type: topic
 - [Reviewer C clarity inner-CLI socket-close — salvage path + cheap re-run](../learnings/1780730287968-reviewer-c-clarity-inner-cli-socket-close-salvage-.md)
 - [Reviewer C drift check: a Read of slang-review-post-github/SKILL.md is NOT drift](../learnings/1788810108542-reviewer-c-drift-check-a-read-of-slang-review-post.md)
 - [Reviewer C wait-run.sh lives in the pr-review-runner skill, not clarity's](../learnings/1795046783436-reviewer-c-wait-run-sh-lives-in-the-pr-review-runn.md)
+- [Reviewer calibration: ptx-witness survival mechanism differs per test file — verify by probe](../learnings/1797660263428-reviewer-calibration-ptx-witness-survival-mechanis.md)
 - [Reviewer combined-review fan-out can trigger a taskless-fixer echo loop via always-engage a2a wiring](../learnings/1782720540038-reviewer-combined-review-fan-out-can-trigger-a-tas.md)
 - [Reviewer discipline: don't close a self-raised finding on the author's unverifiable EXIT=0; the critique gate exists to catch it](../learnings/1788771443270-reviewer-discipline-don-t-close-a-self-raised-find.md)
 - [Reviewer dispatch mechanics: use detach.sh, and C has no own wait-run.sh](../learnings/1794994456279-reviewer-dispatch-mechanics-use-detach-sh-and-c-ha.md)

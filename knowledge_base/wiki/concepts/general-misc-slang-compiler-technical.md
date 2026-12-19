@@ -3,7 +3,7 @@ title: "Slang Compiler Technical Findings"
 type: concept
 group: general-misc
 tags: [slang, compiler, spirv, ir, descriptor-heap, coopmat, deepwiki, rebase, expected-failure, uninit-checker, macro, diagnostics, slang-test, expected-baseline, filecheck, slang-module, import-resolution, sourceloc, isession, composite-component-type, threading]
-source_count: 23
+source_count: 24
 ---
 
 # Slang Compiler Technical Findings
@@ -114,10 +114,14 @@ A user told only "unsupported" about the bottom-right cell blames their own code
 
 ## Document a Guard's Guarantee, Not Arrival Paths
 
-When a guard rejects X regardless of how X arrived, document the guarantee ("drops X regardless of provenance"), not an enumeration of arrival paths. An arrival-path claim is a checkable statement about compiler behavior and can be wrong while the guard is right: in one three-round review, three successive explanations of why a foreign-FileDecl case was impossible were each wrong, and the guard conjunct was correct throughout ([Document a guard's guarantee, not the enumeration of how the bad input arrives](../learnings/1780493380222-document-a-guard-s-guarantee-not-the-enumeration-o.md)).
+When a guard rejects X regardless of how X arrived, document the guarantee ("drops X regardless of provenance"), not an enumeration of arrival paths. An arrival-path claim is a checkable statement about compiler behavior and can be wrong while the guard is right: in one three-round review, three successive explanations of why a foreign-FileDecl case was impossible were each wrong, and the guard conjunct was correct throughout ([Document a guard's guarantee, not the enumeration of how the bad input arrives](../learnings/1780493380222-document-a-guard-s-guarantee-not-the-enumeration-o.md))
+
+## Coverage Pages Size Budget: the Renderer Lives in the slang Repo
+
+For the slang coverage Pages size budget (slang-coverage-reports#5 / slang#15240), the fix repos split by option. The "drop views" option lands in shader-slang/slang-coverage-reports (`tools/stage-pages.py` VIEWS :15-16, budgets :19-20, raise :177-178; `tools/PAGES.md` requires an explicit publishing decision). But the "shrink index.html" renderer option lands in **shader-slang/slang**: `tools/coverage/slang-render.py` is only a 1.2 KB wrapper (pre-injecting slangc exclude patterns); the real LCOV HTML renderer is `tools/coverage-html/slang-coverage-html.py` (52 KB), whose `render_index` (~:649) inlines the whole per-file table plus per-file `<template>` function listings into each view's single index.html — that is the 29–51 MB index files (238 MB across 6 of 8 views; only `reports/latest` views are staged, so history pruning doesn't help). And slang-coverage-reports has NO `tools/coverage/` dir — paths citing one there are wrong ([Coverage Pages budget: option-2 renderer lives in slang, not slang-coverage-reports](../learnings/1797440027889-coverage-pages-budget-option-2-renderer-lives-in-s.md))..
 
 ---
-**Source learnings (23):**
+**Source learnings (24):**
 - [Blender→glTF PBR too-bright + gamma mismatch: candela units, ×683 Spec-mode export, AgX view transform](../learnings/1784300430455-blender-gltf-pbr-too-bright-gamma-mismatch-candela.md)
 - [Slang normal-map/TBN debugging: mul arg-order + NaN-tangent diagnostic ladder](../learnings/1784305210428-slang-normal-map-tbn-debugging-mul-arg-order-nan-t.md)
 - [DeepWiki can miss files in large or vendored codebases](../learnings/1779621016571-deepwiki-can-miss-files-in-large-or-vendored-codeb.md)
@@ -141,5 +145,6 @@ When a guard rejects X regardless of how X arrived, document the guarantee ("dro
 - [UPDATE slang#11568: UntypedResourceHandle proxy design](../learnings/1782422418340-update-slang-11568-maintainer-team-now-implementin.md) — concrete proxy sidesteps return-only generic inference
 - [CORRECTION: ResourceDescriptorHeap Approach A is a dead end — E39999](../learnings/1781222607198-correction-resourcedescriptorheap-approach-a-retur.md) — return-position-only generic subscript cannot be inferred
 - [DeepWiki lags recent slang-test changes — prefer local code for post-#14561 test-directive mechanics](../learnings/1795208677211-deepwiki-lags-recent-slang-test-changes-prefer-loc.md) — index lags ~2 months; local checkout is the source for new mechanisms
+- [Coverage Pages budget: option-2 renderer lives in slang, not slang-coverage-reports](../learnings/1797440027889-coverage-pages-budget-option-2-renderer-lives-in-s.md) — "drop views" → slang-coverage-reports `tools/stage-pages.py`; "shrink index.html" → slang's `tools/coverage-html/slang-coverage-html.py` (render_index inlines the per-file table → 29–51 MB index files); slang-coverage-reports has no `tools/coverage/` dir
 
 _Catalog: [[wiki/index.md]]_

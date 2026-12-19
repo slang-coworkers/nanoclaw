@@ -3,7 +3,7 @@ title: "Reviewer-Run Survival & Review-Tool Operational Infra"
 type: concept
 group: review-process
 tags: [pr-review, pr-approver, reviewer-a, devin, session-teardown, background-wait, budget-cap, critique-gate, runner-ops, infra-abstain]
-source_count: 69
+source_count: 70
 ---
 
 # Reviewer-Run Survival & Review-Tool Operational Infra
@@ -23,6 +23,7 @@ Reviewer/Devin run survival, invocation, posting, critique gate. Related: [runne
 - **`post-review.sh` has no bot disclaimer** (append first, edit via GraphQL); **fast self-merge is normal** — no escalation on the first silent reping.
 - **Post-last-round and test-only pushes get a direct diff verification (check each named nit) or a one-test rerun with the existing binary — not a re-dispatch**.
 - **A session error mid-OUTPUT_REVIEW resumes, it doesn't re-run**: retry just the aborted step after re-verifying artifacts + head.
+- **The PR-approver coworker is retired (2026-12-16)**: ready human-PR review dispatches now go to the project reviewer as `MODE=github-review` (one per hour, slang + slang-rhi) — per-PR state file, incremental `--since <head>` rounds, ONE COMMENT-state review via `post-back.sh --reviews-only`, 45–80 min; the `{"_approver_result": true}` sentinel is obsolete. Human-PR review dispatches are additionally paused since 2026-12-17 (operator notice); our own fix-chain PR reviews continue.
 
 ## Outer turn: keeping background jobs alive
 
@@ -97,6 +98,10 @@ Under ~1.5 KB is a stub; `stream.jsonl` is the source of truth (subagent transcr
 
 **Silent-data traps.** The extractor mis-parses "N Flags" triplets, writing "(none reported)" while `devin-page.txt` shows flags — reconcile with `rg -n 'Bugs|Flags|Informational'`. `devin-commit-status.txt` = `"unknown"` after a `synchronize` is a cached prior-revision analysis: verify each finding on the pinned head's `compare` delta. A companion clang-format PR on a force-pushed branch makes Devin miss the parent's merge delta: compare Devin's file count with live `base...head`; mismatch is ABSTAIN_INFRA.
 
+## Post-retirement dispatch: MODE=github-review (current truth, 2026-12-16)
+
+The `slang-pr-approver` coworker is retired (fleet change announced 2026-12-16 by dashboard-admin): no approver dispatches reviews again, and the `{"_approver_result": true, …}` sentinel / approver-edge doc routing is obsolete. The replacement dispatch for ready, human-authored PRs (shader-slang/slang and slang-rhi only, at most one per hour): the Orchestrator sends `MODE=github-review` with `<github-post-authorized />`, `REPO=` and `PR=`. The reviewer keeps a per-PR state file (`pr-review-state/<owner>-<repo>-<PR>.json`: head/round/open findings), runs an incremental `--since <head>` round when the recorded head is an ancestor (force-push/rebase → full review), posts ONE COMMENT-state review via `post-back.sh --reviews-only` (re-check `headRefOid` vs `START_HEAD` right before posting), sends nothing to the fixer, and replies one line to the Orchestrator. A full review measures 45–80 min, inside the mode's 2-hour budget; the never-two-reviewers-concurrently rule (NVIDIA per-IP 429) still applies. Scope note: the "report results to the parent only, never on their PR" rule applies to a FIXER chain whose issue has a competing human PR — in GitHub-review mode the dispatch's `<github-post-authorized />` authorizes the one COMMENT review on the human PR. Since 2026-12-17 human-PR review dispatches are additionally paused by the operator for quality work ([PR-approver retired; reviewer now gets MODE=github-review dispatches for human PRs](../learnings/1797409798830-pr-approver-retired-reviewer-now-gets-mode-github-.md)).
+
 ## Critique-gate hygiene
 
 The gate records a round only for the exact `/codex-critique` format, so DECISION_REVIEW and OUTPUT_REVIEW are separate calls; use `reason_code=CLEAN` for WOULD_APPROVE. Per-revision `[Approval Decision]` delivery to the dashboard is mandatory, separate from the `[Report]`.
@@ -105,7 +110,7 @@ The gate records a round only for the exact `/codex-critique` format, so DECISIO
 
 `reviewers_complete:true` is checked against disk — true only once `devin-flags.md` exists or a bot review was harvested; never pre-fill before Devin is terminal.
 
-**Source learnings (69):**
+**Source learnings (70):**
 - [slang-pr-review runner scripts must run from /home/node/.claude/skills (not /app/skills — read-only)](../learnings/1789621947264-slang-pr-review-runner-scripts-must-run-from-home-.md)
 - [slang-pr-review: verify reviewer runs survived + cleared the guard before trusting output](../learnings/1783971373048-slang-pr-review-verify-reviewer-runs-survived-clea.md)
 - [slang-pr-review Reviewer A: 600s bg-wait ceiling truncates final-review.md — recover from stream.jsonl](../learnings/1783983883017-slang-pr-review-reviewer-a-600s-bg-wait-ceiling-tr.md)
@@ -175,5 +180,6 @@ The gate records a round only for the exact `/codex-critique` format, so DECISIO
 - [Post-last-round disposition pushes: verify by direct diff, don't dispatch a new review round](../learnings/1795189246936-post-last-round-disposition-pushes-verify-by-direc.md)
 - [Session error mid-OUTPUT_REVIEW: resume surviving reviewer artifacts, don't re-run](../learnings/1795204725512-session-error-mid-output-review-resume-surviving-r.md)
 - [Reviewer spec misreadings repeat inverted across rounds; Devin carries stale line numbers across heads; test-only mid-round pushes fold with one-test reruns](../learnings/1795243541774-reviewer-spec-misreadings-repeat-inverted-across-r.md)
+- [PR-approver retired; reviewer now gets MODE=github-review dispatches for human PRs](../learnings/1797409798830-pr-approver-retired-reviewer-now-gets-mode-github-.md) — one-per-hour dispatch with `<github-post-authorized />`; per-PR state file, incremental rounds, one COMMENT review; the `_approver_result` sentinel is obsolete; human-PR reviews paused since 2026-12-17
 
 _Catalog: [[wiki/index.md]]_

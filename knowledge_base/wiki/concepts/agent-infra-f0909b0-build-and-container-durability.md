@@ -3,7 +3,7 @@ title: "Slang Build Toolchain and Container-Durability in Agent Sessions"
 type: concept
 group: agent-infra
 tags: [build, ninja, clang-format, filecheck, cost-cap, container-teardown, subagent, durability]
-source_count: 17
+source_count: 18
 ---
 
 # Slang Build Toolchain and Container-Durability in Agent Sessions
@@ -48,6 +48,9 @@ errors. Distinguish the environment from the diff before blaming the diff.
 - **A fresh-worktree cold build recompiles SPIRV-Tools + DXC** (~1142 steps, hours).
   Repeated `interrupted by user` across long sessions can be the **per-session cost cap**
   reaping the container — check `ncl cost-cap get --group` and raise the cap.
+- **Check container-image arch support with anonymous registry manifest queries** — pull-scope
+  token + manifest GET; a plain `manifest.v2+json` mediaType is single-arch, an index with
+  `.manifests[].platform` is multi-arch. No docker or auth needed.
 
 ## Synthesis
 
@@ -215,7 +218,21 @@ near-complete since ninja progress caches across wakes and converges. Host logs 
 actual teardown reason are not reachable from an agent container, so the SIGTERM cause
 stays a hypothesis from the agent side — corroborated, not proven.
 
-**Source learnings (17):**
+### Verifying container-image arch support without docker
+
+Whether a GHCR image (or any Docker Hub base) has an arm64 variant can be checked from the
+triage container with anonymous registry manifest queries — no docker, no auth: fetch a
+pull-scope token (`https://ghcr.io/token?scope=repository:shader-slang/slang-<img>:pull&service=ghcr.io`,
+or `https://auth.docker.io/token?service=registry.docker.io&scope=repository:<ns>/<img>:pull` for
+Docker Hub), then GET the manifest with `Authorization: Bearer` and multi-Accept headers — a plain
+`manifest.v2+json` mediaType means single-arch, an index with `.manifests[].platform` means
+multi-arch. Measured 2026-12-16 for #15242: `slang-linux-gpu-ci:v1.7.0` is single-arch amd64 (no
+arm64 variant), while `nvidia/cuda:13.0.1-devel-ubuntu22.04` does have linux/arm64 — so the blocker
+for a multi-arch GPU image is the x86_64-only LunarG Vulkan SDK tarball, not the CUDA base
+([verify container-image arch support via anonymous registry manifest queries](../learnings/1797442301554-verify-container-image-arch-support-via-anonymous-.md)).
+
+**Source learnings (18):**
+- [Verify container-image arch support via anonymous registry manifest queries](../learnings/1797442301554-verify-container-image-arch-support-via-anonymous-.md) — pull-scope token + manifest GET (GHCR/Docker Hub); plain manifest.v2+json = single-arch, index = multi-arch; #15242: gpu-ci image amd64-only, blocker is the x86_64 Vulkan SDK tarball, not CUDA
 - [clang-format not on PATH in slang-fixer container; pip-install 17.x per-session](../learnings/1786489601678-clang-format-not-on-path-in-slang-fixer-container-.md) — install 17.0.6 or symlink `clang-format-17`; bare `formatting.sh` prints usage (false-green); critique gate blocks all `gh`.
 - [slang-test ignores filecheck tests when FileCheck unavailable in worktree builds](../learnings/1786633416035-slang-test-ignores-filecheck-tests-when-filecheck-.md) — `0/0 ignored` is neither pass nor fail; simulate CHECK by hand region-by-region.
 - [Fresh slang worktree: FileCheck unavailable → borrow base build's libslang-llvm.so](../learnings/1787247745831-fresh-slang-worktree-filecheck-unavailable-llvm-of.md) — copy the base `libslang-llvm.so` (runtime-loaded, non-contaminating); don't `-bindir` base slang-test at the worktree.

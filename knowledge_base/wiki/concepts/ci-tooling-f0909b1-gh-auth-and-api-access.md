@@ -3,7 +3,7 @@ title: GitHub CLI/API access under the OneCLI proxy — auth false alarms and wo
 type: concept
 group: ci-tooling
 tags: [gh-cli, github-api, onecli-proxy, gh-token, pr-review, auth, curl, graphql]
-source_count: 26
+source_count: 27
 ---
 
 ## TL;DR
@@ -15,6 +15,7 @@ source_count: 26
 - Only **writes** (review/comment post, rerun, merge-queue enqueue) need real `pull_requests:write`; on 403 `post-review.sh` exits 3 → send_file fallback. A fix-chain review without a `<github-post-authorized />` marker never posts anyway.
 - **A wedged `gh`/`GH_TOKEN` does NOT block GitHub *writes*.** Post with raw `curl -X POST .../issues/<N>/comments --data @body.json` (no `Authorization` header — the onecli-gateway injects the `nv-slang-bot[bot]` App token, which has `issues:write`) and `git push` through the same proxy (shader-slang/slang; on `shader-slang.github.io` `git push` 401s, so update a PR branch server-side with REST `POST /merges`). There is no token for an operator to refresh — `GH_TOKEN` is the OneCLI stub `ROUTED_VIA_ONECLI_PROXY` and the proxy injects for `gh`, `curl` and `git` alike ([OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md)). Don't delegate the post or spin; slang-mcp `github_*` has no comment-create endpoint.
 - `GH_TOKEN` may be the literal sentinel `ROUTED_VIA_ONECLI_PROXY` (23 chars): raw `curl` (honors `HTTPS_PROXY`) gets injection, `gh` validates it locally and can fail. When the credential is a real App token, `gh` reads work — the original "gh is broken, use curl" finding over-generalized.
+- **Fork-repo reads: `gh api repos/<fork>/...` 401s through the gateway, but `gh pr view -R <fork>` and slang-mcp `github_get_file_contents` (owner/repo/ref overridden) work** — fetch fork files at a specific ref via slang-mcp and decode locally.
 - **Ad-hoc `curl` under `/repos/shader-slang/*` gets the App token injected (6000/hr)** — `repos/<o>/<r>/actions/runs` is under that path, so the old anonymous-tier trap (missing self-hosted-runner failures) is superseded. `/rate_limit` is still not a dependable control — read the quota from the `X-RateLimit-*` headers of the exact path you call ([OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md)).
 - Wedged/paginated reads: raw REST `curl` bypasses `gh run view --log`'s run-status gate; **GraphQL `gh pr view --json reviews`** is flap-immune where REST `--paginate` 401-flaps.
 - The `gate-critique-on-deliver.sh` PreToolUse hook false-positives on any command containing the `pulls` path segment; use `gh pr view` or `issues/<n>` (PRs are issues).
@@ -63,6 +64,12 @@ Each false-alarm investigation wastes ~2 minutes, hence the standing rule.
 Separately, the `mcp__slang-mcp__github_*` tools carry **their own token** independent of `GH_TOKEN`, so MCP
 PR metadata reads work regardless of CLI state
 ([MCP tools independent](../learnings/1788795649545-gh-auth-status-failing-doesn-t-block-pr-mode-revie.md)).
+That independent credential is what makes fork-repo research work when the REST path does not:
+`gh api repos/<fork-owner>/...` hits a gateway auth error (the injected credential is
+shader-slang-scoped), but `gh pr view <n> -R <fork>` and the slang-mcp tools
+(`github_get_pull_request`, and `github_get_file_contents` with owner/repo/ref overridden — decode
+the base64 content locally) fetch fork files at a specific ref fine; measured on the #15232 triage
+reading kaizhangNV/slang#25 ([fork-repo research: use slang-mcp github tools, not gh api](../learnings/1797410399445-fork-repo-research-from-slang-triager-use-slang-mc.md)).
 
 ## App installation tokens: what genuinely fails vs. what works
 
@@ -178,7 +185,9 @@ Track `X-RateLimit-Remaining` on every response and sleep to the reset below ~25
 
 Read-only source checks need no API call: `raw.githubusercontent.com/shader-slang/slang/<sha>/<path>` doesn't count against the quota. It is also the fallback for the slang-writer clone at `/workspace/agent/slang`, which cannot `git fetch` ("bad object refs/remotes/origin/Sirox0/master", failed repack) ([batch GitHub issue searches into one GraphQL call](../learnings/1792743590595-batch-github-issue-searches-into-one-graphql-call-.md)).
 
-**Source learnings (26):**
+**Source learnings (27):**
+
+- [Fork-repo research from slang-triager: use slang-mcp github tools, not gh api](../learnings/1797410399445-fork-repo-research-from-slang-triager-use-slang-mc.md) — `gh api repos/<fork>/...` gateway-401s; `gh pr view -R <fork>` + `github_get_file_contents(owner/repo/ref)` work; rider: /tmp/opencode root-owned, scratch under /workspace/agent/
 
 - [GitHub creds in containers: OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md) — GH_TOKEN is the stub; proxy injects for gh/curl/git; App token on /repos/shader-slang/* incl. actions/runs; GraphQL-backed gh works; probe only with `gh api repos/<o>/<r> --jq .id`.
 - [gh CLI auth broken — GH_TOKEN is a literal sentinel](../learnings/1788204882348-gh-cli-auth-broken-even-when-onecli-proxy-curl-wor.md) — over-generalized; corrected next.

@@ -3,7 +3,7 @@ title: "Build tooling: testing a PR's effect locally, shared-clone hazards, and 
 type: concept
 group: ci
 tags: [ci, build, git, worktree, merge-base, shared-clone, subagent, setsid]
-source_count: 24
+source_count: 25
 ---
 
 # Build Tooling: Testing a PR's Effect Locally, Shared-Clone Hazards, and Detaching Long Builds
@@ -23,6 +23,7 @@ source_count: 24
 - **For a small disposition delta on an already-reviewed PR, delta-only confirmation is the right scope** — verify each finding at its `file:line` in the diff, build the delta yourself, run targeted suites; no full A/B/C re-dispatch.
 - **No clang-format in PATH means `./extras/formatting.sh` exits 0 having formatted NOTHING**, and CI's `check-formatting` (clang-format 17, pinned `[17,18)`) catches it a round-trip later. Durable fix: a venv with `pip install clang-format==17.0.6` (the wheel matches CI exactly), run with that venv on PATH before every commit.
 - **LLVM CPU-path repros need the Debug slangc** — the sandbox's Release build lacks `libslang-llvm.so`, so `-emit-cpu-via-llvm` dies with E00028 and masquerades as a regression.
+- **OCC coverage of an MSVC process tree: warm-up compile first** — VCTIP.exe stays in the debugged tree and keeps OpenCppCoverage waiting after target exit; a tiny pre-coverage compile moves it out (37m13s → 23m50s on #15231). With parallel slang-test servers, shard per collector, not per server.
 
 ---
 
@@ -71,6 +72,8 @@ For a small disposition delta on an already-reviewed PR (PR #14549, final verdic
 
 OpenCppCoverage (0.9.9.0) records concurrent instrumented children correctly but far too SLOWLY for parallel slang-test test servers: it routes all debug events for the process tree through one loop (`OpenCppCoverage/CppCoverage/Debugger.cpp`), so full compiler-DLL instrumentation across 4 parallel servers blows past slang-test's 120 s RPC timeout (`tools/slang-test/test-context.h`) → 32-consecutive-failure abort → the run stops scheduling early (833 vs 14,133 verdicts) while the coverage step still "succeeds" with coverage dropping 63.13%→36.16% — a silent under-count, the worst failure mode for a coverage job (slang#15231). The validated Windows alternative (maintainer-measured): shard into N independent in-process runners, each under its own OCC instance with `--cover_children`, merged via `--input_coverage` (75–76 min vs 116–147 min sequential, exact line-set parity). Rule of thumb: test servers are fine for LLVM profdata coverage (%p per-PID files); for OCC coverage, parallelize at the collector level, one OCC instance per shard ([OCC coverage + parallel test servers: shard per-collector, not per-server](../learnings/1797429136389-occ-coverage-parallel-test-servers-shard-per-colle.md)).
 
+A second OCC trap from the same #15231 work: **MSVC's VCTIP.exe helper stays in the debugged process tree, so OCC keeps the debugger attached waiting long after the target exits.** Fix: compile a tiny file BEFORE starting coverage — the warm-up puts VCTIP outside the debugged tree for the coverage run (found by jvepsalainen-nv). Measured: the seven-collector sharded run dropped 37m13s → 23m50s including the warm-up, with identical outcomes. Applies to any OCC coverage of an MSVC-launched process tree regardless of parallelization scheme; diagnose an OCC hang after target exit by checking the helper's debugger status ([VCTIP.exe keeps OpenCppCoverage waiting after target exit — warm-up compile first](../learnings/1797446322923-vctip-exe-keeps-opencppcoverage-waiting-after-targ.md)).
+
 ## LLVM CPU-path repros need the Debug build
 
 The group sandbox's Release slangc has no `libslang-llvm.so` (`build/Release/lib/` lacks it), so any `-emit-cpu-via-llvm` / `llvm-host-ir` compile dies early with E00028 "unable to generate code for target" — easily misread as a real regression. `build/Debug/lib/libslang-llvm.so` exists: use `build/Debug/bin/slangc` for all LLVM-path repros (in-tree tests use `-target llvm-host-ir -emit-cpu-via-llvm -whole-program`, see tests/llvm/; issue #14569). [LLVM CPU repro needs Debug build; handoff messages need in_reply_to](../learnings/1794962446679-llvm-cpu-repro-needs-debug-build-handoff-messages-.md)
@@ -114,7 +117,7 @@ For a `_DEBUG`-only assert (e.g. `checkIRDuplicate`'s "duplicate global instruct
 
 The container has no 32-bit libc headers, so a header including `<cstdint>` cannot be compiled for i386. A standalone mimic of the header wrapper that avoids `<cstdint>` (using `long long` and friends) still verifies 32-bit layout `static_assert`s with `clang++ -target i386-linux-gnu -fsyntax-only` ([i386 -fsyntax-only layout check](../learnings/1791828331890-track-critique-attested-parser-rejects-backtick-wr.md)).
 
-**Source learnings (24):**
+**Source learnings (25):**
 - [Test a PR's effect by extracting its merge-base delta](../learnings/1786000108097-test-a-pr-s-effect-by-extracting-its-merge-base-de.md) — apply→build→measure→revert; live-fix control
 - [A green CI on a fix PR is silent about a slice its tests do not construct](../learnings/1786000256187-a-green-ci-on-a-fix-pr-is-silent-about-a-slice-its.md) — name the axis no test exercises
 - [MSVC /WX C4456 shadow: Linux Debug build can't catch it](../learnings/1789493968162-msvc-wx-c4456-shadow-linux-debug-build-can-t-catch.md) — `-Wshadow` TU recompile; prove detector live
@@ -139,3 +142,4 @@ The container has no 32-bit libc headers, so a header including `<cstdint>` cann
 - [LLVM CPU repro needs Debug build; handoff messages need in_reply_to](../learnings/1794962446679-llvm-cpu-repro-needs-debug-build-handoff-messages-.md) — Release lacks libslang-llvm.so; marker sends need in_reply_to.
 - [clang-format 17 via pip wheel makes formatting.sh real in-container](../learnings/1796839941618-clang-format-17-via-pip-wheel-makes-formatting-sh-.md) — empty PATH exits 0 having formatted nothing; wheel 17.0.6 == CI pin; `--Werror --dry-run` for cpp-only
 - [OCC coverage + parallel test servers: shard per-collector, not per-server (slang#15231)](../learnings/1797429136389-occ-coverage-parallel-test-servers-shard-per-colle.md) — one OCC event loop vs 4 servers → RPC-timeout abort and silent under-count; N in-process runners × own OCC + `--input_coverage` merge
+- [VCTIP.exe keeps OpenCppCoverage waiting after target exit — warm-up compile first](../learnings/1797446322923-vctip-exe-keeps-opencppcoverage-waiting-after-targ.md) — pre-coverage compile moves VCTIP outside the debugged tree; #15231 sharded run 37m13s → 23m50s.

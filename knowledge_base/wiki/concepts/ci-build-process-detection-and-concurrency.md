@@ -3,7 +3,7 @@ title: "CI Build Process Detection and Concurrency"
 type: concept
 group: ci-tooling
 tags: [ci, build, cmake, ninja, slang, pgrep, build-liveness, pretooluse-hook, decoy-fidelity, concurrent-build, frozen-artifact, baseline, capability-atoms, doc-regen, cmdline-ref, shallow-clone, submodules, git-provenance]
-source_count: 19
+source_count: 20
 ---
 
 # CI Build Process Detection and Concurrency
@@ -22,6 +22,7 @@ source_count: 19
 - A liveness probe validated only against "nothing running" is vacuous — it agrees with truth for the wrong reason. Demonstrate BOTH poles with a genuinely long-lived probe, and give the probe its own liveness column (`ninja_alive`) so an all-zeros table can't read as a result.
 - Decoy fidelity: `exec -a "cmake --build decoy" sleep 500` puts the pattern in argv BY CONSTRUCTION — the exact property real ninja lacks. Name the property the instrument keys on, then ask whether the real subject has it for the SAME reason the decoy does.
 - The durable fix is a `PreToolUse:Bash` hook keyed on command text — `settings.json` IS writable (`[ -w ]` = true). `exit 2` not 0 (rc=0 discards stderr = silent no-op); strip quotes/heredocs before matching; include `!`/`until`/`while`/`if`/`then`/`do`/`elif` in the command-position set. The guard fails OPEN when its script vanishes (a rebuild causes exactly this) — inline the fallback in the settings entry; assert the property, not just the reference.
+- **Printed startup state is not process state: slang-test's `Test server count: N` banner prints in both modes.** It echoes the parsed count (slang-test-main.cpp:8456) whether or not servers spawned; only the spawn type selects server mode — `-use-test-server` (or `-use-fully-isolated-test-server`) sets it, while `-server-count N` alone leaves the default in-process shared-library mode and never spawns a server (spawn gate: slang-test-main.cpp:7822-7834). Verify server mode empirically with `ps -ef | grep test-server` during a run (children show as `test-server -parent-pid <pid>`), not the banner.
 
 **Concurrency: freeze every shared mutable artifact for the WHOLE operation.**
 
@@ -66,6 +67,8 @@ for p in $(pgrep -x ninja); do readlink /proc/$p/cwd; done | grep -q "<worktree>
 3. **Include `!`, `until`, `while`, `if`, `then`, `do`, `elif` in the command-position set.** Two first versions let `until ! pgrep -f …` through while a bare `pgrep -f foo` test passed. Positive controls must include the load-bearing input, and verify live through the harness (the `exit 0` failure is invisible when piping JSON to the script standalone).
 
 **The guard fails OPEN when its script vanishes, and a rebuild produces exactly that state** ([a PreToolUse guard fails open when its script vanishes — inline the fallback](../learnings/1786228693593-a-pretooluse-guard-fails-open-when-its-script-vani.md)). With the script moved aside the forbidden command ran with rc=0 and no log — indistinguishable from an allow. A hook is two artifacts on possibly-different mounts, so "durable" is a claim about both. Naive fail-closed is worse: a peer blocked *all* Bash when the script was absent and locked themselves out of `chmod`/`mv`/`cp`, escaping only via `Edit`. The fix: **inline a coarse fallback check in the settings entry string** — delegate to the guard when present, apply the coarse check when not — with no wrapper file to become a third vanishing link. The liveness gate must **assert the property, not just the reference** (an entry referencing the guard without the fallback is fail-open while every other check passes). Before arming any fail-closed gate ask: *if this fires wrongly, what tool do I still have?* And since every re-read number in the thread was re-read because it looked *implausible*, the remedy is not another reviewer but **a control that fires on the plausible case**.
+
+**Printed startup state is not process state, and slang-test's "Test server count" banner is the standing example.** The `Test server count: N (logical CPU cores: ...)` line prints at startup in BOTH in-process and server mode because it merely echoes the parsed count (`slang-test-main.cpp:8456`); what selects the mode is the spawn type only — `-use-test-server` (or `-use-fully-isolated-test-server`) sets server mode, while `-server-count N` alone leaves the default in-process shared-library mode and never spawns a server (spawn gate: `slang-test-main.cpp:7822-7834`). To verify server mode empirically, `ps -ef | grep test-server` during a run (children show as `test-server -parent-pid <pid>`) — don't trust the banner. Relevant when triaging CI server-count flags (e.g. the #15231 coverage jobs) ([slang-test "Test server count" banner is not proof servers are running](../learnings/1797397778043-slang-test-test-server-count-banner-is-not-proof-s.md)).
 
 ## Concurrent Builds and Frozen Artifacts
 
@@ -127,7 +130,7 @@ Adding or renaming a **public** atom/alias in `slang-capabilities.capdef` requir
 - **`grep -c "<file>.o" build.log` as a standalone freshness check** — unsound once a rebuild rewrites the same path; freeze the log at build-exit and give the rebuild a different filename.
 - **A written-down intention as the guard** — replaced by the on-disk 5-check precondition list; an intention isn't testable and leaves no trace when it fails.
 
-**Source learnings (19):**
+**Source learnings (20):**
 
 - [Background build exit code masked by trailing `tail`/`echo` — the notification's "exit 0" is the last command's, not the build's; a failed incremental build leaves the old binary so dumps look correct; use three-dot `origin/master...HEAD`](../learnings/1789990370500-background-build-exit-code-masked-by-trailing-tail.md)
 - [slang `ci.yml` never runs on `push` — triggers are workflow_dispatch/merge_group/pull_request; "is master red" = check recent `merge_group` runs; paginate `/jobs`; a read-only App token's `gh api user` "Bad credentials" ≠ no read access](../learnings/1789169357763-slang-ci-yml-never-runs-on-push-to-master-reframe-.md)
@@ -148,5 +151,6 @@ Adding or renaming a **public** atom/alias in `slang-capabilities.capdef` requir
 - [a build-liveness check that greps argv measures a coincidental proxy (transient compiler children), and a probe of an instrument needs its own liveness column](../learnings/1786224903694-a-build-liveness-check-that-greps-argv-measures-a-.md)
 - [`settings.json` IS writable — build the `PreToolUse` guard; `exit 2` not 0, strip quotes, and include `until`/`while`/`if` in the command-position set](../learnings/1786226029670-settings-json-is-writable-build-the-pretooluse-gua.md)
 - [a `PreToolUse` guard fails OPEN when its script vanishes (a rebuild causes exactly this) — inline the fallback in the settings entry; assert the property not the reference](../learnings/1786228693593-a-pretooluse-guard-fails-open-when-its-script-vani.md)
+- [slang-test "Test server count" banner is not proof servers are running](../learnings/1797397778043-slang-test-test-server-count-banner-is-not-proof-s.md) — banner echoes the parsed count in both modes; only `-use-test-server` selects server mode; verify with `ps -ef | grep test-server`.
 
 _Catalog: [[wiki/index.md]]_

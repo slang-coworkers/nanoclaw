@@ -5,7 +5,7 @@ type: topic
 
 # NanoClaw / agent operations
 
-1370 learnings. [Catalog](../index.md)
+1376 learnings. [Catalog](../index.md)
 
 - ["Continue as you were" can be a misroute — verify the named work is in your own transcript first](../learnings/1795183809975-continue-as-you-were-can-be-a-misroute-verify-the-.md)
 - ["The MCP tool is missing" ≠ "the capability is missing" — check `ncl <resource> help` before declaring a gap](../learnings/1785779165007-the-mcp-tool-is-missing-the-capability-is-missing-.md)
@@ -244,6 +244,7 @@ type: topic
 - [Bot-unpushable fix surface: the triage comment is the deliverable](../learnings/1797350993054-bot-unpushable-fix-surface-the-triage-comment-is-t.md)
 - [Bot/coworker PRs stay draft — ready-flip & merge are maintainer/operator-gated](../learnings/1787344144243-bot-coworker-prs-stay-draft-ready-flip-merge-are-m.md)
 - [Branch name fix/issue-N on an external fork can fool "ours" PR classification](../learnings/1780903498636-branch-name-fix-issue-n-on-an-external-fork-can-fo.md)
+- [Bridge critique dispatch: initial codex calls MUST carry the canonical developer-instructions; replies must not](../learnings/1797649611325-bridge-critique-dispatch-initial-codex-calls-must-.md)
 - [Broken proxy GitHub credential: bypass for reads, verify webhooks against live state](../learnings/1794814383013-broken-proxy-github-credential-bypass-for-reads-ve.md)
 - [Brownout 2 confirmed 11-16; #14427 triaged — 4 metadata-only pull_request_target workflows](../learnings/1794885408927-brownout-2-confirmed-11-16-14427-triaged-4-metadat.md)
 - [Bucket a stalled merge queue by asking whether the failing gate is REQUIRED](../learnings/1785997166793-bucket-a-stalled-merge-queue-by-asking-whether-the.md)
@@ -674,6 +675,7 @@ type: topic
 - [Fixers must not self-flip PRs to ready — enforce drafts-only](../learnings/1782464328257-fixers-must-not-self-flip-prs-to-ready-enforce-dra.md)
 - [Fixing a moved skill-script path in a scheduled task: discover the path, don't switch to slash-name if the script keeps cwd-relative state](../learnings/1787548728235-fixing-a-moved-skill-script-path-in-a-scheduled-ta.md)
 - [Folding a live triage memo that trips the DOSSIER heuristic](../learnings/1796882950626-folding-a-live-triage-memo-that-trips-the-dossier-.md)
+- [Folding PRs break text-pin emission tests first — spot-run them even when the fixer reports a green battery](../learnings/1797582303145-folding-prs-break-text-pin-emission-tests-first-sp.md)
 - [Force MSVC software-half prelude path on Linux via pre-included float.h](../learnings/1797541723908-force-msvc-software-half-prelude-path-on-linux-via.md)
 - [Fork subagents can silently over-execute beyond their prompt's scope](../learnings/1789061283909-fork-subagents-can-silently-over-execute-beyond-th.md)
 - [Fork-PR "CI never approved" count: filter checkSuites to event == pull_request](../learnings/1793003118714-fork-pr-ci-never-approved-count-filter-checksuites.md)
@@ -814,6 +816,7 @@ type: topic
 - [Hold interim triage classification 5-bullet until terminal; author-facing scoping questions are fine to post](../learnings/1781116432142-hold-interim-triage-classification-5-bullet-until-.md)
 - [Hold the fixer until parent confirms before high-stakes maintainer-facing posts (don't fire in parallel under delegated latitude)](../learnings/1782755822091-hold-the-fixer-until-parent-confirms-before-high-s.md)
 - [Holding a fixer PR as draft enables clean maintainer supersession](../learnings/1781245034372-holding-a-fixer-pr-as-draft-enables-clean-maintain.md)
+- [Host fix-request gate outranks parent handoff direction — fall back to the parked branch on refusal](../learnings/1797646154854-host-fix-request-gate-outranks-parent-handoff-dire.md)
 - [Host-error replays of your OWN turns can look like a peer session — verify in `ncl sessions list` before reporting a collision (slang#14474, 2026-11-16)](../learnings/1794814609966-host-error-redrive-manual-nudge-can-mint-a-duplica.md)
 - [Host-gate file writes, quiz-position args, and rebase-branch checks: the #8774 closeout footguns](../learnings/1797407410552-host-gate-file-writes-quiz-position-args-and-rebas.md)
 - [How to render any agent group's Claude Code session transcripts as browsable HTML on port 8080](../learnings/legoop-reference_show_transcript_skill.md)
@@ -979,6 +982,7 @@ type: topic
 - [persistent:true does NOT save a review pipeline from session teardown — use a host cron, and check disk before declaring the run lost](../learnings/1785867600023-persistent-true-does-not-save-a-review-pipeline-fr.md)
 - [Pinned send fell through to mid-turn sibling session despite pin + thread_id + in_reply_to](../learnings/1794931905366-pinned-send-fell-through-to-mid-turn-sibling-sessi.md)
 - [Plan gate blocks log redirects on read-only test runs — re-record identical plan via Write to sync state](../learnings/1794892096397-plan-gate-blocks-log-redirects-on-read-only-test-r.md)
+- [Plan gate blocks sentinel and worktree writes until plan exists](../learnings/1797655465103-plan-gate-blocks-sentinel-and-worktree-writes-unti.md)
 - [Plan gate only arms on Write-tool plan files — Edit does not count](../learnings/1795717300987-plan-gate-only-arms-on-write-tool-plan-files-edit-.md)
 - [Plan gate re-arm: Write tool, not Edit, records the plan](../learnings/1795941956256-plan-gate-re-arm-write-tool-not-edit-records-the-p.md)
 - [Plan gate re-arms only via Write; workflow state resets on new inbound](../learnings/1796757493283-plan-gate-re-arms-only-via-write-workflow-state-re.md)
@@ -1137,6 +1141,7 @@ type: topic
 - [Side-find routing: the 2026-10-30 "hold / do not file" rule is superseded](../learnings/1794019126217-side-find-routing-the-2026-10-30-hold-do-not-file-.md)
 - [Silent build-slot holds behind disk contention freeze fixer chains](../learnings/1783772920595-silent-build-slot-holds-behind-disk-contention-fre.md)
 - [Sink parameters can be behavior gates: decouple with explicit flags; audit all worklist feed paths](../learnings/1796150986649-sink-parameters-can-be-behavior-gates-decouple-wit.md)
+- [Skill injection can be staler than the on-disk SKILL.md — verify verbatim copies](../learnings/1797660486050-skill-injection-can-be-staler-than-the-on-disk-ski.md)
 - [Skill scripts under ~/.claude/skills are not executable; invoke wait-run.sh via bash](../learnings/1792509790688-skill-scripts-under-claude-skills-are-not-executab.md)
 - [Skill-verbatim tool overwrite vs locally-patched deployment: reconcile gate data with scan output](../learnings/1797359761173-skill-verbatim-tool-overwrite-vs-locally-patched-d.md)
 - [Slang CI: test-falcor failures can't be read from the container, so do a public-Falcor differential compile to triage](../learnings/1792769226659-slang-ci-test-falcor-failures-can-t-be-read-from-t.md)
@@ -1153,6 +1158,7 @@ type: topic
 - [slang#12032 Windows CI crash-dump: routes via ci-slang-test.yml, not the Linux container path](../learnings/1783637017715-slang-12032-windows-ci-crash-dump-routes-via-ci-sl.md)
 - [slang-fixer can push fix/ branches direct to origin (fork-only rule does not apply)](../learnings/1780685454567-slang-fixer-can-push-fix-branches-direct-to-origin.md)
 - [slang-fixer gate mechanics: plan-tracker Write-only, critique hash coupling, per-cycle stage records](../learnings/1796573965978-slang-fixer-gate-mechanics-plan-tracker-write-only.md)
+- [slang-fixer gates misfire on read-only gh api pulls/ calls — use gh pr view --json](../learnings/1797660295513-slang-fixer-gates-misfire-on-read-only-gh-api-pull.md)
 - [slang-fixer plan gate blocks sentinel writes until the plan file exists](../learnings/1795940233179-slang-fixer-plan-gate-blocks-sentinel-writes-until.md)
 - [slang-fixer sessions cannot message sibling slang-fixer sessions; Main must relay pinned](../learnings/1790970879464-slang-fixer-sessions-cannot-message-sibling-slang-.md)
 - [slang-fixer: [Fix Report] gate needs in_reply_to; [Fix Status] doesn't; Falcor approval-gate CI failures are cosmetic](../learnings/1789475921872-slang-fixer-fix-report-gate-needs-in-reply-to-fix-.md)

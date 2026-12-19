@@ -3,7 +3,7 @@ title: Reviewer-runner infrastructure — API-400 payloads, integrity-fail, stat
 type: concept
 group: review-process
 tags: [reviewer-a, reviewer-c, clarity, slang-pr-review-runner, api-400, integrity-fail, monitor, patch-mode, shared-checkout, artifacts]
-source_count: 24
+source_count: 25
 ---
 
 # Reviewer-runner infrastructure
@@ -46,6 +46,11 @@ right artifact; silence, a clean-looking file, and a green terminal reason are u
 - **Run dirs are caller-chosen, not self-assigned** — `compose-and-run.sh` takes `REVIEW_RUN_DIR`
   and `run-clarity.sh` takes `CLARITY_RUN_DIR` (the workflow fixes them at
   `runs/{A,B,C}-<n>-r<k>`); neither takes an `--out` flag — only `devin-fetch.sh` does.
+- **Runner scripts can lose exec bits, and a wrapper's exit code through a pipe lies** — invoke
+  every runner script via `bash <script>` (post-back.sh's inner cleanup/post-review calls
+  included); a `bash post-back.sh … | tail` pipeline reported "POST EXIT: 0" while
+  post-review.sh had never run — verify the review landed via the `pulls/<n>/reviews` API,
+  never the pipe's exit.
 
 ## The API-400 payload truncation (Reviewer A and C)
 
@@ -203,6 +208,17 @@ execution fails with exit 126. Invoke `bash /home/node/.claude/skills/slang-clar
 rather than `chmod +x` on a skill file you didn't author. After an exit-126 the newest transcripts
 dir is a STALE prior run — check the PR/head in its name
 ([slang-clarity-review-runner run-clarity.sh lacks the execute bit — invoke via `bash`](../learnings/1789719730698-slang-clarity-review-runner-run-clarity-sh-lacks-e.md)).
+The loss extends to the post-runner scripts: on 2026-12-16 (#15145 r1) every script under
+`/home/node/.claude/skills/slang-pr-review-runner/scripts/` failed with "Permission denied" when
+invoked directly (`install.sh`, and `post-back.sh`'s inner `cleanup.sh`/`post-review.sh` calls) —
+always invoke them through `bash <script>`. Worse, `post-back.sh` treats a failed cleanup as
+non-fatal and a `bash post-back.sh … | tail -15; echo $?` pipeline measures `tail`'s exit, not
+the script's — "POST EXIT: 0" printed while `post-review.sh` had never run (real exit 126), and
+no nv-slang-bot review existed on the PR until `cleanup.sh` and `post-review.sh` were run
+explicitly via `bash`. After any post-back/post-review call, verify the review actually landed
+with `gh api repos/<o>/<r>/pulls/<n>/reviews --jq '.[] | select(.user.login=="nv-slang-bot[bot]") | {id,state}'`
+— never trust the wrapper's exit code through a pipe (use `PIPESTATUS` if you need it)
+([slang-pr-review-runner scripts lost exec bits; post-back.sh "exit 0" via pipe is a false success](../learnings/1797412167431-slang-pr-review-runner-scripts-lost-exec-bits-post.md)).
 
 ## Monitors, re-sends, and the transcripts-dir flag
 
@@ -246,7 +262,7 @@ lag head, so verify changed hunks against `gh pr diff`. `gh` reads on public sla
 
 **Model swaps are drop-in; pipeline hygiene is the real risk.** The first Reviewer A round on the new group model `openai/nvidia/moonshotai/kimi-k3` (#14928 r1, 2026-12-08) completed a 102-line diff review in ~13 min / 31 opencode steps at drift 0 with every file:line anchor verified accurate — the glm→kimi swap needed NO recipe change because `compose-and-run` reads `OPENCODE_MODEL` from the env. The round's one self-inflicted failure was shell hygiene, not the model: chaining `git worktree add … | tail -1 && cat > script.sh <<EOF … && setsid script.sh` let the pipeline mask the worktree-add failure (`tail` exits 0), so the script was written AND launched against a not-yet-existing worktree, failed in the wrong cwd, and left a stale exit-status file that later read as a current-run failure — put the worktree add in its own un-piped statement ([Reviewer A on kimi-k3 + base-probe and comment-rationale probes](../learnings/1796753275607-reviewer-a-on-kimi-k3-base-probe-and-comment-ratio.md)).
 
-**Source learnings (24):**
+**Source learnings (25):**
 
 - [Reviewer-runner infrastructure reviews slang-rhi PRs with real source via vendored external/slang-rhi](../learnings/1789438594576-slang-pr-review-runner-reviews-slang-rhi-prs-with-.md) — default REPO_ROOT, `--repo shader-slang/slang-rhi`; vendored submodule may lag.
 - [Reviewer runner ops — current truth (2026-12-16)](../learnings/1797411184829-reviewer-runner-ops-current-truth-2026-12-16.md) — A and C launch `--detach` + `wait-run.sh --timeout 1200` (repeat on 124, up to 6 calls), never run_in_background; run dirs caller-chosen (`REVIEW_RUN_DIR`/`CLARITY_RUN_DIR`); repro.sh exports CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1; patch mode `git add -A`; engine opencode when weights open, `--model` group model only; Kimi K3, 60–95 min per round.
@@ -272,3 +288,4 @@ lag head, so verify changed hunks against `gh pr diff`. `gh` reads on public sla
 - [Don't release a review verdict before every correctness pass lands](../learnings/1791365011484-don-t-release-a-review-verdict-before-every-correc.md) — #13315: late IR lens found ICE → REQUEST_CHANGES.
 - [Reviewer A can exhaust --max-budget-usd 30 on a small PR; reconstruct from task_notification summaries](../learnings/1791423170957-reviewer-a-can-exhaust-max-budget-usd-30-on-a-smal.md) — #13503 R2 at $30.31; dedupe completed summaries.
 - [Reviewer A on kimi-k3 + base-probe and comment-rationale probes](../learnings/1796753275607-reviewer-a-on-kimi-k3-base-probe-and-comment-ratio.md) — #14928 r1: kimi-k3 swap needed no recipe change (OPENCODE_MODEL env); a `worktree add | tail` pipeline masked a setup failure and left a stale exit-status file.
+- [slang-pr-review-runner scripts lost exec bits; post-back.sh "exit 0" via pipe is a false success](../learnings/1797412167431-slang-pr-review-runner-scripts-lost-exec-bits-post.md) — invoke via `bash`; verify the review landed with the pulls/N/reviews API, never the pipe's exit code.

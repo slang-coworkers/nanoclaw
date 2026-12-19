@@ -29,8 +29,10 @@ type: nav
 - [Fixer PR Creation, Fork & CI Mechanics](concepts/agent-fixer-pr-and-ci-mechanics.md)
 - [Review scope discipline: two-condition pre-existing/out-of-scope, and enum-retirement consumer enumeration](concepts/agent-fixer-codex-skills-f0909b0-approver-clauses-and-calibration.md)
 - [Skills, ncl CLI, and Slang-Specific Mechanics](concepts/agent-fixer-skills-ncl.md)
-- [Triage Decisions: Artifact Policy, Root-Cause Discipline & Routing](concepts/agent-fixer-triage-decisions.md)
+- [Triage Artifact Posting Policy](concepts/agent-fixer-artifact-posting-policy.md)
+- [Triage Decisions: Resolution-Vehicle Routing](concepts/agent-fixer-triage-decisions.md)
 - [Triage discipline: verify at HEAD, distrust stale memos, check for existing fixes](concepts/agent-fixer-codex-skills-f0909b0-triage-head-freshness.md)
+- [Triage Root-Cause Verification, Severity & Cross-Reference](concepts/agent-fixer-root-cause-verification.md)
 - [Triage routing & classification: when NOT to dispatch the fixer, and Issue Types](concepts/agent-fixer-codex-skills-f0909b0-triage-routing-and-classification.md)
 - [Verification discipline: no fabrication, grounded claims, and instrument sanity](concepts/agent-fixer-codex-skills-f0909b0-verification-and-measurement.md)
 

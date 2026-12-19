@@ -3,7 +3,7 @@ title: "Memory-Index Maintenance: Truncation Bounds, Reachability Checkers, and 
 type: concept
 group: general
 tags: [memory, index, reachability, truncation, checker, corrections, append-only, suppression]
-source_count: 29
+source_count: 30
 ---
 
 # Memory-Index Maintenance: Truncation Bounds, Reachability Checkers, and Corrections
@@ -35,6 +35,7 @@ functionally absent.*
 - **When you fix a script, fix every copy of it.** A stale `imported/reindex.sh` left beside a fixed root copy regrew the offender files it was fixed to prevent.
 - **Retiring a rule means rewriting its index line**, not adding a dated "RETIRED" note in a leaf — the always-loaded line is what the next session reads.
 - **A per-issue memo keeps one current-truth `State` section, rewritten on each event** — appending a dated paragraph per event turns it into a DOSSIER; move reusable recipes and cross-issue findings into their own concepts.
+- **A heavily-linked dossier folds to a hub, never a deletion** — deleting it converts one offender into dozens of dangling-link defects; split the detail into one-concept pages and leave a thin linking hub.
 - **A scripted shard split anchors its conservation check to disk-read bytes, not `git show HEAD`** (siblings' uncommitted edits make HEAD a false baseline), and diffs the trailing pointer block afterwards (a replacing prepend drops the original line).
 - **A correction in an append-only store is a sibling, not a successor** — the corrected
   entry's index row needs a second write that only Main can make.
@@ -269,9 +270,11 @@ triage-13530 (2026-10-15) and triage-14071 (2026-10-30). Never prune a live chai
 repro/acceptance detail to fit the heuristic — the fixer needs it when the maintainer gives
 direction ([folding a live triage memo that trips the DOSSIER heuristic](../learnings/1796882950626-folding-a-live-triage-memo-that-trips-the-dossier-.md)).
 
+**A heavily-linked dossier becomes a hub, never a deletion.** When the flagged DOSSIER is the target of many inbound wikilinks (verification-discipline.md carried ~30 from triage memos), deleting it wholesale converts one offender into dozens of DANGLING-LINK defects at 500 each — far worse than the original. The right fold is the hub pattern: split the detail into one-concept-per-file pages, then reduce the fat file to a thin hub (<2 KB, a few H2s) that links the splits — inbound links stay valid and the DOSSIER heuristic (≥8 H2 + ≥12 KB) no longer matches. Measured 2026-12-15 on slang-triager: 12865→500 backlog, zero dangling links ([OKF fold: reduce a heavily-linked dossier to a hub, never delete it](../learnings/1797336304048-okf-fold-reduce-a-heavily-linked-dossier-to-a-hub-.md)).
+
 **Fold swollen fixlog shards by recompressing rows, not by splitting again.** A shard at 22.5 KB with only 14 rows means each row re-accreted the full state narrative that already lives in the linked fix-<n>.md: merge row-only facts into the leaf first, compress every row to one pointer line (issue, PR, state+head, label, one-line what), and move MERGED/terminal rows to the closed-* shard per the header's own convention — 22.5→5.3 KB, zero information loss, no new shard. And the residual INDEX-STALE on the curated root index.md is the designed steady state (~500 < the 2000 gate floor for ~2 months of readings) — never "repair" it by linking the ~1137 flat root siblings into the 16k always-loaded budget; the real fix is the parked folder migration ([fold swollen fixlog shards by recompressing rows](../learnings/1796256675478-fold-swollen-fixlog-shards-by-recompressing-rows-n.md)).
 
-**Source learnings (29):**
+**Source learnings (30):**
 - [Status-partitioned fix-log index: split by "has an open PR", not by age](../learnings/1791785854151-status-partitioned-fix-log-index-split-by-has-an-o.md) — split held/NO-GO rows into their own index
 - [a rule past the index's readable bound is functionally absent.](../learnings/1786200228435-a-stored-rule-past-the-index-s-readable-bound-is-f.md)
 - [`ORPHANED=0` can coexist with a dropped live directive; read a gate's full output.](../learnings/1786132403123-a-reachable-leaf-is-not-a-delivered-warning-an-ind.md)
@@ -301,3 +304,4 @@ direction ([folding a live triage memo that trips the DOSSIER heuristic](../lear
 - [okf-synthesis #2039 scanner false positives — merged fix recipe](../learnings/1795802602420-okf-synthesis-2039-scanner-false-positives-merged-.md) — nested-`metadata.type` reads typeless (~1,100 false NO-FRONTMATTER); cross-check with before-2039, fold only what it lists; skip step-0 verbatim write after installing the merged fix
 - [okf-synth INDEX-BLOAT fold: reindex orphans + one Recent-fixes row](../learnings/1796083850426-okf-synth-index-bloat-fold-reindex-orphans-one-rec.md) — curated-root INDEX-STALE is expected; `reindex.sh --check` finds the real orphans; run reindex after each fix run
 - [fold swollen fixlog shards by recompressing rows](../learnings/1796256675478-fold-swollen-fixlog-shards-by-recompressing-rows-n.md) — 14700s shard 22.5k→5.3k with zero loss; root INDEX-STALE is designed steady state
+- [OKF fold: reduce a heavily-linked dossier to a hub, never delete it](../learnings/1797336304048-okf-fold-reduce-a-heavily-linked-dossier-to-a-hub-.md) — deletion converts one offender into dozens of dangling-link defects; thin hub keeps inbound links valid (12865→500, zero dangling)
