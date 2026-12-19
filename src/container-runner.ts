@@ -2622,6 +2622,20 @@ export function evalManagedSettings(groupDir: string): { hooks: Record<string, H
 }
 
 /**
+ * Return the environment that keeps the eval sandbox gate in a nested OpenCode run:
+ * a reviewer that an evaluation coworker starts from its Bash tool. A nested `claude`
+ * reads the managed settings by itself; a nested `opencode` loads the plugin that
+ * NANOCLAW_NESTED_OPENCODE_PLUGIN names, which runs the PreToolUse hooks of the
+ * managed settings file.
+ */
+export function nestedRunGateEnv(): Record<string, string> {
+  return {
+    NANOCLAW_NESTED_HOOK_SETTINGS: MANAGED_SETTINGS_CONTAINER_PATH,
+    NANOCLAW_NESTED_OPENCODE_PLUGIN: '/app/src/providers/opencode-nested-gate.ts',
+  };
+}
+
+/**
  * Write `evalManagedSettings` for the group to `data/v2-sessions/<group>/managed-settings.json`
  * and return the path, or remove a stale file and return null when the group is not an
  * evaluation copy. The file lives beside, not inside, the session and `.claude-shared`
@@ -3871,6 +3885,7 @@ async function forkContainerEnv(input: ComposeSessionSpecInput): Promise<Record<
         const trial = await trialOf(agentGroup.id, session.id);
         env.EVAL_TRIAL_ID = trial.id;
         if (env.EVAL_BASE_ONLY === '1') env.EVAL_TRIAL_REPO = trial.repository;
+        Object.assign(env, nestedRunGateEnv());
       }
       if (process.env.EVAL_ALLOWED_REPOS?.trim()) env.EVAL_ALLOWED_REPOS = process.env.EVAL_ALLOWED_REPOS.trim();
     }
