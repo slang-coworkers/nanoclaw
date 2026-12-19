@@ -39,3 +39,9 @@ description: Human-filed (albertrodriguezclo) Metal design question; routed to s
   I verified both from the live events on 11-06.
 - 11-06 08:02Z triager re-check `t-dcd79c`: still parked, no maintainer comment (ours, 6210678998, is the only
   comment), no reporter PR, #13413 and #12691 still drafts. No GitHub post. Next one-shot re-check `t-2046b6` 2026-11-20T08:00Z.
+- 12-18 08:01Z re-check (Main one-shot i13690-recheck-1218 dispatched to the triager): still parked —
+  verified live myself: open, kaizhangNV, `raytracing`, Q1 2027, 1 comment (ours), updated_at 2026-10-26
+  (the re-milestone; unchanged since). Drafts #13413 / #12691 still open, no PR references the issue, no
+  maintainer direction. No GitHub post. Next one-shot re-check `i13690-recheck-0104-0c2c` 2027-01-04T08:00Z
+  (in the slang-triager group, ag-1780667166418-apezq5). (11-20 / 12-04 re-check outcomes not journaled here;
+  live state confirms no change across that window.)

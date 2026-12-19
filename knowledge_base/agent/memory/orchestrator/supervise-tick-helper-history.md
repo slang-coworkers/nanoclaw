@@ -123,3 +123,10 @@ recurrence) → [[orchestrator/tick-pitfalls/plumbing.md]] (tick 345/469/492); t
 - Cost-stopped #14589 stays closed (human Stop 11-18); its moved.py rows are delivery-attempt artifacts,
   `needs_cost_notice` false — do not re-post. Dead eval-slang-fixer bedrock sessions are non-prod, eval-runner owns
   them. GC disk trend moved to [[orchestrator/disk-pressure-2026-12.md]].
+- **Tick 507 (12-18): hand-typed notes.json/real-updates.json keys dropped the `/slang/` repo segment on 2 of 4
+  non-`shader-slang/slang` chains (`gh-issue-shader-slangpy-1223`, `gh-issue-shader-slang-vscode-extension-77`), so
+  board274 silently demoted 2 genuine 🔼 rows to `•` and collapsed them — the notes/real-updates entries simply
+  never matched.** Same defect class as the 2026-08-07 composed-dispatch key. Fix applied in-tick: validate every
+  hand-written key against `scan-out3` row threads before rendering (assert `key in {r['thread'] for r in rows}`,
+  drop what fails, re-add from the scanned thread verbatim). Rule for future ticks: never type a `gh-issue-` key
+  outside a repo's own prefix — copy it from the scan output or assert it.

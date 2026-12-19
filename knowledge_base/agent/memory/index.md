@@ -37,6 +37,7 @@ okf_version: "0.1"
 - [#12307 reflection-json scope representation](project_12307_reflection_json_scope_representation.md) - MERGED 2026-08-15/19 (PR #12310). Terminal record + durable CI/reachability lessons.
 - [slang-vscode-extension #76 MEMFS sync](project_vscode_extension_76_memfs_sync.md) - triage-only disposition for the out-of-fleet repo (no coworker owns it; I triage its webhooks directly); left to human assignee.
 - [slang-vscode-extension #78 -experimental-feature IntelliSense](project_vscode_extension_78_experimental_feature.md) - same out-of-fleet triage-only pattern; dependency-blocked on slang#13678, left to human assignee.
+- [slang-vscode-extension #77 slangd 0xC0000005 crash](project_vscode_extension_77_slangd_crash_outdated_dll.md) - same out-of-fleet triage-only pattern; outdated bundled `slang-compiler.dll` confirmed as root cause (2026-12-18); fix is an extension update, left to human assignee.
 - [Orchestrator operational reference](orchestrator/index.md) - on-demand Main reference (mounts, create_agent vs SDK Agent, interactive prompts, self-modification); the composed spine stays canonical.
 - [Harness / provider findings](harness/index.md) - Codex-vs-Claude structural facts (headline: settings.json hooks are inert for Codex).
 - [No gratuitous cross-repo links](feedback_no_gratuitous_cross_repo_links.md) - bot GitHub posts cite other repos' issues/PRs as plain text; links notify outsiders (operator 2026-10-22).

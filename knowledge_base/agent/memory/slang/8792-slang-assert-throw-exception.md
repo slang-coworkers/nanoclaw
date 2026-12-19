@@ -137,3 +137,31 @@ each, Devin clean twice; codex gates approve the terminal path. PR #15216 stays 
 session awaits the maintainer's choices via PR webhook (mapping routes them there) and acts
 without another review round. Ready-flip stays pending → weekly list. Exit condition: jkwak-work's
 comment on PR #15216 (webhook-delivered).
+
+**MAINTAINER REDIRECT → DOCS-ONLY REWORK (12-18 23:33Z, verified):** jkwak-work reviewed and
+redirected — the functionality already exists as the default, so the PR becomes documentation-only.
+Fixer reverted all code/test/generated-file changes (revert commit, no force-push), revised the
+docs to describe existing behavior; PR retitled "Document the existing SLANG_ASSERT assert
+behavior"; **head `aa4068958`, net diff = CLAUDE.md + docs/debugging.md only (byte-verified),
+MERGEABLE**. Round-4 gaps: 1/3 moot (code + its comment reverted out), 2 closed (generated file
+dropped from the PR), 4 fixed (crashes exit with the exception code, printing nothing). Ack posted
+to the maintainer before the rework. Fresh round-1 [Fix Review Request] dispatched to
+slang-reviewer (material diff change) — verdict pending; same reply-to-Main relay quirk possible.
+
+**Fresh-cycle R1 review (12-19 00:04Z, head aa4068958, diff sha256 d1f91f63…):
+APPROVE_WITH_NITS — 0 bugs, 0 gaps.** Reviewer A Clean (all claims verified accurate), Devin
+clean, C kept 5 advisory clarity nits (canonical-spelling sentence's unverifiable history claim;
+nested parenthetical; SLANG_IGNORE_ABORT_MSG ON-by-default omission; "verbatim copy" unit
+undefined + imperative lead-in; macro/env-var shared name + "standard build" undefined). Relayed
+to the fixer 00:05Z (same quirk: landed in Main's inbox). Fixer applies nits per its rounds, then
+the chain rests on jkwak-work's review + ready-flip (weekly list).
+
+**CHAIN COMPLETE bot-side (12-19 00:37Z; head verified `1c1dee5e`, MERGEABLE, net 2 files):**
+all 8 fresh-cycle nits applied (plural-preference spelling sentence, flattened no-exceptions
+paragraph, ON-by-default option paragraph, declarative named-unit copy lead-in, shared-name flag +
+unified build terminology, sync reminder in the canonical source, accurate Windows NDEBUG/
+debugger-continue interactions, building.md link convention); no code in the net diff per the
+redirect. Docs-only — every documented claim verified against master-state sources by the fixer +
+codex reviewers; Devin clean; codex PLAN (2 rounds, one factual must-fix caught) / CODE / OUTPUT
+approve. **PR #15216 rests on human review + merge (jkwak-work); ready-flip → weekly list, no
+per-PR ask.** Fixer session holds the PR webhook route for any further inbound.

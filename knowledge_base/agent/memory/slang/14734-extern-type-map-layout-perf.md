@@ -1,7 +1,7 @@
 ---
 type: chain-record
 title: "slang#14734 — program layout rebuilds the extern type map for every extern type lookup (K×N perf)"
-description: Bug chain 11-26; fixed same day, draft PR #14735 @ f9fd63c parked on human review + ready-flip (weekly list).
+description: Bug chain 11-26; fixed same day, PR #14735 @ f9fd63c — APPROVED by jkwak-work 12-19, awaiting maintainer merge.
 ---
 
 # slang#14734 — extern type map rebuilt per lookup
@@ -31,6 +31,9 @@ master). Timing: K=64/4000-decls 363.1 ms → 9.4 ms (flat K-scaling). Full suit
 31 failures byte-identical to master baseline. Review APPROVE_WITH_NITS (Reviewer A 3 gaps/2
 clarity applied; Devin flags all adjudicated out; combined bugs:0), nits applied at f9fd63c.
 
-**State:** FIX-SHIPPED, parked on human review + ready-flip (weekly list; fixers can't `gh pr
-ready`). Full CI runs only when a human marks it ready (draft gate). No maintainer decision
-pending — no design conflict. Issue comment 7195621906 links the PR.
+**State:** APPROVED, awaiting maintainer merge. PR #14735 was marked ready upstream (not by
+the fixer) and jkwak-work APPROVED it 2026-12-19T01:38Z (review 6420722395, "Looks good to
+me"); MERGEABLE, head unchanged at f9fd63c, zero open review threads. No bot action pending;
+worktree wt-slang-14734 stays until the merge/close webhook, then cleanup per workflow.
+Earlier: FIX-SHIPPED draft parked on human review + ready-flip (weekly list; fixers can't
+`gh pr ready`). Issue comment 7195621906 links the PR.

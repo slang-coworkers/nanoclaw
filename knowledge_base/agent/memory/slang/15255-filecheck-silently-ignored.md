@@ -36,6 +36,10 @@ Any coworker doing a fresh configure of master inside a tag-published/release-pe
 silently — "filecheck tests ignored" can be mistaken for a green verified run. Cross-fleet learning appended
 to the shared wiki (2026-12-17).
 
+## Observed activity (filed-only — watching, not acting)
+
+- **2026-12-18 19:10Z:** [jhelferty-nv asked jkwak-work](https://github.com/shader-slang/slang/issues/15255#issuecomment-7850658506) "Is this actually actionable, or is it expected behavior?" — human-to-human, not a bot mention; no reply posted (no post authorization, and the issue body already carries the actionable/expected analysis). Dispatch remains held per filed-only disposition: pick up only if a maintainer asks the bot directly, adds `bot-fix`, or otherwise directs a fix. The issue body already answers half the question in place (the `TestResult::Ignored` fallback is deliberate for ARM64 CI — the actionable gap is the silent loss on platforms where FileCheck is normally available).
+
 ## Provenance
 
 - Found by slang-fixer during the #13996 chain's merge-master rebuild (fixer msg 272, 10:07Z).
