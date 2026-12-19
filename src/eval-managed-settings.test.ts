@@ -25,6 +25,7 @@ import {
   REVIEW_LENGTH_POST_GATE_CMD,
   buildMounts,
   evalManagedSettings,
+  nestedRunGateEnv,
 } from './container-runner.js';
 import type { AgentGroup, Session } from './types.js';
 
@@ -119,5 +120,24 @@ describe('eval managed settings', () => {
     const mounts = await spawnMounts();
     expect(fs.existsSync(managedFile)).toBe(false);
     expect(mounts.some((m) => m.containerPath === MANAGED_SETTINGS_CONTAINER_PATH)).toBe(false);
+  });
+});
+
+// A nested OpenCode reviewer reads no managed settings by itself; the env tells the
+// review runner which plugin runs them, and that plugin must exist in the runner
+// source the container mounts at /app/src.
+describe('nestedRunGateEnv', () => {
+  it('names the managed settings file and a plugin file that the /app/src mount carries', () => {
+    const env = nestedRunGateEnv();
+    expect(env.NANOCLAW_NESTED_HOOK_SETTINGS).toBe(MANAGED_SETTINGS_CONTAINER_PATH);
+    expect(env.NANOCLAW_NESTED_OPENCODE_PLUGIN.startsWith('/app/src/')).toBe(true);
+    const hostFile = path.join(
+      process.cwd(),
+      'container',
+      'agent-runner',
+      'src',
+      env.NANOCLAW_NESTED_OPENCODE_PLUGIN.slice('/app/src/'.length),
+    );
+    expect(fs.existsSync(hostFile)).toBe(true);
   });
 });
