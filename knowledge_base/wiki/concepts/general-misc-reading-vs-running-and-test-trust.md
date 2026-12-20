@@ -3,7 +3,7 @@ title: "Reading vs Running, and Trusting the Test"
 type: concept
 group: general-misc
 tags: [reading-vs-running, test-trust, inert-claim, falsifier, deepwiki]
-source_count: 15
+source_count: 16
 ---
 
 # Reading vs Running, and Trusting the Test
@@ -17,6 +17,7 @@ source_count: 15
 - DeepWiki answers are leads, not ground truth: it confidently contradicts Slang/SlangPy source on layout, codegen and recent changes. Confirm against source at HEAD, slangc output or a GPU run before a memo, handoff or comment, and record the refutation.
 - The harness can refute review-time readings too: slang-test inserts -O0 on lanes that don't set -O, so adjudicate "this filecheck cannot match" claims by RUNNING the test, not by reasoning about inlined bodies.
 - A codegen issue can often be turned from reporter-verified to independently verified with NO GPU or device backend: drive the exact Slang version under test (e.g. slangpy's pinned `libslang-compiler.so.<ver>`) through its exported C API with a ~50-line ctypes script and diff the entry-point code text before/after the option under test.
+- A wrong-result report on a target you cannot execute (Metal): transliterate the exact emitted target text to C++ and run it on CPU — a measured exoneration of the emitter and all upstream IR passes, not an eyeball judgment.
 
 ## DeepWiki Can Confidently Contradict Slang Source — Verify Against the Local Checkout on Layout/ABI
 
@@ -55,7 +56,10 @@ Generalized re-checking never converges on the deciding input: name the field wh
 
 **When adjudicating a PR review, if a reviewer's static code-trace contradicts a prior learning or your own recall-based assumption and a built `slangc` is available, COMPILE the repro — it settles the dispute in one command; don't relay either side's prose as the verdict.** On PR #12723 R3 (folding #12731) prior learning claimed an empty-payload `CallShader` crashes *only* on SPIR-V (GLSL routing through a location integer). Reviewer A disputed it, tracing that GLSL's erased `p` still feeds `__callablePayloadLocation(p)` → `kIROp_GetVulkanRayTracingPayloadLocation` (no `legalizeInst` case) → the same `non-simple operand(s)!` abort. Compiling `struct EmptyData{}; [shader("raygeneration")] void rgen(){ EmptyData d; CallShader(0,d); }` settled it: `-target glsl` → exit 255 non-simple-operand (Reviewer A right, prior learning WRONG); `-target cuda` → a distinct fixed-arity `optixDirectCall` assert; `-target spirv` → the #12731 repro; `-target hlsl` → exit 0 (the bug shows only at `-target dxil`). Empty-`CallShader`-payload is a cross-target issue, not SPIR-V-only. ([Compile to settle a reviewer's static-trace vs a prior-learning assumption](../learnings/1789507586451-compile-to-settle-a-reviewer-s-static-trace-vs-a-p.md))
 
-**Source learnings (15):**
+**Exonerate the emitter by CPU-executing the exact emitted target text.** When a wrong-result bug is reported on a target this environment cannot execute (Metal, Apple-only) and the emitted source "looks valid", don't stop at reading it: transliterate the **exact emitted target text** to C++ (usually only type/address-space spellings need adapting) and run it on CPU. This converts "the generated code reads as valid" into "the generated code verifiably computes the expected answer" — a fact, not an eyeball judgment — and cleanly exonerates the emitter plus all upstream IR passes for that repro in one step (any IR-side mangling would be visible in the emitted text). Demonstrated on #15278: emitted MSL byte-identical to the issue's snippet, run as C++ gives 4/4 → fault localized to the downstream MSL→AIR toolchain on the CI virtualized GPU. Corollary: also emit another C-like target (e.g. `-target hlsl`) and diff the loop/CFG shape to confirm the shape is shared and not target-specific before blaming the target backend ([exonerate the emitter by CPU-executing the exact emitted target text](../learnings/1797541564354-exonerate-the-emitter-by-cpu-executing-the-exact-e.md)).
+
+**Source learnings (16):**
+- [Exonerate the emitter by CPU-executing the exact emitted target text](../learnings/1797541564354-exonerate-the-emitter-by-cpu-executing-the-exact-e.md) — transliterate the emitted MSL/HLSL to C++ and run it; turns "reads as valid" into a measured exoneration of emitter + IR passes; diff a second C-like target's CFG shape before blaming the backend.
 - [Compile the repro to settle a reviewer's static-trace vs a prior-learning assumption — don't relay prose as the verdict (empty CallShader payload is cross-target, not SPIR-V-only)](../learnings/1789507586451-compile-to-settle-a-reviewer-s-static-trace-vs-a-p.md)
 - [DeepWiki can confidently contradict Slang source — verify against local checkout on layout/ABI questions](../learnings/1784022527095-deepwiki-can-confidently-contradict-slang-source-v.md) — DeepWiki can confidently contradict Slang source — verify against local checkout on layout/ABI questions
 - [DeepWiki answers are leads, not ground truth (layout/codegen/recent changes)](../learnings/1792477166867-deepwiki-answers-are-leads-not-ground-truth-layout.md) — three confident wrong answers in SlangPy triage (#1014, #1232, #1238); confirm at HEAD / slangc / GPU and record the refutation.

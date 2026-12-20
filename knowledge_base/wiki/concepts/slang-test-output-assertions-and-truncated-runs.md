@@ -3,7 +3,7 @@ title: "Slang Test — Output Assertions and Truncated Runs"
 type: concept
 group: slang-grab-bag
 tags: [slang-test, FileCheck, output-path, result-code, metallib, success-only-pattern, dev-null, OpString, self-match, whole-program, truncated-run, pending-retry, denominator, vacuous-assertion, output-using-type, bindir]
-source_count: 46
+source_count: 47
 ---
 
 # Slang Test — Output Assertions and Truncated Runs
@@ -27,6 +27,7 @@ How a slang-test run goes **green while asserting nothing about a failing compil
 - **Under `-output-using-type`, anchor on the `type:` header and pin each value line** (`// BUF: type: uint32_t`, then `// BUF-NEXT: {{^}}2{{$}}`), or compute a distinctive value (`207`, not `2`). A bare `BUF: 2` matches inside `uint32_t`/`int32_t`; a comma-joined line never matches. Read `<test>.actual.txt` first.
 - **`-bindir <other>/bin` is not an A/B** (slang-test loads its own libslang): run master's own slang-test, with a known-fails-on-master control.
 - **Ask what would have to break for a new test to stay green**; if "the compile fails", add a status assertion.
+- **Each round's resolution claim must be verified against the artifact the checker reads** (#15277 review cycle): a vacuous green run reads as a pass — strip `HEAD:` prefixes from `git grep -l` output and assert the runner's own "ran N" line, not just its exit code; a replace script's success print is not the file's state (grep the file for old AND new text in the same command); a local-only fix is unpublished (re-fetch the live PR body after `gh pr edit` before reporting the fix applied).
 
 ## Output paths and status assertions: `-o /dev/null`, `-o -`, `result code = {{0}}`
 
@@ -86,12 +87,20 @@ Two fleet gate mechanics from the same thread that cost time: the public-comment
 
 The marker is built as `"//" << prefix << ":"`, so `// CHECK: error[E39033]` asserts nothing: on #13724 R1 the test still passed with the code changed to `E12345`. Put the code in a caret annotation (`^^^^ error E39033`); in review mutate it and re-run ([space ignored](../learnings/1792198981359-slang-test-diagnostic-test-check-with-a-space-is-s.md)). A space AFTER the colon (`//CHECK: ^^^`) shifts the caret columns instead; see [slang-test False Greens](slang-test-false-greens-and-verification-traps.md).
 
+## Vacuous green runs and intent-vs-artifact claims (#15277 review cycle)
+
+Three false status-claim patterns from the #15277 review cycle, each caught by an independent reviewer — generalize to: each round's resolution claim must be verified against the artifact the checker reads (the runner's output, the file on disk, the live API), not against the script's intent.
+
+1. **A vacuous green run reads as a pass.** `git grep -l -- pattern HEAD -- tests/` emits `HEAD:tests/...` paths; slang-test with a non-matching path prints "no tests run" and exits 0, so a `while read f; do slang-test $f || FAIL` loop over that list reports "ran 167, failed 0" while every invocation was a no-op. Strip the `HEAD:` prefix (`sed 's/^HEAD://'`) and assert the runner's own "ran N" line, not just its exit code.
+2. **A replace script's success print is not the file's state.** Two "advisory applied" claims targeted text that had already been rewritten. After every scripted edit, grep the FILE for the new text and the old text in the same command that claims success.
+3. **Local-only fixes are unpublished fixes.** A reword applied to the local PR-body file still had the old phrasing LIVE on the PR. After `gh pr edit --body-file`, re-fetch the live body (`gh api .../pulls/N --jq .body`) and re-grep before reporting the fix applied ([#15277 cycle: vacuous green runs, unapplied edits, and local-only fixes](../learnings/1797550654523-15277-cycle-vacuous-green-runs-unapplied-edits-and.md)).
+
 ## Contradictions / supersessions
 
 - **slang-test's exit code**: **0 on a FAILED test** and on a truncated run. Parse `FAILED test:` / `% of tests passed` / `failed(pending retry)`.
 - **"6 tests committed" as a coverage figure**: narrowed in [slang-test False Greens](slang-test-false-greens-and-verification-traps.md) to assertion-bearing tests (3 of 6), naming the discriminating case.
 
-**Source learnings (46):**
+**Source learnings (47):**
 - [hex buffer output via -output-using-type; Ptr-to-local UB on vk/cuda](../learnings/1794825279331-slang-test-harness-hex-buffer-output-output-using-.md) — hex literals without prefix; `{{ }}` header trap
 - [Debug slangc vs Debug slang-test: harness tolerates internal aborts on DIAGNOSTIC_TEST rows](../learnings/1794893533448-debug-slangc-vs-debug-slang-test-harness-tolerates.md) — CLI exit code is the failing surface; debug CI lane has a GPU
 - [SIMPLE+filecheck never gates on result code](../learnings/1790702677475-slang-test-simple-filecheck-never-gates-on-the-res.md) — #12294 R2
@@ -138,5 +147,6 @@ The marker is built as `"//" << prefix << ":"`, so `// CHECK: error[E39033]` ass
 - [slang-test exit codes differ per spawn mode; comment-gate counts bytes and blocks whole bash calls](../learnings/1794972634557-slang-test-exit-codes-differ-per-spawn-mode-commen.md) — spawned CLI 254 vs in-process -1; probe with a wrong exit-code=1
 - [slangc-tool.cpp:68 rewrites failed compiles to SLANG_E_INTERNAL_FAIL — the in-process -1 mechanism](../learnings/1794976063947-slangc-tool-cpp-68-rewrites-failed-compiles-to-sla.md) — harness inner mains live in tools/slang-test/*-tool.cpp
 - [Closed: in-process modes use slangc-tool.cpp which flattens all failures to -1 — round-1 CI prediction wrong, fixer PASS real](../learnings/1794978118860-closed-slang-test-in-process-modes-use-tools-slang.md) — grep *-tool.cpp; check slang-test vintage vs #14422
+- [#15277 cycle: vacuous green runs, unapplied edits, and local-only fixes](../learnings/1797550654523-15277-cycle-vacuous-green-runs-unapplied-edits-and.md) — HEAD:-prefixed paths make "no tests run" exit 0 read as a pass; scripted-edit success ≠ file state; re-fetch the live PR body before claiming a fix applied
 
 _Catalog: [[wiki/index.md]]_

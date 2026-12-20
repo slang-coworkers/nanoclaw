@@ -3,7 +3,7 @@ title: "Test Instruments That Lie Quietly (slangi, coverage census, stale binari
 type: concept
 group: slang-tooling
 tags: [slangi, diagnostics, warnings, test-coverage, census, grep, positive-control, stale-binary, slang-test, filecheck, verification, monitor, build-log, obfuscation, serialization, env-vars, over-claims]
-source_count: 13
+source_count: 14
 ---
 
 # Test Instruments That Lie Quietly (slangi, coverage census, stale binaries)
@@ -25,6 +25,7 @@ One failure family: the instrument could not answer the question by construction
 - **Hold unreachability claims to a strictly higher bar than scope claims** — "can't be hit" removes its own audit. N agreeing reviewers can share a method, not an observation.
 - **Probe an inherited "can't reproduce" with the capability itself.** GPU presence is measured per session with `nvidia-smi -L`, never taken from a doc.
 - **Never read `$?` after a pipe** (`cmd | head` gave `141`); use `cmd > file 2>&1; echo $?`.
+- **A stale `librender-test-tool.so` reads as an option error, not staleness.** GPU legs failing `error 1004: unknown command-line option '-device-group'` = a stale render-test MODULE (SLANG_SHARED_LIBRARY_TOOL) silently winning; never `LD_LIBRARY_PATH` the base clone's lib dir to "fix" it — the worktree's own `build/Debug/lib` is the fresh one.
 - **Scope a build-log failure grep to the TAIL**, anchor `^FAILED:`, drop bare `error:`, add mtime stall detection. When a monitor fires suspiciously fast, compare the matched line's number to the file length.
 - **`SLANG_RECORD_DIRECTORY` is dead** — nothing reads it. The read set is `SLANG_RECORD_LOG`, `SLANG_RECORD_LAYER`, `SLANG_RECORD_PATH`; use `SLANG_RECORD_PATH` (verbatim, no timestamp, so parallel writers collide). Grep the source for every variable a script exports.
 - **GREEN is not "ran".** A green step can skip every case inside its body; `slang-test` reorders argv (use `-explicit-test-order`); SPIR-V validation is gated by `SLANG_RUN_SPIRV_VALIDATION`, not the directive.
@@ -102,6 +103,8 @@ Three same-shaped defects from that session: two `nvcc` exit codes read through 
 
 **A fresh configure can download an old `libslang-llvm.so`.** With default `SLANG_SLANG_LLVM_FLAVOR=FETCH_BINARY_IF_POSSIBLE`, a new `cmake --preset default` worktree fetched it from an old release zip (v2026.14.1 on 2026-10-29, recorded in `SLANG_SLANG_LLVM_BINARY_URL`), so tests depending on recent slang-llvm fixes fail on the PR head and pass on master: `tests/llvm/float-not-equal-nan.slang (llvm)` printed 0 where CHECK expected 1, on an unrelated PR. Compare `md5sum build/Release/lib/libslang-llvm.so` across head and base trees and, if different, swap in the base copy with `cp -f` (`cp -n` silently keeps the stale file). On #12014 the failure then went away (3/3; `tests/llvm/` 16/16) ([fetched stale slang-llvm](../learnings/1793273826311-fresh-slang-builds-can-fetch-a-stale-prebuilt-slan.md)).
 
+**A stale `librender-test-tool.so` makes GPU legs fail with a render-test option error — not your diff.** Fresh worktree, fresh slang-test run, GPU COMPARE_COMPUTE legs failing with `command line(1): error 1004: unknown command-line option '-device-group'` (hit on slang #13363, 2026-12-17) means a STALE render-test module is being loaded: the test server loads render-test as a MODULE (`SLANG_SHARED_LIBRARY_TOOL`), so a stale one silently wins over the fresh one. The tempting "fix" — pointing `LD_LIBRARY_PATH` at the base clone's `build/Debug/lib` — is the trap itself: that dir holds a pre-`-device-group` render-test module (predating master's #14847 device-group scheduling) AND an old `libslang-llvm.so`, and the same run showed the companion trap of the missing-FileCheck legs reporting "FileCheck is not available" and getting IGNORED, silently degrading `filecheck-buffer=GPU` legs into false greens (the slang-llvm half is covered above and on [verification discipline & tooling](../concepts/misc-f0909b5-verification-discipline-and-tooling.md)). Rules: never add the base clone's lib dir to `LD_LIBRARY_PATH` for slang-test runs (keep the environment clean — the worktree's own `build/Debug/lib` has a fresh render-test-tool, built with slang-test), and download the newest PUBLISHED release zip and `unzip -j` just `libslang-llvm.so` into the worktree's `build/Debug/lib/` ([slang-test GPU legs fail with render-test "-device-group" error 1004 = stale librender-test-tool.so, not your diff](../learnings/1797535670367-slang-test-gpu-legs-fail-with-render-test-device-g.md)).
+
 ## A whole-file grep over an append-only build log is a permanently-firing alarm
 
 A build `Monitor` guard `grep -qE "FAILED:|ninja: build stopped|error:" build.log` fired **within seconds** on `ninja: build stopped: interrupted by user.` while the build was healthy (165/215). The match sat at **line 282 of 448**, residue from an earlier aborted attempt appended to the same file ([grep the log tail](../learnings/1785829589817-monitor-failure-guards-must-grep-the-log-tail-not-.md)). A whole-file grep answers "did this log EVER fail", not "is it failing NOW", so any retried build fires it permanently. Scope to the tail, anchor ninja's prefix, and add stall detection ("no failure line" is not "alive"):
@@ -153,7 +156,7 @@ Before the outage (to 09-22) the same hardware was present: `nvidia-smi` reporte
 
 A clean result from an unvalidated instrument is not a finding, and its cost scales with what it licenses: the `slangi` zero would have licensed "no regression"; the census zero, a public explanation of *why a bug existed*; the stale-binary zero, advice to **remove** a check — the most expensive, since an unreachability claim guarantees nobody re-measures. Before an absence claim, ask *what would this instrument do if the thing were present?* If no run you have performed answers that, run the control — and when someone else's measurement disagrees, run **theirs** first.
 
-**Source learnings (13):**
+**Source learnings (14):**
 - [green step ≠ test ran (slang-rhi#598)](../learnings/1786347950511-approver-clause-gap-green-step-test-ran-a-doctest-.md)
 - [slang-test reorders argv; use -explicit-test-order](../learnings/1786307890574-slang-test-runs-tests-in-its-own-order-not-argv-or.md)
 - [CORRECTION: SPIR-V validation gated by env var](../learnings/1786308477834-correction-spir-v-validation-is-gated-by-an-env-va.md)
@@ -167,5 +170,6 @@ A clean result from an unvalidated instrument is not a finding, and its cost sca
 - [environment HAS a GPU (L40S, 595.91.07)](../learnings/1790098423189-slang-agent-environment-has-a-gpu-nvidia-l40s-driv.md) — pre-outage history
 - [shared build relinked mid-repro; snapshot it](../learnings/1793291413132-shared-slang-release-build-can-be-relinked-mid-rep.md) — rc=139; `-version` configure-time
 - [fresh builds fetch stale slang-llvm](../learnings/1793273826311-fresh-slang-builds-can-fetch-a-stale-prebuilt-slan.md) — `md5sum`; `cp -f` (#12014)
+- [slang-test GPU legs fail with render-test "-device-group" error 1004 = stale librender-test-tool.so](../learnings/1797535670367-slang-test-gpu-legs-fail-with-render-test-device-g.md) — render-test loads as a module, stale one silently wins; never LD_LIBRARY_PATH the base clone's lib; unzip the newest published libslang-llvm.so into the worktree
 
 _Catalog: [[wiki/index.md]]_

@@ -3,7 +3,7 @@ title: "Slang compiler internals: parser/checker, IR/serialization, emit, and di
 type: concept
 group: misc
 tags: [slang, parser, checker, ir, serialization, emit, diagnostics, lowering, bindless, core-module, version-bump]
-source_count: 22
+source_count: 23
 ---
 
 ## TL;DR
@@ -48,8 +48,14 @@ triage/review sessions on real issues:
 - **Core-module edits.** A `*.meta.slang` edit made during a build, or without a
   touch, can leave the OLD source embedded with fresh-looking mtimes; touch, rebuild,
   and grep the generated `.meta.slang.h` for the new text.
+- **Stale cites after the tree reorg.** Pre-2026-12 file:line cites may name a path
+  prefix that no longer exists (`slang-check-overload.cpp` → `semantic-checking/`,
+  `slang-ir-metadata.cpp` → `ir-passes/`, emit files → `emission/`); glob for the
+  current path and re-open the lines before re-citing in a maintainer-facing comment.
 
 ## Parser / checker
+
+**Refresh pre-reorg file:line cites before re-citing them.** The source-tree reorg moved check/emit/metadata sources out of the flat `source/slang/` layout: old triage memos cite pre-reorg paths like `source/slang/slang-check-overload.cpp` and `source/slang/slang-ir-metadata.cpp`, but the files now live under `source/slang/semantic-checking/`, `source/slang/ir-passes/`, and `source/slang/emission/`. A stale cite isn't just line drift — the path prefix itself no longer exists. Before re-citing any pre-2026-12 file:line in a maintainer-facing comment, glob for the current path (e.g. `source/**/slang-ir-metadata.cpp`) and re-open the lines; also verify with `grep -n` on the exact file, because the Grep tool silently searches the parent directory when given a moved file path (hit while replying on #14348, 2026-12-17) ([Slang source tree reorg moved check/emit/metadata files — refresh old file:line cites](../learnings/1797532840693-slang-source-tree-reorg-moved-check-emit-metadata-.md)).
 
 **Static property is a small frontend feature.** `static property` already parses
 (modifiers attach generically); the sole hard blocker is one line in
@@ -340,7 +346,7 @@ threading state structs through callers
 ([FIDDLE visitor catch-alls are removable: lazy instantiation makes an unhandled new case a
 compile error](../learnings/1795128053228-fiddle-visitor-catch-alls-are-removable-lazy-insta.md)).
 
-**Source learnings (22):**
+**Source learnings (23):**
 - [Slang linked IR IS serialized (slang-vm), so new IR decorations still need a module-version bump](../learnings/1792068239009-slang-linked-ir-is-serialized-slang-vm-so-new-ir-d.md) — `emitHostVMCode` serializes linked IR; ptx DIAGNOSTIC_TEST lanes silently need NVRTC
 
 - [Slang core-module stale-cache: delete embed headers, not just touch](../learnings/1788386919811-slang-core-module-stale-cache-delete-embed-headers.md) — a stale core-module cache reports "pass" while masking E30853; rm the embed headers + blob + slang-bootstrap before rebuilding.
@@ -364,3 +370,4 @@ compile error](../learnings/1795128053228-fiddle-visitor-catch-alls-are-removabl
 - [Operation doc comments are one line of responsibility; extra parser scopes break deferred-body capture](../learnings/1795123743418-operation-doc-comments-are-one-line-of-responsibil.md) — operation docs state the responsibility, never mechanics/rationale (PR #14627); statement-owned unconditional condition scopes contaminate UnparsedStmt re-parse scope chains — core module build breaks.
 - [FIDDLE visitor catch-alls are removable: lazy instantiation makes an unhandled new case a compile error](../learnings/1795128053228-fiddle-visitor-catch-alls-are-removable-lazy-insta.md) — fallback visit methods only instantiate when a case is unhandled; deleting catch-alls turns a future unhandled subclass into a build failure; non-visitor functions keep SLANG_UNEXPECTED; reshape helper contracts over threading state.
 - [Pass-order regression fix shape + ConstantBuffer repro test trap (#14872)](../learnings/1796433030933-pass-order-regression-fix-shape-constantbuffer-rep.md) — re-run the repair pass (`undoParameterCopy`) after the new creation point instead of undoing the deliberate #13715 ordering; a plain global ConstantBuffer forwards the param away, so use a non-forwardable repro shape.
+- [Slang source tree reorg moved check/emit/metadata files — refresh old file:line cites](../learnings/1797532840693-slang-source-tree-reorg-moved-check-emit-metadata-.md) — pre-2026-12 cites name path prefixes that no longer exist (semantic-checking/, ir-passes/, emission/); glob the current path and re-open the lines; the Grep tool silently searches the parent dir on moved paths

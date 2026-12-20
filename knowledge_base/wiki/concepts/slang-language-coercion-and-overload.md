@@ -3,7 +3,7 @@ title: "Slang Coercion & Overload Resolution"
 type: concept
 group: slang-language-core
 tags: [type-system, coercion, optional, generic-container, initializer-list, overload-resolution, vector, conversion-cost-cache, matrix-layout, IRMemoryScopeAttr, IRAlignedAttr, compound-assignment, operator-overloading, E30073, IArithmetic, IAdditive, slang.numerics, CoercionSite, implicit-bool-conversion, E30019]
-source_count: 21
+source_count: 22
 ---
 
 # Slang Coercion & Overload Resolution
@@ -25,6 +25,7 @@ Coercion into generic containers and `vector<T,N>` init-lists, conversion-cost c
 - **An `out`/`inout` argument may differ from the parameter type only between same-size integers** (`_canLValueCoerceScalarType`); DXC converts `int` → `out float` on copy-out. IR lowering handles any pair, so relaxing it is check-side.
 - **`==`/`!=` take the built-in `bool` overload whenever both operands convert implicitly to `bool`, and there is no condition-only coercion context** (`CoercionSite` has no Condition). So `Ptr` `==` across different `Ptr` parameters silently compares nullness (cost 400 < the 500 warning threshold) and structs with a cheap user `bool` conversion compare equal. Compare addresses with `uint64_t(a) == uint64_t(b)`.
 - **Cost-independent coercion warnings branch on operand TYPES in `_coerce`, never on a cost value** — bool→int costs 120 but bool→uint 150 and bool→int64 200, so a cost-keyed check misses most widths. The FloatToDouble `CoercionSite::Argument` check is the precedent (cost returned untouched, so overload resolution is unaffected), and every such warning needs `sink && !isCoreModule` because the core-module bootstrap aborts on any diagnostic.
+- **A coercion checked against a temp sink with early return on success drops every warning the check produced** (#15309): audit the success path of collected-sink patterns, not just the failure-path drain; the in-tree fix precedent is `forwardDiagnostics` (Error if errorCount else Warning, skip when empty).
 
 ## Optional<T> and Generic-Container Coercion
 
@@ -53,6 +54,10 @@ See also [Slang core vector splat init: user implicit conversions, element-type 
 ## Cost-independent coercion warnings: type-keyed branches in `_coerce` (#14834)
 
 For adding cost-independent implicit-conversion warnings, the materialized-coercion block in `SemanticsVisitor::_coerce` (slang-check-conversion.cpp ~:2922, gate `outToExpr && site != ExplicitCoercion`) already has a precedent for a warning that does NOT key on conversion cost: the FloatToDouble `CoercionSite::Argument` check (~:3044-3053). New warnings go there as siblings — cost is returned untouched (~:3061), so overload resolution is provably unaffected. Key on operand TYPES, never on a specific cost value: bool→int is cost 120 but bool→uint is 150 and bool→int64 is 200, so a `cost==120` check would miss most widths. Always guard with `sink && !isCoreModule` — the core-module bootstrap aborts on ANY diagnostic (slang-global-session.cpp:1251-1258). Probe trick: `bool c = a + b` emits E30081 "from 'int' to 'bool'", proving bool arithmetic operands promote to int at `CoercionSite::Argument` ([Slang coercion warnings: type-keyed branch in _coerce, never cost-keyed (FloatToDouble precedent)](../learnings/1796297303680-slang-coercion-warnings-type-keyed-branch-in-coerc.md)).
+
+## Temp-sink coercion checks: success-path early return drops warnings (#15309)
+
+A bug class in the checker's coercion region: "coercion checked against a temp sink + early return on success" drops every warning the check produced. Two instances in the slang-check-overload.cpp/conversion.cpp region: `createInvokeExprForExplicitCtor` (fixed in #12141 by the `forwardDiagnostics` lambda, conversion.cpp:812-819) and the one-arg `T(x)` fast path in `ResolveInvoke` (`collectedErrorsSink`, overload.cpp:3650, drained only on the failure path :4122-4129) — triaged as #15309. When auditing a collected-sink pattern, check the success path, not just the drain; and if forwarding on success, first ask what ELSE the temp sink collected — #15309's `double3(f)` splat casts are silenced by the same drop, and unconditional forwarding needs a gate. The in-tree fix precedent is `forwardDiagnostics`: severity = Error if errorCount else Warning, skip when the buffer is empty ([Temp-sink coercion + success-path early-return drops warnings](../learnings/1797605639126-temp-sink-coercion-success-path-early-return-drops.md)).
 
 ## Out-argument type mismatch: DXC converts on copy-out, Slang allows only same-size int↔int (#14112)
 
@@ -84,7 +89,7 @@ The `Ptr` comparison operators (`core.meta.slang:1672-1694`) share one `Ptr<T, a
 
 The general rule: built-in `bool operator==(bool, bool)` and `!=` are ordinary candidates, so `a == b` compiles as a `bool` comparison whenever both operands convert implicitly to `bool`: a `Ptr` at cost 400 with no warning, `uint64_t` at 900 with only E30081, and a user `extension bool { __implicit_conversion(N) __init(T) }` silently when N < 500, so two unrelated structs compare equal (`p == number` gave `1 0 1 0 0 0` on vk and cuda at 3da6f63c0, #14268). Slang has no condition-only conversion like C++ `explicit operator bool`: `checkPredicateExpr` (`slang-check-stmt.cpp:302`) uses `CoercionSite::General`; `!`, `&&`, `||` and `?:` conditions coerce as ordinary arguments (`&&`/`||` short-circuit only for `BasicExpressionType`, `convertToLogicOperatorExpr`, `slang-check-expr.cpp:5217`); `CoercionSite` (`slang-check-impl.h:498`) has no Condition value, and `ImplicitConversionModifier` stores only a cost and `builtinKind`. Without `__implicit_conversion`, `bool(x)` works but `if (x)`, `!x`, `x && y`, `x ? a : b` give E30019. A site-aware conversion must extend both cache keys: `canCoerce` (`slang-check-conversion.cpp:3228`) always passes `General` and caches by type pair, and `ImplicitCastMethodKey` has no site [no condition coercion context; == / != take the bool overload](../learnings/1793811149195-slang-has-no-condition-coercion-context-take-the-b.md).
 
-**Source learnings (21):**
+**Source learnings (22):**
 - [init-list→vector (vec2,vec2) ctor splats scalars](../learnings/1784025263407-slang-init-list-vector-vec2-vec2-composition-ctor-.md) — diverges from the tail-pad path (#12093)
 - [generic-container covariance unsupported](../learnings/1783523269992-slang-generic-container-covariance-unsupported-coe.md) — `_coerce` has no type-arg recursion (#7406)
 - [Optional-of-opaque escapes E30902 (#7878)](../learnings/1783523243524-slang-7878-optional-of-opaque-via-generic-member-e.md) — T abstract at check time; generic member path
@@ -106,5 +111,6 @@ The general rule: built-in `bool operator==(bool, bool)` and `!=` are ordinary c
 - [no 'condition' coercion context; == / != take the bool overload for any bool-convertible operand](../learnings/1793811149195-slang-has-no-condition-coercion-context-take-the-b.md) — `CoercionSite::General` everywhere; costs 400/900/<500; E30019 without the conversion; both cache keys lack a site
 - [slang.numerics IAdditive gives user structs + - += -=](../learnings/1793820752682-slang-numerics-iadditive-gives-user-structs-needs-.md) — minimal member set; `-experimental-feature` or E00104; `*` needs INumeric; maintainer-intended route (#14038)
 - [Slang coercion warnings: type-keyed branch in _coerce, never cost-keyed](../learnings/1796297303680-slang-coercion-warnings-type-keyed-branch-in-coerc.md) — FloatToDouble precedent; cost returned untouched; `sink && !isCoreModule` guard (#14834)
+- [Temp-sink coercion + success-path early-return drops warnings](../learnings/1797605639126-temp-sink-coercion-success-path-early-return-drops.md) — #12141 `forwardDiagnostics` fixed `createInvokeExprForExplicitCtor`; `ResolveInvoke`'s one-arg `T(x)` fast path triaged as #15309; forwarding needs a gate
 
 _Catalog: [[wiki/index.md]]_

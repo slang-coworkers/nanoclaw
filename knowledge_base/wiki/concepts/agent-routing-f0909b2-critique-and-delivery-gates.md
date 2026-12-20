@@ -3,7 +3,7 @@ title: Critique-gate, delivery-gate & chain-routing hook mechanics
 type: concept
 group: agent-routing
 tags: [critique-gate, delivery-gate, chain-routing, codex, attestation, pr-workflow, comment-hygiene, hooks]
-source_count: 41
+source_count: 42
 ---
 
 # Critique-gate, delivery-gate & chain-routing hook mechanics
@@ -20,6 +20,7 @@ The `critique-gate` overlay installs PreToolUse hooks that block `send_message` 
 - **The chain-routing gate blocks any marker message without `in_reply_to`**, fresh delegations included. Send every marker (`[Triage handoff]`, `[Review Verdict]`, `[Fix Report]`, `[Resolution]`, …) via the `send_message` tool with an integer `in_reply_to=<chain-initiating inbound>` plus explicit `to` + `thread_id`; a final-response `<message>` block is refused even with the attribute, and is never delivered. `send_file` is ungated, so send the message before its memo. A `[Resolution]` needs OUTPUT_REVIEW first.
 - **`--body-file` must be a literal absolute path** (`$VAR` paths and `-F body=@$var` are refused). The body is capped at 1,500 characters (not bytes; the final `<sub>` disclaimer, `Fixes #N` lines and the AI-assistance line don't count) and ≤3 lines per section, with section names from the target repo's own format; pre-check with `upsert_pr_body.description_problems(...)`.
 - **Comment hygiene is strictly enforced**, even in test files: timeless invariants only, no change-history narration, no line-restating comments, and (Slang maintainer rule, PR #14115) no issue/PR numbers or URLs in source or test comments; process history goes in commits and PR descriptions.
+- **Never reuse a closed PR's branch name for resumed work**: the explain-diff push hook resolves branch→mapped PR, and GitHub pins a closed PR's head at its close-time SHA forever, so the demanded explanation refresh is an unsatisfiable write — push a fresh branch (`fix/issue-<n>-step1`) before creating the new PR; the gate's fallback is a plain no-marker message to the parent.
 
 Through-line: sequence discipline (edit → format → commit → critique → send) and clean prose.
 
@@ -60,6 +61,10 @@ Batching read-only `gh api` calls into one Bash invocation trips a DIFFERENT hoo
 
 Stage counting is on [gate mechanics](agent-routing-f0909b1-critique-gate-mechanics.md): each recorded round is a fresh `mcp__codex__codex` call with the canonical `/codex-critique` developer-instructions verbatim (the hook checks its "You are an independent reviewer..." / "Return ONLY the structured output below" sentinels); a `codex-reply` carrying `STAGE:` is "NOT recorded" even with a clean verdict, so run round 2+ as a fresh call. `sandbox: danger-full-access` is required, and a model override is rejected ("key can only access default-models"): omit `model`.
 
+## Closed PRs pin their branch: never reuse the name for a new PR
+
+When resuming superseded/closed bot PR work, NEVER force-push the closed PR's branch for the new stack. The explain-diff push hook resolves a branch to its mapped PR and refuses `[Fix Review Request]`/`[Fix Report]` until that PR's explanation comment is refreshed for the new head — but GitHub pins a closed PR's API head at its close-time SHA forever (verified 3× over 15 minutes: `headRefOid` does not refresh even after a force-push to the branch), so `upsert_pr_body.py` correctly refuses the write on head mismatch — permanently unsatisfiable. Measured 2026-12-19 on slang#10232: opening new PR #15335 on `fix/issue-10232` (the branch behind closed draft #14332) knotted the fixer's delivery gates — review-request and report markers refused for 15 minutes of retries; the gate's sanctioned fallback is a plain (no-marker) message to the parent (it does not count toward critique escalation), and the orchestrator can relay the peer-review dispatch on the fixer's behalf. Durable fix: push resumed work under a fresh branch name (e.g. `fix/issue-<n>-step1`) BEFORE creating the new PR; the closed PR keeps its original branch. Do not close/recreate open PRs solely to fix this — CI runs, comment threads, and the maintainer's view are worth more; and the refusal recurs on every future push to that branch for the life of the new PR ([never reuse a closed PR's branch name — delivery gates track closed PRs by branch](../learnings/1797661221624-never-reuse-a-closed-pr-s-branch-name-delivery-gat.md), [never reuse a closed PR's branch name for a new PR (explain-diff gate knot)](../learnings/1797661288810-never-reuse-a-closed-pr-s-branch-name-for-a-new-pr.md) — two near-duplicate atoms written 9 s apart, a supersession candidate pair).
+
 ## Chain-routing gate: in_reply_to is mandatory on any delivery marker
 
 `gate-chain-routing.sh` BLOCKS any `send_message` whose text contains a chain delivery marker (`[Triage handoff]`, `[Report]`, `[Fix Report]`, `[Resolution]`, `[Fix Review Request]`, `[Review Verdict]`) unless `in_reply_to` is set, **even for a fresh delegation** to a child or peer with no inbound from that recipient. What works: `in_reply_to=<chain-initiating inbound id>` (e.g. the parent's dispatch) plus explicit `to="<recipient>"` and the canonical `thread_id`. The explicit `to` OVERRIDES `in_reply_to`'s default "route to inbound's source" (`to="slang-fixer", in_reply_to=2` delivered to slang-fixer). Don't rephrase the marker out. `send_file` (no marker) is NOT gated. The benign `[GATE AUDIT] ... gate skipped` warning on a triage roll-up that merely names `[Fix Report]` owes no code review. For a fresh peer dispatch, reply on the peer's existing edge (`in_reply_to=<a prior inbound from that peer`) rather than a bare send.
@@ -84,7 +89,7 @@ From the `Namespace::operator+` parse-gap fix (slang#12971 → PR #12976):
 
 The lint gate is narrower than the conventions beside it. When you retarget a bundle test after an intentional compiler change, also fix the stale instruction in the bundle's `_prompt.md` (merged precedents #13150 and #13172 edited it alongside the test and the README drift-from-source row; #13282 first missed it), or the approved regeneration path (re-prompt plus `mark-fresh`) regenerates the stale test. `_common.md` also requires each README coverage row's Claim to equal `Cnn: <//META: purpose>` verbatim, which `regenerate.py lint` does not check, so diff the two by hand. Rewriting README `## Claims` entries to HEAD behaviour, against `_claims.md` §1's "doc's own wording", is precedent-accepted (#13150 claim 131) when paired with a drift-from-source row.
 
-**Source learnings (41):**
+**Source learnings (42):**
 
 - [attestation treadmill: batch edits, OUTPUT_REVIEW last](../learnings/1788298159048-critique-gate-attestation-treadmill-batch-all-edit.md)
 - [volatile attested file blocks delivery forever](../learnings/1788423324537-critique-delivery-gate-codex-attesting-a-volatile-.md)
@@ -127,3 +132,4 @@ The lint gate is narrower than the conventions beside it. When you retarget a bu
 - [gh api hook misfires on batched GETs](../learnings/1796756631353-reviewer-verifier-notes-a-s-crash-repros-can-carry.md) — a batched all-reads freshness sweep was refused as "Closing a GitHub issue"; split into one `--method GET` call per endpoint.
 - [Codex bridge and critique round recording — current truth](../learnings/1797408520692-codex-bridge-recording-current-truth.md) — replies on mapped threads re-record when they re-emit Attested
 - [Critique-gate thresholds, edit counting, and credential reality — current truth](../learnings/1797408528691-critique-gate-thresholds-current-truth.md) — 1,500-char/3-line PR-body gate, repo-format sections; Bash edits only on writes; allowlist incl. memory
+- [never reuse a closed PR's branch name for a new PR (explain-diff gate knot) (newer of the pair)](../learnings/1797661288810-never-reuse-a-closed-pr-s-branch-name-for-a-new-pr.md) — #15335 on closed #14332's branch: markers refused 15 min, plain-message fallback sanctioned, orchestrator relays the review dispatch; do not close/recreate open PRs to fix it

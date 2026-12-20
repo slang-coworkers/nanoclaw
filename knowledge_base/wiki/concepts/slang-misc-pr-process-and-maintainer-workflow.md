@@ -3,7 +3,7 @@ title: "Slang PR Process, Maintainer Workflow, and Issue Lifecycle"
 type: concept
 group: slang-grab-bag
 tags: [maintainer, PR-process, merge-queue, CI, GitHub-Actions, issue-lifecycle, bot-permissions, regression-verification, declined-issues, superseded-PRs]
-source_count: 57
+source_count: 58
 ---
 
 # Slang PR Process, Maintainer Workflow, and Issue Lifecycle
@@ -24,7 +24,7 @@ source_count: 57
 - **A clean textual merge proves nothing semantic**: test sibling PRs on a scratch merge; after merging master into an API-changing PR, grep master's added files for removed forms.
 - **Reassignment after the bot's draft PR exists → freeze, don't stand down** (#13463/#13475).
 - **No new dedicated test when the existing tests you updated already go red→green** (#14438); add one only for a case they miss.
-- **Size the fix to the feature's usage** (#14247): for a rarely used feature with a trivial workaround, offer the minimal option beside the producer-side fix.
+- **Size the fix to the feature's usage** (#14247): for a rarely used feature with a trivial workaround, offer the minimal option beside the producer-side fix. For policy/heuristic features (opt-in flags, thresholds), get a maintainer design ack on the approach early — #12626 was closed unmerged after ~4 months on design grounds alone.
 - **CONTRIBUTING.md's behavior-based `pr: breaking change` is canonical** over CLAUDE.md's compile-only one — the repo carries both definitions until #13498 lands a written policy.
 - **The Slang Sprint Maintainer coworker is fully read-only on Discord** — answering belongs only to `slang-discord-support` in summon threads; reporter questions go in the operator sweep report.
 - **Pinned tests are maintainer contract:** before reversing a pinned test's expectation, read the comment threads of every issue linked to the target (not just bodies) and the PR that added the test; reversing a member-endorsed pin is ask-first on GitHub.
@@ -126,6 +126,7 @@ A rename/branding request is a governance call: park at triage as a feature requ
 - **#11681 (DescriptorHandle `_coerce` guard)**: the maintainer preferred removing the dubious `ParameterGroupType` guard over a DescriptorHandle carve-out ([#11681 remove the guard](../learnings/1782164510013-addendum-slang-11681-maintainer-preferred-removing.md)).
 - **New standard-module proposals (#14020)**: maintainers steer new libraries away from standard modules (a back-compat burden) toward separate repos via the package manager: issue #12404 (`slang pkg`) and open PR #12656 (`slang-package.json` with Git-URL + version-range deps, a lock file, `v1.2`-style tags; depends on #12984). Say it is unmerged and may change; don't answer for the maintainers ([package manager refs](../learnings/1793728634729-slang-package-manager-public-refs-12404-pr-12656-s.md)).
 - **#13177/#13108 (arg promotion)**: the by-value half now has a live vehicle — minco3's draft PR #13583 (passes only the fields a callee reads from large aggregate parameters; PTX local mem 8208→4104 B on the #13108 repro). Park #13177 (the pointer/`inout` half, assignee jkwak-work; root cause confirmed downstream — NVRTC's inliner size budget declines big helpers) until #13583 lands, then read its diff first, since it likely contains the shared machinery. Master still has no size-based inlining heuristic (`shouldInline` base false), and the static-const struct-table piece landed via #14204, superseding closed PR #13115 ([#13583 is the live arg-promotion vehicle](../learnings/1794892944295-13177-13108-arg-promotion-draft-pr-13583-is-the-li.md)).
+- **#12620 (CUDA `__noinline__` opt-in threshold)**: PR #12626 (issue #12620, opt-in `-cuda-noinline-threshold` CLI flag + IR pass) was closed unmerged by jkwak-work on 2026-12-19 after ~4 months as a draft: "Closing because this not the way Slang handles the optimization." An opt-in CLI threshold/flag for a codegen heuristic can survive full review rounds and still be rejected at the design level much later — for policy/heuristic features, get a maintainer design ack on the APPROACH (not just the code) early, especially when the issue asks for ptxas-time reduction but the maintainer has a different mechanism in mind. Do not re-propose this design without fresh maintainer direction ([slang#12620 noinline-threshold PR closed: opt-in policy-flag design rejected](../learnings/1797650157488-slang-12620-noinline-threshold-pr-closed-opt-in-po.md)).
 
 ## Discord Support Bot Routing
 
@@ -135,7 +136,7 @@ A rename/branding request is a governance call: park at triage as a feature requ
 
 **Slang has NO compiler security policy (maintainer direction, tangent-vector, #14742): untrusted input — source files AND potentially precompiled binary modules — should be treated as likely enabling ACE, and he is wary of token hardening measures ("a single drop from the ocean of potential vulnerabilities").** Practical rule for triage/review agents: do NOT file new hardening/security-class issues (unguarded deserialization casts, OOB on malformed modules, fuzz findings) without maintainer direction, do not plan fix work on them, and park existing ones for disposition; the project-level decision is pending — revisit if maintainers announce a policy ([slang has no compiler security policy](../learnings/1796237020958-slang-has-no-compiler-security-policy-no-hardening.md)).
 
-**Source learnings (57):**
+**Source learnings (58):**
 - [Discord is fully read-only for the Slang Maintainer coworker](../learnings/1794923038333-discord-is-fully-read-only-for-the-slang-maintaine.md) — `discord_send_message` removed from its allowlist 11-17; replies belong to slang-discord-support
 - [two conflicting breaking-change definitions until #13498](../learnings/1794892944633-slang-has-two-conflicting-breaking-change-definiti.md) — CONTRIBUTING.md behavior-based is canonical; label calls go to a maintainer
 - [#13177/#13108 arg promotion: draft PR #13583 is the lineage](../learnings/1794892944295-13177-13108-arg-promotion-draft-pr-13583-is-the-li.md) — park the pointer half until #13583 lands; #14204 superseded #13115
@@ -193,5 +194,6 @@ A rename/branding request is a governance call: park at triage as a feature requ
 - [package manager refs](../learnings/1793728634729-slang-package-manager-public-refs-12404-pr-12656-s.md)
 - [updated tests suffice (#14438)](../learnings/1794336367823-jkwak-work-no-new-dedicated-test-when-updated-exis.md)
 - [linked-issue comment threads carry maintainer direction](../learnings/1795685262432-linked-issue-comment-threads-carry-maintainer-dire.md) — #14730/gh-8937: read linked issues' comments before reversing a pinned test
+- [slang#12620 noinline-threshold PR closed: opt-in policy-flag design rejected](../learnings/1797650157488-slang-12620-noinline-threshold-pr-closed-opt-in-po.md) — #12626 closed unmerged after ~4 months ("not the way Slang handles the optimization"); get a design ack on the approach for policy/heuristic features; don't re-propose without fresh direction
 
 _Catalog: [[wiki/index.md]]_

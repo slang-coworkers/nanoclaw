@@ -3,7 +3,7 @@ title: "Slang Test — FileCheck Authoring and Opt-Levels"
 type: concept
 group: slang-grab-bag
 tags: [slang-test, FileCheck, slang-llvm, libslang-llvm, CHECK-NOT, vacuous-assertion, ordered-match, spirv-asm, opt-level, goldens, OpSource, g2, gitattributes]
-source_count: 45
+source_count: 46
 ---
 
 # Slang Test — FileCheck Authoring and Opt-Levels
@@ -29,6 +29,7 @@ FileCheck execution, region/vacuity traps, goldens, harness defaults. Siblings: 
 - **render-test compiles COMPARE_COMPUTE rows with debug info ON unless `-g0`** (blocks IR opts); reproduce with `slangc -g2`.
 - **SPIR-V debug tests:** without `[shader("compute")]`/`-entry`/`-stage` there is NO entry point; match `OpSource {{Slang|Unknown}} 1`; at `-g2` source is an `OpString`, so anchor `{{^}}`; byte-offset fixtures need `text eol=lf`.
 - **Try a crafted minimal reproducer before calling a sanitizer witness un-addable**; if a test would stay green when "the compile fails," add a status assertion.
+- **A DISAPPEARING check target makes the arm FAIL, not pass vacuously** — before predicting a check's outcome under a counterfactual input, re-run that exact counterfactual and read which line fails. In CUDA text-check arms, keep generic specializations alive with runtime (non-constant) arguments and reachability calls — constants fold away and uncalled functions (incl. `[CudaHost]`) are not emitted at all.
 - **Textual-emitter miscompiles show at runtime only with `-vk -emit-spirv-via-glsl`**; pair with per-target text checks.
 - **`//TEST:SIMPLE:` asserts EMPTY stdout AND stderr** — binary-target clean-compile pins want `//DIAGNOSTIC_TEST:SIMPLE(diag=CHECK,exit-code=0):`; an empty kernel body proves nothing (DCE strips parameter uses); `__intrinsic_asm` never reaches the LLVM module verifier (E99997 hard-assert first).
 
@@ -118,6 +119,8 @@ Before calling a sanitizer witness (ASan/LSan/UB) un-addable, attempt a **crafte
 
 For a GLSL/HLSL text-emitter bug, `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK):-vk -compute -shaderobj -output-using-type -emit-spirv-via-glsl` reproduces the miscompile at runtime; plain `-vk` goes through direct SPIR-V and passes. Coworker containers have an L40S with Vulkan (`nvidia-smi -L`). `-cpu`/`-cuda` are no substitute: on slang#13273 they missed the `pop` shape that wrong `slangc -target cuda` text predicted (they caught `push`; cause unexplained — render-test's default debug info is a candidate). Pair with per-target `//TEST:SIMPLE(filecheck=...)` text checks using `CHECK-LABEL`s in call order.
 
+**A disappearing CHECK target makes the arm FAIL, not pass vacuously (slang#12620/PR #15330).** When a probe shows the watched artifact DISAPPEARS from the output (e.g. constant-argument generic calls folded away by the NVVM ptx path), the CHECK arm looking for it fails — writing "the witness would pass while checking nothing" inverted the observable behavior and was must-fixed. Rule of thumb: before writing a comment that predicts a check's outcome under a counterfactual input, re-run that exact counterfactual and read which CHECK line fails (or passes) — a vacuous pass needs the pattern to still match something meaningless, which is a different shape from a failing match. Same test-only family, `__noinline__` CUDA tests: keep-alive probes are required even in no-downstream-validation text-check arms — runtime (non-constant) arguments are what keep generic specializations in the PTX (constant arguments fold away), and an uncalled function (including `[CudaHost]`) is not emitted at all, so add reachability calls ([a disappearing CHECK target makes the arm FAIL, not pass vacuously](../learnings/1797659554170-a-disappearing-check-target-makes-the-arm-fail-not.md); the `[CudaHost]` DCE probe is on [Test Instruments That Lie Quietly](slang-tooling-test-instruments.md)).
+
 ## Superseded claims
 
 - **"`slang-llvm` is absent locally, so `filecheck=` tests skip"** — retracted (came from listing only `bin/`); the no-library ⇒ `Ignored` conditional still holds.
@@ -126,7 +129,7 @@ For a GLSL/HLSL text-emitter bug, `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK
 
 **`CHECK-COUNT-1:` does not enforce exactly-one** in slang-test's FileCheck (createLLVMFileCheck_V1, tools/slang-test/test-context.cpp) — a COUNT-1 row passed while the output contained two matching lines. For unique-declaration assertions use the repo's bracketing idiom (pattern: tests/glsl/byte-address-buffer-preserve-params-indexed-array.slang): positive `CHECK: } name_0;` wrapped in leading `CHECK-NOT: } name_{{[1-9][0-9]*}};` and trailing `CHECK-NOT: } name_{{[0-9]+}};` guards — order-independent because legalization's replacement param is inserted before the original so it always takes the `_0` suffix and any leftover gets a higher suffix ([COUNT-1 does not enforce exactly-one — use CHECK-NOT bracketing](../learnings/1796241901446-slang-test-count-1-does-not-enforce-exactly-one-us.md)).
 
-**Source learnings (45):**
+**Source learnings (46):**
 - [slang-test filecheck-buffer silently ignored when slang-llvm is absent (local repro gotcha)](../learnings/1796996575126-slang-test-filecheck-buffer-silently-ignored-when-.md) — unmatchable CHECK "passes" 6/6; `.expected.txt` fallback IS enforced; build2/Release is the current-HEAD build
 - [probe filecheck input via broken-check .actual; DXIL disassembly makes DXC's non-uniform flag pinnable; stage via [shader] attribute not -stage](../learnings/1795201830372-slang-test-probe-filecheck-input-via-broken-check-.md) — #12161
 - [argument-order pinning: escaped ERE blocks, distinct literals per call, leftmost-longest spans](../learnings/1795240526184-filecheck-argument-order-pinning-escaped-ere-block.md) — #14671; parens are metachars in {{...}} only
@@ -174,3 +177,4 @@ For a GLSL/HLSL text-emitter bug, `//TEST:COMPARE_COMPUTE(filecheck-buffer=CHECK
 
 _Catalog: [[wiki/index.md]]_
 - [COUNT-1 does not enforce exactly-one — use CHECK-NOT bracketing](../learnings/1796241901446-slang-test-count-1-does-not-enforce-exactly-one-us.md) — #14816: bracketing idiom is order-independent via the _0 suffix rule
+- [A disappearing CHECK target makes the arm FAIL, not pass vacuously](../learnings/1797659554170-a-disappearing-check-target-makes-the-arm-fail-not.md) — #12620/PR #15330: re-run the exact counterfactual before predicting an arm's outcome; CUDA text-check arms need runtime-arg + reachability keep-alive calls (constants fold away; uncalled functions incl. `[CudaHost]` are not emitted)

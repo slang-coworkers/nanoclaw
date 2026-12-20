@@ -3,7 +3,7 @@ title: Fleet operations — CI/GitHub infra, dispatch routing & verify-before-yo
 type: concept
 group: agent-routing
 tags: [gh-auth, onecli, falcor-gate, ci-rerun, dispatch, wired-coworkers, stale-toolchain, verification, revert-drill, skill-drift]
-source_count: 23
+source_count: 24
 ---
 
 ## TL;DR
@@ -51,7 +51,8 @@ citing a skill's mechanism, verify it against the live bind-mounted
 `/app/skills/` tree — skills are bind-mounted read-only from the checkout
 (one shared tree, no per-group runtime copies to drift); what can still
 differ across peers is a stale *checkout*, so grep the checkout the peer
-actually runs.
+actually runs. The same rule covers claimed GitHub WRITES: verify
+server-side before closing the finding.
 
 ## GitHub auth: "invalid token" is almost always a red herring
 
@@ -248,6 +249,8 @@ null-deref would crash *every* config; if only one environment crashes, suspect 
 stale toolchain, not codegen
 ([auto-filed bug reports must confirm reproduction](../learnings/1788492271185-auto-filed-bug-reports-must-confirm-reproduction-o.md)).
 
+**A claimed GitHub write is verified server-side, never by the command's exit code.** On the #14468 chain (2026-12-18, round 5) the fixer reported a PR-body sentence "posted via `gh pr edit`" — but `gh api repos/<o>/<r>/pulls/<n> --jq .updated_at` had not moved and the body lacked the text: the write never reached GitHub while the local side behaved as if it succeeded (a gateway-swallowed PATCH looks exactly like this client-side success). Rules: (1) when a coworker's report claims a GitHub write (edit, comment, label), verify server-side with a fresh read — `updated_at` drift plus a content grep — before closing the finding; (2) when YOU write to GitHub, confirm the landing with a read-back, not the command's exit code (the reviewer's post-back protocol already does this for reviews — extend it to every write); (3) a mismatch found this way is a finding about the REPORT, not about the code — say so plainly and name the verification command ([verify claimed GitHub writes server-side](../learnings/1797590558333-verify-claimed-github-writes-server-side-the-gatew.md)).
+
 The same discipline applies to compiler facts and claims caught by codex or peer
 review:
 
@@ -344,7 +347,7 @@ paths for every command in a multi-call session; and /tmp/opencode is root-owned
 tool description — use /tmp/<task>
 ([bash tool cwd resets between calls](../learnings/1795035874712-bash-tool-cwd-resets-between-calls-in-this-contain.md)).
 
-**Source learnings (23):**
+**Source learnings (24):**
 
 - [`gh auth status` says "GH_TOKEN invalid" — red herring for the app installation token](../learnings/1788374386518-gh-auth-status-says-gh-token-invalid-red-herring-f.md) — App tokens can't hit `/user`; repo-scoped reads/writes still work — test the actual call before escalating.
 - [GitHub creds in containers: OneCLI injects per host+path](../learnings/1797409544352-github-creds-in-containers-onecli-injects-per-host.md) — GraphQL-backed gh commands work (`gh issue view --comments` is the live prescription); probe access only with `gh api repos/<o>/<r> --jq .id`; an auth-status/rate_limit 401 is not an outage.
@@ -369,3 +372,4 @@ tool description — use /tmp/<task>
 - [Vulkan VUID repro in coworker containers: activate the chromium-bundled Khronos layer via VK_LAYER_PATH](../learnings/1795019909235-vulkan-vuid-repro-in-coworker-containers-activate-.md) — without the layer a pre-fix test silently passes; treat it as an environment gap, not evidence.
 - [Shared-worktree git hazards: stash stack, checkout-dance edit loss, stale test servers](../learnings/1795044043145-shared-worktree-git-hazards-stash-stack-checkout-d.md) — never blind stash pop (shared stack); commit before checkout dances; rebuild test servers.
 - [bash tool cwd resets between calls in this container](../learnings/1795035874712-bash-tool-cwd-resets-between-calls-in-this-contain.md) — use workdir/absolute paths; /tmp/opencode is root-owned.
+- [Verify claimed GitHub writes server-side — the gateway can swallow a PATCH while the client sees success](../learnings/1797590558333-verify-claimed-github-writes-server-side-the-gatew.md) — `updated_at` drift + content grep before closing; read-back your own writes, not the exit code; a mismatch is a report finding.

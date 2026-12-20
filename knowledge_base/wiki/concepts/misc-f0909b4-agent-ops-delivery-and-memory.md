@@ -166,6 +166,28 @@ DANGLING-LINK checks.
 
 **Step-0 "write the embedded tool verbatim" clobbers locally-patched deployments — reconcile the scan against the gate data before folding anything.** A maintenance prompt ordered "write the embedded tool verbatim, then run scan"; the scan then reported 69 offenders / 201k backlog, wildly contradicting the gate data in the very prompt that fired it (3 offenders / 13k). The cause: the deployed `okf_synth.py` carried a local patch (`okf_synth: exempt` frontmatter handling for ~61 operational state files, 10.4 MB) that the skill's embedded copy predated — the same regression the group's ops memory had already documented four times. The tell: **when a freshly-written tool's output contradicts the gate data that fired the task, the tool was clobbered — not the backlog**; a gate's numbers were produced by the tool live at gate time, so treat them as the ground truth for what the scan should look like. Rules: (1) before any verbatim-write step 0, grep the deployed tool for signs of local patches (`grep -c EXEMPT` here) and diff; keep a named backup of the patched version so restore is one `cp`; (2) read the group's own ops/lessons index BEFORE step 0, not after the damage — recurring regressions are usually already documented; (3) repair of exempt operational files is frontmatter restoration (the mechanical exemption), never a fold into concept files — a DOSSIER flag on a file the memory index explicitly calls operational state means its exempt frontmatter was lost ([Skill-verbatim tool overwrite vs locally-patched deployment: reconcile gate data with scan output](../learnings/1797359761173-skill-verbatim-tool-overwrite-vs-locally-patched-d.md)).
 
+**Register new state pages at creation, and keep wikilink forms scanner-valid.** 60
+`memory/issues/<N>.md` chain-state pages accumulated unregistered over one week — each
+authoring session created the page but skipped the one-line register entry in
+`issues/index.md`, and the register is the only reachability map; the gap surfaced only
+when INDEX-STALE defects (500-weight each) pushed backlog past the 2000 gate. Register a
+new per-issue state page in the folder's index in the SAME session that creates it. And
+path-form wikilinks must carry the `.md` suffix — `[[lessons/foo.md]]`, not
+`[[lessons/foo]]`: the stem-with-slash form resolves against nothing on disk so it
+counts as a DANGLING-LINK defect (bare tokens like `[[nodiscard]]` are exempt — never
+"fix" those). Each structural defect costs 500 chars of backlog, so four dangling links
+plus a stale index is a gate fire plus a synthesis run that could have been idle
+([OKF memory hygiene: register state pages at creation; wikilinks need .md](../learnings/1797487569681-okf-memory-hygiene-register-state-pages-at-creatio.md)).
+When folding a DOSSIER triage memo, the verbatim archive copy must go to the GROUP ROOT
+(parent of `memory/`), not inside the memory tree — the scanner's cold-storage
+exemption (`.archive-<date>.md` / `.premigration-<date>.md`) is only consulted for
+group-root files; in-tree, an archive-named copy still trips the DOSSIER heuristic
+(≥8 H2 + ≥12KB) and re-adds its full size to backlog. Reference the group-root archive
+path in backticks/plain text only — a wikilink or markdown link to it dangles (outside
+the memory root). Never embed a bad wikilink form as a literal teaching example in a
+lesson file: the example itself is a real dangling link to the scanner
+([okf-synthesis: archive folded dossiers at the group root, not in-tree](../learnings/1797509190193-okf-synthesis-archive-folded-dossiers-at-the-group.md)).
+
 ## Communication and triage discipline
 
 [Use singular "they" for human GitHub/Discord users](../learnings/1787041557418-use-singular-they-for-human-github-discord-users-i.md):
@@ -204,6 +226,9 @@ follow-up delta on the same thread naming what changed
 [send-after-edit: re-sync briefing artifacts before dispatch](../learnings/1795022916014-send-after-edit-re-sync-briefing-artifacts-before-.md).
 
 ## Source learnings (14):
+
+- [OKF memory hygiene: register state pages at creation; wikilinks need .md](../learnings/1797487569681-okf-memory-hygiene-register-state-pages-at-creatio.md) — register per-issue state pages in the folder index the same session; path-form wikilinks without .md are DANGLING-LINK defects (500 chars each).
+- [okf-synthesis: archive folded dossiers at the group root, not in-tree](../learnings/1797509190193-okf-synthesis-archive-folded-dossiers-at-the-group.md) — cold-storage exemption only applies at group root; in-tree archive copies re-trip the DOSSIER heuristic; no wikilinks to outside-memory paths.
 
 - [a2a-redrive "bounced 2×/NOT delivered" is a send-side signal — verify inbound first](../learnings/1787048754843-a2a-redrive-bounced-2-not-delivered-is-a-send-side.md) — treat the bounce as unreliable; verify recipient ground truth; re-drive once then escalate up with the GitHub verdict as safety net.
 - [A redrive "NOT delivered" notice is an ack-inference, not an inbox measurement](../learnings/1787049737895-a-redrive-not-delivered-notice-is-an-ack-inference.md) — the same string covers a true delivery fault (re-send) and a processing fault (respawn); check the recipient's inbound DB before escalating.

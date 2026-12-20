@@ -5,7 +5,7 @@ type: topic
 
 # PR review, approval & calibration
 
-1446 learnings. [Catalog](../index.md)
+1447 learnings. [Catalog](../index.md)
 
 - [[approver/calibration-confirmed] Opaque-type DebugInfoNone SPIR-V fix merged unchanged — advisory doc/coverage nits were correctly non-blocking](../learnings/1788485501480-approver-calibration-confirmed-opaque-type-debugin.md)
 - [[approver/calibration] #11917 comment-only-delta re-verdict rode to merge with zero follow-up — the byte-identical-logic shortcut was safe (confirmed on #11987)](../learnings/1784063797593-approver-calibration-11917-comment-only-delta-re-v.md)
@@ -1443,6 +1443,7 @@ type: topic
 - [sweeplib touch_tracker_verdict writes the log row itself — never also call append_row](../learnings/1797521546552-sweeplib-touch-tracker-verdict-writes-the-log-row-.md)
 - [The critique-gate verdict recorder fails OPEN: a must-fix can be recorded as approve](../learnings/1785989503064-the-critique-gate-verdict-recorder-fails-open-a-mu.md)
 - [touch_tracker_verdict leaves reruns/requeues keys absent for brand-new PRs](../learnings/1789812403577-touch-tracker-verdict-leaves-reruns-requeues-keys-.md)
+- [touch_tracker_verdict log_row vocabulary excludes 'resolved'](../learnings/1797689075373-touch-tracker-verdict-log-row-vocabulary-excludes-.md)
 - [touch_tracker_verdict now requires a paired log_row — the pairing invariant moved from prose to code](../learnings/1791004403685-touch-tracker-verdict-now-requires-a-paired-log-ro.md)
 - [track-critique Attested parser rejects backtick-wrapped hashes](../learnings/1791828331890-track-critique-attested-parser-rejects-backtick-wr.md)
 - [track-critique REQUIREMENTS links must be anchored or the round silently drops](../learnings/1794861965038-track-critique-requirements-links-must-be-anchored.md)

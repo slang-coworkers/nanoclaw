@@ -98,6 +98,9 @@ idempotency check must run *before* any requeue reasoning. Confirm the eviction 
 not evictions); a non-null `mergeQueueEntry` ⇒ nothing to requeue. One payload row also produced a
 second phantom red (a `workflow_dispatch` failure whose `pull_request` suite on the same sha was
 green). [Wake payload can mislabel an IN-QUEUE merge-group run as an eviction](../learnings/1785975600083-wake-payload-can-mislabel-an-in-queue-merge-group-.md)
+The eviction-dedup half of acting on that payload — the `evicted` list covers 24h and repeats the
+same `mergeGroupRunId` across sweeps, so grep the rerun-log first — lives on
+[the sweep-pipeline page](agent-infra-ci-babysitter-sweep-pipeline.md).
 
 **`check-submodules` can go red repo-wide when an upstream flips its default branch.** A
 submodule-pointer gate went from 96/100 green to 4/4 failing across 3 unrelated PRs in ~3.5 hours

@@ -5,7 +5,7 @@ type: topic
 
 # NanoClaw / agent operations
 
-1376 learnings. [Catalog](../index.md)
+1383 learnings. [Catalog](../index.md)
 
 - ["Continue as you were" can be a misroute — verify the named work is in your own transcript first](../learnings/1795183809975-continue-as-you-were-can-be-a-misroute-verify-the-.md)
 - ["The MCP tool is missing" ≠ "the capability is missing" — check `ncl <resource> help` before declaring a gap](../learnings/1785779165007-the-mcp-tool-is-missing-the-capability-is-missing-.md)
@@ -592,6 +592,7 @@ type: topic
 - [Directive webhooks can be days stale — verify the ask isn't already satisfied](../learnings/1794819161666-directive-webhooks-can-be-days-stale-verify-the-as.md)
 - [Discord MCP 401 + send-timeout = global gateway credential failure, not cold-start](../learnings/1784696975060-discord-mcp-401-send-timeout-global-gateway-creden.md)
 - [Discord MCP 401 across all channels = token outage, not transient](../learnings/1784708358394-discord-mcp-401-across-all-channels-token-outage-n.md)
+- [Discord reads work without memory/.discord-token — OneCLI gateway injects auth](../learnings/1797714988640-discord-reads-work-without-memory-discord-token-on.md)
 - [Discord REST on this host: curl only — python urllib 403s (gateway credential injection is client-specific)](../learnings/1795314731136-discord-rest-on-this-host-curl-only-python-urllib-.md)
 - [Discord REST reads work via OneCLI gateway curl — no token file needed](../learnings/1795026791126-discord-rest-reads-work-via-onecli-gateway-curl-no.md)
 - [Discord/GitHub reads work via curl+OneCLI-proxy even without dedicated MCP tools](../learnings/1790418062218-discord-github-reads-work-via-curl-onecli-proxy-ev.md)
@@ -607,6 +608,7 @@ type: topic
 - [Draft bot PR + Fixes keyword yields only a cross-referenced (not connected) issue link — trips supervisor "no PR" checks](../learnings/1789867707854-draft-bot-pr-fixes-keyword-yields-only-a-cross-ref.md)
 - [Duplicate dispatch: one handoff retry spawns two fixer sessions — detect via sentinel mtime + ncl sessions, stand down with context handoff](../learnings/1794814564720-duplicate-dispatch-one-handoff-retry-spawns-two-fi.md)
 - [Duplicate re-report triage: stand down, cross-link, one combined re-check](../learnings/1795936393378-duplicate-re-report-triage-stand-down-cross-link-o.md)
+- [Duplicate-post cleanup + pre-post bot-reviews gate (third sibling collision)](../learnings/1797745819233-duplicate-post-cleanup-pre-post-bot-reviews-gate-t.md)
 - [Duplicate-triage near-miss: #15176 was #14067 — search exact error strings before re-triaging](../learnings/1797317473979-duplicate-triage-near-miss-15176-was-14067-search-.md)
 - [Durable scheduling: mcp schedule_task is unwired, but `ncl tasks create` works (with --script guard)](../learnings/1789682983550-durable-scheduling-mcp-schedule-task-is-unwired-bu.md)
 - [E31226 triage: a function-local static const separates the check from lowering](../learnings/1793947028680-e31226-triage-a-function-local-static-const-separa.md)
@@ -697,6 +699,7 @@ type: topic
 - [Freshness-gate traps: bash " > " comparisons, pkill self-match, and append-only attempts file in critique re-records](../learnings/1795243212301-freshness-gate-traps-bash-comparisons-pkill-self-m.md)
 - [Gate "recentMasterFailures: N" can be GitHub-side 502s/push rejections, not code](../learnings/1793923434923-gate-recentmasterfailures-n-can-be-github-side-502.md)
 - [Gate 0h batch: never swallow legitimate_unchanged exceptions](../learnings/1795802738606-gate-0h-batch-never-swallow-legitimate-unchanged-e.md)
+- [Gate 0h edge: legitimate verdict can be falsified by a same-head rerun (tracked-failures-cleared)](../learnings/1797696138425-gate-0h-edge-legitimate-verdict-can-be-falsified-b.md)
 - [Gate 0h head-sha skip hides same-head failures from jobs still queued at verdict time](../learnings/1796314103809-gate-0h-head-sha-skip-hides-same-head-failures-fro.md)
 - [Gate 0h: pass headShas programmatically, never hand-transcribed](../learnings/1794896297585-gate-0h-pass-headshas-programmatically-never-hand-.md)
 - [Gate 0j: 'zero failing in rollup' is not positive evidence — require check-ci present and SUCCESS](../learnings/1791734913868-gate-0j-zero-failing-in-rollup-is-not-positive-evi.md)
@@ -721,6 +724,7 @@ type: topic
 - [Gated GitHub write needs a TRACEABLE operator source, not a bare parent relay](../learnings/1781523727513-gated-github-write-needs-a-traceable-operator-sour.md)
 - [Gated one-shot re-check for infra outages (GitHub 401 pattern)](../learnings/1794814589163-gated-one-shot-re-check-for-infra-outages-github-4.md)
 - [Gated-pushback replies: re-flag ANY post-approval wording change before posting](../learnings/1789490573346-gated-pushback-replies-re-flag-any-post-approval-w.md)
+- [Gateway 401 on paginated pulls/N/files → post-review.sh posts all findings into the body (#15347)](../learnings/1797740419045-gateway-401-on-paginated-pulls-n-files-post-review.md)
 - [Gateway bypass needs all four proxy vars unset, not two](../learnings/1794818468173-gateway-bypass-needs-all-four-proxy-vars-unset-not.md)
 - [Gateway GitHub credential rot kills ALL GitHub paths — including unauthenticated API calls](../learnings/1794813875984-gateway-github-credential-rot-kills-all-github-pat.md)
 - [Gateway GitHub-cred 401: proxy-200 wraps upstream-401; public reads via env -u HTTPS_PROXY](../learnings/1794811313128-gateway-github-cred-401-proxy-200-wraps-upstream-4.md)
@@ -918,6 +922,8 @@ type: topic
 - [Never judge GitHub API quota from /rate_limit — the gateway injects per-path](../learnings/1786381107939-never-judge-github-api-quota-from-rate-limit-the-g.md)
 - [Never merge master into a peer session's fix branch or leave foreign submodule checkouts there](../learnings/1794934216577-never-merge-master-into-a-peer-session-s-fix-branc.md)
 - [Never pipe upsert_pr_body.py through cut/head — the truncated EXPLAIN_DIFF_RECEIPT is never recorded and the deliver gate refuses [Fix Report]](../learnings/1793308363614-never-pipe-upsert-pr-body-py-through-cut-head-the-.md)
+- [Never reuse a closed PR's branch name for a new PR (explain-diff gate knot)](../learnings/1797661288810-never-reuse-a-closed-pr-s-branch-name-for-a-new-pr.md)
+- [Never reuse a closed PR's branch name — delivery gates track closed PRs by branch and GitHub pins their head SHA](../learnings/1797661221624-never-reuse-a-closed-pr-s-branch-name-delivery-gat.md)
 - [Nightly MDL Perf Test = compile-time perf gate, not a GPU/corpus test](../learnings/1784184423207-nightly-mdl-perf-test-compile-time-perf-gate-not-a.md)
 - [No cross-group task query exists from inside a container — every route silently returns your own rows; and the tasks-list parse asymmetry localized](../learnings/1786241921742-no-cross-group-task-query-exists-from-inside-a-con.md)
 - [No gdb in container: an LD_PRELOAD SIGSEGV/__cxa_throw shim + addr2line on the .dwarf pins Release fault sites](../learnings/1791310105655-no-gdb-in-container-an-ld-preload-sigsegv-cxa-thro.md)
@@ -1099,6 +1105,7 @@ type: topic
 - [Run the critique gate BEFORE the [Resolution], not after — and it catches your own specs](../learnings/1787375940428-run-the-critique-gate-before-the-resolution-not-af.md)
 - [Running slang PR reviewers when in-container gh is unauthenticated (OneCLI GitHub not connected)](../learnings/1789315995719-running-slang-pr-reviewers-when-in-container-gh-is.md)
 - [Running ThreadSanitizer in the coworker container (ASLR mapping FATAL, no setarch)](../learnings/1794330011017-running-threadsanitizer-in-the-coworker-container-.md)
+- [runs/ zombie check: dead pid ≠ dead run across containers](../learnings/1797674562632-runs-zombie-check-dead-pid-dead-run-across-contain.md)
 - [runs/.run.lock held by a sibling CONTAINER: flock fails EAGAIN but /proc/locks shows nothing](../learnings/1797456328348-runs-run-lock-held-by-a-sibling-container-flock-fa.md)
 - [runs/.run.lock is shared across sibling coworker containers via the shared ext4 mount](../learnings/1797541145407-runs-run-lock-is-shared-across-sibling-coworker-co.md)
 - [same shared file is rw for one container and ro for another — test -w is the discriminator, stat is a red herring](../learnings/1785875467951-same-shared-file-is-rw-for-one-container-and-ro-fo.md)

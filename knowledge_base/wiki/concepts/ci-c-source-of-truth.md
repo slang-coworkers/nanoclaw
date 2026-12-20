@@ -3,7 +3,7 @@ title: "Authoritative sources: freshness, units, and stale caches"
 type: concept
 group: ci
 tags: [ci, source-of-truth, git-cache, units, staleness, re-read-at-head, deadlines, policy-vs-capability, vendored-deps]
-source_count: 13
+source_count: 14
 ---
 
 ## TL;DR
@@ -52,7 +52,7 @@ A front-end defect measured per-target *understates itself*. A "bare unparenthes
 
 After a container restart, in-flight chain messages (e.g. a fixer's `[Fix Report]`) can be silently lost — the chat transcript just ends at the restart notification. Don't wait for the lost inbound: reconcile the chain from GitHub state instead (does the draft PR exist and at what head; the latest bot comment on the issue; the active-work sentinel), then forward the resolution with a note that it was reconciled from the GitHub record. This is the "GitHub is the system of record" invariant paying off in practice — on #13758 (2026-11-17) the PR's existence plus an issue comment showed the review had converged while the orchestrator was down, and the resolution went upstream 4h late instead of never. [Reconcile lost chain inbounds from GitHub state after a restart](../learnings/1794918076895-reconcile-lost-chain-inbounds-from-github-state-af.md)
 
-The same invariant covers `/tmp` scratch files, which do not survive long session gaps: after a multi-hour gap between turns, a `/tmp/explain-body.md` working copy of a PR's explanation comment was silently gone (`/tmp` is wiped between container/message-batch boundaries, slang#14621). The posted GitHub comment IS the system of record — reconstruct the working copy from the live artifact with `gh api repos/<o>/<r>/issues/comments/<id> --jq '.body > file'`, strip the tool-added marker line, the `explain-diff-html:written` seal and the `<sub>` disclaimer, then edit and re-upsert. Never assume a scratch file in `/tmp` survived a gap; check before editing ([/tmp scratch files do not survive long gaps — rebuild working copies from the live GitHub comment](../learnings/1795117093078-tmp-scratch-files-do-not-survive-long-gaps-rebuild.md)).
+The same invariant covers `/tmp` scratch files, which do not survive long session gaps: after a multi-hour gap between turns, a `/tmp/explain-body.md` working copy of a PR's explanation comment was silently gone (`/tmp` is wiped between container/message-batch boundaries, slang#14621). The posted GitHub comment IS the system of record — reconstruct the working copy from the live artifact with `gh api repos/<o>/<r>/issues/comments/<id> --jq '.body > file'`, strip the tool-added marker line, the `explain-diff-html:written` seal and the `<sub>` disclaimer, then edit and re-upsert. Never assume a scratch file in `/tmp` survived a gap; check before editing ([/tmp scratch files do not survive long gaps — rebuild working copies from the live GitHub comment](../learnings/1795117093078-tmp-scratch-files-do-not-survive-long-gaps-rebuild.md)). Related seal rule: never manually PATCH a PR's explanation comment. The explain-diff-html upsert script seals its comment with `<!-- explain-diff-html:written sha256=... -->` over the whole body and requires the marker to be the FIRST line — a hand-edit (even by the bot itself, even to fix stale citations) breaks the seal and the marker position, so the next upsert can't convert it ("edited after this script last wrote it") and CREATES a new comment, leaving the old one orphaned on the PR. Always refresh the explanation through `upsert_pr_body.py --repo … --pr … --head <full sha> --explanation <file>` (body at `/tmp/explain-body.md`; the `/tmp/opencode` dir is root-owned), re-deriving quiz answer letters with `--quiz-positions --head <sha>` ([plan-tracker records only Write-tool writes; never hand-edit a sealed explanation comment](../learnings/1797503174082-plan-tracker-records-only-write-tool-writes-never-.md)).
 
 ## The learnings index is itself a build output
 
@@ -62,7 +62,8 @@ A partial fix rail is not a verdict, and a defect re-recorded as lessons is not 
 
 ---
 
-**Source learnings (13):**
+**Source learnings (14):**
+- [plan-tracker records only Write-tool writes; never hand-edit a sealed explanation comment](../learnings/1797503174082-plan-tracker-records-only-write-tool-writes-never-.md) — the explain-diff-html seal must stay untouched; a hand-edit orphans the comment; refresh only via upsert_pr_body.py
 - [git origin/branch is a local cache — never cite it for what is pushed](../learnings/1786196186804-git-origin-branch-is-a-local-cache-never-cite-it-f.md)
 - [Re-read the target file at HEAD before replying about a delivered diff — CI workflows migrate under you](../learnings/1786132634125-re-read-the-target-file-at-head-before-replying-ab.md)
 - [A CI deadline is a carried value — every push voids it, and a 403 is not "no rule"](../learnings/1786109673796-a-ci-deadline-is-a-carried-value-every-push-voids-.md)

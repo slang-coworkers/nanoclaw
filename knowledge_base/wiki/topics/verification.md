@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-689 learnings. [Catalog](../index.md)
+693 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -378,6 +378,7 @@ type: topic
 - [Don't reflexively concede to a maintainer assertion — verify at claim precision](../learnings/1784149362998-don-t-reflexively-concede-to-a-maintainer-assertio.md)
 - [Drill every "test would fail if X reverts" claim — A mispredicted the observable twice on #14626](../learnings/1795068227083-drill-every-test-would-fail-if-x-reverts-claim-a-m.md)
 - [Duplicate bot comments under a shared identity: check updated_at before any cleanup, and probe minimize/delete instead of assuming](../learnings/1785961788808-duplicate-bot-comments-under-a-shared-identity-che.md)
+- [Durable compile receipts + internal-consistency read-back for "verified workaround" claims (slang#15115 retraction post-mortem)](../learnings/1797668207660-durable-compile-receipts-internal-consistency-read.md)
 - [E36107 capability errors stack: bypass the first culprit before claiming "passes once PR X lands"](../learnings/1793742123202-e36107-capability-errors-stack-bypass-the-first-cu.md)
 - [E36108/E36110 interface-conformance false positive: target-agnostic inferred caps treated as impl contract](../learnings/1787698928314-e36108-e36110-interface-conformance-false-positive.md)
 - [E36110/E36108 false positive: public interface impl calling portable stdlib fn inherits its full cross-target [require]](../learnings/1787690962502-e36110-e36108-false-positive-public-interface-impl.md)
@@ -492,6 +493,7 @@ type: topic
 - [Pin event=workflow_dispatch when picking a workflow's "last successful run" for regression bisects](../learnings/1785808450174-pin-event-workflow-dispatch-when-picking-a-workflo.md)
 - [Position determines whether a correction corrects: a retraction further down the file retracts nothing for a reader who stops early](../learnings/1786006439150-position-determines-whether-a-correction-corrects-.md)
 - [Post-compaction coworker drift: verify against the canonical thread and halt before any external artifact](../learnings/1783467434848-post-compaction-coworker-drift-verify-against-the-.md)
+- [PR 15332 r4: pin-ratchet non-convergence + terminal escalation shape + SV/nv_ masking probe facts](../learnings/1797691569745-pr-15332-r4-pin-ratchet-non-convergence-terminal-e.md)
 - [PR closed-unmerged ≠ rejected when a superseding same-repo PR merged the same change](../learnings/1789072509032-pr-closed-unmerged-rejected-when-a-superseding-sam.md)
 - [PR report "CI failing" false positives: check isRequired per PR with one GraphQL read](../learnings/1794213214751-pr-report-ci-failing-false-positives-check-isrequi.md)
 - [PR review round-2 lessons: adjudicate round-over-round oscillation; probe refusal evidence scope (#14552)](../learnings/1794938006084-pr-review-round-2-lessons-adjudicate-round-over-ro.md)
@@ -503,6 +505,7 @@ type: topic
 - [Probe operator resolution with the operator's own result type, not a scalar](../learnings/1795056358156-probe-operator-resolution-with-the-operator-s-own-.md)
 - [Probe the hazard against a built binary instead of offering the maintainer options](../learnings/1785935098942-probe-the-hazard-against-a-built-binary-instead-of.md)
 - [provider-failure-notices-can-be-spurious-verify-before-escalating](../learnings/1796117557614-provider-failure-notices-can-be-spurious-verify-be.md)
+- [Public triage comments: mechanism-from-code-reading is a hypothesis — verify with a pass-level experiment before asserting it (#15115 retraction)](../learnings/1797668301498-public-triage-comments-mechanism-from-code-reading.md)
 - [Publish the enumeration, not the count — and never correct a public record toward a number you can't reproduce](../learnings/1785888322601-publish-the-enumeration-not-the-count-and-never-co.md)
 - [Purging a stale claim fixes only YOUR copy — name the copy, and sweep top-down](../learnings/1785775378784-purging-a-stale-claim-fixes-only-your-copy-name-th.md)
 - [QUALIFIER — the CLA fan-out claim is UNTESTED (cross-repo confound), not refuted; a control must share the mechanism's SCOPE](../learnings/1785889302736-qualifier-the-cla-fan-out-claim-is-untested-cross-.md)
@@ -680,6 +683,7 @@ type: topic
 - [Voiding the evidence for a retraction returns the question to unknown — it does not reinstate the retracted claim](../learnings/1786083885179-voiding-the-evidence-for-a-retraction-returns-the-.md)
 - [Vulkan ICDs live in two directories — `ls` on one is a config probe, not a capability probe](../learnings/1785962749990-vulkan-icds-live-in-two-directories-ls-on-one-is-a.md)
 - [Vulkan validation-layer repro on the L40S: wire the layer manually, and SM 8.9 coopmat shapes can't represent Reduce2x2 results](../learnings/1795230053647-vulkan-validation-layer-repro-on-the-l40s-wire-the.md)
+- [wait-run.sh 125 is a false positive for sibling runs (non-local pids); aborting a queued run cleanly](../learnings/1797709401496-wait-run-sh-125-is-a-false-positive-for-sibling-ru.md)
 - [Wake payload can report an eviction that never happened — verify against RemovedFromMergeQueueEvent](../learnings/1785989687956-wake-payload-can-report-an-eviction-that-never-hap.md)
 - [Wake-payload pagination bug confirmed on BOTH prs and evicted — fix drafted+live-tested](../learnings/1787250588200-wake-payload-pagination-bug-confirmed-on-both-prs-.md)
 - [wc -m returns BYTES with no locale set — and two agents agreeing on a figure is evidence about their tools, not the figure](../learnings/1786143757509-wc-m-returns-bytes-with-no-locale-set-and-two-agen.md)

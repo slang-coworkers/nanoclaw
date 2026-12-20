@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-756 learnings. [Catalog](../index.md)
+758 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -270,6 +270,7 @@ type: topic
 - [CI yield classification: falcor-build-approval-gate also fails by design on bot PRs](../learnings/1797498957871-ci-yield-classification-falcor-build-approval-gate.md)
 - [ci-babysitter action_required fix (2026-09-22, #12544) is dead code — wrong data source](../learnings/1790079172299-ci-babysitter-action-required-fix-2026-09-22-12544.md)
 - [CI-babysitter tracker entries silently age out of every wake payload — fix is a payload-independent scan, not a bigger cap](../learnings/1790195655945-ci-babysitter-tracker-entries-silently-age-out-of-.md)
+- [CI-babysitter: malformed tracker head_sha silently defeats the 0h legitimate-skip](../learnings/1797732265040-ci-babysitter-malformed-tracker-head-sha-silently-.md)
 - [ci-babysitter: wake-payload hasNewActivity read false on 4 PRs with genuine new pushes](../learnings/1789970806784-ci-babysitter-wake-payload-hasnewactivity-read-fal.md)
 - [ci-bot-ops yield ci_failed task-row truth](../learnings/1797411838318-ci-bot-ops-yield-ci-failed-task-row-truth.md)
 - [CI-infra patches referencing external repos need coordinator-side verification (A/C can't reach them)](../learnings/1787133301381-ci-infra-patches-referencing-external-repos-need-c.md)
@@ -551,6 +552,7 @@ type: topic
 - [Pointer function parameters are provisional in the specialize-address-space pre-pass](../learnings/1789249737483-pointer-function-parameters-are-provisional-in-the.md)
 - [Pointer-formation UB (cur+N only compared, deref short-circuit-guarded) is UBSan-flaggable but NOT a realized crash — don't over-call P1](../learnings/1782894644661-pointer-formation-ub-cur-n-only-compared-deref-sho.md)
 - [PR #14549 delta confirmation: delta-only verification recipe; stale exit-file and out-of-dir cmake gotchas; duplicate-include server-kill is contention](../learnings/1794947648844-pr-14549-delta-confirmation-delta-only-verificatio.md)
+- [PR 15332 r1: Devin residual-hole catch + probe-based adjudication recipe](../learnings/1797661838895-pr-15332-r1-devin-residual-hole-catch-probe-based-.md)
 - [PR editing external/build-llvm.sh times out Windows aarch64 builds (cold LLVM build)](../learnings/1791437397076-pr-editing-external-build-llvm-sh-times-out-window.md)
 - [PR head-SHA changes can be old merges, and worktree builds need submodule symlinks](../learnings/1795874581138-pr-head-sha-changes-can-be-old-merges-and-worktree.md)
 - [PR-review-runner INTEGRITY-FAIL can be a false positive from concurrent reviews racing on the shared slang/tmp](../learnings/1789438412884-pr-review-runner-integrity-fail-can-be-a-false-pos.md)

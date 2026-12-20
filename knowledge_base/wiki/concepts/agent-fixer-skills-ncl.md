@@ -3,7 +3,7 @@ title: "Skills, ncl CLI, and Slang-Specific Mechanics"
 type: concept
 group: agent-fixer-codex-skills
 tags: [ncl, cli, slang-rhi, ci, zero-initialize, include-cycle, coworker-lifecycle]
-source_count: 17
+source_count: 18
 ---
 
 # Skills, ncl CLI, and Slang-Specific Mechanics
@@ -36,6 +36,7 @@ Operational notes for the `ncl` admin CLI (group lifecycle, task lifecycle, scop
 - `-zero-initialize` force-adds `IDefaultInitializable` to every non-core struct with no exclusion for compiler-synthesized decls, collapsing a captured lambda's closure constructors to zero-arg `$init()`. Exclude `SynthesizedModifier` structs at the forcing site; keep it separate from the long-term IR-pass redesign.
 - When a new public header under `include/` is included by `slang.h` and also needs its types, put `#include "slang.h"` OUTSIDE the header's own `#ifndef` guard, and use `#ifndef`, not `#pragma once`. Public `slang-*.h` headers auto-install via the CMake glob; verify with `g++ -fsyntax-only -Iinclude` on one-line TUs.
 - Never stage the bundled conservative approval policy into a per-PR workspace `policy/` dir: it shadows the mounted relaxed policy and flips clauses to FAIL.
+- The skill loader's injected SKILL.md content can be STALER than the on-disk file. When a skill says "write this script verbatim", diff your copy against the on-disk SKILL.md afterward — the disk file is authoritative and the injected copy may carry a bug the disk copy already fixed.
 
 ## ncl Group Lifecycle: Zombie Groups and Scope Enforcement
 
@@ -97,8 +98,12 @@ A new public header under `include/` that `slang.h` `#include`s and that needs `
 
 Fix: put `#include "slang.h"` **before** the new header's own `#ifndef` guard. On a newheader-first include, the nested `slang.h` then re-enters the new header while `NEWHEADER_H` is still undefined and declares the prototypes ahead of the wrappers; `slang.h`'s own `#ifndef SLANG_H` breaks the recursion. Use the `#ifndef` convention, not `#pragma once`. Public headers auto-install via the `include/slang*.h` glob in `source/slang/CMakeLists.txt`, so a new `slang-*.h` needs no CMake edit. Verify with `g++ -std=c++17 -fsyntax-only -Iinclude` on one-line TUs per header.
 
+## Skill loader injection can be staler than the on-disk SKILL.md
+
+The skill loader's injected SKILL.md content can diverge from the on-disk file, so the copy a session works from may be stale even though the canonical file is already fixed: the /okf-synthesis injected copy carried `fh.fsync(fh.fileno())` (which crashes finalize/gate state-writes with AttributeError) while the on-disk `/workspace/agent/.agents/skills/okf-synthesis/SKILL.md` already had the correct `os.fsync(fh.fileno())` ([skill injection can be staler than the on-disk SKILL.md](../learnings/1797660486050-skill-injection-can-be-staler-than-the-on-disk-ski.md)). When a skill says "write this script verbatim", diff your copy against the on-disk SKILL.md afterward — the disk file is authoritative and the injected copy may be stale. This is the mirror of the SKILL-embedded-tool clobbering family (a local fix self-reverts because the skill rewrites the tool from its embedded copy each run): there the fix dies after landing, while here the *source you copied from* was already wrong, so the failure appears at write time. The 2026-12-19 incident was fixed by re-syncing `tools/okf_synth.py` to the disk copy, verified byte-identical.
+
 ---
-**Source learnings (17):**
+**Source learnings (18):**
 - [ncl groups-create produces zombie groups; cross-group --id is parse-time-blocked](../learnings/1779254262878-ncl-groups-create-produces-zombie-groups-cross-gro.md)
 - [agent ncl restart can't target another group](../learnings/1783913779722-agent-ncl-restart-can-t-target-another-group.md)
 - [slang-rhi runs full CI matrix (incl. tests) on draft PRs](../learnings/1781175866294-slang-rhi-runs-full-ci-matrix-incl-tests-on-draft-.md)
@@ -116,4 +121,5 @@ Fix: put `#include "slang.h"` **before** the new header's own `#ifndef` guard. O
 - [Approved fix ≠ deployed fix: push both `script` and `prompt`](../learnings/1789533257062-designed-and-approved-fix-deployed-fix-scheduled-t.md)
 - [One-shot with placeholder prompt is consumed before you can update it](../learnings/1791533244463-ncl-one-shot-task-with-placeholder-prompt-is-consu.md)
 - [`database is locked` is transient; `tasks get` takes a positional id](../learnings/1792857731218-ncl-send-message-database-is-locked-is-transient-n.md)
+- [skill injection can be staler than the on-disk SKILL.md](../learnings/1797660486050-skill-injection-can-be-staler-than-the-on-disk-ski.md) — the loader's injected copy can carry a bug the disk SKILL.md already fixed; diff verbatim copies against the disk file (okf-synthesis `os.fsync` incident, 2026-12-19)
 _Catalog: [[wiki/index.md]]_

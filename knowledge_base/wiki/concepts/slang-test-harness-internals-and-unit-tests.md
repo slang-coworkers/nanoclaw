@@ -3,7 +3,7 @@ title: "slang-test Harness Internals and In-Process Unit Tests"
 type: concept
 group: slang-grab-bag
 tags: [slang-test, test-harness, TestReporter, verbosity, test-server, CI, record-replay, replay-collision, slang-unit-test, target_sources, dual-compile, unexported-symbols, windows, static-crt, env-vars, compare-compute, synthesized-lane, render-test, pointer-layout]
-source_count: 24
+source_count: 26
 ---
 
 # slang-test Harness Internals and In-Process Unit Tests
@@ -31,6 +31,7 @@ slang-test reporter and discovery-output configuration (CI parses it), a replay-
 - **On Windows a unit test cannot set an env var that `slang.dll` reads** (static CRT: per-DLL environment). Re-run the check in a child `slang-test <exact test name>` with the variable set and require the child's own `passed test:` line, not exit 0.
 - **slang-test defaults to direct SPIR-V** — the `-emit-spirv-via-glsl` path is opt-in and untested by render tests; a green COMPARE_COMPUTE file says nothing about via-glsl compilability.
 - **CHECK values must render identically in hex and decimal legs** (render-test prints `%X`, `-cpu -output-using-type` prints decimal), and SIMPLE-leg spirv-asm pins are written against `-O0` output. Compute bit-pattern constants, never recall them (1.5f = 0x3FC00000 = 1069547520).
+- **Adding a new directory under `tests/` is purely additive** — discovery is a recursive walk with no per-directory registration, CI runs the whole tree per PR, and `slang-test tests/<dir>/` prefix-runs work; "new test category" proposals need zero infra changes, only maintainer convention/policy decisions (#15269).
 
 ## Reporter configuration: one `init` path for main and parallel workers (#12177 / PR #12180)
 
@@ -78,6 +79,10 @@ Two traps in the discovery half. **Timing:** the `Supported backends:` block run
 
 Design facts for adding a list-valued `//TEST:CMD(...)` option (verified while triaging #14559's proposed `targets=`). A new list-valued option must handle the comma-split in `_parseCommandArguments`: `targets=vk,metal` arrives as `targets=vk` plus a bare no-`=` segment `metal`; "bare segment continues the list" is the minimal fix. On the display side, the `(<api>)` suffix is appended from used render-API flags for any test whose args name an explicit API, so a per-backend expanded test's `foo.slang.2 (metal)` name needs no new naming code; `_calcSynthesizedTests` skips tests that already name an explicit API, so `targets=` expansion and synthesized-variant synthesis do not interact ([slang-test option-list parsing and per-API display naming](../learnings/1794950105957-slang-test-option-list-parsing-and-per-api-display.md)).
 
+## Adding a test directory is purely additive (no registration)
+
+Verified for the #15269 contract-tests proposal: adding a new directory under `tests/` needs zero infra changes. slang-test discovery is a recursive walk with no per-directory registration (tools/slang-test/slang-test-main.cpp:7917, directory-util.cpp:8), CI runs the whole `tests/` tree per PR (ci-slang-test.yml), and `slang-test tests/<dir>/` prefix-runs work. So "new test category" proposals carry no technical surface — the only real questions are convention/policy, which are maintainer decisions. Related gap to name when someone asks for "enforced invariants" instead of conventions: the IR validator (slang-ir-validate.cpp:497) is opt-in (`-validate-ir`) and structural-only — semantic invariants (dispatch-after-mutation, specialization completeness) currently have no enforcement mechanism ([slang-test directory additions are purely additive](../learnings/1797516884650-slang-test-directory-additions-are-purely-additive.md)).
+
 ## Putting harness and compiler internals under `slang-unit-test`
 
 **slang-test internals are partially unit-testable.** An earlier rule held that `TestReporter` and `slang-test-main.cpp` build only into the `slang-test` executable, so every harness fix must be verified behaviorally ([harness false-green fixes: verify behaviorally](../learnings/1783013967417-slang-test-harness-false-green-fixes-verify-behavi.md)). That is overstated: `tools/CMakeLists.txt` already compiles `test-output-path-util.cpp` into `slang-unit-test`. Stdout/reporting-flow behavior (parallel worker output, the test-server false-green cluster) has no clean unit form; verify it behaviorally. A harness internal with public fields and a plain-struct input, such as `TestReporter::init(const Options&)`, can carry a `SLANG_UNIT_TEST` ([slang-test harness IS partially unit-testable](../learnings/1784664553168-slang-test-harness-is-partially-unit-testable-corr.md)).
@@ -88,10 +93,13 @@ Design facts for adding a list-valued `//TEST:CMD(...)` option (verified while t
 
 **`SLANG_UNIT_TEST` is 2-arg since #14674 (`name, usedApis`).** PR #14674 changed `SLANG_UNIT_TEST(name)` to `SLANG_UNIT_TEST(name, usedApis)`, so any in-flight PR adding a 1-arg unit test against an older base goes 8-way build red the moment CI builds the merge ref. The fix: `git merge origin/master` into the branch (never rebase/force-push a PR under review), update submodule pointers after the merge, then pass `NoRenderApi` for logic-only tests. The red shows on `pull_request`-event runs (merge ref) while a stale `workflow_dispatch` run may just be priority-yielded — check which run actually failed first ([slang#14674 made SLANG_UNIT_TEST 2-arg — merge master + pass usedApis](../learnings/1795717299991-slang-14674-made-slang-unit-test-2-arg-merge-maste.md)).
 
-**Source learnings (24):**
+**Run `slang-test slang-unit-test-tool/` on downstream-contract changes (slang#14224).** Verification of any change touching `IDownstreamCompiler`/downstream contract surfaces must include the unit-test tool (748 tests, ~2 min), not only the `.slang` test suites: `tools/slang-unit-test/unit-test-downstream-linking-unavailable.cpp` pins a link-failure contract (`artifact == nullptr`) that a #14224 change deliberately altered, and none of tests/library, tests/spirv, tests/diagnostics or tests/downstream-validation surfaced it — a codex CODE_REVIEW round caught it as a broken in-repo test. The same atom carries two setup riders: a fresh slang worktree needs `git submodule update --init` before `cmake --preset default` (empty `external/` → configure errors mid-way), and the local PR-description hook caps bodies at 1,500 chars total / 3 lines per section, so long-form five-part content goes to the explanation comment instead of fighting the gate ([slang#14224: run slang-unit-test-tool on downstream-contract changes; worktree submodules; 1500-char PR body hook](../learnings/1797649648980-slang-14224-run-slang-unit-test-tool-on-downstream.md)).
+
+**Source learnings (26):**
 - [slang-test defaults to direct SPIR-V
 - [Slang test harness: -O0 SIMPLE legs, hex vs decimal COMPARE_COMPUTE output, front-end constant folding of intrinsic identity chains](../learnings/1794994061881-slang-test-harness-o0-simple-legs-hex-vs-decimal-c.md)
 - [slang-test option-list parsing and per-API display naming: design facts for new TEST-line options](../learnings/1794950105957-slang-test-option-list-parsing-and-per-api-display.md)
+- [slang-test directory additions are purely additive (no registration)](../learnings/1797516884650-slang-test-directory-additions-are-purely-additive.md) — recursive-walk discovery, whole-tree CI, prefix-runs work; new categories are convention/policy only; IR validator is opt-in and structural-only
 - [slang-test COMPARE_COMPUTE needs TEST_INPUT buffer binding; hook gotchas (pulls/ reads blocked, critique recording pins)](../learnings/1794905063627-slang-test-compare-compute-needs-test-input-buffer.md)
 - [render-test ignores -entry on compute lanes: name compute test entries computeMain](../learnings/1794839621185-render-test-ignores-entry-on-compute-lanes-name-co.md)
 - [Slang test harness: hex buffer output, -output-using-type header trap, and Ptr-to-local UB on vk/cuda](../learnings/1794825279331-slang-test-harness-hex-buffer-output-output-using-.md)
@@ -116,6 +124,7 @@ Design facts for adding a list-valued `//TEST:CMD(...)` option (verified while t
 - [Unbound render-test param: -cuda aborts slang-test too; -use-test-server contains it](../learnings/1794132979479-unbound-render-test-param-cuda-aborts-slang-test-t.md)
 - [Float CAS on SPIR-V: a value bitcast is not enough, because logical pointers cannot be bitcast](../learnings/1794133299455-float-cas-on-spir-v-a-value-bitcast-is-not-enough-.md)
 - [Test-harness parser fixes: pin each branch with rebuild-one-target mutation drills](../learnings/1794137071520-test-harness-parser-fixes-pin-each-branch-with-reb.md)
+- [slang#14224: run slang-unit-test-tool on downstream-contract changes; worktree submodules; 1500-char PR body hook](../learnings/1797649648980-slang-14224-run-slang-unit-test-tool-on-downstream.md) — unit-test-downstream-linking-unavailable.cpp pins `artifact == nullptr`; riders: submodule update before configure, long PR bodies go to the explanation comment
 - [slang#14674 made SLANG_UNIT_TEST 2-arg
 - [slang-test per-server DeviceCache: 10-device cap, evict-before-find
 - [DIAGNOSTIC_TESTs collect no backend requirements

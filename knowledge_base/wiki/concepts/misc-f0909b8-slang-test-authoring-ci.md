@@ -3,7 +3,7 @@ title: "Slang test authoring, FileCheck traps, unit-test linkage, and CI-infra t
 type: concept
 group: misc
 tags: [slang-test, filecheck, dump-ir, lang-server, unit-test, slang-static-unit-test, slang-api, visibility, ci, test-falcor, regression-test, revert-drill]
-source_count: 18
+source_count: 19
 ---
 
 ## TL;DR
@@ -40,7 +40,8 @@ on reading CI signal correctly.
 - **`SLANG_CHECK(x)` self-terminates with `;`** — brace `if/else` bodies.
 - **`test-falcor` red on an otherwise-green PR is usually external-CI infra** (403 /
   rate-limit at submit), not your code; a 403 won't self-heal via re-run.
-- **`filecheck=A,B` is ONE prefix named `A,B`, not two**, and a leading `X-NOT:` above a line-1 match scans nothing. Use one prefix per lane and mutation-test each pin.
+- **`filecheck=A,B` is ONE prefix named `A,B`, not two**, and a leading `X-NOT:` above a line-1 match scans nothing. Use one prefix per lane and mutation-test each pin. A merge resolution in a test file must keep every declared prefix's `//PREFIX:` annotation — declared-but-empty is a guaranteed leg failure.
+- **Before accepting a CI-sweep attribution, extract the failing test's own attempt-timestamp window** — interleaved job logs let a passing unit test's lines pose as the failure. And on bot PRs only the `pull_request` run carries the macOS matrix; a green `workflow_dispatch` proves nothing about test-metal — read `gh pr checks <n>`.
 
 ## Making the test actually discriminate
 
@@ -81,6 +82,8 @@ SIGILL job that a prior triage blamed for the whole redness
 [nightly Slang Test red has two distinct causes](../learnings/1788077660856-nightly-slang-test-red-08-29-30-has-two-distinct-c.md).
 
 Two more ways a FileCheck lane checks less than it appears to. **`filecheck=A,B` is not multi-prefix.** `source/slang-llvm/slang-llvm-filecheck.cpp:92` sets `fcReq.CheckPrefixes = {fileCheckPrefix}` with the whole string as one prefix, so in `//TEST:SIMPLE(filecheck=SAMPLE,CUDA):` the `CUDA-SAME:` lines are never evaluated; on PR #13564 a mutation from `cuda` to `ptx` still passed, and six tests in `tests/` use the comma form. Use one distinct prefix per lane (`LOAD`, `LOAD_CPP`) and mutation-test each pin. (`-target ptx` reports the target as `cuda` in diagnostics, because PTX is generated from the CUDA source target.) [filecheck=A,B is not multi-prefix](../learnings/1792062570709-slang-test-filecheck-a-b-is-not-multi-prefix-the-s.md). **A leading `X-NOT:` before the first positive match scans nothing when that match is output line 1.** WGSL front matter starts with `enable f16;`, so a `-NOT` placed above `X: enable f16;` guards nothing; put the `-NOT` between positive matches, or use a separate NOT-only run (`tests/wgsl/comparison-in-argument-list.slang` `NOBARE`). Prove the guard by emitting the forbidden string in a different position and confirming the row fails (on #13650 both new rows still passed) [leading -NOT on line 1 is vacuous](../learnings/1792078768928-slang-ci-ignores-wgpu-render-feature-half-rows-fil.md).
+
+A merge conflict resolution in a test file must preserve the file's WHOLE contract, not just the directive lines. Resolving `tests/compute/texture-subscript.slang` on #13363 kept the branch's `//TEST:SIMPLE(filecheck=METALLIB):` directive while dropping the `//METALLIB: @computeMain` annotation that sat further inside the conflicted hunk — a FileCheck leg with zero checks, failing "no check strings found with prefix 'METALLIB:'" deterministically on every macOS CI run for 4+ heads while looking like a "Metal miscompile" to a CI sweeper. After resolving ANY conflict in a test file, grep the merged file for every `filecheck=PREFIX` it declares and confirm each has at least one `//PREFIX:` line — declared-but-empty is a guaranteed leg failure on whichever backend runs it ([Merge resolutions must keep every filecheck= prefix's annotations](../learnings/1797560713701-merge-resolutions-must-keep-every-filecheck-prefix.md)).
 
 ## Emit-shape blast radius and downstream masking
 
@@ -155,7 +158,22 @@ admin-merge past a persistent Falcor 403, and backtick-wrapped `Fixes #N` does N
 auto-close
 [test-falcor red is usually external-CI infra, not your code](../learnings/1788257591834-test-falcor-red-on-an-otherwise-green-pr-is-usuall.md).
 
-**Source learnings (18):**
+Two attribution traps when a CI sweep names a cause (both measured on #13363's
+missing-METALLIB-annotation failure, 2026-12-18). **Verify the failing test's OWN log
+lines before accepting a sweep's attribution.** A babysitter diagnosis quoted
+`OpConvertSToF %float %float_1` as the miscompile — those lines actually belonged to a
+PASSING unit test (ValidateWithDownstreamCompiler, deliberately-invalid input) at a
+different timestamp, adjacent in the interleaved job log; the failing test's own output
+held exactly one error, the missing-check-strings one. Always extract the failing
+test's two attempt timestamps from the log and attribute only the lines between them
+([Merge resolutions must keep every filecheck= prefix's annotations](../learnings/1797560713701-merge-resolutions-must-keep-every-filecheck-prefix.md)).
+**On bot-authored PRs the `workflow_dispatch` ci.yml tier SKIPS the macOS matrix** — a
+green dispatch run proves nothing about test-metal; only the `pull_request`-event run
+executes the full matrix. Check `gh pr checks <n>` (per-job results incl.
+macos-debug/release test-metal) rather than the dispatch run's overall conclusion
+(same atom).
+
+**Source learnings (19):**
 - [COMPARE_COMPUTE needs TEST_INPUT type_conformance, not -conformance flags; XDG_RUNTIME_DIR for vk](../learnings/1795450475268-slang-compare-compute-needs-test-input-type-confor.md)
 
 - [Nightly Slang Test red has TWO distinct causes — don't conflate](../learnings/1788077660856-nightly-slang-test-red-08-29-30-has-two-distinct-c.md) — pull the pass/fail COUNT vs the prior baseline; an AVX-512 SIGILL leg hid a 973-test `-o /dev/null` guard mass-failure (#12832).
@@ -175,3 +193,4 @@ auto-close
 - [slang-test filecheck=A,B is not multi-prefix — the second prefix is silently unchecked](../learnings/1792062570709-slang-test-filecheck-a-b-is-not-multi-prefix-the-s.md) — `slang-llvm-filecheck.cpp:92` one prefix; one prefix per lane + mutation test (#13564)
 - [slang CI ignores -wgpu -render-feature half rows; FileCheck leading -NOT on first line is vacuous](../learnings/1792078768928-slang-ci-ignores-wgpu-render-feature-half-rows-fil.md) — put `-NOT` between positive matches or in a NOT-only run (#13650)
 - [Built slangc can be older than the checkout HEAD; the -version string is stale too](../learnings/1793902086746-built-slangc-can-be-older-than-the-checkout-head-t.md) — `genFType(0) == sign(genFType(zero))` cannot catch an int-vs-float return type; use `sign(x)/2`
+- [Merge resolutions must keep every filecheck= prefix's annotations; verify CI attributions against the failing test's own log lines](../learnings/1797560713701-merge-resolutions-must-keep-every-filecheck-prefix.md) — #13363: kept the METALLIB directive, dropped its annotation → 4+ heads of deterministic macOS failures misread as a Metal miscompile; sweep quoted a PASSING test's lines; workflow_dispatch skips the macOS matrix, read `gh pr checks`

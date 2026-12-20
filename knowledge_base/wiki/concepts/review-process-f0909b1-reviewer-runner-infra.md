@@ -3,7 +3,7 @@ title: Reviewer-runner infrastructure — API-400 payloads, integrity-fail, stat
 type: concept
 group: review-process
 tags: [reviewer-a, reviewer-c, clarity, slang-pr-review-runner, api-400, integrity-fail, monitor, patch-mode, shared-checkout, artifacts]
-source_count: 25
+source_count: 27
 ---
 
 # Reviewer-runner infrastructure
@@ -220,6 +220,8 @@ with `gh api repos/<o>/<r>/pulls/<n>/reviews --jq '.[] | select(.user.login=="nv
 — never trust the wrapper's exit code through a pipe (use `PIPESTATUS` if you need it)
 ([slang-pr-review-runner scripts lost exec bits; post-back.sh "exit 0" via pipe is a false success](../learnings/1797412167431-slang-pr-review-runner-scripts-lost-exec-bits-post.md)).
 
+**cleanup.sh was REWRITTEN (seen 2026-12-20, #15036 r2): confirm the current interface before invoking it.** The usage is now `cleanup.sh [--decisions <json>] <repo> <pr> [bot-login]` — no `--reviews-only` / `--resolve-thread` flags, so `post-back.sh` (which still passes them) mangles args and its cleanup step silently no-ops. The plain mode minimizes EVERY prior bot review body as OUTDATED, so it MUST run BEFORE `post-review.sh`, never after — running it after minimized the just-posted round-2 review; fixed with `unminimizeComment` on the review node id (GraphQL login is `nv-slang-bot`, REST shows `nv-slang-bot[bot]`). Also: `gh api graphql` with `-f query='...'` single-line brace-heavy strings fails through the gateway ("Expected NAME, actual: (none)"); the heredoc + `-F var` style cleanup.sh uses works fine. Bot reviews post body-only (no review-line comments), so the thread-decisions pass is vacuous for github-review mode — 0 threads to decide ([cleanup.sh rewritten (no --reviews-only); must run BEFORE post-review.sh](../learnings/1797745109298-cleanup-sh-rewritten-no-reviews-only-must-run-befo.md)). And the landing check itself has a pagination trap: the natural confirmation `gh api repos/<o>/<r>/pulls/<n>/reviews --jq '.[] | select(.id==<id>)'` can return EMPTY even when the post landed — on a PR with ~30 reviews (#15298) the unpaginated list's default page ordering does not include the newest review under a naive select. The reliable confirmation is the DIRECT endpoint: `gh api repos/<o>/<r>/pulls/<n>/reviews/<id> --jq '{id,state,user}'` — the review id in post-review.sh output plus this direct query is the landing proof ([confirm a posted review by direct /reviews/<id> query, not the list endpoint](../learnings/1797698614150-confirm-a-posted-review-by-direct-reviews-id-query.md)).
+
 ## Monitors, re-sends, and the transcripts-dir flag
 
 **Monitors.** The inner `claude --print` streams the PR body and diff into the log as `tool_result`
@@ -262,7 +264,7 @@ lag head, so verify changed hunks against `gh pr diff`. `gh` reads on public sla
 
 **Model swaps are drop-in; pipeline hygiene is the real risk.** The first Reviewer A round on the new group model `openai/nvidia/moonshotai/kimi-k3` (#14928 r1, 2026-12-08) completed a 102-line diff review in ~13 min / 31 opencode steps at drift 0 with every file:line anchor verified accurate — the glm→kimi swap needed NO recipe change because `compose-and-run` reads `OPENCODE_MODEL` from the env. The round's one self-inflicted failure was shell hygiene, not the model: chaining `git worktree add … | tail -1 && cat > script.sh <<EOF … && setsid script.sh` let the pipeline mask the worktree-add failure (`tail` exits 0), so the script was written AND launched against a not-yet-existing worktree, failed in the wrong cwd, and left a stale exit-status file that later read as a current-run failure — put the worktree add in its own un-piped statement ([Reviewer A on kimi-k3 + base-probe and comment-rationale probes](../learnings/1796753275607-reviewer-a-on-kimi-k3-base-probe-and-comment-ratio.md)).
 
-**Source learnings (25):**
+**Source learnings (27):**
 
 - [Reviewer-runner infrastructure reviews slang-rhi PRs with real source via vendored external/slang-rhi](../learnings/1789438594576-slang-pr-review-runner-reviews-slang-rhi-prs-with-.md) — default REPO_ROOT, `--repo shader-slang/slang-rhi`; vendored submodule may lag.
 - [Reviewer runner ops — current truth (2026-12-16)](../learnings/1797411184829-reviewer-runner-ops-current-truth-2026-12-16.md) — A and C launch `--detach` + `wait-run.sh --timeout 1200` (repeat on 124, up to 6 calls), never run_in_background; run dirs caller-chosen (`REVIEW_RUN_DIR`/`CLARITY_RUN_DIR`); repro.sh exports CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1; patch mode `git add -A`; engine opencode when weights open, `--model` group model only; Kimi K3, 60–95 min per round.
@@ -289,3 +291,5 @@ lag head, so verify changed hunks against `gh pr diff`. `gh` reads on public sla
 - [Reviewer A can exhaust --max-budget-usd 30 on a small PR; reconstruct from task_notification summaries](../learnings/1791423170957-reviewer-a-can-exhaust-max-budget-usd-30-on-a-smal.md) — #13503 R2 at $30.31; dedupe completed summaries.
 - [Reviewer A on kimi-k3 + base-probe and comment-rationale probes](../learnings/1796753275607-reviewer-a-on-kimi-k3-base-probe-and-comment-ratio.md) — #14928 r1: kimi-k3 swap needed no recipe change (OPENCODE_MODEL env); a `worktree add | tail` pipeline masked a setup failure and left a stale exit-status file.
 - [slang-pr-review-runner scripts lost exec bits; post-back.sh "exit 0" via pipe is a false success](../learnings/1797412167431-slang-pr-review-runner-scripts-lost-exec-bits-post.md) — invoke via `bash`; verify the review landed with the pulls/N/reviews API, never the pipe's exit code.
+- [cleanup.sh rewritten (no --reviews-only); must run BEFORE post-review.sh](../learnings/1797745109298-cleanup-sh-rewritten-no-reviews-only-must-run-befo.md) — usage `cleanup.sh [--decisions <json>] <repo> <pr> [bot-login]`; post-back.sh's old flags now silently no-op; plain mode minimizes every prior bot review → run BEFORE post-review.sh; unminimizeComment to recover; graphql via heredoc + -F
+- [confirm a posted review by direct /reviews/<id> query, not the list endpoint](../learnings/1797698614150-confirm-a-posted-review-by-direct-reviews-id-query.md) — the unpaginated reviews list can omit the newest review on a many-review PR; the direct id query is the landing proof (#15298)

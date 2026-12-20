@@ -3,7 +3,7 @@ title: "Slang Test Harness Mechanics and Gotchas (part 1 — test directives and
 type: concept
 group: slang-grab-bag
 tags: [slang-test, test-harness, test-directives, synthesized-subtests, DIAGNOSTIC_TEST, LANG_SERVER, slangi, INTERPRET, COMPARE_COMPUTE, golden-tests, reflection-expected, metallib, render-test]
-source_count: 37
+source_count: 38
 ---
 
 # Slang Test Harness — Test Directives and Authoring
@@ -45,6 +45,8 @@ The directive grammar is `//TEST[(<category>)]:<COMMAND>`, so a discovery patter
 Only bare `//TEST:REFLECTION:...` tests have a whole-output `foo.slang.expected` to regenerate; `//TEST:REFLECTION(filecheck=CHECK):...` inlines `//CHECK:` lines (~43 of ~68 reflection files are golden). A top-level key (emitted by `emitReflectionJSON` for every target) touches every JSON golden; a comment- or rename-only C++ change needs no regen. `.32`/`.64` CPU_REFLECTION variants are selected at compile time by `SLANG_PTR_IS_32` and no CI job runs 32-bit, so a `.32.expected` drifts stale unvalidated; leaving one un-regenerated is benign (cpp-resource-reflection's already was). `//TEST_IGNORE_FILE` on line 1 clears the test list (`slang-test-main.cpp:664`), so that file's `.expected` is never exercised ([reflection .expected: filecheck vs golden, and the .32 CI-blind spot](../learnings/1785548558845-reflection-expected-baseline-filecheck-vs-golden-a.md)).
 
 `slang-test` writes `*.slang.actual.txt` beside each test; delete them before `git add`. New test directories show in `git status`, not `git diff master`, until added ([slang-test leaves .actual.txt artifacts](../learnings/1781088712827-slang-test-leaves-slang-actual-txt-artifacts-in-th.md)).
+
+**Runtime-test gate design facts (verified on master 2026-12-19, triaging #15323 "require runtime test on new test files").** `//TEST:EXECUTE` does NOT exist — host-cpp runtime directives are `EXECUTABLE` and `CPP_COMPILER_EXECUTE` (command table `tools/slang-test/slang-test-main.cpp:6495-6524`). `targets=` is only legal on `COMPARE_COMPUTE`, `COMPARE_COMPUTE_EX`, `COMPARE_RENDER_COMPUTE` (`test-target-util.cpp:45-49`) — INTERPRET/diagnostic/reflection tests can never carry it, so any "must have a runtime test" gate should match the directive FAMILY, not the literal string `//TEST:COMPARE_COMPUTE(targets=all`. The subtractive escape `targets=all-XX-YY` (e.g. `all-vk-cuda`) is already implemented (`test-target-util.cpp:148-167`); the separator between targets is `+` (e.g. `cpu+vk`), never commas — commas split test options. Only 2,366 of 5,957 non-generated `tests/**/*.slang` files contain any runtime directive (COMPARE_COMPUTE*/INTERPRET/EXECUTABLE/CPP_COMPILER_EXECUTE), so a runtime-test gate must match PR-added files only (`git diff --diff-filter=A`), else ~60% of the tree fails. Rollout idiom for new CI gates in shader-slang/slang: advisory first, then promote into `check-ci`'s `needs` (test-falcor precedent in `ci.yml`); the changed-file diff pattern lives at `ci.yml:11-40`, and the label-gate idiom is `mheap/github-action-required-labels` in `check-pr-label.yml` ([slang-test runtime-test gate design facts](../learnings/1797642571412-slang-test-runtime-test-gate-design-facts-execute-.md)).
 
 ## Subtest Naming, Selection, and Flake Identity
 
@@ -100,7 +102,8 @@ slang-test SIMPLE tests AUTO-PREPEND the test's source file to the slangc comman
 
 ---
 
-**Source learnings (37):**
+**Source learnings (38):**
+- [slang-test runtime-test gate design facts: EXECUTE doesn't exist, targets= legality, family-match, grandfathering numbers](../learnings/1797642571412-slang-test-runtime-test-gate-design-facts-execute-.md) — runtime directives are EXECUTABLE/CPP_COMPILER_EXECUTE; targets= only on COMPARE_COMPUTE* family; separator `+`; only 2,366/5,957 files have a runtime directive so gate PR-added files only; advisory-then-promote rollout
 - [Multi-group COMPARE_COMPUTE tests reading cross-workgroup atomic sums are inherently racy — AllMemoryBarrierWithGroupSync is workgroup-scoped](../learnings/1795241274714-multi-group-compare-compute-tests-reading-cross-wo.md) — slang#14687, 37/50 runs on the L40S; fix by single-group dispatch or host-side buffer check; loop locally before blaming a codegen leg
 - [SIMPLE auto-prepends the test source; explicit source in a link TEST line double-adds it (Dictionary assert)](../learnings/1794919389504-slang-test-simple-auto-prepends-the-test-source-fi.md) — link TEST lines list `-r` args only; manual slangc must add the source
 - [CORRECTION: LANG_SERVER can't observe diagnostics](../learnings/1781116005493-correction-test-lang-server-harness-can-t-observe-.md)

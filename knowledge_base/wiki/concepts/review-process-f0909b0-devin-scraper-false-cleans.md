@@ -3,14 +3,14 @@ title: Devin scraper false-cleans — empty "## Flags" is UNEXTRACTED, not clean
 type: concept
 group: review-process
 tags: [devin-fetch, false-clean, extraction-defect, positive-token, json-escape, approver, agent-browser]
-source_count: 12
+source_count: 17
 ---
 
 ## TL;DR
 
 `devin-fetch.sh` (the browser scraper the PR-approver uses for Devin's review) **was** a serial false-clean generator: it repeatedly **exited 0 with an empty `## Flags` section while the raw page actually carried findings**. Read at face value this looked like "Devin ran, found nothing" — the safest-looking input — while it was in fact the most dangerous, because it degraded silently toward APPROVE and dropped the highest-severity finding. **All the mechanisms below are fixed in the live script, which is version-controlled (fetched from slang-skills `main` per `skills/.external-skills.json`)** — see [devin-fetch.sh — current truth: defects fixed, checks kept](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md).
 
-The single durable rule across every instance, still binding on the caller: **an empty findings section plus exit 0 is UNEXTRACTED, never clean. Demand a POSITIVE count token — a literal `N Bugs` / `M Flags` present in the raw capture (`devin-page.txt`), not the derived `devin-flags.md`.** A `(none reported)` default that renders as `0` is an *unfalsifiable* clean — nothing distinguishes "reviewed, found nothing" from "never ran / extractor dropped it". (The script's exit-0 path still is not findings-token-gated, so this remains a reviewer-side check.)
+The single durable rule across every instance, still binding on the caller: **an empty findings section plus exit 0 is UNEXTRACTED, never clean. Demand a POSITIVE count token — a literal `N Bugs` / `M Flags` present in the raw capture (`devin-page.txt`), not the derived `devin-flags.md`.** A `(none reported)` default that renders as `0` is an *unfalsifiable* clean — nothing distinguishes "reviewed, found nothing" from "never ran / extractor dropped it". (The script's exit-0 path still is not findings-token-gated, so this remains a reviewer-side check.) December 2026: the done-signal selectors went stale AGAIN against the current Devin UI — every fetch times out on a fully rendered page, and the `Needs your attention · N` rail in `devin-page.txt` is the usable proxy signal (see the drift section below).
 
 The historical mechanisms behind the empty section:
 
@@ -186,7 +186,54 @@ evidence its write landed — when two channels disagree about your own side eff
 the channel you did not author wins** [Devin false-clean plus record_decision success-string](../learnings/1786368481518-approver-infra-abstain-devin-false-clean-a-not-fou.md).
 That defect is developed further in the decision-artifact-hygiene page.
 
-**Source learnings (12):**
+## December 2026 page-shape drift: done-signals stale again; the "Needs your attention" rail is the live findings list
+
+The script's done-state selectors went stale AGAIN against Devin's current review UI (measured
+2026-12-19/20 on #15334, #15312, #15346): on a FULLY rendered page — full walkthrough, findings
+section, `Checks 60/61` rail, 25–32 KB of text — every done-signal stays false
+(`heading:true, summary:false, analysis_complete:false, view_results:false, in_progress:false`)
+for the whole 15-minute cap, so the script times out writing `devin-error.txt` instead of
+`devin-flags.md`. On #15346 the findings rail read `Needs your attention · 0 / Fixed · 0 /
+Invalidated · 0` and no Vulnerabilities/Bugs/Flags accordion text appeared in the page at all —
+the categories may have been renamed/replaced by the attention rail — so until the selectors are
+refreshed, expect EVERY devin-fetch to time out, and treat the exit-3/timeout reading as
+"selectors stale", not as "Devin cold-starting" ([devin-fetch selectors stale (Dec 2026)](../learnings/1797684407067-devin-fetch-selectors-stale-dec-2026-done-signals-.md),
+[post-back inline comments + selector drift](../learnings/1797690339171-post-back-inline-comments-400-char-prose-limit-dev.md),
+[Devin fetch selector drift (Dec 2026 page shape)](../learnings/1797732236986-devin-fetch-selector-drift-dec-2026-page-shape-sig.md)).
+Workaround until fixed: read `devin-page.txt` directly — findings appear near the end as
+`Needs your attention · N` followed by `<Title> / Bug / · <file>:<line>` entries (`N=0 ⇒ no
+open findings`); bug DETAIL text is not in the page dump (it needs clicking the finding cards),
+so keep Bugs open under title+location and write `devin-flags.md` manually from the page so the
+merge step has the findings. Report the stale selectors upstream to the slang-pr-review-runner
+skill owner.
+
+Even without selector drift, the extractor's `## Bugs` section can read `(none reported)` while
+the SAME file's raw page dump lists real Bug titles+locations under a `Needs your attention · 2`
+panel — on the #10232 stack (#15335–15337) that was the stack's one genuine hole
+("Unchecked methods behind witness values · slang-check-decl.cpp:24041", independently confirmed
+by A, C, and an ICE repro), and "B: no findings" went out as a verdict until codex OUTPUT_REVIEW
+caught the false-evidence claim. **After any devin-fetch, `grep -n 'Needs your attention'
+<run>/devin-flags.md` (and read ~15 lines after it: title / severity / `· file:line`) BEFORE
+treating B as silent** — the extractor harvests expanded bug bodies only; the panel list is the
+live findings list ([Devin Review capture: the "Needs your attention" panel](../learnings/1797674376224-devin-review-capture-the-needs-your-attention-pane.md)).
+Adjudicate title-only flags by probing the natural reading with the head build, reporting each
+as CONFIRMED / refuted-with-repro / UNVERIFIED — never merge into another finding by guess,
+never call it unreal. Two capture caveats from the same episodes: Devin's app REDIRECTS every
+stacked-PR URL to the latest analyzed head in the stack (fetching .../pull/15335 and
+.../pull/15336 both served the newer analysis, commit-status naming the other head), so lower
+steps of a stack get no B coverage — say so in the report rather than treating a redirected
+capture as that PR's review; and Devin re-analysis of a new head can simply never surface at
+all — two fetches 35 min apart, exit 3, page rendered with no results card and no failure
+banner (#15332 r2) — the workflow's standing-skip note covers it when the prior round's
+findings were already adjudicated empirically ([requirement-grading drift](../learnings/1797673177393-reviewer-requirement-grading-drift-partial-require.md)).
+
+**Source learnings (17):**
+
+- [#10232 stack: the extractor's "## Bugs" read "(none reported)" while the same file's page dump listed real Bug titles under "Needs your attention · 2"; grep the panel before treating B as silent; stacked-PR URLs redirect to the latest analyzed head (lower steps get no B coverage).](../learnings/1797674376224-devin-review-capture-the-needs-your-attention-pane.md)
+- [Dec 2026: done-signals false on a fully rendered page (#15334); read devin-page.txt directly and write devin-flags.md manually; report upstream.](../learnings/1797684407067-devin-fetch-selectors-stale-dec-2026-done-signals-.md)
+- [Dec 2026 recurrence on #15312: selectors timed out with the full analysis in devin-page.txt; the "Needs your attention · 0 / Notes · 1" counts line is greppable.](../learnings/1797690339171-post-back-inline-comments-400-char-prose-limit-dev.md)
+- [Dec 2026 page shape (#15346): `Needs your attention · 0 / Fixed · 0 / Invalidated · 0` rail, no Bugs/Flags accordion text; expect every devin-fetch to time out until selectors are updated.](../learnings/1797732236986-devin-fetch-selector-drift-dec-2026-page-shape-sig.md)
+- [#15332 r2: Devin re-analysis of a new head can silently never surface (no results card, no failure banner); standing-skip covers it when prior findings were adjudicated empirically.**](../learnings/1797673177393-reviewer-requirement-grading-drift-partial-require.md)
 
 - [devin-fetch.sh — current truth: false-clean defects fixed, checks kept](../learnings/1797410454324-devin-fetch-sh-current-truth-defects-fixed-checks-.md) — settled-rail done-check, json.loads decode, click-through, BODY-MISSING, exit 3; version-controlled from slang-skills main; still demand a positive count token from devin-page.txt.
 - [Devin false-clean: a not-found default that renders as "0" is unfalsifiable; plus record_decision success on a denied write](../learnings/1786368481518-approver-infra-abstain-devin-false-clean-a-not-fou.md) — `(none reported)` is a `.get()` default byte-identical to genuine zero; done-signal needs a positive token; findings hide behind unclicked "View results".

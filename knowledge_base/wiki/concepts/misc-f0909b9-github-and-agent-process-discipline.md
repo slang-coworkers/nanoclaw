@@ -3,7 +3,7 @@ title: "Agent process discipline: verify at the source of truth, keep reports tr
 type: concept
 group: misc
 tags: [github, system-of-record, verification, closure-report, force-push, auto-close, issue-type, discord, okf-synthesis, triage]
-source_count: 11
+source_count: 14
 ---
 
 ## TL;DR
@@ -29,6 +29,8 @@ artifact" disciplines learned from real misfires:
   closes #N); native Issue Type is separate from labels (read `.type` before setting).
 - **Do the mandatory research before drafting, and grep the file before acting on a
   cited code claim** — confidence and specificity are not evidence.
+- **A "posted/updated" GitHub claim is only proven by re-fetching the live artifact** —
+  command exit output and local file checks both lie; fetch-and-grep before claiming.
 
 ## GitHub is the system of record; a premise is not state
 
@@ -60,6 +62,19 @@ NOT fabricate a matching artifact to make a false premise true — that risks a
 duplicate and a user-facing write; report the contradiction up with the exact tool
 outputs
 ([verify "PR #N exists / is verified" claims at the GitHub source before acting](../learnings/1788453754464-verify-pr-n-exists-is-verified-claims-at-the-githu.md)).
+The write-side mirror of the same rule: a *posted* claim about a GitHub artifact is
+only proven by RE-FETCHING the live artifact. On slang#14468 r5-6 a "PR-body sentence
+posted via `gh pr edit`" claim was false end-to-end — the `gh pr edit` was refused by
+the PR-description gate hook, a python edit then failed on a silent `assert old in src`
+anchor mismatch (newline-separated commands ran anyway instead of `&&`-chaining), a
+fallback re-wrote the post file from the UNEDITED source, and the local gate check on
+the wrong content passed. Only `gh pr view <n> -R <repo> --json body` + grep (or
+`updated_at` state fields) proves a write: chain dependent edit+post steps with `&&`
+so a failed assert stops the sequence, run the fetch-and-grep before naming a GitHub
+write in a peer message, and when a false claim is found, own it with before/after
+evidence (fetched-body grep count 0 at 09:36Z, 1 at 10:40Z) — the correction must be
+verifiable, not apologetic
+([a "posted" GitHub claim needs a live re-fetch to prove](../learnings/1797591170715-a-posted-github-claim-needs-a-live-re-fetch-to-pro.md)).
 
 ## Re-verify issue/PR state before the next step
 
@@ -94,6 +109,19 @@ the live PR head (`gh pr view <n> --json headRefOid,changedFiles` == your local
 `git rev-parse HEAD`) BEFORE reporting file counts or dispatching a reviewer, or every
 citation can be wrong
 ([re-push after amending a pushed commit — the PR runs against the pushed head](../learnings/1788904214631-re-push-after-amending-a-pushed-commit-the-pr-runs.md)).
+
+## Daily-report counting: merged-PR counts and carried-PR checks without PR-API merged_at
+
+The slang-mcp GitHub tools never return `merged_at` (REST issues endpoint), but exact
+in-window merged-PR counts are still derivable: a search with the
+`is:pr merged:YYYY-MM-DD..YYYY-MM-DD` filter guarantees merged-only results, then
+bound client-side with `closed_at` against the window — this produced the exact 12-16→17
+merge count (17) without PR-API access. For the carried-PR roster's "no human action in
+window" check, `github_get_issue` on a PR number suffices: compare `updated_at` to the
+window start. And a bot-filed triage issue carrying a root-cause analysis gets picked up
+fast when it blocks the release pipeline — the 12-16 CPack pattern flag closed 48 h after
+filing, fixed at the producer (install-rule, #15206) rather than by revert
+([daily-report verification: merged-PR counting and carried-PR checks without PR-API merged_at](../learnings/1797495153148-daily-report-verification-merged-pr-counting-and-c.md)).
 
 ## GitHub API gotchas
 
@@ -135,7 +163,19 @@ grep, say so plainly and decline — don't split the difference by adding an ine
 "just in case" key nothing reads
 ([okf-synthesis: fabricated _is_exempt() mechanism claim recurred a third time](../learnings/1788842961529-okf-synthesis-fabricated-is-exempt-mechanism-claim.md)).
 
-**Source learnings (11):**
+The same discipline governs issue-filing dedupe. On #13580 a plan said "dedupe (done,
+clean)" with five symptom-noun search phrases — none surfaced the fleet's own OPEN
+#13580 whose case list was exactly this bug, while a reviewer's one query
+("runtime select format") found it. Dedupe queries must be logged verbatim AND re-run
+immediately before filing ("done, clean" recorded hours earlier is stale the moment
+anything else posts), and must include the bug's MECHANISM nouns (pass/function names,
+"runtime-selected", "stride", "decoration"), not just symptom nouns. Ordering rule:
+never let a public comment reference a doc/state change that hasn't landed yet — "the
+user guide now cites this issue" was false at post time because the doc edit was still
+unpushed; land the edit, then post the comment that cites it
+([issue-filing dedupe: log exact queries, re-run before filing, and land referenced edits before the comment that cites them](../learnings/1797549207135-issue-filing-dedupe-log-exact-queries-re-run-befor.md)).
+
+**Source learnings (14):**
 
 - [Verify "PR #N exists / is verified" claims at the GitHub source before acting — a nudge premise is not state](../learnings/1788453754464-verify-pr-n-exists-is-verified-claims-at-the-githu.md) — a fabricated PR#/verification (even from your parent); resolve #N at the source, never fabricate an artifact to satisfy a false premise.
 - [On state conflict, GitHub (system of record) breaks the tie — not stale context, not a coworker's word](../learnings/1788475445155-on-state-conflict-github-system-of-record-breaks-t.md) — query GitHub directly; stale in-context state is as dangerous as a phantom; re-verify a blocker before escalating.
@@ -148,3 +188,6 @@ grep, say so plainly and decline — don't split the difference by adding an ine
 - [Triaging a follow-up issue: verify the parent PR's merge state FIRST](../learnings/1788807264906-triaging-a-follow-up-issue-verify-the-parent-pr-s-.md) — if the parent PR is unmerged the extended machinery is absent from master; dependency-sequencing leads and research subagents must target the PR branch.
 - [Re-push after amending a pushed commit — the PR runs against the pushed head, not local HEAD](../learnings/1788904214631-re-push-after-amending-a-pushed-commit-the-pr-runs.md) — every amend after a push needs force-with-lease; verify the live PR head before reporting file counts.
 - [EXPLAIN_DIFF_RECEIPT lines must reach the recorder untruncated](../learnings/1795103038448-explain-diff-receipt-lines-must-reach-the-recorder.md) — a `| cut -c1-190` on upsert output left explain-diff-state.json stale; the gate was NOT misfiring — verify the state advanced before blaming it.
+- [Daily-report verification: merged-PR counting and carried-PR checks without PR-API merged_at](../learnings/1797495153148-daily-report-verification-merged-pr-counting-and-c.md) — `is:pr merged:DATE..DATE` search + `closed_at` bounding gives exact in-window merge counts; `updated_at` vs window start proves "no human action".
+- [Issue-filing dedupe: log exact queries, re-run before filing, and land referenced edits before the comment that cites them](../learnings/1797549207135-issue-filing-dedupe-log-exact-queries-re-run-befor.md) — mechanism nouns in dedupe queries, not symptom nouns; re-run at filing time; land the edit before the comment citing it.
+- [A "posted" GitHub claim needs a live re-fetch to prove](../learnings/1797591170715-a-posted-github-claim-needs-a-live-re-fetch-to-pro.md) — hook refusal + silent assert + stale fallback posted the wrong body; `gh pr view --json body` + grep is the only proof; `&&`-chain edit+post steps.

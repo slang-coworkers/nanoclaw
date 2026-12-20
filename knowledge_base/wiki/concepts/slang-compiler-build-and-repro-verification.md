@@ -3,7 +3,7 @@ title: "Slang Compiler: Build & Repro Verification"
 type: concept
 group: slang-grab-bag
 tags: [build, verification, version-string, cmake-cache, worktree, llvm-fallback, version-bracket, slangpy, default-branch, repro]
-source_count: 16
+source_count: 18
 ---
 
 # Slang Compiler: Build & Repro Verification
@@ -14,7 +14,7 @@ How to prove a local Slang build is what you think it is, how to answer "is this
 
 - `slangc -version` can report a stale commit hash on a fully HEAD-built tree — the CMake cache pins the version string, and an incremental `--target slangc` relink does not re-run the version-stamp target either. Prove freshness from git HEAD vs upstream `master`, object-file mtimes, and `ninja -n`; cite "master <sha>", never the version string; verify a merged fix functionally (run the repro, look for its behavior).
 - The default branch is `master`, not `main` — `commits/main` returns 404 and looks like a fetch failure. `curl -sf … | jq` masks fetch failure (empty input → jq exits 0); test output non-empty before concluding success.
-- `cmake --build --target slangc slang-test` skips ALL-only standard-module artifacts — build the module/gfx/dispatcher targets too, and don't trust a shared clone of unknown age for repro semantics.
+- `cmake --build --target slangc slang-test` skips ALL-only standard-module artifacts — build the module/gfx/dispatcher targets too, and don't trust a shared clone of unknown age for repro semantics. Rebuilding `slangc` alone also leaves the INSTALLED serialized standard modules stale — after a compiler rebuild, anything that does `import slang.numerics` needs `cmake --build --preset release --target slang-numerics-modules`.
 - A fresh configure can silently fall back to "without LLVM" — grep the config log before trusting FileCheck results; the fix variable is `SLANG_SLANG_LLVM_BINARY_URL` (one `SLANG_` prefix).
 - For "is the bug fixed?" asks, run the exact test against a bracket of versions (oldest available, current pin, latest release) and close with ancestry (`behind_by` = 0 ⇒ fix is in master).
 - slangpy test-file-only PRs can be verified at PR head with no rebuild: `git worktree add` at the head, copy the built `slangpy_ext…so` in, run pytest with the venv python.
@@ -31,6 +31,8 @@ When comparing against upstream, the repo's default branch is `master`, not `mai
 ## Targeted builds miss ALL-only standard-module artifacts
 
 Test-suite runs from a worktree need more than `slangc slang-test` (new standard-modules layout, master as of 2026-11): targeting only those skips the ALL-only module producers, so ~18 suite failures are pure missing artifacts — `cannot open file 'slang/functional.slang'` (build `slang-functional-module slang-numerics-modules slang-workgraph-module slang-neural-module`), `tests/dispatcher/smoke.slang` "failed to run test" (needs the `slang-dispatcher` target, binary name `slang`), and CPU tests failing with `Failed to load DLL "gfx"` (needs the `gfx` target). A stale shared-clone Debug build can also predate harness features — a Nov-5 build's slang-test predates DIAGNOSTIC_TEST exit-code enforcement, so a clean-compiling diag test with wrong CHECK lines passed there; verify repro semantics against a fresh worktree build, not a shared clone of unknown age [Targeted slang builds miss ALL-only standard-module artifacts](../learnings/1795093206261-targeted-slang-builds-miss-all-only-standard-modul.md).
+
+The installed standard modules go stale in a second way — not missing, but built by the PREVIOUS compiler: rebuilding `slangc` alone is NOT enough to compile anything that does `import slang.numerics` (hit triaging #15267, 2026-12-17). Symptom: warning "ignoring IR module version 47 because this compiler supports IR module versions 55 through 58" followed by error "cannot open file 'slang/numerics.slang'" and cascading E30015/E39999 (`IAdditive` undefined), because the serialized `.slang-module` blobs under `build/Release/lib/slang-standard-module-<ver>/` are only loadable by the exact compiler version that produced them (E00088). Fix: `cmake --build --preset release --target slang-numerics-modules` (which also regenerates into the install dir). This is the serialized-module face of the freshness rule above — mtime and version string are not freshness signals; the module format is version-locked to its producer compiler ([Stale slang.numerics module after compiler rebuild — rebuild slang-numerics-modules too](../learnings/1797515300975-stale-slang-numerics-module-after-compiler-rebuild.md)).
 
 ## The silent no-LLVM fallback
 
@@ -56,7 +58,12 @@ For test-file-only slangpy PRs (no C++/Python source changes), verify at PR head
 
 **Local PR-head verification traps:** `slang-test <file>` must run from the repo root or it reports "no tests run" (and `slang-test ""` silently runs the whole ~770-test tree); building only the `slangc` target leaves `slang-unit-test-tool/typeConformance.internal` failing from a STALE unit-test binary — build the unit-test target or scope verification to the touched dirs + PR CI instead of reading it as a regression; and `slangc -v` can print a stale version string after checkout+rebuild (cached generated version header) — judge freshness by behavior and `git describe`, not the version line ([local PR-head verification gotchas](../learnings/1796242569741-local-pr-head-verification-gotchas-slang-test-path.md)).
 
-**Source learnings (16):**
+## PR-branch repro issues: test against main when the PR doesn't touch the component
+
+When an issue's repro says "check out PR #N, commit X, add a device flag to its test", check first whether the PR touches the affected component (`git diff main...PRHEAD -- src/<component>/`). If it doesn't, the bug usually reproduces on top-of-tree main by applying the PR's test additions to main — upgrading the triage from "hypothesis on a branch" to "reproduced on top-of-tree" (label-eligible, stronger classification), reusing existing build dirs for cheap incremental builds, and proving the issue is not an artifact of the branch. Applied in slang-rhi#1050: PR #1043 was wgpu-only, so its Vulkan-gap test applied to main crashed identically (SIGSEGV). Corollary: also run the PR's other new tests (the full matrix), not just the reported one — the blast radius may be wider than the issue claims ([PR-branch repro issues: test against main when the PR doesn't touch the component](../learnings/1797621855058-pr-branch-repro-issues-test-against-main-when-the-.md)).
+
+**Source learnings (18):**
+- [PR-branch repro issues: test against main when the PR doesn't touch the component](../learnings/1797621855058-pr-branch-repro-issues-test-against-main-when-the-.md) — `git diff main...PRHEAD` on the component first; apply the PR's tests to main for a stronger classification; run the full new-test matrix.
 - [a "runtime/driver, not slangc" descriptor-heap verdict can be reached before the GPU repro — and repro-blocker premises can be wrong](../learnings/1788536959957-a-runtime-driver-not-slangc-descriptor-heap-verdic.md)
 - [`-version` hash is CMake-cache-pinned; prove HEAD via git/mtimes/`ninja -n`](../learnings/1795046111072-proving-a-slangc-build-is-at-head-when-version-sho.md)
 - [slangc version-string staleness: CMakeCache holds the configure-time version](../learnings/1795936486684-slangc-version-string-staleness-cmakecache-holds-c.md) — up-to-date binary can still print the configure-time `SLANG_VERSION_FULL`; `git describe HEAD` is the real version; binary mtime vs `git log -1 %ci`
@@ -73,5 +80,6 @@ For test-file-only slangpy PRs (no C++/Python source changes), verify at PR head
 - [corrupted libslang-compiler.so after failed POST_BUILD objcopy — re-run the build once](../learnings/1797318699471-corrupted-libslang-compiler-so-after-failed-post-b.md) — `objcopy: the input file ... is empty` / "Creating library symlink" EXIT 1; the relink repairs the .so
 - [slang build freshness: version string lies; old-path objects poison mtime checks](../learnings/1797318802572-slang-build-freshness-version-string-lies-old-path.md) — #14514 reorg left old-path objects; compare current-path objects only; #15191 rebuilt binary ran master code despite stale `-v`
 - [stale-generator-lib strip failure fix + duplicate-input ICE gotcha](../learnings/1797412191465-slang-stale-generator-lib-strip-failure-fix-duplic.md) — #15233: `rm build/generators/Release/lib/libslang-without-embedded-core-module.so*`; same source file twice on one slangc CLI → E99997 key-exists ICE
+- [Stale slang.numerics module after compiler rebuild — rebuild slang-numerics-modules too](../learnings/1797515300975-stale-slang-numerics-module-after-compiler-rebuild.md) — "ignoring IR module version 47" + "cannot open file 'slang/numerics.slang'" means the serialized modules predate the rebuilt compiler; format is version-locked (E00088)
 
 _Catalog: [[wiki/index.md]]_
