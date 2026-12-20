@@ -165,3 +165,10 @@ redirect. Docs-only — every documented claim verified against master-state sou
 codex reviewers; Devin clean; codex PLAN (2 rounds, one factual must-fix caught) / CODE / OUTPUT
 approve. **PR #15216 rests on human review + merge (jkwak-work); ready-flip → weekly list, no
 per-PR ask.** Fixer session holds the PR webhook route for any further inbound.
+
+**Maintainer inline review handled (12-19 03:59Z, head verified `df5e44e`, still 2 docs files,
+MERGEABLE):** jkwak-work's inline ask (r4986016178: remove the CLAUDE.md sync note from the
+user-facing reference — "too much detailed info") applied in a 2-line commit; thread replied +
+resolved (r4986067799). His word supersedes the earlier reviewer nit that wanted it there. The
+agent-facing lead-in in CLAUDE.md stays. Codex PLAN/CODE approve. Maintainer is actively
+reviewing the draft.

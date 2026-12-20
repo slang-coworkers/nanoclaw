@@ -59,3 +59,46 @@ FIFTH regression with confirmation comment (cmt 7847730588, useful to
 kaizhangNV's fix coverage; the SlangPy/Dawn path is the real-world consumer).
 No new issue. Chain still parked on the unchanged sequencing decision; re-check
 t-236451 fires 12-22.
+
+## 2026-12-18 — FIX REQUESTED (jkwak-work, `bot-fix` label)
+
+Maintainer jkwak-work added `bot-fix` → dispatch sent to the triager owner session
+(msg 29, in_reply_to 26, canonical thread) to send the [Triage handoff] to
+slang-fixer, scope = the triage-recommended diagnostic-first fix (compile-time
+error at use site for 64-bit ints; emitter-side by construction; #13938/#13915
+boundaries flagged). Chain no longer parked — fixer chain starting; re-check
+t-236451 superseded by the active chain (triager to cancel/ignore it on handoff).
+
+**Handoff completed 12-19 03:32** (triager report msg 30): [Triage handoff] sent
+to slang-fixer (their msg 31) with ≤15-line brief + full triage memo. Scope:
+compile-time 64-bit-int diagnostic on plain `-target wgsl` (Approach A,
+E56103-mirror; atomic<u64> + literals covered by same emitter arms); 8-bit/double
+optional same-switch extension (fixer scoping call); #13938/#13915/#13995 +
+naga-dialect opt-in excluded; PR description must flag the naga-compat behavior
+change (#11164). Re-check t-236451 cancelled. Issue standing comment patched
+(7847727262, "fix incoming" 5-bullet). Chain state: fixer-in-flight; triager
+re-engages on fix report / substantive inbound, will forward [Triage Resolution].
+
+**Fixer status 12-19 05:30** (report msg 42; owner session
+sess-1797651107758-27qbrh): fix implemented + verified on branch fix/issue-13914
+(3 commits at f2d6260d8, worktree /workspace/agent/slang-13914) — new E56117
+diagnostic (slang-emit-wgsl.cpp 64-bit type+literal arms + slang-diagnostics.lua);
+repro exits 2 with three deduped errors; int16 unchanged; tests/wgsl 207/207,
+tests/glsl 409/409; full suite 16603/16663, all 60 failures triaged environment
+(zero E56117). Removed int64-uint64-type.slang (pinned removed naga-only
+emission); builtin-inside-generics.slang wgsl variant converted to diagnostic
+test (CODE_REVIEW round-2 regression, resolved). PR publication pending on a
+session tooling glitch (recovered by ending turn) — Main nudged resume (msg 43,
+pinned to owner session): CODE_REVIEW round 3 → push → draft PR (flags naga
+behavior change #11164; pr: non-breaking) → CI → OUTPUT_REVIEW → [Fix Review
+Request] to slang-reviewer → [Fix Report].
+
+**⚠️ BLOCKED (infra) 12-19 05:47:** the fixer session (sess-1797651107758-27qbrh)
+degenerates into hundreds of no-op `echo` bash calls at the codex-critique round-3
+dispatch — two wakes in a row. Codex worked rounds 1–2 earlier in the same session,
+so it's session-level, not config. All durable work intact (branch f2d6260d8,
+plan + verify record /workspace/agent/reports/slang-13914.md). Main did NOT restart
+the fixer group (~10 other active chains) and did NOT re-dispatch (one-owner rule);
+escalated to the operator dashboard (msg 53) for a single-session reset — next wake
+retries codex round 3 first, then the mechanical delivery chain. Do not blind-wake
+again before the operator acts (each failed wake burns the loop).

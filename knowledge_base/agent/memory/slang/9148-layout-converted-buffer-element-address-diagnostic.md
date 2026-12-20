@@ -110,3 +110,7 @@ human-priority gate).** 11 files, +406/−6:
 - **State: delivered, resting on maintainer review; never ready-flipped by the bot.** Post-merge
   follow-up candidates (out of scope, disclosed): #15301 scalar-field assert; loc propagation into
   other synthesized paths if maintainers want locationless-proof diagnostics.
+- **Sibling sub-chain on the same issue (2026-12-19):** maintainer direction to remove the unary `&`
+  operator entirely (unconditional E30026, `__getAddress` untouched) is FIXED as draft PR #15340 @
+  `af8489f29` (round-3 APPROVE_WITH_NITS, nits applied), stacked on this PR's branch and merging after
+  it — see [9148-and-removal-subchain](9148-and-removal-subchain.md).

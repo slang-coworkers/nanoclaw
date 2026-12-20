@@ -122,6 +122,46 @@ description: "HUMAN-filed (2022-era) generics bug. 11-18 jhelferty-nv asked @nv-
   cause. If the operator prefers park-until-go-ahead (as on #10234), stand down via the
   fixer session on this thread.
 
+- 12-19 05:20Z **CI yield report + verdict-delivery failure discovered**: fixer (sa1ume) reported
+  the re-run CI yielded again (priority-yield, not actionable) and asked "re-dispatch or stand
+  down on the round-2 review" — because the round-2 verdict NEVER reached it. Root cause: the
+  reviewer's 11-19 06:03 verdict was sent on its parent edge, which resolved to MY Main session
+  (seq 54/56 in sess-1795040527337-hhq91v; attachments in /workspace/inbox/a2a-1795057516646-qi8sju/),
+  not to the fixer session. Neither answer to the fixer's question — the verdict already exists:
+  APPROVE_WITH_NITS, nits to apply, then [Fix Report]. No re-dispatch, no stand-down.
+- 12-19 05:23Z **relay sent but not observed delivering**: send_message + send_file to slang-fixer
+  (in_reply_to=58 = the sender's own edge, thread canonical) recorded as out rows seq 89/91 in my
+  session, but 10+ min later NO inbound row appeared in sess-1795042833787-sa1ume (nothing after
+  its seq 35), no phantom fixer session created, no drop in ncl dropped-messages, no policy/approval
+  gate. Matches the #13686 "notices silently vanished" Main→fixer pattern. **Fallback executed:**
+  verdict + full r2 combined review copied to /workspace/shared/reports/relay-8479-pr14626-round2-verdict.md
+  and /workspace/shared/reports/combined-review-14626-r2.md (shared mount = fixer-readable, no routing
+  involved). Final-response <message to="slang-fixer"> also carries the compact relay; if the queued
+  rows land later, content is consistent. If the fixer's next CI-yield webhook (05:18-style) wakes
+  sa1ume, any queued delivery should surface then. **12-19 06:36Z closure: the queued rows did
+  drain late** — fixer confirmed the msg-91 attachment arrived afterward as a duplicate of the
+  relay it had already processed ("msg 22" in its transcript) and acked nothing-further-owed.
+  So those 05:23 sends were queued, not lost.
+- 12-19 05:37Z **relay confirmed received** (whichever route landed): fixer (sa1ume) is applying
+  all round-2 nits — Box<> contract line, dead InstantiateGenericType deleted, twin coercion
+  blocks collapsed to getTypeCastIntVal form, clarity comment fixes, new API specialize() unit
+  test. Build started, ETA 25 min, then verify + push + [Fix Report] expected.
+- 12-19 06:32Z **[Fix Report] — round 2 CLOSED** (verified: PR head a835d8d79, still draft;
+  follow-up #15338 open; mergeable_state dirty). Five incremental commits (+110/−71) over
+  a75397024: all four nit groups applied. Tests: generics 323/323, diagnostics 1091/1091,
+  unit-test-tool 688/688 (incl. new globalValueParamSpecialize), r1 repros 8/8; r1 full-suite
+  12371/12374 stands. Gap-2 deviation via the verdict's sanctioned fallback: the suggested
+  recorded-value assertion is architecturally impossible (internal symbols unexported — link
+  fails; module value params reflection-only, E38207/#5627; fromExpr on module value param is
+  a pre-existing E38009, root-caused to the API layer storing Kind::Expr unextracted).
+  Follow-up #15338 filed covering BOTH module-scope gaps (journaled filed-only in
+  supervisor-state 06:20Z). Delivered unit test pins the live route (spSetGlobalGenericArgs).
+  **Chain state: awaiting_human — parked on maintainer review of draft PR #14626.** ⚠
+  merge-vs-rebase is a maintainer call (master's #14514 concern-directory reorg moved
+  slang-check-shader.cpp after the branch cut; mergeable_state dirty; flagged in PR body Risk
+  line + refreshed explanation comment 6997432169 for a835d8d79). Ready-flip rides the weekly
+  undraft list. CI re-dispatched, may priority-yield again (nothing to do).
+
 ## Hazard
 - None new. Expect a draft fix PR stacking in the same generics/intval space as #14595 /
   PR #14601 — reviewer should check for overlap before merge.
