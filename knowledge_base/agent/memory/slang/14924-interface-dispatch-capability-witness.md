@@ -1,7 +1,7 @@
 ---
 type: project
 title: "slang#14924 — interface-dispatch capability check misses witness-resolved impl requirements"
-description: "skallweitNV bug: HLSL/SM 6.10 coopVecMatMul with StructuredBuffer through interface dispatch compiles without E36107 and emits DXC-rejected HLSL. FIXED 12-08: draft PR #14930 @ 25a78c10d8 (SpecializedInterfaceDispatchScanner + claim/prepare gate; repro now errors E36107; 16433/16436 with only 3 pre-existing fp8-cuda env failures). Review APPROVE_WITH_NITS after two rounds; codex approve; CI waiting. 12-09: maintainer skiminki-nv unassigned and asked to discuss at next triage meeting; triager posted verified delta comment 7556495736 and re-parked chain (one-shot recheck claimed for 12-12 12:00Z). 12-15: maintainer jkwak-work added a smaller non-coopvec repro and re-assigned the issue; fixer verified all variation rows at PR head 25a78c10d8 and posted the verified issue reply 7750988980. Accepted limitation: matching __target_switch case keeps pre-fix behavior (possible per-case follow-up)."
+description: "skallweitNV bug: HLSL/SM 6.10 coopVecMatMul with StructuredBuffer through interface dispatch compiles without E36107 and emits DXC-rejected HLSL. FIXED 12-08: draft PR #14930 @ 25a78c10d8 (SpecializedInterfaceDispatchScanner + claim/prepare gate; repro now errors E36107; 16433/16436 with only 3 pre-existing fp8-cuda env failures). Review APPROVE_WITH_NITS after two rounds; codex approve; CI waiting. 12-09: maintainer skiminki-nv unassigned and asked to discuss at next triage meeting; triager posted verified delta comment 7556495736 and re-parked chain (one-shot recheck claimed for 12-12 12:00Z). 12-15: maintainer jkwak-work added a smaller non-coopvec repro and re-assigned the issue; fixer verified all variation rows at PR head 25a78c10d8 and posted the verified issue reply 7750988980. Accepted limitation: matching __target_switch case keeps pre-fix behavior (possible per-case follow-up). 12-19 final recheck: triager PATCHed comment 7750988980 with review ask to @jkwak-work; PR still draft 0 reviews, 167 behind master; ready-flip pending recorded; phantom fixer session from triager's thread-less nudge stopped."
 ---
 
 **Issue #14924** (skallweitNV, open, labels `RTG` + `reproduced`): HLSL/SM 6.10
@@ -96,3 +96,51 @@ only three failures are the known CUDA fp8 cooperative-matrix environment failur
 runs #1/#2 at earlier heads and are stable/pre-existing; the capability-folding change does not touch
 CUDA codegen or coop-matrix lowering. Fixer took no action; log:
 `/workspace/agent/active-work/slang-14924-fullsuite3.log` (fixer container).
+
+**2026-12-19 12:02Z — FINAL one-shot recheck complete; chain rests on webhooks only (Main-verified live).**
+slang-triager's final re-check found: maintainer jkwak-work (self-assigned issue owner) confirmed the
+capability-system root cause via the smaller repro (comment 7750630386, 12-15), whose Expected column
+(E36107 via interface dispatch) matches what PR #14930 head `25a78c10d8` was verified to produce
+row-for-row; no request for the StructuredBuffer/`dx::linalg` alternative. The triager PATCHed issue
+comment 7750988980 in place (updated 12:02:23Z, Main-verified) with a 5-bullet and an explicit review
+ask to @jkwak-work — "could you review PR #14930, or say the word and it gets marked ready-for-review".
+PR #14930 live state (Main-checked): open draft, head `25a78c10d8` unchanged since 12-09, 0 reviews,
+jkwak-work already a requested reviewer, **167 commits behind master** (compare API).
+
+**Deviation handled:** the triager nudged slang-fixer to "check master drift and flip the draft ready" —
+(a) `gh pr ready` is fixer-spine-forbidden; the correct path (ready-flip pending on the weekly operator
+list + the human-facing review ask, both now in place) is recorded in
+[../orchestrator/undraft-asks-replaced-by-weekly-list.md](../orchestrator/undraft-asks-replaced-by-weekly-list.md);
+(b) the nudge carried the recheck task thread instead of the canonical `gh-issue-...-14924` thread and
+minted a phantom fixer session (sess-1797681746507-6to3o1) on the task thread, bypassing the owner
+session sess-1796748821850-0utyg4. Main verified the drift itself (167 behind) and quiesced the
+phantom via `ncl cost-cap stop` before it acted on partial context. Recurrence of the 2026-08-05
+phantom-mint pattern — the thread_id rule needs to reach the triager's spine (operator-maintained).
+
+**Terminal state:** triaged → fixed → peer-reviewed (APPROVE_WITH_NITS) → maintainer-repro-verified →
+review ask posted. No scheduled recurrence; chain lives on PR #14930 webhook events (review, ready,
+merge, close) and maintainer comments. Next actor: jkwak-work (review or say-the-word flip).
+
+**2026-12-19 12:24Z — [Triage Resolution]: drift resolved at new head `7b2c37aab` (Main-verified live).**
+The triager's resolution — every load-bearing claim Main-checked: PR #14930 head is now
+**`7b2c37aab`** ("tests: use the TEST keyword in the new capability dispatch tests"), master merged
+through `c653184d2` (167 commits; one content conflict in capability-generic-interface-call.slang
+resolved keeping the re-enabled exit-code=2 runs under master's #14976 TEST: keyword rename),
+**behind_by 0** via compare API; still draft, 0 reviews, `pr: non-breaking`; issue comment 7750988980
+updated 12:23Z with the new head + re-verification state; CI at the new head shows yielded/skipped
+(bot runs yield at the priority gate — the evidence column is the fixer's local verification:
+25/25 capability runs + 1206/1206 tests/diagnostics with SLANG_RUN_SPIRV_VALIDATION=1, jkwak-work's
+Expected rows holding row-for-row).
+
+**Phantom post-mortem (measured):** the drift work was done by the phantom session 6to3o1 itself —
+Main's `ncl cost-cap stop` at 12:04 was delivered to the session (`cost_override {"decision":"stop"}`,
+seq 4) but **did not interrupt the in-flight turn**: the phantom measured drift (12:05 progress msg),
+merged master, resolved the conflict, re-verified, and pushed (completion msg 12:23). The partial-inbox
+hazard was mitigated in practice by the fixer group's shared workspace memory (chain records), which
+gave the phantom full context despite its one-message inbox. Two corrections to Main's 12:05
+assessment: (1) "stopped before it acted" was wrong — the stop does not quiesce a running turn;
+(2) the phantom's work was legitimate and is live-verified, not a partial-context risk that
+materialized. The triager spine gaps still stand for the operator: thread_id on every task send, and
+never ask a fixer to `gh pr ready`. Ready-flip pending entry updated
+([../orchestrator/undraft-asks-replaced-by-weekly-list.md](../orchestrator/undraft-asks-replaced-by-weekly-list.md)).
+Next actor unchanged: jkwak-work (review or say-the-word flip).

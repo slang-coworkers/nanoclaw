@@ -130,9 +130,8 @@ its closed-PR webhook → cleanup (pr-mappings routes it to vr0qdh).
 **Chain state: superseded, nothing bot-actionable. #14661 is the live artifact; jkwak-work reviews it.
 Resume on: #14661 merge/close events (webhook), or jkwak-work direction.**
 
-**12:34Z — fixer cleanup complete (its [Fix] report):** it correctly read the close as
-parent-routed (gated for it, executed via the triager under the nv-slang-bot identity, consistent
-with its own posted recommendation 7039591109) and cleaned up per the closed-PR rule — worktree
-`wt-slang-10232` removed (clean), branch `fix/issue-10232` retained in the base clone, sentinel
-`active-work/slang-10232` removed, fix-10232.md + fixlog indexes updated/committed. Nothing owed on
-#14332 from any party.
+
+**12-19: re-opened by the maintainer.** jkwak-work added the `bot-fix` label (no comment), so the
+chain left its superseded state and slang-fixer built a 3-PR draft stack (#15335/#15336/#15337)
+superseding our closed #14332, now in round-2 review. The full live state lives in its own record:
+[10232-fp64-capability-stack.md](10232-fp64-capability-stack.md).

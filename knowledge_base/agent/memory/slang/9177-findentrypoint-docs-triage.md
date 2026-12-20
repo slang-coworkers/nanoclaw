@@ -9,11 +9,20 @@ tags: [slang, triage, docs, host-api, parked]
 
 ## Status
 
-PARKED awaiting maintainer fix request (bot-fix label or `@nv-slang-bot fix`) since 2026-12-17.
-Chain owned by **slang-triager** (session `sess-1797538813189-pzj2jb`, canonical thread
-`gh-issue-shader-slang/slang-9177`). Triager one-shot re-check `i9177-recheck` fires 2026-12-24
-(Main scheduled NO duplicate re-check — #15273 lesson). Supervisor disposition
-`awaiting-pickup:maintainer-fix-request`.
+FIX COMPLETE, PARKED on maintainer decision (2026-12-19): draft **PR #15331** (head 248cf5b2a
+after the reviewer addendum precision fix — the `getTargetCode` auto-include fallback sees
+imports only post-link, so the documented codegen exception is scoped to linked programs and
+names the reflection/codegen split; commits e20a5e09a + 248cf5b2a; still docs-only,
+3 files +196/−10, label `pr: non-breaking`) — `include/slang.h` doc comments (module-scoped
+discovery, explicit `IEntryPoint` composition rule + `getTargetCode` auto-include codegen
+exception, symmetric failure contracts), `docs/user-guide/08-compiling.md` Entry Points +
+Composition sections, new `tools/slang-unit-test/unit-test-entry-point-scoping.cpp` pinning every
+documented contract. Full `slang-test slang-unit-test-tool/` 748/748; 4 review rounds,
+APPROVE_WITH_NITS (13 + 4 findings all applied); receipts verified by Main 12-19.
+**PR held draft BY DESIGN until a maintainer answers the parked question** (should a linked
+program discover all transitively imported entry points at reflection level — issue cmts
+7819797538 + 7873044361); NOT a weekly-undraft ready-flip candidate. After the answer: flip +
+review/merge. Supervisor disposition `advisory:maintainer-decision`, artifact = PR #15331.
 
 ## Origin
 

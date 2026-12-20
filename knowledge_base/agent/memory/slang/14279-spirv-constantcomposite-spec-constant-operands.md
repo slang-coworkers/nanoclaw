@@ -51,3 +51,18 @@ apply the saved SPIR-V/Vulkan lane patch, and send the ready-flip question again
 41777361628 and re-concluded the same priority-yield (`wait-for-human-priority` + aggregate `check-ci` + standing falcor
 gate; all build/test jobs skipped). Head `16cb5b9c` unchanged since 11-04, no human comments/reviews since. No action —
 do not re-investigate this run; state unchanged (draft, ready-flip pending → weekly list).
+
+**12-19 06:18Z: [Fix Report] — peer review APPROVE (rounds 1-3), chain parked awaiting jkwak-work re-review.** Maintainer
+review round 2 (12-18/19): (1) `isSpecConstant` reworked to a pure IR-level query on the SpecConst rate + maker-op recursion
+(side-effecting predicate rejected; codex caught a real gap — MakeVectorFromScalar splats reach the composite path via
+emitSplat, `int2(N)` does NOT fold — fixed + new test); (2) merge master done (`slang-emit-spirv.cpp` →
+`source/slang/emission/`, test directive modernized to `COMPARE_COMPUTE(targets=vk)`). Reviewer R2: 0 bugs / 2 gaps /
+3 clarity asks — all applied at head `2e96b01d3` (gap 1: matrix-from-rows test pinning the emitMakeMatrix row path; gap 2:
+five-part PR body, #13826 overlap line kept per my round-1 ruling; the R3-verdict Gap 2 was a stale snapshot — resolved
+by evidence, R4 re-request checked body only). Final: 2 files +372/−14 over 5 commits; repro `tests/spirv/spec-constant-composite.slang`
+2/2; `tests/spirv` 1303/1303 with `SLANG_RUN_SPIRV_VALIDATION=1` on L40S. CI run 50444593455 webhook-watched (bot-draft
+priority-yield, standard). Five-part PR body + explanation comment live; issue status comment 6622532053 refreshed.
+**State: draft PR #14293 at head `2e96b01d3`, awaiting jkwak-work human re-review (the real gate); ready-flip ask still
+parked from 11-04 (regression → one direct ask, unanswered → weekly list, not re-asked). Codex advisory: master advanced
+one commit past the fixer's merge (cleanly MERGEABLE) — re-merge master before ANY undraft/flip.** Downstream: when #14293
+merges, wake the #14300 fixer (see 11-04 entry above).
