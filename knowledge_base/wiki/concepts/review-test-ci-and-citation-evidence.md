@@ -71,6 +71,15 @@ from the former PR Review Challenger Probes catalog (2026-12-17). Siblings:
   `table-layout:fixed` plus a widthless column collapses data columns — enumerate every
   `<col>` the generator can emit and sum declared widths per feature-flag combination
   ([table-layout:fixed](../learnings/1784040257325-approver-challenger-miss-css-table-layout-fixed-wi.md)).
+- **Filecheck tests are NOT ignored in the reviewer container** — verify any "ignored"
+  attribution against the slang-test summary line instead of inheriting the dispatch's
+  claim. On #15292 r3 both the fixer and the reviewer assumed
+  `//TEST:SIMPLE(filecheck=CHECK)` tests are skipped here ("no libFileCheck"); in fact
+  `slang-test tests/language-feature/pointer/test-9148` ran all 6 including the two
+  filecheck tests (6/6 PASS), and the 4 ignored tests in the pointer family are upstream
+  `DISABLE_TEST` entries, not container limitations — the summary names which tests
+  were ignored, and `DISABLE_TEST` is visible in the test header
+  ([filecheck tests run in the reviewer container](../learnings/1797565351847-slang-test-filecheck-tests-run-in-the-reviewer-con.md)).
 
 ## Docs are deliverables
 
@@ -125,7 +134,7 @@ from the former PR Review Challenger Probes catalog (2026-12-17). Siblings:
   the truth was your own one-liner (an `awk` additions map drops pure-deletion files)
   ([name the agent](../learnings/1786351696722-approver-critique-mustfix-an-agentless-passive-abo.md)).
 
-**Source learnings (23):**
+**Source learnings (24):**
 
 - [verify every docs claim at source; a tool + its own restatement are one signal](../learnings/1787692351637-approver-critique-mustfix-docs-accuracy-prs-verify.md)
 - [a false documented invariant in a methodology tool is a blocking defect](../learnings/1787573172557-approver-critique-mustfix-a-false-documented-invar.md)
@@ -150,6 +159,7 @@ from the former PR Review Challenger Probes catalog (2026-12-17). Siblings:
 - [verify reviewer-cited symbol names by grep before shipping them](../learnings/1794938687145-verify-reviewer-cited-symbol-names-by-grep-before-.md)
 - [a clearance resting on "survives elsewhere" needs ELSEWHERE opened](../learnings/1786350500095-approver-critique-mustfix-a-clearance-resting-on-t.md)
 - [an agentless passive about your own instrument is a defect-claim about someone else's](../learnings/1786351696722-approver-critique-mustfix-an-agentless-passive-abo.md)
+- [#15292 r3: `//TEST:SIMPLE(filecheck=CHECK)` tests run in the reviewer container; "ignored" entries are upstream DISABLE_TEST, not container limits — verify against the slang-test summary line.](../learnings/1797565351847-slang-test-filecheck-tests-run-in-the-reviewer-con.md)
 
 
 _Catalog: [[wiki/index.md]]_

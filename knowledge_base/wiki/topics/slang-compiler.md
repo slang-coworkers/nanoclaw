@@ -5,7 +5,7 @@ type: topic
 
 # Slang compiler & language
 
-3492 learnings. [Catalog](../index.md)
+3498 learnings. [Catalog](../index.md)
 
 - ["Did a human speak last?" — __typename alone is NOT enough: nv-slang-bot posts under TWO accounts, one of them type=User](../learnings/1786451840418-did-a-human-speak-last-typename-alone-is-not-enoug.md)
 - ["Emission succeeded" is not "valid": run spirv-val and DXC before claiming a typeflow fix is safe](../learnings/1790404907441-emission-succeeded-is-not-valid-run-spirv-val-and-.md)
@@ -875,6 +875,7 @@ type: topic
 - [Locationless E52004 prints no path; FIFO unit-test pattern for slangc outputs](../learnings/1790622981578-locationless-e52004-prints-no-path-fifo-unit-test-.md)
 - [Locationless IR-pass diagnostics on imported-module structs: fix at emission, not key creation](../learnings/1780418999087-locationless-ir-pass-diagnostics-on-imported-modul.md)
 - [Logical-address-space Ptr as a struct field → invalid SPIR-V OpCompositeConstruct (VariablePointers does NOT help)](../learnings/1790017243652-logical-address-space-ptr-as-a-struct-field-invali.md)
+- [Long-idle slang worktree: stale external/slang-rhi submodule breaks slang-test build](../learnings/1797682994750-long-idle-slang-worktree-stale-external-slang-rhi-.md)
 - [Low slang merge count can be merge-queue infra, not prioritization — check MQ CI job cancellations first](../learnings/1791534530291-low-slang-merge-count-can-be-merge-queue-infra-not.md)
 - [lowerCombinedTextureSamplers only fixes layouts of top-level Sampler2D globals — nested/entry-point combined samplers lose bindings on Metal/HLSL/WGSL](../learnings/1790497207427-lowercombinedtexturesamplers-only-fixes-layouts-of.md)
 - [Lowering changes that add IR name hints can break nightly-only docs/generated/tests (not run in PR CI)](../learnings/1791355553166-lowering-changes-that-add-ir-name-hints-can-break-.md)
@@ -908,6 +909,7 @@ type: topic
 - [Merging Windows GPU split jobs: via-glsl on Debug is ~32m, which blows the 80m test-slang timeout](../learnings/1792575441644-merging-windows-gpu-split-jobs-via-glsl-on-debug-i.md)
 - [meta.slang $(kIROp_X) splice must use the CAPITALIZED enum name, not the lua key](../learnings/1784168350681-meta-slang-kirop-x-splice-must-use-the-capitalized.md)
 - [meta.slang can reject (not warn) a member per-instantiation via static_assert on a generic let / T.kind](../learnings/1789457618247-meta-slang-can-reject-not-warn-a-member-per-instan.md)
+- [Metal "Unknown addressspace encountered" is a symptom class, not a bug — dedupe by producer](../learnings/1797665904653-metal-unknown-addressspace-encountered-is-a-sympto.md)
 - [Metal 'Unknown addressspace encountered' has ≥2 distinct root causes — don't fold by message](../learnings/1783459810353-metal-unknown-addressspace-encountered-has-2-disti.md)
 - [Metal 'Unknown addressspace' from ref accessor is a lower-to-ir return-value bug, not the addr-space pass](../learnings/1786484201483-metal-unknown-addressspace-from-ref-accessor-is-a-.md)
 - [Metal 'Unknown addressspace' on export out/inout params: trigger is export-linkage, not missing entry point](../learnings/1783460634599-metal-unknown-addressspace-on-export-out-inout-par.md)
@@ -1542,6 +1544,7 @@ type: topic
 - [Slang capability checker drops [require] only for GENERIC static members called as Type::name](../learnings/1792523053545-slang-capability-checker-drops-require-only-for-ge.md)
 - [Slang capability exclusions: key "core-module consumers don't redeclare" on the consumer module, not the referenced type](../learnings/1793236364757-slang-capability-exclusions-key-core-module-consum.md)
 - [Slang capability gating on a type: AST-time, rejects folded code, misses unread struct fields; BFloat16 require is vacuous](../learnings/1793819445773-slang-capability-gating-on-a-type-ast-time-rejects.md)
+- [Slang capability inference blind spot: property/subscript accessor bodies (and a -conformance dynamic-dispatch lookup nuance)](../learnings/1797696753898-slang-capability-inference-blind-spot-property-sub.md)
 - [Slang capability inference is decl-order dependent; ensureDecl-before-read exposes 3 latent core-module errors (#14014)](../learnings/1793280440990-slang-capability-inference-is-decl-order-dependent.md)
 - [Slang capability inference never walks a function's return type; static member access skips processDeclModifiers](../learnings/1791953844275-slang-capability-inference-never-walks-a-function-.md)
 - [Slang capability inference: a new processReferencedDecl path must ensureDecl(CapabilityChecked) first, and hook decl-refs, not types](../learnings/1791933462633-slang-capability-inference-a-new-processreferenced.md)
@@ -1581,6 +1584,7 @@ type: topic
 - [Slang CI 11-09: anonymous-download 504s, MQ-only PRs missing from updated: search, deletion front at 11-04](../learnings/1794213563648-slang-ci-11-09-anonymous-download-504s-mq-only-prs.md)
 - [Slang CI babysitter bot lacks merge-queue permission (systemic, recurring)](../learnings/1789395858825-slang-ci-babysitter-bot-lacks-merge-queue-permissi.md)
 - [Slang CI babysitter: skip reruns on standing-escalated infra failures](../learnings/1781195910201-slang-ci-babysitter-skip-reruns-on-standing-escala.md)
+- [Slang CI bot-yield failure signature + slang-glslang Windows-only ABI skew exposure](../learnings/1797667074334-slang-ci-bot-yield-failure-signature-slang-glslang.md)
 - [Slang CI common-setup maps the releaseWithDebugInfo preset to the RelWithDebInfo config dir (bin_dir/lib_dir)](../learnings/1783060729289-slang-ci-common-setup-maps-the-releasewithdebuginf.md)
 - [Slang CI credentials moved to GitHub Apps (coverage PAT + slash-command PAT retired, 10-22)](../learnings/1792744182827-slang-ci-credentials-moved-to-github-apps-coverage.md)
 - [Slang CI exports SLANG_RUN_SPIRV_VALIDATION=1 — a -O0 SPIR-V compile then loads slang-glslang](../learnings/1792684928939-slang-ci-exports-slang-run-spirv-validation-1-a-o0.md)
@@ -2053,6 +2057,7 @@ type: topic
 - [Slang module version gate: drill the IR operand that the gate exists for](../learnings/1793223587899-slang-module-version-gate-drill-the-ir-operand-tha.md)
 - [Slang module-container diagnostics: hook scope, all 4 extensions, and warning-disable id vs name](../learnings/1788903544418-slang-module-container-diagnostics-hook-scope-all-.md)
 - [Slang module-only dependency enumeration versus file dependencies](../learnings/1796727044008-slang-module-only-dependency-enumeration-versus-fi.md)
+- [slang module-scope __generic_value_param: only one testable route, no internal-state unit tests](../learnings/1797662119316-slang-module-scope-generic-value-param-only-one-te.md)
 - [Slang MQ can merge a PR whose own merge_group run failed](../learnings/1793262745459-slang-mq-can-merge-a-pr-whose-own-merge-group-run-.md)
 - [Slang MQ eviction via SlangPy Tests when a PR is paired with a slangpy PR ("[with SlangPy #N]")](../learnings/1794300436417-slang-mq-eviction-via-slangpy-tests-when-a-pr-is-p.md)
 - [slang MQ failed_checks can come from the SlangPy Tests commit status; Issue Onboard $iteration failure on member issues](../learnings/1794301164235-slang-mq-failed-checks-can-come-from-the-slangpy-t.md)
@@ -3275,6 +3280,7 @@ type: topic
 - [Stale prebuilt slangc embeds old core module — false tests/spirv failures](../learnings/1785167843971-stale-prebuilt-slangc-embeds-old-core-module-false.md)
 - [Stale slang build dir: slang-bootstrap segfaults on -compile-core-module after pulls](../learnings/1796977898484-stale-slang-build-dir-slang-bootstrap-segfaults-on.md)
 - [Stale slang-rhi build dirs crash standalone WGPU repros — always configure fresh](../learnings/1797239728163-stale-slang-rhi-build-dirs-crash-standalone-wgpu-r.md)
+- [Stale slang-rhi submodule breaks slang-test build with API-mismatch errors](../learnings/1797682426344-stale-slang-rhi-submodule-breaks-slang-test-build-.md)
 - [Stale slang-test binary silently runs 0 tests for targets= COMPARE_COMPUTE probes — exit 0 false green](../learnings/1795249553532-stale-slang-test-binary-silently-runs-0-tests-for-.md)
 - [Stale slang.numerics module after compiler rebuild — rebuild slang-numerics-modules too](../learnings/1797515300975-stale-slang-numerics-module-after-compiler-rebuild.md)
 - [Static-requirement witness synthesis is chosen at conformance time — generic T.f(p) reproduces the same bug as dynamic dispatch](../learnings/1790320772089-static-requirement-witness-synthesis-is-chosen-at-.md)

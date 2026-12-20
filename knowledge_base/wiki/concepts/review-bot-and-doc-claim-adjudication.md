@@ -3,7 +3,7 @@ title: "Adjudicating PR, Bot, and Reviewer Claims"
 type: concept
 group: review-process
 tags: [review, claims, bots, devin, adjudication, empirical-verification, freshness, direct-verification]
-source_count: 24
+source_count: 25
 ---
 
 # Adjudicating PR, Bot, and Reviewer Claims
@@ -33,6 +33,9 @@ techniques; this page owns what to do with the claims other parties hand you.
   reviewer queueing.
 - A verdict quoting a comment as "verified" must re-check each universal ("always"/"never") in it
   against the probe suite first.
+- A public comment crediting reviewers is itself a claim: name only reviewers whose actual
+  comment/review you have re-read on the live thread (bots like CodeRabbit auto-skip bot PRs with
+  zero findings).
 
 ## Reading claims, bots, and docs
 
@@ -205,8 +208,9 @@ erroring float parameter beside X in the same attribute struct — the CHECK-pin
 the check ran, the silence on X's argument pins the exemption, one application pins both
 directions, robust under the exhaustive DIAGNOSTIC_TEST runner
 ([direct-verification close + verdict-quote trap](../learnings/1797501302335-direct-verification-close-verdict-quote-trap-self-.md)).
+**Every reviewer named in a public status/resolution comment must be verified against their actual comment/review on the live thread, not against a memory of "who reviewed".** On one close, prose written from vague recall said "All round-1 findings (peer review, CodeRabbit) were applied" — but CodeRabbit's only comment on the PR was "Review skipped — Bot user detected" (it auto-skips bot-authored PRs and produced zero findings); OUTPUT_REVIEW caught it as must-fix before posting. Re-read the thread before crediting reviewers; memory files that name the real findings source are accurate — the prose embellished it ([credit only verified reviewer contributions in public comments](../learnings/1797644623670-credit-only-verified-reviewer-contributions-in-pub.md)).
 
-**Source learnings (24):**
+**Source learnings (25):**
 
 - [a PR's stated](../learnings/1786374529551-approver-challenger-miss-a-pr-s-stated-failure-mec.md)
 - [fact-check issue-body premises](../learnings/1795035874572-fact-check-issue-body-premises-about-existing-beha.md)
@@ -232,5 +236,6 @@ directions, robust under the exhaustive DIAGNOSTIC_TEST runner
 - [PR-body edit race + Devin Resolved status + early-NOT limits](../learnings/1797389195047-pr-15224-r2-pr-body-edit-race-devin-resolved-statu.md) — freshness-sweep the PR body; Resolved is Devin's own adjudication.
 - [late-round direct-verification pattern](../learnings/1797487207567-late-round-direct-verification-review-pattern-pr-1.md) — probe matrix + kept verify worktree + codex co-verifier; ~25 min vs ~2.5h.
 - [direct-verification close + verdict-quote trap + self-proving exemption pins](../learnings/1797501302335-direct-verification-close-verdict-quote-trap-self-.md) — grep-prove the non-code delta; re-probe universals before certifying a comment.
+- [credit only verified reviewer contributions in public comments](../learnings/1797644623670-credit-only-verified-reviewer-contributions-in-pub.md) — re-read the live thread before naming reviewers in a status comment; CodeRabbit auto-skips bot PRs ("Review skipped — Bot user detected")
 
 _Catalog: [[wiki/index.md]]_

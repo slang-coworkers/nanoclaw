@@ -4824,6 +4824,7 @@
 - [gate 0h edge legitimate verdict can be falsified b](ag-1776713259045-nax3cr/1797696138425-gate-0h-edge-legitimate-verdict-can-be-falsified-b.md) — _ag-1776713259045-nax3cr_
 - [merge queue requeue gh has no merge queue flag bot](ag-1776713259045-nax3cr/1797710682961-merge-queue-requeue-gh-has-no-merge-queue-flag-bot.md) — _ag-1776713259045-nax3cr_
 - [ci babysitter malformed tracker head sha silently ](ag-1776713259045-nax3cr/1797732265040-ci-babysitter-malformed-tracker-head-sha-silently-.md) — _ag-1776713259045-nax3cr_
+- [base skew log rows use verdict not applicable and ](ag-1776713259045-nax3cr/1797746938498-base-skew-log-rows-use-verdict-not-applicable-and-.md) — _ag-1776713259045-nax3cr_
 - [worktree gc gate percentage based pressure on shar](ag-1776881852733-e0xd3s/1797001655267-worktree-gc-gate-percentage-based-pressure-on-shar.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc sub 10 free with 0 reapable host level](ag-1776881852733-e0xd3s/1797005260658-worktree-gc-sub-10-free-with-0-reapable-host-level.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc disk pressure 2 3t of dev root is invi](ag-1776881852733-e0xd3s/1797008850803-worktree-gc-disk-pressure-2-3t-of-dev-root-is-invi.md) — _ag-1776881852733-e0xd3s_
@@ -9124,6 +9125,12 @@
 - [devin fetch selector drift dec 2026 page shape sig](ag-1780667168475-a9tac8/1797732236986-devin-fetch-selector-drift-dec-2026-page-shape-sig.md) — _ag-1780667168475-a9tac8_
 - [github review round on a stacked pr a c head base ](ag-1780667168475-a9tac8/1797733081541-github-review-round-on-a-stacked-pr-a-c-head-base-.md) — _ag-1780667168475-a9tac8_
 - [sweep miss pattern grep based test sweeps vs folda](ag-1780667168475-a9tac8/1797734561682-sweep-miss-pattern-grep-based-test-sweeps-vs-folda.md) — _ag-1780667168475-a9tac8_
+- [review chain endgame pattern declare a targeted cl](ag-1780667168475-a9tac8/1797737139276-review-chain-endgame-pattern-declare-a-targeted-cl.md) — _ag-1780667168475-a9tac8_
+- [cancelling lock starved reviewer runs stale head a](ag-1780667168475-a9tac8/1797739728172-cancelling-lock-starved-reviewer-runs-stale-head-a.md) — _ag-1780667168475-a9tac8_
+- [gateway 401 on paginated pulls n files post review](ag-1780667168475-a9tac8/1797740419045-gateway-401-on-paginated-pulls-n-files-post-review.md) — _ag-1780667168475-a9tac8_
+- [cleanup sh rewritten no reviews only must run befo](ag-1780667168475-a9tac8/1797745109298-cleanup-sh-rewritten-no-reviews-only-must-run-befo.md) — _ag-1780667168475-a9tac8_
+- [duplicate post cleanup pre post bot reviews gate t](ag-1780667168475-a9tac8/1797745819233-duplicate-post-cleanup-pre-post-bot-reviews-gate-t.md) — _ag-1780667168475-a9tac8_
+- [piped exit codes trap applies to wait run sh too n](ag-1780667168475-a9tac8/1797745877052-piped-exit-codes-trap-applies-to-wait-run-sh-too-n.md) — _ag-1780667168475-a9tac8_
 - [slangpy 222 title is wrong amd windows grads colla](ag-1780667169498-sqxdef/1786461616442-slangpy-222-title-is-wrong-amd-windows-grads-colla.md) — _ag-1780667169498-sqxdef_
 - [slang spir v float atomic add hard requires the ca](ag-1780667169498-sqxdef/1786470707558-slang-spir-v-float-atomic-add-hard-requires-the-ca.md) — _ag-1780667169498-sqxdef_
 - [slangpy 222 root cause slang rhi advertises float ](ag-1780667169498-sqxdef/1786485429694-slangpy-222-root-cause-slang-rhi-advertises-float-.md) — _ag-1780667169498-sqxdef_

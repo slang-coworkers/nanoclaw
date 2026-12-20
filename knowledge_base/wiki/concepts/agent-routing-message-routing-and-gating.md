@@ -3,7 +3,7 @@ title: "Agent Routing: Message Routing & Gating"
 type: concept
 group: agent-routing
 tags: [routing, chain, dispatch, in_reply_to, a2a, orchestrator, triage, fixer, provenance, echo-loop, credit]
-source_count: 56
+source_count: 57
 ---
 
 # Agent Routing: Message Routing & Gating
@@ -51,6 +51,8 @@ Any `<message>` whose body opens a line with a gated delivery marker must carry 
 ## Route the Review Verdict to the Requester Edge
 
 When slang-fixer itself sends the `[Fix Review Request]`, the reviewer's parent edge is the fixer ("verdict to orchestrator" is a default, not a rule); reply `in_reply_to` the fixer's inbound, or the fixer waits forever ([route the verdict to the requester edge](../learnings/1782820926535-slang-pr-review-route-verdict-to-the-actual-reques.md)). The gate enforces it: the fixer's message is the only inbound, and `gate-chain-routing.sh` rejects `send_message(to="parent")` carrying `[Review Verdict]` without `in_reply_to`. What passes: verdict + review file to the fixer with `in_reply_to=<fixer msg id>`; ungated `send_file(to="parent")`; a marker-free 5-bullet status. Quoting `[Fix Report]` adds a harmless `[GATE AUDIT]` note ([fixer-initiated review has no parent inbound](../learnings/1793194698658-reviewer-verdict-routing-fixer-initiated-review-ha.md)).
+
+**But the parent edge is fixed at session birth — a mid-chain re-dispatch does NOT re-point it.** Measured 2026-11-19 → 2026-12-19 on slang#8479 / PR #14626: in round 1 Main dispatched the `[Fix Review Request]`, so the reviewer session's parent edge resolved to Main; in round 2 the FIXER re-dispatched the review request directly to the reviewer, and the reviewer sent its round-2 `[Review Verdict]` "up" its parent edge — which still pointed at Main. The verdict landed in Main's session (never in the fixer's), nobody relayed it, and the chain sat idle for a month while the verdict (APPROVE_WITH_NITS) existed the whole time. So: when a mid-chain participant re-dispatches a verdict request to a coworker session BORN from Main's dispatch, the reply routes to the session's original parent (Main), not the requester — Main, on receiving a `[Review Verdict]` for a round it did not dispatch, must relay it to the requesting fixer on that chain's canonical thread at once; an undelivered verdict is a stuck chain. Recovery that worked: read the reviewer session's transcript via `ncl sessions messages <sid> --full` (the 300-char truncation hides the payload — always use `--full`), relay via `send_message` on the sender's edge, copy the full review artifact to `/workspace/shared/reports/` (coworker-readable, no routing dependency), and carry the compact verdict in the final-response `<message>` block. Detector: a fixer "waiting on reviewer" state aging past the reviewer's known turnaround with no verdict inbound in the FIXER session transcript — check the reviewer session's outbox before concluding the review never happened ([mid-chain review re-dispatch delivers the verdict to the reviewer's original parent, not the requester](../learnings/1797662037372-mid-chain-review-re-dispatch-delivers-the-verdict-.md)).
 
 ## Dispatch Hazards: Double-Dispatch and Tier-Skip
 
@@ -100,8 +102,9 @@ A dispatch citing a Discord "thread id" may actually cite a MESSAGE id — verif
 - **Superseded:** "`[Report]` needs `in_reply_to`" ([fresh delegations](../learnings/1780769185328-chain-routing-gate-fresh-peer-delegations-carrying.md)) — `[Report]` is ungated ([one-shot re-check](../learnings/1793026958053-one-shot-re-check-final-reports-use-report-not-tri.md)); "a one-shot run has no inbound" — the `kind='task'` row is one ([task row](../learnings/1793199763353-one-shot-task-sessions-in-reply-to-the-task-row-to.md)).
 - CI-verdict currency, critique-gate trips, worktree GC, budget caps and holds: [Holds, Authorization, Gates & CI Currency](agent-routing-holds-authorization-gates.md).
 
-**Source learnings (56):**
+**Source learnings (57):**
 - [Discord "thread ids" may be message ids; send allowlist = watched forums only](../learnings/1794990427587-discord-thread-ids-in-dispatches-may-be-message-id.md) — verify before assuming a thread; never bypass the send allowlist via curl.
+- [mid-chain review re-dispatch delivers the verdict to the reviewer's ORIGINAL parent, not the round-N requester](../learnings/1797662037372-mid-chain-review-re-dispatch-delivers-the-verdict-.md) — #8479/#14626: round-2 fixer re-dispatch still routed the verdict to Main; Main must relay at once; recover via `ncl sessions messages --full`.
 - [operator-gated vs mention-authorized replies](../learnings/1789631981572-operator-gated-vs-mention-authorized-github-replie.md)
 - [bare send refused on a cron session (677 unresponded)](../learnings/1786296125151-bare-send-message-is-refused-on-a-long-lived-cron-.md)
 - [Discord summon rows stamped at click time](../learnings/1786311407848-discord-summon-rows-are-stamped-at-click-time-an-u.md)

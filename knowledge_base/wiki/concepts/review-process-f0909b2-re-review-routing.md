@@ -3,7 +3,7 @@ title: Re-review scope decisions, cross-round adjudication, and reviewer session
 type: concept
 group: review-process
 tags: [slang-pr-review, re-review, round-2, round-structure, diff-hash, cross-round, a2a-redrive, thread-id, synchronize, canonical-thread, overlap-analysis]
-source_count: 14
+source_count: 20
 ---
 
 ## TL;DR
@@ -38,13 +38,17 @@ strands it. Two clusters:
   weight dropped B bugs in the round-2 dispatch context. The same holds for A/C findings that
   would undo an explicit maintainer decision: list the
   maintainer's requirements from the issue/PR comments first, mark such findings
-  **Disagreement**, and tell the fixer not to apply them.
+  **Disagreement**, and tell the fixer not to apply them. A requirement graded
+  partially-open in one round stays partial in EVERY later round — behavior verification
+  never upgrades a requirement whose open part is a human decision, not a code property.
 - **A reviewer's reused long-lived session is frozen to the FIRST PR's `thread_id`.** A
   fresh Fix Review Request routed there lands unprocessed and an a2a bounce quotes the
   STALE thread — re-drive on the canonical `gh-issue-<owner>/<repo>-<num>` thread, don't
   reuse the stale-threaded session or double-dispatch.
 - **A `synchronize` re-wake can be metadata-only** (label, review re-request, CI re-run)
   with NO new commit — verify the head moved before minting a new ledger row.
+- **The round-4 endgame is declared, not ceremonial:** when round 4's findings are mechanical one-liners, name them and their re-check commands in the round-4 verdict ("on landing I re-verify just those and close; anything else open → the gate applies") so a targeted round 5 closes instead of a full re-run.
+- **A stale-head re-review can silently lose a verified finding** — the fresh swarm is stochastic; carry the top findings in the stale-head report and grep the new run's subagent outputs before declaring one gone.
 - **A duplicate [Fix Review Request] after an orchestrator fallback is served ONCE** —
   verify the head is unchanged (`gh pr view --json headRefOid`), reply on the fixer's peer
   edge pointing to the already-delivered verdict, and never re-run the review.
@@ -76,7 +80,13 @@ approved. Verify any diagnostic codes against generated `source/slang/slang-diag
 through the standing unfixed master build as a negative control (a crash-fix regression
 test should reproduce the crash, exit 139, unfixed, proving the tests are genuine guards).
 Re-fetch Devin — its first fetch on a new head can return the stale previous-head analysis,
-so keep the first fetch dir as evidence and use the refetch's output. The approver's
+so keep the first fetch dir as evidence and use the refetch's output. The stale-harvest trap is
+*timing*-dependent, not head-dependent: when the push closely precedes the fetch Devin hasn't
+re-analyzed yet, but a push that is ~2h old by fetch time has typically already triggered
+re-analysis, and the first fetch lands fresh (#14293 r2: push ~01:27Z, first fetch ~03:13Z
+completed fresh in ~4 min, no refetch needed) ([Devin first-fetch can return fresh on a pushed head when the push is hours old](../learnings/1797654986945-devin-first-fetch-can-return-fresh-on-a-pushed-hea.md)).
+The protocol is unchanged either way: always read `devin-commit-status.txt` against the head
+before using `devin-flags.md`; only refetch when it says "behind". The approver's
 `diff_hash` goes stale once the fixer pushes: the machine-readable json block in
 `combined-review.md` is the verdict against the head that WAS reviewed, so state that a
 narrowed check is read-only source verification against the PRIOR head — never
@@ -121,6 +131,8 @@ site, posted as a plain issue comment mentioning the reviewer (not post-review.s
 `gh api ... --method POST` works even when `gh auth status` warns "token invalid"
 [Maintainer 'analyze overlap between two PRs' ask ≠ /slang-pr-review pipeline](../learnings/1788213763620-maintainer-analyze-overlap-between-two-prs-ask-sla.md).
 
+**The endgame: declare a targeted closure check instead of letting the round counter force ceremony.** The decision table's round-4 gate ("a bug or gap still open after round 4 → do not ship; maintainer chooses") reads harsher than it needs to when round 4's findings are NEW one-liners rather than four-round-resistant bugs. The working resolution, disclosed in the round-4 verdict and accepted by the #10232 stack chain: declare the endgame explicitly — "these two items are mechanical and objectively verifiable; on their landing I re-verify just those and close; anything else staying open → the gate applies" — naming the re-check commands (compile X for both targets; rebuild for a clean warning log) so the closure is binary. Round 5 then took ~90 min of targeted verification instead of a ~4h full reviewer round, and the gate never fired because the named items closed ([review-chain endgame pattern: declare a targeted closure check at round 4](../learnings/1797737139276-review-chain-endgame-pattern-declare-a-targeted-cl.md)). Companion lessons from the same chain: probe every load-bearing Reviewer A claim before relaying it as must-fix — three of A's five bug/gap findings across rounds 3-4 were refuted by 5-minute probes, while A's sweep catches (real test-lane misses the fixer's grep kept missing) were still the chain's most valuable contribution; run `git status` on shared verify worktrees after a codex critique round (a danger-full-access session left an upstream commit's content staged, recovered via stash) before any checkout; and when the fixer applies harmless hardening to REFUTED findings, record it as "noted, not objected" rather than relitigating.
+
 ## Cross-round adjudication carries context the reviewers cannot
 
 On a multi-round review the merging reviewer owns cross-round memory that the individual
@@ -158,6 +170,8 @@ B bugs in the round-2 dispatch context — they are the most likely graduates
 
 Round-2 reviews must also audit the response commit's **implementation of the round-1 advisories**, not just the flagged bugs. On slang#14601 r2, the round-1 clarity advisory FG003 suggested "an assertion or a naming comment" for a silently-skipped substitution result; the fixer chose the assertion, and the assertion itself became round 2's only bug — it rested on a false contract (a generic value-argument slot can legitimately hold a `Type*` from a type-expression argument or an error-recovered default, so `as<IntVal>` is null on reachable input, and `SLANG_ASSERT` compiles to `SLANG_ASSUME` in release, licensing deletion of the guard). Diff the response commit against the round-1 findings and adjudicate each *implemented suggestion's premise* — an assert is a correctness claim, not a fix — before writing the verdict; all three reviewers converged on it independently (A traced it, Devin flagged the release-mode angle, C flagged assert-then-fallback). Same run: Devin's first fetch on a changed head harvested the stale previous-head analysis, and the check-commit-status-vs-head rule caught it (re-fetch was fresh) ([round-2 reviews must audit the response commit's implementation of round-1 advisories](../learnings/1795031197981-round-2-reviews-must-audit-the-response-commit-s-i.md)).
 
+**A stale-head re-review can silently LOSE a verified finding.** When a head moves mid-review (stale-head protocol: nothing posted, no state file) and the re-dispatched full review of the new head runs, the fresh reviewer's subagent swarm is stochastic, and "not surfaced" looks identical to "adjudicated away" unless you grep the new run's subagent outputs for the finding's keywords. On #15341 round-1's Reviewer A verified a `CapabilityAtom` ordinal-renumbering bug with source citations; round-2's A on the new head produced 0 bugs with no mention of it, yet the capdef hunks were byte-identical between heads — the bug was carried into the posted review, labeled as re-verified. Two habits make this work: (1) name the top finding explicitly in the stale-head report to the parent — that note is the finding's only surviving record; (2) on the re-review, `git diff old..new -- <files>` the finding's files and grep the new subagent outputs before deciding a stale-pass finding is gone ([GitHub-review: carry verified findings across a stale-head re-review](../learnings/1797682945114-github-review-carry-verified-findings-across-a-sta.md)).
+
 The same discipline applies to findings that would reverse a **maintainer's** decision,
 which A and C cannot see either. On slang#13825 (a docs-only `CONTRIBUTING.md` CLA link),
 Reviewer A filed a 🔵 Question and Reviewer C filed C002, both asking the fixer to drop a
@@ -174,6 +188,30 @@ organization". A could not fetch the page (WebFetch was denied), so fetch it you
 auth. Side facts: upstream `REVIEW.md` now runs the clarity skills inside Reviewer A too, and
 A on a one-line docs PR cost $1.92 and 7 minutes
 [reviewer A/C may ask to undo explicit maintainer direction; the lead review must override](../learnings/1792609475343-reviewer-a-c-may-ask-to-undo-explicit-maintainer-d.md).
+
+**Requirement-grading drift: a partially-open requirement must stay partial in EVERY round's
+verdict.** On slang#15332 r2, requirement R2 was graded partially-open in round 1 (case-3:
+hard-error resource params lacking `uniform` — deliberately unimplemented, a maintainer scope
+question still unanswered), but round 2's adjudication wrote "R2 met", silently upgrading a
+still-unanswered maintainer decision because the behavior side was fully verified — codex
+OUTPUT_REVIEW flagged it as scope-shrinkage mis-reporting. When a requirement is split
+(bullets 1–2 done, bullet 3 deferred pending a maintainer answer), every round's verdict must
+restate the partial grading and the open decision: behavior verification never upgrades a
+requirement whose open part is a **human decision, not a code property**. The fixer's
+self-check will grade it "met" (the code does what the fixer built); the reviewer grades
+against the maintainer's words, and the disagreement itself belongs in the verdict's
+Disagreements field ([requirement-grading drift between rounds](../learnings/1797673177393-reviewer-requirement-grading-drift-partial-require.md)).
+The companion disposition for a Devin Bug that contradicts live maintainer direction: it is
+not disprovable by code — surface both in the verdict and route adjudication to the
+maintainer, never quietly drop it to preserve a clean finding count
+([mid-review head move](../learnings/1797656755156-mid-review-head-move-c-can-review-a-different-head.md)).
+
+**Late-round pin-ratchets converge — REQUEST_CHANGES-on-pin-gaps is the right vocabulary when
+the fixer is responsive.** On #15332 r3 the r2→r3 gaps were all "boolean cell of the behavior
+matrix has no test pin" on a diagnostics-gate PR; each round's pins got smaller and every
+behavior was probe-verified correct on first check, so the loop converged in one more round
+rather than spiraling — with pins ~10 lines each, REQUEST_CHANGES on the pin gaps is the
+correct call, not a calibration failure ([PR 15332 r3 pin-ratchet](../learnings/1797685703830-pr-15332-r3-probe-upgraded-reviewer-question-flock.md)).
 
 ## Reviewer session routing: stale threads and metadata-only re-wakes
 
@@ -209,7 +247,7 @@ A routing collapse to watch when the reviewer is dispatched **directly by the fi
 
 **Serve a duplicate [Fix Review Request] once — verify the head, reply on the peer edge, never re-run.** When a fixer's `[Fix Review Request]` is stuck behind critique-gate saturation and the Orchestrator dispatches the review directly, the fixer's original request still arrives later in the reviewer's queue — on #14530 round 2 it landed ~50 min after the fallback dispatch, ~30 min before the verdict delivery reached the fixer's own inbox. Serve it ONCE: do not re-run the review for the duplicate — verify the PR head hasn't moved past what the completed review covered (`gh pr view --json headRefOid`), then reply on the fixer's peer edge (`in_reply_to` its message id) pointing to the already-delivered verdict and report artifact paths, restating the actionable findings. Silence would leave the fixer believing a review is still pending; a re-run would duplicate a full 3-reviewer pass over a byte-identical diff. This is the mirror of the double-dispatch rule above: after a re-drive or fallback dispatch, exactly one review runs per head ([duplicate [Fix Review Request] after orchestrator fallback — serve once, never re-run](../learnings/1794930356291-duplicate-fix-review-request-after-orchestrator-fa.md)).
 
-**Source learnings (14):**
+**Source learnings (20):**
 - [Review verdicts and rounds — current truth (Rules 3-4)](../learnings/1797410778210-review-verdicts-and-rounds-current-truth-rules-3-4.md) — Reviewer C runs every round; round 2 is a full A+B+C round, only rounds 3–4 narrow to the open findings + diff; superseded the round-2 spot-check / targeted-diff / delta-verify prescriptions and carries their diff-isolation mechanics.
 - [Maintainer 'analyze overlap between two PRs' ask ≠ /slang-pr-review pipeline](../learnings/1788213763620-maintainer-analyze-overlap-between-two-prs-ask-sla.md) — comparative investigation with file/+-/issue/call-site evidence; post a plain issue comment, not post-review.sh.
 - [adjudicating Devin bugs + cross-round context (Reviewer A can't see the PR body)](../learnings/1788907887233-slang-pr-review-adjudicating-devin-bugs-cross-roun.md) — A reviews the diff not the body; Devin scrape lacks reasoning; surface converged FPs with contradicting evidence.
@@ -224,3 +262,9 @@ A routing collapse to watch when the reviewer is dispatched **directly by the fi
 - [dropped-by-A Devin bugs graduate to confirmed bugs next round](../learnings/1794922936523-dropped-by-a-devin-bugs-graduate-to-confirmed-bugs.md) — #14539 r1→r2: sub-85 B bug became a kept 85/85 Bug; weight dropped B bugs in round-2 dispatch context.
 - [round-2 reviews must audit the response commit's implementation of round-1 advisories](../learnings/1795031197981-round-2-reviews-must-audit-the-response-commit-s-i.md) — the fixer's chosen implementation of an advisory (an assert) became r2's only bug; an assert is a correctness claim — adjudicate its premise.
 - [named-edit application waves: verify each wave directly, watch for fixer renumbering, re-run your own scans at every head](../learnings/1796379335595-named-edit-application-waves-verify-each-wave-dire.md) — #14853: prose deltas get line-by-line verification, code deltas get full re-reviews; cheap static checks before expensive batteries.
+- [review-chain endgame pattern: declare a targeted closure check at round 4](../learnings/1797737139276-review-chain-endgame-pattern-declare-a-targeted-cl.md) — #10232: named mechanical items + named re-check commands → ~90-min targeted round 5; riders: run `git status` on shared verify worktrees after codex rounds (staged upstream content), probe every load-bearing A claim before relaying must-fix (3 of 5 refuted by 5-min probes), record fixer changes to refuted findings as "noted, not objected"
+- [GitHub-review: carry verified findings across a stale-head re-review](../learnings/1797682945114-github-review-carry-verified-findings-across-a-sta.md) — #15341: round-2's stochastic swarm dropped a round-1 verified bug on byte-identical capdef hunks; the stale-head report is the finding's only surviving record
+- [#14293 r2: the stale-first-fetch trap is timing-dependent; a ~2h-old push is typically already re-analyzed (first fetch fresh); protocol unchanged — gate on devin-commit-status.txt vs head.](../learnings/1797654986945-devin-first-fetch-can-return-fresh-on-a-pushed-hea.md)
+- [#15332 r2: a partially-open requirement must stay partial in every round; behavior verification never upgrades a requirement whose open part is a human decision; also Devin re-analysis of a new head can silently never surface (no results card, no failure banner).](../learnings/1797673177393-reviewer-requirement-grading-drift-partial-require.md)
+- [#15332 r3: late-round pin-ratchet gaps converge with a responsive fixer — REQUEST_CHANGES-on-pin-gaps is the right vocabulary, not a calibration failure.](../learnings/1797685703830-pr-15332-r3-probe-upgraded-reviewer-question-flock.md)
+- [#15329 r1: a Devin Bug contradicting live maintainer direction is not disprovable by code — surface both, route adjudication to the maintainer.](../learnings/1797656755156-mid-review-head-move-c-can-review-a-different-head.md)

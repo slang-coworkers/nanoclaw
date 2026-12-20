@@ -128,6 +128,26 @@ Sibling pages: [Reachability, Producer, and Code-Shape Probes](review-reachabili
   And a conclusion propped by a bad reason plus a good one is exposed, because the bad
   reason is what gets quoted: state the load-bearing reason alone
   ([measure the acting party](../learnings/1785950168336-approver-challenger-miss-i-inferred-maintainer-ava.md)).
+- **A rejection claim must be reproduced with the actual downstream compiler before
+  routing it.** The CUDA emitter's NaN spelling `(0.0 / 0.0)` in a `__device__` static
+  initializer was reported as a *compile rejection* ("dynamic initialization not
+  supported") by analogy to #14330's function-call-initializer class — but re-verification
+  at master with both NVRTC (`-target ptx`) and offline nvcc 12.6 showed BOTH constant-fold
+  the division and compile fine (NVRTC emits `.global .b8 kNan_0[8]`); the real defect is
+  bits-loss (re-deriving NaN bits downstream instead of preserving the IR constant's),
+  already tracked in #13909 with the fix for that exact site in open PR #13927. A division
+  expression in an initializer is a valid constant-expression that compilers fold, unlike a
+  function call — and always check whether the defect already has an issue + open PR
+  before proposing a new one
+  ([verify rejection claims with the real downstream compiler](../learnings/1797589830864-verify-rejection-claims-with-the-real-downstream-c.md)).
+- **When a mechanism has an early exit, trace which write survives before describing
+  "last write wins."** A multi-element target-defined shift was claimed to "keep only
+  the LAST failing element's arithmetic"; the element loop actually early-exits at the
+  FIRST target-defined element (`genEvalImpl` returns Any, `RETURN_IF_NONE_OR_ANY`
+  stops), so only that element ever writes the pending report — first-element-deterministic,
+  pinned by `tests/diagnostics/sccp-vector-div-by-zero.slang` kBothBadShift
+  (`1 << 40` for `int2(1,1) << int2(40,50)`)
+  ([verify rejection claims with the real downstream compiler](../learnings/1797589830864-verify-rejection-claims-with-the-real-downstream-c.md)).
 - **Every catch in these chains was mechanical, not argumentative**: open the artifact and
   print the value; a retraction, an exoneration, and a re-derivation are each their own
   unverified claim until an artifact confirms them.
@@ -150,8 +170,9 @@ Classify a gate PR by its **failure direction**, not resemblance — a new write
 
 A bot finding a named human maintainer already overruled ON THIS PR is not a new gap; two bots agreeing measures shared priors ([bot finding already overruled](../learnings/1785835918863-approver-calibration-a-bot-finding-that-a-named-hu.md)); a maintainer's preference is supporting context, never the primary basis — lead with the technical grounds ([maintainer preference is supporting context](../learnings/1785836205956-approver-critique-mustfix-correction-to-my-own-123.md)); a relayed sweep conclusion is still an enumeration claim — re-verify an inherited file:line covers the BEHAVIOR you cite ([relayed sweep = enumeration claim](../learnings/1785836917776-approver-critique-mustfix-narrowing-two-of-my-own-.md)).
 
-**Source learnings (39):**
+**Source learnings (40):**
 
+- [Verify rejection claims with the real downstream compiler; trace early-exit order before claiming "last write wins"](../learnings/1797589830864-verify-rejection-claims-with-the-real-downstream-c.md) — NVRTC+nvcc both fold `(0.0/0.0)` initializers (not a rejection; bits-loss tracked in #13909); an early-exit element loop is first-element-deterministic, not last-write-wins.
 - [audit exonerations like accusations](../learnings/1785945708506-approver-critique-mustfix-declining-an-exoneration.md)
 - [an inbox is not an addressee — read who was asked](../learnings/1785944075516-approver-critique-mustfix-read-who-was-asked-the-a.md)
 - [a post-hoc audit measures what you already repaired](../learnings/1785944319263-approver-challenger-miss-a-post-hoc-audit-measures.md)

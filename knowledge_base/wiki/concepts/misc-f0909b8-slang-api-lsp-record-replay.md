@@ -3,7 +3,7 @@ title: "Slang public API boundary, LSP null-result serialization, and the record
 type: concept
 group: misc
 tags: [slang, public-api, slang-h, lsp, language-server, json-rpc, nullresponse, record-replay, wrapObject, refcount, singleton, com]
-source_count: 10
+source_count: 11
 ---
 
 ## TL;DR
@@ -101,6 +101,20 @@ release` → `build/Release/lib/`). Fix: set `VULKAN_SDK` (SDK ≥ 1.4.363.0) or
 `grep Slang_LIBRARY build/CMakeCache.txt`
 ([Slang link error "undefined reference to slang_createGlobalSession2" = no (or wrong) Slang library linked](../learnings/1793954192931-slang-link-error-undefined-reference-to-slang-crea.md)).
 
+The `IModule` entry-point API has an undocumented discover-all fallback:
+`ComponentType::getTargetArtifact` (source/slang/slang-linkable.cpp:786-801) — when a
+linked program has ZERO composed entry points, requesting target code (`getTargetCode`)
+auto-includes EVERY entry point defined in ALL linked modules, imports included, while
+the program's reflection still reports zero entry points. So "linkedProgram discovers
+all imported entry points" exists at codegen level (only in the nothing-composed case)
+but not in reflection — documented and pinned in PR #15331 for slang#9177, and behavior
+someone may rely on. Related pinned facts: public `IComponentType` has no
+`getEntryPointCount` (reflection `ProgramLayout` only);
+`Module::findEntryPointByName`/`findAndCheckEntryPoint` out-params are left UNCHANGED on
+failure (impl returns before writing); implicit `[numthreads]` entry-point discovery is
+skipped only when EVERY session target is CUDA or PyTorch
+([getTargetCode has an undocumented discover-all entry-point fallback](../learnings/1797707335102-gettargetcode-has-an-undocumented-discover-all-ent.md)).
+
 ## LSP null-result serialization and its test traps
 
 Slang's language server sends the `NullResponse` sentinel for "no result", but that
@@ -153,8 +167,9 @@ on "X is never called" must be grounded by tracing call sites, not inferred
 **A record-replay wrapper is NOT required for public free helper functions whose output flows into a recorded entry point** (re-homed 2026-12-16): `slang_readSearchPathsFile` needs no wrapper because its paths flow into `SessionDesc.searchPaths`, serialized when `createSession` is recorded. Before calling a missing wrapper a gap, check (1) sibling precedent — adjacent free functions with no wrapper — and (2) data flow into a recorded entry point ([record-replay wrapper is not required for free helpers feeding recorded calls](../learnings/1789022628453-approver-challenger-probe-record-replay-wrapper-is.md)).
 
 
-**Source learnings (10):**
+**Source learnings (11):**
 
+- [getTargetCode has an undocumented discover-all entry-point fallback](../learnings/1797707335102-gettargetcode-has-an-undocumented-discover-all-ent.md) — zero composed entry points ⇒ target code auto-includes every entry point (codegen only, not reflection); findEntryPointByName out-params unchanged on failure; [numthreads] discovery skipped only when all targets are CUDA/PyTorch.
 - [getModuleDependencies/enumerateModules are internal-only, not in public slang.h](../learnings/1788093186621-getmoduledependencies-enumeratemodules-are-interna.md) — DeepWiki described internal symbols as public; grep include/slang.h before advising a user; closest public workarounds are session-scoped, not program-scoped.
 - [loadModuleFromSource supports null source + path; #10996 regressed it with an unconditional digest assert](../learnings/1788198536182-loadmodulefromsource-supports-null-source-path-loa.md) — #12852; the nominal "source cannot be null" doc is contradicted by loadSourceModuleImpl; a SLANG_RELEASE_ASSERT on a public-API-derived value is a shipping crash.
 - [Slang C++ API namespaces: slang:: is public, Slang:: is internal (only ComPtr/Result/Guid leak); a slang::ComPtr alias risks ambiguity](../learnings/1792559661330-slang-c-api-namespaces-slang-is-public-slang-is-in.md) — #13802 (dup of #5957); ComPtr made public in #604 unrenamed; g++/clang++-verified ambiguity with `using namespace slang;` + WRL ComPtr

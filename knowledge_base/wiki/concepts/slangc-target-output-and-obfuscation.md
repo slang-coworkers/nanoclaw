@@ -3,7 +3,7 @@ title: "slangc Target Output & Obfuscation"
 type: concept
 group: slang-tooling
 tags: [targets, output, obfuscate, cuda, spirv, metal, slangpy, triage, reflection, falcor, vcpkg]
-source_count: 20
+source_count: 21
 ---
 
 # slangc Target Output & Obfuscation
@@ -21,6 +21,7 @@ This page covers what `slangc` actually writes per target and why output can be 
 - **Triage:** `slangc -emit-spirv-via-glsl` DOES run via direct slangc in-container (only the slang-test harness crashes); when glslang won't load, triage SPIR-V binding/layout via `-target spirv -O0 -reflection-json`; SPIR-V delta-checks need the `slang-glslang` target built. A "newly failing" `SLANG_RUN_SPIRV_VALIDATION` VUID on old output is often the validator's target env (Universal 1.6 → Vulkan 1.4 since v2025.20) catching an always-invalid module, not a regression. Bisect Falcor CI regressions by `merged_at` with an emit-diff arbiter; suspect a stale vcpkg 2024 build (`slangc -version`) when nothing reproduces; a follow-up-refactor's target code may live only on the still-open originating PR branch.
 - **`-DSLANG_ENABLE_DXIL=OFF` compiles DXC support out.** Copying `libdxcompiler.so` in does not help, and slang-test reports the DXIL lines as ignored under a green "100% passed". Check DXC acceptance by emitting HLSL and compiling it with any DXIL-ON slangc `-pass-through dxc`; `slangc -D` is not forwarded to that pass-through.
 - **`-X<compiler>` args reach DXC, NVRTC, gcc/clang, VS and spirv-opt, which reject a bad flag, but Tint and glslang (outside its spirv-opt use) drop them silently.**
+- **To capture the host C++ slangc generates for `-target executable`**, poll `/tmp/unknown-*.cpp` and `cp` the moment it appears — slangc deletes the file after invoking the downstream compiler, and shadowing `gcc` with a PATH wrapper does NOT work (slangc resolves the downstream compiler itself).
 
 ## `-target hpp/cpp` no-output: suspect a crash from graphics-stage entry points
 
@@ -33,6 +34,10 @@ Triage shortcut: bisect by entry-point STAGE (compute vs vertex/fragment) before
 (Note the cross-check with the coverage page: the "front-end diagnostic" here must NOT become a broad stage rejection for CPU targets — graphics→CPU cross-compile is valid; the durable fix is the legalizer null-guard.)
 
 A different "empty output" case is NOT a crash and NOT a bug: `slangc -target metal lib.slang -o lib.metal` on a file with no `[shader]` entry point emits only the `#include`s because Slang only emits code reachable from an entry point (reachability culling, not an optimizer pass — so `-O0` doesn't change it). To emit a library, BOTH are required: `-whole-program` (library mode) AND marking the functions to keep as `public`/`export` (which roots them against DCE — `-whole-program` alone still culls anything not reachable from a root). For cross-target (MSL+SPIR-V) library sharing, precompile to a `.slang-module` and `import` it per-target rather than emitting text and hand-splicing (`public __extern_cpp` keeps names unmangled if you must splice) ([Slang library code compiles to empty output without -whole-program + public](../learnings/1783369782920-slang-library-code-compiles-to-empty-output-withou.md)).
+
+## Capturing the generated host C++ (`-target executable`): poll /tmp, don't wrap gcc
+
+slangc writes the generated host source to `/tmp/unknown-XXXXXX.cpp`, invokes the downstream compiler, then DELETES it — so a plain run leaves nothing to inspect. To capture it: launch slangc in the background and poll `ls /tmp/unknown-*.cpp` in a tight loop (~0.1 s, ~200 iterations), `cp`-ing the file the moment it appears. Shadowing `gcc` with a PATH wrapper does NOT work — slangc resolves the downstream compiler itself and the wrapper is never invoked (verified on the #15320 repro); a `TMPDIR` redirect doesn't work either. The captured source is direct evidence for host-emission triage (e.g. #15320's ambiguous `ComInterfaces` base list at gen.cpp:21587) ([capturing slangc's generated host C++ (-target executable): poll /tmp/unknown-*.cpp](../learnings/1797638882185-capturing-slangc-s-generated-host-c-target-executa.md)).
 
 ## No Slang-source text target; `-obfuscate` mangles ALL linkage names
 
@@ -89,7 +94,7 @@ When triaging a "follow-up from PR #X" refactor issue, verify where the target c
 
 ---
 
-**Source learnings (20):**
+**Source learnings (21):**
 - [slang -target hpp/cpp "no output file" is usually a crash from a graphics-stage entry point](../learnings/1781783056677-slang-target-hpp-cpp-no-output-file-is-usually-a-c.md)
 - [Slang library code compiles to empty output without -whole-program + public](../learnings/1783369782920-slang-library-code-compiles-to-empty-output-withou.md)
 - [Slang cannot minify/obfuscate-locals its own source text — no Slang-source target (emit-slang is a stub), -obfuscate mangles all names, text emit is post-preprocess (#12313)](../learnings/1785581285717-slang-cannot-minify-obfuscate-locals-its-own-sourc.md)
@@ -110,5 +115,6 @@ When triaging a "follow-up from PR #X" refactor issue, verify where the target c
 - [-obfuscate: IR clones that keep [export] get the same emitted name](../learnings/1793263779351-obfuscate-ir-clones-that-keep-export-get-the-same-.md) — name hints stripped, linkage name emitted verbatim; clones keeping export collide (#14004)
 - [`-DSLANG_ENABLE_DXIL=OFF` builds compile DXC out; DXIL test lines report "ignored", not pass](../learnings/1793742807861-slang-builds-with-dslang-enable-dxil-off-compile-d.md) — check DXC via emitted HLSL + another build's `-pass-through dxc`
 - [`-X<compiler>` pass-through: tint and glslang silently drop args; a stub slang-tint proves it on Linux (#14244)](../learnings/1793729076280-slang-x-compiler-pass-through-tint-and-glslang-sil.md) — `compilerSpecificArguments`; `wgsl-spirv` E99997, use `wgsl-spirv-asm`
+- [capturing slangc's generated host C++ (-target executable): poll /tmp/unknown-*.cpp](../learnings/1797638882185-capturing-slangc-s-generated-host-c-target-executa.md) — #15320: background slangc + tight-loop `cp` before the post-compile delete; a PATH gcc wrapper is never invoked
 
 _Catalog: [[wiki/index.md]]_
