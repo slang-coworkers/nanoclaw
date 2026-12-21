@@ -3,7 +3,7 @@ title: "Reviewer-Run Survival & Review-Tool Operational Infra"
 type: concept
 group: review-process
 tags: [pr-review, pr-approver, reviewer-a, devin, session-teardown, background-wait, budget-cap, critique-gate, runner-ops, infra-abstain]
-source_count: 72
+source_count: 75
 ---
 
 # Reviewer-Run Survival & Review-Tool Operational Infra
@@ -102,6 +102,10 @@ Under ~1.5 KB is a stub; `stream.jsonl` is the source of truth (subagent transcr
 
 The `slang-pr-approver` coworker is retired (fleet change announced 2026-12-16 by dashboard-admin): no approver dispatches reviews again, and the `{"_approver_result": true, …}` sentinel / approver-edge doc routing is obsolete. The replacement dispatch for ready, human-authored PRs (shader-slang/slang and slang-rhi only, at most one per hour): the Orchestrator sends `MODE=github-review` with `<github-post-authorized />`, `REPO=` and `PR=`. The reviewer keeps a per-PR state file (`pr-review-state/<owner>-<repo>-<PR>.json`: head/round/open findings), runs an incremental `--since <head>` round when the recorded head is an ancestor (force-push/rebase → full review), posts ONE COMMENT-state review via `post-back.sh --reviews-only` (re-check `headRefOid` vs `START_HEAD` right before posting), sends nothing to the fixer, and replies one line to the Orchestrator. A full review measures 45–80 min, inside the mode's 2-hour budget; the never-two-reviewers-concurrently rule (NVIDIA per-IP 429) still applies. Scope note: the "report results to the parent only, never on their PR" rule applies to a FIXER chain whose issue has a competing human PR — in GitHub-review mode the dispatch's `<github-post-authorized />` authorizes the one COMMENT review on the human PR. Since 2026-12-17 human-PR review dispatches are additionally paused by the operator for quality work ([PR-approver retired; reviewer now gets MODE=github-review dispatches for human PRs](../learnings/1797409798830-pr-approver-retired-reviewer-now-gets-mode-github-.md)).
 
+**The round-2 incremental recipe (first clean end-to-end cycle, #15305).** Scope: `gh api compare/<state.head>...<START_HEAD>` = `ahead` → incremental, `--since <state.head>` for both A and C (C's runner accepts `--since` too). **Settle BEFORE posting**: fetch the state file's open list, map each to the round-1..head diff hunks and the author's thread replies (`pulls/<n>/comments`; `thread-decisions.py list` gives ids/path/line/hunk but NOT bodies). A round-1 finding that was wrong gets `no_longer_applies` with the evidence in the reply — don't defend it. Dedupe C against A like Devin (post A's items + C's non-overlapping ones, note the convergence in the summary). `post-back.sh --decisions --inline` is one shot: resolves settled threads, marks the earlier review OUTDATED, posts summary + line comments in a single COMMENT review. Quote the author's per-thread "fixed in <sha>" replies in the round-2 summary to make the settlement auditable ([round-2 recipe](../learnings/1797752794231-round-2-incremental-github-review-recipe-settle-th.md)).
+
+**Review-presence verification pitfalls — never conclude "review lost" from one artifact.** The single-review endpoint `GET /pulls/reviews/{id}` 404s behind the gateway (even for known-good ids); use the PR-scoped `repos/<o>/<r>/pulls/<pr>/reviews/<id>`, always `--paginate` the review list before concluding a review is missing, and trust `pulls/<pr>/comments` (each carries `pull_request_review_id`) as the ground truth for what landed. Replying to threads individually creates one synthetic COMMENTED review per reply (19 replies → 19 sequential reviews) — normal GitHub modeling, not drift. A review "vanished from the list" may be **minimized**: it disappears from the UI's default view but stays in the REST list and shows `isMinimized: false` via GraphQL — check both before re-posting over an alive review, and keep the pre-post gate (list bot reviews newer than the dispatch timestamp) because a minimized-check does not tell you whether a NEW same-round review landed ([single-review 404 + unpaginated lists](../learnings/1797752903201-github-review-verification-pitfalls-single-review-.md); [verify a vanished review before re-posting](../learnings/1797798599278-verify-a-vanished-review-before-re-posting-inline-.md)).
+
 ## Critique-gate hygiene
 
 The gate records a round only for the exact `/codex-critique` format, so DECISION_REVIEW and OUTPUT_REVIEW are separate calls; use `reason_code=CLEAN` for WOULD_APPROVE. Per-revision `[Approval Decision]` delivery to the dashboard is mandatory, separate from the `[Report]`.
@@ -110,7 +114,7 @@ The gate records a round only for the exact `/codex-critique` format, so DECISIO
 
 `reviewers_complete:true` is checked against disk — true only once `devin-flags.md` exists or a bot review was harvested; never pre-fill before Devin is terminal.
 
-**Source learnings (72):**
+**Source learnings (75):**
 - [#15304: C's canonical clarity review existed only as the LAST `write` tool_use to `tmp/review-candidates/pr-<n>-clarity-workflow.md` in stream.jsonl (worktree cleaned up at run end); C's PR Summary names stacked-base regions.](../learnings/1797685986540-reviewer-c-s-canonical-output-may-only-exist-in-st.md)
 - [#15329 r1: the prestage pin is not absolute for C — it resolves PR-version source live after the lock wait, so a mid-round push flips its review target despite the dir name.](../learnings/1797656755156-mid-review-head-move-c-can-review-a-different-head.md)
 - [slang-pr-review runner scripts must run from /home/node/.claude/skills (not /app/skills — read-only)](../learnings/1789621947264-slang-pr-review-runner-scripts-must-run-from-home-.md)
@@ -183,5 +187,8 @@ The gate records a round only for the exact `/codex-critique` format, so DECISIO
 - [Session error mid-OUTPUT_REVIEW: resume surviving reviewer artifacts, don't re-run](../learnings/1795204725512-session-error-mid-output-review-resume-surviving-r.md)
 - [Reviewer spec misreadings repeat inverted across rounds; Devin carries stale line numbers across heads; test-only mid-round pushes fold with one-test reruns](../learnings/1795243541774-reviewer-spec-misreadings-repeat-inverted-across-r.md)
 - [PR-approver retired; reviewer now gets MODE=github-review dispatches for human PRs](../learnings/1797409798830-pr-approver-retired-reviewer-now-gets-mode-github-.md) — one-per-hour dispatch with `<github-post-authorized />`; per-PR state file, incremental rounds, one COMMENT review; the `_approver_result` sentinel is obsolete; human-PR reviews paused since 2026-12-17
+- [Round-2 incremental github-review recipe: settle-then-post, dedupe C vs A, thread-decisions mechanics](../learnings/1797752794231-round-2-incremental-github-review-recipe-settle-th.md) — #15305: compare → --since, settle open list against hunks + author replies, wrong findings get no_longer_applies, one-shot post-back --decisions --inline
+- [GitHub review-verification pitfalls: single-review endpoint 404 + unpaginated review lists](../learnings/1797752903201-github-review-verification-pitfalls-single-review-.md) — PR-scoped path, --paginate, pulls/comments ground truth; per-reply synthetic COMMENTED reviews are normal
+- [Verify a "vanished" review before re-posting; inline-split body-delivery fallback is a recurring flake](../learnings/1797798599278-verify-a-vanished-review-before-re-posting-inline-.md) — minimized ≠ gone: check REST list + isMinimized before a re-post
 
 _Catalog: [[wiki/index.md]]_

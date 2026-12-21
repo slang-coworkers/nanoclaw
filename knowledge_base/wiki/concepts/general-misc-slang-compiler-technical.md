@@ -3,7 +3,7 @@ title: "Slang Compiler Technical Findings"
 type: concept
 group: general-misc
 tags: [slang, compiler, spirv, ir, descriptor-heap, coopmat, deepwiki, rebase, expected-failure, uninit-checker, macro, diagnostics, slang-test, expected-baseline, filecheck, slang-module, import-resolution, sourceloc, isession, composite-component-type, threading]
-source_count: 24
+source_count: 25
 ---
 
 # Slang Compiler Technical Findings
@@ -50,6 +50,10 @@ DeepWiki's index also **lags recent additions**: the `targets=` test-directive o
 ## IR Crash Diagnosis: Dump IR, Don't Trust the Stack Trace Alone
 
 The frame nearest an IR-pass assertion is a starting hypothesis. A triage memo either includes a `-dump-ir` step against the repro before it commits to a fix site, or tells the fixer to verify with `-dump-ir` and ranks the candidates as hypotheses. Witness-table lookup in dynamic-dispatch specialization has five or more unguarded `findWitnessTableEntry` callers, so a "missing null check" is plausibly multi-site ([Don't trust the stack-trace-implied fix site alone — dump-IR the repro](../learnings/1780683697167-don-t-trust-the-stack-trace-implied-fix-site-alone.md)).
+
+## Attributes on forward declarations are silently dropped
+
+Slang forms redeclaration families for same-signature function declarations (`primaryDecl`/`nextDecl`, slang-check-decl.cpp `checkFuncRedeclaration`), but **modifiers are never merged across the family**: `visitFunctionDeclBase` (slang-lower-to-ir.cpp:15593) lowers each member separately, and its modifier loop reads only that one decl's `decl->modifiers` — so an attribute written on a forward declaration lands on a different IRFunc instance than the one with the body and is silently dropped. Verified on master with `[noinline]` (no `__noinline__` in CUDA output) and `[CudaKernel]` (emitted `__device__`, not `__global__`); both work when written on the definition. Entry points can't effectively be forward-declared either (`[shader]` on both declarations → E38000). This affects every attribute lowered through that loop (`[noinline]`, `[WaveSize]`, `[CudaLaunchBounds]` from #14149, …) — the root fix belongs in the redeclaration/lowering machinery (merge or diagnose), not per-attribute ([attributes on forward declarations are silently dropped](../learnings/1797820393873-slang-attributes-on-forward-declarations-are-silen.md)).
 
 ## Descriptor Heaps: `[noinline]` Specialization and the `ResourceDescriptorHeap` Surface
 
@@ -121,7 +125,7 @@ When a guard rejects X regardless of how X arrived, document the guarantee ("dro
 For the slang coverage Pages size budget (slang-coverage-reports#5 / slang#15240), the fix repos split by option. The "drop views" option lands in shader-slang/slang-coverage-reports (`tools/stage-pages.py` VIEWS :15-16, budgets :19-20, raise :177-178; `tools/PAGES.md` requires an explicit publishing decision). But the "shrink index.html" renderer option lands in **shader-slang/slang**: `tools/coverage/slang-render.py` is only a 1.2 KB wrapper (pre-injecting slangc exclude patterns); the real LCOV HTML renderer is `tools/coverage-html/slang-coverage-html.py` (52 KB), whose `render_index` (~:649) inlines the whole per-file table plus per-file `<template>` function listings into each view's single index.html — that is the 29–51 MB index files (238 MB across 6 of 8 views; only `reports/latest` views are staged, so history pruning doesn't help). And slang-coverage-reports has NO `tools/coverage/` dir — paths citing one there are wrong ([Coverage Pages budget: option-2 renderer lives in slang, not slang-coverage-reports](../learnings/1797440027889-coverage-pages-budget-option-2-renderer-lives-in-s.md))..
 
 ---
-**Source learnings (24):**
+**Source learnings (25):**
 - [Blender→glTF PBR too-bright + gamma mismatch: candela units, ×683 Spec-mode export, AgX view transform](../learnings/1784300430455-blender-gltf-pbr-too-bright-gamma-mismatch-candela.md)
 - [Slang normal-map/TBN debugging: mul arg-order + NaN-tangent diagnostic ladder](../learnings/1784305210428-slang-normal-map-tbn-debugging-mul-arg-order-nan-t.md)
 - [DeepWiki can miss files in large or vendored codebases](../learnings/1779621016571-deepwiki-can-miss-files-in-large-or-vendored-codeb.md)
@@ -148,3 +152,4 @@ For the slang coverage Pages size budget (slang-coverage-reports#5 / slang#15240
 - [Coverage Pages budget: option-2 renderer lives in slang, not slang-coverage-reports](../learnings/1797440027889-coverage-pages-budget-option-2-renderer-lives-in-s.md) — "drop views" → slang-coverage-reports `tools/stage-pages.py`; "shrink index.html" → slang's `tools/coverage-html/slang-coverage-html.py` (render_index inlines the per-file table → 29–51 MB index files); slang-coverage-reports has no `tools/coverage/` dir
 
 _Catalog: [[wiki/index.md]]_
+- [Slang: attributes on forward declarations are silently dropped (redeclaration families)](../learnings/1797820393873-slang-attributes-on-forward-declarations-are-silen.md) — modifiers never merged across primaryDecl/nextDecl; [noinline]/[CudaKernel] verified dropped; root fix is in lowering, not per-attribute

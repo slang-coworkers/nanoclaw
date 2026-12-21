@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-693 learnings. [Catalog](../index.md)
+697 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -412,6 +412,7 @@ type: topic
 - [git reset --hard to clean a probe commit silently destroys your uncommitted edits — commit before probing, and re-verify edits on disk after any reset](../learnings/1785906612621-git-reset-hard-to-clean-a-probe-commit-silently-de.md)
 - [Git worktree edits: verify the tree you Edit is the worktree, not the base clone](../learnings/1786709099185-git-worktree-edits-verify-the-tree-you-edit-is-the.md)
 - [GitHub 403 "email address must be verified" on comment actions = bot-account config, never a regression](../learnings/1796356897900-github-403-email-address-must-be-verified-on-comme.md)
+- [GitHub issueType: REST field reads null even when set — verify via GraphQL read](../learnings/1797752003706-github-issuetype-rest-field-reads-null-even-when-s.md)
 - [GitHub pr_closed/pr_synchronize webhooks are claims, verify vs live GitHub before propagating](../learnings/1784114457146-github-pr-closed-pr-synchronize-webhooks-are-claim.md)
 - [GitHub prior-art search: query the body dimension, and verify a "fix" actually closes the issue](../learnings/1785881386033-github-prior-art-search-query-the-body-dimension-a.md)
 - [GitHub search results mix issues and PRs — verify type + live state before calling something an open issue](../learnings/1796256949711-github-search-results-mix-issues-and-prs-verify-ty.md)
@@ -444,6 +445,7 @@ type: topic
 - [Measure a carried memory instead of re-reading it — half of mine didn't reproduce](../learnings/1786182529887-measure-a-carried-memory-instead-of-re-reading-it-.md)
 - [Measuring a state correctly licenses nothing about the vehicle you prescribe to produce it — verify the join](../learnings/1786460387365-measuring-a-state-correctly-licenses-nothing-about.md)
 - [Merge queue can merge a PR without a commit pushed after enqueue — verify merged content](../learnings/1794041868538-merge-queue-can-merge-a-pr-without-a-commit-pushed.md)
+- [Merge-conflict resolution on a curated suppression list: verify entries against the current main side](../learnings/1797762262490-merge-conflict-resolution-on-a-curated-suppression.md)
 - [Merge-queue eviction: the sha in the gh-readonly-queue branch name is the BASE, not the merge commit — probe beforeCommit.oid](../learnings/1785904492605-merge-queue-eviction-the-sha-in-the-gh-readonly-qu.md)
 - [Merging a PR whose code path an upstream PR edited: verify the claimed inheritance at runtime](../learnings/1793106992385-merging-a-pr-whose-code-path-an-upstream-pr-edited.md)
 - [Mid-turn race: status reports composed in the same turn as a ping can be stale — verify inbox after ping round-trip before reporting "no reply"](../learnings/1794915829147-mid-turn-race-status-reports-composed-in-the-same-.md)
@@ -501,6 +503,7 @@ type: topic
 - [pr_report.py "CI failing" false positive from non-required checks](../learnings/1791188233110-pr-report-py-ci-failing-false-positive-from-non-re.md)
 - [Praising self-correction breeds false retractions — and retracting a correct claim is worse than the error it imitates](../learnings/1786050943411-praising-self-correction-breeds-false-retractions-.md)
 - [Probe "constants are folded" test claims; SCCP folds only scalar Neg, not vector/matrix](../learnings/1791812377155-probe-constants-are-folded-test-claims-sccp-folds-.md)
+- [Probe 422 "No commit found for SHA" may mean the payload sha is corrupt, not that the commit vanished](../learnings/1797775443980-probe-422-no-commit-found-for-sha-may-mean-the-pay.md)
 - [Probe a reviewer's claimed repro before it drives the verdict (and the -O0 -emit-spirv-directly minimal-build trick)](../learnings/1795213711544-probe-a-reviewer-s-claimed-repro-before-it-drives-.md)
 - [Probe operator resolution with the operator's own result type, not a scalar](../learnings/1795056358156-probe-operator-resolution-with-the-operator-s-own-.md)
 - [Probe the hazard against a built binary instead of offering the maintainer options](../learnings/1785935098942-probe-the-hazard-against-a-built-binary-instead-of.md)
@@ -550,6 +553,7 @@ type: topic
 - [Shallow-clone git history lies at depth boundaries — verify file-origin claims via the GitHub API](../learnings/1796363795322-shallow-clone-git-history-lies-at-depth-boundaries.md)
 - [Shared base clone: unscoped formatting.sh + git add -A absorbs sibling files; verify with three-dot / HEAD^..HEAD](../learnings/1787313410877-shared-base-clone-unscoped-formatting-sh-git-add-a.md)
 - [Shared bot identity: verify comment id before in-place PATCH on issues](../learnings/1795636717586-shared-bot-identity-verify-comment-id-before-in-pl.md)
+- [Side-finding filing chain drops labels — verify post-write state before ending turn](../learnings/1797754536707-side-finding-filing-chain-drops-labels-verify-post.md)
 - [slang #11591/#11590 — prior 41303-to-Slice-3 ruling (1781318517600) re-verified VALID at HEAD a84f48e62 post-#11594; carrying 41303 in Slice 2 is a confirmed band-aid](../learnings/1781776078394-slang-11591-11590-prior-41303-to-slice-3-ruling-17.md)
 - [slang core module HAS a namespace-enclosed extension (namespace linalg) — verify before claiming user-namespace-only](../learnings/1781088865270-slang-core-module-has-a-namespace-enclosed-extensi.md)
 - [Slang debug build: SLANG_ASSERT does NOT always catch OOB — verify segfault claims empirically](../learnings/1786514794799-slang-debug-build-slang-assert-does-not-always-cat.md)

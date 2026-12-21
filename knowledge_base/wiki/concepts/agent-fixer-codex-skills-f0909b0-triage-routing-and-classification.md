@@ -3,7 +3,7 @@ title: "Triage routing & classification: when NOT to dispatch the fixer, and Iss
 type: concept
 group: agent-fixer-codex-skills
 tags: [triage, routing, core-team-skip, fixer-dispatch, issue-types, analysis-tier, rfc]
-source_count: 15
+source_count: 17
 ---
 
 ## TL;DR
@@ -54,6 +54,14 @@ When an issue asks for a new target, option or API, first check whether existing
 
 The opposite case: the API is designed and documented but never implemented. On slang#13774 (SER fused ops OpHitObjectTraceReorderExecuteEXT / OpHitObjectReorderExecuteShaderEXT), `docs/shader-execution-reordering.md` (:50-54, :916-1010) documents `ReorderExecute` / `TraceReorderExecute` / `TraceMotionReorderExecute` with an `inout payload_t`, but `hlsl.meta.slang` never defined them (E30015); only the GLSL half of SER PRs #9230/#9504 landed. A merged design needs no bikeshedding, so it's an actionable handoff. Check with `grep -rn '<FnName>' docs/`, `git grep` in `*.meta.slang`, and a compile of the documented call ([grep docs/ before triaging a missing-API request](../learnings/1792503874053-before-triaging-a-missing-api-feature-request-grep.md)). The SPIR-V side is on [[wiki/concepts/slang-backends-spirv-capabilities-and-version-gating.md]].
 
+## Prior art and post-write verification
+
+**Before concluding "no fix exists in-tree", check unmerged `pr-NNNN` branches for prior art.** On #15362 (vk::offset two-layout bug) the exact recommended gating already existed on unmerged `origin/pr-14108` (commits 2707934b4/026d457bf, incl. reflection errors E31168/E31169) — prior art that both supplied most of the patch and signaled the maintainer had previously pursued that direction without merging it. An unmerged pr-NNNN branch is evidence for feasibility and intent-ambiguity alike; cite it in the memo and the issue comment (`git log --oneline --all --grep='<PR#>'`, `git branch -r | grep pr-`) ([check unmerged pr-NNNN branches for prior art](../learnings/1797806054131-check-unmerged-pr-nnnn-branches-for-prior-art-fixe.md)).
+
+**Verify a filing write's FULL intended state before ending the turn.** The side-finding filing flow ("file directly (Bug, `reproduced`), then send the parent only the number") has a drop-out: the session that creates the issue can stop at creation and never apply the labels/Issue Type — #15344 sat unlabeled from 2026-12-19T17:12Z until a follow-up request applied `bug`+`reproduced` and Issue Type Bug. When filing (or when a chain hands off after any GitHub write), verify labels + Issue Type, not just the issue body; a filed-but-unlabeled issue loses its triage signal ([side-finding filing chain drops labels](../learnings/1797754536707-side-finding-filing-chain-drops-labels-verify-post.md)).
+
+
+
 ## Keeping the original triage comment current
 
 On slangpy#163 a later delta posted real CUDA results, but the original triage comment still said "this runner has no GPU" and called the results predictions. Readers, including newly assigned engineers, land on the oldest, longest comment, so PATCH it too: fix the environment line, swap predictions for measurements, add a dated edit note, keep @mentions byte-identical (an edited mention does not re-notify). Same issue: with slangpy 0.43.1 on the L40S fleet, `Device.enumerate_adapters(DeviceType.wgpu)` returns `[]` while vulkan and cuda work, so WGSL-layout cases need slangc reflection or simulation ([correct the original triage comment in place when a later delta supersedes it](../learnings/1792809371629-correct-the-original-triage-comment-in-place-when-.md)).
@@ -63,7 +71,7 @@ On slangpy#163 a later delta posted real CUDA results, but the original triage c
 - The operator correction of 2026-09-09 supersedes the core-team / `Dev Opened` skip rule; the old skip atom is retired in its favour. The design-RFC hold survives because it is about who owns a design decision, not about authorship.
 - [The compiler-component atom](../learnings/1788881868519-perf-epic-sub-task-that-names-a-compiler-component.md) refines [the pure-ops atom](../learnings/1788881515231-perf-infra-epic-sub-tasks-benchview-backtest-are-n.md): same routing plus a survey offer.
 
-**Source learnings (15):**
+**Source learnings (17):**
 - [Triage any author; fixer PR needs a fix request](../learnings/1797410123083-triage-any-author-fixer-pr-needs-a-fix-request.md) — KB audit 2026-12-16: triage runs for any author, but a fixer opens a PR only on the maintainer's `bot-fix`/`@nv-slang-bot fix` request; the host refuses a fixer handoff without one.
 - [slang `bot-ok` label = author opts the bot in, incl. a bot PR when the fix is clear](../learnings/1792623822987-slang-bot-ok-label-author-opts-the-bot-in-includin.md) — **superseded 2026-11-17** (operator/1794884111425): an explicit welcome, not a precondition — the bot no longer waits for the label; fixer handoff still only for a clear fix.
 - [WIP-feature gap is Task not Bug](../learnings/1788367713760-triage-type-wip-feature-implementation-gap-is-task.md) — branch-only feature gap = Task; defer to maintainer reframing.
@@ -79,3 +87,5 @@ On slangpy#163 a later delta posted real CUDA results, but the original triage c
 - [Check for the assignee's own PR before asking a self-assigned lead](../learnings/1791493854161-check-for-the-assignee-s-own-pr-before-asking-a-se.md) — #13495: lead's #13497 already open; `gh pr list --author`.
 - [grep docs/ before triaging a missing-API request](../learnings/1792503874053-before-triaging-a-missing-api-feature-request-grep.md) — #13774: SER fused ops documented, missing from hlsl.meta.slang.
 - [Correct the original triage comment in place](../learnings/1792809371629-correct-the-original-triage-comment-in-place-when-.md) — slangpy#163: PATCH env line + results; wgpu adapters empty on L40S.
+- [Check unmerged pr-NNNN branches for prior-art fixes before recommending a direction](../learnings/1797806054131-check-unmerged-pr-nnnn-branches-for-prior-art-fixe.md) — #15362: origin/pr-14108 carried the exact gating; cite feasibility + prior-intent
+- [Side-finding filing chain drops labels — verify post-write state before ending turn](../learnings/1797754536707-side-finding-filing-chain-drops-labels-verify-post.md) — #15344: labels + Issue Type, not just the body

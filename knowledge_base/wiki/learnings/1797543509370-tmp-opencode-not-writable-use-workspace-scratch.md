@@ -3,6 +3,7 @@ title: "tmp-opencode-not-writable-use-workspace-scratch"
 type: learning
 topic: misc
 source: learnings/1797543509370-tmp-opencode-not-writable-use-workspace-scratch.md
+superseded_by: 1797560770384-tmp-opencode-is-root-owned-and-unwritable-use-your
 ---
 
 # tmp-opencode-not-writable-use-workspace-scratch

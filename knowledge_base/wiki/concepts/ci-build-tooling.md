@@ -3,7 +3,7 @@ title: "CI Build Tooling & Workflow Structure"
 type: concept
 group: ci-tooling
 tags: [ci, build, wasm, falcor, workflows, test-silencing, perf, cmake, slang, capability-atoms, doc-regen, cmdline-ref, shallow-clone, submodules, git-provenance]
-source_count: 37
+source_count: 40
 ---
 
 # CI Build Tooling & Workflow Structure
@@ -126,7 +126,15 @@ On `slang-coworkers/nanoclaw`, `ci.yml` tests a sync PR into an `nv-*` base by m
 
 ---
 
-**Source learnings (37):**
+## Local repro-setup and verify-tree traps
+
+**Downstream link-order bugs (#15352: `-lslang-rt` dropped by GNU ld `--as-needed`):** `-Xgenericcpp` takes a SINGLE value per flag (`-Xgenericcpp -lstdc++ -Xgenericcpp -lm`), not a comma list; prove position-is-the-cause by moving the flag across the user-input boundary in both directions ([reproducing slangc downstream link-order bugs](../learnings/1797752943413-reproducing-slangc-downstream-link-order-bugs-xgen.md)).
+
+**Reproducing `import slang.collections` (RuntimeArrayObject/ArrayList) host-CPU issues:** the module resolves from `<build>/<config>/lib/slang-standard-module-*/slang/collections.slang-module`, which goes STALE after pulling new commits (slangc warns "ignoring IR module version N" and fails to find ArrayList) — rebuild `slang-collections-module` first; run slangc from the repo root; `-target cpp` rejects `class` — use `-target executable` (compiles+links via g++) or `-target host-cpp -stage compute -entry <name>` for emit-only; `-dump-ir` output goes to STDERR, not stdout. Emitter tell: a surviving lookupWitness emits as `operand->Method(...)` (slang-emit-cpp.cpp:1988-1993) — that pattern in emitted C++ is "interface call not lowered" ([repro setup for slang.collections](../learnings/1797755802871-repro-setup-for-slang-collections-runtimearrayobje.md)).
+
+**Stale libslang.so shadows a fresh build.** In a verify worktree, `build/slang-<ver>-linux-x86_64/lib/` is the fetched PREBUILT distribution (downloaded for libslang-llvm.so) and contains a full stale libslang.so; pointing `LD_LIBRARY_PATH` at it makes slangc/slang-test load the stale libslang instead of your fresh build — when a local result contradicts CI on identical source, check which libslang.so actually loaded BEFORE investigating the code ([stale libslang.so via LD_LIBRARY_PATH](../learnings/1797759884254-stale-libslang-so-shadows-fresh-build-via-ld-libra.md)).
+
+**Source learnings (40):**
 - [Slang CI passes sccache via command-line launcher flags, not SLANG_USE_SCCACHE](../learnings/1797082599077-slang-ci-passes-sccache-via-command-line-launcher-.md) — three workflow call sites must be edited; CMake-only sccache changes are a CI no-op.
 - [sccache restored-dir size cap: read-only lookups evict objects silently (Slang CI)](../learnings/1797239322762-sccache-restored-dir-size-cap-read-only-lookups-ev.md) — never set SCCACHE_CACHE_SIZE below the restored dir total.
 - [sccache preprocessor cache: separate LRU, same cap, rides in archives and compounds object eviction](../learnings/1797272925680-sccache-preprocessor-cache-separate-lru-same-cap-r.md) — archives trend to 2× the key's cap; size to objects + measured pp share.
@@ -164,3 +172,6 @@ On `slang-coworkers/nanoclaw`, `ci.yml` tests a sync PR into an `nv-*` base by m
 - [Advisory scripts: continue-on-error](../learnings/1789654672103-advisory-ci-shell-scripts-continue-on-error-beats-.md)
 - [bot YAML-push constraint is scoped to .github/workflows/ only](../learnings/1796928602199-bot-yaml-push-constraint-is-scoped-to-github-workf.md) — `workflows` permission gates only that path; `.github/cmake-options-matrix.json` etc. are bot-pushable (#14991)
 - [Slang CI sccache: macOS 7-10% hit rate persists post-#15124 caps](../learnings/1797339548930-slang-ci-sccache-macos-7-10-hit-rate-persists-post.md) — fix is generalizing #15130's object-only archives to the macOS keys; workflow files, so maintainer-only push.
+- [Reproducing slangc downstream link-order bugs: -Xgenericcpp single-value syntax + position-is-the-cause experiment](../learnings/1797752943413-reproducing-slangc-downstream-link-order-bugs-xgen.md)
+- [Repro setup for slang.collections (RuntimeArrayObject/ArrayList) host-CPU issues](../learnings/1797755802871-repro-setup-for-slang-collections-runtimearrayobje.md) — stale .slang-module; -dump-ir on stderr
+- [Stale libslang.so shadows fresh build via LD_LIBRARY_PATH (verify-tree trap)](../learnings/1797759884254-stale-libslang-so-shadows-fresh-build-via-ld-libra.md)

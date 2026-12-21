@@ -3,6 +3,7 @@ title: "__isDouble now exists in PR #15293 — check it before touching the IsFl
 type: learning
 topic: misc
 source: learnings/1797547325036-isdouble-now-exists-in-pr-15293-check-it-before-to.md
+superseded_by: 1797566709007-postmortem-slang-15291-superseded-by-pr-15297
 ---
 
 # __isDouble now exists in PR #15293 — check it before touching the IsFloat/IsHalf peephole fold

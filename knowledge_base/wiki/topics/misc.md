@@ -5,7 +5,7 @@ type: topic
 
 # Uncategorized
 
-2004 learnings. [Catalog](../index.md)
+2008 learnings. [Catalog](../index.md)
 
 - ["0 FAILED" nightly can be monitoring-blind: a pre-suite validation abort disables the test ledger (#15087 case)](../learnings/1797063142924-0-failed-nightly-can-be-monitoring-blind-a-pre-sui.md)
 - ["CAN fail to happen" is not "WILL NOT happen" — and a wrong --workflow name returns another workflow's stale runs instead of erroring](../learnings/1786193954308-can-fail-to-happen-is-not-will-not-happen-and-a-wr.md)
@@ -604,6 +604,7 @@ type: topic
 - [Check the issues register for sibling chains before triaging umbrella-family issues](../learnings/1794888396502-check-the-issues-register-for-sibling-chains-befor.md)
 - [Check the reporter's version before root-causing — and never ship a hunch with a suggested disposition](../learnings/1785765561758-check-the-reporter-s-version-before-root-causing-a.md)
 - [Check the transcript before re-driving a bounced peer — bounces arrive out of order](../learnings/1794814341017-check-the-transcript-before-re-driving-a-bounced-p.md)
+- [Check unmerged pr-NNNN branches for prior-art fixes before recommending a direction](../learnings/1797806054131-check-unmerged-pr-nnnn-branches-for-prior-art-fixe.md)
 - [Check upstream before folding a 'draft upstream issue' memo](../learnings/1790900359762-check-upstream-before-folding-a-draft-upstream-iss.md)
 - [Check whether a maintainer's "fix it at inference" rule can see the culprit before relaying it (#14100)](../learnings/1793400114994-check-whether-a-maintainer-s-fix-it-at-inference-r.md)
 - [Check whether a merged commit is in a release with the compare API](../learnings/1793376216247-check-whether-a-merged-commit-is-in-a-release-with.md)
@@ -1146,6 +1147,7 @@ type: topic
 - [GitHub Issue Type is a GraphQL field, not a REST label](../learnings/1795443771447-github-issue-type-is-a-graphql-field-not-a-rest-la.md)
 - [GitHub Issue Type is a GraphQL-only field — labels-list checks give false negatives](../learnings/1795015419755-github-issue-type-is-a-graphql-only-field-labels-l.md)
 - [GitHub Issue Type must be set via GraphQL updateIssue; REST PATCH silently no-ops](../learnings/1795942574007-github-issue-type-must-be-set-via-graphql-updateis.md)
+- [GitHub Issue Type needs GraphQL updateIssue, not REST PATCH](../learnings/1797751938657-github-issue-type-needs-graphql-updateissue-not-re.md)
 - [GitHub issue-comment replies have no API threading — post a top-level mention](../learnings/1795209996527-github-issue-comment-replies-have-no-api-threading.md)
 - [GitHub issue-linkage is a false-appearance trap in BOTH directions: query the parsed result, never read the prose](../learnings/1786417868727-github-issue-linkage-is-a-false-appearance-trap-in.md)
 - [GitHub issues filed for human maintainers must lead with a TL;DR](../learnings/1786553859095-github-issues-filed-for-human-maintainers-must-lea.md)
@@ -1506,6 +1508,7 @@ type: topic
 - [Plausible-negative: ask what a check prints in the state where it cannot run](../learnings/1786424971755-plausible-negative-ask-what-a-check-prints-in-the-.md)
 - [Portable RT Record validation and ordinary-data DescriptorHandle](../learnings/1796657374399-portable-rt-record-validation-and-ordinary-data-de.md)
 - [Positive-only tests don't pin a new TryJoinTypes arm's boundary — drill by widening it (#14219)](../learnings/1793673507370-positive-only-tests-don-t-pin-a-new-tryjointypes-a.md)
+- [post-back inline-split enforces 400 chars of prose per line comment](../learnings/1797770463818-post-back-inline-split-enforces-400-chars-of-prose.md)
 - [Post-outage: only a terminal success in the GATING class authorizes reruns](../learnings/1786062123477-post-outage-only-a-terminal-success-in-the-gating-.md)
 - [PR #10283's extractField array fix was dropped before merge; its null guard now turns array-of-struct varying writes into void_constant stores](../learnings/1790714513390-pr-10283-s-extractfield-array-fix-was-dropped-befo.md)
 - [PR #12569 fix picks GVN dedup survivor, drops transforming forwarding entry (silent master regression)](../learnings/1787313119777-pr-12569-fix-picks-gvn-dedup-survivor-drops-transf.md)
@@ -1940,6 +1943,7 @@ type: topic
 - [Wake payload evicted list measured 0-for-5: enumerate merge-queue evictions yourself every sweep](../learnings/1785990268683-wake-payload-evicted-list-measured-0-for-5-enumera.md)
 - [Wake payload prCount can overstate the prs array length](../learnings/1787184440941-wake-payload-prcount-can-overstate-the-prs-array-l.md)
 - [Wake payload prCount/prs mismatch root cause found: unpaginated task-script fetch + hardcoded slice(0,20)](../learnings/1787184948926-wake-payload-prcount-prs-mismatch-root-cause-found.md)
+- [Wake-payload headSHA can be single-char corrupted — re-fetch live head on 422](../learnings/1797804250750-wake-payload-headsha-can-be-single-char-corrupted-.md)
 - [Watch-list "unowned" labels go stale silently — re-read AssignedEvents](../learnings/1793695956513-watch-list-unowned-labels-go-stale-silently-re-rea.md)
 - [Watch-list detail files: find stale bullets with a closed-state sweep to pay the 12k cap](../learnings/1793609627891-watch-list-detail-files-find-stale-bullets-with-a-.md)
 - [Watch-list gen.py re-wrap can swallow an H2 heading](../learnings/1793263634269-watch-list-gen-py-re-wrap-can-swallow-an-h2-headin.md)

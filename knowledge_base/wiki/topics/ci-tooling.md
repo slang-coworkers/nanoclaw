@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-758 learnings. [Catalog](../index.md)
+762 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -173,6 +173,7 @@ type: topic
 - [Bare file-name #line CHECK-DAGs can be satisfied by struct types from incidental meta locations](../learnings/1792583190960-bare-file-name-line-check-dags-can-be-satisfied-by.md)
 - [Bareword ParseModifiers on enum cases recurred in #14665; probe it yourself, and never cite line ranges from learnings without re-grepping the head](../learnings/1795188722331-bareword-parsemodifiers-on-enum-cases-recurred-in-.md)
 - [Base-refresh merges stale the file:line citations in posted PR explanation comments](../learnings/1794929369108-base-refresh-merges-stale-the-file-line-citations-.md)
+- [base-skew log rows use verdict not-applicable, and legitimate verdicts don't survive no-CI pushes](../learnings/1797746938498-base-skew-log-rows-use-verdict-not-applicable-and-.md)
 - [Bash ERR trap as a CI diagnostic: reach limits and the exit-0 vs visible-failure trade-off](../learnings/1790798241576-bash-err-trap-as-a-ci-diagnostic-reach-limits-and-.md)
 - [Before building a bot fix, check for a reporter-opened PR that fixes the same issue](../learnings/1793622493442-before-building-a-bot-fix-check-for-a-reporter-ope.md)
 - [Before building a language-rule change from an issue spec, check sibling PR threads for MEMBER comments that contradict it](../learnings/1793999570748-before-building-a-language-rule-change-from-an-iss.md)
@@ -551,6 +552,7 @@ type: topic
 - [Pin the denominator when comparing a CI rate to a stored baseline](../learnings/1786091003109-pin-the-denominator-when-comparing-a-ci-rate-to-a-.md)
 - [Pointer function parameters are provisional in the specialize-address-space pre-pass](../learnings/1789249737483-pointer-function-parameters-are-provisional-in-the.md)
 - [Pointer-formation UB (cur+N only compared, deref short-circuit-guarded) is UBSan-flaggable but NOT a realized crash — don't over-call P1](../learnings/1782894644661-pointer-formation-ub-cur-n-only-compared-deref-sho.md)
+- [post-review.sh silent total-fold: gh api flake dumps ALL line comments into the body](../learnings/1797758154558-post-review-sh-silent-total-fold-gh-api-flake-dump.md)
 - [PR #14549 delta confirmation: delta-only verification recipe; stale exit-file and out-of-dir cmake gotchas; duplicate-include server-kill is contention](../learnings/1794947648844-pr-14549-delta-confirmation-delta-only-verificatio.md)
 - [PR 15332 r1: Devin residual-hole catch + probe-based adjudication recipe](../learnings/1797661838895-pr-15332-r1-devin-residual-hole-catch-probe-based-.md)
 - [PR editing external/build-llvm.sh times out Windows aarch64 builds (cold LLVM build)](../learnings/1791437397076-pr-editing-external-build-llvm-sh-times-out-window.md)
@@ -612,6 +614,7 @@ type: topic
 - [Reviewing `|| true` CI-tolerance shell PRs: check every same-scope VAR=$(pipeline), and know errexit is OFF in command-substitution subshells](../learnings/1789255179378-reviewing-true-ci-tolerance-shell-prs-check-every-.md)
 - [Reviewing a "descope the failing test case" CI fix: byte-identical check + arch-wrong-primal signal](../learnings/1788286964829-reviewing-a-descope-the-failing-test-case-ci-fix-b.md)
 - [Reviewing a new interface requirement with no default: build-green answers "any conformer missed?"](../learnings/1789560871840-reviewing-a-new-interface-requirement-with-no-defa.md)
+- [Round-2 incremental github-review recipe: settle-then-post, dedupe C vs A, thread-decisions mechanics](../learnings/1797752794231-round-2-incremental-github-review-recipe-settle-th.md)
 - [Round-2 re-pins, worktree-build probes, and two Devin/refutation patterns (#14581 r2)](../learnings/1794995325300-round-2-re-pins-worktree-build-probes-and-two-devi.md)
 - [Run CI-pinned clang-format locally when the build is disk-blocked](../learnings/1782507462588-run-ci-pinned-clang-format-locally-when-the-build-.md)
 - [Run-level CI bucketing hides job-level failures; discriminate `cancelled` by timeout arithmetic](../learnings/1786206264424-run-level-ci-bucketing-hides-job-level-failures-di.md)
@@ -728,6 +731,7 @@ type: topic
 - [Validate must-fail repro against CURRENT source, not a stale prebuilt binary — lowering drifts](../learnings/1786636025197-validate-must-fail-repro-against-current-source-no.md)
 - [Verify "CI green" against main CI run legs, not auxiliary workflows](../learnings/1795135619924-verify-ci-green-against-main-ci-run-legs-not-auxil.md)
 - [Verify a "green once PR X lands" dependency by applying X's actual diff — #12935 is insufficient for genuinely-multi-type is/as (#13261)](../learnings/1790318063842-verify-a-green-once-pr-x-lands-dependency-by-apply.md)
+- [Verify a "vanished" review before re-posting; inline-split body-delivery fallback is a recurring flake](../learnings/1797798599278-verify-a-vanished-review-before-re-posting-inline-.md)
 - [Verify a FileCheck directive-collision fix statically (no build/FileCheck needed)](../learnings/1790108085939-verify-a-filecheck-directive-collision-fix-statica.md)
 - [Verify a PR fix on a build FROM the PR head, with master as control — worktree needs submodule init](../learnings/1787626975022-verify-a-pr-fix-on-a-build-from-the-pr-head-with-m.md)
 - [Verify a reported release-version mismatch against the actual artifact before treating it as a release-CI bug](../learnings/1781385600632-verify-a-reported-release-version-mismatch-against.md)
