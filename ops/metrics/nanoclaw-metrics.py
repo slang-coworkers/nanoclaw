@@ -1299,13 +1299,59 @@ def collect_reply_latency(state, now_s=None):
 REVIEW_REPOS = frozenset(x.strip() for x in os.environ.get("NANOCLAW_REVIEW_REPOS",
                                                            "shader-slang/slang,shader-slang/slang-rhi").split(",")
                          if x.strip())
-# A review runs for at most 2 h from dispatch, so a release with no bot review after 3 h is overdue.
+# A review runs for at most 2 h once it starts, so a release with no bot review after 3 h is overdue,
+# unless its review still waits in the run queue (review_runs_in_flight).
 REVIEW_OVERDUE_S = 3 * 3600
+# The reviewer's run directories (A-<pr>-r<k>, C-<pr>-r<k>), as the host sees them.
+REVIEW_RUNS_DIR = os.environ.get("REVIEW_RUNS_DIR") or os.path.join(NC, "groups", "slang-reviewer", "runs")
+# The queue moves while some run's run.log changed in this time.
+REVIEW_QUEUE_STALL_S = 30 * 60
+# A run that started longer ago than this no longer counts: its container can die without an exit-status.
+REVIEW_RUN_MAX_S = 12 * 3600
+_REVIEW_RUN_RE = re.compile(r"^[AC]-(\d+)-r\S*$")
+
+
+def review_runs_in_flight(runs_dir, now):
+    """Return {PR number: start time} of the review runs under `runs_dir` that are queued or running.
+
+    The A and C runs of every PR take turns on one lock (slang-pr-review-runner detach.sh). detach.sh
+    writes <run>/pid when the run is started, before it waits for the lock, and <run>/exit-status when
+    it ends. Consider five PRs released at 21:00 whose runs take 40 min each: the fifth starts its
+    review near 23:40 and posts after midnight, so after 3 h it is late but not lost. A queued run shows
+    no progress of its own, so a run without exit-status counts only while the queue moves (some run.log
+    changed in the last REVIEW_QUEUE_STALL_S) and for at most REVIEW_RUN_MAX_S. Run directories carry no
+    repository, so a slang-rhi PR shares the entry of a slang PR with the same number.
+    """
+    try:
+        names = os.listdir(runs_dir)
+    except OSError:
+        return {}
+    newest_log, runs = 0.0, []
+    for name in names:
+        run = os.path.join(runs_dir, name)
+        try:
+            newest_log = max(newest_log, os.path.getmtime(os.path.join(run, "run.log")))
+        except OSError:
+            pass
+        m = _REVIEW_RUN_RE.match(name)
+        if not m or os.path.exists(os.path.join(run, "exit-status")):
+            continue
+        try:
+            runs.append((int(m.group(1)), os.path.getmtime(os.path.join(run, "pid"))))
+        except OSError:
+            continue
+    if now - newest_log > REVIEW_QUEUE_STALL_S:
+        return {}
+    in_flight = {}
+    for num, started in runs:
+        if now - started <= REVIEW_RUN_MAX_S:
+            in_flight[num] = max(in_flight.get(num, 0.0), started)
+    return in_flight
 # Releases older than this are left out: the bot-review events of the reply-latency state go back 8 days.
 REVIEW_LOOKBACK_S = 7 * 86400
 
 
-def review_flow_points(rows, events, now):
+def review_flow_points(rows, events, now, in_flight=None):
     """Emit nanoclaw_review_flow and one nanoclaw_review_overdue point per overdue PR.
 
     `rows` are (repo, pr_number, released_at, last_released_at) from pending_reviewable_prs and `events`
@@ -1317,7 +1363,10 @@ def review_flow_points(rows, events, now):
     the last 7 days that were reviewed, p50_s and max_s of the time from release to review. Consider a PR
     released at 08:25 whose author pushes at 09:00: the row waits again (released_at NULL), so the 08:25
     release is no longer overdue, because its review is stale and the next release starts a new one.
+    A release is not overdue either while `in_flight` (review_runs_in_flight) has a run of its PR that
+    started at or after the release.
     """
+    in_flight = in_flight or {}
     reviews = {}
     for t, repo, num, kind in events:
         if kind == "bot_review":
@@ -1338,7 +1387,7 @@ def review_flow_points(rows, events, now):
             reviewed_24h += first is not None
         if first is not None:
             lat.append(first - rel)
-        elif released_at is not None and now - rel > REVIEW_OVERDUE_S:
+        elif released_at is not None and now - rel > REVIEW_OVERDUE_S and in_flight.get(num, 0) < rel:
             overdue.append((repo, num, now - rel))
     fields = {"waiting": waiting, "released_24h": released_24h, "reviewed_24h": reviewed_24h,
               "overdue": len(overdue)}
@@ -1360,7 +1409,7 @@ def collect_review_flow(state, now_s=None):
     finally:
         con.close()
     events = (state.get("reply_latency") or {}).get("events") or {}
-    review_flow_points(rows, list(events.values()), now)
+    review_flow_points(rows, list(events.values()), now, review_runs_in_flight(REVIEW_RUNS_DIR, now))
 
 
 def main():
