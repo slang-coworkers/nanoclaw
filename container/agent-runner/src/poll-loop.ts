@@ -5160,9 +5160,8 @@ export async function processQuery(
           }
         }
         // Requests folded into a failed turn failed with it, whichever branch
-        // above handled the turn's own route: an a2a or task bounce, a task
-        // run, or an error whose text carries a block all leave a folded
-        // follow-up (acked at push) with no answer.
+        // above handled the turn's own route: an a2a or task bounce or a task
+        // run leaves a folded follow-up (acked at push) with no answer.
         if (event.isError === true && foldedTurns.length > 0) {
           const notice = event.error ?? GENERIC_FAILURE_NOTICE;
           const noticed = [routing, ...noticedFailure];

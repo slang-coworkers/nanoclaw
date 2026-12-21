@@ -110,6 +110,7 @@ it('a refusal in a turn nobody is answering leaves the next follow-up its own ro
   emit({ type: 'init', continuation: 'sess-1' });
   emit({ type: 'text', text: REFUSED });
   await waitFor(() => pushes.length === 1);
+  expect(pushes[0]).toContain('[chain-routing-gate] REFUSED');
 
   getInboundDb()
     .prepare(
