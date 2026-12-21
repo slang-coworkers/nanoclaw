@@ -4869,10 +4869,14 @@ export async function processQuery(
           // Gate refusals are sender feedback — push them back so the agent
           // re-sends correctly, same contract as the result door. The gates'
           // own 3-denial soft-cap bounds the re-send loop. Queued as a retry on
-          // this turn's route: every input needs its own queued turn so a result
-          // that folds several (answeredInputs) retires the right ones.
+          // the turn being answered: every input needs its own queued turn so a
+          // result that folds several (answeredInputs) retires the right ones,
+          // and its window keeps blocks already sent this turn from repeating.
+          // A turn the CLI started itself has no route to queue.
           if (scan.gateRefusals?.length) {
-            pushRetry(`<system>${scan.gateRefusals.join('\n\n')}</system>`);
+            const refusal = `<system>${scan.gateRefusals.join('\n\n')}</system>`;
+            if (answering) pushRetry(refusal, undefined, { after: turnStartSeq, upto: maxOutboundSeq() });
+            else pushQueryInput(refusal);
           }
         }
       } else if (event.type === 'result') {
@@ -5035,14 +5039,6 @@ export async function processQuery(
               // be the only place it would have been recorded.
               log(`Error result — notice not sent on this route: ${notice}`);
             }
-            // Requests folded into the failed turn failed with it.
-            const noticed = [routing];
-            for (const { routing: target } of foldedTurns) {
-              if (!sendsFailureNotice(target) || noticed.some((prior) => sameNoticeRoute(prior, target))) continue;
-              noticed.push(target);
-              await deliverErrorResult(target, notice);
-              noticedFailure.push(target);
-            }
             notifyExchangeComplete(onExchangeComplete, {
               prompt: archivePrompts[0] ?? initialPrompt,
               result: [event.text, event.error].filter(Boolean).join('\n'),
@@ -5161,6 +5157,20 @@ export async function processQuery(
             // already flagged as an error (re-asking would just re-hammer it).
             // Emit the durable notice and ack failed.
             await finalizeSilentTurn(event.text);
+          }
+        }
+        // Requests folded into a failed turn failed with it, whichever branch
+        // above handled the turn's own route: an a2a or task bounce, a task
+        // run, or an error whose text carries a block all leave a folded
+        // follow-up (acked at push) with no answer.
+        if (event.isError === true && foldedTurns.length > 0) {
+          const notice = event.error ?? GENERIC_FAILURE_NOTICE;
+          const noticed = [routing, ...noticedFailure];
+          for (const { routing: target } of foldedTurns) {
+            if (!sendsFailureNotice(target) || noticed.some((prior) => sameNoticeRoute(prior, target))) continue;
+            noticed.push(target);
+            await deliverErrorResult(target, notice);
+            noticedFailure.push(target);
           }
         }
         // Stop hooks for a provider whose harness does not run them, at this
