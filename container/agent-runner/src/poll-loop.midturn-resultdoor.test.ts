@@ -1366,8 +1366,14 @@ function noAnswerNudges(pushes: string[]): string[] {
   return pushes.filter((p) => p.includes('ended without a reply'));
 }
 
+// Fork divergence: the fork keeps its own silent-turn nudge (poll-loop.ts,
+// "SILENT TURN"), which re-asks once and then sends SILENT_TURN_NOTICE and acks
+// the batch failed, instead of upstream's no-answer nudge (#4568). The skipped
+// cases pin upstream's nudge text or conditions the silent-turn rule does not
+// share (it also nudges on a closed or pre-warmed query and counts a send to
+// another agent as output); the rest hold for both.
 describe('no-answer nudge', () => {
-  it.each(PROVIDER_MODES)(
+  it.skip.each(PROVIDER_MODES)(
     'an empty result with nothing sent gets one nudge, and the retry answer is delivered (%s)',
     async (provider, midTurn) => {
       seedDest();
@@ -1392,7 +1398,7 @@ describe('no-answer nudge', () => {
     },
   );
 
-  it.each(PROVIDER_MODES)(
+  it.skip.each(PROVIDER_MODES)(
     'a second empty result after the nudge gets no second nudge (%s)',
     async (provider, midTurn) => {
       seedDest();
@@ -1410,7 +1416,7 @@ describe('no-answer nudge', () => {
     },
   );
 
-  it.each(PROVIDER_MODES)('an empty result on a closed query gets no nudge (%s)', async (provider, midTurn) => {
+  it.skip.each(PROVIDER_MODES)('an empty result on a closed query gets no nudge (%s)', async (provider, midTurn) => {
     seedDest();
     async function* events(): AsyncGenerator<ProviderEvent> {
       yield { type: 'init', continuation: 's1' };
@@ -1504,7 +1510,7 @@ describe('no-answer nudge', () => {
     expect(pushes).toEqual([]);
   });
 
-  it('a turn woken only by a failure notice gets no nudge', async () => {
+  it.skip('a turn woken only by a failure notice gets no nudge', async () => {
     seedDest();
     async function* events(): AsyncGenerator<ProviderEvent> {
       yield { type: 'init', continuation: 's1' };
@@ -1526,7 +1532,7 @@ describe('no-answer nudge', () => {
     expect(pushes).toEqual([]);
   });
 
-  it.each(PROVIDER_MODES)('a whitespace-only result gets the nudge (%s)', async (provider, midTurn) => {
+  it.skip.each(PROVIDER_MODES)('a whitespace-only result gets the nudge (%s)', async (provider, midTurn) => {
     seedDest();
     async function* events(): AsyncGenerator<ProviderEvent> {
       yield { type: 'init', continuation: 's1' };
@@ -1539,7 +1545,7 @@ describe('no-answer nudge', () => {
     expect(noAnswerNudges(pushes)).toHaveLength(1);
   });
 
-  it('a block only to another agent then an empty result still gets the nudge', async () => {
+  it.skip('a block only to another agent then an empty result still gets the nudge', async () => {
     seedDest();
     seedAgentDest('helper', 'ag-helper');
     async function* events(): AsyncGenerator<ProviderEvent> {
@@ -1555,7 +1561,7 @@ describe('no-answer nudge', () => {
     expect(noAnswerNudges(pushes)).toHaveLength(1);
   });
 
-  it.each(PROVIDER_MODES)(
+  it.skip.each(PROVIDER_MODES)(
     'a tool send only to another agent then an empty result still gets the nudge (%s)',
     async (provider, midTurn) => {
       seedDest();
@@ -1625,7 +1631,7 @@ describe('no-answer nudge', () => {
     expect(exchanges.map((e) => [e.prompt, e.status])).toEqual([['prompt', 'undelivered']]);
   });
 
-  it('an idle pre-warmed query gets no nudge', async () => {
+  it.skip('an idle pre-warmed query gets no nudge', async () => {
     seedDest();
     async function* events(): AsyncGenerator<ProviderEvent> {
       yield { type: 'init', continuation: 's1' };

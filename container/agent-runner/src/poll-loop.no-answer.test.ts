@@ -68,7 +68,11 @@ async function run(events: (pushes: string[]) => AsyncGenerator<ProviderEvent>):
   return pushes;
 }
 
-describe('no-answer nudge in the poll loop', () => {
+// Fork divergence: the fork keeps its own silent-turn nudge (poll-loop.ts,
+// "SILENT TURN"), which re-asks once and then sends SILENT_TURN_NOTICE and acks
+// the batch failed, instead of upstream's no-answer nudge (#4568). These cases
+// pin upstream's nudge text and conditions, so they stay skipped.
+describe.skip('no-answer nudge in the poll loop', () => {
   it('an empty turn with nothing queued gets the nudge', async () => {
     const pushes = await run(async function* (pushes) {
       yield { type: 'result', text: '' };

@@ -106,6 +106,8 @@ it('acks a follow-up pushed during a running turn at push time', async () => {
   await waitFor(() => pushes.length === 1);
   await waitFor(() => ackStatus('m2') === 'completed');
 
+  // Fork: m1's turn replies, or the fork's silent-turn nudge holds m1's ack.
+  replyToM1();
   emit({ type: 'result', text: '' });
   await waitFor(() => ackStatus('m1') === 'completed');
   emit('end');
@@ -119,9 +121,10 @@ it('acks a follow-up that arrives during a no-answer nudge retry at push time', 
 
   emit({ type: 'init', continuation: 'sess-1' });
   // m1's turn ends with no answer, so the nudge retry is the running turn.
+  // Fork: the nudge is the fork's silent-turn re-send nudge, not upstream's.
   emit({ type: 'result', text: '' });
   await waitFor(() => pushes.length === 1);
-  expect(pushes[0]).toContain('ended without a reply');
+  expect(pushes[0]).toContain('produced NO output');
 
   insertChat('m2', 'one more thing');
   await waitFor(() => pushes.length === 2);
