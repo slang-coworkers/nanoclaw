@@ -317,6 +317,9 @@ export type ProviderEvent =
    * has consumed yet, exact from the provider's own echo (Claude
    * `user_message_uuids`; queued sends may fold into one turn). Absent when the
    * result echoes none of this query's inputs.
+   * `answeredInputs` counts the inputs (prompt and pushes, oldest first) this
+   * result answers when it is more than one: a provider that folds pushes
+   * into the running turn reports them here. Absent means one.
    */
   | {
       type: 'result';
@@ -325,6 +328,7 @@ export type ProviderEvent =
       error?: string;
       maxBudgetExceeded?: boolean;
       unansweredInputs?: number;
+      answeredInputs?: number;
       /**
        * The turn's accounting, when the provider has any. The consumer settles it
        * at the START of result handling — before delivery or acks can throw — and

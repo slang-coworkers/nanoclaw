@@ -28,6 +28,7 @@ export type {
   DirectOutboundMessage,
   HeldTaskRow,
   HeldTaskSeries,
+  DueMessage,
   InboundMessage,
   InboundMailbox,
   MailboxSessionKey,
