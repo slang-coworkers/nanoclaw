@@ -3663,18 +3663,29 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
       costStopRequested = false;
     }
 
-    const ids = messages.map((m) => m.id);
+    // Command handling: the host router gates filtered and unauthorized
+    // admin commands before they reach the container. The runner handles
+    // /clear (session reset) and /upload-trace directly.
+    const isClear = (m: MessageInRow) => (m.kind === 'chat' || m.kind === 'chat-sdk') && isClearCommand(m);
+    // isSessionEcho guard: a copied "/upload-trace" from another session is
+    // ambient context, never a runner command (isClearCommand self-guards).
+    const isUploadTrace = (m: MessageInRow) =>
+      (m.kind === 'chat' || m.kind === 'chat-sdk') && !isSessionEcho(m) && isUploadTraceCommand(m);
+    const isCommand = (m: MessageInRow) => isClear(m) || isUploadTrace(m);
+    // Context rows beside a command never wake a turn on their own (the
+    // accumulate gate above): they stay pending for the next message. A
+    // cost_override control row is runner-handled like a command.
+    const isRunnerRow = (m: MessageInRow) => isCommand(m) || isControlRow(m);
+    const batch = messages.some((m) => m.trigger === 1 && !isRunnerRow(m)) ? messages : messages.filter(isRunnerRow);
+    const ids = batch.map((m) => m.id);
     markProcessing(ids);
 
-    const routing = extractRouting(messages);
-
-    // Command handling: the host router gates filtered and unauthorized
-    // admin commands before they reach the container. The only command
-    // the runner handles directly is /clear (session reset).
+    // Each command replies in its own thread: a batch route would put the
+    // reply, or the turn answering the rest of the batch, in another one.
     const normalMessages: MessageInRow[] = [];
     const commandIds: string[] = [];
 
-    for (const msg of messages) {
+    for (const msg of batch) {
       // Cost-cap override (NanoClaw #1): a human decision from the dashboard.
       // Applied to the in-memory cost state and acked — never fed to the agent.
       if (isControlRow(msg)) {
@@ -3682,34 +3693,34 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
         commandIds.push(msg.id);
         continue;
       }
-      if ((msg.kind === 'chat' || msg.kind === 'chat-sdk') && isClearCommand(msg)) {
+      if (isClear(msg)) {
         log('Clearing session (resetting continuation)');
         continuation = undefined;
         clearContinuation(config.providerName);
         // /clear is a genuine restart — zero the lifetime cost window too so the
         // fresh conversation starts on a fresh allotment (no-op for daily).
         resetCostForNewSession();
+        const route = extractRouting([msg]);
         await writeMessageOut({
           id: generateId(),
           kind: 'chat',
-          platform_id: routing.platformId,
-          channel_type: routing.channelType,
-          thread_id: routing.threadId,
+          platform_id: route.platformId,
+          channel_type: route.channelType,
+          thread_id: route.threadId,
           content: JSON.stringify({ text: 'Session cleared.' }),
         });
         commandIds.push(msg.id);
         continue;
       }
-      // isSessionEcho guard: a copied "/upload-trace" from another session is
-      // ambient context, never a runner command (isClearCommand self-guards).
-      if ((msg.kind === 'chat' || msg.kind === 'chat-sdk') && !isSessionEcho(msg) && isUploadTraceCommand(msg)) {
+      if (isUploadTrace(msg)) {
         log('Uploading session trace to Hugging Face');
+        const route = extractRouting([msg]);
         await writeMessageOut({
           id: generateId(),
           kind: 'chat',
-          platform_id: routing.platformId,
-          channel_type: routing.channelType,
-          thread_id: routing.threadId,
+          platform_id: route.platformId,
+          channel_type: route.channelType,
+          thread_id: route.threadId,
           content: JSON.stringify({ text: uploadTrace(config.providerName) }),
         });
         commandIds.push(msg.id);
@@ -3725,7 +3736,7 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
     if (normalMessages.length === 0) {
       const remainingIds = ids.filter((id) => !commandIds.includes(id));
       if (remainingIds.length > 0) markCompleted(remainingIds);
-      log(`All ${messages.length} message(s) were commands, skipping query`);
+      log(`All ${batch.length} message(s) were commands, skipping query`);
       continue;
     }
 
@@ -3751,6 +3762,9 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
       log(`All ${normalMessages.length} non-command message(s) gated by script, skipping query`);
       continue;
     }
+    // Routed from the messages the turn answers: a command or a task its
+    // script skipped never sets the thread.
+    const routing = extractRouting(keep);
 
     // Scheduled tasks with new_session:true run in a fresh context so
     // heartbeat/cron history doesn't accumulate across runs. Only applies
@@ -4239,7 +4253,8 @@ export async function processQuery(
   // pushed while an answer is still streaming waits its turn — the in-flight
   // answer keeps the destination it started with. Pushed routes queue in
   // push order (including retries) and advance at every result, mirroring
-  // archivePrompts. An empty initial prompt (a pre-warmed query) starts idle.
+  // archivePrompts; a result that answers folded pushes advances past them
+  // too. An empty initial prompt (a pre-warmed query) starts idle.
   let answering = initialPrompt !== '';
   // Stop-hook continuations behind the turn now answering: 0 for a user
   // message, one more for each Stop block that pushed a continuation. Claude
@@ -4255,25 +4270,34 @@ export async function processQuery(
     stopHookRounds: number;
   };
   const queuedTurns: QueuedTurn[] = [];
+  // Routes this turn's failure notice reached, so the catch below never
+  // notices them again when a later notice write throws.
+  let noticedFailure: RoutingContext[] = [];
   // On a wrap-nudge retry: the rows the nudged turn wrote. The turn boundary
   // moved past them, so both doors check retry blocks against this window and
   // skip exact repeats. Follow-ups queued in between keep their own window.
   let nudgedWindow: SeqWindow | undefined;
-  const adoptTurn = (next: QueuedTurn): void => {
+  // Messages to ack at the running turn's result: a follow-up adopted while
+  // the query was idle. A follow-up pushed mid-turn is acked at push, since a
+  // provider may fold it into the running turn. The initial batch is not here:
+  // the result branch acks it (completed, failed or bounced) at its bottom.
+  let turnMessageIds: string[] = [];
+  const adoptTurn = (next: QueuedTurn, messageIds: string[] = []): void => {
     Object.assign(routing, next.routing);
     unwrappedNudged = next.unwrappedNudged;
     taskBlockNudged = next.taskBlockNudged;
     nudgedWindow = next.nudgedWindow;
     stopHookRounds = next.stopHookRounds;
+    turnMessageIds = messageIds;
     publishReplyRoute(routing);
     answering = true;
   };
   // Provider inputs given to this query and not yet answered by a result: the
   // initial prompt plus every push. Every push goes through pushQueryInput so
   // each site is counted (follow-ups, corrective retries, and mid-turn gate
-  // refusals, which are not queued turns). The stale/spent-budget end waits for
-  // zero: ending the input stream while an input is queued or running would
-  // deny its tool calls. Counted only after the push succeeds.
+  // refusals). The stale/spent-budget end waits for zero: ending the input
+  // stream while an input is queued or running would deny its tool calls.
+  // Counted only after the push succeeds.
   let inputsOutstanding = initialPrompt !== '' ? 1 : 0;
   // The count is exact: a result carried the provider's own count (Claude
   // echoes the uuids each turn consumed). Queued sends may fold into one turn,
@@ -4665,9 +4689,10 @@ export async function processQuery(
           taskBlockNudged: false,
           stopHookRounds: 0,
         };
-        if (answering) queuedTurns.push(next);
-        else adoptTurn(next);
-        markCompleted(keptIds);
+        if (answering) {
+          queuedTurns.push(next);
+          markCompleted(keptIds);
+        } else adoptTurn(next, keptIds);
         lastEventTime = Date.now(); // new input counts as activity
         turnComplete = false; // a new turn starts
       } catch (err) {
@@ -4843,9 +4868,11 @@ export async function processQuery(
           midTurnTail = scan.tail;
           // Gate refusals are sender feedback — push them back so the agent
           // re-sends correctly, same contract as the result door. The gates'
-          // own 3-denial soft-cap bounds the re-send loop.
+          // own 3-denial soft-cap bounds the re-send loop. Queued as a retry on
+          // this turn's route: every input needs its own queued turn so a result
+          // that folds several (answeredInputs) retires the right ones.
           if (scan.gateRefusals?.length) {
-            pushQueryInput(`<system>${scan.gateRefusals.join('\n\n')}</system>`);
+            pushRetry(`<system>${scan.gateRefusals.join('\n\n')}</system>`);
           }
         }
       } else if (event.type === 'result') {
@@ -4860,6 +4887,21 @@ export async function processQuery(
         // the trigger un-acked so the host redrive sweep re-arms it. Permanent
         // errors and non-a2a channels fall through to the normal dispatch path.
         let bounced = false;
+        // A follow-up adopted while the query was idle stayed 'processing' for
+        // its turn: ack it now.
+        if (turnMessageIds.length > 0) markCompleted(turnMessageIds);
+        turnMessageIds = [];
+        // A provider may fold pushes into the running turn and answer them
+        // all with this one result.
+        // Retire their queued turns too (at the turn boundary below, so a
+        // throw before it still notices them), or every later answer lands
+        // one turn behind, in the previous message's thread.
+        const folded = Math.min(Math.max((event.answeredInputs ?? 1) - 1, 0), queuedTurns.length);
+        const foldedTurns = queuedTurns.slice(0, folded);
+        if (folded > 0) {
+          log(`Result answered ${folded} queued turn(s) folded into this one`);
+          archivePrompts.splice(0, folded + 1, archivePrompts.slice(0, folded + 1).join('\n\n'));
+        }
         // Corrective retries queued by THIS result (gate-refusal / wrap /
         // task-block / silent-turn nudge) re-drive delivery of this turn's answer
         // on the SAME open query. They are COLLECTED here and flushed as ONE push
@@ -4985,10 +5027,22 @@ export async function processQuery(
             // The fork previously had to drop this call entirely for want of
             // exactly this counter.
             const notice = event.error ?? GENERIC_FAILURE_NOTICE;
-            if (sendsFailureNotice(routing)) await deliverErrorResult(routing, notice);
-            // Keep the reason in the runner log, since the skipped notice may
-            // be the only place it would have been recorded.
-            else log(`Error result — notice not sent on this route: ${notice}`);
+            if (sendsFailureNotice(routing)) {
+              await deliverErrorResult(routing, notice);
+              noticedFailure.push(routing);
+            } else {
+              // Keep the reason in the runner log, since the skipped notice may
+              // be the only place it would have been recorded.
+              log(`Error result — notice not sent on this route: ${notice}`);
+            }
+            // Requests folded into the failed turn failed with it.
+            const noticed = [routing];
+            for (const { routing: target } of foldedTurns) {
+              if (!sendsFailureNotice(target) || noticed.some((prior) => sameNoticeRoute(prior, target))) continue;
+              noticed.push(target);
+              await deliverErrorResult(target, notice);
+              noticedFailure.push(target);
+            }
             notifyExchangeComplete(onExchangeComplete, {
               prompt: archivePrompts[0] ?? initialPrompt,
               result: [event.text, event.error].filter(Boolean).join('\n'),
@@ -5271,14 +5325,17 @@ export async function processQuery(
         // Advance the turn route only AFTER this result's delivery, ack and
         // cost settle above have completed — otherwise the next turn's route is
         // published while the finished turn is still being settled.
+        queuedTurns.splice(0, folded);
+        noticedFailure = [];
         const next = queuedTurns.shift();
         if (next) adoptTurn(next);
         else answering = false;
       }
     }
   } catch (err) {
-    // Freeze the queue before awaiting notices. Follow-ups have already been
-    // acknowledged, so an abandoned queued turn cannot rely on redelivery.
+    // Freeze the queue before awaiting notices. Every turn is acked (queued ones
+    // at push, an adopted follow-up in the finally below, the initial batch by
+    // the caller's fallback), so none is redelivered.
     done = true;
     const cancelled = endedForCommand || signal?.aborted;
     const errMsg = err instanceof Error ? err.message : String(err);
@@ -5295,19 +5352,10 @@ export async function processQuery(
       // only one notice. The host picks an a2a reply's session by in_reply_to,
       // so agent routes also compare it.
       const failedRoutes = [...(answering ? [routing] : []), ...queuedTurns.map((turn) => turn.routing)];
-      const noticed: RoutingContext[] = [];
+      const noticed: RoutingContext[] = [...noticedFailure];
       for (const target of failedRoutes) {
         if (!sendsFailureNotice(target)) continue;
-        if (
-          noticed.some(
-            (prior) =>
-              prior.platformId === target.platformId &&
-              prior.channelType === target.channelType &&
-              prior.threadId === target.threadId &&
-              (target.channelType !== 'agent' || prior.inReplyTo === target.inReplyTo),
-          )
-        )
-          continue;
+        if (noticed.some((prior) => sameNoticeRoute(prior, target))) continue;
         noticed.push(target);
         try {
           await deliverErrorResult(target, GENERIC_FAILURE_NOTICE);
@@ -5332,6 +5380,9 @@ export async function processQuery(
     clearInterval(pollHandle);
     if (costDrainTimer) clearTimeout(costDrainTimer);
     signal?.removeEventListener('abort', onSignalAbort);
+    // The stream ended without a result for the turn in flight: ack it. Only a
+    // dead container leaves it 'processing' for the host to retry.
+    if (turnMessageIds.length > 0) markCompleted(turnMessageIds);
   }
 
   // The stream ended while a nudged silent turn was still outstanding (the
@@ -5577,6 +5628,20 @@ export function checkRoutingGate(
  */
 function sendsFailureNotice(routing: RoutingContext): boolean {
   return !routing.taskRun && !!routing.platformId && !!routing.channelType && !routing.failureNoticeWake;
+}
+
+/**
+ * Would a failure notice on `b` repeat one already sent on `a`? One notice
+ * per thread is enough; the host picks an a2a reply's session by
+ * in_reply_to, so agent routes also compare it.
+ */
+function sameNoticeRoute(a: RoutingContext, b: RoutingContext): boolean {
+  return (
+    a.platformId === b.platformId &&
+    a.channelType === b.channelType &&
+    a.threadId === b.threadId &&
+    (b.channelType !== 'agent' || a.inReplyTo === b.inReplyTo)
+  );
 }
 
 /**
