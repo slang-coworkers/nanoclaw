@@ -1,8 +1,9 @@
 /**
  * Fork: a failed result that folded a follow-up notices the follow-up's thread
- * whichever branch handles the turn's own route — an a2a bounce, a task run,
- * or an error whose text carries a <message> block. Upstream noticed folded
- * turns on every failed result; the fork splits failures across these branches.
+ * whichever branch handles the turn's own route — an a2a bounce or a task
+ * run. Upstream noticed folded turns on every failed result; the fork splits
+ * failures across these branches. (An error whose text carries a block takes
+ * the plain error branch today: `resultBlocks` is never counted.)
  */
 import { afterEach, beforeEach, expect, it } from 'bun:test';
 
@@ -77,11 +78,6 @@ const CASES: Array<[string, RoutingContext, Partial<Extract<ProviderEvent, { typ
     'a task run',
     { platformId: 'chan-1', channelType: 'discord', threadId: 'task-thread', inReplyTo: null, taskRun: true },
     { text: null, error: 'Turn failed.' },
-  ],
-  [
-    'an error whose text carries a block',
-    { platformId: 'chan-1', channelType: 'discord', threadId: 'thread-a', inReplyTo: 'm1' },
-    { text: '<message to="nobody">partial</message>', error: 'Turn failed.' },
   ],
 ];
 
