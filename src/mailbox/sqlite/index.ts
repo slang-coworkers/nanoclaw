@@ -9,6 +9,7 @@ export { inboundDbPath, outboundDbPath, sessionMailboxDir, sessionMailboxPath } 
 import {
   countDueMessages,
   expireOrphanedCliResponses,
+  getDueInboundMessages,
   deleteOrphanProcessingClaims,
   ensureSchema,
   getContainerState,
@@ -234,6 +235,12 @@ export function wrapSqliteInbound(
     insertMessage: async (message) => insertMessage(db, message, nextSequence()),
     countDueMessages: () => countDueMessages(db),
     nextDueAt: () => getNextDueAt(db),
+    getDueInboundMessages: () =>
+      getDueInboundMessages(db).map((row) => {
+        const sent = sqliteTimestamp(row.timestamp);
+        const due = row.processAfter === null ? null : sqliteTimestamp(row.processAfter);
+        return { messageId: row.id, dueSince: due !== null && Date.parse(due) > Date.parse(sent) ? due : sent };
+      }),
     markMessageFailed: (messageId) => markMessageFailed(db, messageId),
     retryWithBackoff: (messageId, backoffSec) => retryWithBackoff(db, messageId, backoffSec),
     getMessageForRetry: (messageId, status) => {
