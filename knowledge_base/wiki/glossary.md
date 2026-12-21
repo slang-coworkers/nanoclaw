@@ -278,7 +278,9 @@ type: nav
 - [Verification Discipline: a claim vs. the state you didn't open — verdicts vs diagnoses, corrections, dated state, blind searches, and per-context names](concepts/misc-f0909b2-verification-discipline.md)
 
 **review**
+- [devin-fetch selector drift — stale done-signals on the current Devin layout, and the manual PARTIAL recovery](concepts/review-devin-fetch-selector-drift-and-manual-recovery.md)
 - [Devin/review harness tooling — scraper defects, freshness, and signal reliability](concepts/review-e-devin-fetch-tooling.md)
+- [GitHub review-post mechanics — marker gate, inline-split limits, anchoring, and retry safety](concepts/review-inline-comment-post-mechanics.md)
 - [Instrument discipline for review work — controls, false zeros, census, guards, units](concepts/review-c-instrument-controls.md)
 - [Learnings-store hygiene for review write-ups — the auto-generated index reads the title, not the body](concepts/review-c-store-hygiene.md)
 - [PR review practices — pipeline recovery, convergence, CI-per-revision, dedup, reading GitHub review state](concepts/review-c-pr-review-practices.md)

@@ -3,6 +3,7 @@ title: "Never reuse a closed PR's branch name — delivery gates track closed PR
 type: learning
 topic: agent-ops
 source: learnings/1797661221624-never-reuse-a-closed-pr-s-branch-name-delivery-gat.md
+superseded_by: 1797661288810-never-reuse-a-closed-pr-s-branch-name-for-a-new-pr
 ---
 
 # Never reuse a closed PR's branch name — delivery gates track closed PRs by branch and GitHub pins their head SHA

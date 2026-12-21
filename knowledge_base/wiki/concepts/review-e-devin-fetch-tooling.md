@@ -267,6 +267,7 @@ self-correction pages ([[wiki/concepts/review-e-self-correction.md]],
 [[wiki/concepts/review-e-self-correction.md]]). The severity-call discipline the
 scraper feeds into lives in [[wiki/concepts/review-pr-practices.md]].
 
+
 ## Reading Devin/bot signal (re-homed from the retired PR-approver pages)
 
 - **Load-bear only on the structured verdict.** Devin's free-text summary can confidently describe features NOT in the diff (it absorbs the PR description's over-claims) — trust only the structured `## Bugs`/`## Flags` counts, spot-check capability claims against `gh pr diff` ([Devin prose](../learnings/1784390121609-approver-challenger-devin-prose-unreliable-trust-o.md)); the page's `N Flag` header can read `1 Flag` while the parsed `## Flags` says `(none reported)` — the structured section wins ([N Flag counter](../learnings/1784417635185-approver-challenger-devin-page-n-flag-counter-can-.md)); on docs PRs, Devin's confident "the documentation is factually wrong" findings are usually prose misreadings — treat a Devin-only doc-accuracy bug as low-confidence unless a source-reading review or your own check against compiler behavior corroborates it ([docs PRs](../learnings/1788947298987-approver-challenger-calibration-on-docs-prs-devin-.md)); Devin can false-positive on error-count-gated diagnostics — trace the baseline-capture line relative to the gate before crediting it ([error-count gate](../learnings/1789545159389-devin-can-false-positive-on-error-count-gated-diag.md)).

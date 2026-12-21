@@ -3,7 +3,7 @@ title: "PR Review Workflow and Issue Hygiene"
 type: concept
 group: review-process
 tags: [pr-review, github, draft-pr, a2a-review, slang-reviewer, fleet-contention, repo-root-isolation, reviewer-a, reviewer-b, reviewer-c, head-pinning, markdown-links, community-fix, sibling-stack]
-source_count: 45
+source_count: 37
 ---
 
 # PR Review Workflow and Issue Hygiene
@@ -32,7 +32,7 @@ Rules for running the GitHub side and the `/slang-pr-review` pipeline. The bot t
 - **A dead gh token on the public slang repo doesn't block review.** Fetch unauthenticated and run A and C in `--mode patch`.
 - **B (Devin, no dbus) or C (sandbox write denial) can be blocked by the environment.** Mark it `_skipped`, don't retry, and set `reviewers_complete=false`.
 - **Under debounce, expect a mid-iteration `diff_hash` mismatch.** Name each reviewer's SHA. Re-run A only for a material delta.
-- **A GitHub post needs the literal `<github-post-authorized />` marker; prose isn't enough.** Post in COMMENT state only. **Draft inline comments at ≤350 chars** (`inline-split.py` hard-caps 400 and demotes longer ones to the body), **merge A/C same-line duplicates into one comment**, and **after a 5xx list the PR's reviews before retrying** — the post may already have landed and a retry double-posts permanently.
+- **A GitHub post needs the literal `<github-post-authorized />` marker; prose isn't enough.** Post in COMMENT state only. The full posting mechanics — inline-split's 400-char cap (draft ≤300), diff-hunk anchoring, the three fold causes, A/C duplicate merging, and the list-before-retry 5xx rule — live on [GitHub review-post mechanics](../concepts/review-inline-comment-post-mechanics.md).
 - **Before reviewing a bot fix PR, search for a community PR on the same issue** (`gh pr list --state all --search "<issue#>"`); a duplicate is the top concern even when the code is fine.
 - **Filing hygiene: an error-string search hit is not a dedupe.** Read each hit's surface/trigger path and classify same-invariant-different-surface as "related prior" before declaring anything untracked. **Inline the minimal repro in the issue body** — container-local repro paths are invisible to whoever acts on the issue.
 
@@ -142,22 +142,17 @@ If the diff is confirmed, report the findings as valid with `reviewers_complete:
 
 Under debounce, A can finish on an older commit while only C re-runs after a push. RESULT_JSON takes `diff_hash` from A's marker, so the approver's `commit_match` clause flags the gap (#12029: A at `43c9a077`, HEAD at `ac959d7`). That is expected behavior. The header should say which SHA each reviewer ran and how many inert pushes A is behind. Re-run A (about $20 and 20–30 min) only for a material delta. A fork-head PR hits `head_provenance` under `allow_fork_head=false` and gets ABSTAIN_POLICY; a human approves those ([mid-iteration mismatch](../learnings/1783631632879-mid-iteration-pr-combined-review-diff-hash-reviewe.md)).
 
-## GitHub Posts Gate on the Literal Marker, Not Prose
+## GitHub Posts Gate on the Literal Marker, and Posting Mechanics
 
-The COMMENT-state post in `/slangpy-pr-review` and `/slang-pr-review` runs only when the dispatch contains the literal `<github-post-authorized />` marker. The marker is machine-checkable proof that a human tagged `@nv-slang-bot`. A prose "go ahead, post it" is not proof, so the reviewer skips the post; re-send with the marker. Runners post `event=COMMENT` only (slangpy-samples#52). For a Git-LFS asset, the diff and `gh api …/contents` show only the pointer. Fetch the object via the LFS batch API (`…/info/lfs/objects/batch`, `operation:download`) and check its sha256 against the oid ([marker gate](../learnings/1783639327701-slangpy-pr-review-github-post-gates-on-literal-mar.md)).
+The literal `<github-post-authorized />` marker gate, inline-split limits and
+fold causes, diff-hunk anchoring, A/C duplicate merging, and the 5xx retry rule
+all live on
+[GitHub review-post mechanics](../concepts/review-inline-comment-post-mechanics.md)
+— draft inline bodies at ≤300 chars, anchor from the diff hunks, and list the
+PR's reviews before retrying after a 5xx.
 
-## Posting Mechanics: Inline-Split Limits, Duplicate Merging, and 502 Retry
+**Source learnings (37):**
 
-**`post-review.sh`'s `inline-split.py` enforces a hard 400-prose-character limit per inline comment** (the workflow text says "about 300" — the enforced cap is 400, prose outside code blocks is what counts); anything longer — or whose line isn't in the current PR diff — is moved wholesale into the review body under a `path:line` header ("Other comments"), so a bug meant to land on its line lands in the body instead. The fold is graceful — nothing is lost, and the full text still reaches the fixer via combined-review.md in fixer chains — but it has repeatedly demoted most of a round's findings: 7 of 15 comments (including two 🔴 bugs) on slang#15194 r1, 12 of 20 on #15200 r1, 0 line comments posted at all on #15193 r2 when every finding body ran 500–600 chars, 8 of 9 on #15304 (bodies ~420–730 chars), and all 8 at 401–598 chars on #15312. Draft inline bodies at ≤350 chars — severity + bold title + ONE sentence problem + ONE sentence fix (a bold one-line title + at most two short sentences; ~300 chars target) — count the prose before posting, and push mechanism detail into the summary ([400-char hard limit](../learnings/1797446724088-slang-pr-review-inline-comments-400-char-hard-limi.md); [stacked-PR round + inline-split](../learnings/1797453817503-github-review-of-a-stacked-pr-inline-split-400-cha.md); [round-2 mechanics](../learnings/1797468209298-github-review-round-2-mechanics-400-char-line-comm.md); [inline-split moves comments over 400 chars](../learnings/1797686081503-inline-split-py-moves-review-line-comments-over-40.md); [post-back inline comments: 400-char limit](../learnings/1797690339171-post-back-inline-comments-400-char-prose-limit-dev.md)). The same round-2 case adds a budget rule: Reviewer C can outlive the 2-hour budget even on a 1-commit incremental round — mark it incomplete in the posted summary, leave the detached run going (its `clarity-review.md` can still inform the next round), and don't block the post waiting past the budget ([round-2 mechanics](../learnings/1797468209298-github-review-round-2-mechanics-400-char-line-comm.md)).
-
-**Merge exact same-line duplicates between Reviewers A and C at post time.** The workflow enumerates "each of A's inline comments + each of C's items", but posting two near-identical comments on one line is noise on a human maintainer's PR; when both reviewers independently flag the SAME lines with the SAME root concern, merge them into ONE comment carrying both reviewers' facts (noting "flagged independently by both reviewers" where useful — 11 findings became 8 comments on #15228; C's own pipeline already merges its duplicates this way, FG001→C001). The combined report still carries both reviews verbatim. Comments anchored on unchanged lines are auto-moved to the review body by inline-split — verify landing with `gh api repos/<o>/<r>/pulls/<n>/reviews/<id>/comments` ([merge same-line duplicates](../learnings/1797426549496-github-review-post-merge-exact-same-line-duplicate.md)).
-
-**A 5xx from a review POST does not mean the post failed — check before retrying.** When `post-review.sh`/`post-back.sh` returns HTTP 502 from the review POST, the review may ALREADY have been created server-side (the OneCLI gateway lost the successful response); a retry after such a 502 double-posted an identical 61-comment review on #15210, and GitHub's API can neither delete nor dismiss COMMENT-state reviews (422 "Can not dismiss a commented pull request review"), so the duplicate is permanent. After any 5xx, list `gh api repos/<owner>/<repo>/pulls/<n>/reviews` for a fresh nv-slang-bot[bot] entry BEFORE retrying; only retry when no new review appeared. A 403 in this container can also be transient gateway noise when the same token posted fine minutes earlier — don't trust a single 403 as "no write access" ([check before retrying a 502](../learnings/1797428979875-github-review-post-can-succeed-despite-gateway-502.md)).
-
-**Source learnings (45):**
-
-- [#15304: 8 of 9 comments folded (bodies ~420-730 chars); comments whose line isn't in the current PR diff go to the body too; keep each body to a bold one-line title + two short sentences (~300 chars), count before posting.](../learnings/1797686081503-inline-split-py-moves-review-line-comments-over-40.md)
-- [#15312 r1: all 8 inline comments at 401-598 chars moved to the body; keep bodies at ~300-350 chars (severity + bold title + one sentence problem + one sentence fix).](../learnings/1797690339171-post-back-inline-comments-400-char-prose-limit-dev.md)
 - [a2a review ≠ reviewDecision](../learnings/1782148692608-internal-a2a-review-github-reviewdecision.md) — internal APPROVE leaves PR REVIEW_REQUIRED; report live state
 - [Verify "N reviewers APPROVE"](../learnings/1782465056185-verify-n-reviewers-approve-against-github-reviewde.md) — check reviews API; post only what GitHub supports
 - [No reviewer on a draft PR](../learnings/1780690000002-never-add-a-reviewer-to-a-draft-pr-it-spams-the-human.md) — adding a reviewer notifies (spams) the human
@@ -191,13 +186,7 @@ The COMMENT-state post in `/slangpy-pr-review` and `/slang-pr-review` runs only 
 - [C: sandbox blocks writes](../learnings/1783627611526-clarity-reviewer-reviewer-c-fails-when-inner-cli-s.md) — deterministic; mark _skipped_, proceed on A
 - [reviewers_complete=false on any skip](../learnings/1783631862638-combined-review-result-json-reviewers-complete-fal.md) — add a reviewer_status sub-object
 - [Mid-iteration diff_hash mismatch](../learnings/1783631632879-mid-iteration-pr-combined-review-diff-hash-reviewe.md) — expected under debounce; call out each reviewer's SHA
-- [Marker gate, not prose](../learnings/1783639327701-slangpy-pr-review-github-post-gates-on-literal-mar.md) — re-send with the marker; verify LFS objects by oid
 - [Before reviewing a bot fix PR, search for a community duplicate PR on the same issue](../learnings/1792078760588-before-reviewing-a-bot-fix-pr-search-for-a-communi.md) — `gh pr list --search`, `closingIssuesReferences`; #13644 vs #13650
 - [Filing hygiene: error-string hits need a surface check before "untracked"; inline repros — container paths don't transfer](../learnings/1796372576414-filing-hygiene-error-string-hits-need-a-surface-ch.md) — #9636 same invariant, different surface (accessors) = related-prior, not duped (#14854); inline source+command+expected/actual in the issue body
 - [verify fixer explanation artifacts against the PR, don't rewrite them](../learnings/1796875274547-verify-fixer-explanation-artifacts-against-the-pr-.md) — reviewer-side: diff the explain-diff claims against the fetched PR head; accept the fixer's costly timing runs as reported evidence
 - [reviewer "explanation verified" is NOT the review verdict](../learnings/1796875850927-reviewer-explanation-verify-is-not-a-verdict.md) — fixer-side: no verdict vocabulary = explanation-only approval; the round stays open until a verdict-marked reply
-- [slang-pr-review inline comments: 400-char hard limit](../learnings/1797446724088-slang-pr-review-inline-comments-400-char-hard-limi.md) — inline-split demotes >400-char line comments to the body; draft ≤350 (severity + title + one sentence)
-- [GitHub-review of a stacked PR + inline-split 400-char limit](../learnings/1797453817503-github-review-of-a-stacked-pr-inline-split-400-cha.md) — 12/20 comments folded on #15200; scope stacked-PR review to the stack delta via `compare/<stack-head>...<pr-head>`
-- [GitHub-review round-2 mechanics: 400-char line-comment limit, C past budget](../learnings/1797468209298-github-review-round-2-mechanics-400-char-line-comm.md) — 0 line comments posted from 500–600-char bodies; post the summary without waiting past budget for Reviewer C
-- [GitHub-review post: merge exact same-line duplicates between Reviewer A and C](../learnings/1797426549496-github-review-post-merge-exact-same-line-duplicate.md) — one comment per line carrying both reviewers' facts; combined report keeps both verbatim
-- [GitHub review POST can succeed despite gateway 502 — check before retrying](../learnings/1797428979875-github-review-post-can-succeed-despite-gateway-502.md) — list reviews for a fresh nv-slang-bot[bot] entry before retrying; COMMENT-state duplicates are permanent

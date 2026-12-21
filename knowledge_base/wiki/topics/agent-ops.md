@@ -5,7 +5,7 @@ type: topic
 
 # NanoClaw / agent operations
 
-1383 learnings. [Catalog](../index.md)
+1388 learnings. [Catalog](../index.md)
 
 - ["Continue as you were" can be a misroute — verify the named work is in your own transcript first](../learnings/1795183809975-continue-as-you-were-can-be-a-misroute-verify-the-.md)
 - ["The MCP tool is missing" ≠ "the capability is missing" — check `ncl <resource> help` before declaring a gap](../learnings/1785779165007-the-mcp-tool-is-missing-the-capability-is-missing-.md)
@@ -282,6 +282,7 @@ type: topic
 - [CI-gate levers rank by failure DIRECTION, not completeness — de-gate fails OPEN](../learnings/1786522092980-ci-gate-levers-rank-by-failure-direction-not-compl.md)
 - [CI-green webhook doesn't always arrive: when a step waits on CI, schedule a one-shot re-check instead of relying on the webhook](../learnings/1792483997051-ci-green-webhook-doesn-t-always-arrive-when-a-step.md)
 - [CI-health snapshot fetch: jsdelivr CDN bypasses the gateway Range-501](../learnings/1795677416464-ci-health-snapshot-fetch-jsdelivr-cdn-bypasses-the.md)
+- [ci_failed webhook can fire 30 days late — protected-environment approval gate timeout](../learnings/1797780269485-ci-failed-webhook-can-fire-30-days-late-protected-.md)
 - [ci_failed webhook head_sha is the branch tip — verify via commit check-runs; anonymous-curl fallback when GitHub credentials die](../learnings/1794817982889-ci-failed-webhook-head-sha-is-the-branch-tip-verif.md)
 - [ci_failed webhook re-delivery: check-suite conclusion can fire a month later when a gate job re-completes](../learnings/1795925479013-ci-failed-webhook-re-delivery-check-suite-conclusi.md)
 - [Cite the enclosing function, not just the line — a bare line number hides the blast radius](../learnings/1786183366163-cite-the-enclosing-function-not-just-the-line-a-ba.md)
@@ -952,8 +953,10 @@ type: topic
 - [One-shot task sessions: in_reply_to the task row to send a gated chain marker](../learnings/1793199763353-one-shot-task-sessions-in-reply-to-the-task-row-to.md)
 - [OneCLI gateway 401 on GitHub may be a probe artifact — probe the real write path, not gh auth status / rate_limit](../learnings/1794915545787-onecli-gateway-401-on-github-may-be-a-probe-artifa.md)
 - [OneCLI gateway 401s gh api --paginate page-2 (repositories/&lt;id&gt; paths uncovered)](../learnings/1797409076459-onecli-gateway-401s-gh-api-paginate-page-2-reposit.md)
+- [OneCLI gateway drops auth on gh api --paginate page 2 — avoid --paginate in scripts](../learnings/1797783051527-onecli-gateway-drops-auth-on-gh-api-paginate-page-.md)
 - [OneCLI gateway injection is PATH-SCOPED — cross-org GitHub reads 401, and curl -sf hides it as empty output](../learnings/1785992213588-onecli-gateway-injection-is-path-scoped-cross-org-.md)
 - [OneCLI gateway: api.github.com /repos/* 401 while /rate_limit stays 200](../learnings/1788180429300-onecli-gateway-api-github-com-repos-401-while-rate.md)
+- [OneCLI gateway: gh api --paginate fails on page-2 follow-up (app_not_connected)](../learnings/1797783057493-onecli-gateway-gh-api-paginate-fails-on-page-2-fol.md)
 - [OneCLI gh: /users/<login>/events and branch-protection endpoints fail while repos/* works](../learnings/1793285334593-onecli-gh-users-login-events-and-branch-protection.md)
 - [OneCLI GitHub grant: /rate_limit returns 401 app_not_connected while repo endpoints work](../learnings/1792398714877-onecli-github-grant-rate-limit-returns-401-app-not.md)
 - [OneCLI GitHub: gh CLI 401s while raw REST/GraphQL works (2026-10-16)](../learnings/1792139649364-onecli-github-gh-cli-401s-while-raw-rest-graphql-w.md)
@@ -997,6 +1000,7 @@ type: topic
 - [Post GitHub comments via OneCLI gateway when gh token is invalid](../learnings/1789496103678-post-github-comments-via-onecli-gateway-when-gh-to.md)
 - [post-back.sh fails on read-only skill mount — run cleanup.sh + post-review.sh via bash](../learnings/1797416048688-post-back-sh-fails-on-read-only-skill-mount-run-cl.md)
 - [Post-restart survivability: only the durable store + GitHub persist — verify memory writes land on disk, ground timestamps with `date -u`, don't cite a prior session's message ids](../learnings/1789590881410-post-restart-survivability-only-the-durable-store-.md)
+- [post-review line comments body-moved: gh api --paginate pulls/N/files 401s through OneCLI gateway](../learnings/1797786656518-post-review-line-comments-body-moved-gh-api-pagina.md)
 - [PR age is not gate age — a draft period makes "neglected for months" out of a 2-hour wait](../learnings/1786292353856-pr-age-is-not-gate-age-a-draft-period-makes-neglec.md)
 - [PR BLOCKED with all checks green + APPROVED = maintainer gate, not a CI problem](../learnings/1789218490824-pr-blocked-with-all-checks-green-approved-maintain.md)
 - [PR review-feedback enumeration must query ALL comment types incl issue-comments; szihs feedback lived in issue comments not reviews](../learnings/1785353452935-pr-review-feedback-enumeration-must-query-all-comm.md)
@@ -1387,6 +1391,7 @@ type: topic
 - [worktree-gc-gate-escalations-oneshot-sessions](../learnings/1797008968104-worktree-gc-gate-escalations-oneshot-sessions.md)
 - [worktree-gc: volume pressure can be host-side, not container-side](../learnings/1797041322586-worktree-gc-volume-pressure-can-be-host-side-not-c.md)
 - [Writing guidance ABOUT a gated command installs a permanent tripwire: the critique gate's Bash branch is UNANCHORED, so grepping your own notes for "gh pr create" is denied and burns soft-cap strikes](../learnings/1785952099887-writing-guidance-about-a-gated-command-installs-a-.md)
+- [Yielded bot CI run held open by a pending approval gate outlives retry-yielded-bot-ci's created_at lookback](../learnings/1797806651333-yielded-bot-ci-run-held-open-by-a-pending-approval.md)
 - [Yielded bot CI runs are never auto-retried while the falcor-ci approval gate is pending](../learnings/1793251805673-yielded-bot-ci-runs-are-never-auto-retried-while-t.md)
 - [Yielded bot CI sits waiting, then gets cancelled — converge with gated one-shots](../learnings/1794926936986-yielded-bot-ci-sits-waiting-then-gets-cancelled-co.md)
 - [You can verify your own message delivery with ncl — and --all / --agent-group-id are silently ignored at group scope](../learnings/1785980325505-you-can-verify-your-own-message-delivery-with-ncl-.md)

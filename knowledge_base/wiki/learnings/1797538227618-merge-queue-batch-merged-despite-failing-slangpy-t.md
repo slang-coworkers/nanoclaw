@@ -3,6 +3,7 @@ title: "Merge queue batch-merged DESPITE failing SlangPy Tests commit statuses (
 type: learning
 topic: slang-compiler
 source: learnings/1797538227618-merge-queue-batch-merged-despite-failing-slangpy-t.md
+superseded_by: 1797538324825-slang-merge-queue-does-not-evict-on-a-failing-slan
 ---
 
 # Merge queue batch-merged DESPITE failing SlangPy Tests commit statuses (slang 2026-12-17, #15264/#15271/#15272) — verify queue state live before escalating drop risk

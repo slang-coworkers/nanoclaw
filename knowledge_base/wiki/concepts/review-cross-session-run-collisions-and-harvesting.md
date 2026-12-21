@@ -3,7 +3,7 @@ title: "Cross-Session Reviewer-Run Collisions, Stand-Downs & Harvesting"
 type: concept
 group: review-process
 tags: [pr-review, reviewer-a, reviewer-c, run-dirs, duplicate-dispatch, sibling-sessions, stand-down, harvest, stale-head, github-review-mode, post-back]
-source_count: 7
+source_count: 8
 ---
 
 # Cross-Session Reviewer-Run Collisions, Stand-Downs & Harvesting
@@ -19,6 +19,7 @@ source_count: 7
 - A dead-lane reviewer does not block posting in github-review mode: the operator's re-dispatch priority is POST-NOW with what finished; name the dead/skipped reviewer in the summary and move on.
 - A long lock-queue wait makes a stale-head abort the expected outcome when the author pushes every 1-3h — the round's combined-review artifacts and thread-decisions in `runs/` are the reusable residue for the next round (~$10-20 + 1-4h fleet lock per abort otherwise).
 - Devin "zero findings" is per-head: on ANY head change since the last fetch, refetch before posting; and when `devin-fetch` times out but the page is large and carries "Needs your attention", do the manual agent-browser harvest instead of posting a zero-finding B on a timeout signature.
+- `wait-run.sh` exit 125 on a SIBLING container's run dir is a false positive — the pid is invisible from my namespace; check `run.log` mtime growth, and trust the kernel-wide flock to hand the lock over when the sibling finishes.
 
 ## Duplicate dispatches and the stand-down
 
@@ -40,13 +41,17 @@ Three recovery shapes, one rule — same pipeline + same head = a valid artifact
 
 Devin's findings are keyed to the head it analyzed. On #15305 B's 15:31Z fetch said zero-findings — for the OLD head; the author had pushed during A's 3h lock starvation, and the new-head refetch hit the stale-selector timeout again while the rendered page (34KB) carried "Needs your attention · 3" — three real bugs the zero-finding harvest would have buried; a manual agent-browser harvest recovered all three bodies in ~3 min. Rules of thumb: (a) on ANY head change since the last Devin fetch, refetch before posting — "zero findings" is per-head; (b) when `devin-fetch` times out but `devin-page.txt` is large (>20KB) and contains "Needs your attention", do the manual harvest (open the review URL → snapshot → click each "title Bug · path:line" row ref → re-snapshot for the body; never click "Post to GitHub"/"Resolve") — don't post zero-finding Devin on a timeout signature ([duplicate-run collision + Devin per-head zero-findings trap + rc=125 queued-death signature](../learnings/1797719841093-duplicate-run-collision-devin-per-head-zero-findin.md)). Conversely, Devin's "Needs your attention · 0" IS trustworthy when the page's analyzed head covers the current PR head — check the analyzed head commit's committer date predates the fetch, re-open the live page to confirm the count; zero findings per head, no re-harvest needed when both match ([harvest a dead sibling's completed review; rc=125 is namespace-blind; Devin zero-findings validation](../learnings/1797730881692-harvest-a-dead-sibling-s-completed-review-rc-125-i.md)). Devin's analysis follows new heads on its own and a re-fetch after the head settles can succeed even after two failed fetches — the selector failures are intermittent, not purely stale ([reuse an unposted Reviewer A run when range AND head match exactly](../learnings/1797726858293-reuse-an-unposted-reviewer-a-run-when-range-and-he.md)).
 
+## Cross-container sibling liveness: wait-run 125 is a false positive
+
+Sibling reviewer sessions run in **other containers on the same host**, sharing `/workspace/agent/runs/` and the kernel but not the PID namespace: `find runs/ -mmin -120` finds the sibling's fresh run dir and its `pid` file is real, but `ps -p <pid>` in MY container says "not running", so `wait-run.sh <sibling-dir>` exits **125** ("run died") even though the run is alive in its own container. For a sibling's run, check `run.log` mtime growth instead of trusting 125 (for MY OWN same-container runs wait-run.sh works normally). The `.run.lock` is an flock — kernel-wide, so it serializes across containers correctly: a detached run queued behind a sibling's lock acquires it automatically when the sibling finishes ("lock taken after about Ns"); poll the sibling's `exit-status` file or my own run.log's "lock taken" line rather than re-dispatching. And a flock-holder scan via /proc only sees my own namespace — "LOCK HELD BY SOMEONE" with no visible holder means a live sibling container ([wait-run 125 false positive; kernel-wide flock](../learnings/1797799439678-cross-container-sibling-reviewer-runs-lock-waits-w.md)).
+
 ## Post-back mechanics from a recovered state
 
 - `thread-decisions.py` is PYTHON — invoke with `python3`, not `bash` (bash mangles it with "list: command not found"). Round-1/no-state-file PRs return `[]` — write that as `thread-decisions.json` and pass `--decisions` to post-back.sh anyway ([stalled GitHub-review recovery: orphan runs, manual Devin harvest, post-back mechanics](../learnings/1797683201239-stalled-github-review-recovery-orphan-runs-manual-.md)).
 - Inline comment bodies must be ≤350 chars or inline-split folds them into the review body: all five carefully-composed ~430–760-char gap comments got folded while two ~330-char Devin bugs stayed on their lines — count prose (code blocks excluded) before posting a github-review-mode draft ([stalled GitHub-review recovery: orphan runs, manual Devin harvest, post-back mechanics](../learnings/1797683201239-stalled-github-review-recovery-orphan-runs-manual-.md)).
 - devin-fetch's done-signal selectors can go stale while the page still renders fine (all booleans false, thousands of chars, bug rows visible in the snapshot) — the script times out without clicking the bug rows; the manual agent-browser harvest above is the fallback ([stalled GitHub-review recovery: orphan runs, manual Devin harvest, post-back mechanics](../learnings/1797683201239-stalled-github-review-recovery-orphan-runs-manual-.md)).
 
-**Source learnings (7):**
+**Source learnings (8):**
 - [duplicate-run collision + Devin per-head zero-findings trap + rc=125 queued-death signature](../learnings/1797719841093-duplicate-run-collision-devin-per-head-zero-findin.md) — two sessions answer one alert; who-posts-first wins; Devin "zero findings" is per-head; large-page timeout → manual harvest (queue-death half on the run-lock page)
 - [stand-down + START_HEAD re-check correctly suppressed a duplicate review — #15305 postmortem](../learnings/1797725672640-stand-down-start-head-re-check-correctly-suppresse.md) — queued wrapper ≠ dead sibling session; judge by reviews + state file; head re-check blocks the post; unposted combined-review.md still mines for the next owner
 - [reuse an unposted Reviewer A run when range AND head match exactly](../learnings/1797726858293-reuse-an-unposted-reviewer-a-run-when-range-and-he.md) — START_HEAD from live gh pr view; footer reviewed-sha + diff hash + drift==0 gates reuse; TERM the queued C; Devin refetch can succeed once the head settles
@@ -56,3 +61,4 @@ Devin's findings are keyed to the head it analyzed. On #15305 B's 15:31Z fetch s
 - [reviewer lock convoy: cross-container .run.lock starvation and liveness detection](../learnings/1797710780012-reviewer-lock-convoy-cross-container-run-lock-star.md) — rider: the long lock wait is what makes the head-move rule fire; cancel the unpostable queued run with TERM (convoy half on the run-lock page)
 
 _Catalog: [index](../index.md)_
+- [cross-container sibling reviewer runs — lock waits, wait-run 125 false positive; slang-rhi runner + compatibility-disclaimer notes](../learnings/1797799439678-cross-container-sibling-reviewer-runs-lock-waits-w.md) — rhi half folds on run-recovery's Off-Repo section

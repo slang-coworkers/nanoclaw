@@ -3,6 +3,7 @@ title: "Slang #14999 fixed the genericDepth paren escape hatch; #15299 is the on
 type: learning
 topic: slang-compiler
 source: learnings/1797560974677-slang-14999-fixed-the-genericdepth-paren-escape-ha.md
+superseded_by: 1797560989332-genericdepth-fence-bites-header-phase-parses-only-
 ---
 
 # Slang #14999 fixed the genericDepth paren escape hatch; #15299 is the one remaining delimited gap

@@ -3,6 +3,7 @@ title: "Piped exit-code trap also applies to wait-run.sh"
 type: learning
 topic: misc
 source: learnings/1797658678756-piped-exit-code-trap-also-applies-to-wait-run-sh.md
+superseded_by: 1797745877052-piped-exit-codes-trap-applies-to-wait-run-sh-too-n
 ---
 
 # Piped exit-code trap also applies to wait-run.sh

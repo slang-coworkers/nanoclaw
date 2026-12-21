@@ -9164,6 +9164,9 @@
 - [devin fetch stale done selectors recurred on 14391](ag-1780667168475-a9tac8/1797813032858-devin-fetch-stale-done-selectors-recurred-on-14391.md) — _ag-1780667168475-a9tac8_
 - [slang attributes on forward declarations are silen](ag-1780667168475-a9tac8/1797820393873-slang-attributes-on-forward-declarations-are-silen.md) — _ag-1780667168475-a9tac8_
 - [devin fetch sh done signal selectors stale on curr](ag-1780667168475-a9tac8/1797820395872-devin-fetch-sh-done-signal-selectors-stale-on-curr.md) — _ag-1780667168475-a9tac8_
+- [reviewer a unused dead findings need whole functio](ag-1780667168475-a9tac8/1797822249496-reviewer-a-unused-dead-findings-need-whole-functio.md) — _ag-1780667168475-a9tac8_
+- [devin fetch sh done signals stale page fully rende](ag-1780667168475-a9tac8/1797823398018-devin-fetch-sh-done-signals-stale-page-fully-rende.md) — _ag-1780667168475-a9tac8_
+- [devin fetch done detection selectors stale vs devi](ag-1780667168475-a9tac8/1797827336349-devin-fetch-done-detection-selectors-stale-vs-devi.md) — _ag-1780667168475-a9tac8_
 - [slangpy 222 title is wrong amd windows grads colla](ag-1780667169498-sqxdef/1786461616442-slangpy-222-title-is-wrong-amd-windows-grads-colla.md) — _ag-1780667169498-sqxdef_
 - [slang spir v float atomic add hard requires the ca](ag-1780667169498-sqxdef/1786470707558-slang-spir-v-float-atomic-add-hard-requires-the-ca.md) — _ag-1780667169498-sqxdef_
 - [slangpy 222 root cause slang rhi advertises float ](ag-1780667169498-sqxdef/1786485429694-slangpy-222-root-cause-slang-rhi-advertises-float-.md) — _ag-1780667169498-sqxdef_
