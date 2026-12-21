@@ -65,6 +65,7 @@ vi.mock('./session-manager.js', () => ({
       getTerminalProcessingAcks: vi.fn(() => []),
       // One message is due — this is what arms the wake.
       countDueMessages: vi.fn(() => 1),
+      getDueInboundMessages: vi.fn(() => []),
       getProcessingClaims: vi.fn(() => []),
       getContainerState: vi.fn(() => null),
       getMessageForRetry: vi.fn(() => undefined),
