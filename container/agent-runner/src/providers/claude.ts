@@ -600,7 +600,8 @@ export class MessageStream {
   // Uuids of pushed messages no completed turn has consumed yet, in push order.
   private unconsumed: string[] = [];
 
-  push(text: string): void {
+  /** Returns the uuid the CLI echoes in the `result` that answers this input. */
+  push(text: string): string {
     // A closed stream never reaches the SDK. Throwing keeps the caller from
     // acking a message nobody will answer (the follow-up poller leaves it
     // claimed, and the host sweep releases it to the next query).
@@ -615,6 +616,7 @@ export class MessageStream {
       uuid,
     });
     this.waiting?.();
+    return uuid;
   }
 
   /**
@@ -931,7 +933,10 @@ export class ClaudeProvider implements AgentProvider {
 
   query(input: QueryInput): AgentQuery {
     const stream = new MessageStream();
-    stream.push(input.prompt);
+    // Inputs not yet answered. The CLI folds an input pushed mid-turn into
+    // the running turn between tool rounds; the result then lists the
+    // inputs it consumed (the first 64) in `user_message_uuids`.
+    const unanswered = [stream.push(input.prompt)];
 
     const instructions = input.systemContext?.instructions;
 
@@ -1257,16 +1262,28 @@ export class ClaudeProvider implements AgentProvider {
           };
           const unansweredInputs = stream.settleEcho(m.user_message_uuids, m.user_message_uuid);
           const isError = m.is_error === true;
+          const consumed = m.user_message_uuids ?? (m.user_message_uuid ? [m.user_message_uuid] : []);
+          // Older CLIs and zeroed results echo no uuids: they answer the oldest input.
+          if (consumed.length === 0) unanswered.shift();
+          let answeredInputs = 0;
+          for (const uuid of consumed) {
+            const at = unanswered.indexOf(uuid);
+            if (at === -1) continue;
+            unanswered.splice(at, 1);
+            answeredInputs++;
+          }
           // Per-turn accounting, whenever the result carries EITHER the main-loop
           // `usage` or the cumulative `modelUsage` (an error result can have only
           // the latter, and its billed calls must still be settled). It rides on
           // the `result` itself so the consumer settles it before any delivery
           // step can throw; the `usage` event after it is the log line.
           const accounting = resultAccounting(message as SdkResultShape, isError);
-          // Every result settles its spend and its input count, the refusal
-          // ends below included: a refused turn's billed calls still count.
+          // Every result settles its spend, its input count and the inputs it
+          // folded, the refusal ends below included: a refused turn's billed
+          // calls still count.
           const settled = {
             ...(unansweredInputs !== undefined ? { unansweredInputs } : {}),
+            ...(answeredInputs > 1 ? { answeredInputs } : {}),
             ...(accounting ? { accounting } : {}),
           };
           const resumeRejected =
@@ -1433,7 +1450,9 @@ export class ClaudeProvider implements AgentProvider {
     }
 
     return {
-      push: (msg) => stream.push(msg),
+      push: (msg) => {
+        unanswered.push(stream.push(msg));
+      },
       end: () => stream.end(),
       get closed() {
         return stream.closed;
