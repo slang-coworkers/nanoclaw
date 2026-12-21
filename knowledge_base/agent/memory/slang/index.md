@@ -6,6 +6,90 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang family chains
 
+> **#15356 (PR review, 12-21):** Support COM interfaces in the LLVM backend — human PR (csyonghe,
+> open, non-draft). Bot rounds 1–4 posted (r1: 0 bugs, 3 gaps, 6 clarity; r2: 1 bug, 3 gaps, 6 clarity;
+> r3: 0 bugs, 0 gaps, 2 clarity — clean; **r4 @ `fe59f9590`: 1 bug (alignas(8) mirror not ABI-faithful),
+> 1 question, 6+2 clarity, 12 open — review 6433848033**). Next round is dispatch-driven on head moves.
+> [record](15356-llvm-com-interfaces-pr-review.md)
+
+> **🆕 #15366 (filed-only, 12-21, triager-reproduced split-off from #15064):** scalar-int64 CPU
+> hash mismatch at forced -O2/-O3 — `tests/hlsl-intrinsic/scalar-int64.slang (cpu)`, last hash
+> `FB81B54E`→`45826FC6` (x==3), retry-reproduced on master `c653184d2`; CPU-target-specific
+> (-O0/-O1 and llvm/cuda/vk legs pass). Preliminary mechanism: `-O` flows into the CPU downstream
+> compile (slang-emit-llvm.cpp:758). Lead was CI-orphaned when `Weekly Slang Options` was removed;
+> TOT scan flagged it, triager reproduced + filed. **Fixer GO held with the operator.**
+> [record](15366-scalar-int64-o2-cpu-hash-mismatch.md) · lineage: [#15064](15064-nightly-slang-options-first-run-red.md)
+
+> **🆕 #15363 (TRIAGED 12-20; PARKED awaiting maintainer fix request):** host C++ bug (csyonghe,
+> `heterogeneity`, P1/high) — module-scope `static const` initialized by a synthesized-constructor
+> call with a by-value array/struct arg emits C++ that uses the inserted temp before its
+> declaration (C2065 `_S2` / C3861 `Inner_x24init_0`). Mechanism VERIFIED on rebuilt master
+> c653184d2 (g++): `updateCallSites` (slang-ir-transform-params-to-constref.cpp:216,239-242,
+> from #13401 2026-11-20) inserts `var`+`store` before the module-scope `call`; a store has no
+> execution order at module scope, and the CPP emitter's sibling-store-as-initializer convention
+> (c-like:4967-5008) is invisible to operand-edge ordering (c-like:5540-5644) and the fwd-decl
+> helpers (cpp:2582/2606). Non-const `static Guid` works (its init call lives in an IRGlobalVar
+> initializer block). Recommended Approach A: producer fix — materialize module-scope temps as
+> IRGlobalVar-with-initializer; B: emitter ordering edge; C: fold module-scope ctor calls
+> (incomplete — plain functions with aggregate params break the same way). NOT dup of #15181
+> (same area, different root cause) / #15169. Triage comment 7896225195; `reproduced`+`regression`
+> labels + Type=Bug set. No fixer handoff (no fix request) — event-driven park.
+> [triage memo](triage-memos/triage-15363.md)
+
+> **🆕 #15360 (TRIAGED 12-20; PARKED awaiting maintainer API-shape direction):** feature request
+> (codecnotsupported) — GL_EXT_descriptor_heap parity: per-view `heap_offset`/`descriptor_stride`,
+> a `Handle(index, offset, stride)`-style byte-offset addressing overload, and user-visible
+> descriptor-size constants (`OpConstantSizeOfEXT`). Gap is structural (code-inspection verified):
+> Slang's SPV_EXT_descriptor_heap model is ONE implicit heap per target, element-indexed, with a
+> single target-wide stride (`-spirv-resource-heap-stride`, default `OpConstantSizeOfEXT(T)`,
+> slang-emit-spirv.cpp:7617-7732; emit via `OpUntypedAccessChainKHR` :7817-7862) and NO user
+> offset surface — heterogeneous heap layouts in one shader are unrepresentable. Recommended
+> Approach A (byte-offset addressing intrinsic) with C (size constants) as first stack step; B
+> (GLSL-parity `resourceheap` blocks) needs a design proposal first. Triage comment 7893709554;
+> Issue Type = Feature; re-check task `i15360-recheck` (triager group, 2027-01-05, gated).
+> No fixer handoff (no fix request) — event-driven park. [triage memo](triage-memos/triage-15360.md)
+
+> **#15343 (PR review, 12-20):** Support array objects and strings on the LLVM host targets — human
+> PR (csyonghe, open, non-draft, behind). Round-1 bot review **POSTED 09:14:28Z** at head
+> `145f2179` (review 6429367575, COMMENTED): **REQUEST_CHANGES — 0 bugs, 2 carried-over gaps, 26
+> clarity** (A clean after parent-stack scope filter; C 13 kept / 3 unique posted; Devin skipped —
+> 15-min timeout on the ~9.5k-line stacked diff). Side finds from this review: #15350, #15353.
+> [record](15343-llvm-host-array-objects-strings-pr-review.md)
+
+> **🆕 #15353 (TRIAGED 12-20; PARKED awaiting maintainer fix request):** host C++ — interface
+> method call on a value from `RuntimeArrayObject<T>.take(i)` (or `ArrayList<T>.removeLast/removeAt`,
+> whose removal uses `take`) is not lowered to dynamic dispatch; emitted C++ derefs a uint2
+> witness-ID handle as `value1_1->IShape_area_0(...)` → MSVC C2819/C2039 (same on g++). `array[i]`
+> read path works. Filed by csyonghe while working on #15343 (`heterogeneity`; that PR's LLVM route
+> hits a separate "Unsupported instruction for LLVM target" gap — NOT bundled). Triager-verified
+> both repros on master c653184d2c (Linux/g++); mechanism via per-pass `-dump-ir` split: the
+> typeflow pass in `specializeModule` (slang-ir-typeflow-specialize.cpp:1945-2064) has no case for
+> `kIROp_TakeRuntimeArrayObjectElement` → no typeflow info registered →
+> `specializeLookupWitnessMethod` bails (~:6135-6137) → surviving `getTupleElement(take,1)` chain
+> emitted as function-pointer-table call (slang-emit-cpp.cpp:1988-1993). Recommended Approach A:
+> add the analysis case (mirror analyzeLoad's `makeTaggedUnionOfAllConformances` fallback
+> :2694-2706) + value-side bridge mirroring `specializeFieldExtract` :8005-8055 (~50-80 lines,
+> single PR); re-lowering take→load+clear REJECTED (breaks ownership semantics pinned by
+> runtime-array-object-take.slang). `reproduced` label + Issue Type Bug applied; triage comment 7883478140 (verified live).
+> No fixer handoff (no fix request) — event-driven park. [triage memo](triage-memos/triage-15353.md)
+>
+> **🆕 #15350 (TRIAGED 12-20; PARKED awaiting maintainer fix request):** `__target_switch` in a
+> class member function ignores the inherited `cpu_host_cpp` requirement — the `case cpp:` arm is
+> checked for `cpu_kernel_cpp` too → E36101 (+ cascading E36104 'Invalid'; static member/ctor/
+> accessor and `[require] struct`/`extension` members same). Author csyonghe (maintainer,
+> self-assigned, found while reviewing open #15343); `reproduced` applied. Triager verified both
+> issue repros on fresh-build master c653184d2 (Linux). Root cause: `visitFunctionDeclBase`'s body
+> walk receives only the function's own `RequireCapabilityAttribute` (slang-check-decl.cpp:24070)
+> while the effective requirement is `getDeclaredCapabilitySet` (:23912, injects cpu_host_cpp per
+> ClassDecl :23954) computed only after the walk (:24109); nested-switch gap:
+> `getStatementCapabilityUsage` passes nullptr (:23888). Recommended Approach A: thread the
+> effective requirement as a `CapabilitySet` through `visitReferencedDecls` +
+> `getStatementCapabilityUsage` (~40-60 lines, single PR). Fix constraint: the error half of
+> #14873 must survive (unreachable *source* case stays E36101 — hlsl.meta.slang:5063-5067
+> GatherCmp `case cuda:` depends on it); latent same-pattern gaps (checkVarDeclCommon :23902,
+> getDeclRefCapabilityRequirements :23849) out of scope, no repro. Triage comment 7882661924.
+> No fixer handoff (no fix request) — event-driven park. [triage memo](triage-memos/triage-15350.md)
+
 > **🆕 #15325 (TRIAGED 12-19; PARKED awaiting maintainer fix request):** SPIR-V — result of
 > `getStringHash` as a conditional-expression value leaves an undefined `<id>` in `OpPhi`
 > (validation fails; Linux Release top-of-tree slangc additionally segfaults in spirv-opt
@@ -2163,10 +2247,12 @@ decay and must be re-read, not remembered.
   human (rkoivunen-sw; assignee jkwak-work). TRIAGED P2 11-04. **SUPERSEDED 11-20: reporter's PR #14661**
   (our 8 commits rebased + the 3 parked E99997 paths fixed, `Fixes #10232`, jkwak-work reviewing) —
   our draft **#14332 CLOSED @ 12:32:38Z** with supersede pointer (triager, in-surface); issue open until
-  #14661 merges. Fixer endorses #14661. **12-19: re-opened — jkwak-work added `bot-fix`; fixer delivered a
-  3-PR draft stack #15335/#15336/#15337 (fp64 gate; names #14661 plainly; round-1 REQUEST_CHANGES incl. a
-  verified val-witness must-fix applied, round-2 review in flight). Stack state:
-  [10232-fp64-capability-stack.md](10232-fp64-capability-stack.md).**
+  #14661 merges. Fixer endorses #14661. **12-19: re-opened (`bot-fix`) → fix chain CLOSED 12-20: fixer
+  delivered the 3-PR draft stack #15335/#15336/#15337 (fp64 gate; names #14661 plainly), 5 review rounds →
+  APPROVE_WITH_NITS, final head 3203e20f3, all findings closed. Parked on jkwak-work's either-PR choice
+  (stack vs #14661); ready-flip pending (weekly list — confirm CI green at final head). Stack state:
+  [10232-fp64-capability-stack.md](10232-fp64-capability-stack.md); review history:
+  [10232-fp64-stack-review-ledger.md](10232-fp64-stack-review-ledger.md).**
 - [slang#13972 — reflection says GLSL `readonly buffer` is mutable; WGSL now emits `read`](13972-glsl-readonly-buffer-reflection-wgsl-read.md) —
   bot-filed 10-28 (jkwak-work asked). PARKED on assignee pick A/B/C/D; GPU-confirmed regression in v2026.21 (v2026.20 OK); jkwak-work pinged 11-04 (cmt 6635682718); re-check t-72709c 11-11, no 2nd ping.
 - [slang#14307 — WGSL crash: scalar uniform array element as call arg](14307-wgsl-scalar-uniform-array-call-arg-crash.md) — human 11-04. Reporter PR #14308 and our #13381 (same peephole hunk as #13380) both fix it. 11-06 jkwak-work approved #13381 and flipped it ready; parked on jkwak-work, no bot action.
@@ -2232,7 +2318,7 @@ decay and must be re-read, not remembered.
 - [slang#14162 — float `InterlockedAnd/Or/Xor` accepted on every target](14162-float-bitwise-interlocked-ops.md) —
   BOT-filed 11-02 10:23Z by the #14153 triager (side finding). Filed-only; fan-out held; **its issue_opened needs no dispatch**. **Maintainer-owned** (jkwak-work self-assigned 11-02 18:37Z, milestone Q1 2027); fixer go/no-go withdrawn 11-04, no timer.
 - [slang#14153 — Metal `RWTexture2D<float>.InterlockedAddF32` emits non-existent `atomic_fetch_add`](14153-metal-float-texture-atomic-add.md) —
-  human bug (albertrodriguezclo) 11-02, maintainer-assigned jkwak-work. **DEFERRED to the reporter's PR #14170** (open 11-06); the bot branch stays local, nothing posted. All coworkers closed; the R6 release run on 11-06 took no action. Resume only on a #14170 close or merge.
+  human bug (albertrodriguezclo) 11-02, maintainer-assigned jkwak-work. **DEFERRED to the reporter's PR #14170** (open 11-06); the bot branch stays local, nothing posted. All coworkers closed; the R6 release run on 11-06 took no action. **12-21: #14170 round-1 bot review POSTED @ `36179521e` — 0 bugs, 3 gaps, 7 clarity (review 6433727021); double-report concern resolved.** Resume only on a #14170 close or merge.
 - [slang#14160 — Metal emits `[[raster_order_group(0)]]` on a ROV in a compute kernel](14160-metal-raster-order-group-compute.md) —
   human bug 11-02; triaged bug/medium/P2 (Metal emitter, no stage check). Reporter PR #14171 + jkwak-work self-assigned 11-02: the 11-06 R6 release posted nothing. Closed for the bot.
 - [slang#14166 — Metal ROV in a ParameterBlock gets no `[[raster_order_group]]`](14166-metal-rov-parameterblock-no-raster-order-group.md) —

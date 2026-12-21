@@ -58,7 +58,10 @@ lines were dropped here. What survives is only what no other page holds:
 - **`gh pr list --json …,autoMergeRequest` GraphQL 502s are a recurring slang flake; REST stays up** — the
   standing AM-sweep/auto-merge workaround is the REST / paginated `gh api graphql` fallback (ticks
   418/451/457/476). When paginating `gh api graphql` by hand, a fabricated `after:` cursor silently
-  re-returns page 1 (tick 476 saw #10769 twice) — always feed `pageInfo.endCursor`.
+  re-returns page 1 (tick 476 saw #10769 twice) — always feed `pageInfo.endCursor`. **Tick 514 (12-20): the
+  list path returned a false-empty for ALL 5 known-armed PRs with NO 502s all tick** — the 502 framing is too
+  narrow; the field is simply unreliable on the list path. Never trust a bare `[]`; verify the known-armed
+  set directly with per-PR REST reads every tick.
 - **A supervisor nudge cannot reach a main-group session** — two Main dispatch sessions provider-failed BEFORE
   routing (14917/14924), so the tick completed the dispatches itself: the dispatch IS the nudge for that shape
   (tick 450).
@@ -130,3 +133,11 @@ recurrence) → [[orchestrator/tick-pitfalls/plumbing.md]] (tick 345/469/492); t
   hand-written key against `scan-out3` row threads before rendering (assert `key in {r['thread'] for r in rows}`,
   drop what fails, re-add from the scanned thread verbatim). Rule for future ticks: never type a `gh-issue-` key
   outside a repo's own prefix — copy it from the scan output or assert it.
+
+- **Tick 516 (2026-12-20 12:00Z):** auto-merge sweep pitfall generalized — the REST **list** endpoint (`pulls?state=open` → `auto_merge`) returns a **false-empty** exactly like GraphQL's `autoMergeRequest` field (tick 380/514): the field is only populated on the single-PR **detail** endpoint. Tick 516's list sweep read as "0 armed anywhere" while all 5 known-armed PRs (#12536/#10769/#12089/#13542 slang, #934 slangpy) were still armed — always verify the known-armed set individually. Also: the auto-merge `gh pr list` call hit repeated GraphQL 502s this tick; REST detail reads worked throughout. Sent-paste defect recurred (self-caught): part-2 send had a hand-mangled URL on the slang#11225 row (slangpy repo for a shader-slang/slang PR) — correction note 143559 sent; the byte-for-byte rule exists for exactly this.
+
+## Tick 518 (2026-12-20 19:00Z)
+
+- **Tick 517's "auto-merge arms all 5 cancelled" reading was WRONG** — per-PR REST detail reads this tick show all 5 known-armed PRs (slang #12536/#10769/#12089 dirty, #13542 behind, slangpy #934 dirty) still `auto_merge`-armed and open. Either they were re-armed within 3 h or 517 misread; the detail endpoint is the trusted source either way. Recurrence of the tick-514/516 lesson: never report an arm change without the per-PR detail read quoted.
+- **Tick 517 sent its #15356 nudge but never stamped `nudgedAt`** — recurrence of the tick-430/431 rule ("a tick that sends a nudge MUST stamp nudgedAt the same tick"). Harmless here only because csyonghe's 17:32:58Z follow-up was new material the gate would flag anyway; had nothing changed, the gate would have re-flagged the chain every hour on the unstamped nudge. Stamp it in the same tick as the send, every time.
+- The nudge itself worked in seconds: reviewer replied "round 3 starting now" 15 s after the 19:02Z nudge landed (moved.py caught it).

@@ -117,4 +117,6 @@ inbound from the fixer group beat thread_id AND pin). 69bclj's sentinel-collisio
 down, nothing posted; routing ruling sent on 69bclj's edge: w4o1cq (mine) keeps the chain. v38232
 corrected its dashboard rollup 14:10Z. No residue: w4o1cq never saw the duplicates.
 
+**2026-12-20 (CI webhook 44781774030 disposition — not actionable, Main-verified):** the stale (~1-month-old) `ci_failed` webhook for PR #14665's head `3166d2fa` was classified by the fixer as the by-design `falcor-approval-gate` (human-approval gate, ci.yml:395) — NOT a code/infra failure; no rerun. Main re-verified live: head `3166d2fa` check-runs show 0 failures — every real build/test job success, falcor jobs skipped, `check-ci` success. Chain state unchanged: maintainer re-approval + optional Falcor environment approval are the outstanding human actions.
+
 **2026-12-16 (approver retirement):** the PR-approver groups are retired for good; the approver-pause queue moved to `data/archive/approver-pause-queue.md` and nothing is re-dispatched from it. Ready human-PR review routing follows the `slang-github-webhook` skill's "Reviewable PR events" section. Entries above that say "queued for unpause" record what happened then, not an owed next step.

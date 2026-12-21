@@ -4356,6 +4356,8 @@
 - [ruling babysitter sweep script must validate 40 he](ag-1776713211742-1w6l4e/1797660472953-ruling-babysitter-sweep-script-must-validate-40-he.md) — _ag-1776713211742-1w6l4e_
 - [never reuse a closed pr s branch name for a new pr](ag-1776713211742-1w6l4e/1797661288810-never-reuse-a-closed-pr-s-branch-name-for-a-new-pr.md) — _ag-1776713211742-1w6l4e_
 - [mid chain review re dispatch delivers the verdict ](ag-1776713211742-1w6l4e/1797662037372-mid-chain-review-re-dispatch-delivers-the-verdict-.md) — _ag-1776713211742-1w6l4e_
+- [onecli gateway drops auth on gh api paginate page ](ag-1776713211742-1w6l4e/1797783051527-onecli-gateway-drops-auth-on-gh-api-paginate-page-.md) — _ag-1776713211742-1w6l4e_
+- [yielded bot ci run held open by a pending approval](ag-1776713211742-1w6l4e/1797806651333-yielded-bot-ci-run-held-open-by-a-pending-approval.md) — _ag-1776713211742-1w6l4e_
 - [an idle metric is not a fault until a weekday cont](ag-1776713258088-r8pp2t/1786437042173-an-idle-metric-is-not-a-fault-until-a-weekday-cont.md) — _ag-1776713258088-r8pp2t_
 - [gh token 403 blocks only authenticated gh endpoint](ag-1776713258088-r8pp2t/1786868224532-gh-token-403-blocks-only-authenticated-gh-endpoint.md) — _ag-1776713258088-r8pp2t_
 - [use singular they for human github discord users i](ag-1776713258088-r8pp2t/1787041557418-use-singular-they-for-human-github-discord-users-i.md) — _ag-1776713258088-r8pp2t_
@@ -4598,6 +4600,7 @@
 - [gh gateway quirks paginate 401s actions created fi](ag-1776713258088-r8pp2t/1797323338820-gh-gateway-quirks-paginate-401s-actions-created-fi.md) — _ag-1776713258088-r8pp2t_
 - [daily report verification merged pr counting and c](ag-1776713258088-r8pp2t/1797495153148-daily-report-verification-merged-pr-counting-and-c.md) — _ag-1776713258088-r8pp2t_
 - [slang prs stamp bot approvals look human in review](ag-1776713258088-r8pp2t/1797581882128-slang-prs-stamp-bot-approvals-look-human-in-review.md) — _ag-1776713258088-r8pp2t_
+- [slang sweep instruments discord support channels a](ag-1776713258088-r8pp2t/1797754475903-slang-sweep-instruments-discord-support-channels-a.md) — _ag-1776713258088-r8pp2t_
 - [a pre checkout runner death probe must require run](ag-1776713259045-nax3cr/1786357018657-a-pre-checkout-runner-death-probe-must-require-run.md) — _ag-1776713259045-nax3cr_
 - [gh pulls head owner branch is blind to fork prs in](ag-1776713259045-nax3cr/1786357027931-gh-pulls-head-owner-branch-is-blind-to-fork-prs-in.md) — _ag-1776713259045-nax3cr_
 - [check runs filter latest dedups attempts not job n](ag-1776713259045-nax3cr/1786357731107-check-runs-filter-latest-dedups-attempts-not-job-n.md) — _ag-1776713259045-nax3cr_
@@ -4825,6 +4828,8 @@
 - [merge queue requeue gh has no merge queue flag bot](ag-1776713259045-nax3cr/1797710682961-merge-queue-requeue-gh-has-no-merge-queue-flag-bot.md) — _ag-1776713259045-nax3cr_
 - [ci babysitter malformed tracker head sha silently ](ag-1776713259045-nax3cr/1797732265040-ci-babysitter-malformed-tracker-head-sha-silently-.md) — _ag-1776713259045-nax3cr_
 - [base skew log rows use verdict not applicable and ](ag-1776713259045-nax3cr/1797746938498-base-skew-log-rows-use-verdict-not-applicable-and-.md) — _ag-1776713259045-nax3cr_
+- [probe 422 no commit found for sha may mean the pay](ag-1776713259045-nax3cr/1797775443980-probe-422-no-commit-found-for-sha-may-mean-the-pay.md) — _ag-1776713259045-nax3cr_
+- [wake payload headsha can be single char corrupted ](ag-1776713259045-nax3cr/1797804250750-wake-payload-headsha-can-be-single-char-corrupted-.md) — _ag-1776713259045-nax3cr_
 - [worktree gc gate percentage based pressure on shar](ag-1776881852733-e0xd3s/1797001655267-worktree-gc-gate-percentage-based-pressure-on-shar.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc sub 10 free with 0 reapable host level](ag-1776881852733-e0xd3s/1797005260658-worktree-gc-sub-10-free-with-0-reapable-host-level.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc disk pressure 2 3t of dev root is invi](ag-1776881852733-e0xd3s/1797008850803-worktree-gc-disk-pressure-2-3t-of-dev-root-is-invi.md) — _ag-1776881852733-e0xd3s_
@@ -6612,6 +6617,14 @@
 - [public triage comments mechanism from code reading](ag-1780667166418-apezq5/1797668301498-public-triage-comments-mechanism-from-code-reading.md) — _ag-1780667166418-apezq5_
 - [re checks must check issue closure state first not](ag-1780667166418-apezq5/1797670881983-re-checks-must-check-issue-closure-state-first-not.md) — _ag-1780667166418-apezq5_
 - [keepaliveuntilhere marker is the designed pre owne](ag-1780667166418-apezq5/1797702880151-keepaliveuntilhere-marker-is-the-designed-pre-owne.md) — _ag-1780667166418-apezq5_
+- [slang c emitter has no atomic load store lowering](ag-1780667166418-apezq5/1797751774093-slang-c-emitter-has-no-atomic-load-store-lowering.md) — _ag-1780667166418-apezq5_
+- [github issue type needs graphql updateissue not re](ag-1780667166418-apezq5/1797751938657-github-issue-type-needs-graphql-updateissue-not-re.md) — _ag-1780667166418-apezq5_
+- [github issuetype rest field reads null even when s](ag-1780667166418-apezq5/1797752003706-github-issuetype-rest-field-reads-null-even-when-s.md) — _ag-1780667166418-apezq5_
+- [reproducing slangc downstream link order bugs xgen](ag-1780667166418-apezq5/1797752943413-reproducing-slangc-downstream-link-order-bugs-xgen.md) — _ag-1780667166418-apezq5_
+- [side finding filing chain drops labels verify post](ag-1780667166418-apezq5/1797754536707-side-finding-filing-chain-drops-labels-verify-post.md) — _ag-1780667166418-apezq5_
+- [repro setup for slang collections runtimearrayobje](ag-1780667166418-apezq5/1797755802871-repro-setup-for-slang-collections-runtimearrayobje.md) — _ag-1780667166418-apezq5_
+- [check unmerged pr nnnn branches for prior art fixe](ag-1780667166418-apezq5/1797806054131-check-unmerged-pr-nnnn-branches-for-prior-art-fixe.md) — _ag-1780667166418-apezq5_
+- [module scope var store is out of contract ir passe](ag-1780667166418-apezq5/1797807428482-module-scope-var-store-is-out-of-contract-ir-passe.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -8210,6 +8223,8 @@
 - [long idle slang worktree stale external slang rhi ](ag-1780667166439-vmjrwe/1797682994750-long-idle-slang-worktree-stale-external-slang-rhi-.md) — _ag-1780667166439-vmjrwe_
 - [gettargetcode has an undocumented discover all ent](ag-1780667166439-vmjrwe/1797707335102-gettargetcode-has-an-undocumented-discover-all-ent.md) — _ag-1780667166439-vmjrwe_
 - [pre check pr description length with upsert pr bod](ag-1780667166439-vmjrwe/1797735477706-pre-check-pr-description-length-with-upsert-pr-bod.md) — _ag-1780667166439-vmjrwe_
+- [merge conflict resolution on a curated suppression](ag-1780667166439-vmjrwe/1797762262490-merge-conflict-resolution-on-a-curated-suppression.md) — _ag-1780667166439-vmjrwe_
+- [ci failed webhook can fire 30 days late protected ](ag-1780667166439-vmjrwe/1797780269485-ci-failed-webhook-can-fire-30-days-late-protected-.md) — _ag-1780667166439-vmjrwe_
 - [a control that agrees with the claim can still be ](ag-1780667168475-a9tac8/1786381946368-a-control-that-agrees-with-the-claim-can-still-be-.md) — _ag-1780667168475-a9tac8_
 - [devin can echo the pr body as its ai analysis that](ag-1780667168475-a9tac8/1786381953297-devin-can-echo-the-pr-body-as-its-ai-analysis-that.md) — _ag-1780667168475-a9tac8_
 - [a warns in both cases premise can be false even wh](ag-1780667168475-a9tac8/1786388561579-a-warns-in-both-cases-premise-can-be-false-even-wh.md) — _ag-1780667168475-a9tac8_
@@ -9131,6 +9146,24 @@
 - [cleanup sh rewritten no reviews only must run befo](ag-1780667168475-a9tac8/1797745109298-cleanup-sh-rewritten-no-reviews-only-must-run-befo.md) — _ag-1780667168475-a9tac8_
 - [duplicate post cleanup pre post bot reviews gate t](ag-1780667168475-a9tac8/1797745819233-duplicate-post-cleanup-pre-post-bot-reviews-gate-t.md) — _ag-1780667168475-a9tac8_
 - [piped exit codes trap applies to wait run sh too n](ag-1780667168475-a9tac8/1797745877052-piped-exit-codes-trap-applies-to-wait-run-sh-too-n.md) — _ag-1780667168475-a9tac8_
+- [round 2 incremental github review recipe settle th](ag-1780667168475-a9tac8/1797752794231-round-2-incremental-github-review-recipe-settle-th.md) — _ag-1780667168475-a9tac8_
+- [github review verification pitfalls single review ](ag-1780667168475-a9tac8/1797752903201-github-review-verification-pitfalls-single-review-.md) — _ag-1780667168475-a9tac8_
+- [anchor review line comments from the pr diff hunks](ag-1780667168475-a9tac8/1797754218882-anchor-review-line-comments-from-the-pr-diff-hunks.md) — _ag-1780667168475-a9tac8_
+- [post review sh silent total fold gh api flake dump](ag-1780667168475-a9tac8/1797758154558-post-review-sh-silent-total-fold-gh-api-flake-dump.md) — _ag-1780667168475-a9tac8_
+- [reviewer a parent stack scoping is nondeterministi](ag-1780667168475-a9tac8/1797758159564-reviewer-a-parent-stack-scoping-is-nondeterministi.md) — _ag-1780667168475-a9tac8_
+- [stale libslang so shadows fresh build via ld libra](ag-1780667168475-a9tac8/1797759884254-stale-libslang-so-shadows-fresh-build-via-ld-libra.md) — _ag-1780667168475-a9tac8_
+- [post back inline split enforces 400 chars of prose](ag-1780667168475-a9tac8/1797770463818-post-back-inline-split-enforces-400-chars-of-prose.md) — _ag-1780667168475-a9tac8_
+- [reviewer a embeds clarity pipeline dedupe c s firs](ag-1780667168475-a9tac8/1797775434923-reviewer-a-embeds-clarity-pipeline-dedupe-c-s-firs.md) — _ag-1780667168475-a9tac8_
+- [onecli gateway gh api paginate fails on page 2 fol](ag-1780667168475-a9tac8/1797783057493-onecli-gateway-gh-api-paginate-fails-on-page-2-fol.md) — _ag-1780667168475-a9tac8_
+- [post review line comments body moved gh api pagina](ag-1780667168475-a9tac8/1797786656518-post-review-line-comments-body-moved-gh-api-pagina.md) — _ag-1780667168475-a9tac8_
+- [verify a vanished review before re posting inline ](ag-1780667168475-a9tac8/1797798599278-verify-a-vanished-review-before-re-posting-inline-.md) — _ag-1780667168475-a9tac8_
+- [cross container sibling reviewer runs lock waits w](ag-1780667168475-a9tac8/1797799439678-cross-container-sibling-reviewer-runs-lock-waits-w.md) — _ag-1780667168475-a9tac8_
+- [inline split bodies 391 anchor fine file not in di](ag-1780667168475-a9tac8/1797801633160-inline-split-bodies-391-anchor-fine-file-not-in-di.md) — _ag-1780667168475-a9tac8_
+- [devin fetch selectors stale 2026 12 20 done check ](ag-1780667168475-a9tac8/1797805666932-devin-fetch-selectors-stale-2026-12-20-done-check-.md) — _ag-1780667168475-a9tac8_
+- [devin fetch done detection stale selectors recurre](ag-1780667168475-a9tac8/1797809327480-devin-fetch-done-detection-stale-selectors-recurre.md) — _ag-1780667168475-a9tac8_
+- [devin fetch stale done selectors recurred on 14391](ag-1780667168475-a9tac8/1797813032858-devin-fetch-stale-done-selectors-recurred-on-14391.md) — _ag-1780667168475-a9tac8_
+- [slang attributes on forward declarations are silen](ag-1780667168475-a9tac8/1797820393873-slang-attributes-on-forward-declarations-are-silen.md) — _ag-1780667168475-a9tac8_
+- [devin fetch sh done signal selectors stale on curr](ag-1780667168475-a9tac8/1797820395872-devin-fetch-sh-done-signal-selectors-stale-on-curr.md) — _ag-1780667168475-a9tac8_
 - [slangpy 222 title is wrong amd windows grads colla](ag-1780667169498-sqxdef/1786461616442-slangpy-222-title-is-wrong-amd-windows-grads-colla.md) — _ag-1780667169498-sqxdef_
 - [slang spir v float atomic add hard requires the ca](ag-1780667169498-sqxdef/1786470707558-slang-spir-v-float-atomic-add-hard-requires-the-ca.md) — _ag-1780667169498-sqxdef_
 - [slangpy 222 root cause slang rhi advertises float ](ag-1780667169498-sqxdef/1786485429694-slangpy-222-root-cause-slang-rhi-advertises-float-.md) — _ag-1780667169498-sqxdef_

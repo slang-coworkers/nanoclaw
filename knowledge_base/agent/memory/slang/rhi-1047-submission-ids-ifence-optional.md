@@ -64,6 +64,29 @@ he wants it tracked. CANNOT-DETERMINE: Metal failed-CB signal behavior (no Mac) 
 handlers are the safer spec choice. Chain stays with the design owner; re-check
 `rhi1047-recheck-2f6d` stands 2027-01-01.
 
+**Contributor input 12-18 (cmt 7888045803):** albertrodriguezclo (CONTRIBUTOR, author of open PRs
+#1044/#1046) adds WebGPU spec inputs (per-submit futures must be drained or Dawn keeps tracking;
+`getCompletedSubmissionId` needs `WaitAny` timeout-0 or polling never ends; WASM path unchecked;
+device-loss → error-status resolution semantics needed for `waitForSubmission`; D3D12
+one-event-per-call from the start — his #1046 two-thread test showed a stolen wake-up; Metal
+finite-timeout wait needs the block to keep the semaphore alive; can M4-check failed-CB signal),
+volunteers to implement the WebGPU backend for step 2 + semantics-pinning tests (never-early,
+in-order, empty-submits, failed-submit, multi-thread waits, terminating poll) runnable on
+D3D12/Vulkan/Dawn/Metal, and asks the design owner whether #1044/#1046 should land as interim
+fixes (offers to cut the wait-any parts from #1046). Forwarded to slang-triager (msg 29) —
+triager's call on a brief bot reply; interim-PR sequencing stays with skallweitNV; no fixer
+handoff (human implementing himself).
+
+**Contributor round handled (triager, 12-20, reply cmt 7888084378 — verified posted):** all his
+claims verified against the actual #1044/#1046 diffs (per-submit future draining + bounded-pending
+test; device-loss advance+error; WaitAny timeout-0 exists in #1044's updateLocked though
+getCompletedSubmissionId is design-note only; #1046 stolen-wake-up test + per-call-event rewrite;
+Metal SemaphoreRef block-held retain). Bot reply added: per-call-event fix should sweep the
+query-readback paths sharing `m_globalWaitHandle`; his test list is missing the CUDA multi-stream
+never-early/in-order case (the confirmed point-3 hazard, no CUDA runner); WASM zero-timeout-poll
+caveat endorsed. Interim-PR question explicitly left to skallweitNV — not answered by the bot.
+His M4 check would close the Metal failed-CB CANNOT-DETERMINE item. Re-check stands 2027-01-01.
+
 **Routing notes.** A maintainer `@nv-slang-bot fix` or `bot-fix` label on this issue → forward
 to the triager session on canonical thread `gh-issue-shader-slang/slang-rhi-1047` (or the
 fixer session if one exists by then). The 4 fence PRs are human/maintainer PRs — mentions on

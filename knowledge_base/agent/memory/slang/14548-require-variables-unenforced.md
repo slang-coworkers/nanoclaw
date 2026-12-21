@@ -1,7 +1,7 @@
 ---
 type: chain
 title: "slang#14548 — [require] on variables is not enforced (declared caps never merged into the var's inferred set)"
-description: Bot-filed 11-17; 11-20 maintainer GO → PR #14663 (fix shipped at 9bec847) now the anchor for kaizhangNV's 5-rule capability proposal; PARKED on his per-rule confirmation since 11-20 17:57Z — one nudge sent 11-21, do NOT nudge again.
+description: Bot-filed 11-17; 11-20 maintainer GO → PR #14663 (fix shipped at 9bec847) now the anchor for kaizhangNV's 5-rule capability proposal; PARKED on his per-rule confirmation since 11-20 17:57Z — one nudge sent 11-21, do NOT nudge again; operator-escalated 12-20 after a month of silence (falcor gate timeout same day is cosmetic).
 tags: [slang, capabilities, semantic-check, require, variables, active-chain]
 ---
 
@@ -66,6 +66,17 @@ phantom critique-gate denials while artifacts actually post — verify the live 
 the state file, not last turn's approvals. (c) The critique gate structurally cannot
 all-approve while parked (its RE-CHECK requires a maintainer reply newer than 17:57:52Z);
 "attempt 3 = admin page" is EXPECTED and BENIGN for a chain parked on human input.
+
+**12-20 — one month parked; operator escalation sent.** kaizhangNV silent since 11-20
+17:57Z (one protocol nudge 11-21, none since). Today's red X at head 9bec847 is only
+`falcor-build-approval-gate` timing out after ~30 days pending maintainer approval of the
+Falcor run; all build/test/GPU/RHI/sanitizer jobs green, `check-ci` green. **No rerun** — it
+re-arms a 30-day approval wait and the gate is skipped in the merge queue anyway. A second
+red check-suite the same day (121165111947) is the fixer's own month-old yielded bot
+force-run (workflow_dispatch 44764355528) concluding — `wait-for-human-priority` failed by
+design and all 45 real build/test jobs were skipped; no code signal, no action. Escalated
+to the operator 12-20 per this record's park protocol; the only remaining lever is a human
+ping to kaizhangNV — nothing bot-side moves until his rule confirmation lands.
 
 **Resumes on:** kaizhangNV's rule confirmation, or PR #14663 review/merge events via the
 pr-mapping (fixer 69bclj owns them).
