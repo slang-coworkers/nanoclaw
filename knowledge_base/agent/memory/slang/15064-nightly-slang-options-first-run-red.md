@@ -53,6 +53,19 @@ tags: [slang, ci, nightly, slangc-options, skip-list, scalar-int64, tot-scan, fi
   retry-reproduced) is independent of workflow completeness and remains held with the
   operator (repro + possible split-off issue). Re-file/flag if the reworked nightly
   workflow still shows it or it surfaces elsewhere.
+- **2026-12-21 lead un-orphaned → triage dispatched:** the 12-21 00:00Z TOT scan reports
+  `Weekly Slang Options` is GONE (0 runs; first-red run 48727871310 404s; #15241 merged
+  12-17 skipped the job) — no CI observes the scalar-int64 lead anymore. Main dispatched
+  slang-triager on the `gh-issue-shader-slang/slang-15064` thread: reproduce
+  `tests/hlsl-intrinsic/scalar-int64.slang (cpu)` with forced -O2/-O3 on current master;
+  if reproduced → file the split-off issue per policy (reproduced+deduped, no mentions;
+  fixer GO still held with operator); if clean → close the lead as likely-fixed-incidentally.
+  Also: the workflow's removal moots this record's ledger note ("reds classify under
+  #15064 until skip lists land") — no more reds will come from it.
+- **2026-12-21 RESOLVED:** triager reproduced the lead on master `c653184d2` (exact original
+  signature) and filed the split-off as **#15366** — see
+  [15366-scalar-int64-o2-cpu-hash-mismatch.md](15366-scalar-int64-o2-cpu-hash-mismatch.md).
+  Lead CLOSED on this record; #15366 owns it from here.
 
 # Citations
 - https://github.com/shader-slang/slang/issues/15064

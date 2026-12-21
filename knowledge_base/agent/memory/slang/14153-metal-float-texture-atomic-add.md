@@ -121,3 +121,28 @@ replied to CodeRabbit 11-04 23:02Z), review requested from jhelferty-nv with no 
 also need jkwak-work's say, because the maintainer owns the issue.
 
 **Open / resume on:** the operator's optional #14170-note answer (dashboard msg 95); #14170 review/merge by jhelferty-nv; `r6-release-14153-5235` ran 11-06 10:09Z (no action). Resume only on a #14170 close/merge webhook; a closed-unmerged #14170 goes to the operator and needs jkwak-work, who owns #14153. Triager, fixer and reviewer are all closed.
+
+**12-21 00:41Z — #14170 synchronize → human-PR review dispatched (NOT a #14153-chain resume).** The author pushed to #14170; the host sent `pr_ready_for_review` (reviews resumed 12-19). No session owned the PR (the sessions-list hit was my webhook bubble), so I dispatched slang-reviewer round 1 on `gh-issue-shader-slang/slang-14170` (msg 11, MODE=github-review, `<github-post-authorized />`), passing the deferral context + the comparison notes (kept `case metal:` on InterlockedAddF32 → E55204; texture float InterlockedMax double-report). The #14153 deferral state is unchanged: bot branch stays local, resume on close/merge.
+
+**12-21 01:16Z — #14170 round-1 review POSTED (Main-verified via GraphQL; review 6433727021,
+COMMENTED, head `36179521e`).** Verdict: 🔴 **0 bugs, 3 gaps + 7 clarity** (A: 0/3/0 + 4 clarity;
+B skipped — Devin 15-min timeout; C: 5 kept). **The earlier double-report concern is resolved at this
+head:** min/max are excluded from the texture check and the emitter-side diagnosis is removed, so each
+operation is diagnosed exactly once; the IR decision table checks out and the fix sits at the right
+layer. The 3 gaps:
+1. `RWBuffer<float>` (MSL `texture_buffer`) fetch-and-modify atomics are newly diagnosed but untested,
+   and the new test file's lanes all pass on unmodified master — the min/max lanes match only the
+   error code, not the deliberate reason split.
+2. Half/double texture atomics now report "on a texture" instead of "on a type other than 32-bit
+   float" — a user-visible message change the description doesn't mention; confirm intent.
+3. The rewritten doc comment overclaims in two places, and the two new comments contradict each other
+   on `ulong` texture atomics; pre-existing aside: `float-atomics.slang:1` still names
+   `gather-texture2darray.slang`.
+Minor process note: the description doesn't use the repo's five-part format. No maintainer review on
+file yet. **#14153 deferral unchanged** — the bot branch stays local; resume only on #14170
+close/merge.
+
+**01:17Z — supervisor nudge resolved (reviewer [Report]).** The nudge's snapshot (last activity
+2026-12-20 11:22Z) predates the posted review by ~15 minutes; round-1 review 6433727021 is the
+substantive answer to albertrodriguezclo's 12-09 comments. Next action sits with the
+author/maintainers; **round 2 fires on the next synchronize event**. Not blocked.
