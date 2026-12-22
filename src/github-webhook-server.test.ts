@@ -10,7 +10,6 @@ vi.mock('./config.js', () => ({
   INSTANCE_SLUG: 'prod',
   ROUTE_ISSUES_TO: 'lego',
   INTERNAL_REGISTER_SECRET: 'trust-secret',
-  ISSUE_BOT_OK_LABEL: 'bot-ok',
   ISSUE_FIX_REQUEST_LABEL: 'bot-fix',
   BOT_HOLD_LABEL: 'no-bot',
   REVIEW_REPOS: ['org/repo'],
@@ -569,19 +568,14 @@ describe('webhook handler: 👀 ack + own-bot gate', () => {
     expect(holdMock.mock.calls[0][0]).toMatchObject({ number: 42, held: false });
   });
 
-  it('lifts the hold when bot-ok is added, and still hands the issue to the bot', async () => {
+  it('ignores other labels, bot-ok included: only removing no-bot lifts the hold', async () => {
     const holdMock = vi.mocked(setBotHold).mockReset();
-    const openedMock = vi.mocked(deliverGitHubIssueOpened).mockReset().mockResolvedValue('forwarded');
-    await postComment('issues', labelEvent('labeled', 'bot-ok'));
-    expect(holdMock.mock.calls[0][0]).toMatchObject({ number: 42, held: false });
-    expect(openedMock).toHaveBeenCalledOnce();
-  });
-
-  it('ignores other labels and the removal of bot-ok', async () => {
-    const holdMock = vi.mocked(setBotHold).mockReset();
+    const openedMock = vi.mocked(deliverGitHubIssueOpened).mockReset();
     await postComment('issues', labelEvent('labeled', 'bug'));
-    await postComment('issues', labelEvent('unlabeled', 'bot-ok'));
+    const json = await postComment('issues', labelEvent('labeled', 'bot-ok'));
+    expect(json).toMatchObject({ skipped: true, reason: 'issues action not opened' });
     expect(holdMock).not.toHaveBeenCalled();
+    expect(openedMock).not.toHaveBeenCalled();
   });
 
   describe('on a held item', () => {
