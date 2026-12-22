@@ -34,7 +34,6 @@ import {
   INSTANCE_FORWARD_TARGETS,
   INSTANCE_SLUG,
   INTERNAL_REGISTER_SECRET,
-  ISSUE_BOT_OK_LABEL,
   ISSUE_NEWCOMER_LABELS,
   ROUTE_ISSUES_TO,
   ROUTE_READY_PRS_TO,
@@ -163,8 +162,6 @@ export interface GitHubIssueOpenedEvent {
   eventType?: string;
   /** GitHub delivery id (idempotency tag). */
   deliveryId?: string;
-  /** True when this delivery is an `issues.labeled` event that added the bot-ok label, handing a newcomer-labeled issue to the bot. */
-  botOkLabeled?: boolean;
   /**
    * The privilege of the account that triggered the event (src/modules/session-privilege):
    * `closed` for an approved person, `open` for any other person. Absent for an
@@ -664,13 +661,12 @@ export async function deliverGitHubMention(event: GitHubMentionEvent): Promise<D
  * leaves room for people).
  *
  * - `skip`: the issue carries a newcomer label (GoodFirstBug, HelpWanted, no-bot
- *   by default). People own it; the bot does not see it.
- * - `now`: everything else, and any issue a maintainer labels bot-ok, which
- *   hands a newcomer-labeled issue to the bot after all.
+ *   by default). People own it; the bot does not see it until a maintainer adds
+ *   the fix label (deliverGitHubFixRequested).
+ * - `now`: everything else.
  */
 export function classifyIssueForBot(event: GitHubIssueOpenedEvent): 'skip' | 'now' {
   const labels = (event.labels ?? []).map((l) => l.toLowerCase());
-  if (event.botOkLabeled || labels.includes(ISSUE_BOT_OK_LABEL)) return 'now';
   if (labels.some((l) => (ISSUE_NEWCOMER_LABELS ?? []).includes(l))) return 'skip';
   return 'now';
 }

@@ -18,7 +18,6 @@ vi.mock('./config.js', () => ({
   INTERNAL_REGISTER_SECRET: 'trust-secret',
   REVIEW_QUIET_GATE: false,
   CENTRAL_DB_PATH: ':memory:',
-  ISSUE_BOT_OK_LABEL: 'bot-ok',
 }));
 
 vi.mock('./webhook-github.js', () => ({

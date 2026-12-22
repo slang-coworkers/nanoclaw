@@ -11,6 +11,8 @@ a fixture payload served by SUPERVISE_GATE_PULL_CMD, and pins one behaviour:
   * the pull overruns its time box or fails -> killed, recorded as degraded,
     still valid JSON and exit 0; the streak wakes the agent once
   * a chain the incremental pull marked cache_cold never wakes the agent
+  * a new nudge flag asks the decision model in the background (nudge_decision.py)
+    and leaves the gate's decision as it is
 
 Run: python3 test_supervise_gate.py
 """
@@ -19,6 +21,7 @@ import datetime as dt
 import fcntl
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,6 +30,8 @@ import unittest
 from pathlib import Path
 
 GATE = Path(__file__).resolve().parent / "supervise-gate.py"
+sys.path.insert(0, str(GATE.parent))
+from test_nudge_decision import Fakes
 
 QUIET = "gh-issue-acme/widget-100"     # triage-only, bot spoke last: awaiting_human
 STALLED = "gh-issue-acme/widget-200"   # fixer-owned, no PR, silent 2 h: awaiting_us -> nudge
@@ -304,6 +309,32 @@ class DegradedPull(GateHarness):
             out = self.gate()
         self.assertFalse(out["wakeAgent"])
         self.assertIn("lock", out["data"]["skipped"])
+
+
+@unittest.skipUnless(shutil.which("jq"), "decide.sh needs jq")
+class NudgeDecision(GateHarness):
+    def setUp(self):
+        super().setUp()
+        self.fakes = Fakes()
+        self.addCleanup(self.fakes.cleanup)
+
+    def test_a_new_nudge_flag_asks_whose_move_it_is_and_the_gate_decides_the_same(self):
+        self.serve(payload("quiet", "stalled"))
+        out = self.gate(**self.fakes.env)
+        self.assertEqual((out["wakeAgent"], out["data"]["reasons"], out["data"]["nudge"]), (True, ["nudge"], [STALLED]))
+        rows = self.fakes.logged()
+        self.assertEqual([(r["workflow"], r["current"], r["ref"]) for r in rows], [("supervise-nudge", "nudge", STALLED)])
+        sent = json.loads(self.fakes.sent.read_text())
+        self.assertEqual((sent["state"]["chain"], sent["state"]["session_role"]), (STALLED, "slang-fixer"))
+        # The flag was shown, so the next run neither wakes nor asks again.
+        self.assertFalse(self.gate(**self.fakes.env)["wakeAgent"])
+        time.sleep(0.5)
+        self.assertEqual(len(self.fakes.logged()), 1)
+
+    def test_dry_run_asks_nothing(self):
+        self.serve(payload("stalled"))
+        self.assertTrue(self.gate("--dry-run", **self.fakes.env)["wakeAgent"])
+        self.assertEqual(self.fakes.logged(wait_s=1), [])
 
 
 if __name__ == "__main__":
