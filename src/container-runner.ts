@@ -82,7 +82,7 @@ import { derivedImageTag, requestDerivedImageRebuild, shouldRebuildDerivedImage 
 import { getSessionDriver, isSessionEventsDriver } from './drivers/index.js';
 import type { SupervisedHandle, SupervisedSnapshot } from './drivers/session-events.js';
 import { GROUP_FOLDER_LABEL, labelValueLegal, specInvalid } from './drivers/types.js';
-import type { ContainerSpec, MountSpec, SessionFailure, SessionSpec } from './drivers/types.js';
+import type { ContainerSpec, MountSpec, SessionExecSpec, SessionFailure, SessionSpec } from './drivers/types.js';
 import {
   gatewayRuntimeIdentity,
   getGatewayProvider,
@@ -1032,6 +1032,11 @@ export function containerSessionTail(sessionId: string): string {
 
 export function isContainerRunning(sessionId: string): boolean {
   return activeContainers.has(sessionId);
+}
+
+/** The argv that runs `command` in the session's live container, or null when none is running. */
+export function sessionExecSpec(sessionId: string, command: string[]): SessionExecSpec | null {
+  return activeContainers.get(sessionId)?.handle.execSpec(command) ?? null;
 }
 
 /**
