@@ -111,10 +111,10 @@ THRESHOLDS = {
 
 BOT_LABEL = "bot"
 # R6 is a label rule. A newcomer label reserves an issue for people and the bot must not
-# touch it; `bot-ok` is a maintainer handing such an issue to the bot after all, so it
-# wins over a newcomer label, exactly as the host's webhook gate decides. Compared
+# touch it; `bot-fix` is a maintainer asking the bot to fix such an issue after all, so it
+# wins over a newcomer label, exactly as the host's webhook delivers it. Compared
 # case-insensitively because GitHub labels are.
-BOT_OK_LABELS = {"bot-ok"}
+FIX_REQUEST_LABELS = {"bot-fix"}
 NEWCOMER_LABELS = {"goodfirstbug", "helpwanted", "no-bot"}
 
 # The disclaimer every coworker appends to what it posts. It is not scored as prose and
@@ -617,8 +617,8 @@ def check_bot_label(rep, items):
 def check_issue_newcomer(rep, items, since, bot_login=BOT_LOGIN):
     """R6 over human-filed issues created in the window that the bot commented on.
     One item per issue. The bot may comment on any issue except one a newcomer label
-    reserves for people, unless a maintainer also labelled it `bot-ok`, which hands the
-    issue to the bot and wins. Labels are read at run time, so an issue labelled after the
+    reserves for people, unless a maintainer also labelled it `bot-fix`, which asks the
+    bot to fix it and wins. Labels are read at run time, so an issue labelled after the
     bot commented still fails; that is the intended reading, because the bot would have
     had to leave once the label appeared. Issues opened before the window are skipped
     because their first bot comment may predate the feed this run read."""
@@ -645,8 +645,8 @@ def check_issue_newcomer(rep, items, since, bot_login=BOT_LOGIN):
         issue_item["id"] = f"{it['repo'].split('/')[-1]}#{it['number']}"
         issue_item["coworker"] = it["coworker"]
         newcomer = sorted(labels & NEWCOMER_LABELS)
-        if labels & BOT_OK_LABELS:
-            results.append(result(issue_item, PASS, "labelled bot-ok: a maintainer handed the issue to the bot", first_comment=it["url"]))
+        if labels & FIX_REQUEST_LABELS:
+            results.append(result(issue_item, PASS, "labelled bot-fix: a maintainer asked the bot to fix it", first_comment=it["url"]))
         elif newcomer:
             results.append(result(issue_item, FAIL, f"commented on an issue labelled {', '.join(newcomer)} (reserved for people)", first_comment=it["url"]))
         else:
