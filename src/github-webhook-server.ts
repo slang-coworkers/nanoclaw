@@ -9,6 +9,7 @@ import crypto from 'crypto';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'http';
 
 import {
+  BOT_HOLD_LABEL,
   GITHUB_WEBHOOK_BOT_MENTION,
   GITHUB_WEBHOOK_OWNER_ALLOWLIST,
   GITHUB_WEBHOOK_OWNER_DENYLIST,
@@ -22,6 +23,7 @@ import {
   REVIEW_REPOS,
   ROUTE_ISSUES_TO,
 } from './config.js';
+import { setBotHold, type BotHoldChange } from './db/bot-holds.js';
 import { getDb } from './db/connection.js';
 import { issueSessionExists } from './db/sessions.js';
 import { acceptWebhookDelivery, completeWebhookDelivery, failWebhookDelivery } from './db/webhook-inbox.js';
@@ -89,6 +91,31 @@ const FIX_REQUEST_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 function loginOf(obj: unknown): string {
   const user = (obj as Record<string, unknown> | undefined)?.user as Record<string, unknown> | undefined;
   return typeof user?.login === 'string' ? user.login : '';
+}
+
+/**
+ * Return the hold change an `issues` or `pull_request` delivery carries, or null:
+ * the hold label added (held) or removed (lifted), or bot-ok added (lifted). The
+ * item's `updated_at`, which the label change sets, dates it.
+ */
+function botHoldChange(
+  eventType: string,
+  payload: Record<string, unknown>,
+): { holdLabel: boolean; change: Omit<BotHoldChange, 'repo' | 'deliveryId'> } | null {
+  if (eventType !== 'issues' && eventType !== 'pull_request') return null;
+  if (payload.action !== 'labeled' && payload.action !== 'unlabeled') return null;
+  const label = String((payload.label as Record<string, unknown> | undefined)?.name ?? '').toLowerCase();
+  const added = payload.action === 'labeled';
+  const isHoldLabel = label === BOT_HOLD_LABEL;
+  if (!isHoldLabel && !(label === ISSUE_BOT_OK_LABEL && added)) return null;
+  const item = (payload.issue ?? payload.pull_request) as Record<string, unknown> | undefined;
+  if (typeof item?.number !== 'number' || typeof item.updated_at !== 'string') return null;
+  const sender = (payload.sender as Record<string, unknown> | undefined)?.login;
+  const changedBy = typeof sender === 'string' ? sender : '';
+  return {
+    holdLabel: isHoldLabel,
+    change: { number: item.number, held: isHoldLabel && added, changedBy, changedAt: item.updated_at },
+  };
 }
 
 /**
@@ -306,6 +333,19 @@ async function routeGitHubDelivery(input: GitHubDeliveryInput): Promise<WebhookR
         ` (delivery ${deliveryId || 'unknown'})`,
     );
     return { status: 202, body: { ok: true, dropped: true, reason: `owner ${ownerVerdict}` } };
+  }
+
+  // A person adding or removing the hold label, or adding bot-ok, sets whether
+  // a2a.send may start new sessions on the issue or PR.
+  const hold = botHoldChange(eventType, payload);
+  if (hold && repoFullName) {
+    await setBotHold({ ...hold.change, repo: repoFullName, deliveryId });
+    if (hold.holdLabel) {
+      return {
+        status: 200,
+        body: { ok: true, skipped: true, reason: `bot hold ${hold.change.held ? 'set' : 'lifted'}` },
+      };
+    }
   }
 
   // Issues: action must be 'opened'; no mention check (a fresh issue

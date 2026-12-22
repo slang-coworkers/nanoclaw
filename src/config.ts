@@ -31,6 +31,7 @@ const envConfig = readEnvFile([
   'ROUTE_ISSUES_TO',
   'ISSUE_NEWCOMER_LABELS',
   'ISSUE_BOT_OK_LABEL',
+  'BOT_HOLD_LABEL',
   'ISSUE_FIX_REQUEST_LABEL',
   'ISSUE_FIX_REQUEST_REPOS',
   'ROUTE_READY_PRS_TO',
@@ -412,6 +413,11 @@ export const ISSUE_NEWCOMER_LABELS = (
 export const ISSUE_BOT_OK_LABEL = (process.env.ISSUE_BOT_OK_LABEL || envConfig.ISSUE_BOT_OK_LABEL || 'bot-ok')
   .trim()
   .toLowerCase();
+
+// A person stops the bot on an issue or pull request with this label. While it
+// is on, a2a.send starts no new coworker session on the item; removing it, or
+// adding ISSUE_BOT_OK_LABEL, lifts the hold (src/modules/agent-to-agent/bot-hold-gate.ts).
+export const BOT_HOLD_LABEL = (process.env.BOT_HOLD_LABEL || envConfig.BOT_HOLD_LABEL || 'no-bot').trim().toLowerCase();
 
 // A fixer coworker opens a PR for an issue only when a maintainer asks for one:
 // the maintainer adds ISSUE_FIX_REQUEST_LABEL or comments `<bot mention> fix`
