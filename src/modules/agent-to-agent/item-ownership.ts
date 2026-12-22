@@ -68,16 +68,52 @@ function likePrefix(prefix: string): string {
 }
 
 /**
+ * Return the active sessions that work on `item`, oldest first: those whose
+ * thread parses to the item (canonical thread or any sub-thread, issue or PR
+ * kind), plus the session pr_session_mappings names for the item. With
+ * `agentGroupId`, only that group's sessions count. Closed sessions never count.
+ */
+export async function findItemSessions(item: GhWorkItem, agentGroupId?: string): Promise<Session[]> {
+  const db = getDb();
+  const sessions = new Map<string, Session>();
+  for (const kind of ['issue', 'pr'] as const) {
+    const rows = await db.all<Session>(
+      `SELECT * FROM sessions WHERE status = 'active' AND thread_id LIKE ? ESCAPE '\\'`,
+      likePrefix(`gh-${kind}-${item.owner}/${item.repo}-${item.number}`),
+    );
+    for (const s of rows) {
+      if (agentGroupId && s.agent_group_id !== agentGroupId) continue;
+      if (parseGhWorkItem(s.thread_id)?.key === item.key) sessions.set(s.id, s);
+    }
+  }
+
+  // A PR's owner is whoever pr_session_mappings names (first-claim-wins), even
+  // when that session's own thread is a different item (a fixer on the issue
+  // thread owns the PR it opened).
+  try {
+    const mapped = await db.get<{ session_id: string }>(
+      'SELECT session_id FROM pr_session_mappings WHERE repo = ? AND pr_number = ?',
+      `${item.owner}/${item.repo}`,
+      item.number,
+    );
+    const s = mapped && !sessions.has(mapped.session_id) ? await getSession(mapped.session_id) : undefined;
+    if (s && s.status === 'active' && (!agentGroupId || s.agent_group_id === agentGroupId)) sessions.set(s.id, s);
+  } catch {
+    /* pr_session_mappings absent (module not installed / pre-migration) — sessions alone decide */
+  }
+
+  return [...sessions.values()].sort((a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
+}
+
+/**
  * Would delivering into `targetAgentGroupId` on `threadId` create a second live
  * session for a GitHub item the group already owns?
  *
  * - Not a GitHub thread → null (exempt).
  * - An active session of the group already sits on EXACTLY this thread → null:
  *   resolveSession's canonical collapse reuses it, nothing is created.
- * - Otherwise the owners are the group's active sessions whose thread parses to
- *   the same item (canonical thread or any sub-thread, issue or PR kind), plus
- *   the session pr_session_mappings names for the item when it belongs to this
- *   group. Closed sessions never count. No owners → null.
+ * - Otherwise the owners are the group's sessions that work on the item
+ *   (findItemSessions). No owners → null.
  */
 export async function findItemOwnerConflict(
   targetAgentGroupId: string,
@@ -89,44 +125,6 @@ export async function findItemOwnerConflict(
 
   if (await findSessionByAgentThread(targetAgentGroupId, requestedThread)) return null;
 
-  const db = getDb();
-  const owners = new Map<string, Session>();
-  for (const kind of ['issue', 'pr'] as const) {
-    const rows = await db.all<Session>(
-      `SELECT * FROM sessions
-         WHERE agent_group_id = ? AND status = 'active' AND thread_id LIKE ? ESCAPE '\\'
-         ORDER BY created_at ASC, id ASC`,
-      targetAgentGroupId,
-      likePrefix(`gh-${kind}-${item.owner}/${item.repo}-${item.number}`),
-    );
-    for (const s of rows) {
-      const parsed = parseGhWorkItem(s.thread_id);
-      if (parsed && parsed.key === item.key && s.thread_id !== requestedThread) owners.set(s.id, s);
-    }
-  }
-
-  // A PR's owner is whoever pr_session_mappings names (first-claim-wins), even
-  // when that session's own thread is a different item (a fixer on the issue
-  // thread owns the PR it opened).
-  try {
-    const mapped = await db.get<{ session_id: string; agent_group_id: string }>(
-      'SELECT session_id, agent_group_id FROM pr_session_mappings WHERE repo = ? AND pr_number = ?',
-      `${item.owner}/${item.repo}`,
-      item.number,
-    );
-    if (mapped && mapped.agent_group_id === targetAgentGroupId && !owners.has(mapped.session_id)) {
-      const s = await getSession(mapped.session_id);
-      if (s && s.status === 'active' && s.agent_group_id === targetAgentGroupId && s.thread_id !== requestedThread) {
-        owners.set(s.id, s);
-      }
-    }
-  } catch {
-    /* pr_session_mappings absent (module not installed / pre-migration) — sessions alone decide */
-  }
-
-  if (owners.size === 0) return null;
-  const sorted = [...owners.values()].sort(
-    (a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id),
-  );
-  return { item, requestedThread, owners: sorted };
+  const owners = (await findItemSessions(item, targetAgentGroupId)).filter((s) => s.thread_id !== requestedThread);
+  return owners.length ? { item, requestedThread, owners } : null;
 }
