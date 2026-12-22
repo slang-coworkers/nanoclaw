@@ -18,7 +18,6 @@ import {
   INSTANCE_FORWARD_TARGETS,
   INSTANCE_SLUG,
   INTERNAL_REGISTER_SECRET,
-  ISSUE_BOT_OK_LABEL,
   ISSUE_FIX_REQUEST_LABEL,
   REVIEW_REPOS,
   ROUTE_ISSUES_TO,
@@ -95,27 +94,22 @@ function loginOf(obj: unknown): string {
 
 /**
  * Return the hold change an `issues` or `pull_request` delivery carries, or null:
- * the hold label added (held) or removed (lifted), or bot-ok added (lifted). The
+ * the hold label added (held) or removed (lifted). The
  * item's `updated_at`, which the label change sets, dates it.
  */
 function botHoldChange(
   eventType: string,
   payload: Record<string, unknown>,
-): { holdLabel: boolean; change: Omit<BotHoldChange, 'repo' | 'deliveryId'> } | null {
+): Omit<BotHoldChange, 'repo' | 'deliveryId'> | null {
   if (eventType !== 'issues' && eventType !== 'pull_request') return null;
   if (payload.action !== 'labeled' && payload.action !== 'unlabeled') return null;
   const label = String((payload.label as Record<string, unknown> | undefined)?.name ?? '').toLowerCase();
-  const added = payload.action === 'labeled';
-  const isHoldLabel = label === BOT_HOLD_LABEL;
-  if (!isHoldLabel && !(label === ISSUE_BOT_OK_LABEL && added)) return null;
+  if (label !== BOT_HOLD_LABEL) return null;
   const item = (payload.issue ?? payload.pull_request) as Record<string, unknown> | undefined;
   if (typeof item?.number !== 'number' || typeof item.updated_at !== 'string') return null;
   const sender = (payload.sender as Record<string, unknown> | undefined)?.login;
   const changedBy = typeof sender === 'string' ? sender : '';
-  return {
-    holdLabel: isHoldLabel,
-    change: { number: item.number, held: isHoldLabel && added, changedBy, changedAt: item.updated_at },
-  };
+  return { number: item.number, held: payload.action === 'labeled', changedBy, changedAt: item.updated_at };
 }
 
 /**
@@ -347,24 +341,18 @@ async function routeGitHubDelivery(input: GitHubDeliveryInput): Promise<WebhookR
     return { status: 202, body: { ok: true, dropped: true, reason: `owner ${ownerVerdict}` } };
   }
 
-  // A person adding or removing the hold label, or adding bot-ok, sets whether
-  // the bot may work on the issue or PR. Setting the hold stops the sessions
-  // that work on it.
+  // A person adding or removing the hold label sets whether the bot may work on
+  // the issue or PR. Setting the hold stops the sessions that work on it.
   const hold = botHoldChange(eventType, payload);
   if (hold && repoFullName) {
-    await setBotHold({ ...hold.change, repo: repoFullName, deliveryId });
-    if (hold.change.held && (await getActiveBotHold(repoFullName, hold.change.number))) {
+    await setBotHold({ ...hold, repo: repoFullName, deliveryId });
+    if (hold.held && (await getActiveBotHold(repoFullName, hold.number))) {
       // Loaded here, not at the top: it pulls in the container runner, which the
       // webhook server needs only when a hold is set.
       const { stopHeldItemSessions } = await import('./modules/agent-to-agent/bot-hold-gate.js');
-      await stopHeldItemSessions(repoFullName.toLowerCase(), hold.change.number);
+      await stopHeldItemSessions(repoFullName.toLowerCase(), hold.number);
     }
-    if (hold.holdLabel) {
-      return {
-        status: 200,
-        body: { ok: true, skipped: true, reason: `bot hold ${hold.change.held ? 'set' : 'lifted'}` },
-      };
-    }
+    return { status: 200, body: { ok: true, skipped: true, reason: `bot hold ${hold.held ? 'set' : 'lifted'}` } };
   }
 
   // Nothing else about a held item reaches the bot: comments, reviews, CI
@@ -377,13 +365,10 @@ async function routeGitHubDelivery(input: GitHubDeliveryInput): Promise<WebhookR
   // Issues: action must be 'opened'; no mention check (a fresh issue
   // can't tag the bot — the bot is the audience here, not the actor).
   if (eventType === 'issues') {
-    // `labeled` is accepted only for the bot-ok label: a maintainer handing a
-    // newcomer-labeled issue to the bot (contributor standard R6).
     const labeledName =
       payload.action === 'labeled' && typeof (payload.label as Record<string, unknown> | undefined)?.name === 'string'
         ? String((payload.label as Record<string, unknown>).name).toLowerCase()
         : '';
-    const botOkLabeled = payload.action === 'labeled' && labeledName === ISSUE_BOT_OK_LABEL;
     // The fix label is a maintainer's request that a fixer open a PR for the
     // issue (src/modules/agent-to-agent/fix-request-gate.ts). Adding a label
     // needs triage access to the repo, so the label itself shows who may ask;
@@ -414,7 +399,7 @@ async function routeGitHubDelivery(input: GitHubDeliveryInput): Promise<WebhookR
       });
       return { status: 200, body: { ok: true, outcome } };
     }
-    if (payload.action !== 'opened' && !botOkLabeled) {
+    if (payload.action !== 'opened') {
       return { status: 200, body: { ok: true, skipped: true, reason: 'issues action not opened' } };
     }
     const issue = payload.issue as Record<string, unknown> | undefined;
@@ -445,7 +430,6 @@ async function routeGitHubDelivery(input: GitHubDeliveryInput): Promise<WebhookR
       rawBody,
       eventType: String(eventType),
       deliveryId: deliveryId,
-      botOkLabeled,
       privilege,
     });
     return { status: 200, body: { ok: true, outcome } };

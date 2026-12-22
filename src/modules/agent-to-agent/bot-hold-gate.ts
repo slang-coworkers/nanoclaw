@@ -7,8 +7,8 @@
  * stops every session that works on the item (stopHeldItemSessions), and it
  * drops every later delivery about the item. When the triager's last
  * `[Triage handoff]` to the fixer on `gh-issue-shader-slang/slang-13500` then
- * reaches a2a.send, the send is denied (findHeldItem). Removing the label, or
- * adding `bot-ok`, lifts the hold; work then starts again in new sessions.
+ * reaches a2a.send, the send is denied (findHeldItem). Removing the label lifts
+ * the hold; work then starts again in new sessions.
  *
  * An issue that is opened with the label never reaches the bot: the new-issue
  * label gate in webhook-github.ts drops it.
