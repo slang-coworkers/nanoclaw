@@ -31,7 +31,7 @@ Before `enforce`, move every group to open weights (`scripts/open-weights-plan.t
 | A delegation from one coworker to another                                  | The privilege of the sending session.                                                           |
 | A scheduled task, a system session                                         | `open`.                                                                                         |
 
-The privilege belongs to the account that triggered the event, not to the author of the words it carries. Consider an outsider who opens an issue, and an approved maintainer who then adds the `bot-ok` label. The label event hands the issue to the bot, and the maintainer is the sender, so the issue goes to a closed session. The maintainer has chosen to direct the coworker. Closed-model access follows who directs the model, as in the input gate, and the newcomer rules decide whose issues the bot may read at all.
+The privilege belongs to the account that triggered the event, not to the author of the words it carries. Consider an outsider who opens an issue, and an approved maintainer who then adds the `bot-fix` label. The label event asks the bot to fix the issue, and the maintainer is the sender, so the issue goes to a closed session. The maintainer has chosen to direct the coworker. Closed-model access follows who directs the model, as in the input gate, and the newcomer rules decide whose issues the bot may read at all.
 
 When a PR is owned by a session of one privilege and a comment arrives from a sender of the other, the comment goes to a session of the sender's privilege on the same thread, created if needed. It never reaches the owner session.
 

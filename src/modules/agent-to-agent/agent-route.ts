@@ -46,6 +46,7 @@ import {
   A2A_MESSAGE_GATE_ACTION,
   ITEM_OWNER_DENY_PREFIX,
   NO_FIX_REQUEST_DENY_PREFIX,
+  BOT_HOLD_DENY_PREFIX,
   UNKNOWN_GH_THREAD_DENY_PREFIX,
   a2aSend,
 } from './guard.js';
@@ -654,6 +655,11 @@ async function routeAgentMessageOnce(
       await refuseUnknownGhThread(msg, session, targetAgentGroupId, decision.reason);
       return true;
     }
+    if (decision.reason.startsWith(BOT_HOLD_DENY_PREFIX)) {
+      // Deterministic until a person removes the label, which a retry cannot cause.
+      await refuseHeldItem(msg, session, targetAgentGroupId, decision.reason);
+      return true;
+    }
     if (decision.reason.startsWith(NO_FIX_REQUEST_DENY_PREFIX)) {
       // Deterministic until a maintainer acts, which a retry cannot cause.
       await refuseUnrequestedFix(msg, session, targetAgentGroupId, decision.reason);
@@ -779,6 +785,31 @@ async function refuseUnrequestedFix(
       `A fix starts only when a maintainer asks for one: the ${ISSUE_FIX_REQUEST_LABEL} label on the issue, ` +
       `or a comment "${GITHUB_WEBHOOK_BOT_MENTION} fix". Post the triage on the issue, say how to ask for a fix, ` +
       'and stop; the request reaches the chain as a GitHub event.',
+  );
+}
+
+/**
+ * Tell the sender that its message started no session because a person put the
+ * hold label on the GitHub item, so the bot does no more work on it.
+ */
+async function refuseHeldItem(
+  msg: RoutableAgentMessage,
+  session: Session,
+  targetAgentGroupId: string,
+  reason: string,
+): Promise<void> {
+  const targetName = (await getAgentGroup(targetAgentGroupId))?.name ?? targetAgentGroupId;
+  const detail = reason.slice(BOT_HOLD_DENY_PREFIX.length).trim();
+  log.info('a2a session on a held GitHub item refused', {
+    from: session.agent_group_id,
+    to: targetAgentGroupId,
+    msgId: msg.id,
+    reason: detail,
+  });
+  await notifyAgent(
+    session,
+    `Your message to ${targetName} was not delivered: ${detail}. A person asked the bot to stay off this item: ` +
+      'do no more work on it, post nothing on it, and stop.',
   );
 }
 
