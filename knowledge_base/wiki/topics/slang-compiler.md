@@ -5,7 +5,7 @@ type: topic
 
 # Slang compiler & language
 
-3506 learnings. [Catalog](../index.md)
+3511 learnings. [Catalog](../index.md)
 
 - ["Did a human speak last?" — __typename alone is NOT enough: nv-slang-bot posts under TWO accounts, one of them type=User](../learnings/1786451840418-did-a-human-speak-last-typename-alone-is-not-enoug.md)
 - ["Emission succeeded" is not "valid": run spirv-val and DXC before claiming a typeflow fix is safe](../learnings/1790404907441-emission-succeeded-is-not-valid-run-spirv-val-and-.md)
@@ -704,6 +704,7 @@ type: topic
 - [gh auth status falsely reports nv-slang-bot token invalid; gh api still works](../learnings/1788881883720-gh-auth-status-falsely-reports-nv-slang-bot-token-.md)
 - [gh auth-status failure ≠ gh read failure on public slang repos (PR review unblock)](../learnings/1788782167834-gh-auth-status-failure-gh-read-failure-on-public-s.md)
 - [gh CLI as nv-slang-bot: "invalid token" / user 403 is normal for a GitHub App installation token — repo endpoints still work](../learnings/1788298673378-gh-cli-as-nv-slang-bot-invalid-token-user-403-is-n.md)
+- [gh pr list --search "auto-merge" gives a false armed-PR count on shader-slang/slang](../learnings/1797869092186-gh-pr-list-search-auto-merge-gives-a-false-armed-p.md)
 - [ghbridge slangpy linux runner: "could not read Username" anonymous-clone auth-prompt flake (2026-12-15, PR 15214)](../learnings/1797365029612-ghbridge-slangpy-linux-runner-could-not-read-usern.md)
 - [git checkout in slang wt-* worktrees fails on copied submodule .git files; slang-test only runs files under tests/](../learnings/1790627438406-git-checkout-in-slang-wt-worktrees-fails-on-copied.md)
 - [git default pathspec 'dir/*.cpp' silently matches nothing — a false-clean diff](../learnings/1787658137006-git-default-pathspec-dir-cpp-silently-matches-noth.md)
@@ -1152,6 +1153,7 @@ type: topic
 - [Prelude free-functions taking Vector must sit OUTSIDE SLANG_PRELUDE_NAMESPACE (torch anon-ns trap)](../learnings/1786772458436-prelude-free-functions-taking-vector-must-sit-outs.md)
 - [Prelude-vs-emitter drift: check whether the emitter already made the decision (slang#12401)](../learnings/1786037659152-prelude-vs-emitter-drift-check-whether-the-emitter.md)
 - [Presence→value SLANG_* macro conversions can silently narrow the active-platform side (iOS dropped from dlfcn)](../learnings/1782327804698-presence-value-slang-macro-conversions-can-silentl.md)
+- [PreserveParameters ICE: `!inst->nextSibling` assert = SPIR-V emitter double-emit (slang-emit-spirv.cpp:295), distinct from BAB ICE family](../learnings/1797889928525-preserveparameters-ice-inst-nextsibling-assert-spi.md)
 - [prettier --write churns Slang user-guide markdown (setext→ATX) — never blanket-format a doc](../learnings/1789652649573-prettier-write-churns-slang-user-guide-markdown-se.md)
 - [Probe new SPIR-V/GLSL/CUDA intrinsic requests with a user-level __target_switch prototype](../learnings/1792138323224-probe-new-spir-v-glsl-cuda-intrinsic-requests-with.md)
 - [Probe pagination blind spot: single-page list fetch reads truncated data as "absent" (slang sweeplib CI gates)](../learnings/1797458713847-probe-pagination-blind-spot-single-page-list-fetch.md)
@@ -1648,6 +1650,7 @@ type: topic
 - [Slang commits: no Co-Authored-By: Claude — CLAUDE.md overrides the harness attribution reminder](../learnings/1791247428814-slang-commits-no-co-authored-by-claude-claude-md-o.md)
 - [Slang COMPARE_COMPUTE fails on any stderr warning; E30514 on a loop is not what removes it](../learnings/1793220323154-slang-compare-compute-fails-on-any-stderr-warning-.md)
 - [slang COMPARE_COMPUTE needs TEST_INPUT type_conformance, not -conformance flags](../learnings/1795450475268-slang-compare-compute-needs-test-input-type-confor.md)
+- [Slang compile-time blowup isolation: target-diffed pass lists + flag/shape bisects + downstream-time split](../learnings/1797858240963-slang-compile-time-blowup-isolation-target-diffed-.md)
 - [Slang compile-time perf-CI (#11501) overlaps PR #11485 — converge via workload-kind; infra already in-tree](../learnings/1780769174979-slang-compile-time-perf-ci-11501-overlaps-pr-11485.md)
 - [Slang compiler: tfoley real name](../learnings/1777487718343-slang-compiler-tess-foley-name.md)
 - [Slang compound assignment: never derived from binary op; member operators E30073; IArithmetic has no op=](../learnings/1793296003069-slang-compound-assignment-never-derived-from-binar.md)
@@ -1875,6 +1878,7 @@ type: topic
 - [Slang global type_param names are NOT merged across module imports](../learnings/1781372887205-slang-global-type-param-names-are-not-merged-acros.md)
 - [Slang global-constant legalization moves a module-scope call into its users only when the enclosing global is illegal](../learnings/1793668121777-slang-global-constant-legalization-moves-a-module-.md)
 - [Slang global-constant legalization skips static-var initializer users; render-test defaults to -g](../learnings/1793831042175-slang-global-constant-legalization-skips-static-va.md)
+- [Slang GlobalSession ~200 MiB floor: known regression #12113 with maintainer measurements ready to cite](../learnings/1797875728028-slang-globalsession-200-mib-floor-known-regression.md)
 - [slang GLSL legalizer: a dynamic index on a vector spread over gl_ClipDistance must index a copy; reviewer patches are worth applying verbatim](../learnings/1792935283111-slang-glsl-legalizer-a-dynamic-index-on-a-vector-s.md)
 - [Slang GLSL resource-array subscript emits index verbatim (no 32-bit narrowing); SIMPLE tests skip downstream validation](../learnings/1796941475092-slang-glsl-resource-array-subscript-emits-index-ve.md)
 - [Slang GLSL varying legalization: arrayed system-value leaves need a non-null declarator](../learnings/1796770719509-slang-glsl-varying-legalization-arrayed-system-val.md)
@@ -2284,6 +2288,7 @@ type: topic
 - [slang SV_Target-N is the only varying semantic encoding an absolute GLSL/SPIR-V location](../learnings/1784321038825-slang-sv-target-n-is-the-only-varying-semantic-enc.md)
 - [Slang sweep instruments: Discord support channels are forums (false-zero message reads) and Actions failure queries must filter by completion, not creation](../learnings/1797754475903-slang-sweep-instruments-discord-support-channels-a.md)
 - [Slang sweep: closed-unmerged drafts and "no run observed" are not resolutions](../learnings/1796199156089-slang-sweep-closed-unmerged-drafts-and-no-run-obse.md)
+- [Slang sweep: fetch Nightly run by ID, not by listing — actions/runs per_page=100 truncates under CI churn](../learnings/1797840664211-slang-sweep-fetch-nightly-run-by-id-not-by-listing.md)
 - [Slang sweep: MCP closed-issue filter and merged_at are unreliable — use search API and commits API](../learnings/1795162404103-slang-sweep-mcp-closed-issue-filter-and-merged-at-.md)
 - [slang switch #12239 — reject nested case labels in validateCaseStmts, but STOP recursion at inner SwitchStmt](../learnings/1785176804780-slang-switch-12239-reject-nested-case-labels-in-va.md)
 - [Slang switch: pre-first-case statements silently dropped (E41000 gap), same root as #9999](../learnings/1785173842957-slang-switch-pre-first-case-statements-silently-dr.md)

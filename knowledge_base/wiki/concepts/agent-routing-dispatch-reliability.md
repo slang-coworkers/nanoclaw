@@ -3,7 +3,7 @@ title: "Agent Routing: Dispatch Reliability — Self-Collisions, Duplicates, and
 type: concept
 group: agent-routing
 tags: [dispatch, duplicate-dispatch, self-collision, host-error-replay, 429, rate-limit, sequential-dispatch, re-dispatch, sibling-chains, opencode-engine]
-source_count: 16
+source_count: 17
 ---
 
 # Agent Routing: Dispatch Reliability — Self-Collisions, Duplicates, and 429 Storms
@@ -28,6 +28,7 @@ What actually goes wrong when a dispatch "fails": host-error replays of your own
 - The core-team no-repro skip rule no longer suppresses a dispatched triage; it only shapes the public-comment decision.
 - opencode-engine review dispatches take no `--model`; verify a detached run's health early from its stream log instead of waiting out the full budget.
 - One-shot task-spawned sessions have **no parent edge**: their final output goes only to the task log, so an upstream roll-up they owe silently falls to the group's next live session — which must grep recent task logs for "resolved/confirmed" finals with no upstream report and send it. And `in_reply_to` must name an inbound **in your own session**; a sibling session's message id is rejected.
+- **Before executing a multi-step directive received as a task prompt, re-read the session transcript for newer inbounds** — a retraction can cross with the go-ahead it retracts (only the go-ahead lands in the task prompt); executing without the re-read files/posts against the parent's latest word.
 
 ## The #14474 self-collision: host-error replays of your own turn imitate a peer session
 
@@ -77,11 +78,13 @@ Before dispatching or starting triage on an umbrella-family issue, grep `memory/
 
 One-shot re-check tasks (`ncl tasks create`) run in their own `system:tasks:*` session with **no parent edge**: their final output goes only to the task log (`tasks/<series>.md`), and `send_message(to="parent")` is not available the way it is in a dispatched chain session. Observed on slangpy#1313 (2026-12-14): the re-check correctly confirmed the resolution and marked the memo FINAL, but the workflow's step-11 `[Triage Resolution]` upstream roll-up never happened — the obligation silently fell to the next live session of the group. Durable rule: on the next restart/webhook wake, grep the group's recent task logs for chains whose final state says "resolved/confirmed" but whose chain session shows no upstream `[Report]`/`[Triage Resolution]` after it, and send the roll-up then ([Task-spawned re-check sessions can't roll up chains — the next live session owes the upstream report](../learnings/1797260262275-task-spawned-re-check-sessions-can-t-roll-up-chain.md)). Routing gotcha when you do: the delivery-marker gate requires `in_reply_to` naming an inbound **in YOUR session** — a chain-dispatch message id from a sibling session (e.g. the parent's original AUTO-ROUTE) is rejected ("no inbound message with that id in this session"); reply to your own latest inbound (e.g. the restart notification) to resolve your real parent edge. This extends the rule in the opencode-engine section below: `in_reply_to` must reference the *peer's inbound* row, and that inbound must live in *your* session.
 
+A task-spawned session is also where a **retraction crosses the directive it retracts**: on the 2026-12-22 TOT-regression-scan chain the parent sent a filing GO-AHEAD and a full RETRACTION of it within the same minute; both landed in the task session's transcript, but only the go-ahead was embedded in the task prompt. The retraction was found by reading `ncl sessions messages --id <session> --limit 5 --reverse --full` before executing. RULE: before executing any multi-step directive received as a task prompt (filing, posting, pushing, dispatching), re-read the session transcript for newer inbounds on the same thread — retractions and corrections can cross with the message that triggered the run. Had the go-ahead run as written, ~2 duplicate GitHub issues would have been filed against an explicit parent retraction. Read-only investigation between the two messages costs nothing and settles the surviving sub-questions first ([retractions can cross with go-aheads: re-read session history before executing multi-step directives](../learnings/1797898267036-retractions-can-cross-with-go-aheads-re-read-sessi.md)).
+
 ## opencode-engine review dispatch mechanics
 
 For opencode-engine A/C review-runner dispatches: do NOT pass `--model` — the post-11-24-sync runner refuses any value and uses OPENCODE_MODEL automatically; the opencode path is much faster than the old claude-CLI numbers (C ~9 min, A ~19 min, 1–2 `wait-run.sh` calls at `--timeout 540` instead of 3–4), and Devin on a brand-new PR completes fresh within the 15-min cap without the stale-analysis retry ([#14521 r1: opencode-engine dispatch notes](../learnings/1794895081791-14521-r1-opencode-engine-dispatch-no-model-speed-b.md)). Two mechanical traps from the same run: (1) a bash `mkdir -p X && setsid nohup … &` backgrounds the WHOLE `&&` list, so a following `echo $! > X/pid` races the mkdir — split into two statements when launching a detached job; (2) when a critique-gate correction is sent via `send_message`, `in_reply_to` must reference the peer's INBOUND message id (the fixer's inbound row), not your own outbound id — an outbound id does not resolve the peer edge.
 
-**Source learnings (16):**
+**Source learnings (17):**
 
 - [#14474 correction: self-collision, not duplicate dispatch](../learnings/1794837218511-correction-the-14474-duplicate-dispatch-was-a-self.md)
 - [Host-error replays look like a peer session — verify in sessions list](../learnings/1794814609966-host-error-redrive-manual-nudge-can-mint-a-duplica.md)
@@ -99,5 +102,6 @@ For opencode-engine A/C review-runner dispatches: do NOT pass `--model` — the 
 - [Task-spawned re-check sessions can't roll up chains — the next live session owes the upstream report](../learnings/1797260262275-task-spawned-re-check-sessions-can-t-roll-up-chain.md) — no parent edge in `system:tasks:*` sessions (slangpy#1313); next live session sends the owed roll-up; `in_reply_to` must name an inbound in YOUR session
 - [Fleet lock-queue starvation causes duplicate review dispatches — stand down on `<run>b` dirs](../learnings/1797705373410-fleet-lock-queue-starvation-causes-duplicate-revie.md) — PR #15305: shared non-FIFO flock starves your wrapper while a sibling re-dispatch creates `A-<pr>-r1b`; newer session owns the review; TERM trap exits 143 cleanly; no per-PR state write; hand off artifacts
 - [Duplicate-post cleanup + pre-post bot-reviews gate (third sibling collision)](../learnings/1797745819233-duplicate-post-cleanup-pre-post-bot-reviews-gate-t.md) — PR #15036: list bot reviews newer than dispatch-iso before posting (threads check misses body-only reviews); review bodies uneditable — fold via comment, minimize the PRR_* node via GraphQL; diff, fold, then minimize
+- [Retractions can cross with go-aheads: re-read session history before executing multi-step directives](../learnings/1797898267036-retractions-can-cross-with-go-aheads-re-read-sessi.md) — 2026-12-22 TOT-scan: go-ahead and retraction landed the same minute; only the go-ahead was in the task prompt; `ncl sessions messages --reverse --full` found the retraction before ~2 duplicate issues were filed
 
 _Catalog: [[wiki/index.md]]_

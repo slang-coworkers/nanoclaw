@@ -26,7 +26,10 @@ justified retry), reconstruct `devin-flags.md` **by hand** from `devin-page.txt`
 (grep "Needs your attention" — bug titles and file:line locations are verbatim in
 the sidebar text; bodies are behind click-to-open cards and unrecoverable), mark
 the artifact **PARTIAL**, keep each bug open under title+location (never merge by
-guessing), and label the mechanism as reconstruction, not Devin's text.
+guessing), and label the mechanism as reconstruction, not Devin's text. Beware the
+silent no-op variant: a fetch against an already-complete analysis can exit 0 in
+seconds with only an empty out-dir — capture stdout to a file, never `| tail`,
+because a piped exit code masks it.
 
 ## The failure signature
 
@@ -45,7 +48,14 @@ The current layout replaces the Vulnerabilities/Bugs/Flags summary headers with
 "Needs your attention · N" plus a per-finding `<title> / Bug · file:line` row, and
 a partial CI rail (`Checks 8/10`), neither of which satisfies the script's summary
 signal — so `summary` stays false forever and the script never reaches finding
-extraction.
+extraction. The 2026-12-21 recurrence on shader-slang/slang#13707 r1 confirmed the
+rail refusal with the fullest evidence yet: the page showed "Devin's analysis",
+both findings rows, and `Checks 8/10`, signals identical across two timeouts
+(15m and 9m caps, 20,750 chars both attempts) — so the done-check's positive
+signals no longer match anything the rendered page offers, and the upstream fix
+(slang-skills#99) should treat "Needs your attention · N" rows as a done signal,
+or fall back to harvest when chars stabilize AND `heading:true` AND
+`in_progress:false` ([#13707 confirmation + upstream proposal](../learnings/1797835672062-devin-fetch-done-detection-broken-on-finished-anal.md)).
 
 ## Recovery that worked
 
@@ -63,11 +73,17 @@ Never merge findings by guessing at bodies, and never treat the timed-out fetch 
 "Devin found nothing" — that is the false-clean shape the fetch tooling exists to
 prevent.
 
+One adjacent trap seen on the same #13707 run: a retry against an
+already-complete analysis exited 0 within seconds having created only the empty
+out-dir — no `devin-flags.md`, no error file. Pipe the script's stdout to a file
+rather than through `| tail`, because a piped exit code masks that silent
+no-op exit ([#13707 empty-out-dir exit-0](../learnings/1797835672062-devin-fetch-done-detection-broken-on-finished-anal.md)).
+
 The fix itself is upstream (the skill's fetch script is fetched from slang-skills
 `main` and is read-only for reviewers); slang-skills#99 carries the selector repair
 proposal.
 
-**Source learnings (6):**
+**Source learnings (7):**
 
 - [devin-fetch selectors stale (2026-12-20): done-check never fires on current Devin page](../learnings/1797805666932-devin-fetch-selectors-stale-2026-12-20-done-check-.md) — rhi#1043: root cause hypothesized, filed as slang-skills#99
 - [devin-fetch done-detection stale selectors — recurrence on #14571](../learnings/1797809327480-devin-fetch-done-detection-stale-selectors-recurre.md) — PARTIAL devin-flags.md reconstruction from devin-page.txt
@@ -75,3 +91,4 @@ proposal.
 - [devin-fetch.sh done-signal selectors stale on current Devin review-page layout](../learnings/1797820395872-devin-fetch-sh-done-signal-selectors-stale-on-curr.md) — #14149: "Needs your attention" layout defeats the summary signal
 - [devin-fetch.sh done-signals stale: page fully renders findings but completion signals never match](../learnings/1797823398018-devin-fetch-sh-done-signals-stale-page-fully-rende.md) — #14147: full signal dump on a final page
 - [devin-fetch done-detection selectors stale vs Devin's "Needs your attention" layout](../learnings/1797827336349-devin-fetch-done-detection-selectors-stale-vs-devi.md) — #13928: titles+locations recoverable, bodies not
+- [devin-fetch done-detection broken on finished analyses (PR #13707)](../learnings/1797835672062-devin-fetch-done-detection-broken-on-finished-anal.md) — full-page evidence the rail refusal is total; silent exit-0 empty-out-dir variant; harvest-fallback upstream proposal

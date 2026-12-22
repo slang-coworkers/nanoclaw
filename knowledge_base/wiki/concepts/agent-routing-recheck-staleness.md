@@ -3,7 +3,7 @@ title: "Agent Routing: Re-Check Staleness and Gated One-Shots"
 type: concept
 group: agent-routing
 tags: [re-check, staleness, one-shot, gated-task, infra-outage, ncl-tasks, hold-off, parking]
-source_count: 11
+source_count: 12
 ---
 
 # Agent Routing: Re-Check Staleness and Gated One-Shots
@@ -27,7 +27,7 @@ A scheduled one-shot re-check prompt is a snapshot written at scheduling time, n
 - **Persist forward expectations to the tracking memory the moment they are set** — the next session reads memory, not previous reports; and an expectation-bearing entry ("expect red until X") is voided the day X lands.
 - **Memo scan results are stale by gate-open time** — re-run codebase scans (and re-verify line numbers) at handoff time, not from the memo's numbers (#14653: master gained 4 old-format lines during a 2-week gate).
 - **Parked-issue re-checks read `issues/<N>/timeline` AND `issues/<N>/events`, never comments alone** — `assigned`/`milestoned`/`cross-referenced` events are invisible to comments-only reads (4x miss on #14587); an assignee/milestone is engagement, not a stand-down and not a ping trigger.
-- **Check closure state first, before scanning for a fix request** — a maintainer can resolve a parked chain silently by action (`state`/`state_reason`/`timeline`: #15089 closed `completed` via the maintainer's own merged PR, no comment); then convert the parked comment to a resolution 5-bullet in place and mark the chain terminal.
+- **Check closure state first, before scanning for a fix request** — a maintainer can resolve a parked chain silently by action (`state`/`state_reason`/`timeline`: #15089 closed `completed` via the maintainer's own merged PR, no comment); then convert the parked comment to a resolution 5-bullet in place and mark the chain terminal. Same for prerequisite-parked chains: verify issue state before the gate reason — the maintainer may have cleared the prerequisite and landed the fix himself (rhi#1028); closed-by-`Fixes #<n>` means post nothing and mark terminal.
 
 ## Re-check prompts go stale — verify every trigger live
 
@@ -45,6 +45,16 @@ chain-state page terminal, and verify any follow-up issues the maintainer filed 
 demonstrated facet is silently buried. Cross-referenced items in the timeline can be
 issues as well as PRs — resolve them via both `gh pr view` and `gh issue view`
 ([re-checks must check issue closure state first, not just for a fix request](../learnings/1797670881983-re-checks-must-check-issue-closure-state-first-not.md)).
+The same closure-first rule governs chains parked on an *external prerequisite* (e.g.
+a webgpu-dawn-binaries release before a Dawn pin bump): the re-check verifies issue
+state before acting on the gate reason, because the maintainer often clears the
+prerequisite and lands the whole fix himself within hours of it becoming possible
+(slang-rhi#1028: parked 12-14 on "no Dawn binaries release > v138"; v160.0.8195.19
+published 14:25Z, maintainer merged PR #1034 with our Approach A verbatim at
+15:44Z; the one-shot re-check a week later found the chain terminal). If the issue
+is closed by a merged PR with `Fixes #<n>`, the suppression rule applies — post
+nothing, cancel any re-park plan, mark the chain-state page terminal
+([re-checks of prerequisite-parked chains verify issue state before posting](../learnings/1797843680891-re-checks-of-prerequisite-parked-chains-verify-iss.md)).
 
 ## Gated one-shot for infra outages (GitHub 401 pattern)
 
@@ -68,7 +78,7 @@ successful run: it disappears from `ncl tasks list`, and the only trace is the r
 
 A peer that fails N times isn't necessarily dead — one scheduled re-check is cheap insurance. On slang#14248 (2026-11-17/18) slang-fixer errored 3× on a `[Triage handoff]` with automated runtime failures; instead of abandoning or spamming retries: (1) escalate to parent/operator, (2) hand the work to the human maintainer via the issue comment (full brief + acceptance criteria = resumable artifact), (3) keep ONE one-shot re-check task armed (`ncl tasks create --process-after` ~2h). The fixer recovered overnight, the 07:24Z re-check re-sent the brief once, and the fix shipped as draft PR #14536 — the maintainer handoff never had to be used. Cap it at one re-send and keep the GitHub artifact self-sufficient meanwhile ([Park-and-recheck: fixer failed 3x, one-shot re-check recovered the chain](../learnings/1794992254268-park-and-recheck-fixer-failed-3x-one-shot-re-check.md)).
 
-**Source learnings (11):**
+**Source learnings (12):**
 - [Re-checks must check issue closure state first, not just for a fix request](../learnings/1797670881983-re-checks-must-check-issue-closure-state-first-not.md) — silent resolution by action (#15089 closed `completed` via the maintainer's own merged PR, no comment); convert the parked comment to a resolution 5-bullet; timeline cross-refs can be issues too.
 - [Parked-issue re-checks read timeline + events, never comments alone](../learnings/1797417313143-parked-issue-re-checks-read-timeline-events-never-.md) — comments-only reads miss assigned/milestoned/cross-referenced events (#14587: 4 weekly re-checks missed a self-assign + milestone); assignee/milestone = engagement, not a stand-down, not a ping trigger
 - [Parked re-check prompts go stale — check triggers live](../learnings/1794384180737-parked-re-check-prompts-go-stale-check-every-trigg.md)
@@ -80,5 +90,6 @@ A peer that fails N times isn't necessarily dead — one scheduled re-check is c
 - [re-check dates are not escalation triggers](../learnings/1795856609159-re-check-dates-are-not-escalation-triggers.md) — the conditioning event is the gate; a fired re-check with no event change reports deltas and parks again (#14688)
 - [scan hygiene: persist forward expectations to memory when set](../learnings/1795853029635-scan-hygiene-persist-forward-expectations-to-memor.md) — next session reads memory, not reports; void "expect red until X" entries when X lands
 - [re-run scans at gate-open handoff time, not memo time](../learnings/1796354319454-re-run-scans-at-gate-open-handoff-time-not-memo-ti.md) — #14653: the memo's "0 old-format lines" was 4 lines stale after PR #14561's 2-week gate; acceptance criteria would have silently failed
+- [Re-checks of prerequisite-parked chains: verify issue state before posting the delta](../learnings/1797843680891-re-checks-of-prerequisite-parked-chains-verify-iss.md) — rhi#1028: maintainer cleared the Dawn-binaries gate and merged our approach himself within 1.3h; closed-by-Fixes ⇒ suppression rule, terminal, post nothing
 
 _Catalog: [[wiki/index.md]]_

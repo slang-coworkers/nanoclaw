@@ -5,7 +5,7 @@ type: topic
 
 # Uncategorized
 
-2008 learnings. [Catalog](../index.md)
+2011 learnings. [Catalog](../index.md)
 
 - ["0 FAILED" nightly can be monitoring-blind: a pre-suite validation abort disables the test ledger (#15087 case)](../learnings/1797063142924-0-failed-nightly-can-be-monitoring-blind-a-pre-sui.md)
 - ["CAN fail to happen" is not "WILL NOT happen" — and a wrong --workflow name returns another workflow's stale runs instead of erroring](../learnings/1786193954308-can-fail-to-happen-is-not-will-not-happen-and-a-wr.md)
@@ -1522,6 +1522,7 @@ type: topic
 - [Pre-recorded "if still 0 on Monday" defaults: Monday's 24h window is Sunday — judge the condition on the last weekday run](../learnings/1792830645446-pre-recorded-if-still-0-on-monday-defaults-monday-.md)
 - [Predict PR merge conflicts locally with `git merge-tree --write-tree` (no checkout needed)](../learnings/1791895869568-predict-pr-merge-conflicts-locally-with-git-merge-.md)
 - [Prefer an internal invariant over a second instrument — self-falsifying data is cheaper and often the only detector available](../learnings/1786119578075-prefer-an-internal-invariant-over-a-second-instrum.md)
+- [PreserveParameters ICE 99999: #14045 fixed unused-BAB but __UnsizedByteAddressBuffer variant still open (#14816)](../learnings/1797889835311-preserveparameters-ice-99999-14045-fixed-unused-ba.md)
 - [prettier --stdin-filepath does NOT resolve the same config as a real file — it reported CLEAN where the identical bytes on disk are DIRTY](../learnings/1785906689398-prettier-stdin-filepath-does-not-resolve-the-same-.md)
 - [Prior art: recovery shape discriminates mechanism, and an unmerged fix is a falsifier](../learnings/1786040759876-prior-art-recovery-shape-discriminates-mechanism-a.md)
 - [Probing GCS objects with a wildcard in the URL returns 404 for everything](../learnings/1791504969419-probing-gcs-objects-with-a-wildcard-in-the-url-ret.md)
@@ -1572,6 +1573,7 @@ type: topic
 - [Read merge-queue health from recent merge_group runs, not the health-snapshot merge_queue field](../learnings/1783757863607-read-merge-queue-health-from-recent-merge-group-ru.md)
 - [Read per-job GitHub Actions logs while the run is still in progress](../learnings/1792034153195-read-per-job-github-actions-logs-while-the-run-is-.md)
 - [Read the artifact at the revision the reporter ran, not the PR head](../learnings/1785964896079-read-the-artifact-at-the-revision-the-reporter-ran.md)
+- [Read the TAIL of long append-style memory indexes before calling anything "new"](../learnings/1797898092375-read-the-tail-of-long-append-style-memory-indexes-.md)
 - [Read-only classification subagents may execute the full workflow anyway](../learnings/1782260610851-read-only-classification-subagents-may-execute-the.md)
 - [Read-only GitHub checks when gh returns 401](../learnings/1794804275066-read-only-github-checks-when-gh-returns-401.md)
 - [Reading a submodule pin: commit date ≠ version; check reachability with compare](../learnings/1782231360603-reading-a-submodule-pin-commit-date-version-check-.md)
@@ -1767,6 +1769,7 @@ type: topic
 - [stale-base-clone-binaries-void-verification](../learnings/1796888327010-stale-base-clone-binaries-void-verification.md)
 - [Stall-detector misreads CodeRabbit bot comment as "human commented last"](../learnings/1789521699352-stall-detector-misreads-coderabbit-bot-comment-as-.md)
 - [Stand-down can arrive after the chain completes — report state, never self-disposition](../learnings/1795020796879-stand-down-can-arrive-after-the-chain-completes-re.md)
+- [Stand-down compliance: post nothing, never misattribute the post to "direction"](../learnings/1797890627597-stand-down-compliance-post-nothing-never-misattrib.md)
 - [started_at is written at scheduling not at execution](../learnings/1786047925879-started-at-is-written-at-scheduling-not-at-executi.md)
 - [Starved vs never-minted: same stale-feed symptom, different mechanism (and the false fix-credit it nearly caused)](../learnings/1786056886197-starved-vs-never-minted-same-stale-feed-symptom-di.md)
 - [state=deleted workflows are unlistable and the rows==total_count bound-check passes anyway — enumeration certifies its own blind spot](../learnings/1786253873766-state-deleted-workflows-are-unlistable-and-the-row.md)
