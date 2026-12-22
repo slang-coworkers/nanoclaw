@@ -106,7 +106,7 @@ class FakeGitHub:
             20: {"number": 20, "html_url": f"https://github.com/{r}/issues/20", "title": "slangc segfaults", "body": "crash ```x```", "created_at": ts(40), "labels": labels("bot", "reproduced"), "user": user(BOT)},
             30: {"number": 30, "html_url": f"https://github.com/{r}/issues/30", "title": "fresh human issue", "body": "plain", "created_at": ts(26), "labels": [], "user": user("alice")},
             31: {"number": 31, "html_url": f"https://github.com/{r}/issues/31", "title": "newcomer issue", "body": "plain", "created_at": ts(60), "labels": labels("GoodFirstBug"), "user": user("alice")},
-            32: {"number": 32, "html_url": f"https://github.com/{r}/issues/32", "title": "bot-ok issue", "body": "plain", "created_at": ts(26), "labels": labels("bot-ok"), "user": user("bob")},
+            32: {"number": 32, "html_url": f"https://github.com/{r}/issues/32", "title": "bot-fix issue", "body": "plain", "created_at": ts(26), "labels": labels("bot-fix"), "user": user("bob")},
             33: {"number": 33, "html_url": f"https://github.com/{r}/issues/33", "title": "crash with repro", "body": "slangc segfaults:\n```slang\nvoid main(){}\n```\n", "created_at": ts(26), "labels": [], "user": user("bob")},
             34: {"number": 34, "html_url": f"https://github.com/{r}/issues/34", "title": "old enough", "body": "plain", "created_at": ts(5 * 24 + 1), "labels": [], "user": user("carol")},
             40: {"number": 40, "html_url": f"https://github.com/{r}/pull/40", "title": "human PR", "body": "x", "created_at": ts(70), "labels": [], "user": user("dave"), "pull_request": {"url": "u40"}},
@@ -269,21 +269,21 @@ class ComplianceCheckTest(unittest.TestCase):
         self.assertEqual(self.verdicts(rep, "bot-label"), {"slang#10": "fail", "slang#11": "pass", "slang#20": "pass"})
         self.assertEqual(self.rule(rep, "pr-description")["state"], "DRIFT")
 
-    def test_r6_newcomer_labels_and_bot_ok(self):
+    def test_r6_newcomer_labels_and_bot_fix(self):
         rep, _, _ = self.run_all()
         v = self.verdicts(rep, "issue-newcomer")
         self.assertEqual(v, {"slang#30": "pass", "slang#31": "fail", "slang#32": "pass", "slang#33": "pass", "slang#34": "pass"})
         reasons = {x["id"]: x["reason"] for x in self.rule(rep, "issue-newcomer")["results"]}
         self.assertIn("goodfirstbug", reasons["slang#31"])
-        self.assertIn("bot-ok", reasons["slang#32"])
+        self.assertIn("bot-fix", reasons["slang#32"])
         # A one-hour-old plain issue passes: there is no wait, only the label rule.
         self.assertIn("may comment", reasons["slang#30"])
         # The bot's own issue and the PR comments are not R6 items.
         self.assertNotIn("slang#20", v)
         self.assertNotIn("slang#10", v)
 
-    def test_r6_bot_ok_wins_over_a_newcomer_label(self):
-        self.fake.issues[31]["labels"] = labels("GoodFirstBug", "bot-ok")
+    def test_r6_bot_fix_wins_over_a_newcomer_label(self):
+        self.fake.issues[31]["labels"] = labels("GoodFirstBug", "bot-fix")
         rep, _, _ = self.run_all()
         self.assertEqual(self.verdicts(rep, "issue-newcomer")["slang#31"], "pass")
 
