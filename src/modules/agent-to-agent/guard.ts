@@ -32,9 +32,10 @@
  * the same way, before the one-owner check (gh-thread-check.ts). Such a thread
  * comes from a hand-typed id, and its session would sit outside the item's chain.
  *
- * Bot hold: a fresh session on a GitHub item that carries the hold label
+ * Bot hold: a send on the thread of a GitHub item that carries the hold label
  * (`no-bot`) is DENIED right after the known-thread check (bot-hold-gate.ts), so
- * no group, self-sends included, starts new work on an item a person held back.
+ * no group, self-sends included, does more work on an item a person held back.
+ * The hold closed the item's sessions, so every such send is fresh.
  *
  * Fix on request: a fresh session of a fixer group on a `gh-issue-` thread is
  * DENIED when no maintainer asked for a fix of that issue (fix-request-gate.ts).
@@ -140,7 +141,7 @@ export const a2aSend = defineGuardedAction({
     if (input.resource?.route === 'fresh') {
       const unknownThread = await findUnknownGhThread(input.resource.thread);
       if (unknownThread) return DENY(`${UNKNOWN_GH_THREAD_DENY_PREFIX} ${unknownThread}`);
-      const held = await findHeldItem(to, input.resource.thread);
+      const held = await findHeldItem(input.resource.thread);
       if (held) {
         return DENY(
           `${BOT_HOLD_DENY_PREFIX} ${held.item.key} has the ${BOT_HOLD_LABEL} label (${held.hold.changed_by})`,

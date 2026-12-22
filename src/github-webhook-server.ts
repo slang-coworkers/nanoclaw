@@ -23,7 +23,7 @@ import {
   REVIEW_REPOS,
   ROUTE_ISSUES_TO,
 } from './config.js';
-import { setBotHold, type BotHoldChange } from './db/bot-holds.js';
+import { getActiveBotHold, setBotHold, type BotHoldChange } from './db/bot-holds.js';
 import { getDb } from './db/connection.js';
 import { issueSessionExists } from './db/sessions.js';
 import { acceptWebhookDelivery, completeWebhookDelivery, failWebhookDelivery } from './db/webhook-inbox.js';
@@ -116,6 +116,18 @@ function botHoldChange(
     holdLabel: isHoldLabel,
     change: { number: item.number, held: isHoldLabel && added, changedBy, changedAt: item.updated_at },
   };
+}
+
+/**
+ * Return the number of the issue or pull request a delivery is about, or 0. A
+ * check_suite names its first pull request, the one the CI route delivers to.
+ */
+function deliveryItemNumber(payload: Record<string, unknown>): number {
+  const item = (payload.issue ?? payload.pull_request) as Record<string, unknown> | undefined;
+  if (typeof item?.number === 'number') return item.number;
+  const prs = (payload.check_suite as Record<string, unknown> | undefined)?.pull_requests;
+  const first = Array.isArray(prs) ? (prs[0] as Record<string, unknown> | undefined) : undefined;
+  return typeof first?.number === 'number' ? first.number : 0;
 }
 
 /**
@@ -336,16 +348,30 @@ async function routeGitHubDelivery(input: GitHubDeliveryInput): Promise<WebhookR
   }
 
   // A person adding or removing the hold label, or adding bot-ok, sets whether
-  // a2a.send may start new sessions on the issue or PR.
+  // the bot may work on the issue or PR. Setting the hold stops the sessions
+  // that work on it.
   const hold = botHoldChange(eventType, payload);
   if (hold && repoFullName) {
     await setBotHold({ ...hold.change, repo: repoFullName, deliveryId });
+    if (hold.change.held && (await getActiveBotHold(repoFullName, hold.change.number))) {
+      // Loaded here, not at the top: it pulls in the container runner, which the
+      // webhook server needs only when a hold is set.
+      const { stopHeldItemSessions } = await import('./modules/agent-to-agent/bot-hold-gate.js');
+      await stopHeldItemSessions(repoFullName.toLowerCase(), hold.change.number);
+    }
     if (hold.holdLabel) {
       return {
         status: 200,
         body: { ok: true, skipped: true, reason: `bot hold ${hold.change.held ? 'set' : 'lifted'}` },
       };
     }
+  }
+
+  // Nothing else about a held item reaches the bot: comments, reviews, CI
+  // results and other labels, bot-fix included, wait until the hold is lifted.
+  const itemNumber = deliveryItemNumber(payload);
+  if (repoFullName && itemNumber && (await getActiveBotHold(repoFullName, itemNumber))) {
+    return { status: 200, body: { ok: true, skipped: true, reason: `bot hold on ${repoFullName}#${itemNumber}` } };
   }
 
   // Issues: action must be 'opened'; no mention check (a fresh issue

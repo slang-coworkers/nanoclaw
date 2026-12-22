@@ -1,7 +1,7 @@
 /**
- * Bot hold — a2a.send refuses a fresh coworker session on a GitHub issue or pull
- * request that carries the no-bot label (bot-hold-gate.ts). Drives the real
- * router: the triager hands shader-slang/slang#13500 to the fixer.
+ * Bot hold — the bot does no work on a GitHub issue or pull request that carries
+ * the no-bot label (bot-hold-gate.ts). Drives the real router: the triager hands
+ * shader-slang/slang#13500 to the fixer.
  */
 import Database from 'better-sqlite3';
 import fs from 'fs';
@@ -15,7 +15,9 @@ import { getDb } from '../../db/connection.js';
 import { setBotHold } from '../../db/bot-holds.js';
 import { recordFixRequest } from '../../db/fix-requests.js';
 import { recordGhThreadOrigin } from '../../db/gh-thread-origin.js';
-import { createSession } from '../../db/sessions.js';
+import { createSession, getSession } from '../../db/sessions.js';
+import { killContainer } from '../../container-runner.js';
+import { stopHeldItemSessions } from './bot-hold-gate.js';
 import { inboundDbPath } from '../../mailbox/sqlite/paths.js';
 import { initSessionFolder } from '../../session-manager.js';
 import type { Session } from '../../types.js';
@@ -157,11 +159,31 @@ describe('a2a.send — the no-bot label holds the bot back from an item', () => 
     expect(senderNotices(triager)).toEqual([]);
   });
 
-  it('keeps delivering into a session that already exists, so the chain can be told to stop', async () => {
+  it('refuses a send into a session that already works on the held item', async () => {
     await addSession(session('sess-fixer', FIXER, ISSUE));
     await hold(true, '2026-12-22T10:00:00Z');
     await routeAgentMessage(handoff(ISSUE, FIXER), triager);
-    expect(await fixerSessionsOn(ISSUE)).toHaveLength(1);
-    expect(senderNotices(triager)).toEqual([]);
+    expect(senderNotices(triager)).toHaveLength(1);
+  });
+
+  it('closes and stops every session that works on the held item, and only those', async () => {
+    vi.mocked(killContainer).mockClear();
+    const fixer = await addSession(session('sess-fixer', FIXER, `${ISSUE}/retry`));
+    const other = await addSession(session('sess-other', FIXER, 'gh-issue-shader-slang/slang-13502'));
+    await getDb().run(
+      'INSERT INTO pr_session_mappings (repo, pr_number, agent_group_id, session_id, thread_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+      'shader-slang/slang',
+      13501,
+      FIXER,
+      fixer.id,
+      fixer.thread_id,
+      now(),
+    );
+
+    expect(await stopHeldItemSessions('shader-slang/slang', 13501)).toEqual([fixer.id]);
+    expect(await stopHeldItemSessions('shader-slang/slang', 13500)).toEqual([triager.id]);
+    for (const id of [fixer.id, triager.id]) expect((await getSession(id))?.status).toBe('closed');
+    expect((await getSession(other.id))?.status).toBe('active');
+    expect(vi.mocked(killContainer).mock.calls.map((c) => c[0])).toEqual([fixer.id, triager.id]);
   });
 });

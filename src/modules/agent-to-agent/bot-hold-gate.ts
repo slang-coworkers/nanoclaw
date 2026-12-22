@@ -1,36 +1,54 @@
 /**
- * Bot hold — a2a.send refuses a fresh coworker session on a GitHub issue or pull
- * request that carries the hold label (`no-bot` by default).
+ * Bot hold — the bot does no work on a GitHub issue or pull request that carries
+ * the hold label (`no-bot` by default).
  *
  * Consider a maintainer who adds `no-bot` to shader-slang/slang#13500 while the
- * triager works on it. The webhook records the hold (src/db/bot-holds.ts). When
- * the triager then sends its `[Triage handoff]` to the fixer on
- * `gh-issue-shader-slang/slang-13500`, the fixer has no session there, so the send
- * would start one, and a2a.send denies it. Removing the label, or adding `bot-ok`,
- * lifts the hold.
+ * triager works on it. The webhook records the hold (src/db/bot-holds.ts) and
+ * stops every session that works on the item (stopHeldItemSessions), and it
+ * drops every later delivery about the item. When the triager's last
+ * `[Triage handoff]` to the fixer on `gh-issue-shader-slang/slang-13500` then
+ * reaches a2a.send, the send is denied (findHeldItem). Removing the label, or
+ * adding `bot-ok`, lifts the hold; work then starts again in new sessions.
  *
- * Sends into a session that already exists still arrive, so a running chain can
- * be told to stop. An issue that is opened with the label never reaches the bot:
- * the new-issue label gate in webhook-github.ts drops it.
+ * An issue that is opened with the label never reaches the bot: the new-issue
+ * label gate in webhook-github.ts drops it.
  */
+import { killContainer } from '../../container-runner.js';
 import { getActiveBotHold, type ActiveBotHold } from '../../db/bot-holds.js';
-import { findSessionByAgentThread } from '../../db/sessions.js';
-import { parseGhWorkItem, type GhWorkItem } from './item-ownership.js';
+import { updateSession } from '../../db/sessions.js';
+import { log } from '../../log.js';
+import { findItemSessions, parseGhWorkItem, type GhWorkItem } from './item-ownership.js';
 
 /**
- * Return the held item that a new session of `targetAgentGroupId` on `threadId`
- * would work on, or null: when the thread names no GitHub item, when the group
- * already has a session on the thread (the router reports that send as `fresh`
- * too, then reuses the session), or when the item is not held. Throws on a
- * database error, so the guard fails closed.
+ * Return the held item that a send on `threadId` would work on, or null when the
+ * thread names no GitHub item or the item is not held. Throws on a database
+ * error, so the guard fails closed.
  */
 export async function findHeldItem(
-  targetAgentGroupId: string,
   threadId: string | null | undefined,
 ): Promise<{ item: GhWorkItem; hold: ActiveBotHold } | null> {
   const item = parseGhWorkItem(threadId);
   if (!item) return null;
-  if (await findSessionByAgentThread(targetAgentGroupId, threadId!.trim())) return null;
   const hold = await getActiveBotHold(`${item.owner}/${item.repo}`, item.number);
   return hold ? { item, hold } : null;
+}
+
+/**
+ * Close every active session that works on the held item `repo`#`number` and
+ * stop its container, and return their ids. A closed session is never woken
+ * again, the way an admin's Stop on a runaway card ends a session
+ * (src/modules/runaway), so the pending messages of a stopped session do not
+ * restart the work.
+ */
+export async function stopHeldItemSessions(repo: string, number: number): Promise<string[]> {
+  const [owner, name] = repo.split('/');
+  const item: GhWorkItem = { owner, repo: name, number, key: `${repo}#${number}` };
+  const sessions = await findItemSessions(item);
+  for (const s of sessions) {
+    await updateSession(s.id, { status: 'closed', container_status: 'stopped' });
+    killContainer(s.id, 'bot-hold');
+  }
+  if (sessions.length)
+    log.info('Bot hold: stopped the sessions on a held item', { item: item.key, sessions: sessions.map((s) => s.id) });
+  return sessions.map((s) => s.id);
 }
