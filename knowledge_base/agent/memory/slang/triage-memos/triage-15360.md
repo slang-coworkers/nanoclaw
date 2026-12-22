@@ -68,6 +68,15 @@ literal GLSL block parity — it needs a short design proposal first. This is a 
 the Slang maintainers (API shape: intrinsic/builtin spelling, gating, whether B is wanted at all).
 If a fix is later requested: stack of 2 PRs (C ≈ small; A ≈ 100-200 lines meta+IR+emit+tests), each <200 lines.
 
+## Addendum 2 (2026-12-21, maintainer engaged)
+jhelferty-nv replied on-thread (comment 7928940442): confirms the triaged mechanism verbatim (single compile-wide
+stride; no per-part strides; no offsets that aren't stride multiples), maps GLSL→Slang (resourceheap member →
+`Texture2D.Handle` field, heap_offset → host-written handle value, descriptor_stride → `-spirv-resource-heap-stride`;
+refs SP#015, cc @jkwak-work), and signals near-term docs ("could document the GLSL-to-Slang path better"). Bot
+delta comment 7928972197 posted: docs-gap pointers + open question to maintainers — keep this issue as the
+feature tracker with docs tracked separately, or docs-as-resolution. If "docs first": follow-up is a docs chain,
+not fixer/code — route accordingly. Chain still parked; `i15360-recheck` armed unchanged.
+
 ## Addendum (2026-12-20, post-park)
 Author refined the ask (comment 7894098497): `RWStructuredBuffer<float, offset, stride>` with optional
 compile-time constant generic args — the *type-system spelling* of the per-declaration view (call it B′). It rides

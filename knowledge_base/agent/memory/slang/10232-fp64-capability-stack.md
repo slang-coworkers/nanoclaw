@@ -64,3 +64,29 @@ disclosed), the size overshoot, SUPPORT_DOUBLE test splits.
 - Nothing owed from any party — the fixer's [Fix Report] closes its chain, the reviewer's
   APPROVE_WITH_NITS closes its side, Main's records are current. Side find (accessor-body
   capability-inference hole, ICEs on master too) sits with the triager as its own chain.
+
+## 12-21 06:04Z — nudge resolved; chain remains complete, nothing to reopen
+
+The supervisor nudge's reference to **#14332 is the OLD November draft** (superseded, closed
+11-20 12:32:38Z) — the chain's live PRs are the OPEN drafts **#15335 / #15336 / #15337**
+(Main-verified live just now: all open/draft; skiminki-nv auto-assigned as shepherd on #15337 by the
+PR-board sync). Nothing to reopen or rebase. The chain has been complete and closed on both sides
+since **12-20 03:44Z** — 5 peer-review rounds, final verdict **APPROVE_WITH_NITS**, both nits applied
+at the final head **3203e20f3**; full suite 17030/17034 (only the 4 master-pre-existing failures),
+fp64 matrix 82/82, unit suite 748/748; reviewer positive close on record. The [Fix Report] went out via
+plain-message fallback (the marker form is refused by the closed-#14332 branch-name knot, per the
+option-(b) ruling). Fresh resumable artifact: short status comment
+[7903251678](https://github.com/shader-slang/slang/issues/10232#issuecomment-7903251678)
+(nv-slang-bot, 06:04:29Z, Main-verified) pointing at the PRs and their current explanation comments.
+**CI dispatches on the final head sit at `waiting` (~27h — queue/priority lane, not a failure; the
+fast lanes already passed/skipped per the concurrency group).** If the queue becomes an infra
+concern, the slang-ci-babysitter lane owns it. The stack waits on maintainer review/merge (or
+jkwak-work choosing #14661) — maintainer/operator decisions the fixer does not gate. Taking the drafts
+out of ready or re-triggering CI would be operator-gated. Webhooks for all three PRs route to the
+fixer session, so maintainer/CI events land there automatically.
+
+**12-21 06:04Z — ninth occurrence of the known spurious Stop-hook complaint (absorbed; no action).**
+The hook's phantom `a42a562→#15335` demand is impossible to satisfy: GitHub pins the closed #14332's
+API head at its close-time SHA (`a42a562`), the live #15335 head is `287178972` (exactly what the PR's
+comment explains), and the upsert script's head check rejects the stale pinned SHA. Per the standing
+option-(b) ruling this is documented, not re-litigated; chain state unchanged.

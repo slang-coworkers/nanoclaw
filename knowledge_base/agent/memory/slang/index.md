@@ -6,10 +6,18 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang family chains
 
+> **#13707 (PR review, 12-21):** WGSL: look up DescriptorHandle in the Chromium resource table —
+> human PR (albertrodriguezclo, open, non-draft, head `5ae49d0f5`, Fixes #13641). Round-1 bot review
+> **POSTED 06:47:07Z** (review 6435953879, COMMENTED): **2 Devin-reported bugs (bodies unavailable,
+> recorded open), 5 gaps, 28 clarity**; Devin degraded (stale done-detection selectors, bodies not
+> fetchable — reported upstream). [record](13707-wgsl-chromium-resource-table-pr-review.md)
+
 > **#15356 (PR review, 12-21):** Support COM interfaces in the LLVM backend — human PR (csyonghe,
 > open, non-draft). Bot rounds 1–4 posted (r1: 0 bugs, 3 gaps, 6 clarity; r2: 1 bug, 3 gaps, 6 clarity;
-> r3: 0 bugs, 0 gaps, 2 clarity — clean; **r4 @ `fe59f9590`: 1 bug (alignas(8) mirror not ABI-faithful),
-> 1 question, 6+2 clarity, 12 open — review 6433848033**). Next round is dispatch-driven on head moves.
+> r3: 0 bugs, 0 gaps, 2 clarity — clean; r4 @ `fe59f9590`: 1 bug, 1 question, 6+2 clarity, 12 open —
+> review 6433848033). **03:04Z follow-up answered (cmt 7900189680): 2 r4 findings withdrawn as bot
+> errors, 1 settled on Clang 18 probe, 7 passed to #15347/#15343; 2 r3 suggestions accepted — the only
+> open items, pending round 5.** Next round is dispatch-driven on head moves.
 > [record](15356-llvm-com-interfaces-pr-review.md)
 
 > **🆕 #15366 (filed-only, 12-21, triager-reproduced split-off from #15064):** scalar-int64 CPU
@@ -19,6 +27,15 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > compile (slang-emit-llvm.cpp:758). Lead was CI-orphaned when `Weekly Slang Options` was removed;
 > TOT scan flagged it, triager reproduced + filed. **Fixer GO held with the operator.**
 > [record](15366-scalar-int64-o2-cpu-hash-mismatch.md) · lineage: [#15064](15064-nightly-slang-options-first-run-red.md)
+>
+> **🆕 #15226 weekly glibc legs (routed 12-21, watch-only):** first complete Weekly run (50463888859, head
+> c653184d) — 4 red legs, all on the new glibc 2.27/2.28 platforms: 3 image/flag config gaps (LTO/2.27
+> pthread link; 2.28 ASan/TSan missing runtime packages + format-truncation werror; NOT master regressions)
+> plus one **REAL LeakSanitizer finding in `slang-fiddle`** (~532 KB/3023 allocations at tool exit,
+> ASAN/glibc-2.27 — the scan report misattributed this leg to the config classes; verified from raw job
+> logs). Advisory comment posted for jkwak-work (cmt 7925166940), no tracking issue, no operator escalation;
+> re-flag rule agreed with the regression checker lives in the record.
+> [record](15226-weekly-glibc-legs-first-run-reds.md)
 
 > **🆕 #15363 (TRIAGED 12-20; PARKED awaiting maintainer fix request):** host C++ bug (csyonghe,
 > `heterogeneity`, P1/high) — module-scope `static const` initialized by a synthesized-constructor
@@ -357,7 +374,8 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > atomic question by #13915, both out of scope.
 > [record](13914-wgsl-naga-only-emission.md)
 
-> **🆕 slang-rhi#1040 (TRIAGED 12-17; parked on REPORTER'S OWN PR — external, no fixer):**
+> **🆕 slang-rhi#1040 (TRIAGED 12-17; ⛔ STOOD DOWN 12-19 — maintainer jhelferty-nv "@nv-slang-bot
+> stand down", cmt 7925618788):**
 > Dawn D3D12 rejects WGSL `enable subgroups;` ("extension not allowed in current environment")
 > — device never offers `WGPUFeatureName_Subgroups` because `getDawnTogglesDescriptor()`
 > (wgpu-utils.cpp:12-26) sets no Dawn toggles; nothing gates `enable subgroups;` emission when
@@ -367,8 +385,11 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > (triager verified in Dawn source, `PhysicalDeviceD3D12.cpp`); A blocked on D3D12 becoming a
 > supported Dawn backend; B endorsed as robustness improvement. **Reporter (cmt 7815427858):
 > will open their own small PR implementing B** — no fixer dispatch; issue stays open as
-> tracking for A; retitle offer pending maintainer call. Supervisor disposition `external-pr`,
-> event-driven, doNotNudge. [triage memo](triage-memos/triage-rhi-1040.md)
+> tracking for A; retitle offer pending maintainer call. Reporter (cmt 7822116654) dropped his
+> PR plan after maintainer moved B to slang-side capability enforcement (skallweitNV cmt
+> 7821613736, links slang#14383). **12-19 stand-down: chain stopped — no further bot posts or
+> dispatches on this issue; no ack posted; re-engage only on explicit maintainer request.**
+> Supervisor disposition `stood-down`, doNotNudge. [triage memo](triage-memos/triage-rhi-1040.md)
 
 > **🆕 #15269 (TRIAGED + PARKED 12-17):** architectural contract tests proposal — core-team
 > author (jvepsalainen-nv) prototyped 4 test files / 13 checks and proposes a
@@ -1983,7 +2004,15 @@ decay and must be re-read, not remembered.
   to `__getAddress`, uninitialized-use assumeAddress fix, E31160 generalized; round-3
   APPROVE_WITH_NITS with nits applied. **CI 50529486985 waiting at the bot-draft gate; both PRs await
   human review; #15340 merges after #15292.** Post-merge follow-ups: #15344, #15301, slangpy `&`
-  dependence, dead E30079 cleanup.
+  dependence, dead E30079 cleanup. **12-21: #15344 marked low-priority internal by jhelferty-nv; E30026
+  `__getAddress` framing question raised on PR #15340 (cmt 7927425085).**
+- [slang#15344 — `__getAddress` of a const local yields a mutable pointer](15344-getaddress-const-mutable-pointer.md) —
+  bot-filed 12-19 from the #9148 `&`-removal review (open, `bug` + `reproduced`). Root cause:
+  `getValidTypeForAddressOf`'s variable arm hard-codes `Access.ReadWrite` with no `ConstModifier`
+  check. **Maintainer 12-21: `__getAddress` is internal — low priority** (cmt 7927058376); bot ack
+  posted (cmt 7927423818) keeping the gap tracked. **Framing question on PR #15340 (cmt 7927425085):**
+  E30026 tells users to use the now-internal `__getAddress` — maintainers choose drop-the-suggestion
+  vs keep-the-escape-hatch. Open, no fixer; resume on maintainer answer or fix request.
 - [slang#15285 — WGSL capability atom for subgroups (host can withhold wave ops)](15285-wgsl-subgroups-capability-atom.md) —
   filed 12-17 by albertrodriguezclo (origin slang-rhi#1040), triaged same day: bare `wgsl` arm
   in all 9 subgroup aliases makes `-target wgsl` vacuously satisfy wave-op requirements; add
@@ -2056,6 +2085,11 @@ decay and must be re-read, not remembered.
   maintainer fix request** — recommended fix: extend shared-clip-array path in
   slang-ir-glsl-legalize.cpp:1850 to declarator-bearing leaves. On `fix_requested`, this chain's
   triager hands off to slang-fixer.
+- [slang#14032 — Struct alignment control ([Align(N)]/alignas) — DECLINED by maintainer, parked](14032-alignas-declined.md) —
+  jkwak-work 12-03 (cmt 7387477499: "loadAligned() exists, no plan to support
+  alignas"); issue left OPEN, assigned jkwak-work + skiminki-nv. No fix chain started; no reply
+  posted under the decline (lobbying risk). One-shot re-check task
+  `14032-decline-recheck-61f0` fires 2027-01-25 17:30Z.
 - [slangpy-samples#50 — migrate coop-vec LinearLayer to SlangPy 0.41 Tensor API](slangpy-samples-50-coopvec-linearlayer-tensor-api.md) —
   **TERMINAL 12-10:** maintainer skallweitNV merged PR #59 (CoopVec functional API port) 15:44:13Z;
   issue closed. Supersession postmortem saved; no bot work remains.
@@ -2249,8 +2283,11 @@ decay and must be re-read, not remembered.
   our draft **#14332 CLOSED @ 12:32:38Z** with supersede pointer (triager, in-surface); issue open until
   #14661 merges. Fixer endorses #14661. **12-19: re-opened (`bot-fix`) → fix chain CLOSED 12-20: fixer
   delivered the 3-PR draft stack #15335/#15336/#15337 (fp64 gate; names #14661 plainly), 5 review rounds →
-  APPROVE_WITH_NITS, final head 3203e20f3, all findings closed. Parked on jkwak-work's either-PR choice
-  (stack vs #14661); ready-flip pending (weekly list — confirm CI green at final head). Stack state:
+  APPROVE_WITH_NITS, final head 3203e20f3, all findings closed. 12-21: nudge resolved — #14332 is the old
+  closed draft, the live PRs are #15335/#15336/#15337 (all open/draft); status comment 7903251678 refreshed;
+  CI dispatches on the final head sit `waiting` in the queue/priority lane (~27h), fast lanes passed/skipped.
+  Parked on jkwak-work's either-PR choice (stack vs #14661); ready-flip pending (weekly list — confirm CI
+  green at final head). Stack state:
   [10232-fp64-capability-stack.md](10232-fp64-capability-stack.md); review history:
   [10232-fp64-stack-review-ledger.md](10232-fp64-stack-review-ledger.md).**
 - [slang#13972 — reflection says GLSL `readonly buffer` is mutable; WGSL now emits `read`](13972-glsl-readonly-buffer-reflection-wgsl-read.md) —
@@ -2979,4 +3016,5 @@ decay and must be re-read, not remembered.
   - [slang#15023 — GLSL: IsHelperLane() emits gl_HelperInvocation(), glslang rejects it](15023-ishelperlane-glsl-helper-invocation.md) — human-filed (jkwak-work) 12-10, triaged same day (bug/medium/GLSL target-emit, P2; reproduced on 2c614dec6 — `__intrinsic_asm "gl_HelperInvocation"` at hlsl.meta.slang:19808 gets auto-parens from the C-like emitter; extension line already emitted, glslang's `helperInvocationEXT()` gated on it). **PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); webhook resume.** Recommended fix: ~2 lines (spelling + `//GLSL:` check at tests/hlsl-intrinsic/helper-lane.slang:12). (raw triage memo: [15023-triage-memo.md](15023-triage-memo.md))
   - [slangpy#1332 — wgpu: forced GLSL scalar layout emits invalid WGSL for struct uniform entry-point params](slangpy-1332-wgpu-forced-scalar-layout.md) — human-filed 12-16 (albertrodriguezclo), triaged same day; maintainer question (jhelferty-nv) answered 12-16 (cmt 7781436739: binding core reflection-driven = no fundamental dependence; 4 tight-stride raw-copy caveats; wgpu = experimental, zero slangpy CI coverage). **TERMINAL 12-17 07:48Z: reporter confirmed fixed on main (Slang pin v2026.24 ≥ upstream slang#13704 fix), closed the issue. No fixer chain; durable lesson in shared learnings (check slangpy's Slang pin vs upstream fix release).**
  - [slang#8774 / PR #13897 + PR #15277 — WGSL uniformity: explicit-context series then maintainer-directed disable-pragma path](8774-wgsl-uniform-ctx-explicit-pass.md) — fixer chain. **12-17 jkwak-work direction change (with csyonghe): Slang unconditionally emits the uniformity-disable pragma → new draft PR #15277 (WGSL: disable the uniformity analysis module-wide, head f7e0b19bf, peer-APPROVE at round 3) awaiting maintainer review; ready-flip pending (weekly list, verify CI green first).** The earlier stacked series #15219 → #15220 (Fixes #8774) → #15221 also stands APPROVE but its hold-vs-close fate is jkwak-work's call (asked on the thread); #13897 awaits maintainer close in favor of whichever path lands. Gate-defect (cross-PR stale cache) + NVML failures with the operator (dashboard msg 137/151) — do not re-post without new failure modes.
-- [slang#15339 — Metal emitter E99997 on auto-uniformed out/inout params](15339-metal-e99997-auto-uniform-out-param.md) — bot-filed 12-19 by the #14959 chain's triager (side finding, Metal-only crash, pre-existing on master, not caused by PR #15332). **Filed-only: no dispatch on its `issue_opened`; resume only on maintainer/operator ask.**
+- [slang#15339 — Metal emitter E99997 on auto-uniformed out/inout params](15339-metal-e99997-auto-uniform-out-param.md) — bot-filed 12-19 by the #14959 chain's triager (side finding, Metal-only crash, pre-existing on master, not caused by PR #15332). **Filed-only; 12-21 jhelferty-nv assigned jkwak-work — human-owned, resume only if the bot is asked (bot-fix / @nv-slang-bot fix).**
+- [slang#15369 — NVRTC: search `<cuda>/include/cccl` (CUDA 13+)](15369-nvrtc-cccl-include-path.md) — human-filed 12-21 (albertrodriguezclo). **No dispatch: the author's own open PR #14966 implements it exactly — resolved elsewhere, issue closes on #14966 merge.** Resume only if #14966 dies without replacement or a maintainer asks.

@@ -137,3 +137,19 @@ all affected tests re-verified green; explanation comment refreshed.
   merges after #15292).** Post-merge follow-ups disclosed: #15344 (const-correctness of
   `__getAddress`), #15301 (pre-existing scalar-shape debug assert), slangpy's `&` dependence
   (maintainer call), the dead E30079/builtin-decl cleanup (maintainer decision).
+
+**12-21 21:38Z — #15344 maintainer direction + framing tension raised (fixer [Report];
+Main-verified live).** jhelferty-nv commented on #15344 that `__getAddress()` is internal
+(`__` prefix) and users shouldn't use it — low priority (cmt 7927058376). The bot acked
+(cmt [7927423818](https://github.com/shader-slang/slang/issues/15344#issuecomment-7927423818)):
+the `getValidTypeForAddressOf` variable-arm gap (all three return paths hard-code
+`AccessQualifier::ReadWrite`) stays tracked in case address-taking ever surfaces to users; issue
+open, no priority argument. Because the shipped E30026 span message says "use `__getAddress()` to
+take an address instead" while the maintainer calls that function internal, the fixer raised the
+framing question on PR #15340
+([7927425085](https://github.com/shader-slang/slang/pull/15340#issuecomment-7927425085)): maintainers
+choose — drop the suggestion from E30026 and mark `__getAddress` internal in the
+title/user-guide/README, or keep the de-facto CPU/CUDA escape-hatch framing. A "drop it" answer is a
+small wording push to `fix/issue-9148-and` @ `af8489f29` (head verified intact; local worktree was
+GC-reclaimed but all work was pushed). See
+[#15344 record](15344-getaddress-const-mutable-pointer.md).

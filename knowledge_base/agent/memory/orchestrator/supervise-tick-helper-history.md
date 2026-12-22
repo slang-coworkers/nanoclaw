@@ -141,3 +141,13 @@ recurrence) → [[orchestrator/tick-pitfalls/plumbing.md]] (tick 345/469/492); t
 - **Tick 517's "auto-merge arms all 5 cancelled" reading was WRONG** — per-PR REST detail reads this tick show all 5 known-armed PRs (slang #12536/#10769/#12089 dirty, #13542 behind, slangpy #934 dirty) still `auto_merge`-armed and open. Either they were re-armed within 3 h or 517 misread; the detail endpoint is the trusted source either way. Recurrence of the tick-514/516 lesson: never report an arm change without the per-PR detail read quoted.
 - **Tick 517 sent its #15356 nudge but never stamped `nudgedAt`** — recurrence of the tick-430/431 rule ("a tick that sends a nudge MUST stamp nudgedAt the same tick"). Harmless here only because csyonghe's 17:32:58Z follow-up was new material the gate would flag anyway; had nothing changed, the gate would have re-flagged the chain every hour on the unstamped nudge. Stamp it in the same tick as the send, every time.
 - The nudge itself worked in seconds: reviewer replied "round 3 starting now" 15 s after the 19:02Z nudge landed (moved.py caught it).
+
+## tick 521 (12-21 04:00Z)
+
+Gate flagged #10232 nudge but the tick scan read action=none — the inverse of the 456–482 shape: the GATE's
+cache entry was stale (payload still carried the old CLOSED PR #14332, pre-dating the 12-20 re-filed draft
+#15335), and the tick's fresh pull refetched the chain (one of the 2 "changed on GitHub") before scanning.
+Resolution recipe when tick scan ≠ gate flag: diff `.supervise-gate/last/payload.json` vs `tickNNN/payload3.json`
+on that chain's key (here only `pr` differed), then live-verify with `gh pr view` — if the tick's field is the
+fresh one, the flag is discharged by evidence (no nudge, no disposition; the pull already refreshed the shared
+cache so the gate will not re-flag). Recorded in state `_meta.note` for 521.

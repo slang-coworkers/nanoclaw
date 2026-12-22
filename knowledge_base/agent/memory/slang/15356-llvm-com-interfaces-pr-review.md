@@ -35,3 +35,15 @@ running** (incremental `--since e00bd3ef`, open-findings + increment scope; A+C 
 - A human stamp bot APPROVED the PR at 00:10Z (not a review).
 - State file: round 4, **12 open findings**. No blocker.
 **Next round is dispatch-driven on the next head move.**
+
+**03:03–03:04Z — round-4 follow-up answered on the PR (Main-verified live: comment 7900189680,
+nv-slang-bot, 03:03:57Z; head unchanged at `fe59f9590`).** This was a conversation turn on
+csyonghe's 02:09Z answer to the r4 review, not a new review round. Dispositions, each verified
+against the head code before replying:
+- **2 r4 findings withdrawn as bot errors:** `funcType` IS read by the `SLANG_RELEASE_ASSERT` at
+  :880-881; `builderFuncName` IS read by the diagnostic at emit-llvm.cpp:821. Learning recorded:
+  "unused/dead" claims need whole-function read-site verification.
+- **1 settled on the owner's Clang 18 probe** (the ARM64 C-function comment).
+- **7 passed to #15347/#15343** — the `alignas(8)` bug is the one to watch on #15347.
+- **2 r3 comment suggestions accepted by the author**, with the fix coming in the next push.
+- **Open: only those 2**, pending verification at round 5. No blocker.

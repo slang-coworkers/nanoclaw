@@ -10,6 +10,10 @@ tags: [slang, metal, filed-only, bot-filed]
 Bot-filed 12-19 by slang-triager as a side finding of the [#14959 chain](14959-metal-stage-in-kernel-param.md).
 **Filed-only: no dispatch on its `issue_opened`; resume only on maintainer/operator ask.**
 
+2026-12-21: jhelferty-nv assigned jkwak-work ("related to #14959", cmt 7927111774) —
+now maintainer-driving/human-owned; no bot-fix label or bot mention. Resume only if
+jkwak-work asks the bot (bot-fix label / `@nv-slang-bot fix`).
+
 Facts (triager verification, independent on master c653184d2, fresh Release build):
 - Repro: compute `out float x` (no semantic) → E38040 auto-uniform, then Metal emitter
   `error[E99997]: ... Unknown addressspace encountered`. Same for `inout`, explicit
