@@ -29,7 +29,6 @@ import { issueSessionExists } from './db/sessions.js';
 import { acceptWebhookDelivery, completeWebhookDelivery, failWebhookDelivery } from './db/webhook-inbox.js';
 import { readEnvFile } from './env.js';
 import { mentionsHandle, requestsFix } from './github-mention.js';
-import { stopHeldItemSessions } from './modules/agent-to-agent/bot-hold-gate.js';
 import { scheduleGitHubObservation } from './modules/input-gate/index.js';
 import { privilegeForGitHubSender } from './modules/session-privilege/index.js';
 import { log } from './log.js';
@@ -355,6 +354,9 @@ async function routeGitHubDelivery(input: GitHubDeliveryInput): Promise<WebhookR
   if (hold && repoFullName) {
     await setBotHold({ ...hold.change, repo: repoFullName, deliveryId });
     if (hold.change.held && (await getActiveBotHold(repoFullName, hold.change.number))) {
+      // Loaded here, not at the top: it pulls in the container runner, which the
+      // webhook server needs only when a hold is set.
+      const { stopHeldItemSessions } = await import('./modules/agent-to-agent/bot-hold-gate.js');
       await stopHeldItemSessions(repoFullName.toLowerCase(), hold.change.number);
     }
     if (hold.holdLabel) {

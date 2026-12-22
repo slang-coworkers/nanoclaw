@@ -88,6 +88,8 @@ function commonMocks(opts?: { prMappingExists?: boolean }): void {
   // the test never touches an uninitialized central DB. prMappingExists
   // returns the configured ownership signal.
   vi.doMock('./db/connection.js', () => ({ getDb: () => ({}) }));
+  // No item is held, so the bot-hold drop lets every delivery through.
+  vi.doMock('./db/bot-holds.js', () => ({ getActiveBotHold: vi.fn(async () => null), setBotHold: vi.fn() }));
   vi.doMock('./modules/pr-mapping/store.js', () => ({
     prMappingExists: vi.fn(() => Boolean(opts?.prMappingExists)),
   }));
