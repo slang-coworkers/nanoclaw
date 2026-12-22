@@ -82,7 +82,7 @@ import { derivedImageTag, requestDerivedImageRebuild, shouldRebuildDerivedImage 
 import { getSessionDriver, isSessionEventsDriver } from './drivers/index.js';
 import type { SupervisedHandle, SupervisedSnapshot } from './drivers/session-events.js';
 import { GROUP_FOLDER_LABEL, labelValueLegal, specInvalid } from './drivers/types.js';
-import type { ContainerSpec, MountSpec, SessionFailure, SessionSpec } from './drivers/types.js';
+import type { ContainerSpec, MountSpec, SessionExecSpec, SessionFailure, SessionSpec } from './drivers/types.js';
 import {
   gatewayRuntimeIdentity,
   getGatewayProvider,
@@ -1032,6 +1032,11 @@ export function containerSessionTail(sessionId: string): string {
 
 export function isContainerRunning(sessionId: string): boolean {
   return activeContainers.has(sessionId);
+}
+
+/** The argv that runs `command` in the session's live container, or null when none is running. */
+export function sessionExecSpec(sessionId: string, command: string[]): SessionExecSpec | null {
+  return activeContainers.get(sessionId)?.handle.execSpec(command) ?? null;
 }
 
 /**
@@ -2735,6 +2740,35 @@ export function ensureStandDownGate(settingsFile: string): void {
   }
 }
 
+export const TRIAGE_SEVERITY_HOOK_MATCHER = 'mcp__nanoclaw__send_message';
+export const TRIAGE_SEVERITY_HOOK_CMD = 'bash /app/hooks/triage-severity.sh';
+
+/**
+ * Register triage-severity.sh as a PreToolUse hook on send_message in a group's settings.json.
+ *
+ * When a triager reports a triaged issue, the hook asks the decision model how severe the issue
+ * is and logs the answer beside the triager's own severity, so the two can be compared. It is a
+ * hook rather than a workflow step because an agent's memory can override workflow text but not
+ * a hook. It scopes itself (decisions on, a [Triage] report with a classification), so every
+ * group carries it. Idempotent.
+ */
+export function ensureTriageSeverityHook(settingsFile: string): void {
+  if (!fs.existsSync(path.join(process.cwd(), 'container', 'hooks', 'triage-severity.sh'))) return;
+  if (!fs.existsSync(settingsFile)) return;
+  const settings = JSON.parse(fs.readFileSync(settingsFile, 'utf-8'));
+  if (!settings.hooks) settings.hooks = {};
+  const before = JSON.stringify(settings.hooks.PreToolUse ?? []);
+  settings.hooks.PreToolUse = upsertGuardHook(
+    settings.hooks.PreToolUse ?? [],
+    TRIAGE_SEVERITY_HOOK_MATCHER,
+    'triage-severity.sh',
+    TRIAGE_SEVERITY_HOOK_CMD,
+  );
+  if (JSON.stringify(settings.hooks.PreToolUse) !== before) {
+    fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + '\n');
+  }
+}
+
 export async function buildMounts(
   agentGroup: AgentGroup,
   session: Session,
@@ -3206,6 +3240,9 @@ export async function buildMounts(
   // gate-stand-down.sh: a send that starts work on a GitHub issue or pull request asks the
   // decision model whether the thread explicitly asks the bot to stay off. Registered for every group.
   if (defaultSurfaces) ensureStandDownGate(settingsFile);
+  // triage-severity.sh: a triager's [Triage] report asks the decision model how severe the
+  // issue is, beside the triager's own severity. Registered for every group.
+  if (defaultSurfaces) ensureTriageSeverityHook(settingsFile);
   // Claude state dir — only for providers using the default Claude surfaces.
   // Under `dataRoot/v2-sessions/<group>`, so 'group-state' is what the policy
   // requires here.

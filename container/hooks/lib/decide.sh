@@ -17,7 +17,9 @@
 # never read as "no". NANOCLAW_DECISIONS=shadow turns the calls on and records
 # each one, with the caller's current outcome and a ref naming what was judged
 # (e.g. "owner/repo#12 src/a.ts:40"), in decisions.jsonl next to
-# workflow-state.json, for scripts/decisions-report.ts to compare. A workflow
+# workflow-state.json, for scripts/decisions-report.ts to compare. A row whose
+# call went unanswered also keeps the request, so the same question can be asked
+# again once the model answers (an endpoint outage otherwise loses it). A workflow
 # named in NANOCLAW_DECISIONS_ACT (comma-separated) is in mode act: its caller
 # asks `--mode` first and then acts on an answered call. Every other caller only
 # records.
@@ -73,6 +75,8 @@ OUT=$(jq -c --arg m "$MODEL" --argjson ms "$LATENCY" '
 
 mkdir -p "$(dirname "$LOG")" 2>/dev/null
 jq -c --arg at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg w "$WORKFLOW" --arg c "$CURRENT" --arg r "$REF" --arg mode "$MODE" \
-  '{at: $at, workflow: $w, mode: $mode} + . + (if $c == "" then {} else {current: $c} end) + (if $r == "" then {} else {ref: $r} end)' \
-  <<< "$OUT" >> "$LOG" 2>/dev/null || true
+  --argjson out "$OUT" \
+  '{at: $at, workflow: $w, mode: $mode} + $out + (if $c == "" then {} else {current: $c} end) + (if $r == "" then {} else {ref: $r} end)
+   + (if $out.answered then {} else {request: .} end)' \
+  <<< "$REQUEST" >> "$LOG" 2>/dev/null || true
 echo "$OUT"

@@ -617,4 +617,44 @@ describe('webhook handler: 👀 ack + own-bot gate', () => {
       expect(reactionCalls()).toHaveLength(0);
     });
   });
+
+  describe('on a held item', () => {
+    const repository = { full_name: 'org/repo' };
+    beforeEach(() => {
+      vi.mocked(getActiveBotHold).mockResolvedValue({ changed_by: 'maint', changed_at: '2026-12-22T10:00:00Z' });
+    });
+    afterEach(() => {
+      vi.mocked(getActiveBotHold).mockReset();
+    });
+
+    it('stops the sessions that work on the item when no-bot is added', async () => {
+      const stopMock = vi.mocked(stopHeldItemSessions).mockReset();
+      const json = await postComment('issues', labelEvent('labeled', 'no-bot'));
+      expect(json).toMatchObject({ skipped: true, reason: 'bot hold set' });
+      expect(stopMock).toHaveBeenCalledWith('org/repo', 42);
+    });
+
+    it('drops a mention, a ready PR, a CI failure and the bot-fix label', async () => {
+      const fixMock = vi.mocked(deliverGitHubFixRequested).mockReset();
+      const dropped = { skipped: true, reason: 'bot hold on org/repo#42' };
+      const comment = { id: 7, body: '@bot please look', user: { login: 'maint' }, author_association: 'MEMBER' };
+      const issue = { number: 42, user: { login: 'reporter' } };
+      expect(await postComment('issue_comment', { action: 'created', comment, issue, repository })).toMatchObject(
+        dropped,
+      );
+      const pr = { number: 42, draft: false, user: { login: 'dev' }, head: { sha: 'abc' } };
+      expect(await postPullRequest({ action: 'ready_for_review', pull_request: pr, repository })).toMatchObject(
+        dropped,
+      );
+      const suite = { id: 9, conclusion: 'failure', head_sha: 'abc', pull_requests: [{ number: 42 }] };
+      expect(await postComment('check_suite', { action: 'completed', check_suite: suite, repository })).toMatchObject(
+        dropped,
+      );
+      expect(await postComment('issues', labelEvent('labeled', 'bot-fix'))).toMatchObject(dropped);
+      expect(deliverMock).not.toHaveBeenCalled();
+      expect(readyMock).not.toHaveBeenCalled();
+      expect(fixMock).not.toHaveBeenCalled();
+      expect(reactionCalls()).toHaveLength(0);
+    });
+  });
 });

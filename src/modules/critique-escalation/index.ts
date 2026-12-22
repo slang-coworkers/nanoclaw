@@ -86,6 +86,7 @@ import {
   selfHealDirective,
   type EscalationClass,
 } from './classify.js';
+import { recordCardDecision, type CardFacts } from './card-decision.js';
 
 const BYPASS_ACTION = 'critique_gate_bypass';
 
@@ -1207,13 +1208,14 @@ export async function checkCritiqueEscalation(session: Session, dirOverride?: st
   const exhausted =
     isSelfHealable(cls) &&
     (attempts >= MAX_SELF_HEAL_ATTEMPTS || window === 'undelivered' || criticOutage || pastDeadline);
-  const title = criticOutage
-    ? `Critique gate — ${target}: critic unavailable`
+  const kind = criticOutage
+    ? 'critic unavailable'
     : window === 'undelivered'
-      ? `Critique gate — ${target}: agent did not receive the critique nudge`
+      ? 'agent did not receive the critique nudge'
       : exhausted
-        ? `Critique gate — ${target}: agent could not self-heal`
-        : `Critique gate — ${target}: critique returned must-fix`;
+        ? 'agent could not self-heal'
+        : 'critique returned must-fix';
+  const title = `Critique gate — ${target}: ${kind}`;
   const delivered = esc.self_heal_delivered ?? 0;
   // An escalation raised before nudge ids were kept has no delivery count.
   const asked = esc.self_heal_msg_id
@@ -1290,6 +1292,22 @@ export async function checkCritiqueEscalation(session: Session, dirOverride?: st
     criticOutage,
     reason,
   });
+  if (card) {
+    const calls = readCritiqueAttempts(session, dirOverride);
+    const cardEffort = effort ?? critiqueEffort(calls, requestedMs);
+    const facts: CardFacts = {
+      title: kind,
+      blocked: hit,
+      unmet_requirement: reason,
+      target: pr ? `${pr.repo}#${pr.pr_number}` : null,
+      minutes_since_denial: Math.round((Date.now() - requestedMs) / 60_000),
+      nudges_sent: attempts + (esc.critic_retry_nudges ?? 0),
+      nudges_received: delivered,
+      critic_failures_since_denial: cardEffort.criticFailures,
+      last_critic_error: cardEffort.lastCriticError || null,
+    };
+    void recordCardDecision(session, card.approval_id, facts, calls, requestedMs);
+  }
 }
 
 /**
