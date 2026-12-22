@@ -19,6 +19,10 @@ tokens whether a tick is needed now:
 
 A woken agent runs the normal /supervise-issues tick, which covers every chain.
 
+With decisions in shadow mode, each chain newly flagged for a nudge also gets a
+detached nudge_decision.py run: the group's decision model says whose move the live
+thread shows, and decide.sh logs it next to the flag. The gate never reads it.
+
 "Newly" matters. scan.py stops flagging a chain once the tick records that it
 nudged it (`nudgedAt`), but a tick can also judge a flag a false positive, or park
 the chain (for example until provider capacity returns), and send nothing; then the
@@ -250,6 +254,25 @@ def threads_of(flags, kind: str):
     return sorted(f.rsplit("|", 1)[0] for f in flags if f.endswith(f"|{kind}"))
 
 
+def ask_next_move(threads, payload: dict) -> None:
+    """Start one detached nudge_decision.py run for each chain newly flagged for a nudge.
+
+    The decision model reads the live thread and answers whose move it is; decide.sh records that answer
+    next to the nudge flag in decisions.jsonl, and does nothing while decisions are off. The gate neither
+    waits for nor reads the answer, so its decision is the same in every mode.
+    """
+    folders = {s.get("id"): s.get("group_folder") or "" for s in payload.get("sessions") or []}
+    for thread in threads[:MAX_LISTED]:
+        chain = payload["chains"][thread]
+        role = ", ".join(sorted({folders.get(sid, "") for sid in chain.get("sessions") or []} - {""}))
+        with contextlib.suppress(OSError):
+            child = subprocess.Popen([sys.executable, str(HERE / "nudge_decision.py")], stdin=subprocess.PIPE,
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True,
+                                     start_new_session=True)
+            child.stdin.write(json.dumps({"thread": thread, "chain": chain, "role": role}))
+            child.stdin.close()
+
+
 def run_gate(mode: str) -> dict:
     start = time.monotonic()
     now = utcnow()
@@ -261,7 +284,7 @@ def run_gate(mode: str) -> dict:
     full_due = last_tick is None or (now - last_tick).total_seconds() >= FULL_PASS_EVERY_S
 
     degraded = None
-    flags, cold, summary, scan_out = set(), set(), {}, None
+    payload, flags, cold, summary, scan_out = None, set(), set(), {}, None
     try:
         payload = run_pull(STATE_DIR / "last")
         flags, cold, summary, scan_out = classify(payload)
@@ -329,6 +352,8 @@ def run_gate(mode: str) -> dict:
         if not degraded:
             new_state["last_ok_at"] = iso(now)
         write_json(STATE_DIR / "state.json", new_state)
+        if payload is not None:
+            ask_next_move(threads_of(new, "nudge"), payload)
         if scan_out is not None:
             write_json(STATE_DIR / "last" / "scan-out.json", {"summary": summary, "rows": scan_out.get("rows", []),
                                                                 "postmortems": scan_out.get("postmortems", [])})
