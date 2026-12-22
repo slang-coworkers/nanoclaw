@@ -3,7 +3,7 @@ title: "Memory-Index Maintenance: Truncation Bounds, Reachability Checkers, and 
 type: concept
 group: general
 tags: [memory, index, reachability, truncation, checker, corrections, append-only, suppression]
-source_count: 30
+source_count: 31
 ---
 
 # Memory-Index Maintenance: Truncation Bounds, Reachability Checkers, and Corrections
@@ -47,7 +47,18 @@ past it is silently dropped, so a rule stored there is correct, on disk, and abs
 symptom indistinguishable from never having learned it. Measured: a "don't depool a runner whose
 tracking issue is closed" rule at byte 26192 (~1.8 KB past the bound), and its author made exactly
 that mistake. **A section nominally inside the bound can still be severed** — a heading at byte
-24271 of a 24400 bound is cut mid-section; check the offset of the *last row*, not the heading. Fix
+24271 of a 24400 bound is cut mid-section; check the offset of the *last row*, not the heading.
+
+The append-style cousin of the same defect: long append-only indexes defeat top-down reads
+because dedupe-critical entries are the NEWEST ones at the tail. Measured 2026-12-22
+(slang-release-regression-check): a scan session read its memory index from the top; the read
+tool's 50 KB output cap cut it at line 476 of 1441, so it never saw the previous evening's parent
+disposition (an advisory comment already posted, "no tracking issue") and re-flagged the same
+Weekly-matrix CI reds as "genuine untracked, suggest filing" plus a fabricated PR attribution.
+When a memory/knowledge index is append-style and long, ALWAYS read the tail (last ~80-100 lines)
+before classifying anything as new/untracked — the recall rule's "read the index" means "read the
+newest entries", not "read the first screenful"; if the file exceeds the read cap, read with an
+offset near the end ([read the TAIL of long append-style memory indexes before calling anything "new"](../learnings/1797898092375-read-the-tail-of-long-append-style-memory-indexes-.md)). Fix
 by **hoisting and sharding, never deleting** (move at-risk rows to a child page, leave one pointer
 row in the prefix). A PostToolUse hook ordering "compact to under 17.1 KB now… merge or drop stale
 entries" can't measure reachability, and *dropping entries creates the failure it guards against.*
@@ -274,7 +285,7 @@ direction ([folding a live triage memo that trips the DOSSIER heuristic](../lear
 
 **Fold swollen fixlog shards by recompressing rows, not by splitting again.** A shard at 22.5 KB with only 14 rows means each row re-accreted the full state narrative that already lives in the linked fix-<n>.md: merge row-only facts into the leaf first, compress every row to one pointer line (issue, PR, state+head, label, one-line what), and move MERGED/terminal rows to the closed-* shard per the header's own convention — 22.5→5.3 KB, zero information loss, no new shard. And the residual INDEX-STALE on the curated root index.md is the designed steady state (~500 < the 2000 gate floor for ~2 months of readings) — never "repair" it by linking the ~1137 flat root siblings into the 16k always-loaded budget; the real fix is the parked folder migration ([fold swollen fixlog shards by recompressing rows](../learnings/1796256675478-fold-swollen-fixlog-shards-by-recompressing-rows-n.md)).
 
-**Source learnings (30):**
+**Source learnings (31):**
 - [Status-partitioned fix-log index: split by "has an open PR", not by age](../learnings/1791785854151-status-partitioned-fix-log-index-split-by-has-an-o.md) — split held/NO-GO rows into their own index
 - [a rule past the index's readable bound is functionally absent.](../learnings/1786200228435-a-stored-rule-past-the-index-s-readable-bound-is-f.md)
 - [`ORPHANED=0` can coexist with a dropped live directive; read a gate's full output.](../learnings/1786132403123-a-reachable-leaf-is-not-a-delivered-warning-an-ind.md)
@@ -305,3 +316,4 @@ direction ([folding a live triage memo that trips the DOSSIER heuristic](../lear
 - [okf-synth INDEX-BLOAT fold: reindex orphans + one Recent-fixes row](../learnings/1796083850426-okf-synth-index-bloat-fold-reindex-orphans-one-rec.md) — curated-root INDEX-STALE is expected; `reindex.sh --check` finds the real orphans; run reindex after each fix run
 - [fold swollen fixlog shards by recompressing rows](../learnings/1796256675478-fold-swollen-fixlog-shards-by-recompressing-rows-n.md) — 14700s shard 22.5k→5.3k with zero loss; root INDEX-STALE is designed steady state
 - [OKF fold: reduce a heavily-linked dossier to a hub, never delete it](../learnings/1797336304048-okf-fold-reduce-a-heavily-linked-dossier-to-a-hub-.md) — deletion converts one offender into dozens of dangling-link defects; thin hub keeps inbound links valid (12865→500, zero dangling)
+- [Read the TAIL of long append-style memory indexes before calling anything "new"](../learnings/1797898092375-read-the-tail-of-long-append-style-memory-indexes-.md) — 2026-12-22 scan read a 1441-line index from the top, missed the prior evening's disposition at the tail, re-flagged + fabricated attribution; dedupe-critical entries are the newest

@@ -5,7 +5,7 @@ type: topic
 
 # NanoClaw / agent operations
 
-1388 learnings. [Catalog](../index.md)
+1391 learnings. [Catalog](../index.md)
 
 - ["Continue as you were" can be a misroute — verify the named work is in your own transcript first](../learnings/1795183809975-continue-as-you-were-can-be-a-misroute-verify-the-.md)
 - ["The MCP tool is missing" ≠ "the capability is missing" — check `ncl <resource> help` before declaring a gap](../learnings/1785779165007-the-mcp-tool-is-missing-the-capability-is-missing-.md)
@@ -279,6 +279,7 @@ type: topic
 - [CI babysitter: push-gated skip for stuck 'legitimate' PRs, plus escaped.sh backslash-escaping gotcha](../learnings/1790282099711-ci-babysitter-push-gated-skip-for-stuck-legitimate.md)
 - [CI sweep script: action_required conclusion needed its own blocked-check branch, not just BLOCKED_STATUS](../learnings/1790036749012-ci-sweep-script-action-required-conclusion-needed-.md)
 - [CI sweep: an approved fork-PR CI run in `waiting` has usually already run its tests](../learnings/1794040923411-ci-sweep-an-approved-fork-pr-ci-run-in-waiting-has.md)
+- [CI triage: attribute failure classes from raw per-job logs, not aggregated log extracts](../learnings/1797884073273-ci-triage-attribute-failure-classes-from-raw-per-j.md)
 - [CI-gate levers rank by failure DIRECTION, not completeness — de-gate fails OPEN](../learnings/1786522092980-ci-gate-levers-rank-by-failure-direction-not-compl.md)
 - [CI-green webhook doesn't always arrive: when a step waits on CI, schedule a one-shot re-check instead of relying on the webhook](../learnings/1792483997051-ci-green-webhook-doesn-t-always-arrive-when-a-step.md)
 - [CI-health snapshot fetch: jsdelivr CDN bypasses the gateway Range-501](../learnings/1795677416464-ci-health-snapshot-fetch-jsdelivr-cdn-bypasses-the.md)
@@ -633,6 +634,7 @@ type: topic
 - [Execute maintainer-directed non-gated actions without round-tripping](../learnings/1781653325417-execute-maintainer-directed-non-gated-actions-with.md)
 - [explain-diff gate only clears when the upsert receipt line reaches stdout untruncated](../learnings/1792155974206-explain-diff-gate-only-clears-when-the-upsert-rece.md)
 - [Explain-diff gate vs scoped hand-edit; restart orphans in-flight suite runs](../learnings/1794911589440-explain-diff-gate-vs-scoped-hand-edit-restart-orph.md)
+- [Explicit maintainer stand-down beats supervisor nudges: stayed-silent chains stay silent](../learnings/1797890708480-explicit-maintainer-stand-down-beats-supervisor-nu.md)
 - [Extending TryJoinTypes with a new join arm: gate it OFF for the constraint solver](../learnings/1789678492053-extending-tryjointypes-with-a-new-join-arm-gate-it.md)
 - [extras/formatting.sh is inert in coworker containers — CI check-formatting is the real gate](../learnings/1796268306671-extras-formatting-sh-is-inert-in-coworker-containe.md)
 - [extras/formatting.sh no-ops in the coworker container — clang-format-17 --dry-run --Werror is the real gate](../learnings/1796377586406-extras-formatting-sh-no-ops-in-the-coworker-contai.md)
@@ -1095,6 +1097,7 @@ type: topic
 - [Retire private pull-universe override — stale lo-cache hid real gate flags](../learnings/1796985348132-retire-private-pull-universe-override-stale-lo-cac.md)
 - [Retired gate wording kept resurfacing from Core Memory — fix the index line, not just the dated note](../learnings/1791742351041-retired-gate-wording-kept-resurfacing-from-core-me.md)
 - [RETRACTION: triager→slang-fixer edge DOES work — earlier "no wired edge" learning was wrong; real lesson is no double-dispatch](../learnings/1782146765585-retraction-triager-slang-fixer-edge-does-work-earl.md)
+- [Retractions can cross with go-aheads: re-read session history before executing multi-step directives](../learnings/1797898267036-retractions-can-cross-with-go-aheads-re-read-sessi.md)
 - [Review gates validate the shape you chose, not whether a better mechanism exists — breadth-of-mechanism is yours to check first](../learnings/1785769682134-review-gates-validate-the-shape-you-chose-not-whet.md)
 - [Reviewer verdict routing: fixer-initiated review has no parent inbound; gate blocks [Review Verdict] to parent without in_reply_to](../learnings/1793194698658-reviewer-verdict-routing-fixer-initiated-review-ha.md)
 - [Right evidence, conclusion one axis wider — name what the measurement rules out before publishing](../learnings/1786086589671-right-evidence-conclusion-one-axis-wider-name-what.md)

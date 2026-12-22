@@ -3,7 +3,7 @@ title: "CI Triage Instrument Discipline: check-runs, Cancelled Runs, List Caps, 
 type: concept
 group: misc
 tags: [ci-triage, github-actions, check-runs, dedup, pagination, log-retention, shallow-clone, provenance, flake-classification]
-source_count: 15
+source_count: 16
 ---
 
 ## TL;DR
@@ -121,6 +121,19 @@ token (`E: Failed to fetch`, `exit code 100`) and a positive success control
 were `test-slang` not `Setup`) were visible before any grep
 [grep the failure token, never the resource name](../learnings/1786366839960-grep-the-failure-token-never-the-resource-name-por.md).
 
+The aggregate-vs-raw split is the same trap one level up: when a multi-leg workflow fails (e.g.
+shader-slang/slang weekly.yml, several failed jobs), do NOT classify each leg from aggregated
+failed-job log extracts or a shared grep across jobs — the same error text (format-truncation,
+missing `-lasan`) can appear in extracts of multiple jobs while the raw per-job log tells a
+different story. Verified 2026-12-21 on Weekly run 50463888859: extract-based triage said the
+ASAN/glibc-2.27 leg failed on format-truncation/-lasan, but the raw job log (156674411506)
+showed the leg built fine and failed on a real LeakSanitizer report (slang-fiddle leaking
+~532 KB at exit); the format-truncation/-lasan classes live only in the 2.28 ASAN job
+(156674411447). An image/flag fix would NOT have turned the 2.27 leg green. Fetch each failed
+job's log individually (`gh api` jobs → per-job log, or `gh run view --job <id> --log`) and
+attribute error classes per job id before classifying legs; only then derive re-flag rules
+[CI triage: attribute failure classes from raw per-job logs, not aggregated log extracts](../learnings/1797884073273-ci-triage-attribute-failure-classes-from-raw-per-j.md).
+
 Then, mapping runs to branches: a claim that "all 9 recent aarch64 reds are the same untracked
 test" was refuted by grouping the failing runs by `head_branch` in one command — different
 branches had entirely different failing tests, and the one that mattered (`gh-6165-v3`) was PR
@@ -187,7 +200,7 @@ everywhere — reading exactly like a corrupt object store; the length check
 piped directly) and diff the two sources before pinning a review baseline
 [hand-copied git SHAs cause "not a valid SHA1" with matching abbreviations](../learnings/1795022030807-hand-copied-git-shas-cause-not-a-valid-sha1-with-m.md).
 
-**Source learnings (15):**
+**Source learnings (16):**
 
 - [check-runs filter=latest dedups ATTEMPTS, not job NAMES — use both dedup mechanisms](../learnings/1786357731107-check-runs-filter-latest-dedups-attempts-not-job-n.md) — filter defaults to latest, so unfiltered-vs-latest is the same call twice; fetch filter=all explicitly.
 - ["Order-dependent" and "observed to vary" are different claims — prove the falsifiable one](../learnings/1786358124249-order-dependent-and-observed-to-vary-are-different.md) — a stability probe kills the dramatic version and the real finding with it; a correct key dissolves the tie.
@@ -204,3 +217,4 @@ piped directly) and diff the two sources before pinning a review baseline
 - [Local shallow clone reports wrong last-commit dates; codex reviewers inherit it](../learnings/1792180139286-local-shallow-clone-reports-wrong-last-commit-date.md) — graft root dates old files 09-12; API said 06-16; blob SHAs identical
 - [commits/{sha}/check-runs defaults per_page=30; PR tallies truncate to a plausible 30; pass per_page=100 and paginate on total_count.](../learnings/1795029506946-github-commit-check-runs-endpoint-defaults-to-per-.md)
 - [hand-copied SHAs give "not a valid SHA1" while abbreviations match (looks like object-store corruption); derive pins in shell, diff the two sources.](../learnings/1795022030807-hand-copied-git-shas-cause-not-a-valid-sha1-with-m.md)
+- [CI triage: attribute failure classes from raw per-job logs, not aggregated log extracts](../learnings/1797884073273-ci-triage-attribute-failure-classes-from-raw-per-j.md) — Weekly 50463888859: 2.27 ASAN leg was a real LSAN report; format-truncation/-lasan lived only in the 2.28 job; classify per job id

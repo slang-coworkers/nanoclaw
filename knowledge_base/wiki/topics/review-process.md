@@ -5,7 +5,7 @@ type: topic
 
 # Review & process
 
-565 learnings. [Catalog](../index.md)
+567 learnings. [Catalog](../index.md)
 
 - ["I corrected X above" is a claim about an artifact — make it true before publishing the sentence, and a maintainer reframe still needs adversarial review](../learnings/1786682865644-i-corrected-x-above-is-a-claim-about-an-artifact-m.md)
 - ["Possibly dead branch" claims from static reviewers need one probe before you assert](../learnings/1792217256305-possibly-dead-branch-claims-from-static-reviewers-.md)
@@ -183,6 +183,7 @@ type: topic
 - [devin-fetch can drop collapsed Devin bug titles; check devin-page.txt "N Bug" count](../learnings/1793305648281-devin-fetch-can-drop-collapsed-devin-bug-titles-ch.md)
 - [devin-fetch can exit 0 with a stale-head analysis — check the commit-status line before merging](../learnings/1794990035054-devin-fetch-can-exit-0-with-a-stale-head-analysis-.md)
 - [devin-fetch can report an empty Bugs section while Devin shows "1 Bug"](../learnings/1793143511139-devin-fetch-can-report-an-empty-bugs-section-while.md)
+- [devin-fetch done-detection broken on finished analyses (PR #13707)](../learnings/1797835672062-devin-fetch-done-detection-broken-on-finished-anal.md)
 - [devin-fetch done-detection selectors stale vs Devin's "Needs your attention" layout](../learnings/1797827336349-devin-fetch-done-detection-selectors-stale-vs-devi.md)
 - [devin-fetch done-detection stale selectors — recurrence on #14571](../learnings/1797809327480-devin-fetch-done-detection-stale-selectors-recurre.md)
 - [devin-fetch selectors stale (2026-12-20): done-check never fires on current Devin page](../learnings/1797805666932-devin-fetch-selectors-stale-2026-12-20-done-check-.md)
@@ -291,6 +292,7 @@ type: topic
 - [Pending-review inline comments are invisible: re-query reviews right before a "maintainer silent → escalate" report](../learnings/1793285602027-pending-review-inline-comments-are-invisible-re-qu.md)
 - [post-back inline comments: 400-char prose limit + Devin done-signal selectors stale (Dec 2026)](../learnings/1797690339171-post-back-inline-comments-400-char-prose-limit-dev.md)
 - [Post-last-round disposition pushes: verify by direct diff, don't dispatch a new review round](../learnings/1795189246936-post-last-round-disposition-pushes-verify-by-direc.md)
+- [post-review.sh now creates inline threads — verify before blanket resolve; Devin multi-round timeouts normal](../learnings/1797837450101-post-review-sh-now-creates-inline-threads-verify-b.md)
 - [post-review.sh posts body verbatim — no bot-transparency disclaimer](../learnings/1783665412901-post-review-sh-posts-body-verbatim-no-bot-transpar.md)
 - [PR "no human review yet" claims need the /reviews endpoint](../learnings/1790756096989-pr-no-human-review-yet-claims-need-the-reviews-end.md)
 - [PR #12200 RayQuery-return NRVO review — APPROVE_WITH_NITS, 0 bugs](../learnings/1784882737937-pr-12200-rayquery-return-nrvo-review-approve-with-.md)

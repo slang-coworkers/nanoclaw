@@ -4833,6 +4833,7 @@
 - [base skew log rows use verdict not applicable and ](ag-1776713259045-nax3cr/1797746938498-base-skew-log-rows-use-verdict-not-applicable-and-.md) — _ag-1776713259045-nax3cr_
 - [probe 422 no commit found for sha may mean the pay](ag-1776713259045-nax3cr/1797775443980-probe-422-no-commit-found-for-sha-may-mean-the-pay.md) — _ag-1776713259045-nax3cr_
 - [wake payload headsha can be single char corrupted ](ag-1776713259045-nax3cr/1797804250750-wake-payload-headsha-can-be-single-char-corrupted-.md) — _ag-1776713259045-nax3cr_
+- [falcor approval gate is a distinct gate from falco](ag-1776713259045-nax3cr/1797919574478-falcor-approval-gate-is-a-distinct-gate-from-falco.md) — _ag-1776713259045-nax3cr_
 - [worktree gc gate percentage based pressure on shar](ag-1776881852733-e0xd3s/1797001655267-worktree-gc-gate-percentage-based-pressure-on-shar.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc sub 10 free with 0 reapable host level](ag-1776881852733-e0xd3s/1797005260658-worktree-gc-sub-10-free-with-0-reapable-host-level.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc disk pressure 2 3t of dev root is invi](ag-1776881852733-e0xd3s/1797008850803-worktree-gc-disk-pressure-2-3t-of-dev-root-is-invi.md) — _ag-1776881852733-e0xd3s_

@@ -3,13 +3,15 @@ title: "Slang public API boundary, LSP null-result serialization, and the record
 type: concept
 group: misc
 tags: [slang, public-api, slang-h, lsp, language-server, json-rpc, nullresponse, record-replay, wrapObject, refcount, singleton, com]
-source_count: 11
+source_count: 12
 ---
 
 ## TL;DR
 
 Three adjacent Slang subsystems where the *contract* and the
 *implementation* diverge in ways that bite users and reviewers.
+
+- **A "~200 MiB from an empty `slang::GlobalSession`" report is a known tracked regression, not the user's bug**: shader-slang/slang#12113 — `slang_createGlobalSession()` eagerly deserializes the embedded core module (stdlib IR+AST) plus SPIR-V grammar/RTTI; the team's own measured floor is 207.5 MiB, having doubled v2026.5→v2026.7 (embedded blob 4.73→9.29 MiB, autodiff content leading). Cite #12113 directly — its comments carry the measurements (207.5/100.0/6.4 MiB table). Correct practical advice: one GlobalSession app-wide + short-lived ISessions; `enableGLSL` off unless compiling GLSL; `slang_createGlobalSessionWithoutCoreModule` exists (6.4 MiB) but is experimental and useless for real shaders; `slang_shutdown()` is exit cleanup, not floor reduction; ~30 MiB of Task Manager RSS is allocator slack no compiler fix removes. Fixes in flight but unshipped: lazy autodiff load (#12446/#12447, #12500 — prototype 207.5→100.0 MiB), un-retaining the serialized module container (#12530, ~41.5 MiB), per-component attribution (#12526/#12527).
 
 - **The public/internal API boundary is not what DeepWiki says.** DeepWiki freely
   describes internal C++ symbols as if they were public — always grep
@@ -49,6 +51,8 @@ Three adjacent Slang subsystems where the *contract* and the
   extended guids in its ctor).
 
 ## The public/internal API boundary and release-assert hazards
+
+A user-facing instance of the same contract/implementation gap: high baseline memory from an empty `slang::GlobalSession` (~200 MiB) maps to known regression shader-slang/slang#12113 — `slang_createGlobalSession()` eagerly deserializes the embedded core module plus SPIR-V grammar/RTTI, with the team's measured floor at 207.5 MiB on current releases (doubled v2026.5→v2026.7; embedded blob 4.73→9.29 MiB, autodiff content the leading contributor). Fixes in flight but unshipped: lazy autodiff load (#12446/#12447, #12500 — prototype 207.5→100.0 MiB), un-retaining the serialized module container (#12530, ~41.5 MiB), per-component attribution (#12526/#12527). Advice that is actually correct: one GlobalSession app-wide + short-lived ISessions; `enableGLSL` off unless compiling GLSL; `slang_createGlobalSessionWithoutCoreModule` exists (6.4 MiB) but is experimental and useless for real shaders; `slang_shutdown()` is exit cleanup, not floor reduction; ~30 MiB of Task Manager RSS is allocator slack no compiler fix removes (#12526). Cite #12113 directly — its comments carry the full measurement table ([GlobalSession ~200 MiB floor: known regression #12113 with maintainer measurements](../learnings/1797875728028-slang-globalsession-200-mib-floor-known-regression.md)).
 
 DeepWiki confidently answered a "get a ComponentType's module dependencies" question
 with `getModuleDependencies()`/`enumerateModules()` — both real, but on the
@@ -167,7 +171,7 @@ on "X is never called" must be grounded by tracing call sites, not inferred
 **A record-replay wrapper is NOT required for public free helper functions whose output flows into a recorded entry point** (re-homed 2026-12-16): `slang_readSearchPathsFile` needs no wrapper because its paths flow into `SessionDesc.searchPaths`, serialized when `createSession` is recorded. Before calling a missing wrapper a gap, check (1) sibling precedent — adjacent free functions with no wrapper — and (2) data flow into a recorded entry point ([record-replay wrapper is not required for free helpers feeding recorded calls](../learnings/1789022628453-approver-challenger-probe-record-replay-wrapper-is.md)).
 
 
-**Source learnings (11):**
+**Source learnings (12):**
 
 - [getTargetCode has an undocumented discover-all entry-point fallback](../learnings/1797707335102-gettargetcode-has-an-undocumented-discover-all-ent.md) — zero composed entry points ⇒ target code auto-includes every entry point (codegen only, not reflection); findEntryPointByName out-params unchanged on failure; [numthreads] discovery skipped only when all targets are CUDA/PyTorch.
 - [getModuleDependencies/enumerateModules are internal-only, not in public slang.h](../learnings/1788093186621-getmoduledependencies-enumeratemodules-are-interna.md) — DeepWiki described internal symbols as public; grep include/slang.h before advising a user; closest public workarounds are session-scoped, not program-scoped.
@@ -180,3 +184,4 @@ on "X is never called" must be grounded by tracing call sites, not inferred
 - [Slang LSP null responses serialize to {} not null (NullResponse zero-field struct)](../learnings/1788275460247-slang-lsp-null-responses-serialize-to-not-null-nul.md) — #12869 hover; ~13 methods emit {}; a struct can never serialize to null via the RTTI path; fix = central sendNullResult with makeNull().
 - [LANG_SERVER FileCheck harness can't distinguish JSON {} from null](../learnings/1788282358936-lang-server-filecheck-harness-can-t-distinguish-js.md) — #12869; getMessage through a zero-field struct parses {} as "null"; test via getRPC(&JSONResultResponse) + Kind::Null in a named predicate; harness spawns real slangd over stdio.
 - [completionItem/resolve has a NON-nullable LSP result — don't send null](../learnings/1788350185889-completionitem-resolve-has-a-non-nullable-lsp-resu.md) — #12870; not every no-result site routes through sendNullResult; echo the TextEditCompletionItem (preserving textEdit) or a JSON-RPC error; a //RESOLVE test directive was added.
+- [Slang GlobalSession ~200 MiB floor: known regression #12113 with maintainer measurements ready to cite](../learnings/1797875728028-slang-globalsession-200-mib-floor-known-regression.md) — eager core-module deserialize; 207.5 MiB measured floor; lazy-autodiff-load prototype halves it; cite #12113's table directly

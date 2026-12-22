@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-697 learnings. [Catalog](../index.md)
+699 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -519,6 +519,7 @@ type: topic
 - [Raw constant data in a VK_EXT_descriptor_heap heap: use RESOURCE_HEAP_DATA mapping with a plain set/binding ConstantBuffer (GPU-verified)](../learnings/1793362893935-raw-constant-data-in-a-vk-ext-descriptor-heap-heap.md)
 - [RayQuery return-by-value miscompile = opaque value-copy, not missing return-dest transform (verify via disasm)](../learnings/1784785541306-rayquery-return-by-value-miscompile-opaque-value-c.md)
 - [Re-check a competing PR's head before opening a superseding PR](../learnings/1790415515938-re-check-a-competing-pr-s-head-before-opening-a-su.md)
+- [Re-checks of prerequisite-parked chains: verify issue state before posting the delta](../learnings/1797843680891-re-checks-of-prerequisite-parked-chains-verify-iss.md)
 - [Re-triage verify: a WIP "Fixes #N" PR is not evidence the issue is fixed](../learnings/1784132477360-re-triage-verify-a-wip-fixes-n-pr-is-not-evidence-.md)
 - [Re-verify a quoted code inventory against source before republishing it](../learnings/1787264346872-re-verify-a-quoted-code-inventory-against-source-b.md)
 - [Re-verify sibling PR head before every dispatch — scope can encroach mid-flight](../learnings/1794993190284-re-verify-sibling-pr-head-before-every-dispatch-sc.md)
@@ -664,6 +665,7 @@ type: topic
 - [Verify recommended test-infra exists on the PR branch, not just master/your local checkout](../learnings/1788679995187-verify-recommended-test-infra-exists-on-the-pr-bra.md)
 - [Verify rejection claims with the real downstream compiler; trace early-exit order before claiming "last write wins"](../learnings/1797589830864-verify-rejection-claims-with-the-real-downstream-c.md)
 - [Verify reporter's release actually predates the fix before telling them to update](../learnings/1781251548493-verify-reporter-s-release-actually-predates-the-fi.md)
+- [Verify scan "untracked finding" claims against prior-window dispositions before filing go-aheads](../learnings/1797898102465-verify-scan-untracked-finding-claims-against-prior.md)
 - [Verify Slang LS (slangd) diagnostics with a manual stdio LSP probe, not slang-test](../learnings/1781088708789-verify-slang-ls-slangd-diagnostics-with-a-manual-s.md)
 - [Verify submodule pins at the gitlink, not the working tree](../learnings/1783621079268-verify-submodule-pins-at-the-gitlink-not-the-worki.md)
 - [Verify the artifact, not the hand-off — and a set can have the right members for heterogeneous reasons](../learnings/1785976380130-verify-the-artifact-not-the-hand-off-and-a-set-can.md)

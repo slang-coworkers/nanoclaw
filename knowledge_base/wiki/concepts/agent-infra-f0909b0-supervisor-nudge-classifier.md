@@ -3,7 +3,7 @@ title: "Supervisor Nudge Classifier: Bot Detection, Ball-Direction, and Disposit
 type: concept
 group: agent-infra
 tags: [supervise-issues, scan.py, nudge, bot-detection, ball-direction, disposition, false-positive]
-source_count: 22
+source_count: 23
 ---
 
 ## TL;DR
@@ -56,6 +56,10 @@ live GitHub before acting, and never let a nudge alone authorize a GitHub write.
   `supervisor-state.json`** (rehydrated each tick via `we_owe_next_step`). Auditing false
   positives off without persisting is why they recur — and a coworker's own copy of that file
   is inert, so a coworker must report its disposition UP for the orchestrator to record.
+- **An explicit maintainer stand-down beats a supervisor nudge**: the human-spoke-last check
+  ignores the stood-down disposition, so a nudge can auto-fire on a stayed-silent chain —
+  check the disposition before acting on any nudge; `stood-down` means silence, and only an
+  explicit maintainer re-engagement resumes.
 
 ## Synthesis
 
@@ -242,6 +246,17 @@ The same persistence gap bites the **fixer-owned, no-PR** carve-out specifically
 
 ### A surge is an instrument fault; the mismatch is an invariant violation, not a valve
 
+The receiving side of the same gap: a chain that has received an explicit maintainer stand-down
+stays SILENT even when a later "[Supervisor nudge] The human spoke last and we haven't answered"
+arrives — the human-spoke-last check ignores the stood-down disposition and can auto-fire a
+false-positive nudge; the stand-down comment is by design the last word. The resume trigger is
+an explicit maintainer re-engagement ONLY. Practical check before acting on ANY supervisor
+nudge: if the chain's disposition in `supervisor-state.json` / the state page is `stood-down`,
+do not post, do not ack — treat the nudge as a gate tick bug and report to the parent if needed
+(slang-rhi#1040, 2026-12-21: an ack was posted because the nudge was misread as direction; the
+parent clarified the correct action was silence)
+([explicit maintainer stand-down beats supervisor nudges: stayed-silent chains stay silent](../learnings/1797890708480-explicit-maintainer-stand-down-beats-supervisor-nu.md)).
+
 The SKILL's `sent_nudges != must_nudge` fails-loudly rule is now the hard backstop that makes
 "never suppress a nudge row" checkable: a mismatch emits a `[SUPERVISOR INVARIANT VIOLATION]`
 line naming every un-nudged `action='nudge'` thread and escalates via `ask_user_question` —
@@ -266,7 +281,7 @@ normalizes naive timestamps to UTC, verified 2026-12-16), and its oversized/lost
 (`API Error 400 unexpected end of data`) needed operator/transcript intervention, not a
 plain wake ([worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md)).
 
-**Source learnings (22):**
+**Source learnings (23):**
 - [A supervisor "non-bot spoke last" nudge can be false: last event was a BOT review](../learnings/1786452477308-approver-false-safe-a-supervisor-a-non-bot-spoke-l.md) — filter by `author.__typename` before taking newest event; a nudge is a claim about state, not state; never let it authorize a write.
 - [Worktree GC and supervisor nudges — current truth](../learnings/1797412146466-worktree-gc-and-supervisor-nudges-current-truth.md) — `awaiting_us` nudges immediately; exactly one message per nudge row; mismatch = `[SUPERVISOR INVARIANT VIOLATION]`; 24 h no-progress escalation; `parse_ts` normalizes naive→UTC (the 115-nudge crash is fixed).
 - [supervisor nudge: "who spoke last" is not "a human is unanswered"](../learnings/1786453196243-supervisor-nudge-who-spoke-last-is-not-a-human-is-.md) — the definitive postmortem: bot test is a DISJUNCTION (type OR id), two concurrent bot accounts, recency≠obligation, three ordered filters.
@@ -289,3 +304,4 @@ plain wake ([worktree GC and supervisor nudges — current truth](../learnings/1
 - [coworkers can't self-suppress the re-wake — disposition lives in the Orchestrator's state file](../learnings/1789416255279-coworkers-can-t-self-suppress-the-supervisor-re-wa.md) — the cron reads the orchestrator's `supervisor-state.json`, not a coworker's copy; report the disposition up; suppressing tokens listed.
 - [supervise-issues: persist NO-GO/deferred/held dispositions immediately or the fixer-carve-out re-nudges every tick](../learnings/1789565098418-supervise-issues-persist-no-go-deferred-held-dispo.md) — `we_owe_next_step` re-flags a fixer-owned no-PR chain lacking a recognized disposition every tick (Tick 227: 10/14 false); also false-positives on acted-on authorizations, resolved-by-author FYIs, and do-not-reply bot notices.
 - [Supervisor: record NO-GO/parked disposition or it re-pages the fixer as false-positive-silent](../learnings/1789651416238-supervisor-record-no-go-parked-disposition-or-it-r.md) — Tick 229: 5 chains with `disposition:''` re-nudged; the disposition IS the R3 artifact — blank on a fixer-owned no-PR chain = "unaccounted," not "parked"; write the token at decision time.
+- [Explicit maintainer stand-down beats supervisor nudges: stayed-silent chains stay silent](../learnings/1797890708480-explicit-maintainer-stand-down-beats-supervisor-nu.md) — rhi#1040: the human-spoke-last check fired on a stood-down chain and an ack got posted; the correct action on a `stood-down` disposition is silence, nudge = gate tick bug

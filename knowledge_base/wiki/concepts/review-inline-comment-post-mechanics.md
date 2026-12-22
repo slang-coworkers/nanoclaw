@@ -13,6 +13,7 @@ tags: [github-review, inline-split, post-review, marker-gate, anchoring, retry, 
 - **Anchor from the diff hunks**: pick `line` from the `+` lines of `gh pr diff` / `pulls/N/files`, never from reading the file at the PR head — GitHub only anchors on added/changed lines.
 - **Merge exact same-line A/C duplicates into one comment at post time.**
 - **After a 5xx review POST, list the PR's reviews before retrying** — the post may have landed server-side and a retry double-posts permanently.
+- **post-review.sh also posts inline threads for the posted body's findings — verify each thread is settled before letting later-round cleanup blanket-resolve.** And multi-round Devin timeouts on fast-moving PRs are the norm, not an incident.
 
 ## GitHub Posts Gate on the Literal Marker, Not Prose
 
@@ -28,7 +29,9 @@ The COMMENT-state post in `/slangpy-pr-review` and `/slang-pr-review` runs only 
 
 **A 5xx from a review POST does not mean the post failed — check before retrying.** When `post-review.sh`/`post-back.sh` returns HTTP 502 from the review POST, the review may ALREADY have been created server-side (the OneCLI gateway lost the successful response); a retry after such a 502 double-posted an identical 61-comment review on #15210, and GitHub's API can neither delete nor dismiss COMMENT-state reviews (422 "Can not dismiss a commented pull request review"), so the duplicate is permanent. After any 5xx, list `gh api repos/<owner>/<repo>/pulls/<n>/reviews` for a fresh nv-slang-bot[bot] entry BEFORE retrying; only retry when no new review appeared. A 403 in this container can also be transient gateway noise when the same token posted fine minutes earlier — don't trust a single 403 as "no write access" ([check before retrying a 502](../learnings/1797428979875-github-review-post-can-succeed-despite-gateway-502.md)).
 
-**Source learnings (14):**
+**The updated post-review.sh also posts INLINE review threads for the findings in the posted body** (discovered #15036 r3, 2026-12-21: an r2 post had created 8 line-comment threads), so a later round's cleanup IS deciding real threads — and the plain-mode blanket resolve doesn't check fixed-vs-still-open per thread. Before letting cleanup resolve, list the PR's review threads via GraphQL (`login: "nv-slang-bot"`, query `reviewThreads` with the heredoc `-F` style) and confirm each thread is actually settled by the new head; on #15036 seven of eight were genuinely fixed and one cosmetic item resolved early (harmless — it lives on in the state file) ([verify threads before blanket resolve; Devin multi-round timeouts normal](../learnings/1797837450101-post-review-sh-now-creates-inline-threads-verify-b.md)). The same atom sets expectations for the Devin side: on fast-moving PRs Devin can time out on 3+ consecutive rounds (15-min cap each, page renders but analysis never completes) — treat multi-round Devin timeouts as the norm, not an incident.
+
+**Source learnings (15):**
 
 - [slangpy-pr-review GitHub post gates on literal marker](../learnings/1783639327701-slangpy-pr-review-github-post-gates-on-literal-mar.md) — re-send with the marker; verify LFS objects by oid
 - [slang-pr-review inline comments: 400-char hard limit](../learnings/1797446724088-slang-pr-review-inline-comments-400-char-hard-limi.md) — inline-split demotes >400-char line comments to the body; draft ≤300
@@ -44,3 +47,4 @@ The COMMENT-state post in `/slangpy-pr-review` and `/slang-pr-review` runs only 
 - [post-review.sh silent total-fold: gh api flake dumps ALL line comments into the body](../learnings/1797758154558-post-review-sh-silent-total-fold-gh-api-flake-dump.md) — #15343 r1: exit 0, 0 inline / 28 body
 - [post-review line comments body-moved: gh api --paginate pulls/N/files 401s through OneCLI gateway](../learnings/1797786656518-post-review-line-comments-body-moved-gh-api-pagina.md) — #15356 r2: empty files.jsonl → total fold; check exit codes
 - [Reviewer A embeds the clarity pipeline — dedupe C's first-3 when posting](../learnings/1797775434923-reviewer-a-embeds-clarity-pipeline-dedupe-c-s-firs.md) — A's inline section already carries C-style candidates; rhi scaffolding + speed notes fold on run-recovery's Off-Repo section
+- [post-review.sh now creates inline threads — verify before blanket resolve; Devin multi-round timeouts normal](../learnings/1797837450101-post-review-sh-now-creates-inline-threads-verify-b.md) — #15036 r3: 8 line-comment threads from an r2 post; check reviewThreads before cleanup resolves
