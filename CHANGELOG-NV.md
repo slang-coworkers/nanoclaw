@@ -6,15 +6,41 @@ For architectural context — spines, workflows, overlays, traits, bindings (the
 
 | Branch | Scope | Total merged |
 |---|---|---:|
-| `nv-main` | Host process, composer, base spines/workflows, CI | 1006 |
-| `nv-dashboard` | Pixel Office dashboard (standalone) | 345 |
-| `nv-slang` | slang project spine, skills, workflows | 264 |
-| `nv-slangpy` | slangpy project spine, skills, workflows | 159 |
-| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 134 |
+| `nv-main` | Host process, composer, base spines/workflows, CI | 1017 |
+| `nv-dashboard` | Pixel Office dashboard (standalone) | 346 |
+| `nv-slang` | slang project spine, skills, workflows | 265 |
+| `nv-slangpy` | slangpy project spine, skills, workflows | 160 |
+| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 135 |
 
 Cap: ≤10 bullets per branch per day; on busy days, related PRs are grouped or remaining ones are summarized as a tail line. Entry shape: `**#NNN** title`. Today's section uses richer bullets with one-line context per PR. Dates in Asia/Kolkata (IST), newest first.
 
 <!-- BEGIN AUTO -->
+
+## 📅 2026-12-22
+
+### nv-main (11 PRs)
+- **#2903** `Refuse new coworker sessions on an item that has the no-bot label`
+- **#2904** `Keep the request of an unanswered decision call`
+- **#2906** `Ask the decision model whether each hunk of a new PR is needed (shadow)`
+- **#2908** `Record a shadow decision on what caused each critique-gate card`
+- **#2909** `Ask the decision model whose move a newly nudged chain is, in shadow`
+- **#2910** `Ask the decision model how severe a triaged issue is, in shadow`
+- **#2905** `Stop the sessions on an item when no-bot is added, and drop its deliveries`
+- **#2907** `Refuse every GitHub write on an item that has the no-bot label`
+- **#2911** `Remove the bot-ok label: bot-fix already hands an issue to the bot`
+_+2 more: #2902, #2892_
+
+### nv-dashboard (1 PRs)
+- **#2894** `Sync nv-dashboard with upstream/main`
+
+### nv-slang (1 PRs)
+- **#2895** `Sync nv-slang with upstream/main`
+
+### nv-slangpy (1 PRs)
+- **#2896** `Sync nv-slangpy with upstream/main`
+
+### nv-nanoclaw (1 PRs)
+- **#2897** `Sync nv-nanoclaw with upstream/main`
 
 ## 📅 2026-12-21
 
