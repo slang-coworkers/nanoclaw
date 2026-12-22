@@ -143,6 +143,12 @@ vi.mock('./db/critique-escalations.js', () => ({
   },
 }));
 
+// The shadow decision about a raised card runs decide.sh in a container; record the call instead.
+const recordCardDecisionMock = vi.fn().mockResolvedValue(undefined);
+vi.mock('./modules/critique-escalation/card-decision.js', () => ({
+  recordCardDecision: (...args: unknown[]) => recordCardDecisionMock(...args),
+}));
+
 const deleteApprovalMock = vi.fn();
 let pendingApprovals: Array<{ approval_id: string; session_id: string; status: string }> = [];
 vi.mock('./db/sessions.js', () => ({
@@ -173,6 +179,7 @@ let dir: string;
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'critique-esc-test-'));
   requestApprovalMock.mockClear();
+  recordCardDecisionMock.mockClear();
   notifyAgentMock.mockClear();
   recordEventMock.mockClear();
   deleteApprovalMock.mockClear();
@@ -282,6 +289,50 @@ describe('checkCritiqueEscalation — self-heal path', () => {
     expect(opts.title).toContain('could not self-heal');
     expect(readEscalation().forwarded_at).toBeTruthy();
     expect(eventKinds()).toContain('carded');
+  });
+});
+
+describe('checkCritiqueEscalation — card decision', () => {
+  it('asks for a shadow decision about a card it raised, after raising it, with the facts the card shows', async () => {
+    prForSession = { repo: 'owner/repo', pr_number: 7 };
+    requestApprovalMock.mockImplementationOnce(async () => {
+      expect(recordCardDecisionMock).not.toHaveBeenCalled();
+      pendingApprovals = [{ approval_id: 'appr-card-1', session_id: session.id, status: 'pending' }];
+    });
+    writeEscalation({
+      requested_at: RECENT_REQUEST,
+      reason: REASON_MISSING,
+      hit: 'PR creation',
+      self_heal_attempts: 3,
+      self_heal_delivered: 2,
+      self_heal_at: new Date(Date.now() - 3_600_000).toISOString(),
+    });
+    await checkCritiqueEscalation(session, dir);
+
+    expect(requestApprovalMock).toHaveBeenCalledTimes(1);
+    expect(recordCardDecisionMock).toHaveBeenCalledTimes(1);
+    const [s, approvalId, facts, calls, deniedMs] = recordCardDecisionMock.mock.calls[0];
+    expect(s).toBe(session);
+    expect(approvalId).toBe('appr-card-1');
+    expect(facts).toMatchObject({
+      title: 'agent could not self-heal',
+      blocked: 'PR creation',
+      unmet_requirement: REASON_MISSING,
+      target: 'owner/repo#7',
+      nudges_sent: 3,
+      nudges_received: 2,
+      critic_failures_since_denial: 0,
+      last_critic_error: null,
+    });
+    expect(calls).toEqual([]);
+    expect(deniedMs).toBe(RECENT_REQUEST * 1000);
+  });
+
+  it('asks for no decision when no card could be found after raising one', async () => {
+    writeEscalation({ requested_at: RECENT_REQUEST, reason: REASON_FAILED, hit: 'PR creation' });
+    await checkCritiqueEscalation(session, dir);
+    expect(requestApprovalMock).toHaveBeenCalledTimes(1);
+    expect(recordCardDecisionMock).not.toHaveBeenCalled();
   });
 });
 
