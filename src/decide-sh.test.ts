@@ -78,13 +78,26 @@ describe('decide.sh', () => {
         ref: 'owner/repo#12',
       }),
     ]);
+    expect(logLines()[0]).not.toHaveProperty('request');
   });
 
   it('fails closed on an API error, and records it', () => {
     const r = run({ ...SHADOW, FAKE_REPLY: JSON.stringify({ error: { message: 'Model blocked by guardrail' } }) });
     expect(r.status).toBe(0);
     expect(r.out).toMatchObject({ answered: false, answers: {}, error: 'Model blocked by guardrail' });
-    expect(logLines()).toEqual([expect.objectContaining({ answered: false, error: 'Model blocked by guardrail' })]);
+    expect(logLines()).toEqual([
+      expect.objectContaining({ answered: false, error: 'Model blocked by guardrail', request: REQUEST }),
+    ]);
+  });
+
+  it('keeps the request of a timed-out call, so the question can be asked again', () => {
+    fs.writeFileSync(path.join(tmp, 'curl'), '#!/bin/sh\necho "curl: (28) Operation timed out" >&2\nexit 28\n', {
+      mode: 0o755,
+    });
+    expect(run(SHADOW, ['router', 'act', 'owner/repo#3']).out).toMatchObject({ answered: false });
+    expect(logLines()).toEqual([
+      expect.objectContaining({ workflow: 'router', ref: 'owner/repo#3', request: REQUEST }),
+    ]);
   });
 
   it('fails closed on a reply that is not JSON', () => {

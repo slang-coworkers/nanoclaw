@@ -30,7 +30,7 @@ const envConfig = readEnvFile([
   'INSTANCE_FORWARD_TARGETS',
   'ROUTE_ISSUES_TO',
   'ISSUE_NEWCOMER_LABELS',
-  'ISSUE_BOT_OK_LABEL',
+  'BOT_HOLD_LABEL',
   'ISSUE_FIX_REQUEST_LABEL',
   'ISSUE_FIX_REQUEST_REPOS',
   'ROUTE_READY_PRS_TO',
@@ -398,9 +398,9 @@ export const ROUTE_ISSUES_TO = (process.env.ROUTE_ISSUES_TO || envConfig.ROUTE_I
 
 // The bot leaves room for people on new issues (contributor standard R6).
 // An issue carrying one of ISSUE_NEWCOMER_LABELS belongs to people and is never
-// delivered to the orchestrator, unless a maintainer adds ISSUE_BOT_OK_LABEL,
-// which hands it to the bot. Every other issue is delivered at once. The label
-// lists are comma-separated and case-insensitive.
+// delivered to the orchestrator; a maintainer who wants the bot on it adds
+// ISSUE_FIX_REQUEST_LABEL. Every other issue is delivered at once. The label
+// list is comma-separated and case-insensitive.
 export const ISSUE_NEWCOMER_LABELS = (
   process.env.ISSUE_NEWCOMER_LABELS ||
   envConfig.ISSUE_NEWCOMER_LABELS ||
@@ -409,9 +409,11 @@ export const ISSUE_NEWCOMER_LABELS = (
   .split(',')
   .map((s) => s.trim().toLowerCase())
   .filter(Boolean);
-export const ISSUE_BOT_OK_LABEL = (process.env.ISSUE_BOT_OK_LABEL || envConfig.ISSUE_BOT_OK_LABEL || 'bot-ok')
-  .trim()
-  .toLowerCase();
+
+// A person stops the bot on an issue or pull request with this label. While it
+// is on, the bot does no work on the item; removing it lifts the hold
+// (src/modules/agent-to-agent/bot-hold-gate.ts).
+export const BOT_HOLD_LABEL = (process.env.BOT_HOLD_LABEL || envConfig.BOT_HOLD_LABEL || 'no-bot').trim().toLowerCase();
 
 // A fixer coworker opens a PR for an issue only when a maintainer asks for one:
 // the maintainer adds ISSUE_FIX_REQUEST_LABEL or comments `<bot mention> fix`
