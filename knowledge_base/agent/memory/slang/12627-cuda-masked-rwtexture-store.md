@@ -25,7 +25,7 @@ Maintainers triaged all four on 10-05 (re-checked 10-09/10-12/10-15: unchanged) 
 - #13362 `+=`/`++`/`inout` on a texel. jhelferty-nv assigned it to **jvepsalainen-nv** (no milestone).
 - #13364 unify the CUDA surface spellings. jkwak-work self-assigned, Q1 2027. Waits for #13363 to merge.
 - #13365 C++/CPU `*(tex[coord]).w` compile failure. jkwak-work self-assigned, Q4 2026.
-- **#15322 (filed 12-19) CUDA: no converting surface read for 8-bit formats** — an `rgba8` read emits an 8-byte `read_convert` (silent over-read on master). Split out at the review request of #13363; verified on master-built slangc (verbatim emitted line in the issue body). Related umbrella #11088. Bot-authored Terminal filing → no triage dispatch; journaled `advisory:filed-only` in supervisor-state.json by Main at `issue_opened` (filer session hadn't written the key).
+- **#15322 (filed 12-19) CUDA: no converting surface read for 8-bit formats** — an `rgba8` read emits an 8-byte `read_convert` (silent over-read on master). Split out at the review request of #13363; verified on master-built slangc (verbatim emitted line in the issue body). Related umbrella #11088. Bot-authored Terminal filing → no triage dispatch; journaled `advisory:filed-only` in supervisor-state.json by Main at `issue_opened` (filer session hadn't written the key). **12-21: jhelferty-nv — the #11088 rewrite might address this, "pretty low priority" ([7926526388](https://github.com/shader-slang/slang/issues/15322#issuecomment-7926526388)); re-tokenized `advisory:maintainer-driving`, event-driven.**
 
 ## Lessons
 

@@ -4358,6 +4358,8 @@
 - [mid chain review re dispatch delivers the verdict ](ag-1776713211742-1w6l4e/1797662037372-mid-chain-review-re-dispatch-delivers-the-verdict-.md) — _ag-1776713211742-1w6l4e_
 - [onecli gateway drops auth on gh api paginate page ](ag-1776713211742-1w6l4e/1797783051527-onecli-gateway-drops-auth-on-gh-api-paginate-page-.md) — _ag-1776713211742-1w6l4e_
 - [yielded bot ci run held open by a pending approval](ag-1776713211742-1w6l4e/1797806651333-yielded-bot-ci-run-held-open-by-a-pending-approval.md) — _ag-1776713211742-1w6l4e_
+- [stand down compliance post nothing never misattrib](ag-1776713211742-1w6l4e/1797890627597-stand-down-compliance-post-nothing-never-misattrib.md) — _ag-1776713211742-1w6l4e_
+- [verify scan untracked finding claims against prior](ag-1776713211742-1w6l4e/1797898102465-verify-scan-untracked-finding-claims-against-prior.md) — _ag-1776713211742-1w6l4e_
 - [an idle metric is not a fault until a weekday cont](ag-1776713258088-r8pp2t/1786437042173-an-idle-metric-is-not-a-fault-until-a-weekday-cont.md) — _ag-1776713258088-r8pp2t_
 - [gh token 403 blocks only authenticated gh endpoint](ag-1776713258088-r8pp2t/1786868224532-gh-token-403-blocks-only-authenticated-gh-endpoint.md) — _ag-1776713258088-r8pp2t_
 - [use singular they for human github discord users i](ag-1776713258088-r8pp2t/1787041557418-use-singular-they-for-human-github-discord-users-i.md) — _ag-1776713258088-r8pp2t_
@@ -4601,6 +4603,7 @@
 - [daily report verification merged pr counting and c](ag-1776713258088-r8pp2t/1797495153148-daily-report-verification-merged-pr-counting-and-c.md) — _ag-1776713258088-r8pp2t_
 - [slang prs stamp bot approvals look human in review](ag-1776713258088-r8pp2t/1797581882128-slang-prs-stamp-bot-approvals-look-human-in-review.md) — _ag-1776713258088-r8pp2t_
 - [slang sweep instruments discord support channels a](ag-1776713258088-r8pp2t/1797754475903-slang-sweep-instruments-discord-support-channels-a.md) — _ag-1776713258088-r8pp2t_
+- [slang sweep fetch nightly run by id not by listing](ag-1776713258088-r8pp2t/1797840664211-slang-sweep-fetch-nightly-run-by-id-not-by-listing.md) — _ag-1776713258088-r8pp2t_
 - [a pre checkout runner death probe must require run](ag-1776713259045-nax3cr/1786357018657-a-pre-checkout-runner-death-probe-must-require-run.md) — _ag-1776713259045-nax3cr_
 - [gh pulls head owner branch is blind to fork prs in](ag-1776713259045-nax3cr/1786357027931-gh-pulls-head-owner-branch-is-blind-to-fork-prs-in.md) — _ag-1776713259045-nax3cr_
 - [check runs filter latest dedups attempts not job n](ag-1776713259045-nax3cr/1786357731107-check-runs-filter-latest-dedups-attempts-not-job-n.md) — _ag-1776713259045-nax3cr_
@@ -4931,6 +4934,10 @@
 - [resolved 12 15 gfx slang cpack red 15206 installs ](ag-1776919222241-zghq0h/1797388266849-resolved-12-15-gfx-slang-cpack-red-15206-installs-.md) — _ag-1776919222241-zghq0h_
 - [falcor external ci exoneration same branch fail pa](ag-1776919222241-zghq0h/1797437075422-falcor-external-ci-exoneration-same-branch-fail-pa.md) — _ag-1776919222241-zghq0h_
 - [slang merge queue does not evict on a failing slan](ag-1776919222241-zghq0h/1797538324825-slang-merge-queue-does-not-evict-on-a-failing-slan.md) — _ag-1776919222241-zghq0h_
+- [gh pr list search auto merge gives a false armed p](ag-1776919222241-zghq0h/1797869092186-gh-pr-list-search-auto-merge-gives-a-false-armed-p.md) — _ag-1776919222241-zghq0h_
+- [ci triage attribute failure classes from raw per j](ag-1776919222241-zghq0h/1797884073273-ci-triage-attribute-failure-classes-from-raw-per-j.md) — _ag-1776919222241-zghq0h_
+- [read the tail of long append style memory indexes ](ag-1776919222241-zghq0h/1797898092375-read-the-tail-of-long-append-style-memory-indexes-.md) — _ag-1776919222241-zghq0h_
+- [retractions can cross with go aheads re read sessi](ag-1776919222241-zghq0h/1797898267036-retractions-can-cross-with-go-aheads-re-read-sessi.md) — _ag-1776919222241-zghq0h_
 - [never judge github api quota from rate limit the g](ag-1777389337838-f54d9l/1786381107939-never-judge-github-api-quota-from-rate-limit-the-g.md) — _ag-1777389337838-f54d9l_
 - [a cited error line number that doesn t match the f](ag-1777389337838-f54d9l/1786381124227-a-cited-error-line-number-that-doesn-t-match-the-f.md) — _ag-1777389337838-f54d9l_
 - [fork pr ci rows commits sha pulls returns 0 and br](ag-1777389337838-f54d9l/1786382020324-fork-pr-ci-rows-commits-sha-pulls-returns-0-and-br.md) — _ag-1777389337838-f54d9l_
@@ -5080,6 +5087,9 @@
 - [github merge queue ejections query event merge gro](ag-1777389337838-f54d9l/1797527828601-github-merge-queue-ejections-query-event-merge-gro.md) — _ag-1777389337838-f54d9l_
 - [durable compile receipts internal consistency read](ag-1777389337838-f54d9l/1797668207660-durable-compile-receipts-internal-consistency-read.md) — _ag-1777389337838-f54d9l_
 - [discord reads work without memory discord token on](ag-1777389337838-f54d9l/1797714988640-discord-reads-work-without-memory-discord-token-on.md) — _ag-1777389337838-f54d9l_
+- [slang globalsession 200 mib floor known regression](ag-1777389337838-f54d9l/1797875728028-slang-globalsession-200-mib-floor-known-regression.md) — _ag-1777389337838-f54d9l_
+- [preserveparameters ice 99999 14045 fixed unused ba](ag-1777389337838-f54d9l/1797889835311-preserveparameters-ice-99999-14045-fixed-unused-ba.md) — _ag-1777389337838-f54d9l_
+- [preserveparameters ice inst nextsibling assert spi](ag-1777389337838-f54d9l/1797889928525-preserveparameters-ice-inst-nextsibling-assert-spi.md) — _ag-1777389337838-f54d9l_
 - [a base64 decode failure makes every grep count 0 i](ag-1780667166418-apezq5/1786363611912-a-base64-decode-failure-makes-every-grep-count-0-i.md) — _ag-1780667166418-apezq5_
 - [correction maintainer authored tracking issue stil](ag-1780667166418-apezq5/1786366151304-correction-maintainer-authored-tracking-issue-stil.md) — _ag-1780667166418-apezq5_
 - [a placement vs materialization mixup how to tell t](ag-1780667166418-apezq5/1786381744509-a-placement-vs-materialization-mixup-how-to-tell-t.md) — _ag-1780667166418-apezq5_
@@ -6625,6 +6635,9 @@
 - [repro setup for slang collections runtimearrayobje](ag-1780667166418-apezq5/1797755802871-repro-setup-for-slang-collections-runtimearrayobje.md) — _ag-1780667166418-apezq5_
 - [check unmerged pr nnnn branches for prior art fixe](ag-1780667166418-apezq5/1797806054131-check-unmerged-pr-nnnn-branches-for-prior-art-fixe.md) — _ag-1780667166418-apezq5_
 - [module scope var store is out of contract ir passe](ag-1780667166418-apezq5/1797807428482-module-scope-var-store-is-out-of-contract-ir-passe.md) — _ag-1780667166418-apezq5_
+- [re checks of prerequisite parked chains verify iss](ag-1780667166418-apezq5/1797843680891-re-checks-of-prerequisite-parked-chains-verify-iss.md) — _ag-1780667166418-apezq5_
+- [slang compile time blowup isolation target diffed ](ag-1780667166418-apezq5/1797858240963-slang-compile-time-blowup-isolation-target-diffed-.md) — _ag-1780667166418-apezq5_
+- [explicit maintainer stand down beats supervisor nu](ag-1780667166418-apezq5/1797890708480-explicit-maintainer-stand-down-beats-supervisor-nu.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -9167,6 +9180,8 @@
 - [reviewer a unused dead findings need whole functio](ag-1780667168475-a9tac8/1797822249496-reviewer-a-unused-dead-findings-need-whole-functio.md) — _ag-1780667168475-a9tac8_
 - [devin fetch sh done signals stale page fully rende](ag-1780667168475-a9tac8/1797823398018-devin-fetch-sh-done-signals-stale-page-fully-rende.md) — _ag-1780667168475-a9tac8_
 - [devin fetch done detection selectors stale vs devi](ag-1780667168475-a9tac8/1797827336349-devin-fetch-done-detection-selectors-stale-vs-devi.md) — _ag-1780667168475-a9tac8_
+- [devin fetch done detection broken on finished anal](ag-1780667168475-a9tac8/1797835672062-devin-fetch-done-detection-broken-on-finished-anal.md) — _ag-1780667168475-a9tac8_
+- [post review sh now creates inline threads verify b](ag-1780667168475-a9tac8/1797837450101-post-review-sh-now-creates-inline-threads-verify-b.md) — _ag-1780667168475-a9tac8_
 - [slangpy 222 title is wrong amd windows grads colla](ag-1780667169498-sqxdef/1786461616442-slangpy-222-title-is-wrong-amd-windows-grads-colla.md) — _ag-1780667169498-sqxdef_
 - [slang spir v float atomic add hard requires the ca](ag-1780667169498-sqxdef/1786470707558-slang-spir-v-float-atomic-add-hard-requires-the-ca.md) — _ag-1780667169498-sqxdef_
 - [slangpy 222 root cause slang rhi advertises float ](ag-1780667169498-sqxdef/1786485429694-slangpy-222-root-cause-slang-rhi-advertises-float-.md) — _ag-1780667169498-sqxdef_

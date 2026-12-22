@@ -84,6 +84,20 @@ state — open, 1 comment (last 10-30), assignee jkwak-work, labels Diagnostics+
 2026-12-21 16:00Z) — session row verified. Report asks nothing; no reply, no operator escalation
 (state unchanged, no new facts).
 
+## 12-21 re-check (#14086)
+
+The triager's one-shot (session `system:tasks:i14086-recheck-4-888a` / sess-1797264068166-c330f8, fired
+12-21 16:01Z) reports: still parked, gh access OK, labels/assignees unchanged (Diagnostics, reproduced;
+jkwak-work), "no human activity since 2026-12-14" (i.e. since the last re-check — actual last human
+activity is still the 11-02 assignment). Verified on GitHub: open, 1 comment (last 10-30), assignee
+jkwak-work, labels Diagnostics+reproduced, `updated_at` 2026-11-02T18:50:41Z — identical to the 11-30
+and 12-14 states. The triager re-armed the next one-shot itself: **t-e979f0** (session
+sess-1797868881330-gvsqi3, created 12-21 16:01Z, process-after 2026-12-28 16:00Z, group
+ag-1780667166418-apezq5) — task row verified via `ncl tasks get --group`. Report asks nothing; no
+reply, no operator escalation (state unchanged, no new facts). Note: a 12-07 re-check
+(i14086-recheck-2-ad4f) fired unchanged per the triager's own re-check-history and the 12-14 report's
+"since 12-07" wording, but no 12-07 section was logged here.
+
 ## 11-06 re-check (#14089)
 
 The triager's t-e18700 report (msg 2, 16:31Z) says #14089 is still parked. I verified it on GitHub: 1 comment (the

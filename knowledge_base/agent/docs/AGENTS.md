@@ -242,6 +242,8 @@ For cron-style work: heartbeats, periodic reports, briefings, scheduled reminder
 
 Each task runs in its own isolated session, and tasks survive across sessions and restarts. Always pass `--name` so the id is readable (`--name "sales briefing"` → `sales-briefing-a25c`; without it you get `t-<hex>`).
 
+A task made in a thread replies in that thread; pass `--top-level` when the user wants its replies at the top level of the chat.
+
 ```bash
 ncl tasks create --name "briefing" --prompt "Send the weekday sales briefing" --recurrence "0 9 * * 1-5"
 ncl tasks create --name "ping" --prompt "Remind the user to call Dana" --process-after "<future-ISO-8601-timestamp>"  # substitute a real timestamp; relative wording is rejected
