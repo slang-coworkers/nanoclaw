@@ -63,7 +63,6 @@ describe('deliverGitHubMention — owner_instance routing', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/connection.js', () => ({
@@ -187,7 +186,6 @@ describe('deliverGitHubMention — owner_instance routing', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/connection.js', () => ({
@@ -257,7 +255,6 @@ describe('deliverGitHubMention — owner_instance routing', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/connection.js', () => ({
@@ -328,7 +325,6 @@ describe('deliverGitHubMention — owner_instance routing', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/connection.js', () => ({
@@ -392,7 +388,6 @@ describe('deliverGitHubMention — owner_instance routing', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: 'lego',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/connection.js', () => ({
@@ -450,7 +445,6 @@ describe('deliverGitHubMention — owner_instance routing', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: 'lego',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/connection.js', () => ({
@@ -508,7 +502,6 @@ describe('deliverGitHubPrEvent — review/CI routing (no orchestrator fallback)'
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/connection.js', () => ({
@@ -579,7 +572,6 @@ describe('deliverGitHubPrEvent — review/CI routing (no orchestrator fallback)'
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: true,
     }));
     vi.doMock('./modules/pending-reviewable/store.js', () => ({
@@ -642,7 +634,6 @@ describe('deliverGitHubPrEvent — review/CI routing (no orchestrator fallback)'
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: true,
     }));
     vi.doMock('./modules/pending-reviewable/store.js', () => ({
@@ -708,7 +699,6 @@ describe('deliverGitHubPrEvent — review/CI routing (no orchestrator fallback)'
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./modules/approval-ledger/store.js', () => ({
@@ -777,7 +767,6 @@ describe('deliverGitHubPrEvent — review/CI routing (no orchestrator fallback)'
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./modules/approval-ledger/store.js', () => ({
@@ -841,7 +830,6 @@ describe('deliverGitHubPrEvent — review/CI routing (no orchestrator fallback)'
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/connection.js', () => ({
@@ -905,7 +893,6 @@ describe('deliverGitHubPrEvent — review/CI routing (no orchestrator fallback)'
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/connection.js', () => ({
@@ -963,7 +950,6 @@ describe('deliverGitHubIssueOpened', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/connection.js', () => ({
@@ -1024,7 +1010,6 @@ describe('deliverGitHubIssueOpened', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     // No existing session on this thread → deliverToAgentGroup takes the
@@ -1100,7 +1085,6 @@ describe('deliverGitHubIssueOpened', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/connection.js', () => ({
@@ -1160,7 +1144,6 @@ describe('deliverGitHubIssueOpened', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: 'lego',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/connection.js', () => ({ getDb: () => ({}) }));
@@ -1219,7 +1202,6 @@ describe('deliverGitHubIssueOpened', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: 'lego',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/connection.js', () => ({ getDb: () => ({}) }));
@@ -1273,7 +1255,6 @@ describe('deliverGitHubIssueOpened', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: 'lego',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/connection.js', () => ({ getDb: () => ({}) }));
@@ -1331,7 +1312,6 @@ describe('deliverGitHubPrReviewable', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: true,
       ROUTE_READY_PRS_TO: '',
     }));
@@ -1373,7 +1353,6 @@ describe('deliverGitHubPrReviewable', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
       ROUTE_READY_PRS_TO: 'lego',
     }));
@@ -1424,7 +1403,6 @@ describe('deliverGitHubPrReviewable', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
       ROUTE_READY_PRS_TO: 'lego',
     }));
@@ -1474,7 +1452,6 @@ describe('deliverGitHubPrReviewable', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
       ROUTE_READY_PRS_TO: '', // consumer: handle locally
     }));
@@ -1538,7 +1515,6 @@ describe('deliverGitHubPrReviewable', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
       ROUTE_READY_PRS_TO: '', // consumer: handle locally
     }));
@@ -1616,7 +1592,6 @@ describe('deliverGitHubPrReviewable', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
       ROUTE_READY_PRS_TO: '',
     }));
@@ -1699,7 +1674,6 @@ describe('deliverGitHubIssueOpened — the bot leaves room for people (R6)', () 
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: ['goodfirstbug', 'helpwanted', 'no-bot'],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/connection.js', () => ({
@@ -1749,14 +1723,11 @@ describe('deliverGitHubIssueOpened — the bot leaves room for people (R6)', () 
     expect(insertCalls).toHaveLength(2);
   });
 
-  it('bot-ok hands a newcomer-labeled issue to the bot, as a label or as the labeled event', async () => {
+  it('gives bot-ok no meaning: a newcomer-labeled issue stays with people', async () => {
     const { insertCalls } = setup();
     const { deliverGitHubIssueOpened } = await import('./webhook-github.js');
-    expect(await deliverGitHubIssueOpened(event({ labels: ['GoodFirstBug', 'bot-ok'] }))).toBe('local');
-    expect(
-      await deliverGitHubIssueOpened(event({ issueNumber: 4322, labels: ['HelpWanted'], botOkLabeled: true })),
-    ).toBe('local');
-    expect(insertCalls).toHaveLength(2);
+    expect(await deliverGitHubIssueOpened(event({ labels: ['GoodFirstBug', 'bot-ok'] }))).toBe('skipped');
+    expect(insertCalls).toHaveLength(0);
   });
 });
 
@@ -1771,7 +1742,6 @@ describe('fix requests — recorded before the orchestrator sees them', () => {
       INTERNAL_REGISTER_SECRET: SECRET,
       ROUTE_ISSUES_TO: '',
       ISSUE_NEWCOMER_LABELS: [],
-      ISSUE_BOT_OK_LABEL: 'bot-ok',
       REVIEW_QUIET_GATE: false,
     }));
     vi.doMock('./db/fix-requests.js', () => ({
