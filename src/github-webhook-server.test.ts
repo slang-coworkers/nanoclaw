@@ -12,6 +12,7 @@ vi.mock('./config.js', () => ({
   INTERNAL_REGISTER_SECRET: 'trust-secret',
   ISSUE_BOT_OK_LABEL: 'bot-ok',
   ISSUE_FIX_REQUEST_LABEL: 'bot-fix',
+  BOT_HOLD_LABEL: 'no-bot',
   REVIEW_REPOS: ['org/repo'],
 }));
 
@@ -30,6 +31,10 @@ vi.mock('./modules/pr-mapping/store.js', () => ({
   prMappingExists: vi.fn(() => false),
 }));
 
+vi.mock('./db/bot-holds.js', () => ({
+  setBotHold: vi.fn(),
+}));
+
 vi.mock('./db/connection.js', () => ({
   getDb: () => ({}),
 }));
@@ -45,6 +50,8 @@ vi.mock('./env.js', () => ({
 import { postEyesReaction, startGitHubWebhookServer } from './github-webhook-server.js';
 import { deliverGitHubFixRequested, deliverGitHubMention, deliverGitHubPrReviewable } from './webhook-github.js';
 import { prMappingExists } from './modules/pr-mapping/store.js';
+import { setBotHold } from './db/bot-holds.js';
+import { deliverGitHubIssueOpened } from './webhook-github.js';
 
 describe('postEyesReaction', () => {
   let fetchMock: ReturnType<typeof vi.fn>;
@@ -524,5 +531,50 @@ describe('webhook handler: 👀 ack + own-bot gate', () => {
     });
     expect(json).toMatchObject({ skipped: true, reason: 'fix label not added by a person' });
     expect(fixMock).not.toHaveBeenCalled();
+  });
+
+  // A person holds the bot back from an issue or PR with the no-bot label.
+  const labelEvent = (action: string, label: string, item: 'issue' | 'pull_request' = 'issue') => ({
+    action,
+    label: { name: label },
+    sender: { login: 'maint' },
+    repository: { full_name: 'org/repo' },
+    [item]: { number: 42, updated_at: '2026-12-22T10:00:00Z', user: { login: 'reporter' } },
+  });
+
+  it('records the no-bot label on an issue as a hold and delivers nothing', async () => {
+    const holdMock = vi.mocked(setBotHold).mockReset();
+    const json = await postComment('issues', labelEvent('labeled', 'No-Bot'));
+    expect(json).toMatchObject({ skipped: true, reason: 'bot hold set' });
+    expect(holdMock.mock.calls[0][0]).toMatchObject({
+      repo: 'org/repo',
+      number: 42,
+      held: true,
+      changedBy: 'maint',
+      changedAt: '2026-12-22T10:00:00Z',
+      deliveryId: 'test-delivery',
+    });
+  });
+
+  it('lifts the hold when no-bot is removed from a pull request', async () => {
+    const holdMock = vi.mocked(setBotHold).mockReset();
+    const json = await postComment('pull_request', labelEvent('unlabeled', 'no-bot', 'pull_request'));
+    expect(json).toMatchObject({ skipped: true, reason: 'bot hold lifted' });
+    expect(holdMock.mock.calls[0][0]).toMatchObject({ number: 42, held: false });
+  });
+
+  it('lifts the hold when bot-ok is added, and still hands the issue to the bot', async () => {
+    const holdMock = vi.mocked(setBotHold).mockReset();
+    const openedMock = vi.mocked(deliverGitHubIssueOpened).mockReset().mockResolvedValue('forwarded');
+    await postComment('issues', labelEvent('labeled', 'bot-ok'));
+    expect(holdMock.mock.calls[0][0]).toMatchObject({ number: 42, held: false });
+    expect(openedMock).toHaveBeenCalledOnce();
+  });
+
+  it('ignores other labels and the removal of bot-ok', async () => {
+    const holdMock = vi.mocked(setBotHold).mockReset();
+    await postComment('issues', labelEvent('labeled', 'bug'));
+    await postComment('issues', labelEvent('unlabeled', 'bot-ok'));
+    expect(holdMock).not.toHaveBeenCalled();
   });
 });
