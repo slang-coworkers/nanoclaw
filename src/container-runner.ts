@@ -2769,6 +2769,30 @@ export function ensureTriageSeverityHook(settingsFile: string): void {
   }
 }
 
+export const BOT_HOLD_GATE_MATCHER = 'Bash|mcp__github__.*';
+export const BOT_HOLD_GATE_CMD = 'bash /app/hooks/gate-bot-hold.sh';
+
+/**
+ * Register gate-bot-hold.sh, which refuses a GitHub write on an issue or pull request that has
+ * the no-bot label, as a PreToolUse hook in a group's settings.json. Idempotent.
+ */
+export function ensureBotHoldGate(settingsFile: string): void {
+  if (!fs.existsSync(path.join(process.cwd(), 'container', 'hooks', 'gate-bot-hold.sh'))) return;
+  if (!fs.existsSync(settingsFile)) return;
+  const settings = JSON.parse(fs.readFileSync(settingsFile, 'utf-8'));
+  if (!settings.hooks) settings.hooks = {};
+  const before = JSON.stringify(settings.hooks.PreToolUse ?? []);
+  settings.hooks.PreToolUse = upsertGuardHook(
+    settings.hooks.PreToolUse ?? [],
+    BOT_HOLD_GATE_MATCHER,
+    'gate-bot-hold.sh',
+    BOT_HOLD_GATE_CMD,
+  );
+  if (JSON.stringify(settings.hooks.PreToolUse) !== before) {
+    fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + '\n');
+  }
+}
+
 export async function buildMounts(
   agentGroup: AgentGroup,
   session: Session,
@@ -3243,6 +3267,9 @@ export async function buildMounts(
   // triage-severity.sh: a triager's [Triage] report asks the decision model how severe the
   // issue is, beside the triager's own severity. Registered for every group.
   if (defaultSurfaces) ensureTriageSeverityHook(settingsFile);
+  // gate-bot-hold.sh: no GitHub write on an issue or pull request that has the no-bot label.
+  // Registered for every group.
+  if (defaultSurfaces) ensureBotHoldGate(settingsFile);
   // Claude state dir — only for providers using the default Claude surfaces.
   // Under `dataRoot/v2-sessions/<group>`, so 'group-state' is what the policy
   // requires here.
