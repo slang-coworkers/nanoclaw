@@ -2739,11 +2739,8 @@ export const BOT_HOLD_GATE_MATCHER = 'Bash|mcp__github__.*';
 export const BOT_HOLD_GATE_CMD = 'bash /app/hooks/gate-bot-hold.sh';
 
 /**
- * Register gate-bot-hold.sh as a PreToolUse hook in a group's settings.json.
- *
- * The hook refuses a GitHub write on an issue or pull request that carries the no-bot label,
- * so no session posts on or changes an item a person held back, whatever the session
- * remembers. Every group carries it; it reads the labels only for a write. Idempotent.
+ * Register gate-bot-hold.sh, which refuses a GitHub write on an issue or pull request that has
+ * the no-bot label, as a PreToolUse hook in a group's settings.json. Idempotent.
  */
 export function ensureBotHoldGate(settingsFile: string): void {
   if (!fs.existsSync(path.join(process.cwd(), 'container', 'hooks', 'gate-bot-hold.sh'))) return;

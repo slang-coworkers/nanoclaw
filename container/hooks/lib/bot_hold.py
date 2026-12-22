@@ -1,24 +1,11 @@
-"""Bot-hold check behind gate-bot-hold.sh (run as `python3 bot_hold.py`).
+"""Bot-hold check behind gate-bot-hold.sh: no GitHub write on an item that has the no-bot label.
 
-A GitHub write is refused when the issue or pull request it acts on carries the hold label
-(BOT_HOLD_LABEL, `no-bot` by default): a person asked the bot to stay off the item, so the bot
-posts nothing on it and changes nothing on it. The host stops the item's sessions and drops its
-deliveries (src/modules/agent-to-agent/bot-hold-gate.ts); this check holds for every session,
-the Orchestrator's included, whatever the session remembers.
-
-The writes it reads from the PreToolUse hook JSON on stdin:
-
-  Bash  `gh issue|pr <verb>` for a verb that changes the item (comment, review, edit, close,
-        merge, ...) on a number, a URL, a branch or the current branch; and `gh api` with a
-        method other than GET (gh POSTs when fields are given) on
-        `repos/<owner>/<repo>/(issues|pulls)/<n>` or below, or on a comment by id. Variables
-        set in the same command are read (github_comment_body.Reader).
-  MCP   a GitHub MCP tool that is not a read (get_, list_, search_) and names owner, repo and
-        issue_number or pull_number.
-
-The labels are read with gh in the call's working directory, so gh resolves `{owner}/{repo}`
-and the current branch the way the write would. Exit 0 = allow, exit 2 = deny with one line on
-stderr. A write whose labels cannot be read is refused too: the gate cannot show the item is free.
+A person who adds `no-bot` (BOT_HOLD_LABEL) asked the bot to stay off the issue or pull request.
+The host stops the item's sessions (src/modules/agent-to-agent/bot-hold-gate.ts); this check holds
+for every session. It finds the item a write names (`gh issue|pr <changing verb>`, a non-GET
+`gh api` on the item or one of its comments, a GitHub MCP write tool) and reads its labels with gh
+in the call's working directory, so gh resolves `{owner}/{repo}` and the current branch as the
+write would. Exit 2 with one line on stderr refuses; unreadable labels refuse too.
 """
 
 from __future__ import annotations
@@ -39,16 +26,13 @@ WRITE_VERBS = {
     "pr": {"comment", "review", "edit", "close", "reopen", "merge", "ready", "lock", "unlock", "update-branch"},
 }
 # Flags that take a value, so the item argument is the first word that is neither a flag nor a
-# flag's value. `gh pr merge -m/-r/-s/-d` and `gh pr review -a/-c/-r` are booleans.
-VALUE_FLAGS = {"-b", "--body", "-F", "--body-file", "-R", "--repo", "-t", "--title", "-m", "--milestone",
-               "-c", "--comment", "-r", "--reason", "-n", "--name", "-B", "--base", "--branch-repo",
-               "--add-label", "--remove-label", "--add-assignee", "--remove-assignee",
-               "--add-reviewer", "--remove-reviewer", "--add-project", "--remove-project"}
-VERB_VALUE_FLAGS = {
-    ("pr", "merge"): {"-b", "--body", "-F", "--body-file", "-R", "--repo", "-t", "--subject",
-                      "-A", "--author-email", "--match-head-commit"},
-    ("pr", "review"): {"-b", "--body", "-F", "--body-file", "-R", "--repo"},
-}
+# flag's value. `gh pr merge -m/-r` and `gh pr review -c/-r` are booleans.
+VALUE_FLAGS = {"-b", "--body", "-F", "--body-file", "-R", "--repo", "-t", "--title", "--subject", "-m",
+               "--milestone", "-c", "--comment", "-r", "--reason", "-n", "--name", "-B", "--base",
+               "--branch-repo", "-A", "--author-email", "--match-head-commit", "--add-label", "--remove-label",
+               "--add-assignee", "--remove-assignee", "--add-reviewer", "--remove-reviewer", "--add-project",
+               "--remove-project"}
+BOOLEAN_FLAGS = {("pr", "merge"): {"-m", "-r"}, ("pr", "review"): {"-c", "-r"}}
 ITEM_URL_RE = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/(?:issues|pull)/(\d+)")
 ITEM_ENDPOINT_RE = re.compile(r"(?:^|/)repos/([^/]+/[^/]+)/(?:issues|pulls)/(\d+)(?:/|$)")
 COMMENT_ENDPOINT_RE = re.compile(r"(?:^|/)repos/([^/]+/[^/]+)/(issues|pulls)/comments/(\d+)(?:/|$)")
@@ -66,8 +50,7 @@ def gh_json(args: list[str], cwd: str) -> dict:
     except (OSError, subprocess.TimeoutExpired) as e:
         raise Unknown(str(e)) from e
     if p.returncode != 0:
-        lines = (p.stderr or p.stdout).strip().splitlines()
-        raise Unknown(lines[-1] if lines else f"gh exit {p.returncode}")
+        raise Unknown(((p.stderr or p.stdout).strip().splitlines() or [f"gh exit {p.returncode}"])[-1])
     try:
         return json.loads(p.stdout)
     except ValueError as e:
@@ -80,7 +63,7 @@ def issue_labels(repo: str, number: str, cwd: str) -> dict:
 
 
 def gh_verb_item(noun: str, verb: str, args: list[str], cwd: str) -> dict:
-    flags, pos = pd.parse_flags(args, VERB_VALUE_FLAGS.get((noun, verb), VALUE_FLAGS))
+    flags, pos = pd.parse_flags(args, VALUE_FLAGS - BOOLEAN_FLAGS.get((noun, verb), set()))
     repo = next((v for n, v in flags if n in ("-R", "--repo") and v), "")
     target = pos[0] if pos else ""
     m = ITEM_URL_RE.search(target)
