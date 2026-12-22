@@ -18,6 +18,8 @@ vi.mock('./log.js', () => ({
 import { DATA_DIR, GROUPS_DIR } from './config.js';
 import type { ContainerConfig } from './container-config.js';
 import {
+  BOT_HOLD_GATE_CMD,
+  BOT_HOLD_GATE_MATCHER,
   EVAL_SANDBOX_GATE_CMD,
   EVAL_SANDBOX_GATE_MATCHER,
   GITHUB_COMMENT_BODY_GATE_CMD,
@@ -29,6 +31,7 @@ import {
   STAND_DOWN_GATE_CMD,
   STAND_DOWN_GATE_MATCHER,
   buildMounts,
+  ensureBotHoldGate,
   ensureEvalSandboxGate,
   ensureGithubCommentBodyGate,
   ensurePrDescriptionGate,
@@ -269,6 +272,19 @@ describe('overlay hook registration', () => {
     const hooks = (JSON.parse(fs.readFileSync(settingsFile, 'utf-8')) as { hooks: Record<string, HookEntry[]> }).hooks;
     expect(count(hooks.PreToolUse, 'gate-stand-down.sh')).toBe(1);
     expect(hooks.PreToolUse[0]).toMatchObject({ matcher: STAND_DOWN_GATE_MATCHER });
+  });
+
+  it('registers gate-bot-hold.sh on Bash and the GitHub MCP tools for every group, once', async () => {
+    let hooks = await settingsAfterSpawn();
+    const entry = hooks.PreToolUse.find((e) => e.hooks?.some((h) => h.command?.includes('gate-bot-hold.sh')));
+    expect(entry).toMatchObject({ matcher: BOT_HOLD_GATE_MATCHER, hooks: [{ command: BOT_HOLD_GATE_CMD }] });
+    hooks = await settingsAfterSpawn({ disable_overlays: 1 });
+    expect(count(hooks.PreToolUse, 'gate-bot-hold.sh')).toBe(1);
+    fs.writeFileSync(settingsFile, '{}');
+    ensureBotHoldGate(settingsFile);
+    ensureBotHoldGate(settingsFile);
+    hooks = (JSON.parse(fs.readFileSync(settingsFile, 'utf-8')) as { hooks: Record<string, HookEntry[]> }).hooks;
+    expect(count(hooks.PreToolUse, 'gate-bot-hold.sh')).toBe(1);
   });
 
   it('is not registered when overlays are disabled for the group', async () => {

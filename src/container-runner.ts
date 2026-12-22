@@ -2735,6 +2735,33 @@ export function ensureStandDownGate(settingsFile: string): void {
   }
 }
 
+export const BOT_HOLD_GATE_MATCHER = 'Bash|mcp__github__.*';
+export const BOT_HOLD_GATE_CMD = 'bash /app/hooks/gate-bot-hold.sh';
+
+/**
+ * Register gate-bot-hold.sh as a PreToolUse hook in a group's settings.json.
+ *
+ * The hook refuses a GitHub write on an issue or pull request that carries the no-bot label,
+ * so no session posts on or changes an item a person held back, whatever the session
+ * remembers. Every group carries it; it reads the labels only for a write. Idempotent.
+ */
+export function ensureBotHoldGate(settingsFile: string): void {
+  if (!fs.existsSync(path.join(process.cwd(), 'container', 'hooks', 'gate-bot-hold.sh'))) return;
+  if (!fs.existsSync(settingsFile)) return;
+  const settings = JSON.parse(fs.readFileSync(settingsFile, 'utf-8'));
+  if (!settings.hooks) settings.hooks = {};
+  const before = JSON.stringify(settings.hooks.PreToolUse ?? []);
+  settings.hooks.PreToolUse = upsertGuardHook(
+    settings.hooks.PreToolUse ?? [],
+    BOT_HOLD_GATE_MATCHER,
+    'gate-bot-hold.sh',
+    BOT_HOLD_GATE_CMD,
+  );
+  if (JSON.stringify(settings.hooks.PreToolUse) !== before) {
+    fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2) + '\n');
+  }
+}
+
 export async function buildMounts(
   agentGroup: AgentGroup,
   session: Session,
@@ -3206,6 +3233,9 @@ export async function buildMounts(
   // gate-stand-down.sh: a send that starts work on a GitHub issue or pull request asks the
   // decision model whether the thread explicitly asks the bot to stay off. Registered for every group.
   if (defaultSurfaces) ensureStandDownGate(settingsFile);
+  // gate-bot-hold.sh: no GitHub write on an issue or pull request that has the no-bot label.
+  // Registered for every group.
+  if (defaultSurfaces) ensureBotHoldGate(settingsFile);
   // Claude state dir — only for providers using the default Claude surfaces.
   // Under `dataRoot/v2-sessions/<group>`, so 'group-state' is what the policy
   // requires here.
