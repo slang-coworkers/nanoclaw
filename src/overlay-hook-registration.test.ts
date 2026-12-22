@@ -30,6 +30,8 @@ import {
   REVIEW_LENGTH_GATE_MATCHER,
   STAND_DOWN_GATE_CMD,
   STAND_DOWN_GATE_MATCHER,
+  TRIAGE_SEVERITY_HOOK_CMD,
+  TRIAGE_SEVERITY_HOOK_MATCHER,
   buildMounts,
   ensureBotHoldGate,
   ensureEvalSandboxGate,
@@ -37,6 +39,7 @@ import {
   ensurePrDescriptionGate,
   ensureReviewLengthGate,
   ensureStandDownGate,
+  ensureTriageSeverityHook,
 } from './container-runner.js';
 import type { AgentGroup, Session } from './types.js';
 
@@ -272,6 +275,27 @@ describe('overlay hook registration', () => {
     const hooks = (JSON.parse(fs.readFileSync(settingsFile, 'utf-8')) as { hooks: Record<string, HookEntry[]> }).hooks;
     expect(count(hooks.PreToolUse, 'gate-stand-down.sh')).toBe(1);
     expect(hooks.PreToolUse[0]).toMatchObject({ matcher: STAND_DOWN_GATE_MATCHER });
+  });
+
+  it('registers triage-severity.sh as a PreToolUse send_message hook for every group, once', async () => {
+    let hooks = await settingsAfterSpawn();
+    expect(count(hooks.PreToolUse, 'triage-severity.sh')).toBe(1);
+    const entry = hooks.PreToolUse.find((e) => e.hooks?.some((h) => h.command?.includes('triage-severity.sh')));
+    expect(entry).toMatchObject({
+      matcher: TRIAGE_SEVERITY_HOOK_MATCHER,
+      hooks: [{ command: TRIAGE_SEVERITY_HOOK_CMD }],
+    });
+    hooks = await settingsAfterSpawn({ disable_overlays: 1 });
+    expect(count(hooks.PreToolUse, 'triage-severity.sh')).toBe(1);
+  });
+
+  it('registers the triage-severity hook without the dashboard hook block, idempotently', () => {
+    fs.writeFileSync(settingsFile, '{}');
+    ensureTriageSeverityHook(settingsFile);
+    ensureTriageSeverityHook(settingsFile);
+    const hooks = (JSON.parse(fs.readFileSync(settingsFile, 'utf-8')) as { hooks: Record<string, HookEntry[]> }).hooks;
+    expect(count(hooks.PreToolUse, 'triage-severity.sh')).toBe(1);
+    expect(hooks.PreToolUse[0]).toMatchObject({ matcher: TRIAGE_SEVERITY_HOOK_MATCHER });
   });
 
   it('registers gate-bot-hold.sh on Bash and the GitHub MCP tools for every group, once', async () => {

@@ -30,6 +30,9 @@ vi.mock('./modules/pr-mapping/store.js', () => ({
   prMappingExists: vi.fn(() => false),
 }));
 
+// No item is held, so the bot-hold drop lets every delivery through.
+vi.mock('./db/bot-holds.js', () => ({ getActiveBotHold: vi.fn(async () => null), setBotHold: vi.fn() }));
+
 vi.mock('./db/connection.js', () => ({
   getDb: () => ({}),
 }));
