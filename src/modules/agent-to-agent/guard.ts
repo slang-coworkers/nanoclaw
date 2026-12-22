@@ -32,15 +32,21 @@
  * the same way, before the one-owner check (gh-thread-check.ts). Such a thread
  * comes from a hand-typed id, and its session would sit outside the item's chain.
  *
+ * Bot hold: a fresh session on a GitHub item that carries the hold label
+ * (`no-bot`) is DENIED right after the known-thread check (bot-hold-gate.ts), so
+ * no group, self-sends included, starts new work on an item a person held back.
+ *
  * Fix on request: a fresh session of a fixer group on a `gh-issue-` thread is
  * DENIED when no maintainer asked for a fix of that issue (fix-request-gate.ts).
  * It runs after the one-owner check and, like it, before the self-send allow and
  * the policy hold, so neither a self-send nor an approval can start a fix.
  */
+import { BOT_HOLD_LABEL } from '../../config.js';
 import { isAncestorGroup } from '../../db/a2a-session-sources.js';
 import { getAgentGroup } from '../../db/agent-groups.js';
 import { getContainerConfig } from '../../db/container-configs.js';
 import { ALLOW, DENY, HOLD, defineGuardedAction } from '../../guard/index.js';
+import { findHeldItem } from './bot-hold-gate.js';
 import { hasDestination } from './db/agent-destinations.js';
 import { getMessagePolicy } from './db/agent-message-policies.js';
 import { findUnrequestedFix } from './fix-request-gate.js';
@@ -59,6 +65,9 @@ export const ITEM_OWNER_DENY_PREFIX = 'one owner per item:';
 
 /** Reason prefix of the unknown-GitHub-thread deny — the router keys its sender notice on it. */
 export const UNKNOWN_GH_THREAD_DENY_PREFIX = 'unknown GitHub thread:';
+
+/** Reason prefix of the bot-hold deny — the router keys its sender notice on it. */
+export const BOT_HOLD_DENY_PREFIX = 'bot hold:';
 
 /** Reason prefix of the fix-on-request deny — the router keys its sender notice on it. */
 export const NO_FIX_REQUEST_DENY_PREFIX = 'no fix request:';
@@ -131,6 +140,12 @@ export const a2aSend = defineGuardedAction({
     if (input.resource?.route === 'fresh') {
       const unknownThread = await findUnknownGhThread(input.resource.thread);
       if (unknownThread) return DENY(`${UNKNOWN_GH_THREAD_DENY_PREFIX} ${unknownThread}`);
+      const held = await findHeldItem(to, input.resource.thread);
+      if (held) {
+        return DENY(
+          `${BOT_HOLD_DENY_PREFIX} ${held.item.key} has the ${BOT_HOLD_LABEL} label (${held.hold.changed_by})`,
+        );
+      }
       const conflict = await findItemOwnerConflict(to, input.resource.thread);
       if (conflict) {
         return DENY(
