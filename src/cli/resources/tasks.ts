@@ -20,6 +20,7 @@ import {
   makeTaskId,
   MAX_AGENT_SCRIPT_BYTES,
   MAX_DAILY_FIRES,
+  nextCronRun,
   parseProcessAfter,
   prepareScheduledTask,
   rejectOversizeAgentScript,
@@ -376,6 +377,7 @@ async function updateTaskCommand(args: Record<string, unknown>, ctx: CallerConte
   let ownerGroup: string | undefined;
   let currentScript: string | null = null;
   let currentPrompt = '';
+  let currentRecurrence: string | null = null;
   if (args.process_after !== undefined || recurrence !== undefined) {
     for (const session of await selectedSessions(args, ctx)) {
       const row = await withInbound(session, (db) => selectTask(db, id));
@@ -384,6 +386,7 @@ async function updateTaskCommand(args: Record<string, unknown>, ctx: CallerConte
         const content = parseTaskContent(row.content);
         currentScript = content.script;
         currentPrompt = content.prompt;
+        currentRecurrence = row.recurrence;
         break;
       }
     }
@@ -403,6 +406,11 @@ async function updateTaskCommand(args: Record<string, unknown>, ctx: CallerConte
       rejectPerIssueRecurrence(taskNameFromSeriesId(id), update.prompt ?? currentPrompt, recurrence);
     }
     update.recurrence = recurrence;
+    // A changed schedule moves the next run onto its own grid; without this
+    // the task would still fire at the time the old schedule had set.
+    if (recurrence && recurrence !== currentRecurrence && args.process_after === undefined) {
+      update.processAfter = nextCronRun(recurrence, tz);
+    }
   }
   if (script !== undefined) {
     if (ctx.caller === 'agent') rejectOversizeAgentScript(script);
