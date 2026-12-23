@@ -37,7 +37,7 @@ The host sends `content.event: "github.issue_opened"` for each new issue that pa
 2. **Stop only for an explicit reason:**
    - the issue is closed or deleted;
    - it has the `no-bot` label now;
-   - the issue text, a comment or the operator asks the bot to stay off it;
+   - the issue text, a comment or the operator asks the bot to stay off it (stop silently, as in the skill's "Stand-down asks");
    - a chain already owns it (a live session on its canonical thread, or the chain that filed a bot-filed issue): send to that owner instead;
    - an open or merged human PR already fixes it: record it as resolved elsewhere and dispatch nothing.
 3. **Otherwise acknowledge and dispatch at once:**

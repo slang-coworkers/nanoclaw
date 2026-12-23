@@ -25,7 +25,7 @@ need the explicit marker.
 
 ## Principles
 
-- **Acknowledge first** (step 0): the picking coworker posts 👀, not the host — exactly one lands per instance.
+- **Acknowledge first** (step 0): the picking coworker posts 👀, not the host — exactly one lands per instance. A stand-down ask gets no 👀 and no comment (see "Stand-down asks").
 - **One comment per webhook task.** PATCH the first; POST only on a fresh `kind: webhook` inbound.
 - The comment is a **live TODO list** — update in real time, no spam.
 - **Route via `mcp__nanoclaw__send_message`**, never inline `<message to="…">` blocks.
@@ -33,9 +33,24 @@ need the explicit marker.
 
 ## Flow
 
+### Stand-down asks: the label is the only reply
+
+When the comment asks the bot to stand down, stop or stay off this issue or PR (for example
+`@nv-slang-bot stand down`), the bot answers with silence: no 👀, no comment, no edit of an earlier
+bot comment. Whoever handles the mention, orchestrator or owning coworker:
+
+1. Add the `no-bot` label when the commenter is the item's author or the comment's
+   `author_association` (read the comment with `gh api`) is `OWNER`, `MEMBER` or `COLLABORATOR`:
+   `gh issue edit {issue_number} -R {repo} --add-label no-bot` (it works on a PR too). From anyone
+   else, add no label; a maintainer decides.
+2. Tell the chain that owns the item to stop, without `<github-post-authorized />`, and end the turn.
+
+With the label on, the bot starts no new session on the item and its GitHub writes to the item are
+refused, so nothing posts later either.
+
 ### 0. Acknowledge with 👀 — before parsing
 
-First action on a `pr_mention`: post 👀 on the triggering comment. Pick the endpoint from `comment_url`:
+First action on a `pr_mention` that is not a stand-down ask: post 👀 on the triggering comment. Pick the endpoint from `comment_url`:
 
 - contains `#discussion_r` → `repos/{repo}/pulls/comments/{comment_id}/reactions`
 - else → `repos/{repo}/issues/comments/{comment_id}/reactions`
