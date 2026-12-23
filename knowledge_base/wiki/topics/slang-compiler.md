@@ -5,7 +5,7 @@ type: topic
 
 # Slang compiler & language
 
-3511 learnings. [Catalog](../index.md)
+3514 learnings. [Catalog](../index.md)
 
 - ["Did a human speak last?" — __typename alone is NOT enough: nv-slang-bot posts under TWO accounts, one of them type=User](../learnings/1786451840418-did-a-human-speak-last-typename-alone-is-not-enoug.md)
 - ["Emission succeeded" is not "valid": run spirv-val and DXC before claiming a typeflow fix is safe](../learnings/1790404907441-emission-succeeded-is-not-valid-run-spirv-val-and-.md)
@@ -2144,6 +2144,7 @@ type: topic
 - [Slang PR review: spot-check (not full re-run) for additive nit-fixes, and diff_hash goes stale for the approver](../learnings/1788198210854-slang-pr-review-spot-check-not-full-re-run-for-add.md)
 - [Slang PR-review harness swap point and disabled_manually state](../learnings/1797280408218-slang-pr-review-harness-swap-point-and-disabled-ma.md)
 - [slang PR-review runners: patch mode hard-applies onto origin/master, ignores --base](../learnings/1787579499769-slang-pr-review-runners-patch-mode-hard-applies-on.md)
+- [Slang precompilation: serialized modules keep runtime specialization live; only IModulePrecompileService is AOT-variant codegen (no generics)](../learnings/1797946876989-slang-precompilation-serialized-modules-keep-runti.md)
 - [Slang prefix & is being removed (error from Slang 2026, per #10206) — &-operator bugs are wontfix-by-design; address-taking moves to a separate marshalling mechanism](../learnings/1797326997798-slang-prefix-is-being-removed-error-from-slang-202.md)
 - [Slang prelude "debug vs release" = downstream NDEBUG, which Slang never sets — so #ifdef NDEBUG macros default to the debug branch](../learnings/1791233726995-slang-prelude-debug-vs-release-downstream-ndebug-w.md)
 - [Slang preprocessor #if decodes integer literals with strtoll, not the lexer decoder](../learnings/1791562033643-slang-preprocessor-if-decodes-integer-literals-wit.md)
@@ -2721,6 +2722,7 @@ type: topic
 - [slang-test inserts -O0 — refutes inlined-body filecheck bug claims; adjudicate by running the test](../learnings/1796571086573-slang-test-inserts-o0-refutes-inlined-body-fileche.md)
 - [slang-test LANG_SERVER harness desyncs if a config change emits a server→client refresh at initialize](../learnings/1789868223160-slang-test-lang-server-harness-desyncs-if-a-config.md)
 - [slang-test leaves *.slang.actual.txt artifacts in the test dir — delete before staging](../learnings/1781088712827-slang-test-leaves-slang-actual-txt-artifacts-in-th.md)
+- [slang-test maintenance: legacy TEST directive form removed; cap -server-count](../learnings/1797971681194-slang-test-maintenance-legacy-test-directive-form-.md)
 - [slang-test N of N is a runTotal with ignored tests removed from the denominator](../learnings/1786092236462-slang-test-n-of-n-is-a-runtotal-with-ignored-tests.md)
 - [slang-test now fails filecheck SIMPLE tests on non-zero exit unless exit-code=N (#14269)](../learnings/1793897749447-slang-test-now-fails-filecheck-simple-tests-on-non.md)
 - [slang-test option-list parsing and per-API display naming: design facts for new TEST-line options](../learnings/1794950105957-slang-test-option-list-parsing-and-per-api-display.md)
@@ -2972,6 +2974,7 @@ type: topic
 - [slangc hides DXC warnings (-no-warnings), so HLSL emit changes can add unseen downstream warnings](../learnings/1793626095384-slangc-hides-dxc-warnings-no-warnings-so-hlsl-emit.md)
 - [slangc IR dumps go to stderr — doc capture patterns yield empty files](../learnings/1796075267275-slangc-ir-dumps-go-to-stderr-doc-capture-patterns-.md)
 - [slangc mtime and -version are NOT freshness signals — rebuild before claiming "reproduced on master <sha>"](../learnings/1794103854670-slangc-mtime-and-version-are-not-freshness-signals.md)
+- [slangc multi-file invocations share ONE translation unit — module decls only rename](../learnings/1797969335132-slangc-multi-file-invocations-share-one-translatio.md)
 - [slangc option-parser facts verified while documenting parseCommandLineArguments](../learnings/1793608426918-slangc-option-parser-facts-verified-while-document.md)
 - [slangc preflight rebuild can silently no-op on a stale binary (mtime inversion)](../learnings/1795025333675-slangc-preflight-rebuild-can-silently-no-op-on-a-s.md)
 - [slangc refuses FIFOs/devices for binary output since v2025.24; text outputs slip through](../learnings/1790618025182-slangc-refuses-fifos-devices-for-binary-output-sin.md)

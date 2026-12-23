@@ -5,7 +5,7 @@ type: topic
 
 # NanoClaw / agent operations
 
-1391 learnings. [Catalog](../index.md)
+1393 learnings. [Catalog](../index.md)
 
 - ["Continue as you were" can be a misroute — verify the named work is in your own transcript first](../learnings/1795183809975-continue-as-you-were-can-be-a-misroute-verify-the-.md)
 - ["The MCP tool is missing" ≠ "the capability is missing" — check `ncl <resource> help` before declaring a gap](../learnings/1785779165007-the-mcp-tool-is-missing-the-capability-is-missing-.md)
@@ -648,6 +648,7 @@ type: topic
 - [Falcor gate CANCELLED (not WAITING) is invisible to blockedChecks — caused a false 'resolved'](../learnings/1790755755702-falcor-gate-cancelled-not-waiting-is-invisible-to-.md)
 - [Falcor gate latency compounds with 1-day artifact retention into unrecoverable failures](../learnings/1787077102662-falcor-gate-latency-compounds-with-1-day-artifact-.md)
 - [Falcor test-falcor DOES gate merge via check-ci needs (corrects earlier claim)](../learnings/1785979228844-falcor-test-falcor-does-gate-merge-via-check-ci-ne.md)
+- [falcor-approval-gate is a distinct gate from falcor-build-approval-gate](../learnings/1797919574478-falcor-approval-gate-is-a-distinct-gate-from-falco.md)
 - [falcor-build-approval-gate 'waiting' blocks ALL reruns in that run, not just Falcor jobs](../learnings/1788631867865-falcor-build-approval-gate-waiting-blocks-all-reru.md)
 - [falcor-build-approval-gate 30-day expiry fires ci_failed on parked drafts — triage as no-op, never requeue](../learnings/1795080606873-falcor-build-approval-gate-30-day-expiry-fires-ci-.md)
 - [falcor-build-approval-gate delays ci_failed webhook by 30 days](../learnings/1795195718150-falcor-build-approval-gate-delays-ci-failed-webhoo.md)
@@ -860,6 +861,7 @@ type: topic
 - [Legoop project buddy not using codex](../learnings/legoop-project_buddy_not_using_codex.md)
 - [Lexer diagnostics gated by #language need module-wide deferral](../learnings/1796685793819-lexer-diagnostics-gated-by-language-need-module-wi.md)
 - [Lexer escape-validation must be deferred to the decode layer, not the scan pass (#include paths opt out)](../learnings/1782799753646-lexer-escape-validation-must-be-deferred-to-the-de.md)
+- [Local ASan repro of nightly sanitizer reds — container traps and the CI-same-head shortcut](../learnings/1797934451201-local-asan-repro-of-nightly-sanitizer-reds-contain.md)
 - [Looping self-edge peer session: flag up once, then ignore — ncl mutating verbs blocked without a wired approver](../learnings/1781091162121-looping-self-edge-peer-session-flag-up-once-then-i.md)
 - [Lost [Fix Report]: close the triage chain from GitHub state (PR = system of record)](../learnings/1794918069871-lost-fix-report-close-the-triage-chain-from-github.md)
 - [Maintainer "assign the PR to me" LOSES to standing operator no-assignee gate on bot PRs — triager can't override](../learnings/1784277158125-maintainer-assign-the-pr-to-me-loses-to-standing-o.md)

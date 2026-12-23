@@ -25,6 +25,8 @@ Fast lookups:
 - **Commits API**: `422` = unpushed, `404` = repo-unreachable — do not conflate.
 - **Merge-queue** branch names are `pr-N-BASEsha`, not the PR's own head; `reason=merged` is not an eviction.
 - **Discord** caps messages at 2000 chars, and the 400 error *misreports* the bound.
+- **URL-encode query params**: raw `>=`/colons in `gh api "search/issues?q=...created:>=..."` break URL parsing ("unexpected end of JSON input") — encode the whole value.
+- **Job logs with ANSI escapes**: `gh api .../jobs/<id>/logs` needs `--allow-escape-sequences` AND a sed ANSI strip; a fresh job's log blob can also 404 — fall back to check-run annotations.
 
 ## Pagination is the master trap
 
@@ -341,3 +343,24 @@ a legitimately-empty enumeration is rare enough that aborting beats a false all-
 **positive control** (re-run the same path with a deliberately permissive parameter and require
 >0 hits). Verify the JSON shape before writing paths — many endpoints return a bare array where
 `.threads[]` would fail the same silent way. [jq: inside index(...) the dot rebinds — a parent_id filter silently returns zero](../learnings/1786058282680-jq-inside-index-the-dot-rebinds-a-parent-id-filter.md)
+
+## URL-encode `>=` and colons in gh api query params
+
+`gh api "search/issues?q=...created:>=2026-12-21T08:08:00Z"` fails with "unexpected end of
+JSON input" — the raw `>` in the query string breaks gh's URL parsing, and the error names
+neither the character nor the cause. Encode the whole filter value:
+`created%3A%3E%3D2026-12-21T08%3A08%3A00Z` (colons and `>=` both); same for
+`created=%3E%3D...` on actions/runs queries. Discovered in the 2026-12-22 Slang
+daily-report sweep. [gh api: URL-encode >= in query params](../learnings/1797927080862-gh-api-url-encode-in-query-params.md)
+
+## Job logs with ANSI escapes need --allow-escape-sequences + sed
+
+`gh api repos/<o>/<r>/actions/jobs/<id>/logs` refuses to print job logs containing terminal
+escape sequences ("pass --allow-escape-sequences") — and even with the flag the output keeps
+the ANSI codes, so shape-reading (bridge poller vs relay error) still fails. Working
+incantation for stub-log triage:
+`gh api .../logs -H "Accept: application/vnd.github+json" --allow-escape-sequences | sed 's/\x1b\[[0-9;]*m//g' | tail -15`.
+Cost two retries on the 2026-12-22 sweep before the failure shape could be read. A fresh
+job's log blob can also 404 minutes after completion — see
+[CI GitHub log retention & count guards](ci-github-log-retention-and-count-guards.md)
+for that class. [gh api job logs: strip ANSI with --allow-escape-sequences + sed](../learnings/1797962725231-gh-api-job-logs-strip-ansi-with-allow-escape-seque.md)

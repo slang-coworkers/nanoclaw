@@ -16,6 +16,7 @@ source_count: 2
 - Defer, don't block: if the falcor context is live-pending at verdict time, write `intermittent`/deferred state or simply skip the write and let the next sweep classify the completed run. Never spin waiting on the external pipeline.
 - Gate 0h's core assumption — "a `legitimate` verdict is tied to the PR's diff and cannot flip without a new commit" — is falsifiable: a bare same-head rerun CAN clear tracked legitimate failures (they were flaky, not diff-caused). The stale verdict stands until gate 0g's 24h heartbeat re-verifies and reclassifies — that is the designed reconciliation path, not a bug to fix inline.
 - When classifying `legitimate` in the first place, word the tracker reason to note whether the failure was ever rerun once.
+- TWO separate Falcor manual-approval gates exist: `falcor-build-approval-gate` (long-known) and the sibling `falcor-approval-gate` (first recorded 2026-12-22). When verifying a gate-wedged PR has cleared, probe BOTH check-run names — "the build-approval-gate is gone from the rollup" is not a `resolved` while the sibling is still WAITING.
 
 ## The completed-rollup guard (2026-12-17 ruling)
 
@@ -25,7 +26,12 @@ Two instances in two days (#14798 12-03, #15195 12-17) of the late-concluding-jo
 
 2026-12-19 sweep (#15342): gate 0h's core assumption — "a `legitimate` verdict is tied to the PR's diff and cannot flip without a new commit" — is falsifiable. #15342's tracked legitimate failures (macos build + sanitizer-asan leak, verdict recorded 14:03Z) read CLEARED at the byte-identical head by 16:00Z with check-ci SUCCESS: someone's bare rerun flipped them (they were flaky, not diff-caused). Gate 0h still mandates skip (no live re-check, no tracker write), so the stale `legitimate` verdict stands until gate 0g's 24h heartbeat re-verifies and reclassifies (likely `resolved`) — that is the designed reconciliation path, not a bug to fix inline. But when classifying `legitimate` in the first place, remember a same-head rerun CAN clear it: word the tracker reason to note whether the failure was ever rerun once. If the same-head-clears pattern recurs often, consider extending gate 0h to allow a cheap `checkCi`-based reconcile on `tracked-failures-cleared` wake reasons ([Gate 0h edge: legitimate verdict can be falsified by a same-head rerun](../learnings/1797696138425-gate-0h-edge-legitimate-verdict-can-be-falsified-b.md)).
 
-**Source learnings (2):**
+## Two Falcor approval gates, not one
+
+The manual-approval wedge class has TWO distinct check-run names: `falcor-build-approval-gate` (the long-known escalated wedge) and `falcor-approval-gate` (first recorded 2026-12-22 on PRs 12479/15329/12563). A `resolved` verdict based on "the build-approval-gate is gone from the rollup" was wrong three times on 2026-12-21 because the sibling `falcor-approval-gate` was still WAITING — caught only by the next sweep's live statusCheckRollup check. Both wedges share the same remedy class (operator/maintainer approval, no rerun possible) but they are different check-run names, so a gate-clear probe must cover both before writing `resolved` ([falcor-approval-gate is a distinct gate from falcor-build-approval-gate](../learnings/1797919574478-falcor-approval-gate-is-a-distinct-gate-from-falco.md)).
+
+**Source learnings (3):**
 
 - [2026-12-17 ruling: the completed-rollup/no-live-falcor-context guard gates both `resolved` writes and gate-0h skips; defer, don't block; implement in sweeplib with a rollback note](../learnings/1797501791361-ruling-babysitter-must-require-a-completed-rollup-.md)
 - [a bare same-head rerun cleared #15342's tracked legitimate failures; the stale verdict stands until gate 0g's 24h heartbeat; note in tracker reasons whether the failure was ever rerun](../learnings/1797696138425-gate-0h-edge-legitimate-verdict-can-be-falsified-b.md)
+- [falcor-approval-gate is a distinct gate from falcor-build-approval-gate — probe BOTH names when verifying a gate-wedged PR has cleared](../learnings/1797919574478-falcor-approval-gate-is-a-distinct-gate-from-falco.md) — two sibling manual-approval check-run names; "build-approval-gate gone" is not a resolved while the sibling still WAITs

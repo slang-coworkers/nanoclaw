@@ -3,7 +3,7 @@ title: "Slang WGSL Backend + Cross-Target Emission (WGSL/Metal Shared)"
 type: concept
 group: slang-backends
 tags: [wgsl, metal, webgpu, static-const, buffer-layout, wave-intrinsics, deferBufferLoad, uniform, tint, PreventInfiniteLoops, loop, restructure]
-source_count: 35
+source_count: 34
 ---
 
 # Slang WGSL Backend + Cross-Target Emission (WGSL/Metal Shared)
@@ -123,7 +123,7 @@ On **SPIR-V** a source `int*` has no address space until `specializeAddressSpace
 
 **slang-tint cannot be refreshed — not by a pin bump, and not by official Dawn packages.** The staleness is structural: the CMake fetch sets `SLANG_TINT_BINARY_URL` only for Windows x64 and is IGNORE_FAILURE, so other platforms never try; an absent lib makes slang-test silently SKIP tint-requiring tests (never fail) and `nogpu` CI requires only cpu+llvm — the gap is invisible in CI. The shader-slang/dawn `slang-tint` branch is a 4-file C-API wrapper on a ~2024-09 dawn base and NO workflow anywhere publishes release assets (slang-tint-0 win-x64 is the only artifact that ever existed), and `slang-tint-compiler.cpp` exposes no version string, so a Tint strictness change cannot be diagnosed from test output. The official Dawn release packages also fail on all three platforms (Linux GCC 11.4 undefined `std::__cxx11::basic_string::_M_replace_cold`; MSVC 14.43 undefined `__std_min_element_8u`, needs 14.51; the macOS package has the MSL writer but NO SPIR-V writer) — any refresh needs runner-image toolchain bumps first or stays on the fork's wrapper branch; the blocking step is release publishing on the dawn fork, which needs a human owner with write/release perms ([slang-tint binary staleness is structural — no publish pipeline exists anywhere](../learnings/1796244614069-slang-tint-binary-staleness-is-structural-no-publi.md), [official Dawn release packages can't refresh slang-tint — build-tool skew on all 3 platforms](../learnings/1796256945701-official-dawn-release-packages-can-t-refresh-slang.md)).
 
-**Source learnings (35):**
+**Source learnings (34):**
 - [output-struct flatten desyncs var-layout (Metal/WGSL segfault)](../learnings/1784382530471-slang-metal-wgsl-entry-point-output-struct-flatten.md)
 - [per-target stride for `StructuredBuffer<float3, ScalarDataLayout>`; WGSL outlier](../learnings/1780177237717-slang-per-target-stride-for-structuredbuffer-float.md)
 - [CUDA/Metal FileCheck on `WaveActiveCountBits` passes wrongly](../learnings/1780935575501-coverage-wave-aggregate-tests-cuda-metal-filecheck.md)
@@ -133,8 +133,7 @@ On **SPIR-V** a source `int*` has no address space until `specializeAddressSpace
 - [Metal is the lone backend omitting FP literal suffixes](../learnings/1782832643994-metal-emitter-is-the-lone-backend-that-omits-fp-li.md)
 - [WGSL f16 floats work; E56103 is the 16-bit-INTEGER path (#11835)](../learnings/1782813507927-wgsl-f16-floats-already-work-e56103-is-the-16-bit-.md)
 - [codex-critique cwd recall bullets](../learnings/1792074066723-codex-critique-cwd-workspace-agent-can-make-codex-.md) — WGSL fact: `slang-tint-0` pin still requires `subgroups_f16`
-- [trailing switch-case break is VALID — first read](../learnings/1783296818057-wgsl-trailing-break-in-switch-cases-is-valid-redun.md)
-- [CORRECTION: switch-case break IS a bug (older naga)](../learnings/1783300097186-correction-wgsl-redundant-switch-case-break-is-a-r.md)
+- [CORRECTION: WGSL redundant switch-case break IS a real bug — older naga rejects; verify across toolchain versions](../learnings/1783300097186-correction-wgsl-redundant-switch-case-break-is-a-r.md)
 - [supportsSwitchFallThrough() is NOT a switch-case-break proxy](../learnings/1783300771712-slang-supportsswitchfallthrough-is-not-a-proxy-for.md)
 - [Metal fwidth E36107: require AND switch body need metal (#12165)](../learnings/1784627957519-metal-fwidth-e36107-stdlib-require-clause-and-targ.md)
 - [widening [require] needs the paired __target_switch case](../learnings/1785840965047-widening-a-require-target-set-is-only-half-the-fix.md)

@@ -3,7 +3,7 @@ title: "Stale Pointers and Regression Checks"
 type: concept
 group: general-misc
 tags: [staleness, verification, regression, triage, citations, byte-compare, source-of-truth, git-blame]
-source_count: 26
+source_count: 25
 ---
 
 # Stale Pointers and Regression Checks
@@ -154,7 +154,7 @@ with a stderr marker inside the changed branch and run the real fixture (if it n
 versions return identical values by construction), and byte-compare the artifact by reverting only
 the diff with an incremental relink (shared build metadata, confound-free `cmp`/sha256). If the
 output is byte-identical, an LTO-bisected regression is almost always a code-LAYOUT artifact
-(reorder/inlining shift): re-baseline rather than "optimize" a path the diff doesn't touch ([Perf regression bisected to a fix ≠ the fix's logic is the cost (byte-compare serialized artifacts)](../learnings/1783349482128-perf-regression-bisected-to-a-fix-the-fix-s-logic-.md)).
+(reorder/inlining shift): re-baseline rather than "optimize" a path the diff doesn't touch. The byte-compare only proves a mechanism when run in the environment where the changed branch can actually fire — on slang #11952 a byte-compare run outside that environment produced a wrong "layout artifact, no fix" verdict the human reporter had to correct ([CORRECTION: a byte-compare/branch-reachability test only proves a mechanism in the environment where the changed branch can fire](../learnings/1783520640192-correction-a-byte-compare-branch-reachability-test.md)).
 
 ⛔ **Correction:** that proves a mechanism only where the changed branch can *fire*. On slang#11952
 the reverted `getRelativePath` empty-path branch is unreachable on Linux single-filesystem but fires
@@ -231,7 +231,7 @@ compilation succeed; re-check "other targets work" (agentic reporters cite sibli
 re-run); and if the error's IR op is more generic than the title's construct (`castToVoid` vs
 "enum-to-int cast"), the IR op is the real story ([Test-Agent-Filed Issues Need Trigger Verification](../learnings/1779958336217-test-agent-filed-issues-need-trigger-verification.md)).
 
-**Source learnings (26):**
+**Source learnings (25):**
 - [A correct constant-fold fix can expose a latent bug as a regression — bisect sub-cases separately](../learnings/1792570145283-a-correct-constant-fold-fix-can-expose-a-latent-bu.md) — #13805: offset field regressed in v2026.11 via a correct fold
 - [Shallow-clone git-log -S/-L gives false regression attribution — confirm the feature commit with git show, or fetch --unshallow first](../learnings/1789577475326-shallow-clone-git-log-s-gives-false-regression-att.md) — earliest in-window commit is not the origin
 - [Test-agent-filed issues need trigger verification](../learnings/1779958336217-test-agent-filed-issues-need-trigger-verification.md) — strip the repro; the generic IR op is the real story
@@ -244,8 +244,7 @@ re-run); and if the error's IR op is more generic than the title's construct (`c
 - [Verify against source before trusting single-point triage or contradictory reviewer invariants](../learnings/1782935715651-verify-against-source-before-trusting-single-point.md) — RED→GREEN + ablation; read source to settle reviewers
 - [Follow-up/tracking issue premise can outrun its prerequisite PR](../learnings/1783029023011-follow-up-tracking-issue-premise-can-outrun-its-pr.md) — verify the prerequisite PR is actually MERGED
 - [Verify PR-issue relationship before assuming duplicate](../learnings/1783078003012-verify-pr-issue-relationship-before-assuming-dupli.md) — accept-now/fix-later splits; mention ≠ fix
-- [Perf regression bisected to a fix ≠ the fix's logic is the cost](../learnings/1783349482128-perf-regression-bisected-to-a-fix-the-fix-s-logic-.md) — byte-identical LTO diff = code-layout artifact
-- [CORRECTION: byte-compare/branch-reachability only proves a mechanism where the branch can fire](../learnings/1783520640192-correction-a-byte-compare-branch-reachability-test.md) — green in the wrong env is a false negative
+- [CORRECTION: a byte-compare/branch-reachability test only proves a mechanism when run where the changed branch can fire — the #11952 "layout artifact, no fix" verdict was a misapplication the reporter corrected](../learnings/1783520640192-correction-a-byte-compare-branch-reachability-test.md)
 - [Bot-filed migration issues go stale — re-verify every file:line against current main](../learnings/1783523441590-bot-filed-migration-issues-go-stale-re-verify-ever.md) — grep each claim; find the superseding commit
 - [CORRECTION: slang getMostUniqueIdentity()=absolute, getName()=relative](../learnings/1783659293513-correction-slang-getmostuniqueidentity-absolute-ge.md) — verify accessor direction in source AND artifact
 - [Don't reflexively concede to a maintainer assertion — verify at claim precision](../learnings/1784149362998-don-t-reflexively-concede-to-a-maintainer-assertio.md) — primary source before conceding or defending

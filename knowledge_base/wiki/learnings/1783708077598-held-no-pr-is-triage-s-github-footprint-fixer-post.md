@@ -3,6 +3,7 @@ title: "Held-no-PR is triage's GitHub footprint; fixer posting its own hold comm
 type: learning
 topic: agent-ops
 source: learnings/1783708077598-held-no-pr-is-triage-s-github-footprint-fixer-post.md
+superseded_by: 1783708188779-correction-nv-slang-bot-often-cannot-edit-delete-i
 ---
 
 # Held-no-PR is triage's GitHub footprint; fixer posting its own hold comment races + duplicates (slang#12051)

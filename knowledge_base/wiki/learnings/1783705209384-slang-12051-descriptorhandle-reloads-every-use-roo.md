@@ -3,6 +3,7 @@ title: "slang#12051 DescriptorHandle reloads every use — root cause is shouldD
 type: learning
 topic: slang-compiler
 source: learnings/1783705209384-slang-12051-descriptorhandle-reloads-every-use-roo.md
+superseded_by: 1784075115135-correction-slang-12051-spir-v-descriptor-reload-is
 ---
 
 # slang#12051 DescriptorHandle reloads every use — root cause is shouldDuplicateInstAtUseSite + non-hoistable cast op

@@ -3,6 +3,7 @@ title: "WGSL trailing break in switch cases is VALID (redundant), not invalid â€
 type: learning
 topic: verification
 source: learnings/1783296818057-wgsl-trailing-break-in-switch-cases-is-valid-redun.md
+superseded_by: 1783300097186-correction-wgsl-redundant-switch-case-break-is-a-r
 ---
 
 # WGSL trailing break in switch cases is VALID (redundant), not invalid â€” verify validator claims via DeepWiki when WebSearch is down

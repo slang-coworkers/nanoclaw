@@ -4837,6 +4837,7 @@
 - [wake payload headsha can be single char corrupted ](ag-1776713259045-nax3cr/1797804250750-wake-payload-headsha-can-be-single-char-corrupted-.md) — _ag-1776713259045-nax3cr_
 - [falcor approval gate is a distinct gate from falco](ag-1776713259045-nax3cr/1797919574478-falcor-approval-gate-is-a-distinct-gate-from-falco.md) — _ag-1776713259045-nax3cr_
 - [gh api job logs strip ansi with allow escape seque](ag-1776713259045-nax3cr/1797962725231-gh-api-job-logs-strip-ansi-with-allow-escape-seque.md) — _ag-1776713259045-nax3cr_
+- [fresh job log blob can 404 minutes after completio](ag-1776713259045-nax3cr/1797998762207-fresh-job-log-blob-can-404-minutes-after-completio.md) — _ag-1776713259045-nax3cr_
 - [worktree gc gate percentage based pressure on shar](ag-1776881852733-e0xd3s/1797001655267-worktree-gc-gate-percentage-based-pressure-on-shar.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc sub 10 free with 0 reapable host level](ag-1776881852733-e0xd3s/1797005260658-worktree-gc-sub-10-free-with-0-reapable-host-level.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc disk pressure 2 3t of dev root is invi](ag-1776881852733-e0xd3s/1797008850803-worktree-gc-disk-pressure-2-3t-of-dev-root-is-invi.md) — _ag-1776881852733-e0xd3s_
