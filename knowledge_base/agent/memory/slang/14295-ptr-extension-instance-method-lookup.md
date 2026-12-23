@@ -75,3 +75,25 @@ refreshed to the new head (re-sealed, OUTPUT_REVIEW approve). Repro 5/5 PASS inc
 pointer/extensions/bugs regression **1706/1706** on a fresh Debug build. CI re-dispatched — run
 **47435822286** @ d248493d4 (Main-checked: `waiting`). **State: MERGEABLE draft, awaiting maintainer
 review (jkwak-work); still ready-flip pending (weekly list); webhook-driven on real CI reds.**
+
+**12-22 — community verification + wgsl side-note (webhook `pr_mention`, [comment 7965178937](https://github.com/shader-slang/slang/issues/14295#issuecomment-7965178937)).**
+albertrodriguezclo (@-mention, bot-authorized) built head d248493d41 locally: a generic extension that also adds an
+interface conformance (`extension<T> Ptr<T> : IData<T>`) failed on 2026.23.1 the same way and now compiles on
+spirv/cuda/metal/wgsl; direct-call codegen matches the generic-helper form (same `OpPtrAccessChain`+`OpLoad`; cuda/metal
+just inline the direct call). Side-note (NOT this PR, pre-existing on 2026.23.1): both forms emit invalid WGSL
+(`ptr<, f32>` in the uniform struct, `f32 + u32` in place of the load) with no diagnostic — verify/dedupe/file candidate.
+Main live-check 12-22: PR still OPEN draft @ d248493d41 but `mergeable_state: dirty` again (master moved since 12-04).
+No live session on the chain (fixer session ended 12-04) — redispatched slang-fixer on the canonical thread:
+reply to the commenter, handle the wgsl note (verify + dedupe + file per filing policy), merge-master if DIRTY confirmed.
+
+**12-22 20:34Z — fixer `[Report]` received, Main-verified live (comments + PR head).** All three items done:
+(1) reply to albertrodriguezclo posted ([comment 7966709998](https://github.com/shader-slang/slang/issues/14295#issuecomment-7966709998), bot-verified);
+(2) wgsl side-note disposition = **DUPE #13399** (WebGPU, 2026-10-02, already covers `uniform M* p`) — fixer re-verified first-hand at
+master c653184d2 WITHOUT the PR (silent invalid WGSL: `ptr<, f32>` uniform member, pointer copied into `f32` local, `f32 + u32` load);
+no new issue filed; new pointer-flows-as-pointee evidence posted on #13399 crediting the reporter
+([comment 7966712411](https://github.com/shader-slang/slang/issues/13399#issuecomment-7966712411), bot-verified);
+(3) master re-merge done (187 commits): head **e3a117bb7** (Main-verified: open draft). NOT text-only this time — master's #15256
+for-in feature added call sites on the old 3-arg `checkBaseForMemberExpr` (adapted to the PR's 4-arg signature, behavior-equivalent),
+and slang-test dropped the legacy `//TEST(compute):` form our two tests used (respelled). Related dirs 2894/2894 pass
+(vk/cuda on L40S; first run's 60 "failures" were server over-subscription noise). Explanation comment refreshed to the new head.
+CI run **51163064687** dispatched. **State: draft @ e3a117bb7, CI webhook-driven, jkwak-work review pending, ready-flip on the weekly list.**

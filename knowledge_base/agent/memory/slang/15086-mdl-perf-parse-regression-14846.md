@@ -37,6 +37,12 @@ tags: [slang, perf-regression, lexer, parse, tot-scan, filed-only, 14846]
   ⚠ **TOT-scan dedupe rule:** any nightly red on `parse/parseTranslationUnit` (or the parse family:
   `parse frontEndExecute`, `parse compileInner`) at ~1.1–2.0x with these magnitudes maps to **#15086** —
   do NOT file a duplicate; at most note the new run id on #15086.
+- **12-22 note (observation channel closed):** the 12-22 MDL Perf nightly (50978666253) reported GREEN —
+  the trailing-7 median absorbed the regression step, exactly as jkwak-work predicted (12-17). This is
+  the dedupe guard's stated lapse condition, so the scan group's guard self-expires; note this means
+  the nightly stops *observing* the regression (≈48 ms becomes baseline), NOT that it is fixed —
+  issue #15086 remains open with tangent-vector, and a later fix would appear to the nightly as a
+  ~0.5x improvement. No bot action owed on either signal.
 - **12-18 update:** jhelferty-nv asked tangent-vector (comment 7851267281) whether someone else should
   take the issue — "good candidate to be delegated." Not addressed to the bot, no `fix_requested`;
   no bot action taken. If a maintainer later delegates to the bot (bot-fix label / `@nv-slang-bot fix`),

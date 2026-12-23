@@ -43,6 +43,20 @@ the tick-487 shape. The report-vs-write gap (claiming the journal in prose witho
 prompt still does not enforce — worth adding an explicit "verify the key exists in supervisor-state.json after
 writing" step wherever filings are journaled.
 
+**2026-12-22 instance (caught at filing time, pre-gate — but the journal landed in the WRONG CONTAINER; corrected at tick 530):**
+slang#15372 — the ci-nightly-filings-2026-12-22 chain (operator-authorized) filed at 10:17Z and reported
+"[Report] Item-2 matcher blind spot filed as #15372" but wrote no top-level supervisor-state key (5th report-vs-write
+instance). The `issue_opened` webhook echo reached Main, which recognized the bot-authored Terminal filing (per this
+file's rule below), confirmed the filer via `ncl sessions messages` (canonical thread had only Main's own webhook
+bubble), and journaled `advisory:filed-only — …` + `githubArtifactUrl` before the 11:00Z gate. **But it wrote the key
+into the state's `chains` sub-object, not top-level — and pull-universe rehydrates dispositions from
+`prior_state.get(thread)` (TOP-LEVEL keys) only.** The sibling's "verified post-write" check read the wrong container.
+The 12:00Z gate therefore re-flagged the silent chain (nudge); tick 530 diagnosed the wrong-container write, copied the
+entry to top level (backup `supervisor-state.json.bak-15372-toplevel`), and must_nudge went 1→0. **Writer-side rule
+(tick-506 lesson now sharpened): after journaling, verify the key exists as a TOP-LEVEL key of
+supervisor-state.json — `st['chains'][key]` is invisible to the gate.** The echo path closing the gap at filing time is
+the intended lifecycle; this instance shows its verification step must check the container pull-universe reads.
+
 **Filing-time journaling rule (tick 487, 2026-12-12):** when a filing chain lived on a NON-canonical thread
 (a TOT-scan or filing batch, not `gh-issue-<owner>/<repo>-<num>`), journal the canonical `gh-issue-…` key into
 `supervisor-state.json` AT FILING TIME with the disposition + `githubArtifactUrl` — else the hourly gate
