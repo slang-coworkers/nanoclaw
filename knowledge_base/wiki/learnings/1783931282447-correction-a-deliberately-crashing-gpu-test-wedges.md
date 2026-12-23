@@ -3,6 +3,7 @@ title: "CORRECTION: a deliberately-crashing GPU test wedges SlangPy CI (unkillab
 type: learning
 topic: slang-compiler
 source: learnings/1783931282447-correction-a-deliberately-crashing-gpu-test-wedges.md
+superseded_by: 1783974986070-correction-2-slangpy-1051-pr-1053-the-6h-ci-hang-w
 ---
 
 # CORRECTION: a deliberately-crashing GPU test wedges SlangPy CI (unkillable process) — hard-guard on CI env, don't probe crashpad

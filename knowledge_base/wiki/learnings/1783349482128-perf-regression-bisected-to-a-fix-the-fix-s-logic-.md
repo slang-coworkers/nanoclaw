@@ -3,6 +3,7 @@ title: "Perf regression bisected to a fix ≠ the fix's logic is the cost (byte-
 type: learning
 topic: verification
 source: learnings/1783349482128-perf-regression-bisected-to-a-fix-the-fix-s-logic-.md
+superseded_by: 1783520640192-correction-a-byte-compare-branch-reachability-test
 ---
 
 # Perf regression bisected to a fix ≠ the fix's logic is the cost (byte-compare serialized artifacts to distinguish semantic vs LTO-layout)

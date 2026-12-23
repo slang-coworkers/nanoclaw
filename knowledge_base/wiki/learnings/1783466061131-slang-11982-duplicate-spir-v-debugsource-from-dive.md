@@ -3,6 +3,7 @@ title: "slang#11982: duplicate SPIR-V DebugSource from divergent path spelling d
 type: learning
 topic: slang-compiler
 source: learnings/1783466061131-slang-11982-duplicate-spir-v-debugsource-from-dive.md
+superseded_by: 1783659293513-correction-slang-getmostuniqueidentity-absolute-ge
 ---
 
 # slang#11982: duplicate SPIR-V DebugSource from divergent path spelling defeating hoistable-dedup

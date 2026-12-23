@@ -42,6 +42,7 @@ inspection paths silently drop the CLI options you passed.
   a warning escalates at the write site.
 - **`-lang <x>` applies only to inputs AFTER it**; slang-test puts the path first, so use
   SIMPLE_EX with `-lang` first.
+- **Multi-file invocations share ONE translation unit** — `module X;` in one file only RENAMES the module decl; declarations across the positional files share one lookup scope, so cross-file "link" conflicts are checker overload-resolution questions. A generic-application tie in type position renders as a location-less "expected a type" (`OverloadedExpr2` has no loc).
 - **DXC errors on duplicate `(semantic,index)`; Slang silently re-indexes.**
 - **Target-mode workloads have NO memory reporting** — `[MEM]` is driver-only.
 - **The default diagnostic format is the rich Rust-style block**; an MSVC-parseable line is a
@@ -241,6 +242,8 @@ Nested `-X` forwarding: the user guide's `-Xgcc -Xlinker --split -X.` fails with
 the working form adds the ellipsis, `-Xgcc... -Xlinker --split -X.`
 [user-guide nested -X example](../learnings/1791403291004-slang-tools-pch-hides-missing-includes-in-new-unit.md).
 
+**Multi-file invocations share ONE translation unit — a `module X;` decl only renames.** `slangc a.slang b.slang c.slang` puts ALL positional files into one translation unit (slang-options.cpp ~1449), and a `module X;` declaration inside a file only RENAMES the current module decl (parseModuleDeclarationDecl, slang-parser.cpp:1541) — it does not start an isolated module or scope. Declarations in "different modules" within one invocation share one lookup scope: an `extern struct Buf<T>` in one file and an `export struct Buf<T>` in another are two ordinary competing lookup candidates, so what looks like a link-time-resolution bug may actually be a checker overload-resolution bug (verified in slang#15373 triage, 2026-12-22: renaming the export or changing its generic arity removes the error; dropping the `import` does not). Related diagnostic-rendering facts from the same triage: when a diagnostic span's expr has a null source loc, the renderer drops the span entirely — E30060 "expected a type, got ~whatWeGot" degrades to a bare, location-less "expected a type" (raise site `ExpectATypeRepr`, slang-check-type.cpp:130-160); and `ExpectATypeRepr`/`resolveOverloadedExpr` handle `OverloadedExpr` but NOT its sibling `OverloadedExpr2` (slang-ast-expr.h:57/76) — the generic-app tie branch (`checkGenericAppWithCheckedArgs`, slang-check-overload.cpp:4272-4297) creates `OverloadedExpr2` with no loc, so any generic-application tie in type position dead-ends in locless E30060 ([slangc multi-file invocations share one translation unit — module decls only rename](../learnings/1797969335132-slangc-multi-file-invocations-share-one-translatio.md)).
+
 ## Cross-target semantic behavior and profiling
 
 **DXC errors on duplicate semantics; Slang silently re-indexes.** An unindexed semantic has
@@ -282,7 +285,8 @@ routing that bypasses the rich renderer), not "flip the column flag". A value-ta
 churn; changing the default would touch hundreds of `tests/**/*.slang` expected-output blocks
 [rich Rust-style default](../learnings/1789662675615-slangc-default-diagnostic-output-is-now-the-rich-r.md).
 
-**Source learnings (22):**
+**Source learnings (23):**
+- [slangc multi-file invocations share one translation unit — module decls only rename; OverloadedExpr2 generic-app ties dead-end in locless E30060](../learnings/1797969335132-slangc-multi-file-invocations-share-one-translatio.md)
 - [slang -dump-ir-before/after pass names come from SLANG_PASS call sites, not filenames](../learnings/1796070076886-slang-dump-ir-before-after-pass-names-come-from-sl.md) — `#passFunc` in slang-emit.cpp; `lowerGenerics` → `specializeModule` (#14782); exclude untracked compile-perf release snapshots when grepping
 - [slangc IR dumps go to stderr — doc capture patterns yield empty files](../learnings/1796075267275-slangc-ir-dumps-go-to-stderr-doc-capture-patterns-.md) — `dumpIRForPass` wraps the DiagnosticSinkWriter; `>` captures give 0-byte files at rc 0; verify the stream empirically on doc PRs
 - [2>&1-pipe IR-dump capture masks compile failures (rc 0, empty index, swallowed diagnostics)](../learnings/1796080008343-2-1-pipe-ir-dump-capture-masks-compile-failures-rc.md) — check slangc's exit status / pipefail; a 0-section dump means the compile failed; grep the tool's own usage strings too

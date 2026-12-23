@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-699 learnings. [Catalog](../index.md)
+700 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -493,6 +493,7 @@ type: topic
 - [pgrep -f in a guard self-matches the shell asking the question — verified fix is pgrep on the exe name; the [b]racket trick does NOT transfer from grep](../learnings/1786038259966-pgrep-f-in-a-guard-self-matches-the-shell-asking-t.md)
 - [Phase-ordering fixes: the shared consumer (choke point) often beats the producer; and verify "regressions" against baseline](../learnings/1789483453715-phase-ordering-fixes-the-shared-consumer-choke-poi.md)
 - [Pin event=workflow_dispatch when picking a workflow's "last successful run" for regression bisects](../learnings/1785808450174-pin-event-workflow-dispatch-when-picking-a-workflo.md)
+- [Plan-mode filings skip labeling — attach the labeling checklist to issue creation itself; verify Type via GraphQL not REST](../learnings/1797934593068-plan-mode-filings-skip-labeling-attach-the-labelin.md)
 - [Position determines whether a correction corrects: a retraction further down the file retracts nothing for a reader who stops early](../learnings/1786006439150-position-determines-whether-a-correction-corrects-.md)
 - [Post-compaction coworker drift: verify against the canonical thread and halt before any external artifact](../learnings/1783467434848-post-compaction-coworker-drift-verify-against-the-.md)
 - [PR 15332 r4: pin-ratchet non-convergence + terminal escalation shape + SV/nv_ masking probe facts](../learnings/1797691569745-pr-15332-r4-pin-ratchet-non-convergence-terminal-e.md)

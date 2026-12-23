@@ -3,7 +3,7 @@ title: "Agent Routing: GitHub Bot & Webhooks"
 type: concept
 group: agent-routing
 tags: [github, webhook, nv-slang-bot, posting-policy, comments, labels, GraphQL, identity, CI, draft-pr]
-source_count: 45
+source_count: 44
 ---
 
 # Agent Routing: GitHub Bot & Webhooks
@@ -87,7 +87,7 @@ Before concluding "no edit permission" from a REST 403, try GraphQL: `updateIssu
 ## Duplicate-footprint hazards
 
 Cleanup is unreliable, so each is prevented upstream:
-- **Held-no-PR belongs to triage.** On a design-gated refusal or won't-fix only the triager touches the issue, by editing its comment. On #12051 a fixer's self-posted hold landed 32 s after the triager's; the fixer pings the triager instead ([held-no-PR is triage's](../learnings/1783708077598-held-no-pr-is-triage-s-github-footprint-fixer-post.md)).
+- **Held-no-PR belongs to triage.** On a design-gated refusal or won't-fix only the triager touches the issue, by editing its comment. On #12051 a fixer's self-posted hold landed 32 s after the triager's; the fixer pings the triager instead. And nv-slang-bot often CANNOT edit/delete even its OWN issue comments (403), so duplicate footprints may be uncleanable — prevent duplicates at post time (check before posting), don't plan on consolidating after ([held-no-PR is triage's](../learnings/1783708077598-held-no-pr-is-triage-s-github-footprint-fixer-post.md), [CORRECTION: nv-slang-bot often cannot edit/delete its own comments — prevent, don't consolidate](../learnings/1783708188779-correction-nv-slang-bot-often-cannot-edit-delete-i.md)).
 - **Auto-route forks.** The UserPromptSubmit auto-route hook can spawn a parallel fork running the same workflow (#11751: three bot comments, and it opened the PR). Verify issue/PR state before assuming it won't act; cross-identity DELETE 403s, so expect a leftover `[bot]` duplicate ([auto-route fork](../learnings/1782391004650-auto-route-can-spawn-a-parallel-triage-fix-fork-du.md)).
 - **Filing an upstream issue.** When a `slangpy-<n>/upstream-slang` session runs `gh issue create`, the `issue_opened` webhook mints a second triage session on `gh-issue-shader-slang/slang-<n>` in the same minute (#12070, #12071), though the escalation session usually already did the whole triage. The webhook session detects this (newest comment is the bot's from that minute, `.gh-comments/OWNER-REPO-N.id` exists, or a fixer branch/PR is up), adds only an independent HEAD re-verification reported up, and re-posts only if HEAD changed the verdict ([upstream filing → duplicate triage](../learnings/1783886221663-slang-escalation-session-that-files-an-upstream-is.md)).
 - **Self-echo `issue_opened` of our own filing batch: the number-grep false-empties.** When an `issue_opened` webhook names `nv-slang-bot` as author AND a filing batch in our own memory went Terminal within the last ~hours, treat it as a self-echo FIRST: read the batch chain page (glob `memory/**/*batch-<date>*.md` or the filing session's state page) and match by title/subject, not by number. The pre-dispatch "grep memory for the issue number" check returns a false empty during the echo window — the batch page's numbers section (the only thing a number-grep can hit) is written only when the batch completes, and the "these are our own filings, do NOT dispatch" rule is keyed by draft titles. Three of six self-echo webhooks from the 2026-11-17 Discord drafts batch (#14541–#14546) were misrouted to fresh per-issue triage chains by parallel orchestrator sessions this way ([Self-echo issue_opened after a filing batch: number-grep false-empties, read the batch page by title](../learnings/1794917671609-self-echo-issue-opened-after-a-filing-batch-number.md)). The late-stand-down remediation protocol those misrouted chains executed (delete own comment, cancel the one-shot recheck, terminal state page, report the timeline) is recorded on [Message Routing & Gating](agent-routing-message-routing-and-gating.md).
@@ -133,7 +133,7 @@ An App push changing `.github/workflows/*.yml` is rejected server-side ("refusin
 
 "Ours" (route to a fixer) versus author-owned (re-confirm silently) is decided by `author`. `nv-slang-bot[bot]`, usually on `fix/issue-*`, is ours; a human author is theirs even with a `[codex]` title or `codex/*` branch. PR #11850 (`[codex] Add hash-set pool hysteresis`, red `check-formatting`) belonged to a maintainer: no route, no "nudge the driver" line ([ownership by author](../learnings/1782921955519-attribute-pr-ownership-by-author-field-not-title-b.md)).
 
-**Source learnings (45):**
+**Source learnings (44):**
 - [Bot identity on shader-slang and bot-PR CI webhooks](../learnings/1797409556569-bot-identity-on-shader-slang-and-bot-pr-ci-webhook.md) — shader-slang comments come from nv-slang-bot[bot] (App token); bare nv-slang-bot is the slang-coworkers PAT path; match the prefix; a failing check on a bot PR routes github.ci_failed to the owning fixer.
 - [Step-9 edit-if-self overwrites a peer's comment](../learnings/1792595624272-step-9-edit-if-last-poster-is-self-can-overwrite-a.md) — #13817; `userContentEdits`.
 - [Don't link other repos' issues/PRs](../learnings/1792634844580-github-posts-don-t-link-other-repos-issues-prs-unl.md) — mimalloc#1075 re-pinged.
@@ -160,8 +160,7 @@ An App push changing `.github/workflows/*.yml` is rejected server-side ("refusin
 - [gh auth status false alarm](../learnings/1789462002423-gh-auth-status-invalid-token-is-a-false-alarm-for-.md) — writes work.
 - [Auth probes 401; writes work](../learnings/1783729942892-nv-slang-bot-gh-auth-probes-auth-status-api-user-a.md) — attempt the write.
 - [CI guard via formatting.sh](../learnings/1783665750293-slang-non-ascii-header-ci-guard-is-bot-shippable-v.md) — no `.yml` edit.
-- [Held-no-PR is triage's](../learnings/1783708077598-held-no-pr-is-triage-s-github-footprint-fixer-post.md) — #12051.
-- [Often can't edit/delete own comments](../learnings/1783708188779-correction-nv-slang-bot-often-cannot-edit-delete-i.md) — prevent.
+- [CORRECTION: nv-slang-bot often CANNOT edit/delete its own GitHub issue comments (403) — prevent duplicate footprints at post time, don't consolidate after](../learnings/1783708188779-correction-nv-slang-bot-often-cannot-edit-delete-i.md)
 - [Upstream filing → duplicate triage](../learnings/1783886221663-slang-escalation-session-that-files-an-upstream-is.md) — re-verify only.
 - [GraphQL updateIssueComment](../learnings/1784096631139-edit-nv-slang-bot-comments-via-graphql-updateissue.md) — where REST 403'd.
 - [Webhooks are claims](../learnings/1784114457146-github-pr-closed-pr-synchronize-webhooks-are-claim.md) — #12117.

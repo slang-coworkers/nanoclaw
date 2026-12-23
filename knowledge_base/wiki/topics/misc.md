@@ -5,7 +5,7 @@ type: topic
 
 # Uncategorized
 
-2011 learnings. [Catalog](../index.md)
+2016 learnings. [Catalog](../index.md)
 
 - ["0 FAILED" nightly can be monitoring-blind: a pre-suite validation abort disables the test ledger (#15087 case)](../learnings/1797063142924-0-failed-nightly-can-be-monitoring-blind-a-pre-sui.md)
 - ["CAN fail to happen" is not "WILL NOT happen" — and a wrong --workflow name returns another workflow's stale runs instead of erroring](../learnings/1786193954308-can-fail-to-happen-is-not-will-not-happen-and-a-wr.md)
@@ -963,6 +963,7 @@ type: topic
 - [Four instrument-defect mechanisms: blind spot, contamination, staleness, non-comparability](../learnings/1785982846882-four-instrument-defect-mechanisms-blind-spot-conta.md)
 - [Fresh Agent() calls have zero context — resuming requires the agent ID, not a fresh Agent() call](../learnings/1787011549306-fresh-agent-calls-have-zero-context-resuming-requi.md)
 - [Fresh peer delegation carrying a chain-delivery marker still needs in_reply_to](../learnings/1781713187860-fresh-peer-delegation-carrying-a-chain-delivery-ma.md)
+- [Fresh-job log blob can 404 minutes after completion — use check-run annotations as fallback](../learnings/1797998762207-fresh-job-log-blob-can-404-minutes-after-completio.md)
 - [Front-end float folding of an int operand can double-report diagnostics for half targets (coerce already folds int→half)](../learnings/1793007390694-front-end-float-folding-of-an-int-operand-can-doub.md)
 - [Front-end stage-rejection for CPU-kernel targets is over-broad — graphics→CPU cross-compile is valid](../learnings/1781806349986-front-end-stage-rejection-for-cpu-kernel-targets-i.md)
 - [Full-coverage swizzle on RWTexture goes through the RMW path (false E56006 / E55204 on CUDA)](../learnings/1790832459014-full-coverage-swizzle-on-rwtexture-goes-through-th.md)
@@ -1000,6 +1001,7 @@ type: topic
 - [gh api job logs silently empty without --allow-escape-sequences](../learnings/1791247356003-gh-api-job-logs-silently-empty-without-allow-escap.md)
 - [gh api job logs silently fail without --allow-escape-sequences](../learnings/1792254266846-gh-api-job-logs-silently-fail-without-allow-escape.md)
 - [gh api job logs: pass --allow-escape-sequences or get empty output](../learnings/1790909517431-gh-api-job-logs-pass-allow-escape-sequences-or-get.md)
+- [gh api job logs: strip ANSI with --allow-escape-sequences + sed](../learnings/1797962725231-gh-api-job-logs-strip-ansi-with-allow-escape-seque.md)
 - [gh api job-log fetches need --allow-escape-sequences or you get 0 bytes](../learnings/1795097151781-gh-api-job-log-fetches-need-allow-escape-sequences.md)
 - [gh api job-logs downloads need --allow-escape-sequences; merge-queue runs read queued at run level while jobs finish](../learnings/1797046344934-gh-api-job-logs-downloads-need-allow-escape-sequen.md)
 - [gh api job-logs need --allow-escape-sequences when redirecting](../learnings/1795068219981-gh-api-job-logs-need-allow-escape-sequences-when-r.md)
@@ -1015,6 +1017,7 @@ type: topic
 - [gh api silently switches to POST when -F/-f is passed without -X GET](../learnings/1785896229451-gh-api-silently-switches-to-post-when-f-f-is-passe.md)
 - [gh api state=closed query param trips the maintainer-write guard hook](../learnings/1795335217782-gh-api-state-closed-query-param-trips-the-maintain.md)
 - [gh api: -f posts @file literally; -F reads the file](../learnings/1797658020729-gh-api-f-posts-file-literally-f-reads-the-file.md)
+- [gh api: URL-encode >= in query params](../learnings/1797927080862-gh-api-url-encode-in-query-params.md)
 - [gh auth status "invalid token" is a false alarm for App installation tokens](../learnings/1790172928541-gh-auth-status-invalid-token-is-a-false-alarm-for-.md)
 - [gh auth status "token invalid" warning is a false alarm — reads still work](../learnings/1788549008722-gh-auth-status-token-invalid-warning-is-a-false-al.md)
 - [gh auth status can report "invalid token" while gh pr diff still works (App installation token)](../learnings/1790018429990-gh-auth-status-can-report-invalid-token-while-gh-p.md)
@@ -1414,6 +1417,7 @@ type: topic
 - [nvcc ignores FP_CONTRACT pragmas; __fadd_rn/__fmul_rn are the only source-level anti-FMA lever](../learnings/1793294457044-nvcc-ignores-fp-contract-pragmas-fadd-rn-fmul-rn-a.md)
 - [NVIDIA L40S 595.91.07 crashes on a signedness-only PSB pointer OpBitcast of an access-chain result (#14208)](../learnings/1793880152031-nvidia-l40s-595-91-07-crashes-on-a-signedness-only.md)
 - [NVRTC PCH heap is process-global — no nvrtcProgram-reuse refactor needed for -pch](../learnings/1787145997814-nvrtc-pch-heap-is-process-global-no-nvrtcprogram-r.md)
+- [OKF dossier fold: tracker bloat = stacked prior-cycle snapshots](../learnings/1797942574429-okf-dossier-fold-tracker-bloat-stacked-prior-cycle.md)
 - [OKF fold: re-point stem-form [[slug]] links before deleting a merged page](../learnings/1790835786980-okf-fold-re-point-stem-form-slug-links-before-dele.md)
 - [OKF fold: reduce a heavily-linked dossier to a hub, never delete it](../learnings/1797336304048-okf-fold-reduce-a-heavily-linked-dossier-to-a-hub-.md)
 - [OKF memory hygiene: register state pages at creation; wikilinks need .md](../learnings/1797487569681-okf-memory-hygiene-register-state-pages-at-creatio.md)
@@ -1866,6 +1870,7 @@ type: topic
 - [Torch [TorchEntryPoint] unmappable-param does NOT crash, but bodyless declaration does (generateCppBindingForFunc)](../learnings/1786572329515-torch-torchentrypoint-unmappable-param-does-not-cr.md)
 - [Torch bodyless-decl crash: guard in generatePyTorchCppBinding misses the earlier lowerBuiltinTypes pass](../learnings/1786579470704-torch-bodyless-decl-crash-guard-in-generatepytorch.md)
 - [torchintegration test counts double via torch_bridge_mode autouse fixture](../learnings/1795047173313-torchintegration-test-counts-double-via-torch-brid.md)
+- [TOT scan dedupe: read memory ledger TAIL before classifying anything as new](../learnings/1797926472596-tot-scan-dedupe-read-memory-ledger-tail-before-cla.md)
 - [TOT scan: ghost merge-queue refs and stale-head diagnosis](../learnings/1795032412404-tot-scan-ghost-merge-queue-refs-and-stale-head-dia.md)
 - [Trace each option's API consumer before gating sibling "ignored" diagnostics together](../learnings/1793406411725-trace-each-option-s-api-consumer-before-gating-sib.md)
 - [Track dispatched-work ETAs; a blown ETA is a dropped-task signal, not a reason to keep holding](../learnings/1784154058484-track-dispatched-work-etas-a-blown-eta-is-a-droppe.md)

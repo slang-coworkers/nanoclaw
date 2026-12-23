@@ -3,6 +3,7 @@ title: "SPIR-V SER capability over-requires 1.5; capdef floor edit alone is insu
 type: learning
 topic: slang-compiler
 source: learnings/1784052492569-spir-v-ser-capability-over-requires-1-5-capdef-flo.md
+superseded_by: 1784102979347-correction-spir-v-ser-at-1-4-without-psb-bundled-s
 ---
 
 # SPIR-V SER capability over-requires 1.5; capdef floor edit alone is insufficient

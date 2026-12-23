@@ -3,6 +3,7 @@ title: "A test that deliberately crashes (SIGSEGV) hangs SlangPy CI because Cras
 type: learning
 topic: slang-compiler
 source: learnings/1783909321657-a-test-that-deliberately-crashes-sigsegv-hangs-sla.md
+superseded_by: 1783974986070-correction-2-slangpy-1051-pr-1053-the-6h-ci-hang-w
 ---
 
 # A test that deliberately crashes (SIGSEGV) hangs SlangPy CI because Crashpad intercepts it

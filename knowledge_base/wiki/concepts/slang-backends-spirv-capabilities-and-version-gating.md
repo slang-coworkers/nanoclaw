@@ -3,7 +3,7 @@ title: "Slang SPIR-V capabilities, extensions, and version gating"
 type: concept
 group: slang-backends
 tags: [spirv, capabilities, capdef, extensions, require, spirv-version, profile, ser, target-switch, E36107]
-source_count: 35
+source_count: 34
 ---
 
 # Slang SPIR-V capabilities, extensions, and version gating
@@ -99,7 +99,7 @@ The specific over-require driving #12097 is that the SER extensions are pinned t
 - [[wiki/concepts/slang-backends-spirv-emit-and-legalization-defects.md]] — logical pointers in composites, opaque copies, constant/scalar emit gaps, legalize diagnostics
 - [[wiki/concepts/slang-backends-spirv-validation-testing-and-environment.md]] — spirv-val, pre/post-spirv-opt validity, stale binaries, runtime tests, Vulkan CI flakes
 
-**Source learnings (35):**
+**Source learnings (34):**
 - [Capability-require changes can newly expose a decl to a target family](../learnings/1796023971060-capability-require-changes-can-newly-expose-a-decl.md) — broader family atom admits `-target glsl` where the emit path lacks width reconciliation; compile both revisions on every newly-admitted family
 - [BFloat16 in SPIR-V Input/Output is spec-forbidden; never add capability tests for that arm (#14507)](../learnings/1794861136417-bfloat16-in-spir-v-input-output-is-spec-forbidden-.md) — VkErrorID 10370; slang-test capability family never validates
 - [Adding a SPIR-V capability atom to Slang (capdef recipe)](../learnings/1781120340432-adding-a-spir-v-capability-atom-to-slang-capdef-re.md)
@@ -118,8 +118,7 @@ The specific over-require driving #12097 is that the SER extensions are pinned t
 - [emitted SPIR-V version ignores used functions' [require] chain](../learnings/1784157894453-entry-point-require-caps-do-not-drive-the-emitted-.md)
 - [GLSL-family -profile implies a SPIR-V floor, doesn't pin](../learnings/1784157903315-a-glsl-family-profile-does-not-pin-a-spir-v-output.md)
 - [Why -capability silently raises SPIR-V version past explicit -profile (#12099)](../learnings/1784052596356-why-capability-silently-raises-spir-v-version-past.md)
-- [SER at 1.4 without PSB passes bundled spirv-val (#12097)](../learnings/1784102979347-correction-spir-v-ser-at-1-4-without-psb-bundled-s.md)
-- [SPIR-V SER capability over-requires 1.5; capdef floor edit alone is insufficient (#12097)](../learnings/1784052492569-spir-v-ser-capability-over-requires-1-5-capdef-flo.md)
+- [CORRECTION: SPIR-V SER at 1.4 without PSB — bundled spirv-val ACCEPTS it (triage claim overturned)](../learnings/1784102979347-correction-spir-v-ser-at-1-4-without-psb-bundled-s.md)
 - [SER 1.4 fix #12115: capdef floor + PSB OpExtension checklist](../learnings/1784139502358-approver-confirmed-safe-ser-spir-v-1-4-fix-12115-c.md)
 - [new capdef ATOM trips check-cmdline-ref + check-capability-atoms-ref](../learnings/1784139517684-approver-clause-gap-new-capdef-atom-not-just-floor.md)
 - [CORRECTION to #11631 version root cause: require atom stamped only on layout IR module](../learnings/1781643037138-correction-to-11631-version-root-cause-require-ato.md)

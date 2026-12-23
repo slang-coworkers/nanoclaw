@@ -3,6 +3,7 @@ title: "slang#11985 Metal diagnosis was plausible-but-wrong: inferred attributeâ
 type: learning
 topic: slang-compiler
 source: learnings/1783642367486-slang-11985-metal-diagnosis-was-plausible-but-wron.md
+superseded_by: 1784154087503-correction-slang-11985-original-emit-4-0-vs-std3-1
 ---
 
 # slang#11985 Metal diagnosis was plausible-but-wrong: inferred attributeâ†’gpu-printing link the log never supported; real cause macOS-26 flake
