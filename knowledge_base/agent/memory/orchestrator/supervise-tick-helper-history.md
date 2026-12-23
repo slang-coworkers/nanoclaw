@@ -151,3 +151,22 @@ Resolution recipe when tick scan ≠ gate flag: diff `.supervise-gate/last/paylo
 on that chain's key (here only `pr` differed), then live-verify with `gh pr view` — if the tick's field is the
 fresh one, the flag is discharged by evidence (no nudge, no disposition; the pull already refreshed the shared
 cache so the gate will not re-flag). Recorded in state `_meta.note` for 521.
+
+## tick 528 (12-22 04:00Z)
+
+- **Near-miss, wrong carry dir:** built the tick dir from `tick489/` before noticing dir numbers ≠ tracker
+  numbers — `tick489/` is the 12-14 recovery tick (tracker tick 489), while the real previous tick was
+  `tick527/` (tracker Tick 527, 22:00Z). Symptoms of the wrong base: stale escalate-list (44 legacy entries
+  vs tick 527's CLEARED list), 624-entry notes vs 712, different scan.py. Fix: `mv tick490 tick528`, re-copy
+  carry files + helpers from `tick527/`, reset `since=` (killed/budget/rl429 now a string
+  `since='2026-12-21T22:00:00Z'`) to the previous tick's start, re-run prfix→scan with the fresh payload.
+  Rule confirmed: "latest tick dir" = highest-numbered dir matching the tracker's last `## Tick`, verified by
+  `ls -dt tick* | head`, not the runbook's stale "latest:" pointer (said tick483) — update that pointer each
+  tick or read the dir listing.
+- Escalation #15356 verified real and presented on the board: the 24h-stuck flag crossed at ~03:04Z, but the
+  ball is only "ours" for round-5 nit verification, which the operator's human-PR review pause (12-21 07:39Z)
+  forbids — so the escalate is an operator decision (resume vs park), not a nudge. Not dispositioned; left in
+  escalate-list.json for bolding until resolved. The author-answered pause chains #13707/#14147/#14170 ride
+  the same pause note in their Next cells.
+- tick527's run had already cleared the 44-chain legacy standing-escalation list (escalate-list.json = []),
+  so tick 528's escalate-list = just the newly flagged #15356.

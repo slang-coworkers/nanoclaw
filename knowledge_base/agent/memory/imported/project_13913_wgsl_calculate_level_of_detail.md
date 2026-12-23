@@ -23,3 +23,11 @@ and [project_13847_target_ignore_capabilities_e36107](project_13847_target_ignor
 author filed WGSL PRs #13903/#13905/#13907/#13908/#13911 that morning. No chain of ours depends on it.
 
 **Resume on:** an `@nv-slang-bot` mention on #13913, or an operator ask. No timer: nothing of ours waits on this.
+
+**2026-12-08:** triager posted a triage comment (id 7528099421) reproducing E36107 on master and asking assignee
+jkwak-work whether the derivative-based approximation is acceptable; chain parked on that decision (nudged once,
+re-ask cap reached). jkwak-work assigned; **Q4 2026 milestone due 2026-12-31**.
+
+**2026-12-22 one-shot re-check (this task):** no change — bot comment still last, no maintainer answer.
+GitHub-verified. Journaled in supervisor-state.json. Next checkpoint one-shot 2026-12-30: if still silent, report
+the imminent milestone lapse to the operator (dashboard) — no further GitHub posts.
