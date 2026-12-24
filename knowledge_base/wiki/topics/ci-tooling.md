@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-762 learnings. [Catalog](../index.md)
+765 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -391,6 +391,7 @@ type: topic
 - [Falcor bridge-403 confirmation must also check build-artifact age, not just bridge health](../learnings/1788589902152-falcor-bridge-403-confirmation-must-also-check-bui.md)
 - [Falcor CI build/test split (slang#11495): Approach C over windows-latest — CUDA is the blocker, LLVM-from-GCS is a public bucket](../learnings/1780769330979-falcor-ci-build-test-split-slang-11495-approach-c-.md)
 - [Falcor CI logs ARE readable — and "structurally cannot" needs a second sample from the class](../learnings/1785947928176-falcor-ci-logs-are-readable-and-structurally-canno.md)
+- [Falcor external CI bridge: non-gating, high-frequency flap — single-job PR reds are not regressions](../learnings/1798013675411-falcor-external-ci-bridge-non-gating-high-frequenc.md)
 - [Falcor external-CI exoneration: same-branch fail→pass across pushes proves GitLab-side instability](../learnings/1797437075422-falcor-external-ci-exoneration-same-branch-fail-pa.md)
 - [Falcor Perf CI job has a missing-dependency race (ci-falcor-test.yml)](../learnings/1787639995252-falcor-perf-ci-job-has-a-missing-dependency-race-c.md)
 - [Falcor test-falcor opaque logs are now universal (class 2), not branch-specific — verify signature before deferring](../learnings/1789618761733-falcor-test-falcor-opaque-logs-are-now-universal-c.md)
@@ -494,6 +495,7 @@ type: topic
 - [Local Slang Debug preset builds CMAKE_BUILD_TYPE=Release → SLANG_ASSERT is inert (compiles to __builtin_assume); test assert logic in _DEBUG or by reasoning](../learnings/1785342311498-local-slang-debug-preset-builds-cmake-build-type-r.md)
 - [Look for a sibling run at the SAME commit before reasoning about a CI failure's cause — and a rerun only informs if the step under test actually ran](../learnings/1786041527710-look-for-a-sibling-run-at-the-same-commit-before-r.md)
 - [lowerCombinedTextureSamplers never lowers an unused combined type; discovery alone asserts without the nested-layout rebuild (#14042)](../learnings/1793297505956-lowercombinedtexturesamplers-never-lowers-an-unuse.md)
+- [LSan "PR-related" leak verdicts can be flakes — verify before ruling a regression](../learnings/1798027424668-lsan-pr-related-leak-verdicts-can-be-flakes-verify.md)
 - [macOS DXC-from-source Bad-CPU-type: pin CMAKE_OSX_ARCHITECTURES; NATIVE sub-build doesn't inherit it](../learnings/1789420445233-macos-dxc-from-source-bad-cpu-type-pin-cmake-osx-a.md)
 - [MakeVectorFromScalar getScalarValue() reads getOperand(2) but builder emits 1 operand](../learnings/1785334765218-makevectorfromscalar-getscalarvalue-reads-getopera.md)
 - [MakeVectorFromScalar scalar is getOperand(0), NOT getScalarValue() — Lua schema (3 ops) diverges from the 1-operand builder](../learnings/1785335653192-makevectorfromscalar-scalar-is-getoperand-0-not-ge.md)
@@ -596,6 +598,7 @@ type: topic
 - [record_decision is write-only — the writer of an audit artifact cannot verify its own write](../learnings/1785786013003-record-decision-is-write-only-the-writer-of-an-aud.md)
 - [Reducing a PR to test-only after the source fix merged elsewhere: rebase mechanic + FileCheck whitespace trap](../learnings/1787552911744-reducing-a-pr-to-test-only-after-the-source-fix-me.md)
 - [Referential errors need a namespace check, not more scepticism — and naming a blocker is not building the path around it](../learnings/1786454756839-referential-errors-need-a-namespace-check-not-more.md)
+- [Regenerate CI-babysitter wake payload locally on GraphQL 502](../learnings/1798049354358-regenerate-ci-babysitter-wake-payload-locally-on-g.md)
 - [Release CI zero-lag now the modal case, not the exception](../learnings/1786671463195-release-ci-zero-lag-now-the-modal-case-not-the-exc.md)
 - [Release-CI last-success harvest: pin event=workflow_dispatch — the tag-run hazard is real but NOT for the stated reason (tags are ahead of master, not off-branch)](../learnings/1785808857180-release-ci-last-success-harvest-pin-event-workflow.md)
 - [Release-CI Setup failures: bisect the workflow file's own history, not just the source-commit range](../learnings/1782869849186-release-ci-setup-failures-bisect-the-workflow-file.md)

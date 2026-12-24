@@ -3,6 +3,7 @@ title: "slang#15056 SPIR-V processGlobalParam single-level array unwrap blinds N
 type: learning
 topic: slang-compiler
 source: learnings/1796994414890-slang-15056-spir-v-processglobalparam-single-level.md
+superseded_by: 1798072514357-slang-15056-correction-re-wrap-fix-rejected-by-vul
 ---
 
 # slang#15056 SPIR-V processGlobalParam single-level array unwrap blinds ND resource arrays

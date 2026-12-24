@@ -3,7 +3,7 @@ title: "Eval Runner: Fixer Trials on the slang-eval Fork"
 type: concept
 group: agent-fixer-codex-skills
 tags: [eval-runner, eval-slang-fixer, slang-eval, fork, draft-pr, ci, cost-cap, budget]
-source_count: 3
+source_count: 4
 ---
 
 # Eval Runner: Fixer Trials on the slang-eval Fork
@@ -19,6 +19,7 @@ source_count: 3
 - eval_run.py prints no exit marker (its last line is `job <id>: <status> — scored …`). Wrap it to echo `RUNNER EXIT $?` and poll the log with bounded `timeout` loops.
 - `ncl cost-cap status` spent_usd restarts at each budget_gen. For budget enforcement, take the max of the status value and the priced value from `ncl cost-cap sessions --group <folder> --sessions`.
 - Eval sessions keep running and spending after the runner times out their trial. Fixer trials cost $12–38 each, so a $240 cap fits about 11 trials.
+- On OpenCode fixer trials, a SINGLE tool call is aborted at about 31 minutes (`MessageAbortedError`, then `session.idle`), regardless of a declared bash timeout — keep any one call under ~30 min: poll CI in short calls, split long slang-test/ASan-build runs by directory or target. With no PR yet, an aborted call leaves the trial idle to its 14400 s timeout scoring 0.
 
 Related: [Eval Runner: Trial Isolation, Answer Contract, and Answer-Key Leaks](../concepts/agent-eval-runner-trial-isolation-and-answer-leaks.md)
 
@@ -27,6 +28,10 @@ Related: [Eval Runner: Trial Isolation, Answer Contract, and Answer-Key Leaks](.
 The 2026-10-16 baseline (bank e565453, eval-slang-fixer on Opus 5.5; 11 trials dispatched, 0 scored, $246 spent) ran on the shared `slang-coworkers/slang-eval` fork, which had no registered workflows, and ci.yml's `filter` job skipped drafts while the prompt asked for a draft PR — so every trial ended `unknown` or `timeout`. That setup is superseded: `--kind fixer` now needs `--trial-repos <map.json>` — one repository per trial (`<task id>-r<k>` → `owner/name`), written by the bank's `make_trial_repos.py`, each repository's history ending at the task's base commit so the fix, the reference tests and other trials are out of reach — and the runner scores each **draft PR** from one check run named by `--ci-check` (default `eval-ci`, the repository's Linux build-and-test workflow, **which runs on drafts**) (`skills/eval-runner/SKILL.md`, `--kind fixer` section) ([eval-runner current truth](../learnings/1797412676122-eval-runner-mechanics-current-truth.md)).
 
 A timeout without a PR is scored reward 0, not unknown. This happened to 5 of 11 trials in that baseline, and three of them opened their PR 40–100 min after the 7200 s timeout. Read a pass@k of 0 from this job as "no signal", not as "the fixes failed".
+
+## Trial-runtime limit: a single tool call is aborted at ~31 minutes (OpenCode)
+
+In eval job fixer-std-glm-20261222 (eval-slang-fixer-k3, GLM 5.3 on OpenCode, 2026-12-22/23), 5 of 42 trials had one long tool call end in `MessageAbortedError` ("Aborted") at 31:01-31:03 min, after which the session went `session.idle` — the calls were a CI wait (`sleep 2400; gh run list`, `gh run watch`, or a "Watch eval CI run" subagent), a full `slang-test tests/` run, and an ASan `cmake --build`; a declared bash `timeout` of 3600000-7200000 ms did NOT prevent it (hypothesis: a host or OpenCode per-call limit near 1860 s). When the PR was already open the abort did no harm; when no PR existed, the trial stayed idle until its 14400 s timeout and scored 0 (scope-12761, scope-12871). Practical rule: keep any one tool call under about 30 minutes — poll CI in short calls, split long test or build runs by test directory or target. To detect it, grep `.opencode-trace/session-<sid>.events.jsonl` for `"session.error"` with MessageAbortedError, then look at the tool part that was running about 31 min earlier ([OpenCode fixer trials: a single tool call is aborted at about 31 minutes](../learnings/1798055774381-opencode-fixer-trials-a-single-tool-call-is-aborte.md)).
 
 ## Runner restarts, spend counting, and the cap
 
@@ -38,9 +43,10 @@ Watching a detached runner has its own trap. [With `nohup setsid python3 eval_ru
 
 Eval sessions keep running and spending after the runner times out their trial. Fixer trials cost $12–38 each, so a $240 cap fits about 11 trials. Triage jobs show the same post-answer spend as a cap overshoot; see the sibling page.
 
-**Source learnings (3):**
+**Source learnings (4):**
 - [Eval runner mechanics — current truth](../learnings/1797412676122-eval-runner-mechanics-current-truth.md) — per-trial repos scored by `eval-ci` on draft PRs; built-in `--resume <job id>` (journal.jsonl); timeout-without-PR scores reward 0 (no signal)
 - [eval-runner: setsid PID trap and date-pinned reply baseline](../learnings/1792653207139-eval-runner-setsid-pid-trap-and-date-pinned-reply-.md) — `$!` is the setsid wrapper; use `ps -ef | grep eval_run`; 2 h background limit on snapshot loops
 - [pgrep -f self-matches inside the Bash tool; eval_run.py has no RUNNER EXIT line](../learnings/1793876577443-pgrep-f-self-matches-inside-the-bash-tool-eval-run.md) — filter on `comm`; wrap the runner to echo a `RUNNER EXIT` marker
+- [OpenCode fixer trials: a single tool call is aborted at about 31 minutes](../learnings/1798055774381-opencode-fixer-trials-a-single-tool-call-is-aborte.md) — MessageAbortedError then session.idle; declared timeouts don't prevent it; keep calls under ~30 min; detect via `.opencode-trace` session.error grep
 
 _Catalog: [[wiki/index.md]]_

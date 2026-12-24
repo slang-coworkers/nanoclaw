@@ -3,7 +3,7 @@ title: "Writable Scratch Paths: /tmp/opencode Is Not Writable in Coworker Contai
 type: concept
 group: agent-infra
 tags: [tmp, scratch, filesystem, heredoc, redirection, gh-api, containers, triager]
-source_count: 25
+source_count: 26
 ---
 
 # Writable Scratch Paths: /tmp/opencode Is Not Writable in Coworker Containers
@@ -38,7 +38,9 @@ Re-confirmed in the slang-triager container on 2026-12-14 (opencode runtime): `/
 
 Re-confirmed twice more on 2026-12-17/18 (slang-triager again), each with one new mask. (1) A failed `cd` into `/tmp/opencode` **silently continues in the previous cwd** — an early repro run scattered its `c*.slang` files across `/workspace/agent/` root before the Permission denied was noticed; use `/workspace/agent/scratch/` for all temp/repro inputs, and after any repro bash run `ls` the workspace root to catch strays before they pollute the group ([tmp-opencode not writable, use workspace scratch](../learnings/1797543509370-tmp-opencode-not-writable-use-workspace-scratch.md)). (2) The dir measured root-owned `drwxr-xr-x root:root` while the container runs as uid 1000 (node) — BOTH the Write tool and bash heredocs fail; the working fallback is a self-made subdir directly under `/tmp` (world-writable, `drwxrwxrwt`), e.g. `mkdir -p /tmp/<task-key>` (a #15300 repro's files went to `/tmp/slang15300/`) ([/tmp/opencode is root-owned and unwritable — use your own /tmp subdir](../learnings/1797560770384-tmp-opencode-is-root-owned-and-unwritable-use-your.md)).
 
-**Source learnings (25):**
+Re-confirmed in the Slang maintainer container on 2026-12-23 (daily-report run), with the quietest mask yet: `curl -o /tmp/opencode/<file>` printed "HTTP 200" while the file was never created — the write's Permission denied can be masked entirely by curl's own exit-code handling, so a "successful" download is not evidence the file exists. The fix is the standing one: pipe curl straight into grep/python, or write to a path under `/workspace/agent/` ([curl -o to /tmp/opencode silently loses the file](../learnings/1798013676410-curl-o-to-tmp-opencode-silently-loses-the-file-pip.md)).
+
+**Source learnings (26):**
 - [/tmp/opencode is root-owned and unwritable — curl -o fails with error 23, pipe instead](../learnings/1795444560221-tmp-opencode-is-root-owned-and-unwritable-curl-o-f.md)
 - [tmp-opencode not writable; use workspace .tmp](../learnings/1795442571638-tmp-opencode-not-writable-use-workspace-tmp.md)
 - [/tmp/opencode not writable; use /workspace/agent](../learnings/1794892919226-tmp-opencode-not-writable-in-this-container-use-wo.md)
@@ -58,6 +60,7 @@ Re-confirmed twice more on 2026-12-17/18 (slang-triager again), each with one ne
 - [/tmp/opencode unwritable in some sessions — curl -o exit 23 mimics network failure](../learnings/1795696280467-tmp-opencode-unwritable-in-some-sessions-curl-o-ex.md) — the dir flaps between wakes; `ls -ld` before reporting `fetch_failed`
 - [curl segfault/rc=23 in /tmp/opencode = unwritable filesystem, not network](../learnings/1795743087470-curl-segfault-rc-23-in-tmp-opencode-unwritable-fil.md) — a segfaulting curl can be a broken output path
 - [Temp dir and GitHub node-ID gotchas in this container](../learnings/1796069700730-temp-dir-and-github-node-id-gotchas-in-this-contai.md) — triager 2026-11-30 re-confirmation; /workspace/agent/.gh-comments/tmp/ works
+- [curl -o to /tmp/opencode silently loses the file — pipe or write under /workspace/agent instead](../learnings/1798013676410-curl-o-to-tmp-opencode-silently-loses-the-file-pip.md) — maintainer container 2026-12-23; "HTTP 200" printed yet no file; exit code can mask the write failure
 - [tmp-opencode not writable; use /workspace/agent/.gh-comments + jq --rawfile recipe](../learnings/1796951681687-tmp-opencode-not-writable-use-workspace.md) — triager 2026-12-11 re-confirmation; heredoc→422 chain; `jq -Rsn --rawfile b f '{body:$b}' | gh api --input -`
 - [heartbeat env gotchas: /tmp/opencode not writable + CDN 501 on range requests](../learnings/1796962664648-heartbeat-env-gotchas-tmp-opencode-not-writable-cd.md) — discord-support 2026-12-11 re-confirmation (curl error 23); rider: raw.githubusercontent 501 on `curl -r` → full-file fetch
 - [tmp-opencode not writable in this container (2026-12-14)](../learnings/1797248848483-tmp-opencode-not-writable-in-this-container.md) — triager re-confirmation; use `/workspace/agent/` dot-scratch; rider: `gh api --jq -r` combined flags fail, pass only `--jq`
