@@ -29,3 +29,19 @@ brief: [triage memo](triage-memos/triage-15056.md) — ready to forward to slang
 **Wakes on:** maintainer fix request (`bot-fix` label or `@nv-slang-bot fix` comment) → send
 to slang-triager on canonical thread `gh-issue-shader-slang/slang-15056` for the handoff.
 No re-check scheduled; the supervisor's parked-chain walk covers it.
+
+**Addendum (2026-12-24, comment 8014601166 by g-whiz):** NOT a fix request (no bot mention
+in the live comment, no `fix_requested`). Triage-update pass COMPLETE (triager, verified on
+master; delta comment 8014712968 posted confirming g-whiz, first triage comment left intact):
+- Scope WIDENED: ND arrays of structured buffers AND textures (VUID 04655, `UniformConstant`
+  array-of-arrays; Slang's embedded validator catches it) AND ConstantBuffers (array-of-arrays
+  of `Uniform` pointers, fails even spv1.5 — the #4472 case; its old assert was silently
+  defused into invalid output by the blanket type-use rewrite) all miscompile. 1D passes.
+- **Approach A (re-wrap) WITHDRAWN** — Vulkan VUID-StandaloneSpirv-Uniform-06807 caps arrays
+  around Block/opaque types at ONE level (arr<arr<Block,2>,2> rejected for vulkan1.2/1.3,
+  accepted spv1.5). **Flatten path (former Approach B, csyonghe's #4472 suggestion) is now
+  recommended:** ND→1D + combined linear indices, SPIR-V-scoped, all resource leaf kinds,
+  ~100-200 lines, likely 2-step stack (buffers → textures/cbuffers). Layout needs no change.
+Forwarded to the triager (msg 17); triager verified + corrected the public record and the
+shared learning. Memo revised in place (memory/slang/triage-memos/triage-15056.md). Chain
+remains parked — wakes on a maintainer fix request.
