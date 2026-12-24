@@ -15,7 +15,12 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 
-import { appendMemorySection, memoryContextForSystemPrompt, renderMemorySection } from './context.js';
+import {
+  appendMemorySection,
+  MEMORY_TRUNCATION_MARKER,
+  memoryContextForSystemPrompt,
+  renderMemorySection,
+} from './context.js';
 import { MEMORY_SESSION_HOOK } from './session-hook.js';
 import { ensureMemoryScaffold } from './scaffold.js';
 import { buildSystemPromptAddendum } from '../destinations.js';
@@ -93,6 +98,20 @@ describe('memoryContextForSystemPrompt', () => {
     expect(section).toContain('## Memory');
     expect(section).toContain('Core fact: the sky is blue.');
     expect(section).toContain('Open Knowledge Format');
+  });
+
+  // No CLI cuts a system prompt at the hook cap, so the 9,800-char hook budget
+  // must not cut this copy (SYSTEM_PROMPT_MEMORY_BUDGET_CHARS).
+  it('keeps memory the hook budget would cut', () => {
+    ensureMemoryScaffold(tmp);
+    fs.writeFileSync(path.join(tmp, 'memory', 'index.md'), 'i'.repeat(12_000));
+    fs.writeFileSync(path.join(tmp, 'memory', 'system', 'definition.md'), 'd'.repeat(7_500));
+
+    expect(renderMemorySection(tmp)).toContain(MEMORY_TRUNCATION_MARKER);
+    const section = memoryContextForSystemPrompt(tmp)!;
+    expect(section).not.toContain(MEMORY_TRUNCATION_MARKER);
+    expect(section).toContain('i'.repeat(12_000));
+    expect(section).toContain('d'.repeat(7_500));
   });
 
   // A heading promising two files that do not exist is worse than no heading.

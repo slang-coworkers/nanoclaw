@@ -6,6 +6,10 @@ Each task runs in its own isolated session, and tasks survive across sessions an
 
 A task made in a thread replies in that thread; pass `--top-level` when the user wants its replies at the top level of the chat.
 
+Omit `--timezone` by default — tasks automatically use the session or group timezone. Only pass `--timezone <IANA>` on `ncl tasks create` or `ncl tasks update` when the user explicitly asks for a different timezone for this task (or in a multi-person chat after asking). If the header says `<context timezone="unknown" />`, ask the user for their timezone before scheduling and never guess. UTC timestamps and explicit offsets keep their exact instant.
+
+After every create or update, confirm the saved time and timezone with the user. Read `next_run_local` and `timezone` from the command output so the user can correct either one.
+
 ```bash
 ncl tasks create --name "briefing" --prompt "Send the weekday sales briefing" --recurrence "0 9 * * 1-5"
 ncl tasks create --name "ping" --prompt "Remind the user to call Dana" --process-after "<future-ISO-8601-timestamp>"  # substitute a real timestamp; relative wording is rejected
@@ -19,7 +23,7 @@ ncl tasks cancel briefing-a25c
 ncl tasks delete briefing-a25c
 ```
 
-`--recurrence` alone sets a recurring schedule (the first run comes off the cron grid); `--process-after` is for one-shots and takes an ISO-8601 timestamp — with `Z`/offset for UTC, or naive (`2026-09-10T18:00`, no zone) to be read in the instance timezone from the `<context timezone="..."/>` header. Relative phrasing like `tomorrow 18:00` is rejected; compute the timestamp yourself. Prefer `update` over cancel-and-recreate — the run log and id survive.
+`--recurrence` alone sets a recurring schedule (the first run comes off the cron grid); `--process-after` is for one-shots and takes an ISO-8601 timestamp — with `Z`/offset for UTC, or naive (`2026-09-10T18:00`, no zone) to be read in the task's timezone (the session or group zone in the `<context timezone="..."/>` header, unless the task has its own `--timezone`). Relative phrasing like `tomorrow 18:00` is rejected; compute the timestamp yourself. Prefer `update` over cancel-and-recreate — the run log and id survive.
 
 ### Guard frequent tasks with `--script`
 

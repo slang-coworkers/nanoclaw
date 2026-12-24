@@ -16,6 +16,8 @@ export const opencodeRuntimeContract: ProviderRuntimeContract = {
   // as the Claude SDK does, so <message> blocks deliver from the text events and
   // the result never sends content.
   textDelivery: 'mid-turn-complete',
+  // Memory goes into the instructions file, which OpenCode does not cap.
+  memoryBudgetChars: 32_000,
   commands: { formatting: 'xml' },
 };
 registerProviderContract('opencode', opencodeRuntimeContract);
