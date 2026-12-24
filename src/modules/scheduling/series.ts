@@ -12,7 +12,7 @@
  */
 import { findTaskSessions } from '../../db/sessions.js';
 import { withExistingMailboxSession } from '../../session-manager.js';
-import { taskNameSlug, type PreparedScheduledTask } from './create.js';
+import { nextCronRun, taskNameSlug, type PreparedScheduledTask } from './create.js';
 import { parseTaskContent } from './task-content.js';
 
 export interface TaskSeriesMatch {
@@ -22,6 +22,7 @@ export interface TaskSeriesMatch {
   live: boolean;
   status: string;
   recurrence: string | null;
+  scheduleTimezone?: string | null;
   prompt: string;
   script: string | null;
 }
@@ -48,6 +49,7 @@ export async function findTaskSeriesBySlug(agentGroupId: string, slug: string): 
       live: row.status === 'pending' || row.status === 'paused',
       status: row.status,
       recurrence: row.recurrence,
+      scheduleTimezone: content.scheduleTimezone,
       prompt: content.prompt,
       script: content.script,
     };
@@ -84,20 +86,24 @@ export async function planTaskSeries(
 
 /**
  * Rewrite a live series' prompt, script and (when it changed) recurrence in
- * place. The status is left alone: a pause is the operator's decision.
+ * place. The status is left alone: a pause is the operator's decision. A series
+ * created with its own `--timezone` keeps that clock for the new schedule.
  */
 export async function updateTaskSeries(
   agentGroupId: string,
   match: TaskSeriesMatch,
   prepared: PreparedScheduledTask,
 ): Promise<void> {
+  const scheduleChanged = match.recurrence !== prepared.recurrence;
+  const processAfter =
+    scheduleChanged && match.scheduleTimezone && prepared.recurrence
+      ? nextCronRun(prepared.recurrence, match.scheduleTimezone)
+      : prepared.processAfter;
   await withExistingMailboxSession(agentGroupId, match.sessionId, (mailbox) =>
     mailbox.updateTask(match.seriesId, {
       prompt: prepared.prompt,
       script: prepared.script,
-      ...(match.recurrence !== prepared.recurrence
-        ? { recurrence: prepared.recurrence, processAfter: prepared.processAfter }
-        : {}),
+      ...(scheduleChanged ? { recurrence: prepared.recurrence, processAfter } : {}),
     }),
   );
 }
