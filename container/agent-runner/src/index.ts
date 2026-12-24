@@ -36,7 +36,11 @@ import { refreshPrimaryClones } from './refresh-clones.js';
 import { loadConfig } from './config.js';
 import { buildSystemPromptAddendum, type SessionMode } from './destinations.js';
 import { getTaskSeriesId } from './db/session-routing.js';
-import { appendMemorySection, memoryContextForSystemPrompt } from './memory/context.js';
+import {
+  appendMemorySection,
+  memoryContextForSystemPrompt,
+  SYSTEM_PROMPT_MEMORY_BUDGET_CHARS,
+} from './memory/context.js';
 import { ensureMemoryScaffold } from './memory/scaffold.js';
 import { MEMORY_SESSION_HOOK } from './memory/session-hook.js';
 import { parseMcpPolicy, serverHasAllowedTools } from './mcp-policy.js';
@@ -319,6 +323,7 @@ async function main(): Promise<void> {
       providerContract: getProviderRuntimeContract(providerName),
       providerName,
       cwd: CWD,
+      memoryBudgetChars: needsMemoryInPrompt ? SYSTEM_PROMPT_MEMORY_BUDGET_CHARS : undefined,
       systemContext: { instructions: rebuild(), rebuild },
     });
   } finally {
