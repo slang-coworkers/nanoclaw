@@ -6,6 +6,36 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang family chains
 
+> **🆕 #15379 (TRIAGED 12-24; PARKED awaiting maintainer fix request):** public-API SIGSEGV in
+> `TypeLayoutReflection::findFieldIndexByName` on any struct layout with an inherited base
+> (built-in `TextureFootprint2D` triggers it; no user inheritance needed) — bug/high/frontend
+> (reflection API)/P2, external reporter g-whiz, no GPU. Mechanism VERIFIED by triager repro on
+> rebuilt master 1b2fae8b: the synthetic `$base` field's VarLayout stores the `InheritanceDecl`,
+> so `getVariable()` (slang-type-layout.h:876) is null → unguarded `matchName(field->getVariable())`
+> (slang-reflection-api.cpp:1518) → `getReflectionName` deref (slang-check-shader.cpp:3087) →
+> SIGSEGV for EVERY queried name. Crashes also through `ConstantBuffer<S>`/`StructuredBuffer<S>`
+> element layouts; interface-only structs fine. `$base` layout shape is intentional
+> (type-layout.cpp:5979) and `$base`-aware elsewhere (spReflectionVariable_GetName :3256-3257) —
+> fix belongs at the lookup. Recommended: `$base`-aware name comparison in
+> findFieldIndexByName/matchName (~10-20 lines, one file; matchName has exactly one caller;
+> findVarByNameInType and -reflection-json are safe); acceptance `_isSingleLevel`→1, `nosuch`→-1,
+> `$base`→0, no crash for user-struct inheritance. Recursive look-through of base members flagged
+> to maintainers as a separate behavior question, not bundled. `reproduced` label + Issue Type
+> Bug applied; triage comment 8014985441 ends with bot-fix instructions. No fixer handoff (no
+> fix request) — event-driven park. [triage memo](triage-memos/triage-15379.md)
+
+> **🆕 #15377 (TRIAGED 12-23; PARKED awaiting maintainer fix request):** invalid SPIR-V for partial
+> bool-vector swizzle store in a storage-buffer struct (rcarty) — `buf[0].m.xy = bool2(true)` with
+> `A{bool2 m; uint n;}` fails spirv-val (OpAccessChain ptr<bool> into int-lowered member). Mechanism
+> VERIFIED on master 1b2fae8b0: `lowerBufferElementTypeToStorageType` has NO `kIROp_SwizzledStore`
+> case; its fallback (:2117-2123) rewrites the dest to raw ptr<int2> with no conversion, and
+> emitSwizzledStore (spirv:9129-9150) derives ptr<bool> access chains from the source type. `.x`
+> works only because the front end lowers single-element swizzles to plain IRStore
+> (lower-to-ir:10652-10654). Recommended: handle SwizzledStore in materializeStorageToLogicalCastsImpl,
+> expand to per-element stores via existing convertOriginalToLowered machinery (~40-70 lines, producer-side).
+> Not a dup of #13590 (plain bool2 buffer, distinct gap). `reproduced` label + Type=Bug set (triage
+> comment 8009047669). No fixer handoff (no fix request) — event-driven park. [triage memo](triage-memos/triage-15377.md)
+
 > **#13707 (PR review, 12-21):** WGSL: look up DescriptorHandle in the Chromium resource table —
 > human PR (albertrodriguezclo, open, non-draft, head `5ae49d0f5`, Fixes #13641). Round-1 bot review
 > **POSTED 06:47:07Z** (review 6435953879, COMMENTED): **2 Devin-reported bugs (bodies unavailable,
@@ -715,16 +745,19 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > held moot (maintainer owns it). Main journaled the supervisor-state entry (filing chain raced the
 > webhook, as in #15083). [record](15086-mdl-perf-parse-regression-14846.md)
 
-> **🆕 #15170 (TRIAGED + PARKED 12-15):** HLSL `select` between two textures SIGSEGVs
-> slangc (0xC0000005, no output; spirv/metal/wgsl compile). Any composite select reaching
-> emit on HLSL crashes — not resource-specific. Mechanism (verified via
-> `-dump-ir-before`): HLSL-only `legalizeNonVectorCompositeSelect` builds an `IRBuilder`
-> with no insert location (slang-ir-legalize-composite-select.cpp:56) → `emitIfElseWithBlocks`
-> → null `getFunc()` → assert (Debug) / segv (Release); Khronos targets dodge via
-> `specializeResourceSelections` (isKhronosTarget gate). Latent since #7594 — not a
-> regression. bug/high/P2; author csyonghe (maintainer, self-assigned — not a stand-down);
-> `reproduced` + Type Bug applied; triage comment posted 06:49Z. Fix (Approach A):
-> `builder.setInsertInto(select)` — 1-3 lines, whole class; deciding experiment = DXC
+> **🆕 #15170 (TRIAGED + PARKED 12-15, scope WIDENED 12-23):** HLSL `select` SIGSEGVs
+> slangc (0xC0000005, no output; spirv/metal/wgsl compile). TWO trigger classes, same site:
+> (1) any composite select reaching emit — resources AND structs; (2) all-constant VECTOR
+> selects (rcarty comment 8008703404, confirmed+minimized on master `1b2fae8b0`): constexpr
+> marking wraps fullType as `RateQualified(ConstExprRate, T)`, and both classification gates
+> (slang-emit.cpp:638 flag scan, slang-ir-legalize-composite-select.cpp:70-72 pass gate) test
+> the WRAPPED type → misrouted into the HLSL-only composite pass → `emitIfElseWithBlocks` on
+> a no-insert-location `IRBuilder` (slang-ir-legalize-composite-select.cpp:56) → null
+> `getFunc()` assert/segv. Latent since #7594 — not a regression. bug/high/P2; author csyonghe
+> (maintainer, self-assigned — not a stand-down); `reproduced` + Type Bug applied; triage
+> comment 06:49Z; rcarty reply 8009073745 (21:14Z, verified live). Fix = two halves:
+> (a) classify by `getDataType()` (rate-unwrapping, slang-ir.cpp:9181) in both gates;
+> (b) `setInsertInto` builder fix for the composite class — deciding experiment = DXC
 > acceptance of the emitted Texture2D local (else B: widen Khronos gate / C: diagnostic).
 > Parked event-driven — wakes on a maintainer fix request → live triager session owns the
 > handoff. [record](15170-hlsl-composite-select-crash.md) ·
@@ -879,10 +912,14 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > only because one unwrap lands on the leaf. bug/high (silent miscompile)/
 > target-emit SPIR-V/P2; NOT a regression (in-tree note
 > tests/cross-compile/func-resource-param-array.slang:21-29); no dupe (related
-> #9062). Recommended fix (Approach A, ~40-80 lines + tests): recurse the array
-> unwrap/re-wrap in processGlobalParam → single arrayed descriptor with binding
-> (GLSL `sampler2D tex[2][3]` shape). Triage cmt 7621424440. Parked — wakes on
-> a maintainer fix request.
+> #9062, #4472). **REVISED 12-24 (g-whiz cmt 8014601166, verified by triager —
+> delta cmt 8014712968):** scope WIDENED (ND arrays of buffers AND textures AND
+> ConstantBuffers miscompile; #4472's assert now silently defused into invalid
+> SPIR-V); re-wrap WITHDRAWN (Vulkan VUID 06807 caps arrays around Block/opaque
+> at ONE level) → recommended fix is now the FLATTEN path (former Approach B,
+> csyonghe's #4472 suggestion): ND→1D + combined linear indices, SPIR-V-scoped,
+> all resource kinds, ~100-200 lines, likely 2-step stack. Triage cmts 7621424440
+> + 8014712968. Parked — wakes on a maintainer fix request.
 > [record](15056-spirv-2d-resource-array-bindings.md) ·
 > [triage memo](triage-memos/triage-15056.md) (solution brief ready to forward to slang-fixer
 > on a fix request)
@@ -3018,3 +3055,4 @@ decay and must be re-read, not remembered.
  - [slang#8774 / PR #13897 + PR #15277 — WGSL uniformity: explicit-context series then maintainer-directed disable-pragma path](8774-wgsl-uniform-ctx-explicit-pass.md) — fixer chain. **12-17 jkwak-work direction change (with csyonghe): Slang unconditionally emits the uniformity-disable pragma → new draft PR #15277 (WGSL: disable the uniformity analysis module-wide, head f7e0b19bf, peer-APPROVE at round 3) awaiting maintainer review; ready-flip pending (weekly list, verify CI green first).** The earlier stacked series #15219 → #15220 (Fixes #8774) → #15221 also stands APPROVE but its hold-vs-close fate is jkwak-work's call (asked on the thread); #13897 awaits maintainer close in favor of whichever path lands. Gate-defect (cross-PR stale cache) + NVML failures with the operator (dashboard msg 137/151) — do not re-post without new failure modes.
 - [slang#15339 — Metal emitter E99997 on auto-uniformed out/inout params](15339-metal-e99997-auto-uniform-out-param.md) — bot-filed 12-19 by the #14959 chain's triager (side finding, Metal-only crash, pre-existing on master, not caused by PR #15332). **Filed-only; 12-21 jhelferty-nv assigned jkwak-work — human-owned, resume only if the bot is asked (bot-fix / @nv-slang-bot fix).**
 - [slang#15369 — NVRTC: search `<cuda>/include/cccl` (CUDA 13+)](15369-nvrtc-cccl-include-path.md) — human-filed 12-21 (albertrodriguezclo). **No dispatch: the author's own open PR #14966 implements it exactly — resolved elsewhere, issue closes on #14966 merge.** Resume only if #14966 dies without replacement or a maintainer asks.
+- [slang#15380 — bwd_diff silently gives a wrong gradient for a while loop left early by return or break](15380-bwd-diff-while-early-exit.md) — human-filed 12-24 (g-whiz), triaged same day (bug/high/P2 autodiff IR, reproduced on master 1b2fae8b0; `normalizeCFG` folds `_runFlag` into the while condition but never guards the condition-false exit edge, so break flow clobbers the early-exit value via the normal-exit store). **PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); triage cmt with invitation posted; webhook resume.** Fix rec: guard the condition-false edge with the flag in `normalizeBreakableRegion` (reuse `addBreakBypassBranch`), ~40-80 lines.

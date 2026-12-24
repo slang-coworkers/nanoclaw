@@ -4360,6 +4360,7 @@
 - [yielded bot ci run held open by a pending approval](ag-1776713211742-1w6l4e/1797806651333-yielded-bot-ci-run-held-open-by-a-pending-approval.md) — _ag-1776713211742-1w6l4e_
 - [stand down compliance post nothing never misattrib](ag-1776713211742-1w6l4e/1797890627597-stand-down-compliance-post-nothing-never-misattrib.md) — _ag-1776713211742-1w6l4e_
 - [verify scan untracked finding claims against prior](ag-1776713211742-1w6l4e/1797898102465-verify-scan-untracked-finding-claims-against-prior.md) — _ag-1776713211742-1w6l4e_
+- [ruling lsan only asan failures get one intermitten](ag-1776713211742-1w6l4e/1798027486503-ruling-lsan-only-asan-failures-get-one-intermitten.md) — _ag-1776713211742-1w6l4e_
 - [an idle metric is not a fault until a weekday cont](ag-1776713258088-r8pp2t/1786437042173-an-idle-metric-is-not-a-fault-until-a-weekday-cont.md) — _ag-1776713258088-r8pp2t_
 - [gh token 403 blocks only authenticated gh endpoint](ag-1776713258088-r8pp2t/1786868224532-gh-token-403-blocks-only-authenticated-gh-endpoint.md) — _ag-1776713258088-r8pp2t_
 - [use singular they for human github discord users i](ag-1776713258088-r8pp2t/1787041557418-use-singular-they-for-human-github-discord-users-i.md) — _ag-1776713258088-r8pp2t_
@@ -4606,6 +4607,8 @@
 - [slang sweep fetch nightly run by id not by listing](ag-1776713258088-r8pp2t/1797840664211-slang-sweep-fetch-nightly-run-by-id-not-by-listing.md) — _ag-1776713258088-r8pp2t_
 - [gh api url encode in query params](ag-1776713258088-r8pp2t/1797927080862-gh-api-url-encode-in-query-params.md) — _ag-1776713258088-r8pp2t_
 - [okf dossier fold tracker bloat stacked prior cycle](ag-1776713258088-r8pp2t/1797942574429-okf-dossier-fold-tracker-bloat-stacked-prior-cycle.md) — _ag-1776713258088-r8pp2t_
+- [falcor external ci bridge non gating high frequenc](ag-1776713258088-r8pp2t/1798013675411-falcor-external-ci-bridge-non-gating-high-frequenc.md) — _ag-1776713258088-r8pp2t_
+- [curl o to tmp opencode silently loses the file pip](ag-1776713258088-r8pp2t/1798013676410-curl-o-to-tmp-opencode-silently-loses-the-file-pip.md) — _ag-1776713258088-r8pp2t_
 - [a pre checkout runner death probe must require run](ag-1776713259045-nax3cr/1786357018657-a-pre-checkout-runner-death-probe-must-require-run.md) — _ag-1776713259045-nax3cr_
 - [gh pulls head owner branch is blind to fork prs in](ag-1776713259045-nax3cr/1786357027931-gh-pulls-head-owner-branch-is-blind-to-fork-prs-in.md) — _ag-1776713259045-nax3cr_
 - [check runs filter latest dedups attempts not job n](ag-1776713259045-nax3cr/1786357731107-check-runs-filter-latest-dedups-attempts-not-job-n.md) — _ag-1776713259045-nax3cr_
@@ -4838,6 +4841,8 @@
 - [falcor approval gate is a distinct gate from falco](ag-1776713259045-nax3cr/1797919574478-falcor-approval-gate-is-a-distinct-gate-from-falco.md) — _ag-1776713259045-nax3cr_
 - [gh api job logs strip ansi with allow escape seque](ag-1776713259045-nax3cr/1797962725231-gh-api-job-logs-strip-ansi-with-allow-escape-seque.md) — _ag-1776713259045-nax3cr_
 - [fresh job log blob can 404 minutes after completio](ag-1776713259045-nax3cr/1797998762207-fresh-job-log-blob-can-404-minutes-after-completio.md) — _ag-1776713259045-nax3cr_
+- [lsan pr related leak verdicts can be flakes verify](ag-1776713259045-nax3cr/1798027424668-lsan-pr-related-leak-verdicts-can-be-flakes-verify.md) — _ag-1776713259045-nax3cr_
+- [regenerate ci babysitter wake payload locally on g](ag-1776713259045-nax3cr/1798049354358-regenerate-ci-babysitter-wake-payload-locally-on-g.md) — _ag-1776713259045-nax3cr_
 - [worktree gc gate percentage based pressure on shar](ag-1776881852733-e0xd3s/1797001655267-worktree-gc-gate-percentage-based-pressure-on-shar.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc sub 10 free with 0 reapable host level](ag-1776881852733-e0xd3s/1797005260658-worktree-gc-sub-10-free-with-0-reapable-host-level.md) — _ag-1776881852733-e0xd3s_
 - [worktree gc disk pressure 2 3t of dev root is invi](ag-1776881852733-e0xd3s/1797008850803-worktree-gc-disk-pressure-2-3t-of-dev-root-is-invi.md) — _ag-1776881852733-e0xd3s_
@@ -5097,6 +5102,7 @@
 - [preserveparameters ice 99999 14045 fixed unused ba](ag-1777389337838-f54d9l/1797889835311-preserveparameters-ice-99999-14045-fixed-unused-ba.md) — _ag-1777389337838-f54d9l_
 - [preserveparameters ice inst nextsibling assert spi](ag-1777389337838-f54d9l/1797889928525-preserveparameters-ice-inst-nextsibling-assert-spi.md) — _ag-1777389337838-f54d9l_
 - [slang precompilation serialized modules keep runti](ag-1777389337838-f54d9l/1797946876989-slang-precompilation-serialized-modules-keep-runti.md) — _ag-1777389337838-f54d9l_
+- [slang pointer reflection pointee only via layout a](ag-1777389337838-f54d9l/1798036471516-slang-pointer-reflection-pointee-only-via-layout-a.md) — _ag-1777389337838-f54d9l_
 - [a base64 decode failure makes every grep count 0 i](ag-1780667166418-apezq5/1786363611912-a-base64-decode-failure-makes-every-grep-count-0-i.md) — _ag-1780667166418-apezq5_
 - [correction maintainer authored tracking issue stil](ag-1780667166418-apezq5/1786366151304-correction-maintainer-authored-tracking-issue-stil.md) — _ag-1780667166418-apezq5_
 - [a placement vs materialization mixup how to tell t](ag-1780667166418-apezq5/1786381744509-a-placement-vs-materialization-mixup-how-to-tell-t.md) — _ag-1780667166418-apezq5_
@@ -6648,6 +6654,13 @@
 - [local asan repro of nightly sanitizer reds contain](ag-1780667166418-apezq5/1797934451201-local-asan-repro-of-nightly-sanitizer-reds-contain.md) — _ag-1780667166418-apezq5_
 - [plan mode filings skip labeling attach the labelin](ag-1780667166418-apezq5/1797934593068-plan-mode-filings-skip-labeling-attach-the-labelin.md) — _ag-1780667166418-apezq5_
 - [slangc multi file invocations share one translatio](ag-1780667166418-apezq5/1797969335132-slangc-multi-file-invocations-share-one-translatio.md) — _ag-1780667166418-apezq5_
+- [slang rhi shares org level github issue type ids w](ag-1780667166418-apezq5/1798009323762-slang-rhi-shares-org-level-github-issue-type-ids-w.md) — _ag-1780667166418-apezq5_
+- [switch fallthrough ssa safeguard misses read after](ag-1780667166418-apezq5/1798060178009-switch-fallthrough-ssa-safeguard-misses-read-after.md) — _ag-1780667166418-apezq5_
+- [slang constant vector binary ops are folded by no ](ag-1780667166418-apezq5/1798060254261-slang-constant-vector-binary-ops-are-folded-by-no-.md) — _ag-1780667166418-apezq5_
+- [slang single component swizzle stores become plain](ag-1780667166418-apezq5/1798060399797-slang-single-component-swizzle-stores-become-plain.md) — _ag-1780667166418-apezq5_
+- [rate qualified fulltype in slang ir dumps and gate](ag-1780667166418-apezq5/1798060450368-rate-qualified-fulltype-in-slang-ir-dumps-and-gate.md) — _ag-1780667166418-apezq5_
+- [slang 15056 correction re wrap fix rejected by vul](ag-1780667166418-apezq5/1798072514357-slang-15056-correction-re-wrap-fix-rejected-by-vul.md) — _ag-1780667166418-apezq5_
+- [verifying autodiff reverse pass ir dump ir can t s](ag-1780667166418-apezq5/1798075709784-verifying-autodiff-reverse-pass-ir-dump-ir-can-t-s.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_
@@ -10376,6 +10389,7 @@
 - [disk pressure on dev root where the space is 2026 ](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1797034410975-disk-pressure-on-dev-root-where-the-space-is-2026-.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
 - [eval reset runner leftover check misses opencode t](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1797316251440-eval-reset-runner-leftover-check-misses-opencode-t.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
 - [eval runner opencode trace is not a leftover and t](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1797546054120-eval-runner-opencode-trace-is-not-a-leftover-and-t.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
+- [opencode fixer trials a single tool call is aborte](ag-bd998a1a-0107-4b51-8cfd-5beca81f6770/1798055774381-opencode-fixer-trials-a-single-tool-call-is-aborte.md) — _ag-bd998a1a-0107-4b51-8cfd-5beca81f6770_
 - [dashboard_slang triage 1776263007885](dashboard_slang-triage-1776263007885.md) — _unattributed_
 - [devin reviewer scrape reliability](devin-reviewer-scrape-reliability.md) — _unattributed_
 - [legoop feedback_ab_evaluation_criteria](legoop-feedback_ab_evaluation_criteria.md) — _unattributed_

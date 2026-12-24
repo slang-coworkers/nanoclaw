@@ -1,7 +1,7 @@
 ---
 type: chain-record
 title: slang-rhi #989 — CUDA compute-dispatch host-time overhead vs raw cudaLaunchKernel
-description: Version-keyed compute-state reuse shipped at draft PR #990 (final head 5259ff2); chain closed bot-side; parked on human review; ready-flip weekly list
+description: Version-keyed compute-state reuse shipped at draft PR #990 (head 6dae89c after 12-23 base refresh through #1036); chain closed bot-side; parked on human review; ready-flip weekly list
 tags: [slang-rhi, performance, cuda, command-recording]
 ---
 
@@ -52,18 +52,22 @@ Vulkan all-zeros vs CUDA correct, first dispatch, no reuse involvement; evidence
 issuecomment-7170762700). No new issue, no new chain — parked on #915.
 
 **Artifacts:** issue status cmt [issuecomment-7166476225](https://github.com/shader-slang/slang-rhi/issues/989#issuecomment-7166476225);
-triage delta cmt issuecomment-7167052965; PR explanation cmt issuecomment-7166469733 (follows head
-45104c6). Owner: fixer session `sess-1795612589316-vfgn30` on `gh-issue-shader-slang/slang-rhi-989`
+triage delta cmt issuecomment-7167052965; PR explanation cmt issuecomment-7166469733 (re-upserted to follow head: 45104c6 → … → `6dae89c`, 12-23). Owner: fixer session `sess-1795612589316-vfgn30` on `gh-issue-shader-slang/slang-rhi-989`
 (worktree + sentinel retained until PR disposition). Fixer memory: `memory/fix-rhi-989.md` (its
 group); triager state: `memory/issues/slang-rhi-989.md` (its group).
 
 **Standing:** chain CLOSED bot-side 11-27 02:27Z ([Triage Resolution] delivered; final head
-`5259ff2` — re-verified at that head: 3.7 µs/dispatch, guards pass, CI green all platforms,
+`5259ff2` (now `6dae89c`, 12-23 base refresh) — re-verified at that head: 3.7 µs/dispatch, guards pass, CI green all platforms,
 MERGEABLE; review request with kaizhangNV via board-sync shepherd; issue status cmt
 issuecomment-7167052965 patched to final resolution). Draft PR #990 awaits human review/merge —
 P2 enhancement, **no per-PR un-draft ask** (weekly list carry-over row added); resume on PR
 webhook only. Post-merge: un-skip `compute-binding-reuse-entry-point-mutation.vulkan` once
 rhi#915 lands.
+
+**Base refresh (12-23):** fixer merged origin/main (28 commits, through #1036) into
+`fix/issue-989` — clean merge, no force-push, head `5259ff2` → `9fdc825` → `6dae89c`. CI green
+(workflow_dispatch run 51377670292 + push-triggered pull_request run 51377661032, full matrix,
+0 failures). Still a draft, still parked on human review.
 
 **Infra note (operator-notified 11-27, addendum same day):** during this chain the reviewer infra
 errored twice (18:34Z, 19:20Z Nov 25) and the fixer's session hit **four** generic "couldn't
