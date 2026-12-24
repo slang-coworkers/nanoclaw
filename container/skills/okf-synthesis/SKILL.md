@@ -31,10 +31,13 @@ compaction) — see `container/agent-runner/src/memory/context.ts`:
 - `memory/index.md` — top-level index + Core Memory
 - `memory/system/definition.md` — how the memory system works
 
-Each is truncated at **`MEMORY_FILE_BUDGET_CHARS = 16000`** with a
-`[truncated: slim this file …]` notice. Anything past 16k is **silently dropped from
-the model's view** — so an index that drifts over budget quietly loses its tail exactly
-when the agent most needs it. Keeping those two lean, and pushing detail into linked
+The two **share one budget** — 32,000 chars in the system prompt
+(`SYSTEM_PROMPT_MEMORY_BUDGET_CHARS`). When they do not both fit, `index.md` keeps at
+least 55% and `definition.md` the rest, and a cut file opens with a `[TRUNCATED: …]`
+notice. Anything past the cut is **dropped from the model's view** — so an index that
+drifts over budget loses its tail exactly when the agent most needs it. The runner also
+queues a one-off `tidy-memory` task once the pair is over budget; the thresholds below
+fire well before that. Keeping those two lean, and pushing detail into linked
 concept files, is the entire objective.
 
 ## Layout (memory root = `/workspace/agent/memory`, group root = its parent)
@@ -241,9 +244,9 @@ Group root:  $OKF_GROUP_ROOT, else the parent of the memory root. Only its
 
 Always-loaded contract (mirrors container/agent-runner/src/memory/context.ts):
   memory/index.md and memory/system/definition.md load on EVERY context window
-  and are truncated at MEMORY_FILE_BUDGET_CHARS=16000 with a "slim this file"
-  notice -- so anything past the budget is dropped from the model's view. Keeping
-  those two under budget is the whole point.
+  and share one SYSTEM_PROMPT_MEMORY_BUDGET_CHARS=32000 budget; a cut file opens
+  with a "[TRUNCATED:" notice -- so anything past the budget is dropped from the
+  model's view. Keeping those two under budget is the whole point.
 
 Usage:
   okf_synth.py gate       # ONE line of JSON for the cron pre-task gate:
@@ -278,8 +281,8 @@ STATE = os.path.join(ROOT, ".okf-synth-state.json")
 # a scan confined to ROOT never sees the file the DOSSIER class exists for.
 GROUP_ROOT = os.environ.get("OKF_GROUP_ROOT") or os.path.dirname(os.path.abspath(ROOT))
 
-# --- budget constants (keep BUDGET in sync with MEMORY_FILE_BUDGET_CHARS) -----
-BUDGET = 16000            # container/agent-runner/src/memory/context.ts
+# --- budget constants (BUDGET = half of SYSTEM_PROMPT_MEMORY_BUDGET_CHARS) -----
+BUDGET = 16000            # container/agent-runner/src/memory/context.ts (32000 shared by the pair)
 INDEX_SOFT = 12000        # 0.75*budget: index must never near the cap
 DEFN_SOFT = 14400         # 0.90*budget: definition is mostly fixed doctrine
 CONCEPT_SOFT = 16000      # a concept over one whole budget is really several
