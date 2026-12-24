@@ -45,26 +45,68 @@ Every provider receives `index.md` and `system/definition.md`, through one of
 two doors. The runner offers the hook first and reads back whether the provider
 took it, so a provider is never left with neither door.
 
-**Session-start hook** (Claude Code). Whenever the provider creates a fresh
+**Session-start hook** (OpenCode). Whenever the provider creates a fresh
 context window — at startup, after a clear, and after compaction — the hook
-injects both files. Resuming an existing session injects nothing, because that
-context already has them. This is the better door: the files are re-read for
-every new context window, so a memory edit is visible in the next one.
+renders both files (OpenCode writes them into its instructions file every turn).
+Resuming an existing session injects nothing, because that context already has
+them. The files are re-read for every new context window, so a memory edit is
+visible in the next one.
 
-**System prompt** (codex, OpenCode, pi). These harnesses expose no
-session-start mechanism, so `registerMemorySessionHook` returns false and the
-runner appends the same section to the system-prompt addendum instead. The
-addendum is rebuilt — and memory re-read from disk — for every fresh query, so
-an edit lands in the next one. A follow-up pushed into an already-open query
-reuses the prompt that opened it, so the section tells the agent to re-read a
-memory file from disk after editing it rather than trusting the copy inline. A
-provider that later grows a session-start mechanism returns true and stops
-paying for the duplicate.
+**System prompt** (Claude, codex, pi). In this fork these return false from
+`registerMemorySessionHook` — Claude Code clips hook output above about 10,000
+characters, and codex and pi have no session-start mechanism — so the runner
+appends the same section to the system-prompt addendum instead. The addendum is
+rebuilt — and memory re-read from disk — for every fresh query, so an edit lands
+in the next one. A follow-up pushed into an already-open query reuses the prompt
+that opened it, so the section tells the agent to re-read a memory file from
+disk after editing it rather than trusting the copy inline.
 
-Only those two files are injected, and each is capped at 16k characters (a
-truncation notice tells the agent to slim the file). For anything deeper, the
-agent follows links from the index and reads the files directly. This keeps
-the always-loaded footprint small no matter how large memory grows.
+Only those two files are injected, under their headings and a short preamble,
+sharing one budget. The system-prompt copy gets 32,000 characters
+(`SYSTEM_PROMPT_MEMORY_BUDGET_CHARS`). A hook gets 9,800 by default, because
+Claude Code replaces a hook output over 10,000 with a short preview, unless the
+provider declares `memoryBudgetChars` in its runtime contract (OpenCode declares
+32,000). While both files fit together, neither is cut. When they do not,
+`index.md` gets at least 55% of the budget (more if `definition.md` is small)
+and `definition.md` gets the rest. A cut file opens with a notice that says why
+and where to read it in full.
+
+Anything that is not a regular file shows as unavailable in the injected section
+and does not count toward the size.
+
+For anything deeper, the agent follows links from the index and reads the files
+directly. This keeps the always-loaded footprint small no matter how large
+memory grows.
+
+## When a file outgrows its budget
+
+| Files | Budget |
+|-------|--------|
+| `memory/index.md` + `memory/system/definition.md` | the provider's memory budget |
+| `instructions.prepend.md` | 12,000 characters |
+
+After every answer the runner looks at the sizes. If a budget is exceeded, it
+creates a one-off [scheduled task](scheduled-tasks.md) that asks the agent to
+look after the file. The task runs in a session of its own, so no chat waits for
+it, and it sends nothing unless the agent has something to ask.
+
+- **Memory** (`tidy-memory`). The agent moves detail into linked files and keeps
+  every rule in Core Memory. Anything it would have to drop stays in place until
+  the person who manages it agrees.
+- **`instructions.prepend.md`** (`review-instructions`). This file is never cut.
+  The agent moves out misplaced facts and exact repeats, and suggests anything
+  else to the person who manages it.
+
+All sessions of an agent share these files, so only one of them creates the task.
+While memory stays over its budget it comes back once a day. The instructions
+review waits until memory fits, then comes back once a week. The records are in
+`/workspace/agent/.upkeep/`, and one is cleared when its files fit again. The
+prompt asks the agent to read a file again right before editing it, but nothing
+locks the file against a chat that is saving at the same moment. An agent without `ncl` access (`cli_scope: disabled`)
+cannot create the task; it still sees the notice on a cut file.
+
+The code is `upkeep.ts` and `context-files.ts` in
+`container/agent-runner/src/memory/`.
 
 ## Portable format (OKF)
 
@@ -108,4 +150,5 @@ them, and migration preserves their contents.
 - The default templates live at
   `container/agent-runner/src/memory/templates/`, mirroring the generated
   memory tree. NanoClaw copies a template only when that memory file is missing.
-  It never overwrites an existing memory file.
+  It never overwrites an existing memory file, so groups created with an older,
+  longer `definition.md` keep it.

@@ -86,13 +86,14 @@ const SHADOWS: Record<string, Shadow> = {
   },
   'scheduling.instructions.md': {
     fragments: ['scheduling.md'],
-    digest: '73f060e90ec44e1b',
+    digest: '3bc856b8d3390c93',
     note:
       'Scheduling is `ncl tasks`; there is no scheduling MCP module in the barrel. Per-task delivery ' +
       'and run-log contract arrives with the task prompt, not the spine. The upstream file carries a ' +
-      'local correction: its `--process-after "tomorrow 18:00"` example is rejected by ' +
-      '`parseProcessAfter`, and that file is emitted verbatim for a provider that owns its surfaces, ' +
-      'so leaving it would ship a command that cannot run.',
+      'local correction: its one-shot example takes a placeholder timestamp, as the spine and ' +
+      '`ncl tasks create --help` do (upstream once shipped `tomorrow 18:00`, which `parseProcessAfter` ' +
+      'rejects, and now a literal date an agent could copy), and that file is emitted verbatim for a ' +
+      'provider that owns its surfaces.',
     rules: ['ncl tasks create', '--script', 'fresh session'],
   },
   'self-mod.instructions.md': {
