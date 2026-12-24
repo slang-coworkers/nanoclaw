@@ -18,9 +18,10 @@ import {
   CONTAINER_CPU_LIMIT,
   CONTAINER_MEMORY_LIMIT,
   resolveContainerBuildJobs,
+  TIMEZONE,
 } from './config.js';
 import type { CapDiagnostics } from './claude-composer/project-doc.js';
-import type { ContainerConfig } from './container-config.js';
+import type { ContainerConfig, ResolvedSessionTimezone } from './container-config.js';
 import {
   armSessionLifecycle,
   assertComposedDocUsable,
@@ -474,6 +475,7 @@ function compose(
     gateway?: Record<string, unknown>;
     contribution?: Record<string, unknown>;
     containerConfig?: ContainerConfig;
+    sessionTimezone?: ResolvedSessionTimezone;
   } = {},
 ) {
   return composeSessionSpec({
@@ -482,6 +484,7 @@ function compose(
     containerName: 'nanoclaw-v2-agent-one-1700000000000',
     mounts,
     containerConfig: overrides.containerConfig ?? containerConfig,
+    sessionTimezone: overrides.sessionTimezone,
     mailboxEnvironment: { NANOCLAW_MAILBOX_BACKEND: 'sqlite' },
     contribution: (overrides.contribution ?? {}) as never,
     gateway: {
@@ -507,6 +510,24 @@ function composeWithFolder(folder: string) {
 }
 
 describe('composeSessionSpec', () => {
+  it('always sends the clock and its source, including the fallback for unknown sessions', async () => {
+    const config = { ...containerConfig, timezone: 'Asia/Tokyo' };
+    const env = async (sessionTimezone?: ResolvedSessionTimezone) =>
+      (await compose({ containerConfig: config, sessionTimezone })).containers[0].env;
+    expect((await compose()).containers[0].env).toMatchObject({ TZ: TIMEZONE, NANOCLAW_TIMEZONE_SOURCE: 'install' });
+    expect(await env()).toMatchObject({ TZ: 'Asia/Tokyo', NANOCLAW_TIMEZONE_SOURCE: 'group' });
+    for (const source of ['session', 'group', 'install'] as const) {
+      expect(await env({ timezone: 'Europe/Lisbon', source })).toMatchObject({
+        TZ: 'Europe/Lisbon',
+        NANOCLAW_TIMEZONE_SOURCE: source,
+      });
+    }
+    expect(await env({ timezone: null, source: 'unknown' })).toMatchObject({
+      TZ: TIMEZONE,
+      NANOCLAW_TIMEZONE_SOURCE: 'unknown',
+    });
+  });
+
   it('carries gateway lineage without overriding reserved host labels', async () => {
     const spec = await compose({
       gateway: {
