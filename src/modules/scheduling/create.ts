@@ -5,6 +5,7 @@ import { TIMEZONE } from '../../config.js';
 import type { TaskRecord } from '../../mailbox/index.js';
 import { resolveTaskSession, withMailboxSession } from '../../session-manager.js';
 import { parseZonedToUtc } from '../../timezone.js';
+import { parseCronExpression } from './cron.js';
 
 export const MAX_DAILY_FIRES = 4;
 
@@ -75,7 +76,9 @@ export function validateRecurrence(value: string | null | undefined, tz: string 
 }
 
 export function nextCronRun(recurrence: string, tz: string = TIMEZONE): string {
-  return CronExpressionParser.parse(recurrence, { tz }).next().toDate().toISOString();
+  const next = parseCronExpression(recurrence, { tz }).next().toISOString();
+  if (!next) throw new Error(`--recurrence has no upcoming run: ${recurrence}`);
+  return next;
 }
 
 export function enforceRecurrenceLimit(
@@ -160,12 +163,7 @@ export function rejectOversizeAgentScript(script: string | null): void {
   );
 }
 
-/**
- * Validate task semantics and derive its first run without writing anything.
- * `timezone` grounds wall-clock interpretation (cron grid, naive
- * --process-after) — pass the owning group's effective timezone
- * (`resolveGroupTimezone`); it defaults to the install-global one.
- */
+/** Validate the schedule and derive its first run in the effective timezone. */
 export function prepareScheduledTask(input: {
   name?: string;
   prompt: string;
@@ -182,14 +180,10 @@ export function prepareScheduledTask(input: {
   validateRecurrence(recurrence, tz);
   enforceRecurrenceLimit(recurrence, input.dangerouslyOverrideRecurrenceLimit === true, script !== null, tz);
 
-  let processAfter: string;
-  if (input.processAfter === undefined && recurrence) {
-    const next = CronExpressionParser.parse(recurrence, { tz }).next().toISOString();
-    if (!next) throw new Error(`--recurrence has no upcoming run: ${recurrence}`);
-    processAfter = next;
-  } else {
-    processAfter = parseProcessAfter(input.processAfter, tz);
-  }
+  const processAfter =
+    input.processAfter === undefined && recurrence
+      ? nextCronRun(recurrence, tz)
+      : parseProcessAfter(input.processAfter, tz);
 
   return { name: input.name, prompt: input.prompt, recurrence, script, processAfter };
 }
@@ -198,7 +192,7 @@ export function prepareScheduledTask(input: {
 export async function createScheduledTask(
   agentGroupId: string,
   task: PreparedScheduledTask,
-  options?: { status?: 'pending' | 'paused'; originSessionId?: string | null },
+  options?: { status?: 'pending' | 'paused'; originSessionId?: string | null; scheduleTimezone?: string },
   /** The chat and thread it was asked from: its replies to that chat go back into that thread. */
   origin?: { threadId?: string | null; messagingGroupId?: string | null },
 ): Promise<{ session: { id: string; agent_group_id: string }; row: ScheduledTaskRow }> {
@@ -214,6 +208,7 @@ export async function createScheduledTask(
       content: JSON.stringify({
         prompt: task.prompt,
         script: task.script,
+        scheduleTimezone: options?.scheduleTimezone,
         originSessionId: options?.originSessionId ?? null,
         ...(origin?.threadId ? { originThreadId: origin.threadId } : {}),
         ...(origin?.messagingGroupId ? { originMessagingGroupId: origin.messagingGroupId } : {}),

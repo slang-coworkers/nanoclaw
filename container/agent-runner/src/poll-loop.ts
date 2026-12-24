@@ -125,6 +125,7 @@ import {
 import { appendExchange } from './conversations.js';
 import { classifyAndPrepend } from './intent-router-bridge.js';
 import { stripHarnessTagArtifacts } from './harness-tag-strip.js';
+import { requestUpkeep } from './memory/upkeep.js';
 import { isUploadTraceCommand, uploadTrace } from './upload-trace.js';
 import type { StopHookRunner } from './stop-hooks.js';
 import { checkDeliveryGate } from './delivery-gate.js';
@@ -3424,7 +3425,13 @@ export interface PollLoopConfig {
    */
   stopHooks?: StopHookRunner | null;
   /** Declared provider runtime behavior. Contractless providers keep legacy defaults. */
-  providerContract?: Pick<ProviderRuntimeContract, 'textDelivery' | 'commands'>;
+  providerContract?: Pick<ProviderRuntimeContract, 'textDelivery' | 'commands' | 'memoryBudgetChars'>;
+  /**
+   * Fork: the budget the runner rendered memory to, when it went into the
+   * system prompt rather than the provider's hook. Upkeep measures against it,
+   * so it asks for a tidy exactly when that copy is being cut.
+   */
+  memoryBudgetChars?: number;
   /**
    * Name of the provider (e.g. "claude", "codex", "opencode"). Used to key
    * the stored continuation per-provider so flipping providers doesn't
@@ -3890,6 +3897,7 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
         config.stopHooks ?? null,
         config.provider.followUpEndsQuery === true,
         turnOutcome,
+        () => requestUpkeep(config.cwd, config.memoryBudgetChars ?? config.providerContract?.memoryBudgetChars),
       );
       // The provider took the turn that carried the handoff note; later starts
       // must not repeat it. A turn that threw keeps it for the next start.
@@ -4172,6 +4180,7 @@ export async function processQuery(
   followUpEndsQuery = false,
   /** Filled as ids are bounced or acked failed; the caller owns it so the ids survive a throw. */
   outcome: TurnOutcome = { bouncedIds: [], undeliveredIds: [] },
+  onTurnDone?: () => void,
 ): Promise<QueryResult> {
   // adoptTurn mutates routing in place; keep the caller's batch route intact.
   routing = { ...routing };
@@ -5339,6 +5348,7 @@ export async function processQuery(
         const next = queuedTurns.shift();
         if (next) adoptTurn(next);
         else answering = false;
+        onTurnDone?.();
       }
     }
   } catch (err) {

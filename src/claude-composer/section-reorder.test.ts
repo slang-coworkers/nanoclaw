@@ -118,7 +118,7 @@ const REWRITTEN_AFTER_FREEZE: readonly {
   {
     file: 'tool-instructions/scheduling.md',
     frozen: 'scheduling.post-trim.md',
-    digest: 'fe1aa1764bd1aca5',
+    digest: '9fb7cc688d1a6250',
     typed: false,
     flat: true,
   },
