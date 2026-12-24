@@ -1,59 +1,55 @@
 import fs from 'fs';
 import path from 'path';
 
-export const MEMORY_FILE_BUDGET_CHARS = 16_000;
-export const MEMORY_TRUNCATION_NOTICE = '[truncated: slim this file and move detail into linked memory files]';
+import {
+  composeMemorySection,
+  MEMORY_DEFINITION_FILE,
+  MEMORY_HOOK_BUDGET_CHARS,
+  MEMORY_INDEX_FILE,
+  MEMORY_INDEX_SHARE,
+  MEMORY_SECTION_OVERHEAD_CHARS,
+  readContextFile,
+  type ContextFile,
+  type MemoryDelivery,
+} from './context-files.js';
+
+export type { MemoryDelivery } from './context-files.js';
+
+export const MEMORY_TRUNCATION_MARKER = '[TRUNCATED:';
 
 /**
- * How this copy of the section reaches the agent. The agent is told which,
- * because the two differ in when the content refreshes: a session-start hook
- * re-reads the files for every new context window, while a system prompt is
- * pinned at the query that opened the turn.
+ * Ceiling for the system-prompt copy. No CLI cuts a system prompt the way
+ * Claude Code cuts hook output, so it gets the room upstream gives an uncapped
+ * CLI (`memoryBudgetChars: 32_000`), about what the old 16,000-per-file cap
+ * allowed.
  */
-export type MemoryDelivery = 'session-start' | 'system-prompt';
+export const SYSTEM_PROMPT_MEMORY_BUDGET_CHARS = 32_000;
 
-const DELIVERY_LINE: Record<MemoryDelivery, string> = {
-  'session-start': 'These files are loaded at startup, after clear, and after compaction:',
-  // Re-read whenever the system prompt is rebuilt, but a follow-up pushed into
-  // an already-open query reuses the pinned copy — so the agent is told to
-  // re-read from disk rather than trust this copy after editing memory.
-  'system-prompt':
-    'These files were copied below when this turn began. After you edit a memory file, re-read it from disk rather than trusting the copy here:',
-};
+export interface MemorySectionOptions {
+  /** Total output ceiling, for a CLI without the default's hook cap. */
+  budgetChars?: number;
+  delivery?: MemoryDelivery;
+}
 
 /**
  * Render the two always-loaded memory files inside the container. Host-side
  * composers never read agent-controlled memory.
  */
-export function renderMemorySection(baseDir = '/workspace/agent', delivery: MemoryDelivery = 'session-start'): string {
-  const memoryDir = path.join(baseDir, 'memory');
-  const index = readMemoryFile(path.join(memoryDir, 'index.md'));
-  const definition = readMemoryFile(path.join(memoryDir, 'system', 'definition.md'));
+export function renderMemorySection(baseDir = '/workspace/agent', options: MemorySectionOptions = {}): string {
+  const budget = options.budgetChars ?? MEMORY_HOOK_BUDGET_CHARS;
+  const section = (name: string): MemoryText => {
+    const filePath = path.join(baseDir, name);
+    return memoryText(filePath, readContextFile(filePath), budget, options.delivery);
+  };
+  const index = section(MEMORY_INDEX_FILE);
+  const definition = section(MEMORY_DEFINITION_FILE);
 
-  return [
-    '## Memory',
-    '',
-    DELIVERY_LINE[delivery],
-    '',
-    '- `/workspace/agent/memory/index.md` - top-level memory index and Core Memory',
-    '- `/workspace/agent/memory/system/definition.md` - memory system behavior',
-    '',
-    'The files on disk are authoritative. Edit them directly; follow links from',
-    'the index when more detail is relevant.',
-    '',
-    '`memory/` is an Open Knowledge Format (OKF) v0.1 bundle: one Markdown',
-    'concept per file, opened by a short YAML frontmatter with a `type`',
-    '(`index.md` and `log.md` are exempt; see the definition).',
-    '',
-    '### memory/index.md',
-    '',
-    index,
-    '',
-    '### memory/system/definition.md',
-    '',
-    definition,
-    '',
-  ].join('\n');
+  const room = budget - MEMORY_SECTION_OVERHEAD_CHARS;
+  // The index gets its share, and whatever a small definition leaves unused.
+  const definitionNeeded = definition.complete ? definition.text.length : Infinity;
+  const indexBudget = Math.max(Math.round(budget * MEMORY_INDEX_SHARE), room - definitionNeeded);
+  const indexText = fitToRoom(index, indexBudget);
+  return composeMemorySection(indexText, fitToRoom(definition, room - indexText.length), options.delivery);
 }
 
 /**
@@ -64,9 +60,12 @@ export function renderMemorySection(baseDir = '/workspace/agent', delivery: Memo
  * that do not exist is worse than no heading. Callers scaffold first, so in
  * practice this only returns undefined if the workspace is not writable.
  */
-export function memoryContextForSystemPrompt(baseDir = '/workspace/agent'): string | undefined {
+export function memoryContextForSystemPrompt(
+  baseDir = '/workspace/agent',
+  budgetChars = SYSTEM_PROMPT_MEMORY_BUDGET_CHARS,
+): string | undefined {
   if (!fs.existsSync(path.join(baseDir, 'memory', 'index.md'))) return undefined;
-  return renderMemorySection(baseDir, 'system-prompt');
+  return renderMemorySection(baseDir, { budgetChars, delivery: 'system-prompt' });
 }
 
 /**
@@ -77,30 +76,41 @@ export function appendMemorySection(instructions: string, memorySection?: string
   return memorySection ? `${instructions}\n\n${memorySection}` : instructions;
 }
 
-function readMemoryFile(filePath: string): string {
-  let content: string;
-  try {
-    // Bounded read: the hook path runs as a child process with a timeout, but the
-    // system-prompt path runs in the runner itself, where slurping a pathological
-    // file (or a FIFO) would stall the poll loop. UTF-8 uses at most 4 bytes per
-    // char, so this many bytes always yields at least the budget+1 chars needed
-    // to detect over-budget content. A sequence clipped at the far end lands
-    // beyond the budget and is truncated away regardless.
-    const fd = fs.openSync(filePath, 'r');
-    try {
-      const buf = Buffer.allocUnsafe(4 * (MEMORY_FILE_BUDGET_CHARS + 1));
-      const read = fs.readSync(fd, buf, 0, buf.length, 0);
-      content = buf.subarray(0, read).toString('utf-8').trim();
-    } finally {
-      fs.closeSync(fd);
-    }
-  } catch {
-    return '(unavailable — could not read the file)';
-  }
-  if (content.length <= MEMORY_FILE_BUDGET_CHARS) return content;
+interface MemoryText {
+  readonly text: string;
+  readonly complete: boolean;
+  /** Put in front of the text when not all of it can be shown. */
+  readonly notice: string;
+}
 
-  let truncated = content.slice(0, MEMORY_FILE_BUDGET_CHARS);
-  const last = truncated.charCodeAt(truncated.length - 1);
-  if (last >= 0xd800 && last <= 0xdbff) truncated = truncated.slice(0, -1);
-  return `${truncated}\n${MEMORY_TRUNCATION_NOTICE}`;
+function memoryText(
+  filePath: string,
+  file: ContextFile | undefined,
+  budget: number,
+  delivery?: MemoryDelivery,
+): MemoryText {
+  // Fork: not "during this hook invocation" — the system-prompt copy is not one.
+  if (!file) return { text: '(unavailable — could not read the file)', complete: true, notice: '' };
+  const limit = delivery === 'system-prompt' ? 'system-prompt' : 'hook';
+  return {
+    text: file.content,
+    complete: file.complete,
+    notice:
+      `${MEMORY_TRUNCATION_MARKER} Combined startup memory exceeded the ${budget.toLocaleString('en-US')}-char ${limit} limit, ` +
+      `so this ${file.chars.toLocaleString('en-US')}-char file was cut here to keep the rest of startup memory intact. ` +
+      `Read ${filePath} in full from disk so you do not miss context.]`,
+  };
+}
+
+/** The notice goes first: a cut file's end is where an agent is least likely to look. */
+function fitToRoom({ text, complete, notice }: MemoryText, room: number): string {
+  return complete && text.length <= room ? text : sliceChars(`${notice}\n${text}`, room);
+}
+
+/** Slice without leaving half of a surrogate pair at the end. */
+function sliceChars(text: string, max: number): string {
+  if (text.length <= max) return text;
+  if (max <= 0) return '';
+  const last = text.charCodeAt(max - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? max - 1 : max);
 }

@@ -54,7 +54,9 @@ import {
   CONTAINER_PLUGINS_DIR,
   materializeContainerJson,
   resolveGroupTimezone,
+  resolveSessionTimezone,
   sanitizeStoredMcpServers,
+  type ResolvedSessionTimezone,
 } from './container-config.js';
 import { getAllContainerConfigs, getContainerConfig, updateContainerConfigScalars } from './db/container-configs.js';
 import { installDefaultProvider, modelPolicyEnv, modelPolicyViolations } from './model-policy.js';
@@ -1441,6 +1443,11 @@ async function spawnContainer(session: Session): Promise<void> {
   // the config object, threaded through provider resolution, buildMounts,
   // and buildContainerArgs so we don't re-read.
   const containerConfig = await materializeContainerJson(agentGroup.id);
+  const sessionTimezone = await resolveSessionTimezone({
+    ...mailboxKey,
+    threadId: session.thread_id,
+    messagingGroupId: session.messaging_group_id,
+  });
   // Not awaited: a rebuild can take minutes, and callers (the sweep, inbound
   // routing) wait on this spawn. This container may start on the old image;
   // the next spawn gets the new one.
@@ -1537,6 +1544,7 @@ async function spawnContainer(session: Session): Promise<void> {
       containerName,
       mounts,
       containerConfig,
+      sessionTimezone,
       contribution,
       gateway,
       mailboxEnvironment,
@@ -3595,6 +3603,7 @@ export interface ComposeSessionSpecInput {
   containerName: string;
   mounts: VolumeMount[];
   containerConfig: import('./container-config.js').ContainerConfig;
+  sessionTimezone?: ResolvedSessionTimezone;
   contribution: ProviderContainerContribution;
   /**
    * The gateway provider's typed per-session contribution. No argv-shaped
@@ -3647,12 +3656,14 @@ export async function composeSessionSpec(input: ComposeSessionSpecInput): Promis
     input;
 
   // `forkContainerEnv` sets TZ from the group's timezone override
-  // (resolveGroupTimezone), which is the fork's stronger rule — the
-  // containerConfig/install-global pair below is its fallback, so it is listed
-  // FIRST and deliberately overridden.
+  // (resolveGroupTimezone). A resolved session timezone — the same group rule
+  // behind upstream's per-session resolver hook — takes precedence over it.
+  const { sessionTimezone } = input;
+  const forkEnv = await forkContainerEnv(input);
   const env: Record<string, string> = {
-    TZ: containerConfig.timezone ?? TIMEZONE,
-    ...(await forkContainerEnv(input)),
+    ...forkEnv,
+    TZ: sessionTimezone ? (sessionTimezone.timezone ?? TIMEZONE) : (containerConfig.timezone ?? forkEnv.TZ ?? TIMEZONE),
+    NANOCLAW_TIMEZONE_SOURCE: sessionTimezone?.source ?? (containerConfig.timezone ? 'group' : 'install'),
     ...mailboxEnvironment,
   };
   // The contributed lane (ContainerSpec.contributedEnv): registry-sourced env,

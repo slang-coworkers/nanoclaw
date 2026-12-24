@@ -80,8 +80,17 @@ export type Task = TaskWrite;
 export interface TaskUpdate {
   prompt?: string;
   script?: string | null;
+  scheduleTimezone?: string;
   recurrence?: string | null;
   processAfter?: string;
+  // Explicit set of new_session in the stored content JSON.
+  //   true  → persist `new_session: true`  (redundant w/ default, explicit opt-in)
+  //   false → persist `new_session: false` (opt-out — reader resumes continuation)
+  //   undefined → leave the stored value unchanged (caller-side "no-op").
+  // Rationale: post-PR #107 the default is fresh-session-on; to preserve the
+  // ability to opt out on an existing task, setting false must persist rather
+  // than strip the key.
+  newSession?: boolean;
 }
 
 export type TaskRecord = CanonicalTaskRecord;
