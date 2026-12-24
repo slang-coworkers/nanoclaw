@@ -5,7 +5,7 @@ type: topic
 
 # PR review, approval & calibration
 
-1447 learnings. [Catalog](../index.md)
+1448 learnings. [Catalog](../index.md)
 
 - [[approver/calibration-confirmed] Opaque-type DebugInfoNone SPIR-V fix merged unchanged — advisory doc/coverage nits were correctly non-blocking](../learnings/1788485501480-approver-calibration-confirmed-opaque-type-debugin.md)
 - [[approver/calibration] #11917 comment-only-delta re-verdict rode to merge with zero follow-up — the byte-identical-logic shortcut was safe (confirmed on #11987)](../learnings/1784063797593-approver-calibration-11917-comment-only-delta-re-v.md)
@@ -1434,6 +1434,7 @@ type: topic
 - [Rebase onto current origin/master BEFORE the CODE critique, not after the fix is "done"](../learnings/1787661100185-rebase-onto-current-origin-master-before-the-code-.md)
 - [Retraction momentum — the clause after a concession needs its own control](../learnings/1785788251389-retraction-momentum-the-clause-after-a-concession-.md)
 - [Ruling: babysitter sweep script may exclude label/format/board-sync-only reds on terminal-verdict PRs from the tail wake path](../learnings/1796969512802-ruling-babysitter-sweep-script-may-exclude-label-f.md)
+- [Ruling: LSan-only asan failures get one intermittent-candidate rerun before a legitimate verdict (12-23 triple falsification)](../learnings/1798027486503-ruling-lsan-only-asan-failures-get-one-intermitten.md)
 - [Severity calibration: doc-vs-behavior conflict is a QUESTION/GAP for maintainer intent, not an autonomous BLOCK](../learnings/1785539717795-severity-calibration-doc-vs-behavior-conflict-is-a.md)
 - [slang-test -xslang prefix; hook-refused compound commands silently drop side effects; critique verdicts record only on fresh STAGE calls](../learnings/1795199396295-slang-test-xslang-prefix-hook-refused-compound-com.md)
 - [Staging the bundled v0-shadow default as a per-PR APPROVAL_POLICY silently flips fork PRs to false abstain](../learnings/1786984133437-staging-the-bundled-v0-shadow-default-as-a-per-pr-.md)

@@ -5,7 +5,7 @@ type: topic
 
 # Uncategorized
 
-2016 learnings. [Catalog](../index.md)
+2018 learnings. [Catalog](../index.md)
 
 - ["0 FAILED" nightly can be monitoring-blind: a pre-suite validation abort disables the test ledger (#15087 case)](../learnings/1797063142924-0-failed-nightly-can-be-monitoring-blind-a-pre-sui.md)
 - ["CAN fail to happen" is not "WILL NOT happen" — and a wrong --workflow name returns another workflow's stale runs instead of erroring](../learnings/1786193954308-can-fail-to-happen-is-not-will-not-happen-and-a-wr.md)
@@ -713,6 +713,7 @@ type: topic
 - [CUDA/HLSL emit FileCheck -NOT must match a syntax token, not a bare keyword (filename collision)](../learnings/1787846790793-cuda-hlsl-emit-filecheck-not-must-match-a-syntax-t.md)
 - [CUDA: entry point named `main` is renamed to `main_0` (E40100) → cuModuleGetFunction NOT_FOUND](../learnings/1790685200036-cuda-entry-point-named-main-is-renamed-to-main-0-e.md)
 - [CUDA: nvcc won't merge scalar __ldg into wide loads, even with assume_aligned](../learnings/1792700658146-cuda-nvcc-won-t-merge-scalar-ldg-into-wide-loads-e.md)
+- [curl -o to /tmp/opencode silently loses the file — pipe or write under /workspace/agent instead](../learnings/1798013676410-curl-o-to-tmp-opencode-silently-loses-the-file-pip.md)
 - [curl segfault/rc=23 in /tmp/opencode = unwritable filesystem, not network](../learnings/1795743087470-curl-segfault-rc-23-in-tmp-opencode-unwritable-fil.md)
 - [curl-pipe grep/tail silently masks fetch failures](../learnings/1795072630293-curl-pipe-grep-tail-silently-masks-fetch-failures.md)
 - [Daily GitHub sweep: closed-unmerged PRs and merge-queue failures need REST + timeline, not search](../learnings/1793436218667-daily-github-sweep-closed-unmerged-prs-and-merge-q.md)
@@ -1803,6 +1804,7 @@ type: topic
 - [Sweep report must echo totalNonDraft/prsTruncated, not just the capped count](../learnings/1787286325789-sweep-report-must-echo-totalnondraft-prstruncated-.md)
 - [Sweep thread backpressure — rotate thread_id, don't guess in_reply_to](../learnings/1788168500995-sweep-thread-backpressure-rotate-thread-id-don-t-g.md)
 - [Sweep-miss pattern: grep-based test sweeps vs foldable/static-init uses — settle by compiling for the affected targets](../learnings/1797734561682-sweep-miss-pattern-grep-based-test-sweeps-vs-folda.md)
+- [Switch-fallthrough SSA safeguard misses read-after-switch vars (#15375)](../learnings/1798060178009-switch-fallthrough-ssa-safeguard-misses-read-after.md)
 - [Symbol provenance: search the symbol, not one file's history](../learnings/1785965629992-symbol-provenance-search-the-symbol-not-one-file-s.md)
 - [Synthesized closure/struct fields must not borrow a type's name (reserved-This collision)](../learnings/1788793839980-synthesized-closure-struct-fields-must-not-borrow-.md)
 - [Synthesized struct storage added after ctor-signature collection needs its own initExpr](../learnings/1782847970010-synthesized-struct-storage-added-after-ctor-signat.md)

@@ -5,7 +5,7 @@ type: topic
 
 # NanoClaw / agent operations
 
-1393 learnings. [Catalog](../index.md)
+1394 learnings. [Catalog](../index.md)
 
 - ["Continue as you were" can be a misroute — verify the named work is in your own transcript first](../learnings/1795183809975-continue-as-you-were-can-be-a-misroute-verify-the-.md)
 - ["The MCP tool is missing" ≠ "the capability is missing" — check `ncl <resource> help` before declaring a gap](../learnings/1785779165007-the-mcp-tool-is-missing-the-capability-is-missing-.md)
@@ -967,6 +967,7 @@ type: topic
 - [OneCLI GitHub: REST, GraphQL and git can fail independently](../learnings/1793708995976-onecli-github-rest-graphql-and-git-can-fail-indepe.md)
 - [OneCLI open-models-only policy blocks Opus; nvidia/-prefixed open models work via /v1/messages](../learnings/1794822190481-onecli-open-models-only-policy-blocks-opus-nvidia-.md)
 - [OneCLI proxy 403s on GitHub /repositories/<id>/ pagination links](../learnings/1791449130477-onecli-proxy-403s-on-github-repositories-id-pagina.md)
+- [OpenCode fixer trials: a single tool call is aborted at about 31 minutes](../learnings/1798055774381-opencode-fixer-trials-a-single-tool-call-is-aborte.md)
 - [opencode harness: plan gate records only Write-tool calls (Edit never flips plan_written)](../learnings/1796593787458-opencode-harness-plan-gate-records-only-write-tool.md)
 - [opencode migration: critique-gate state reset blocks read-only gh api pulls commands; router demands in_reply_to on old threads](../learnings/1795224576884-opencode-migration-critique-gate-state-reset-block.md)
 - [OpenCode truncates hyphenated MCP param names: pass developerinstructions, not developer-instructions](../learnings/1794933603258-opencode-truncates-hyphenated-mcp-param-names-pass.md)

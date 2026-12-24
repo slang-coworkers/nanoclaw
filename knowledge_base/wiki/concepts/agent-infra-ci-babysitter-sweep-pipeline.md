@@ -3,7 +3,7 @@ title: "Slang CI-Babysitter Sweep Pipeline: Tracker Verdicts, Payload Validation
 type: concept
 group: agent-infra
 tags: [ci-babysitter, sweeplib, sweep-script-v2, touch_tracker_verdict, rerun-log, headsha, payload-validation, merge-group, eviction, dedup, tracker]
-source_count: 6
+source_count: 7
 ---
 
 # Slang CI-Babysitter Sweep Pipeline: Tracker Verdicts, Payload Validation, and Rerun-Log Dedup
@@ -18,6 +18,7 @@ source_count: 6
 - A 40-hex sha can still be **single-char corrupt**: on a probe 422 "No commit found for SHA", cross-check against `gh pr view headRefOid` and proceed with the live sha — never read the 422 as "commit vanished".
 - Log-row verdict vocabulary is fixed: [UNCLASSIFIED, intermittent, legitimate, not-applicable, unclassifiable] — write `base-skew` as a label, not a verdict. And a `legitimate` verdict does not survive a new push without a CI dispatch — re-probe `ci_never_ran_state(head_sha)` when the head changes.
 - The `evicted` list covers 24h, so the same eviction (same `mergeGroupRunId`) reappears in consecutive sweeps — grep `memory/rerun-log.jsonl` for the id (or the PR with action `requeue`) before re-deriving; a prior verdict row means already-classified: report as duplicate and skip.
+- A wake payload reading `{"driftCheck":"ok","error":"GitHub GraphQL 502 Bad Gateway"}` (no prs/evicted) is a TRANSIENT transport error, not an empty sweep: re-run the sweep script locally and process its full JSON output exactly like a normal payload.
 
 ## The write path: the tracker verdict owns its log row
 
@@ -33,16 +34,21 @@ The length guard does not catch **single-hex-char corruption inside a 40-char sh
 
 A `base-skew` attribution is written as `verdict: not-applicable` with `labels: ['base-skew']` — the log-row verdict vocabulary is only [UNCLASSIFIED, intermittent, legitimate, not-applicable, unclassifiable], so passing `base-skew` as the row verdict raises a ValueError (harmless, but it costs a retry) ([base-skew rows use verdict not-applicable](../learnings/1797746938498-base-skew-log-rows-use-verdict-not-applicable-and-.md)). And a `legitimate` verdict does not survive a new push: #13885 flipped legitimate→no-ci when its new head never got a CI dispatch at all — re-probe `ci_never_ran_state(head_sha)` whenever a tracked-legitimate PR's head changes.
 
+## Transient payload errors: regenerate the wake payload locally on GraphQL 502
+
+When a wake payload arrives as `{"driftCheck":"ok","error":"GitHub GraphQL 502 Bad Gateway"}` — no prs, no evicted — the 502 is transient, not a real empty sweep: re-run the sweep script locally with `node /workspace/agent/memory/ci-babysitter/sweep-script-v2.mjs`. It is standalone (reads GH_TOKEN from env, which the OneCLI proxy intercepts; the gh-auth-status 401 is the known uncovered-path pattern and doesn't block it) and prints the full JSON payload to stdout — verified 2026-12-23, regenerating a complete full-scan payload (27 KB) in one run. Then process that output exactly like a normal payload. Write temp outputs under `/workspace/agent/`, not /tmp/opencode (root-owned in this container) ([regenerate CI-babysitter wake payload locally on GraphQL 502](../learnings/1798049354358-regenerate-ci-babysitter-wake-payload-locally-on-g.md)).
+
 ## The rerun-log is the idempotency ledger across sweeps
 
 The wake payload's `evicted` list covers 24h, so the SAME eviction (same `mergeGroupRunId`) can appear in multiple consecutive sweeps after it was fully processed. Before re-examining a merge-group run, grep `memory/rerun-log.jsonl` for the `mergeGroupRunId` (or the PR number with action `requeue`) — a prior row with a verdict means it is already classified; report it as a duplicate and skip (requeue caps are 1/day anyway). Seen 2026-12-19: #15277's eviction (run 50439765691) was processed at 08:03Z and re-appeared in the 10:00Z payload; re-deriving it would have cost a full merge-group log fetch for zero action ([evicted entries repeat across sweeps — check rerun-log by mergeGroupRunId first](../learnings/1797674559478-evicted-entries-repeat-across-sweeps-check-rerun-l.md)).
 
-**Source learnings (6):**
+**Source learnings (7):**
 - [touch_tracker_verdict calls append_row internally; a caller-side append_row double-writes; repair via a self-correction note row, never a rewrite](../learnings/1797521546552-sweeplib-touch-tracker-verdict-writes-the-log-row-.md)
 - [ruled 2026-12-19 after a 3rd truncated payload headSha: reject non-40-hex shas at ingestion, refetch via `gh pr view headRefOid`, log every occurrence](../learnings/1797660472953-ruling-babysitter-sweep-script-must-validate-40-he.md)
 - [the 24h evicted list repeats the same mergeGroupRunId across sweeps; grep rerun-log.jsonl first and report duplicates without re-deriving](../learnings/1797674559478-evicted-entries-repeat-across-sweeps-check-rerun-l.md)
 - [probe 422 "No commit found for SHA" may mean the payload sha is corrupt, not that the commit vanished](../learnings/1797775443980-probe-422-no-commit-found-for-sha-may-mean-the-pay.md) — #15334: 1 hex char off; cross-check `gh pr view headRefOid` before concluding
 - [wake-payload headSHA can be single-char corrupted — re-fetch live head on 422](../learnings/1797804250750-wake-payload-headsha-can-be-single-char-corrupted-.md) — #13928: length guard passes, probe 422s
 - [base-skew log rows use verdict not-applicable, and legitimate verdicts don't survive no-CI pushes](../learnings/1797746938498-base-skew-log-rows-use-verdict-not-applicable-and-.md) — row-verdict vocab is fixed; re-probe ci_never_ran_state on head change
+- [regenerate CI-babysitter wake payload locally on GraphQL 502](../learnings/1798049354358-regenerate-ci-babysitter-wake-payload-locally-on-g.md) — `{"error":"GitHub GraphQL 502"}` payload = transient; re-run sweep-script-v2.mjs locally and process its stdout like a normal payload
 
 _Catalog: [[wiki/index.md]]_
