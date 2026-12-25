@@ -49,7 +49,7 @@ CUDA-regression lessons) is in [[imported/project_11709_groupshared_byref.md]].
 |---|---|---|
 | #14094 | `__getAddress` of a field: `getValidTypeForAddressOf` gives every `MemberExpr` `Device`/`ReadWrite` regardless of its base | jhelferty-nv self-assigned (10-30). 11-04 (comment 6639387851): "Per Tess, this should be solved by making QualType go away (switch to ExprInfo)". Held, rung 4 |
 | #14350 | Canonical IR set order depends on the C++ compiler that built slangc: `IRBuilder::getSet` sorts on `getUniqueID`, which assigns IDs lazily inside the `std::sort` comparator. `groupshared-param/dynamic-dispatch.slang` hit it and uses `CHECK-DAG` | jhelferty-nv filed and self-assigned 11-05 (14 s). Held under rung 4 until 11-11, when she asked the bot to triage; now its own chain: [14350 record](14350-canonical-ir-set-order-getuniqueid.md) |
-| #14105 | Consolidate parameter-passing-mode modifier validation with the effective-mode computation | Bot-filed 10-30 at tangent-vector's request; no bot chain owns it. If its `issue_opened` arrives, this is the record |
+| #14105 | Consolidate parameter-passing-mode modifier validation with the effective-mode computation | Bot-filed 10-30 at tangent-vector's request; no bot chain owns it. `issue_opened` echo handled at filing time (disposition journaled 10-31 00:01Z) and a duplicate echo arrived 2026-12-24 11:33Z — recognized as self-echo, no dispatch; live state then: open, 0 comments, assignee tangent-vector, `advisory:maintainer-decision` token intact |
 | #13747–#13749, #13831–#13833 | Her #13406 follow-ups (dead-code removal, `[noRefInline]` HLSL `inout`, `QualType` → `ExprInfo`, entry-point modes, read-only borrow) | Hers; see the review-rounds file |
 
 ## Design background (09-30)

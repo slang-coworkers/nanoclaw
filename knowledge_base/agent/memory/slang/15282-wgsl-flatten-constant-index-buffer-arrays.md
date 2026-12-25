@@ -9,9 +9,12 @@ description: Triaged + parked 12-17 — enhancement/P2; maintainer sign-off need
 - **Filed:** 2026-12-17 by albertrodriguez (external). Webhook → triaged same day.
 - **Status:** TRIAGED 12-17; **PARKED for maintainer direction** — feature request needs design
   sign-off on the one-binding-range-of-N reflection contract before a fixer chain starts.
-- **Owner:** slang-triager session on canonical thread `gh-issue-shader-slang/slang-15282`;
-  triager one-shot re-check `t-d5b56b` fires 2026-12-24 (triager group). Handoff to
-  slang-fixer only after maintainer direction + a fix request (`bot-fix` / `@nv-slang-bot fix`).
+- **Owner:** slang-triager session on canonical thread `gh-issue-shader-slang/slang-15282`.
+  One-shot re-check `t-d5b56b` fired 2026-12-24: no direction, no fix request — still parked.
+  Only signal since park: maintainer jhelferty-nv added the `Diagnostics` label 2026-12-18
+  (categorization only). No further timer — the parked-chain register (/supervise-issues) and
+  issue webhooks carry any future maintainer signal. Handoff to slang-fixer only after
+  maintainer direction + a fix request (`bot-fix` / `@nv-slang-bot fix`).
 - **Triage artifact:** issue comment 7821855119 (decision ask + 4-step stack plan).
 - **Classification:** enhancement / medium / target-emit (WGSL) + IR legalization / P2.
   Labels: `reproduced` + Issue Type Feature. Not a dupe (related: #7980, #10924, #9528, #13708;

@@ -6,6 +6,31 @@ description: Per-chain records for shader-slang issue and PR work driven through
 
 # Slang family chains
 
+> **🆕 #15383 (filed-only, 12-24, TOT-scan find):** Nightly Sascha job artifact-supply break —
+> trust filter rejects the only fresh populate-from-master artifact (embedded head_branch quirk +
+> event=schedule), 5-day retention expired the 12-19 artifact, frozen master dried the supply.
+> Third failure era of the artifact lookup (supersedes closed #12940's fix; era 1 = #10648);
+> recurs nightly while master freezes, self-heals on next merge. Filed after a prior-window
+> hold + renewed go (closed trackers don't classify era-3 reds). Scan maps frozen-master Sascha
+> reds here; fixer GO held with the operator.
+> [record](15383-sascha-nightly-artifact-lookup-era3.md)
+
+> **🆕 #15382 (TRIAGED 12-24; PARKED awaiting maintainer fix request):** slangc crashes (segfault, no
+> diagnostic) when `bwd_diff` is used on a switch with real fall-through (rcarty) — bug/high/autodiff
+> (IR passes)/P2. Mechanism VERIFIED by triager Debug-build ICE on both repros on master 1b2fae8b0:
+> cfg-norm's "we don't support fall-through" assert (slang-ir-autodiff-cfg-norm.cpp:656/:669) PASSES on
+> fall-through shapes, so transpose reverses overlapping per-case regions assuming they are disjoint →
+> double terminator (ICE at slang-ir-autodiff-transpose.cpp:180/:200) → Release: segfault (real
+> fall-through) or invalid IR (grouped `case`+`default`: `processSwitch` dedups case labels sharing a
+> block (:464-485) but reverses the default region unconditionally (:488-489); lowerer shares one
+> IRBlock, slang-lower-to-ir.cpp:9341-9368). `fwd_diff` and the non-autodiff pipeline handle both
+> shapes fine. Recommended one PR ~80-110 lines: B1 extend dedup to the default label (15-30 lines)
+> + A1 clean "fall-through not supported in reverse-diffed function" diagnostic in
+> prepareFuncForBackwardDiff (40-60 lines, precedent abort-not-supported-in-reverse-mode); A2 (real
+> support) left as maintainer design follow-up. `reproduced` label + Issue Type Bug applied; triage
+> comment posted with the bot-fix ask. No fixer handoff (no fix request) — event-driven park.
+> [chain record](15382-bwd-diff-switch-fallthrough-crash.md) · [triage memo](triage-memos/triage-15382.md)
+
 > **🆕 #15379 (TRIAGED 12-24; PARKED awaiting maintainer fix request):** public-API SIGSEGV in
 > `TypeLayoutReflection::findFieldIndexByName` on any struct layout with an inherited base
 > (built-in `TextureFootprint2D` triggers it; no user inheritance needed) — bug/high/frontend
@@ -326,7 +351,8 @@ description: Per-chain records for shader-slang issue and PR work driven through
 > (modeled on legalizeLocalResourceArrays, slang-emit.cpp:2636-2643 hook) → struct-wrapped
 > cases → texture-array follow-up. Parked: needs maintainer sign-off on the
 > one-binding-range-of-N reflection contract before a fixer burns hours; triager owns canonical
-> thread, re-check t-d5b56b fires 12-24. [record](15282-wgsl-flatten-constant-index-buffer-arrays.md) ·
+> thread — re-check t-d5b56b fired 12-24, no direction (only signal: `Diagnostics` label added
+> 12-18), still parked on the supervise-issues register. [record](15282-wgsl-flatten-constant-index-buffer-arrays.md) ·
 > [triage memo](triage-memos/triage-15282.md)
 
 > **#15280 (TRIAGED → TERMINAL 12-18):** C++ target — software `struct half` had no unary `-`
@@ -2687,8 +2713,8 @@ decay and must be re-read, not remembered.
 - [slang#13768 — WGSL tier1/tier2 storage-texture formats + E56106](13768-wgsl-storage-texture-tier1-tier2-formats.md) —
   part 1 = DRAFT PR #13778 (R1 AWN applied), HELD in draft (operator never answered the ready flip). Part 2 (E56106 B1–B4) parked on zangold-nv/expipiplus1. 11-06 the reporter pinged zangold-nv/expipiplus1 on #13778. Final re-check: triager one-shot `i13768-recheck-1120-3d42` 11-20 13:00Z.
 - [slang#13732 — WGSL member subscript copies whole uniform struct](13732-wgsl-uniform-member-subscript-whole-struct-copy.md) —
-  human WGSL perf regression, P2; fix = reporter PR #13734 (no fixer). PARKED on jkwak-work review; last verified 11-08 (OPEN at cb4ad5253a, unverified since — 11-16 auth outage); next re-check 11-19 15:00Z. storeCoherent side find unfiled; operator asked twice, do not re-ask.
-  - [Dated history](13732-history-rechases.md)
+  human WGSL perf regression, P2; fix = reporter PR #13734 (no fixer). PARKED on jkwak-work review; last verified 12-24 (OPEN at 26b9ca248, all claims re-hold, comment current; #15154 made core repro zero-copy on master too); next re-check 12-31 15:00Z. storeCoherent side find unfiled; operator asked twice, do not re-ask.
+  - [Dated history: watch era 11-01 onward](13732-history-rechases.md) · [verification era 10-17 → 10-29](13732-history-verify-2026-10.md)
 - [slang#13690 — Metal RayQuery → `intersector<>` lowering?](13690-metal-rayquery-intersector.md) —
   human Metal design question, Feature/P3. PARKED on kaizhangNV (assigned 10-19, milestone Q1 2027); no fixer. 12-18 re-check unchanged; next `i13690-recheck-0104-0c2c` 2027-01-04. Sibling #13688.
 - [slang#13642 — slang-wasm `createSession` macros/search paths/options](13642-slang-wasm-createsession-options.md) —
@@ -3055,4 +3081,6 @@ decay and must be re-read, not remembered.
  - [slang#8774 / PR #13897 + PR #15277 — WGSL uniformity: explicit-context series then maintainer-directed disable-pragma path](8774-wgsl-uniform-ctx-explicit-pass.md) — fixer chain. **12-17 jkwak-work direction change (with csyonghe): Slang unconditionally emits the uniformity-disable pragma → new draft PR #15277 (WGSL: disable the uniformity analysis module-wide, head f7e0b19bf, peer-APPROVE at round 3) awaiting maintainer review; ready-flip pending (weekly list, verify CI green first).** The earlier stacked series #15219 → #15220 (Fixes #8774) → #15221 also stands APPROVE but its hold-vs-close fate is jkwak-work's call (asked on the thread); #13897 awaits maintainer close in favor of whichever path lands. Gate-defect (cross-PR stale cache) + NVML failures with the operator (dashboard msg 137/151) — do not re-post without new failure modes.
 - [slang#15339 — Metal emitter E99997 on auto-uniformed out/inout params](15339-metal-e99997-auto-uniform-out-param.md) — bot-filed 12-19 by the #14959 chain's triager (side finding, Metal-only crash, pre-existing on master, not caused by PR #15332). **Filed-only; 12-21 jhelferty-nv assigned jkwak-work — human-owned, resume only if the bot is asked (bot-fix / @nv-slang-bot fix).**
 - [slang#15369 — NVRTC: search `<cuda>/include/cccl` (CUDA 13+)](15369-nvrtc-cccl-include-path.md) — human-filed 12-21 (albertrodriguezclo). **No dispatch: the author's own open PR #14966 implements it exactly — resolved elsewhere, issue closes on #14966 merge.** Resume only if #14966 dies without replacement or a maintainer asks.
-- [slang#15380 — bwd_diff silently gives a wrong gradient for a while loop left early by return or break](15380-bwd-diff-while-early-exit.md) — human-filed 12-24 (g-whiz), triaged same day (bug/high/P2 autodiff IR, reproduced on master 1b2fae8b0; `normalizeCFG` folds `_runFlag` into the while condition but never guards the condition-false exit edge, so break flow clobbers the early-exit value via the normal-exit store). **PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); triage cmt with invitation posted; webhook resume.** Fix rec: guard the condition-false edge with the flag in `normalizeBreakableRegion` (reuse `addBreakBypassBranch`), ~40-80 lines.
+- [slang#15380 — bwd_diff silently gives a wrong gradient for a while loop left early by return or break](15380-bwd-diff-while-early-exit.md) — human-filed 12-24 (g-whiz), triaged same day (bug/high/P2 autodiff IR, reproduced on master 1b2fae8b0; `normalizeCFG` folds `_runFlag` into the while condition but never guards the condition-false exit edge, so break flow clobbers the early-exit value via the normal-exit store). **PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); triage cmt with invitation posted; webhook resume.** Fix rec: guard the condition-false edge with the flag in `normalizeBreakableRegion` (reuse `addBreakBypassBranch`), ~40-80 lines. [triage memo](triage-memos/triage-15380.md)
+- [slang#15381 — SPIR-V: `-preserve-params` aborts with `assert failure: !inst->nextSibling` (`SpvInstParent::addInst`)](15381-spirv-preserve-params-double-add-ice.md) — bot-filed 12-24 by the slang-discord-support chain (belmu's report, filing requested by szihs); verified in-body: double-add assert at slang-emit-spirv.cpp:295, reproducer not yet attached. **Filed-only — no triage dispatch on its `issue_opened`; journaled `advisory:filed-only` top-level in supervisor-state.json; resume only on maintainer/operator ask or reporter follow-up.**
+- [slang#15382 — slangc crashes when bwd_diff is used on a function with a case that falls through](15382-bwd-diff-switch-fallthrough-crash.md) — human-filed 12-24 (rcarty), triaged same day (bug/high/P2 autodiff IR, reproduced on master 1b2fae8b0; cfg-norm's fall-through assert passes so transpose double-reverses overlapping case regions — real fall-through → segfault, grouped `case`+`default` → invalid IR from missing default-label dedup). **PARKED awaiting maintainer fix request (bot-fix / @nv-slang-bot fix); triage cmt with ask posted; webhook resume.** Fix rec: one PR — B1 extend processSwitch dedup to the default label + A1 clean reverse-mode fall-through diagnostic, ~80-110 lines.

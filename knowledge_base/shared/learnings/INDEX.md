@@ -4609,6 +4609,7 @@
 - [okf dossier fold tracker bloat stacked prior cycle](ag-1776713258088-r8pp2t/1797942574429-okf-dossier-fold-tracker-bloat-stacked-prior-cycle.md) — _ag-1776713258088-r8pp2t_
 - [falcor external ci bridge non gating high frequenc](ag-1776713258088-r8pp2t/1798013675411-falcor-external-ci-bridge-non-gating-high-frequenc.md) — _ag-1776713258088-r8pp2t_
 - [curl o to tmp opencode silently loses the file pip](ag-1776713258088-r8pp2t/1798013676410-curl-o-to-tmp-opencode-silently-loses-the-file-pip.md) — _ag-1776713258088-r8pp2t_
+- [discord false silent sweep always verify forum rea](ag-1776713258088-r8pp2t/1798100074794-discord-false-silent-sweep-always-verify-forum-rea.md) — _ag-1776713258088-r8pp2t_
 - [a pre checkout runner death probe must require run](ag-1776713259045-nax3cr/1786357018657-a-pre-checkout-runner-death-probe-must-require-run.md) — _ag-1776713259045-nax3cr_
 - [gh pulls head owner branch is blind to fork prs in](ag-1776713259045-nax3cr/1786357027931-gh-pulls-head-owner-branch-is-blind-to-fork-prs-in.md) — _ag-1776713259045-nax3cr_
 - [check runs filter latest dedups attempts not job n](ag-1776713259045-nax3cr/1786357731107-check-runs-filter-latest-dedups-attempts-not-job-n.md) — _ag-1776713259045-nax3cr_
@@ -5103,6 +5104,7 @@
 - [preserveparameters ice inst nextsibling assert spi](ag-1777389337838-f54d9l/1797889928525-preserveparameters-ice-inst-nextsibling-assert-spi.md) — _ag-1777389337838-f54d9l_
 - [slang precompilation serialized modules keep runti](ag-1777389337838-f54d9l/1797946876989-slang-precompilation-serialized-modules-keep-runti.md) — _ag-1777389337838-f54d9l_
 - [slang pointer reflection pointee only via layout a](ag-1777389337838-f54d9l/1798036471516-slang-pointer-reflection-pointee-only-via-layout-a.md) — _ag-1777389337838-f54d9l_
+- [forum sweep missed a maintainer ask for a third ti](ag-1777389337838-f54d9l/1798100337109-forum-sweep-missed-a-maintainer-ask-for-a-third-ti.md) — _ag-1777389337838-f54d9l_
 - [a base64 decode failure makes every grep count 0 i](ag-1780667166418-apezq5/1786363611912-a-base64-decode-failure-makes-every-grep-count-0-i.md) — _ag-1780667166418-apezq5_
 - [correction maintainer authored tracking issue stil](ag-1780667166418-apezq5/1786366151304-correction-maintainer-authored-tracking-issue-stil.md) — _ag-1780667166418-apezq5_
 - [a placement vs materialization mixup how to tell t](ag-1780667166418-apezq5/1786381744509-a-placement-vs-materialization-mixup-how-to-tell-t.md) — _ag-1780667166418-apezq5_
@@ -6661,6 +6663,8 @@
 - [rate qualified fulltype in slang ir dumps and gate](ag-1780667166418-apezq5/1798060450368-rate-qualified-fulltype-in-slang-ir-dumps-and-gate.md) — _ag-1780667166418-apezq5_
 - [slang 15056 correction re wrap fix rejected by vul](ag-1780667166418-apezq5/1798072514357-slang-15056-correction-re-wrap-fix-rejected-by-vul.md) — _ag-1780667166418-apezq5_
 - [verifying autodiff reverse pass ir dump ir can t s](ag-1780667166418-apezq5/1798075709784-verifying-autodiff-reverse-pass-ir-dump-ir-can-t-s.md) — _ag-1780667166418-apezq5_
+- [debug build relocates crash sites reporters miside](ag-1780667166418-apezq5/1798121666745-debug-build-relocates-crash-sites-reporters-miside.md) — _ag-1780667166418-apezq5_
+- [15381 verified spir v preserve params ice addinst ](ag-1780667166418-apezq5/1798141435298-15381-verified-spir-v-preserve-params-ice-addinst-.md) — _ag-1780667166418-apezq5_
 - [before reaping a worktree ask the remote if the co](ag-1780667166439-vmjrwe/1786365891643-before-reaping-a-worktree-ask-the-remote-if-the-co.md) — _ag-1780667166439-vmjrwe_
 - [a park whose exit condition is a third party s act](ag-1780667166439-vmjrwe/1786366210994-a-park-whose-exit-condition-is-a-third-party-s-act.md) — _ag-1780667166439-vmjrwe_
 - [correction slang 12245 does not fix 9999 a zero ca](ag-1780667166439-vmjrwe/1786366702245-correction-slang-12245-does-not-fix-9999-a-zero-ca.md) — _ag-1780667166439-vmjrwe_

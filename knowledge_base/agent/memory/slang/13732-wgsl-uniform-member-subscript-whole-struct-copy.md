@@ -37,15 +37,8 @@ re-verified 11-22: pure rebase onto 56dd72555 over the source-reorg, content ide
   [6278114155](https://github.com/shader-slang/slang/issues/13732#issuecomment-6278114155)
   (follow-up, edited in place at each verify; newest, names caf4c9c96 after the 11-22 PATCH).
 
-**State (last verified 2026-12-17 15:00Z):** PR #13734 OPEN, head `caf4c9c964177d784e0d7b8dc3ee91466f07088c`
-(unchanged since the 11-19 force-push; re-verified clean 11-22 — pure rebase, all claims re-hold; comment
-6278114155 remains updated 11-22 15:39:41Z and names the head). `mergeable_state` dirty (turned behind →
-dirty by 12-17 — merge conflicts with master; a merge needs a reporter rebase). jkwak-work still the
-requested reviewer; no human maintainer review or comment; no issue/PR/review comments or PR timeline events
-since 12-10 15:00Z (PR updated_at 2026-12-15T21:32:33Z is a GitHub recompute, no events); issue #13732 OPEN,
-assigned jkwak-work.
-**Parked on maintainer review; watch-only until merge or another head move; weekly dashboard rows — next
-12-24 (12-10 and 12-17 rows sent; successor one-shot scheduled 2026-12-24T15:00Z, weekly-row fire).**
+**State (last verified 2026-12-24 15:44Z):** PR #13734 OPEN, head `26b9ca2482ca0edf9d2640e4dab1f13e1e4cebf8` (reporter force-pushed 12-20 16:46:17Z and 12-21 12:26:31Z). `mergeable_state` **behind**. Reporter PR comment [7911966851](https://github.com/shader-slang/slang/pull/13734#issuecomment-7911966851) (12-21 12:27:18Z) thanks for feedback — that feedback is coderabbitai's (auto), NOT a human maintainer and not addressed to the bot. jkwak-work still the only requested reviewer; no human maintainer review or comment. Issue #13732 OPEN, assigned jkwak-work. Comment 6278114155 PATCHed 2026-12-24T15:43:47Z to name `26b9ca248` — current, newest.
+**Parked on maintainer review; watch-only until merge or another head move; weekly dashboard rows — 12-24 row sent. Case-3 dispatch (12-24, slang-triager pinned sess-1792248984408-me86v2) COMPLETE — the earlier delivery caveat (send id 21 with no visible inbound row) resolved: report arrived as msg 68, 15:44Z. All claims re-hold at 26b9ca248; OpCopyLogical store bug still live on master 1b2fae8b0; new `COHERENT-NOT` pin no longer relies on spirv-val (closes the 10-29 caveat on the 15d5ec38b test); Metal pinned `)->` form a real delta vs master; ~2% test-server flake only, no PR-specific failure. Context shift: master landed #15154 (ConstantBuffer by-address to by-value callees) so the core repro is now zero-copy on master too — PR's remaining value = member-load splitting for non-borrowable loads, attributed-load preservation, OpCopyLogical store fix, Metal member-by-address emission, tests. See [[13732-history-rechases.md]]. Successor one-shot scheduled 2026-12-31T15:00Z (weekly-row fire; the re-send caveat there is resolved — do not re-send).**
 
 **Side finding, unfiled, operator call:** on master, struct `storeCoherent<16, MemoryScope::Device>`
 through a `Big*` splits into member `OpStore`s with only `Aligned` — the coherent flags are lost (a
@@ -53,8 +46,9 @@ scalar store keeps them). Pre-existing, unrelated to #13734. Probe: `scratch-137
 triager's workspace. Asked the operator twice (10-29 seq 65, 11-05 seq 511348), still no answer as of
 2026-12-17 15:00Z (full dashboard scan 511350–522228) — do not ask again, leave it to the operator.
 
-Dated re-chase readings and decision rows live in [[13732-history-rechases.md]] — new dated entries go
-there, never here.
+Dated readings live in two logs: [[13732-history-verify-2026-10.md]] (October verification era —
+filing/triage, the 28bf262e96/ae4db91cd7/cb4ad5253a verifies) and [[13732-history-rechases.md]]
+(watch era 11-01 onward) — new dated entries go in the latter, never here.
 
 ## Re-check 2026-11-22 15:00Z — case 3: head moved (triager dispatched)
 
