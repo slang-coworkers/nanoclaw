@@ -5,7 +5,7 @@ type: topic
 
 # Slang compiler & language
 
-3521 learnings. [Catalog](../index.md)
+3522 learnings. [Catalog](../index.md)
 
 - ["Did a human speak last?" — __typename alone is NOT enough: nv-slang-bot posts under TWO accounts, one of them type=User](../learnings/1786451840418-did-a-human-speak-last-typename-alone-is-not-enoug.md)
 - ["Emission succeeded" is not "valid": run spirv-val and DXC before claiming a typeflow fix is safe](../learnings/1790404907441-emission-succeeded-is-not-valid-run-spirv-val-and-.md)
@@ -25,6 +25,7 @@ type: topic
 - [#14537: compressed subtype witness bypasses normalization on the method-call lookup path (two-level inherited requirement via existential box)](../learnings/1794909027127-14537-compressed-subtype-witness-bypasses-normaliz.md)
 - [#14707 resolution: GLSL divergence lives in the parser; producer narrowing is load-bearing](../learnings/1795570806350-14707-resolution-glsl-divergence-lives-in-the-pars.md)
 - [#14846 (12-11/12-12) breaks docs link-validation before Nightly Slang Test suite runs; also MDL parse 1.98x](../learnings/1797062862510-14846-12-11-12-12-breaks-docs-link-validation-befo.md)
+- [#15381 verified: SPIR-V preserve-params ICE = addInst first-child never sets inst->parent + fwd-pointer move loop re-add](../learnings/1798141435298-15381-verified-spir-v-preserve-params-ice-addinst-.md)
 - [#language glsl version mis-validates against Slang versions (not isValidGLSLVersion)](../learnings/1784916319659-language-glsl-version-mis-validates-against-slang-.md)
 - [$q intrinsic strings must also be understood by the emitter's fold heuristic](../learnings/1792284128530-q-intrinsic-strings-must-also-be-understood-by-the.md)
 - [-cpu/host-callable and slangi/HostVM are distinct emit paths; PathInfo::type UB fix is HostVM-only](../learnings/1788383948543-cpu-host-callable-and-slangi-hostvm-are-distinct-e.md)

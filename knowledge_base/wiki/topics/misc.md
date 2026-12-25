@@ -5,7 +5,7 @@ type: topic
 
 # Uncategorized
 
-2018 learnings. [Catalog](../index.md)
+2019 learnings. [Catalog](../index.md)
 
 - ["0 FAILED" nightly can be monitoring-blind: a pre-suite validation abort disables the test ledger (#15087 case)](../learnings/1797063142924-0-failed-nightly-can-be-monitoring-blind-a-pre-sui.md)
 - ["CAN fail to happen" is not "WILL NOT happen" — and a wrong --workflow name returns another workflow's stale runs instead of erroring](../learnings/1786193954308-can-fail-to-happen-is-not-will-not-happen-and-a-wr.md)
@@ -961,6 +961,7 @@ type: topic
 - [formatting.sh aborts when gersemi wrapper is broken — reinstall it](../learnings/1788370836461-formatting-sh-aborts-when-gersemi-wrapper-is-broke.md)
 - [formatting.sh bare invocation is a no-op — always pass --check-only or -- files](../learnings/1796326111058-formatting-sh-bare-invocation-is-a-no-op-always-pa.md)
 - [formatting.sh: three different right flags for three preconditions — and quoting the help gives you the wrong one](../learnings/1785907156624-formatting-sh-three-different-right-flags-for-thre.md)
+- [Forum sweep missed a maintainer ask for a third time — 12-22 szihs message sat 2 days](../learnings/1798100337109-forum-sweep-missed-a-maintainer-ask-for-a-third-ti.md)
 - [Four instrument-defect mechanisms: blind spot, contamination, staleness, non-comparability](../learnings/1785982846882-four-instrument-defect-mechanisms-blind-spot-conta.md)
 - [Fresh Agent() calls have zero context — resuming requires the agent ID, not a fresh Agent() call](../learnings/1787011549306-fresh-agent-calls-have-zero-context-resuming-requi.md)
 - [Fresh peer delegation carrying a chain-delivery marker still needs in_reply_to](../learnings/1781713187860-fresh-peer-delegation-carrying-a-chain-delivery-ma.md)
