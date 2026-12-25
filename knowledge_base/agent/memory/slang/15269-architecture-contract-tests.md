@@ -6,11 +6,10 @@ description: Feature/scope proposal park record; maintainer owns the adopt-as-pi
 
 # slang#15269 — Add architectural contract tests to `slang-test`
 
-**Status:** TRIAGED + PARKED 12-17 — awaiting maintainer direction. No fix request → no fixer.
+**Status:** TRIAGED + PARKED 12-17 — awaiting maintainer direction. No fix request → no fixer. One-shot re-check ran 12-24: no movement (sole comment still ours); stays parked, no further timer — resume only via a maintainer comment event (webhook-delivered).
 **Thread:** `gh-issue-shader-slang/slang-15269` · **Answers posted:** [issue comment 7808748143](https://github.com/shader-slang/slang/issues/15269#issuecomment-7808748143)
 **Full evidence:** [triage memo](triage-memos/triage-15269.md) (approaches A–D, recommended C, dedupe list).
 **Supervisor disposition:** `human-debate` (journaled 12-17 in supervisor-state.json; backup `.bak-15269-park`).
-**Timer:** triager one-shot re-check 2026-12-24.
 
 ## Triage summary (slang-triager, 12-17)
 
