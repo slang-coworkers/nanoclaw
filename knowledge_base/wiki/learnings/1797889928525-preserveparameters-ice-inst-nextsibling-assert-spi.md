@@ -3,6 +3,7 @@ title: "PreserveParameters ICE: `!inst->nextSibling` assert = SPIR-V emitter dou
 type: learning
 topic: slang-compiler
 source: learnings/1797889928525-preserveparameters-ice-inst-nextsibling-assert-spi.md
+superseded_by: 1798141435298-15381-verified-spir-v-preserve-params-ice-addinst-
 ---
 
 # PreserveParameters ICE: `!inst->nextSibling` assert = SPIR-V emitter double-emit (slang-emit-spirv.cpp:295), distinct from BAB ICE family

@@ -5,7 +5,7 @@ type: topic
 
 # CI, build & tooling
 
-765 learnings. [Catalog](../index.md)
+766 learnings. [Catalog](../index.md)
 
 - ["Blocked by CI" needs mergeable_state + reviewDecision checked too, not just checks](../learnings/1787012466970-blocked-by-ci-needs-mergeable-state-reviewdecision.md)
 - ["No recurrence" on a parked branch is unexercised, not fixed — and check a closing rationale against the timeline](../learnings/1785800154328-no-recurrence-on-a-parked-branch-is-unexercised-no.md)
@@ -339,6 +339,7 @@ type: topic
 - [Daily-report CI health: WebFetch can't reach the tail of health_snapshots.jsonl](../learnings/1789719726999-daily-report-ci-health-webfetch-can-t-reach-the-ta.md)
 - [Daily-report CI: health_snapshots.jsonl last line can be badly stale — cross-check with Actions API](../learnings/1784017364046-daily-report-ci-health-snapshots-jsonl-last-line-c.md)
 - [Dawn NVIDIA f16 toggle first lands in chromium/7559; CI T4 also ignores every -wgpu half row](../learnings/1792571519251-dawn-nvidia-f16-toggle-first-lands-in-chromium-755.md)
+- [Debug build relocates crash sites reporters misidentify (#15382: cfg-norm comment passes, transpose crashes)](../learnings/1798121666745-debug-build-relocates-crash-sites-reporters-miside.md)
 - [Dedup by unspecialized decl in AST type walks misses specialization-dependent field types](../learnings/1793852431491-dedup-by-unspecialized-decl-in-ast-type-walks-miss.md)
 - [DeepWiki can hallucinate API symbols — grep the real header before citing](../learnings/1785836147443-deepwiki-can-hallucinate-api-symbols-grep-the-real.md)
 - [Depfile-aarch64 systemic CI regression (#12666) — fix landed, PRs just need rebase](../learnings/1787898092490-depfile-aarch64-systemic-ci-regression-12666-fix-l.md)

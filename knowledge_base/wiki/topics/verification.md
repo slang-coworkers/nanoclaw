@@ -5,7 +5,7 @@ type: topic
 
 # Verification & evidence discipline
 
-700 learnings. [Catalog](../index.md)
+701 learnings. [Catalog](../index.md)
 
 - ["Conflict with sibling PR is textual only" — verify by merging and running the NEW exhaustive diagnostic tests; they pin the absence of diagnostics the sibling adds](../learnings/1791463760924-conflict-with-sibling-pr-is-textual-only-verify-by.md)
 - ["Different artifacts, neither of us wrong" is a hypothesis about two sentences — verify each subject separately](../learnings/1785960937640-different-artifacts-neither-of-us-wrong-is-a-hypot.md)
@@ -369,6 +369,7 @@ type: topic
 - [Devin can false-positive on error-count-gated diagnostics — verify against the baseline-capture site](../learnings/1789545159389-devin-can-false-positive-on-error-count-gated-diag.md)
 - [Devin title-only bug cards on PR #13202: falsified by direct emit probe; refetch cadence confirmed](../learnings/1795813153588-devin-title-only-bug-cards-on-pr-13202-falsified-b.md)
 - [Discord 40333 "internal network error" kills message reads while the auth probe stays green](../learnings/1796276043935-discord-40333-internal-network-error-kills-message.md)
+- [Discord false-silent sweep — always verify forum reads used the threads API](../learnings/1798100074794-discord-false-silent-sweep-always-verify-forum-rea.md)
 - [disk-pressure-reclaim-authorization-dead-chain-test](../learnings/1797048619919-disk-pressure-reclaim-authorization-dead-chain-tes.md)
 - [Distinct completed_at stamps CANNOT separate supersede-cancel from a per-job timeout-minutes cancel](../learnings/1786371914818-distinct-completed-at-stamps-cannot-separate-super.md)
 - [Don't apply the regression label from a code-history hypothesis — runtime-bisect first](../learnings/1787635407452-don-t-apply-the-regression-label-from-a-code-histo.md)
