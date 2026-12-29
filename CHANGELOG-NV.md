@@ -6,15 +6,37 @@ For architectural context — spines, workflows, overlays, traits, bindings (the
 
 | Branch | Scope | Total merged |
 |---|---|---:|
-| `nv-main` | Host process, composer, base spines/workflows, CI | 1021 |
-| `nv-dashboard` | Pixel Office dashboard (standalone) | 350 |
-| `nv-slang` | slang project spine, skills, workflows | 270 |
-| `nv-slangpy` | slangpy project spine, skills, workflows | 164 |
-| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 139 |
+| `nv-main` | Host process, composer, base spines/workflows, CI | 1023 |
+| `nv-dashboard` | Pixel Office dashboard (standalone) | 352 |
+| `nv-slang` | slang project spine, skills, workflows | 272 |
+| `nv-slangpy` | slangpy project spine, skills, workflows | 166 |
+| `nv-nanoclaw` | nanoclaw self-hosted project spine, skills, workflows | 141 |
 
 Cap: ≤10 bullets per branch per day; on busy days, related PRs are grouped or remaining ones are summarized as a tail line. Entry shape: `**#NNN** title`. Today's section uses richer bullets with one-line context per PR. Dates in Asia/Kolkata (IST), newest first.
 
 <!-- BEGIN AUTO -->
+
+## 📅 2026-12-29
+
+### nv-main (2 PRs)
+- **#2956** `Sync nv-main with upstream/main`
+- **#2964** `Sync nv-main with upstream/main`
+
+### nv-dashboard (2 PRs)
+- **#2958** `Sync nv-dashboard with upstream/main`
+- **#2966** `Sync nv-dashboard with upstream/main`
+
+### nv-slang (2 PRs)
+- **#2959** `Sync nv-slang with upstream/main`
+- **#2967** `Sync nv-slang with upstream/main`
+
+### nv-slangpy (2 PRs)
+- **#2960** `Sync nv-slangpy with upstream/main`
+- **#2968** `Sync nv-slangpy with upstream/main`
+
+### nv-nanoclaw (2 PRs)
+- **#2961** `Sync nv-nanoclaw with upstream/main`
+- **#2969** `Sync nv-nanoclaw with upstream/main`
 
 ## 📅 2026-12-28
 
