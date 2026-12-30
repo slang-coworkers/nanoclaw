@@ -3685,7 +3685,9 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
     const isRunnerRow = (m: MessageInRow) => isCommand(m) || isControlRow(m);
     const batch = messages.some((m) => m.trigger === 1 && !isRunnerRow(m)) ? messages : messages.filter(isRunnerRow);
     const ids = batch.map((m) => m.id);
-    markProcessing(ids);
+    // Context rows are claimed below, once the pre-task scripts have left a
+    // row that wakes a turn.
+    markProcessing(batch.filter((m) => m.trigger === 1 || isCommand(m)).map((m) => m.id));
 
     // Each command replies in its own thread: a batch route would put the
     // reply, or the turn answering the rest of the batch, in another one.
@@ -3765,10 +3767,12 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
     }
     // MODULE-HOOK:scheduling-pre-task:end
 
-    if (keep.length === 0) {
-      log(`All ${normalMessages.length} non-command message(s) gated by script, skipping query`);
+    // Every waking row was skipped: context left beside them stays pending.
+    if (!keep.some((m) => m.trigger === 1)) {
+      log(`All ${skipped.length} waking message(s) gated by script, skipping query`);
       continue;
     }
+    markProcessing(keep.filter((m) => m.trigger !== 1).map((m) => m.id));
     // Routed from the messages the turn answers: a command or a task its
     // script skipped never sets the thread.
     const routing = extractRouting(keep);
@@ -4652,8 +4656,8 @@ export async function processQuery(
           return;
         }
 
-        const newIds = newMessages.map((m) => m.id);
-        markProcessing(newIds);
+        // Context rows are claimed at the push, as in the initial batch.
+        markProcessing(newMessages.filter((m) => m.trigger === 1).map((m) => m.id));
 
         // Run pre-task scripts on follow-ups too — without this, a task that
         // arrives during an active query (e.g. a */10 monitoring cron) bypasses
@@ -4671,11 +4675,13 @@ export async function processQuery(
         }
         // MODULE-HOOK:scheduling-pre-task-followup:end
 
-        if (keep.length === 0) return;
+        // Every waking row was skipped: context left beside them stays pending.
+        if (!keep.some((m) => m.trigger === 1)) return;
         // Re-check done — the outer query may have finished while the script
         // was awaited.
         if (done) return;
 
+        markProcessing(keep.filter((m) => m.trigger !== 1).map((m) => m.id));
         const keptIds = keep.map((m) => m.id);
         const prompt = formatMessages(keep);
         // The SDK fires UserPromptSubmit (and the intent-router hook) only on
