@@ -26,8 +26,15 @@ function insertRow(id: string, kind: 'chat' | 'task', trigger: 0 | 1, content: R
     .run(id, seq, kind, trigger, JSON.stringify(content));
 }
 const insertChat = (id: string, trigger: 0 | 1) => insertRow(id, 'chat', trigger, { sender: 'A', text: `ask:${id}` });
-const insertTask = (id: string, wakeAgent: boolean) =>
-  insertRow(id, 'task', 1, { prompt: `ask:${id}`, script: `echo '{"wakeAgent": ${wakeAgent}}'` });
+// Fork: a task that wants a fresh session stays pending mid-query until the
+// active turn ends (per-series session isolation), so a follow-up task must
+// opt out to reach the follow-up script gate.
+const insertTask = (id: string, wakeAgent: boolean, newSession?: false) =>
+  insertRow(id, 'task', 1, {
+    prompt: `ask:${id}`,
+    script: `echo '{"wakeAgent": ${wakeAgent}}'`,
+    ...(newSession === false ? { new_session: false } : {}),
+  });
 
 function ackStatus(id: string): string | undefined {
   const row = getOutboundDb().prepare('SELECT status FROM processing_ack WHERE message_id = ?').get(id) as
@@ -98,7 +105,7 @@ describe('context beside a task its script skipped', () => {
     await withLoop(provider, async () => {
       await waitFor(() => provider.prompts.length === 1);
       insertChat('ctx', 0);
-      insertTask('task', false);
+      insertTask('task', false, false);
       await waitFor(() => ackStatus('task') !== undefined && ackStatus('task') !== 'processing');
       await sleep(1200);
       expect(provider.prompts).toEqual([['first']]);
