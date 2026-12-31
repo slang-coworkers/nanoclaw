@@ -57,6 +57,7 @@ import { parseAllowedMcpTools } from './providers/claude.js';
 // registration on import. Provider skills append imports to
 // provider-contracts/index.ts alongside the providers barrel line.
 import './provider-contracts/index.js';
+import { createPluginHooks } from './plugin-hooks/index.js';
 import { registerProviderMemorySessionHook } from './provider-contracts/realize.js';
 import { getProviderRuntimeContract, requireProviderName } from './providers/provider-registry.js';
 import { assignConfiguredServer, resolvePluginServer } from './plugin-mcp.js';
@@ -308,6 +309,7 @@ async function main(): Promise<void> {
   // through the contract helper so the memory capability is resolved too.
   const needsMemoryInPrompt = !registerProviderMemorySessionHook(providerName, provider, MEMORY_SESSION_HOOK);
   if (needsMemoryInPrompt) log(`Memory delivered via system prompt (${providerName}: no usable session-start hook — Claude Code clips hook output above ~10 KB)`);
+  const pluginHooks = createPluginHooks(provider, providerName, CWD);
 
   // Re-read on every rebuild rather than caching a boot-time copy: the agent
   // edits its own memory during the session, and this string outlives the
@@ -325,6 +327,7 @@ async function main(): Promise<void> {
       cwd: CWD,
       memoryBudgetChars: needsMemoryInPrompt ? SYSTEM_PROMPT_MEMORY_BUDGET_CHARS : undefined,
       systemContext: { instructions: rebuild(), rebuild },
+      pluginHooks,
     });
   } finally {
     await mailbox.stop();
