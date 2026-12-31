@@ -29,7 +29,8 @@ type RunNcl = (command: string, args: Record<string, unknown>) => Promise<unknow
 export type TemplateAgentRow = Pick<AgentGroup, 'id' | 'name' | 'folder' | 'agent_provider' | 'created_at'>;
 
 export type TemplateAgentInstallResult =
-  | { status: 'installed'; group: TemplateAgentRow }
+  /** `notices` is what the plugin reader skipped, `hooks` the scripts the plugin runs by itself. */
+  | { status: 'installed'; group: TemplateAgentRow; notices: string[]; hooks: string[] }
   | { status: 'updated'; group: TemplateAgentRow }
   | { status: 'cancelled' };
 
@@ -107,7 +108,8 @@ export async function installTemplateAgent(options: TemplateAgentInstallOptions)
     if (options.provider) {
       await options.runNcl('groups-config-update', { id: group.id, provider: options.provider });
     }
-    return { status: 'installed', group };
+    const { templateReport, templateHooks } = created as Record<string, unknown>;
+    return { status: 'installed', group, notices: lines(templateReport), hooks: lines(templateHooks) };
   }
 
   const first = await options.runNcl('groups-create', {
@@ -154,6 +156,13 @@ function parseTemplateChange(value: unknown): TemplateChange {
   }
   const { surface, name, action, customized } = value;
   return { surface, name, action, ...(customized === true ? { customized: true } : {}) };
+}
+
+/** An optional list of text lines in an ncl answer, safe to print: a plugin chose parts of them. */
+function lines(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((line) => typeof line === 'string').map((line) => line.replace(/\p{C}/gu, ' '))
+    : [];
 }
 
 function parseAgentGroup(value: unknown): TemplateAgentRow {
