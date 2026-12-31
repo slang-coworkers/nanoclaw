@@ -294,7 +294,8 @@ async function createFromTemplate(
   await wireNewAgent(sourceGroup.id, localName, stamped.group, session, stamped.group.routing !== 'internal');
 
   if (!options?.suppressCreatedNotify) {
-    const notices = stamped.report.length > 0 ? `\n${stamped.report.join('\n')}` : '';
+    const hooks = stamped.hooks.map((hook) => `Its plugin has a hook on ${hook}`);
+    const notices = [...hooks, ...stamped.report].map((line) => `\n${line}`).join('');
     await notify(
       `Agent "${localName}" created from template "${template}". You can now message it with <message to="${localName}">...</message>.${notices}`,
     );
