@@ -524,12 +524,16 @@ registerResource({
           // a handler sees it, so reading 'coworker-type' here would make the
           // flag silently do nothing.
           const coworkerType = args.coworker_type === undefined ? undefined : String(args.coworker_type).trim() || null;
-          const { group, report } = await createAgentFromTemplate(ref, {
+          const { group, report, hooks } = await createAgentFromTemplate(ref, {
             name: args.name ? String(args.name) : undefined,
             timezone,
             ...(coworkerType === undefined ? {} : { coworkerType }),
           });
-          return report.length > 0 ? { ...group, templateReport: report } : group;
+          return {
+            ...group,
+            ...(report.length > 0 && { templateReport: report }),
+            ...(hooks.length > 0 && { templateHooks: hooks }),
+          };
         }
         const folder = args.folder as string;
         if (!folder) throw new Error('--folder is required');
