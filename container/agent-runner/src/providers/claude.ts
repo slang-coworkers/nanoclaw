@@ -11,6 +11,7 @@ import type { MemorySessionHookRegistration } from '../memory/session-hook.js';
 import { resolveEnvInherit } from './codex-app-server.js';
 import { TIMEZONE, formatLocalStamp } from '../timezone.js';
 import { shimCwd } from './cwd-shim.js';
+import type { PluginHooks } from '../plugin-hooks/index.js';
 import type { ResolvedRuntimeConfiguration } from '../provider-contracts/registry.js';
 // The execution-policy, inference, MCP, and memory derivations live in
 // claude-config.ts. The runtime contract (provider-contracts/claude.ts)
@@ -47,6 +48,7 @@ import {
   saveRefusalRecovery,
   type PendingRefusalRecovery,
 } from './claude-refusal.js';
+import { claudeToolHooks } from './claude-plugin-hooks.js';
 import { registerProvider } from './provider-registry.js';
 import type {
   AgentProvider,
@@ -796,6 +798,7 @@ export class ClaudeProvider implements AgentProvider {
   // Kept as a field: upstream's inference resolver has no fallbackModel.
   private fallbackModel?: string;
   private memorySessionHook?: MemorySessionHookRegistration;
+  private pluginHooks?: PluginHooks;
   /** Set when a turn ended on a safeguard refusal; consumed by the next query (#4625). */
   private pendingRefusal?: PendingRefusalRecovery;
 
@@ -912,6 +915,10 @@ export class ClaudeProvider implements AgentProvider {
     return false;
   }
 
+  registerPluginHooks(hooks: PluginHooks): void {
+    this.pluginHooks = hooks;
+  }
+
   isSessionInvalid(err: unknown): boolean {
     const msg = err instanceof Error ? err.message : String(err);
     return STALE_SESSION_RE.test(msg);
@@ -929,6 +936,13 @@ export class ClaudeProvider implements AgentProvider {
   readRestoredUsage(continuation: string): Record<string, UsageAccountingModel> | null {
     const mu = readRestoredModelUsage(continuation);
     return mu ? pickModelUsage(mu as Record<string, UsageAccountingModel>) : null;
+  }
+
+  /** After a safeguard refusal with nothing to rewind to, query() starts fresh. */
+  startsNewSession(continuation: string): boolean {
+    const pending = this.pendingRefusal ?? loadRefusalRecovery(claudeConfigDirectory(), continuation);
+    if (pending?.sessionId !== continuation) return false;
+    return planRefusalResume(pending, findClaudeTranscript(continuation)).kind === 'fresh';
   }
 
   query(input: QueryInput): AgentQuery {
@@ -992,6 +1006,7 @@ export class ClaudeProvider implements AgentProvider {
       }
     }
 
+    const pluginHooks = claudeToolHooks(this.pluginHooks);
     const sdkResult = sdkQuery({
       prompt: stream,
       options: {
@@ -1061,9 +1076,9 @@ export class ClaudeProvider implements AgentProvider {
         // and also skips the constructor's removal of disallowed external servers.
         mcpServers: this.mcpServers,
         hooks: {
-          PreToolUse: [{ hooks: [createPreToolUseHook(this.mcpPolicy)] }],
-          PostToolUse: [{ hooks: [postToolUseHook] }],
-          PostToolUseFailure: [{ hooks: [postToolUseHook] }],
+          PreToolUse: [{ hooks: [createPreToolUseHook(this.mcpPolicy)] }, ...pluginHooks.PreToolUse],
+          PostToolUse: [{ hooks: [postToolUseHook] }, ...pluginHooks.PostToolUse],
+          PostToolUseFailure: [{ hooks: [postToolUseHook] }, ...pluginHooks.PostToolUseFailure],
           PreCompact: [{ hooks: [createPreCompactHook(this.assistantName)] }],
           // Only when the consumer meters spend: the transcript read is pure accounting.
           ...(input.usageTracking
