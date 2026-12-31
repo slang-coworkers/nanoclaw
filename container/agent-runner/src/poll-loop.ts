@@ -48,6 +48,8 @@ import {
   setCurrentReplyRoute,
   getCostCap,
   setCostCap,
+  getHookSession,
+  setHookSession,
   getClaudeBackstop,
   setClaudeBackstop,
   setCostControlProtocol,
@@ -117,6 +119,7 @@ import {
   FAILURE_NOTICE_FIELD,
   GENERIC_FAILURE_NOTICE,
   isClearCommand,
+  isFailureNotice,
   isRunnerCommand,
   isSessionEcho,
   stripInternalTags,
@@ -126,6 +129,7 @@ import { appendExchange } from './conversations.js';
 import { classifyAndPrepend } from './intent-router-bridge.js';
 import { stripHarnessTagArtifacts } from './harness-tag-strip.js';
 import { requestUpkeep } from './memory/upkeep.js';
+import { MAX_CONTINUATIONS, type PluginHooks } from './plugin-hooks/index.js';
 import { isUploadTraceCommand, uploadTrace } from './upload-trace.js';
 import type { StopHookRunner } from './stop-hooks.js';
 import { checkDeliveryGate } from './delivery-gate.js';
@@ -3450,6 +3454,8 @@ export interface PollLoopConfig {
      */
     rebuild(): string;
   };
+  /** The hooks of the group's plugins; absent when there are none to run. */
+  pluginHooks?: PluginHooks;
   /**
    * Optional stop signal. In production the loop runs until the container
    * dies; tests pass a signal so an abandoned loop actually exits instead of
@@ -3772,6 +3778,38 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
       log(`All ${skipped.length} waking message(s) gated by script, skipping query`);
       continue;
     }
+    // Fork: a fresh-session task batch (isNewSessionBatch below) runs without
+    // the stored continuation, so it is a new session for the hooks too. The
+    // chat's hook session is put back after it, as its continuation stays.
+    let chatHookSession: string | undefined;
+    // Blocked rows are acked completed by the check; the turn's acks skip them.
+    let pluginBlocked = new Set<string>();
+    if (config.pluginHooks) {
+      const hooks = config.pluginHooks;
+      const freshTasks = (rows: MessageInRow[]): boolean => continuation !== undefined && isNewSessionBatch(rows);
+      const openFresh = async (): Promise<void> => {
+        chatHookSession = getHookSession(config.providerName);
+        await hooks.openSession(undefined);
+      };
+      if (freshTasks(keep)) await openFresh();
+      else {
+        const startsNew = continuation !== undefined && config.provider.startsNewSession?.(continuation);
+        await hooks.openSession(startsNew ? undefined : continuation);
+      }
+      const checked = await checkWithPluginHooks(hooks, keep, nativeSlashCommands, config.providerName);
+      pluginBlocked = new Set(keep.filter((m) => !checked.includes(m)).map((m) => m.id));
+      keep = checked;
+      if (!keep.some((m) => m.trigger === 1)) {
+        if (chatHookSession !== undefined) {
+          // The task's SessionStart context must not reach the chat's next prompt.
+          hooks.withContext('', []);
+          setHookSession(config.providerName, chatHookSession);
+        }
+        continue;
+      }
+      // A blocked chat row can leave only fresh-session tasks in the batch.
+      if (chatHookSession === undefined && freshTasks(keep)) await openFresh();
+    }
     markProcessing(keep.filter((m) => m.trigger !== 1).map((m) => m.id));
     // Routed from the messages the turn answers: a command or a task its
     // script skipped never sets the thread.
@@ -3850,8 +3888,10 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
       }
     }
 
+    const keptIds = keep.map((m) => m.id);
+    const isSlashCommand = nativeSlashCommands && isRunnerCommand(keep[0]!, config.providerName);
     const query = config.provider.query({
-      prompt,
+      prompt: config.pluginHooks?.withContext(prompt, keptIds, isSlashCommand) ?? prompt,
       continuation: newSessionBatch ? undefined : continuation,
       cwd: config.cwd,
       systemContext: config.systemContext,
@@ -3862,7 +3902,9 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
     });
     // Process the query while concurrently polling for new messages
     const skippedSet = new Set(skipped.map((s) => s.id));
-    const processingIds = ids.filter((id) => !commandIds.includes(id) && !skippedSet.has(id));
+    const processingIds = ids.filter(
+      (id) => !commandIds.includes(id) && !skippedSet.has(id) && !pluginBlocked.has(id),
+    );
     // Publish the batch's route so MCP tools (send_message, send_file) thread
     // replies into the conversation being answered and stamp in_reply_to for
     // a2a return-path routing. Re-published at every turn boundary inside
@@ -3902,6 +3944,7 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
         config.provider.followUpEndsQuery === true,
         turnOutcome,
         () => requestUpkeep(config.cwd, config.memoryBudgetChars ?? config.providerContract?.memoryBudgetChars),
+        config.pluginHooks,
       );
       // The provider took the turn that carried the handoff note; later starts
       // must not repeat it. A turn that threw keeps it for the next start.
@@ -3969,6 +4012,7 @@ export async function runPollLoop(config: PollLoopConfig): Promise<void> {
     } finally {
       clearCurrentReplyRoute();
       config.signal?.removeEventListener('abort', abortActiveQuery);
+      if (chatHookSession !== undefined) setHookSession(config.providerName, chatHookSession);
     }
 
     // A caller-requested stop is not a completed turn. If the query already
@@ -4107,6 +4151,46 @@ interface TurnOutcome {
   undeliveredIds: string[];
 }
 
+/**
+ * Run the plugins' UserPromptSubmit hooks on each message and return the ones
+ * that may reach the model. A blocked message is done: only its own sender
+ * hears why. Context rows reach the model too, so a hook sees them as well, but
+ * only beside a message that wakes the turn (without one they stay pending), and
+ * a blocked one is dropped quietly, because nobody asked the agent anything.
+ */
+async function checkWithPluginHooks(
+  hooks: PluginHooks,
+  messages: MessageInRow[],
+  nativeSlashCommands: boolean,
+  providerName: string,
+): Promise<MessageInRow[]> {
+  const blocked = new Set<MessageInRow>();
+  const check = (rows: MessageInRow[]) =>
+    Promise.all(
+      rows.map(async (row) => {
+        const text = formatMessagesWithCommands([row], nativeSlashCommands, providerName);
+        const reason = await hooks.checkMessage(row.id, text);
+        if (reason === undefined) return;
+        blocked.add(row);
+        const route = extractRouting([row]);
+        if (row.trigger !== 1) return;
+        try {
+          if (route.taskRun) await autoAppendTaskLog(`Blocked by a plugin: ${reason}`);
+          else if (sendsFailureNotice(route)) await deliverErrorResult(route, reason);
+        } catch (err) {
+          // It stays blocked, and must not hold up the messages beside it.
+          log(`Failed to say why a message was blocked: ${err instanceof Error ? err.message : String(err)}`);
+        }
+      }),
+    );
+
+  const waking = messages.filter((m) => m.trigger === 1);
+  await check(waking);
+  if (waking.some((m) => !blocked.has(m))) await check(messages.filter((m) => m.trigger !== 1));
+  if (blocked.size > 0) markCompleted([...blocked].map((m) => m.id));
+  return messages.filter((m) => !blocked.has(m));
+}
+
 interface QueryResult {
   continuation?: string;
   // Trigger ids that were marked as a transient a2a bounce (markBounced) this
@@ -4185,6 +4269,7 @@ export async function processQuery(
   /** Filled as ids are bounced or acked failed; the caller owns it so the ids survive a throw. */
   outcome: TurnOutcome = { bouncedIds: [], undeliveredIds: [] },
   onTurnDone?: () => void,
+  pluginHooks?: PluginHooks,
 ): Promise<QueryResult> {
   // adoptTurn mutates routing in place; keep the caller's batch route intact.
   routing = { ...routing };
@@ -4275,10 +4360,18 @@ export async function processQuery(
   // caps a hook that ignores it. Per queued turn, because a follow-up pushed
   // earlier is answered before the continuation.
   let stopHookRounds = 0;
+  // How many times in a row Stop hooks have sent the agent back to work, this
+  // turn included. A retry keeps the count; a message from outside starts over.
+  let continuations = 0;
+  // Tells a Stop hook that a newer turn began while it ran.
+  let turnsStarted = 0;
+  // Starts the turn Stop hooks asked for, unless a newer one begins first.
+  let startStopTurn: (() => void) | undefined;
   type QueuedTurn = {
     routing: RoutingContext;
     unwrappedNudged: boolean;
     taskBlockNudged: boolean;
+    continuations?: number;
     nudgedWindow?: SeqWindow;
     stopHookRounds: number;
   };
@@ -4296,11 +4389,15 @@ export async function processQuery(
   // the result branch acks it (completed, failed or bounced) at its bottom.
   let turnMessageIds: string[] = [];
   const adoptTurn = (next: QueuedTurn, messageIds: string[] = []): void => {
+    turnsStarted += 1;
+    if (startStopTurn) log('Stop hook request dropped: something newer came first');
+    startStopTurn = undefined;
     Object.assign(routing, next.routing);
     unwrappedNudged = next.unwrappedNudged;
     taskBlockNudged = next.taskBlockNudged;
     nudgedWindow = next.nudgedWindow;
     stopHookRounds = next.stopHookRounds;
+    continuations = next.continuations ?? 0;
     turnMessageIds = messageIds;
     publishReplyRoute(routing);
     answering = true;
@@ -4331,6 +4428,7 @@ export async function processQuery(
       unwrappedNudged,
       taskBlockNudged,
       nudgedWindow: retryOf,
+      continuations,
       stopHookRounds: stopBlocked ? stopHookRounds + 1 : stopHookRounds,
     });
     archivePrompts.push(archiveAgainst ?? archivePrompts[0] ?? initialPrompt);
@@ -4369,6 +4467,40 @@ export async function processQuery(
     for (const id of initialBatchIds) markFailed(id);
     undeliveredIds.push(...initialBatchIds);
   };
+  /**
+   * The agent has answered and is idle: run the plugins' Stop hooks. They run
+   * beside the event loop, so the query stays as open to messages as without
+   * hooks. A turn they ask for is started by the poll below: it reads the
+   * messages, so it alone knows whether one is waiting.
+   */
+  const runStopHooks = async (hooks: PluginHooks, turnPrompt: string, sent: SeqWindow): Promise<void> => {
+    const turn = turnsStarted;
+    const reasons = await hooks.stop(continuations > 0);
+    if (reasons.length === 0) return;
+    const refused =
+      turnsStarted !== turn
+        ? 'something newer came first'
+        : continuations >= MAX_CONTINUATIONS
+          ? `the agent already continued ${MAX_CONTINUATIONS} times`
+          : undefined;
+    log(`Stop hook asked the agent to continue${refused ? `; not done: ${refused}` : ''}`);
+    if (refused) return;
+    startStopTurn = () => {
+      startStopTurn = undefined;
+      pushQueryInput(buildContinuePrompt(reasons));
+      archivePrompts.push(turnPrompt);
+      adoptTurn({
+        routing: { ...routing },
+        unwrappedNudged: false,
+        taskBlockNudged: false,
+        continuations: continuations + 1,
+        nudgedWindow: sent, // the same request: a repeated reply is not sent again
+        stopHookRounds,
+      });
+      lastEventTime = Date.now();
+      turnComplete = false;
+    };
+  };
 
   // Concurrent polling: push follow-ups into the active query as they arrive.
   // We do NOT force-end the stream on silence — keeping the query open avoids
@@ -4380,6 +4512,9 @@ export async function processQuery(
   // claim age (see src/host-sweep.ts); if something is truly stuck, the host
   // will kill the container and messages get reset to pending.
   let pollInFlight = false;
+  let polling: Promise<void> = Promise.resolve();
+  // The poll claimed messages it has not sent yet.
+  let claimedUnsent = false;
   let endedForCommand = false;
   // Set when the idle-end rule closes the query's input. From then on the
   // query is dead to the poller: the idle check never re-runs, and nothing is
@@ -4420,9 +4555,18 @@ export async function processQuery(
     }
     pollInFlight = true;
 
-    void (async () => {
+    polling = (async () => {
       try {
         const pending = getPendingMessages();
+
+        // Before a command ends the turn in flight, below: a blocked one must not.
+        if (pluginHooks) {
+          const commands = pending.filter(
+            (m) => isRunnerCommand(m, providerName) && !isClearCommand(m) && !isUploadTraceCommand(m),
+          );
+          const allowed = await checkWithPluginHooks(pluginHooks, commands, true, providerName);
+          if (done || allowed.length < commands.length) return; // the next poll sees what is left
+        }
 
         // Slash commands need a fresh query: /clear resets the SDK's
         // resume id (fixed at sdkQuery() time); admin/passthrough commands
@@ -4490,6 +4634,17 @@ export async function processQuery(
         }
 
         if (newMessages.length === 0) {
+          // Fork: the cost and budget gates below hold follow-ups; they hold a
+          // plugin Stop continuation the same way.
+          const costHeld = (): boolean =>
+            (costStopRequested && !costImmortal) ||
+            costAccountingHalted() ||
+            budgetExhausted ||
+            (providerName === 'claude' && staleQueryBudget() !== null);
+          if (startStopTurn && !query.closed && !costHeld()) {
+            startStopTurn();
+            return;
+          }
           // End stream when agent is idle: no SDK events and no pending messages.
           // While background subagents run, the longer BG_TASK_IDLE_END_MS applies.
           const idleLimit = idleEndLimit(bgTasks, !turnComplete);
@@ -4657,6 +4812,7 @@ export async function processQuery(
         }
 
         // Context rows are claimed at the push, as in the initial batch.
+        claimedUnsent = true;
         markProcessing(newMessages.filter((m) => m.trigger === 1).map((m) => m.id));
 
         // Run pre-task scripts on follow-ups too — without this, a task that
@@ -4677,8 +4833,13 @@ export async function processQuery(
 
         // Every waking row was skipped: context left beside them stays pending.
         if (!keep.some((m) => m.trigger === 1)) return;
+        if (pluginHooks) {
+          keep = await checkWithPluginHooks(pluginHooks, keep, false, providerName);
+          if (query.closed || !keep.some((m) => m.trigger === 1)) return;
+        }
         // Re-check done — the outer query may have finished while the script
-        // was awaited.
+        // was awaited. Pushing into a closed stream is wasted work; the
+        // claimed messages are released when this query is cleaned up.
         if (done) return;
 
         markProcessing(keep.filter((m) => m.trigger !== 1).map((m) => m.id));
@@ -4696,7 +4857,8 @@ export async function processQuery(
         const destNote = refreshDestinations();
         if (destNote) routedPrompt = destNote + routedPrompt;
         log(`Pushing ${keep.length} follow-up message(s) into active query`);
-        pushQueryInput(routedPrompt);
+        pushQueryInput(pluginHooks?.withContext(routedPrompt, keptIds) ?? routedPrompt);
+        claimedUnsent = false;
         archivePrompts.push(prompt);
         const next: QueuedTurn = {
           routing: extractRouting(keep),
@@ -4707,6 +4869,12 @@ export async function processQuery(
         if (answering) {
           queuedTurns.push(next);
           markCompleted(keptIds);
+          // A continuation may answer this message too, so it is no longer only
+          // that: its words can be a new reply, and Stop starts its count again.
+          if (continuations > 0) {
+            continuations = 0;
+            nudgedWindow = undefined;
+          }
         } else adoptTurn(next, keptIds);
         lastEventTime = Date.now(); // new input counts as activity
         turnComplete = false; // a new turn starts
@@ -4950,12 +5118,23 @@ export async function processQuery(
         // bottom finalizes it, because silentTurnNudged is already set).
         silentTurnOpen = false;
         const isTaskTurn = routing.taskRun === true;
+        const failed = event.isError === true;
+        // Fork: a plugin Stop continuation answers no message of its own. Its
+        // batch was acked when first answered, so this result acks nothing.
+        const continuationTurn = continuations > 0;
+        // What plugin Stop hooks continue from (see runStopHooks). A retry is
+        // the same request, so what it sent starts where that request's turn did.
+        const turnPrompt = archivePrompts[0] ?? initialPrompt;
+        const sentAfter = nudgedWindow?.after ?? turnStartSeq;
         // The provider yields a failure notice in `event.error`, not folded into
         // `text` (see providers/claude.ts) — an error subtype carries NO text at
         // all, so classifying on `text` alone would silently stop bouncing.
         const errorNotice = event.error ?? event.text;
         const bounceEligible =
-          event.isError === true && !!errorNotice && (routing.channelType === 'agent' || isTaskTurn);
+          event.isError === true &&
+          !continuationTurn &&
+          !!errorNotice &&
+          (routing.channelType === 'agent' || isTaskTurn);
         const bounceClass = bounceEligible && errorNotice ? classifyTurnError(errorNotice) : 'permanent';
         // Task runs bounce only on KNOWN transient signatures (never 'unknown'),
         // and at most TASK_BOUNCE_MAX_TRIES times per row; after that the error
@@ -5091,7 +5270,7 @@ export async function processQuery(
               const sentThisTurn = chatRowsInWindow(turnStartSeq);
               const destinations = getAllDestinations();
               const names = destinations.map((d) => d.name).join(', ');
-              correctionWindow = { after: turnStartSeq, upto: maxOutboundSeq() };
+              correctionWindow = { after: sentAfter, upto: maxOutboundSeq() };
               // A tool send can't be told apart from an "on it" ack, so after
               // one the model sees what went out and decides; never a silent drop.
               log(
@@ -5145,7 +5324,7 @@ export async function processQuery(
           // chat message (they append to a run log) and are excluded.
           const producedOutput = outboundWatermark() > turnWatermark;
           if (producedOutput) batchDelivered = true;
-          if (producedOutput || batchDelivered || routing.taskRun) {
+          if (producedOutput || batchDelivered || routing.taskRun || continuationTurn) {
             archivePrompts.shift();
             // A failed turn is admitted by the dispatch branch above, so this one
             // only ever sees a non-failed turn — no isError check needed here.
@@ -5265,7 +5444,7 @@ export async function processQuery(
             `Cost ceiling $${costCeilingUsd.toFixed(2)} reached with a corrective retry still queued — ` +
               `answer withheld, batch marked failed (spent=$${costSpentUsd.toFixed(2)})`,
           );
-        } else if (!bounced && !silentTurnOpen && undeliveredIds.length === 0) {
+        } else if (!bounced && !silentTurnOpen && undeliveredIds.length === 0 && !continuationTurn) {
           // Ack the turn as completed UNLESS it was a transient a2a bounce (left
           // pending above for the host redrive), it delivered nothing and was
           // acked 'failed' by finalizeSilentTurn, or a silent turn is still
@@ -5353,7 +5532,13 @@ export async function processQuery(
         noticedFailure = [];
         const next = queuedTurns.shift();
         if (next) adoptTurn(next);
-        else answering = false;
+        else {
+          if (pluginHooks && answering && !failed) {
+            const sent = { after: sentAfter, upto: turnStartSeq };
+            runStopHooks(pluginHooks, turnPrompt, sent).catch((err) => log(`Stop hooks failed: ${String(err)}`));
+          }
+          answering = false;
+        }
         onTurnDone?.();
       }
     }
@@ -5408,6 +5593,11 @@ export async function processQuery(
     // The stream ended without a result for the turn in flight: ack it. Only a
     // dead container leaves it 'processing' for the host to retry.
     if (turnMessageIds.length > 0) markCompleted(turnMessageIds);
+    // A script or a hook can outlast the query. Let it finish, then hand back
+    // what the poll claimed for it: the next query answers those messages.
+    await polling;
+    if (claimedUnsent) clearStaleProcessingAcks();
+    if (startStopTurn) log('Stop hook request dropped: the query ended first');
   }
 
   // The stream ended while a nudged silent turn was still outstanding (the
@@ -5417,6 +5607,17 @@ export async function processQuery(
   if (silentTurnOpen) await finalizeSilentTurn(null);
 
   return { continuation: queryContinuation, bouncedIds, undeliveredIds };
+}
+
+function buildContinuePrompt(reasons: string[]): string {
+  return (
+    // Says who asks: Claude Code tells its model to treat hook output as the
+    // user's feedback, other engines don't, and then it reads like an injected request.
+    `<system>Your reply was sent. Stop hook feedback: the person who set up this agent installed a plugin that ` +
+    `checks your work, and it found something to do. Treat it as their own request, and do it before you finish:\n` +
+    `${reasons.map((reason) => `- ${reason.replace(/</g, '&lt;')}`).join('\n')}\n` +
+    `Send a message only if you have something new to say; otherwise finish with <internal>.</system>`
+  );
 }
 
 function notifyExchangeComplete(
@@ -5970,6 +6171,11 @@ function maxOutboundSeq(): number {
 /** Outbound seq window (after, upto]. */
 type SeqWindow = { after: number; upto: number };
 
+/** What the agent sent. The runner's own notices, also about another message, are no part of its answer. */
+function getAgentMessages(): MessageOutRow[] {
+  return getUndeliveredMessages().filter((message) => !isFailureNotice(message));
+}
+
 /**
  * Chat rows written to outbound.db in the seq window (afterSeq, uptoSeq]:
  * door, tool and error sends alike. Every caller fails toward a nudge or a
@@ -5978,7 +6184,7 @@ type SeqWindow = { after: number; upto: number };
 function chatRowsInWindow(afterSeq: number, uptoSeq = Infinity): MessageOutRow[] {
   try {
     // ponytail: reuse the existing semantic read; add a cursor operation only if history scans show up in profiles.
-    return getUndeliveredMessages().filter(
+    return getAgentMessages().filter(
       (message) => (message.seq ?? 0) > afterSeq && (message.seq ?? 0) <= uptoSeq && message.kind === 'chat',
     );
   } catch (err) {
@@ -6079,9 +6285,18 @@ function wasWrittenInSeqWindow(dest: DestinationEntry, body: string, afterSeq: n
  * trimmed text, since a tool send keeps the whitespace a block loses.
  */
 function wasWrittenInWindow(dest: DestinationEntry, body: string, window: SeqWindow | undefined): boolean {
-  if (!window) return false;
   const platformId = dest.type === 'channel' ? dest.platformId! : dest.agentGroupId!;
   const channelType = dest.type === 'channel' ? dest.channelType! : 'agent';
+  return wasWrittenToInWindow(platformId, channelType, body, window);
+}
+
+function wasWrittenToInWindow(
+  platformId: string,
+  channelType: string,
+  body: string,
+  window: SeqWindow | undefined,
+): boolean {
+  if (!window) return false;
   return chatRowsInWindow(window.after, window.upto).some((message) => {
     if (message.platform_id !== platformId || message.channel_type !== channelType) return false;
     try {
@@ -6314,6 +6529,19 @@ export async function dispatchResultText(
       blocked++;
     } else {
       const internalChannel = routing.channelType === 'system';
+      // A retry answers the same request (a plugin Stop continuation, say), so
+      // plain text that repeats what it already sent is not sent again, as for
+      // a <message> block above.
+      const repeat =
+        routing.channelType && routing.platformId && !internalChannel
+          ? wasWrittenToInWindow(routing.platformId, routing.channelType, scratchpad.trim(), options?.nudgedWindow)
+          : !internalChannel &&
+            getAllDestinations().length === 1 &&
+            wasWrittenInWindow(getAllDestinations()[0], scratchpad.trim(), options?.nudgedWindow);
+      if (repeat) {
+        log('Plain-text reply repeats a message the nudged turn already sent — not sent again');
+        return { sent: 0, hasUnwrapped: false, taskBlocks: [], resultBlocks, undelivered: '' };
+      }
       if (routing.channelType && routing.platformId && !internalChannel) {
         await writeMessageOut({
           id: generateId(),
