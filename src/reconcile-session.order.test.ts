@@ -35,8 +35,10 @@ vi.mock('./db/a2a-session-sources.js', () => ({ getSourceFor: vi.fn(async () => 
 vi.mock('./container-runner.js', () => ({
   claudeMdStaleForSession: vi.fn(async () => null),
   getContainerStartedAtMs: vi.fn(() => 0),
+  hasHostRuntime: vi.fn(() => containerRunning),
   isContainerRunning: vi.fn(() => containerRunning),
   killContainer: vi.fn(),
+  mayHaveUnregisteredContainer: vi.fn(async () => containerRunning),
   recomposeAndUpdateHash: vi.fn(),
 }));
 
