@@ -115,7 +115,7 @@ export function startHostSweep(): void {
       },
       // Stop containers whose session or agent group was deleted: the
       // per-session reconcile only visits sessions that still have a row.
-      // Then retry adoptions a failed claim write deferred (never throws).
+      // Then retry the adoptions startup deferred (never throws).
       'singleton:orphan-containers': async () => {
         try {
           await stopOrphanedSessions();
