@@ -81,10 +81,13 @@ vi.mock('./container-runner.js', () => ({
     state.claudeMdStale ? { sessionId, agentGroupId: 'ag-1', folder: 'g' } : null,
   ),
   getContainerStartedAtMs: vi.fn(() => state.incarnationStartMs),
+  // The real guards count a registered container as a runtime that may be writing.
+  hasHostRuntime: vi.fn(() => state.running),
   isContainerRunning: vi.fn(() => state.running),
   // Fire-and-forget like the real one: the container is still registered when
   // the caller moves on. Each case flips `running` itself before the next pass.
   killContainer: vi.fn(),
+  mayHaveUnregisteredContainer: vi.fn(async () => state.running),
   recomposeAndUpdateHash: vi.fn(async () => ({ kind: 'restart-ready', hash: 'h2' })),
 }));
 
