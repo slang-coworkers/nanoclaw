@@ -25,8 +25,10 @@ vi.mock('./config.js', async () => ({
 vi.mock('./container-runner.js', () => ({
   claudeMdStaleForSession: vi.fn(async () => null),
   getContainerStartedAtMs: vi.fn(() => 0),
+  hasHostRuntime: vi.fn((id: string) => running.has(id)),
   isContainerRunning: vi.fn((id: string) => running.has(id)),
   killContainer: vi.fn(),
+  mayHaveUnregisteredContainer: vi.fn(async (id: string) => running.has(id)),
   recomposeAndUpdateHash: vi.fn(),
 }));
 vi.mock('./request-wake.js', () => ({ requestWake: vi.fn(async () => true) }));
