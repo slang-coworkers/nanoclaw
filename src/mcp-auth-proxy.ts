@@ -175,8 +175,8 @@ export function revokeContainerToken(token: string): void {
 /**
  * Drop every token whose container is not in `liveContainerNames`. Called from
  * `adoptRunningSessions` once the set of survivors is known: at that point no
- * container has been spawned by this host yet, so anything not adopted is
- * dead and its token must not stay valid. Tokens without a container name
+ * container has been spawned by this host yet, so anything neither adopted
+ * nor awaiting a deferred adoption is dead and its token must not stay valid. Tokens without a container name
  * (minted by an older host) are left alone. Returns the number pruned.
  */
 export function retainContainerTokens(liveContainerNames: ReadonlySet<string>): number {
