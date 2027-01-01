@@ -1073,7 +1073,8 @@ async function refreshStaleClaudeMd(session: Session): Promise<void> {
 async function recoverOutboundJournal(session: Session): Promise<void> {
   const dbPath = outboundDbPath(session.agent_group_id, session.id);
   try {
-    if (!fs.existsSync(`${dbPath}-journal`)) return;
+    // An empty journal is never hot, and may sit there while nothing runs: skip the runtime call.
+    if (!(fs.statSync(`${dbPath}-journal`, { throwIfNoEntry: false })?.size ?? 0)) return;
     if (await mayHaveUnregisteredContainer(session.id)) return;
     // No await from here to the writable open: a wake may have started during the one above.
     if (hasHostRuntime(session.id)) return;
