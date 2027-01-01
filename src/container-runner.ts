@@ -2056,7 +2056,9 @@ export async function adoptRunningSessions(): Promise<{ adopted: number; stopped
 
   let adopted = 0;
   let stopped = 0;
-  const adoptedNames = new Set<string>();
+  // Containers whose MCP proxy token must survive the prune below: adopted now,
+  // or still running with their adoption deferred to a later sweep.
+  const keptNames = new Set<string>();
   for (const { handle, phase } of snapshots) {
     const session = handle.key.sessionId ? await getSession(handle.key.sessionId) : undefined;
     // The snapshot's phase is the listing's own truth: a corpse arrives as
@@ -2085,6 +2087,7 @@ export async function adoptRunningSessions(): Promise<{ adopted: number; stopped
         err,
       });
       pendingAdoptions.add(session.id);
+      keptNames.add(handle.name);
       continue;
     }
     /* eslint-enable no-catch-all/no-catch-all */
@@ -2092,6 +2095,7 @@ export async function adoptRunningSessions(): Promise<{ adopted: number; stopped
       log.warn('Session adoption skipped — another live host process holds the claim', { sessionId: session.id });
       // Still running and not ours: tracked, so a later sweep adopts it once that lease ends.
       pendingAdoptions.add(session.id);
+      keptNames.add(handle.name);
       continue;
     }
     pendingAdoptions.delete(session.id);
@@ -2130,17 +2134,18 @@ export async function adoptRunningSessions(): Promise<{ adopted: number; stopped
       continue;
     }
     await markContainerRunning(session.id);
-    adoptedNames.add(handle.name);
+    keptNames.add(handle.name);
     adopted += 1;
   }
 
   await getGatewayProvider().sessions.reapOrphans?.();
 
   // An adopted container keeps presenting the MCP proxy token it was spawned
-  // with; the registry restored it from disk. Everything else in that file
-  // belongs to a container that did not survive — nothing has been spawned by
-  // this host yet — so those tokens must stop authorising anything.
-  const prunedTokens = retainContainerTokens(adoptedNames);
+  // with; the registry restored it from disk. So does a deferred one, which
+  // `retryPendingAdoptions` adopts once the claim frees. Everything else in that
+  // file belongs to a container that did not survive — nothing has been spawned
+  // by this host yet — so those tokens must stop authorising anything.
+  const prunedTokens = retainContainerTokens(keptNames);
   if (prunedTokens > 0)
     log.info('Pruned MCP proxy tokens of containers that did not survive the restart', { prunedTokens });
 
